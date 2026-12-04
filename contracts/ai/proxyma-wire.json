@@ -5,13 +5,17 @@
   "description": "Schemas describe canonical request payloads and the data member of signed applied replies.",
   "x-required-headers": [
     "FlexCrm-Context",
-    "FlexCrm-Signature",
+    "FlexCrm-Context-Sig",
     "FlexCrm-Operation-Id",
     "FlexCrm-Content-Digest",
     "FlexCrm-Deadline-Remaining-Ms",
     "traceparent"
   ],
   "x-audience-cell": "ai",
+  "x-scope-claims-by-issuer": {
+    "crm": ["scope_id", "scope_mode"],
+    "feed": ["company_id", "company_mode"]
+  },
   "x-operations": {
     "ai.proxyma.verify_submission": {
       "method": "POST",
@@ -96,7 +100,7 @@
       "response": {
         "$ref": "#/$defs/DeliveryReceipt"
       },
-      "issuerCell": "comms",
+      "issuerCell": "feed",
       "successStatus": 200
     },
     "ai.construction_ai.analyze_smeta_421pr": {

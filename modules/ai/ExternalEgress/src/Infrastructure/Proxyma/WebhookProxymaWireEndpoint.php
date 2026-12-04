@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma;
 
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
@@ -23,6 +24,7 @@ final readonly class WebhookProxymaWireEndpoint
 {
     public const PATH = '/internal/v1/proxyma/deliver-webhook';
     public const OPERATION = 'ai.proxyma.deliver_webhook';
+    public const ISSUER = 'feed';
 
     public function __construct(private WireProtocol $wire, private DeliverWebhookHandler $deliver,
         private DatabaseManager $connections, private RedisManager $redis) {}
@@ -49,10 +51,10 @@ final readonly class WebhookProxymaWireEndpoint
         }
 
         try {
-            if ($call->context->issuerCell !== 'comms' || $call->context->companyMode->isSystem()
-                || $call->context->companyId === null || (string) config('proxyma.policy.project_defaults.tenant_account_id') !== $call->context->accountId
+            if ($call->context->issuerCell !== self::ISSUER || $call->context->scopeMode !== ScopeMode::Scoped
+                || $call->context->scopeId === null || (string) config('proxyma.policy.project_defaults.tenant_account_id') !== $call->context->accountId
                 || (string) config('proxyma.policy.project_defaults.tenant_incarnation') !== $call->context->incarnation) {
-                throw new WireError('forbidden_issuer', 403, 'Webhook delivery requires the Comms identity and the deployed tenant binding.');
+                throw new WireError('forbidden_issuer', 403, 'Webhook delivery requires the Feed identity, a company scope and the deployed tenant binding.');
             }
             if (!$this->redis->connection()->set('proxyma:webhook:nonce:'.$call->context->nonce, '1', 'EX', 65, 'NX')) {
                 throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');

@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\PostgresIdentity;
@@ -45,7 +46,7 @@ final readonly class WebhookProxymaTransport implements WebhookEgress
         $request = $this->app->make('request');
         $this->policy->host($url);
         $safe = new SafeUrl($url);
-        $tenant = new TenantKey($call->context->accountId.':'.$call->context->companyId);
+        $tenant = new TenantKey($call->context->accountId.':'.$call->context->scopeId);
         $key = $call->idempotencyKey ?? throw new InvalidArgumentException('A webhook idempotency key is required.');
         $delivery = $headers['FlexCrm-Delivery-Id'];
         $db = $this->connections->connection('tenant_ai_pxm');
@@ -165,8 +166,8 @@ final readonly class WebhookProxymaTransport implements WebhookEgress
                         throw new RuntimeException('Proxyma requires PostgreSQL 19.');
                     }
                     $prefix = 'proxyma.policy.project_defaults.';
-                    $scope = new ScopeContext('flexcrm', $principal->accountId, $principal->incarnation, $principal->companyId,
-                        $principal->companyMode, [$principal->companyId], $principal->actorId, $principal->activeRoleId,
+                    $scope = new ScopeContext('flexcrm', $principal->accountId, $principal->incarnation, $principal->scopeId,
+                        $principal->scopeMode, [$principal->scopeId], $principal->actorId, $principal->activeRoleId,
                         SchemaSearchPath::from(['ai_pxm', 'ext', 'pg_temp']), activeRoleSlug: $principal->activeRoleSlug,
                         scopeGucNoun: 'company', binding: new TenantBindingExpectation(
                             (string) config($prefix.'tenant_resource_ref'), $principal->incarnation, (string) config($prefix.'tenant_recovery_generation'),
@@ -197,8 +198,8 @@ final readonly class WebhookProxymaTransport implements WebhookEgress
     {
         $call = $app->make('request')->attributes->get(WireCall::class);
         if (!$call instanceof WireCall || $call->operation->name !== WebhookProxymaWireEndpoint::OPERATION
-            || $call->context->issuerCell !== 'comms' || $call->context->companyId === null
-            || $call->context->companyMode->isSystem()) {
+            || $call->context->issuerCell !== WebhookProxymaWireEndpoint::ISSUER || $call->context->scopeId === null
+            || $call->context->scopeMode !== ScopeMode::Scoped) {
             throw new AuthorizationDenied();
         }
         return $call;
@@ -212,13 +213,13 @@ final readonly class WebhookProxymaTransport implements WebhookEgress
             public function resolve(): TenantContext
             {
                 $context = WebhookProxymaTransport::currentCall($this->app)->context;
-                return new TenantContext(new TenantKey($context->accountId.':'.$context->companyId), new ActorRef('service', 'comms'));
+                return new TenantContext(new TenantKey($context->accountId.':'.$context->scopeId), new ActorRef('service', $context->issuerCell));
             }
 
             public function authorize(ActorRef $actor, TenantKey $tenant, string $ability, Uuid $resourceId): void
             {
                 $context = $this->resolve();
-                if (!$context->tenant->equals($tenant) || $actor->type !== 'service' || $actor->id !== 'comms'
+                if (!$context->tenant->equals($tenant) || $actor->type !== 'service' || $actor->id !== $context->actor->id
                     || !in_array($ability, [
                         'catalog.target.read', 'catalog.profile.read', 'catalog.profile.select', 'catalog.route.read',
                         'catalog.route.select', 'policy.resolve', 'execution.operation.create', 'execution.reservation.create',

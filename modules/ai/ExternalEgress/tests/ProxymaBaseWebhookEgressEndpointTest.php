@@ -14,6 +14,7 @@ use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResponse;
+use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgress;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaWireEndpoint;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Group;
@@ -50,8 +51,7 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
     private const PIN = '93.184.215.14';
     private const TRACE = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
     private const RECEIPT_KEY = 'test-hmac-key-for-p71-receipts-only';
-    private ?string $keyDirectory = null;
-    private WireProtocol $sender;
+    private string $keyDirectory;
     private WireContext $context;
 
     protected function setUp(): void
@@ -65,7 +65,7 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
         $keys = sys_get_temp_dir().'/p71-webhook-'.bin2hex(random_bytes(12));
         self::assertTrue(mkdir($keys, 0700));
         $this->keyDirectory = $keys;
-        foreach (['comms' => str_repeat('c', 32), 'ai' => str_repeat('a', 32), 'webhook-receipts' => self::RECEIPT_KEY] as $cell => $key) {
+        foreach (['feed' => random_bytes(32), 'messenger' => random_bytes(32), 'ai' => random_bytes(32), 'webhook-receipts' => self::RECEIPT_KEY] as $cell => $key) {
             $ring = json_encode(['active' => 'p71', 'keys' => ['p71' => base64_encode($key)]], JSON_THROW_ON_ERROR);
             self::assertSame(strlen($ring), file_put_contents($keys.'/'.$cell.'.json', $ring));
         }
@@ -80,17 +80,15 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
             $prefix.'receipt_key_directory' => $keys,
         ]);
         $company = (string) Str::uuid7();
-        $headers = new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
-        $this->sender = new WireProtocol($headers, new MountedWireKeys(new FileSecrets($keys)));
         $this->context = WireContext::fromClaims([
             'account_id' => $account, 'incarnation' => $binding->incarnation,
             'company_id' => $company, 'company_mode' => 'scoped',
             'actor_id' => (string) Str::uuid7(), 'active_role_id' => (string) Str::uuid7(),
             'active_role_slug' => 'company_owner', 'role_revision' => 1,
             'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1,
-            'issuer_cell' => 'comms', 'audience_cell' => 'ai', 'issued_at_unix_ms' => time() * 1000,
+            'issuer_cell' => 'feed', 'audience_cell' => 'ai', 'issued_at_unix_ms' => time() * 1000,
             'nonce' => bin2hex(random_bytes(16)), 'hop_count' => 0,
-        ], $headers);
+        ], $this->sender('feed')->headers);
         $db->transaction(static function () use ($db, $account, $company): void {
             $db->selectOne(
                 "SELECT set_config('flexcrm.account_id', ?, true), set_config('flexcrm.company_id', ?, true)",
@@ -106,7 +104,7 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
 
     protected function tearDown(): void
     {
-        if ($this->keyDirectory !== null) {
+        if (isset($this->keyDirectory)) {
             foreach (glob($this->keyDirectory.'/*.json') ?: [] as $path) {
                 unlink($path);
             }
@@ -137,6 +135,24 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
         self::assertSame(200, $second->status);
         self::assertTrue($second->replayed);
         self::assertEquals($receipt + ['receipt_sha256' => $hash, 'replayed' => true], (array) $second->data);
+    }
+
+    public function test_signed_post_requires_feed_and_a_scoped_company_in_the_deployed_tenant(): void
+    {
+        $egress = $this->createMock(WebhookEgress::class);
+        $egress->expects(self::never())->method('deliver');
+        $this->app->instance(WebhookEgress::class, $egress);
+        foreach ([
+            ['issuer_cell' => 'messenger'],
+            ['company_mode' => 'system'],
+            ['company_mode' => 'holding_all'],
+            ['account_id' => (string) Str::uuid7()],
+            ['incarnation' => $this->context->incarnation.'-other'],
+        ] as $claims) {
+            $receipt = $this->postWire($this->payload(self::URL), (string) Str::uuid7(), $claims);
+            self::assertSame(403, $receipt->result->status);
+            self::assertSame('forbidden_issuer', $receipt->result->problem->error_code);
+        }
     }
 
     public function test_signed_post_rejects_a_redirect_and_keeps_that_result_on_replay(): void
@@ -230,14 +246,23 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
         return $fixture;
     }
 
-    private function postWire(array $payload, string $key): WireReceipt
+    private function sender(string $issuer): WireProtocol
+    {
+        $headers = new WireHeaderConfig('FlexCrm', $issuer, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central',
+            signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode');
+        return new WireProtocol($headers, new MountedWireKeys(new FileSecrets($this->keyDirectory)));
+    }
+
+    private function postWire(array $payload, string $key, array $claimOverrides = []): WireReceipt
     {
         $operation = new WireOperation(WebhookProxymaWireEndpoint::OPERATION, 'POST', WebhookProxymaWireEndpoint::PATH);
-        $request = $this->sender->request($operation, $this->context, (string) Str::uuid7(), $key,
+        $sender = $this->sender($claimOverrides['issuer_cell'] ?? 'feed');
+        $context = WireContext::fromClaims(array_replace($this->context->claims(), $claimOverrides), $sender->headers);
+        $request = $sender->request($operation, $context, (string) Str::uuid7(), $key,
             json_encode($payload, JSON_THROW_ON_ERROR), 10_000, self::TRACE);
         $response = $this->call($request->method, $request->path,
             server: $this->transformHeadersToServerVars($request->headers), content: $request->body);
-        return $this->sender->verifyResponse($request, 'ai', new WireResponse(
+        return $sender->verifyResponse($request, 'ai', new WireResponse(
             $response->getStatusCode(), $response->headers->all(), $response->getContent(),
         ));
     }

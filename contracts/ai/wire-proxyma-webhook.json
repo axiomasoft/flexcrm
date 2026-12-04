@@ -4,15 +4,16 @@
   "title": "Governed outbound webhook delivery",
   "x-required-headers": [
     "FlexCrm-Context",
-    "FlexCrm-Signature",
+    "FlexCrm-Context-Sig",
     "FlexCrm-Operation-Id",
     "FlexCrm-Content-Digest",
     "FlexCrm-Deadline-Remaining-Ms",
-    "Idempotency-Key",
+    "FlexCrm-Idempotency-Key",
     "traceparent"
   ],
-  "x-issuer-cell": "comms",
+  "x-issuer-cell": "feed",
   "x-audience-cell": "ai",
+  "x-scope-claims": ["company_id", "company_mode"],
   "x-operations": {
     "ai.proxyma.deliver_webhook": {
       "method": "POST",
