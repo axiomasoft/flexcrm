@@ -4,13 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Recurrence;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
+use FlexCrm\Modules\Tasks\Domain\Contracts\RecurrenceRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\WakeupScheduler;
+use FlexCrm\Modules\Tasks\Domain\Entities\RecurrenceRule;
+use FlexCrm\Sdk\Entity\EntityRef;
+use FlexCrm\Sdk\Entity\EntityTypeKey;
+use FlexCrm\Sdk\Operations\OperationContext;
+use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use RRule\RRule;
+use stdClass;
 
 /**
  * Evaluates RFC 5545 `RRULE` schedules using `rlanvin/php-rrule ^3.0`
@@ -151,5 +162,188 @@ final readonly class RlanvinRruleEvaluator
                 detail: sprintf('Invalid RFC 5545 RRULE "%s".', $rrule),
             );
         }
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    public static function recurrenceRepository(Closure $resolveDb): RecurrenceRepository
+    {
+        return new class($resolveDb) implements RecurrenceRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findById(string $companyId, string $ruleId): ?RecurrenceRule
+            {
+                $row = ($this->db)()->selectOne(
+                    'SELECT * FROM tasks.tsk_recurrence_rules WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1',
+                    [$companyId, $ruleId],
+                );
+
+                return $row !== null ? self::hydrate($row) : null;
+            }
+
+            public function findByTaskId(string $companyId, string $taskId): ?RecurrenceRule
+            {
+                $row = ($this->db)()->selectOne(
+                    'SELECT r.* FROM tasks.tsk_recurrence_rules r
+                     JOIN tasks.tsk_tasks t ON t.company_id = r.company_id AND t.recurrence_rule_id = r.id
+                     WHERE r.company_id = ?::uuid AND t.id = ?::uuid LIMIT 1',
+                    [$companyId, $taskId],
+                );
+
+                return $row !== null ? self::hydrate($row, $taskId) : null;
+            }
+
+            public function upsertRule(RecurrenceRule $rule): RecurrenceRule
+            {
+                $conn = ($this->db)();
+                $row = $conn->selectOne(
+                    'INSERT INTO tasks.tsk_recurrence_rules (id, company_id, project_id, task_type_id, template_id, author_id, title, description, rfc5545_rrule, tz_name, wall_time, anchor_local_date, until_local_date, catchup_policy, status, rule_version)
+                     VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, ?::time, ?::date, ?::date, ?, ?, ?)
+                     ON CONFLICT (company_id, id) DO UPDATE SET
+                        rfc5545_rrule = EXCLUDED.rfc5545_rrule,
+                        tz_name = EXCLUDED.tz_name,
+                        wall_time = EXCLUDED.wall_time,
+                        anchor_local_date = EXCLUDED.anchor_local_date,
+                        until_local_date = EXCLUDED.until_local_date,
+                        catchup_policy = EXCLUDED.catchup_policy,
+                        status = EXCLUDED.status,
+                        rule_version = tasks.tsk_recurrence_rules.rule_version + 1
+                     RETURNING *',
+                    [$rule->id, $rule->companyId, $rule->projectId, $rule->taskTypeId, $rule->templateId, $rule->authorUserId, $rule->title, $rule->description, $rule->rrule, $rule->creatorTimezone, $rule->wallTime, $rule->anchorLocalDate, $rule->untilLocalDate, $rule->catchupPolicy, $rule->status, $rule->version],
+                    false,
+                );
+
+                if ($rule->taskId !== null && $rule->taskId !== '') {
+                    $conn->statement(
+                        'UPDATE tasks.tsk_tasks SET recurrence_rule_id = ?::uuid, updated_at = pg_catalog.clock_timestamp()
+                         WHERE company_id = ?::uuid AND id = ?::uuid AND deleted_at IS NULL',
+                        [$rule->id, $rule->companyId, $rule->taskId],
+                    );
+                }
+
+                return $row !== null ? self::hydrate($row, $rule->taskId) : $rule;
+            }
+
+            private static function hydrate(mixed $row, ?string $taskId = null): RecurrenceRule
+            {
+                $d = $row instanceof stdClass ? (array) $row : (array) $row;
+
+                return new RecurrenceRule(
+                    id: (string) ($d['id'] ?? ''),
+                    companyId: (string) ($d['company_id'] ?? ''),
+                    authorUserId: (string) ($d['author_id'] ?? ''),
+                    title: (string) ($d['title'] ?? ''),
+                    rrule: (string) ($d['rfc5545_rrule'] ?? ''),
+                    creatorTimezone: (string) ($d['tz_name'] ?? 'UTC'),
+                    wallTime: (string) ($d['wall_time'] ?? '09:00:00'),
+                    anchorLocalDate: (string) ($d['anchor_local_date'] ?? ''),
+                    taskId: $taskId,
+                    projectId: isset($d['project_id']) && is_string($d['project_id']) ? $d['project_id'] : null,
+                    taskTypeId: isset($d['task_type_id']) && is_string($d['task_type_id']) ? $d['task_type_id'] : null,
+                    templateId: isset($d['template_id']) && is_string($d['template_id']) ? $d['template_id'] : null,
+                    description: isset($d['description']) && is_string($d['description']) ? $d['description'] : null,
+                    untilLocalDate: isset($d['until_local_date']) && is_string($d['until_local_date']) ? $d['until_local_date'] : null,
+                    materializedUntil: isset($d['materialized_until']) && is_string($d['materialized_until']) ? $d['materialized_until'] : null,
+                    catchupPolicy: (string) ($d['catchup_policy'] ?? 'skip_missed'),
+                    status: (string) ($d['status'] ?? 'active'),
+                    version: (int) ($d['rule_version'] ?? 1),
+                );
+            }
+        };
+    }
+
+    /**
+     * @param Closure(): ?OperationContext $contextResolver
+     */
+    public static function wakeupScheduler(?WakeupDispatcher $dispatcher, Closure $contextResolver): WakeupScheduler
+    {
+        return new class($dispatcher, $contextResolver) implements WakeupScheduler {
+            /**
+             * @param Closure(): ?OperationContext $contextResolver
+             */
+            public function __construct(
+                private readonly ?WakeupDispatcher $dispatcher,
+                private readonly Closure $contextResolver,
+            ) {}
+
+            public function schedule(
+                string $companyId,
+                string $entityType,
+                string $entityId,
+                string $wakeupType,
+                string $dedupeKey,
+                DateTimeImmutable $dueAtUtc,
+                array $payload = [],
+                ?string $correlationId = null,
+                ?OperationContext $context = null,
+            ): string {
+                $dispatcher = $this->requireDispatcher();
+                $effectiveCtx = $this->requireContext($context, 'Scheduling a wakeup requires an active OperationContext with accountId.');
+
+                return $dispatcher->dispatch(
+                    new WakeupIntent(
+                        entity: new EntityRef(EntityTypeKey::fromString($entityType), $entityId),
+                        wakeupType: $wakeupType,
+                        dedupeKey: $dedupeKey,
+                        dueAt: $dueAtUtc,
+                        payload: $payload,
+                        correlationId: $correlationId,
+                    ),
+                    $effectiveCtx,
+                );
+            }
+
+            public function cancel(
+                string $companyId,
+                string $wakeupType,
+                string $dedupeKey,
+                ?OperationContext $context = null,
+            ): ?string {
+                $dispatcher = $this->requireDispatcher();
+                $effectiveCtx = $this->requireContext($context, 'Cancelling a wakeup requires an active OperationContext with accountId.');
+
+                if (method_exists($dispatcher, 'cancel')) {
+                    /** @var ?string $cancelledId */
+                    $cancelledId = $dispatcher->cancel($companyId, $wakeupType, $dedupeKey, $effectiveCtx);
+
+                    return $cancelledId;
+                }
+
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'tasks.wakeup_cancel_unsupported',
+                    detail: 'Registered WakeupDispatcher does not implement wakeup cancellation; refusing raw legacy SQL or synthetic wakeup dispatch.',
+                );
+            }
+
+            private function requireDispatcher(): WakeupDispatcher
+            {
+                if ($this->dispatcher === null) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Unavailable,
+                        errorCode: 'tasks.wakeup_dispatcher_unavailable',
+                        detail: 'WakeupDispatcher is not registered; refusing to fabricate a wakeup ID.',
+                    );
+                }
+
+                return $this->dispatcher;
+            }
+
+            private function requireContext(?OperationContext $context, string $detail): OperationContext
+            {
+                $effectiveCtx = $context ?? ($this->contextResolver)();
+                if (! $effectiveCtx instanceof OperationContext) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'tasks.operation_context_required',
+                        detail: $detail,
+                    );
+                }
+
+                return $effectiveCtx;
+            }
+        };
     }
 }

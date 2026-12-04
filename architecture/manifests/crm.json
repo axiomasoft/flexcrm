@@ -226,7 +226,71 @@
             "sales.requests.create",
             "sales.requests.qualify",
             "sales.requests.search",
-            "sales.timeline.list"
+            "sales.timeline.list",
+            "boards.boards.list",
+            "boards.cards.get",
+            "boards.cards.move",
+            "boards.columns.configure",
+            "boards.columns.rebalance_window",
+            "boards.dependencies.link",
+            "boards.sprints.plan",
+            "constructors.blueprints.create",
+            "constructors.blueprints.instantiate",
+            "constructors.fields.define",
+            "constructors.layouts.update",
+            "constructors.schema.list",
+            "entities.exists_batch",
+            "entities.get_summary_batch",
+            "entities.relations.link",
+            "entities.relations.list",
+            "entities.relations.unlink",
+            "entities.resolve_access_batch",
+            "entities.search",
+            "entities.types.register_runtime",
+            "projects.departments.bind",
+            "projects.members.manage",
+            "projects.projects.create_from_template",
+            "projects.projects.get",
+            "projects.projects.link_entity",
+            "projects.projects.list",
+            "projects.projects.transition_status",
+            "projects.projects.update",
+            "settings.explain_cascade",
+            "settings.list_definitions",
+            "settings.reset_override",
+            "settings.resolve_effective",
+            "settings.set_override",
+            "smart_process.records.create",
+            "smart_process.records.delete",
+            "smart_process.records.get_card",
+            "smart_process.records.move_stage",
+            "smart_process.records.search",
+            "smart_process.records.update",
+            "smart_process.schema.evolve",
+            "smart_process.types.describe",
+            "smart_process.types.list",
+            "tasks.checklists.update",
+            "tasks.dependencies.get_graph",
+            "tasks.dependencies.link",
+            "tasks.kpi.get_member",
+            "tasks.recurrences.configure",
+            "tasks.tasks.create",
+            "tasks.tasks.delete",
+            "tasks.tasks.get_card",
+            "tasks.tasks.search",
+            "tasks.tasks.transition_status",
+            "tasks.tasks.update",
+            "tasks.templates.create",
+            "tasks.templates.instantiate",
+            "tasks.time_entries.log",
+            "tasks.wakeups.schedule",
+            "views.saved_views.create",
+            "views.saved_views.delete",
+            "views.saved_views.execute",
+            "views.saved_views.get",
+            "views.saved_views.list",
+            "views.saved_views.share",
+            "views.saved_views.update"
         ],
         "events": [
             "org.company.created",
@@ -455,9 +519,9 @@
         "fls_anti_oracle_status": 400
     },
     "compiled_manifest": {
-        "manifest_hash": "jcs-sha256-v1:9f6be927fe918e56f516889f2197fdbfda928d37afa5a7e73fc2c5acc0efb8bc",
-        "operations_count": 23,
-        "mcp_tools_count": 22,
+        "manifest_hash": "jcs-sha256-v1:1d9e7ed49ac2c1fc19cbb3625838cf8d23ea72e66bd1f8ffc2f515925b5a567a",
+        "operations_count": 100,
+        "mcp_tools_count": 85,
         "modules": {
             "sales": {
                 "module_slug": "sales",
@@ -528,331 +592,1133 @@
                     }
                 ],
                 "placements": []
+            },
+            "access": {
+                "module_slug": "access",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-access",
+                "owned_schemas": [
+                    "access"
+                ],
+                "operation_ids": [],
+                "permission_keys": [
+                    "access.assignments.manage",
+                    "access.assignments.view",
+                    "access.audit.explain",
+                    "access.catalog.view",
+                    "access.roles.manage",
+                    "access.roles.view",
+                    "access.session.switch_role",
+                    "access.share.manage",
+                    "webhooks.audit.outbound",
+                    "webhooks.billing.inbound",
+                    "webhooks.messenger.inbound",
+                    "wire.ai.egress_proxy",
+                    "wire.ai.mcp_dispatch",
+                    "wire.ai.rag_retrieve",
+                    "wire.central.ai_metering",
+                    "wire.central.entitlements_sync",
+                    "wire.central.identity_assert",
+                    "wire.central.seats_allocate",
+                    "wire.crm.access_evaluate",
+                    "wire.crm.entities_authority",
+                    "wire.crm.sales_ingest",
+                    "wire.crm.settings_snapshot",
+                    "wire.feed.activity_publish",
+                    "wire.feed.audit_append",
+                    "wire.files.acl_sync",
+                    "wire.files.collab_bump_pv",
+                    "wire.files.render_snapshot",
+                    "wire.messenger.discussion_sync",
+                    "wire.messenger.notify_dispatch"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "boards": {
+                "module_slug": "boards",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-boards",
+                "owned_schemas": [
+                    "boards"
+                ],
+                "operation_ids": [
+                    "boards.boards.list",
+                    "boards.cards.get",
+                    "boards.cards.move",
+                    "boards.columns.configure",
+                    "boards.columns.rebalance_window",
+                    "boards.dependencies.link",
+                    "boards.sprints.plan"
+                ],
+                "permission_keys": [
+                    "boards.board.configure",
+                    "boards.board.view",
+                    "boards.card.move",
+                    "boards.sprint.plan"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "entity-directory": {
+                "module_slug": "entity-directory",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-entity-directory",
+                "owned_schemas": [
+                    "entities"
+                ],
+                "operation_ids": [
+                    "entities.exists_batch",
+                    "entities.get_summary_batch",
+                    "entities.relations.link",
+                    "entities.relations.list",
+                    "entities.relations.unlink",
+                    "entities.resolve_access_batch",
+                    "entities.search",
+                    "entities.types.register_runtime"
+                ],
+                "permission_keys": [
+                    "entities.record.view",
+                    "entities.relation.link",
+                    "entities.relation.view",
+                    "entities.type.manage",
+                    "entities.type.view",
+                    "wire.entities.exists",
+                    "wire.entities.get_summary",
+                    "wire.entities.resolve_access"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "organization": {
+                "module_slug": "organization",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-organization",
+                "owned_schemas": [
+                    "org"
+                ],
+                "operation_ids": [],
+                "permission_keys": [
+                    "org.account.manage_ownership",
+                    "org.seats.manage"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "projects": {
+                "module_slug": "projects",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-projects",
+                "owned_schemas": [
+                    "projects"
+                ],
+                "operation_ids": [
+                    "projects.departments.bind",
+                    "projects.members.manage",
+                    "projects.projects.create_from_template",
+                    "projects.projects.get",
+                    "projects.projects.link_entity",
+                    "projects.projects.list",
+                    "projects.projects.transition_status",
+                    "projects.projects.update"
+                ],
+                "permission_keys": [
+                    "projects.member.manage",
+                    "projects.project.create",
+                    "projects.project.edit",
+                    "projects.project.view"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "saved-views": {
+                "module_slug": "saved-views",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-saved-views",
+                "owned_schemas": [
+                    "views"
+                ],
+                "operation_ids": [
+                    "views.saved_views.create",
+                    "views.saved_views.delete",
+                    "views.saved_views.execute",
+                    "views.saved_views.get",
+                    "views.saved_views.list",
+                    "views.saved_views.share",
+                    "views.saved_views.update"
+                ],
+                "permission_keys": [
+                    "views.view.create",
+                    "views.view.delete",
+                    "views.view.edit",
+                    "views.view.execute",
+                    "views.view.read"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "settings": {
+                "module_slug": "settings",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-settings",
+                "owned_schemas": [
+                    "settings"
+                ],
+                "operation_ids": [
+                    "settings.explain_cascade",
+                    "settings.list_definitions",
+                    "settings.reset_override",
+                    "settings.resolve_effective",
+                    "settings.set_override"
+                ],
+                "permission_keys": [
+                    "settings.schema.view",
+                    "settings.value.explain",
+                    "settings.value.manage",
+                    "settings.value.view"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "smart-processes": {
+                "module_slug": "smart-processes",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-smart-processes",
+                "owned_schemas": [
+                    "smart_process"
+                ],
+                "operation_ids": [
+                    "constructors.blueprints.create",
+                    "constructors.blueprints.instantiate",
+                    "constructors.fields.define",
+                    "constructors.layouts.update",
+                    "constructors.schema.list",
+                    "smart_process.records.create",
+                    "smart_process.records.delete",
+                    "smart_process.records.get_card",
+                    "smart_process.records.move_stage",
+                    "smart_process.records.search",
+                    "smart_process.records.update",
+                    "smart_process.schema.evolve",
+                    "smart_process.types.describe",
+                    "smart_process.types.list"
+                ],
+                "permission_keys": [
+                    "smart_process.blueprint.instantiate",
+                    "smart_process.blueprint.manage",
+                    "smart_process.layout.manage",
+                    "smart_process.record.create",
+                    "smart_process.record.delete",
+                    "smart_process.record.edit",
+                    "smart_process.record.move_stage",
+                    "smart_process.record.view",
+                    "smart_process.schema.manage",
+                    "smart_process.type.view"
+                ],
+                "event_consumers": [],
+                "placements": []
+            },
+            "tasks": {
+                "module_slug": "tasks",
+                "cell_id": "crm",
+                "composer_package": "flexcrm/mod-tasks",
+                "owned_schemas": [
+                    "tasks"
+                ],
+                "operation_ids": [
+                    "tasks.checklists.update",
+                    "tasks.dependencies.get_graph",
+                    "tasks.dependencies.link",
+                    "tasks.kpi.get_member",
+                    "tasks.recurrences.configure",
+                    "tasks.tasks.create",
+                    "tasks.tasks.delete",
+                    "tasks.tasks.get_card",
+                    "tasks.tasks.search",
+                    "tasks.tasks.transition_status",
+                    "tasks.tasks.update",
+                    "tasks.templates.create",
+                    "tasks.templates.instantiate",
+                    "tasks.time_entries.log",
+                    "tasks.wakeups.schedule"
+                ],
+                "permission_keys": [
+                    "tasks.kpi.view",
+                    "tasks.task.create",
+                    "tasks.task.delete",
+                    "tasks.task.edit",
+                    "tasks.task.transition",
+                    "tasks.task.view",
+                    "tasks.template.create",
+                    "tasks.time.log",
+                    "wire.tasks.schedule_wakeup"
+                ],
+                "event_consumers": [
+                    {
+                        "consumerName": "tasks.deal_won_spawner",
+                        "eventType": "sales.deal.won.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Tasks\\Application\\Actions\\SpawnTasksFromEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    },
+                    {
+                        "consumerName": "tasks.spawn_requested_spawner",
+                        "eventType": "tasks.spawn_requested.v1",
+                        "handlerClass": "FlexCrm\\Modules\\Tasks\\Application\\Actions\\SpawnTasksFromEventAction",
+                        "maxBatchSize": 50,
+                        "orderedByAggregate": true
+                    }
+                ],
+                "placements": []
             }
         },
         "routes": {
             "rest": {
-                "GET /api/v1/sales/analytics/pipelines": {
-                    "operation_id": "sales.analytics.get_pipeline",
-                    "method": "GET",
-                    "path": "/api/v1/sales/analytics/pipelines"
+                "DELETE /api/v1/entities/relations/{relationId}": {
+                    "operation_id": "entities.relations.unlink",
+                    "method": "DELETE",
+                    "path": "/api/v1/entities/relations/{relationId}"
                 },
-                "GET /api/v1/sales/counterparties": {
-                    "operation_id": "sales.counterparties.search",
-                    "method": "GET",
-                    "path": "/api/v1/sales/counterparties"
+                "DELETE /api/v1/smart-processes/{typeSlug}/records/{recordId}": {
+                    "operation_id": "smart_process.records.delete",
+                    "method": "DELETE",
+                    "path": "/api/v1/smart-processes/{typeSlug}/records/{recordId}"
                 },
-                "GET /api/v1/sales/deals": {
-                    "operation_id": "sales.deals.search",
-                    "method": "GET",
-                    "path": "/api/v1/sales/deals"
+                "DELETE /api/v1/tasks/{taskId}": {
+                    "operation_id": "tasks.tasks.delete",
+                    "method": "DELETE",
+                    "path": "/api/v1/tasks/{taskId}"
                 },
-                "GET /api/v1/sales/entities/{entityType}/{entityId}": {
-                    "operation_id": "sales.entities.get_card",
-                    "method": "GET",
-                    "path": "/api/v1/sales/entities/{entityType}/{entityId}"
+                "DELETE /api/v1/views/saved-views/{viewId}": {
+                    "operation_id": "views.saved_views.delete",
+                    "method": "DELETE",
+                    "path": "/api/v1/views/saved-views/{viewId}"
                 },
-                "GET /api/v1/sales/entities/{entityType}/{entityId}/timeline": {
-                    "operation_id": "sales.timeline.list",
+                "GET /api/v1/boards": {
+                    "operation_id": "boards.boards.list",
                     "method": "GET",
-                    "path": "/api/v1/sales/entities/{entityType}/{entityId}/timeline"
+                    "path": "/api/v1/boards"
                 },
-                "GET /api/v1/sales/leads": {
-                    "operation_id": "sales.leads.search",
+                "GET /api/v1/boards/{boardId}/cards": {
+                    "operation_id": "boards.cards.get",
                     "method": "GET",
-                    "path": "/api/v1/sales/leads"
+                    "path": "/api/v1/boards/{boardId}/cards"
                 },
-                "GET /api/v1/sales/pipelines": {
-                    "operation_id": "sales.pipelines.list",
+                "GET /api/v1/constructors/entities/{entityTypeKey}/schema": {
+                    "operation_id": "constructors.schema.list",
                     "method": "GET",
-                    "path": "/api/v1/sales/pipelines"
+                    "path": "/api/v1/constructors/entities/{entityTypeKey}/schema"
                 },
-                "GET /api/v1/sales/requests": {
-                    "operation_id": "sales.requests.search",
+                "GET /api/v1/entities/{entityType}/{entityId}/relations": {
+                    "operation_id": "entities.relations.list",
                     "method": "GET",
-                    "path": "/api/v1/sales/requests"
+                    "path": "/api/v1/entities/{entityType}/{entityId}/relations"
                 },
-                "PATCH /api/v1/sales/deals/{dealId}": {
-                    "operation_id": "sales.deals.update",
+                "GET /api/v1/projects": {
+                    "operation_id": "projects.projects.list",
+                    "method": "GET",
+                    "path": "/api/v1/projects"
+                },
+                "GET /api/v1/projects/{projectId}": {
+                    "operation_id": "projects.projects.get",
+                    "method": "GET",
+                    "path": "/api/v1/projects/{projectId}"
+                },
+                "GET /api/v1/settings/definitions": {
+                    "operation_id": "settings.list_definitions",
+                    "method": "GET",
+                    "path": "/api/v1/settings/definitions"
+                },
+                "GET /api/v1/settings/effective": {
+                    "operation_id": "settings.resolve_effective",
+                    "method": "GET",
+                    "path": "/api/v1/settings/effective"
+                },
+                "GET /api/v1/settings/explain": {
+                    "operation_id": "settings.explain_cascade",
+                    "method": "GET",
+                    "path": "/api/v1/settings/explain"
+                },
+                "GET /api/v1/smart-processes/types": {
+                    "operation_id": "smart_process.types.list",
+                    "method": "GET",
+                    "path": "/api/v1/smart-processes/types"
+                },
+                "GET /api/v1/smart-processes/types/{typeSlug}": {
+                    "operation_id": "smart_process.types.describe",
+                    "method": "GET",
+                    "path": "/api/v1/smart-processes/types/{typeSlug}"
+                },
+                "GET /api/v1/smart-processes/{typeSlug}/records": {
+                    "operation_id": "smart_process.records.search",
+                    "method": "GET",
+                    "path": "/api/v1/smart-processes/{typeSlug}/records"
+                },
+                "GET /api/v1/smart-processes/{typeSlug}/records/{recordId}": {
+                    "operation_id": "smart_process.records.get_card",
+                    "method": "GET",
+                    "path": "/api/v1/smart-processes/{typeSlug}/records/{recordId}"
+                },
+                "GET /api/v1/tasks": {
+                    "operation_id": "tasks.tasks.search",
+                    "method": "GET",
+                    "path": "/api/v1/tasks"
+                },
+                "GET /api/v1/tasks/kpi/members/{memberId}": {
+                    "operation_id": "tasks.kpi.get_member",
+                    "method": "GET",
+                    "path": "/api/v1/tasks/kpi/members/{memberId}"
+                },
+                "GET /api/v1/tasks/{taskId}": {
+                    "operation_id": "tasks.tasks.get_card",
+                    "method": "GET",
+                    "path": "/api/v1/tasks/{taskId}"
+                },
+                "GET /api/v1/tasks/{taskId}/dependencies": {
+                    "operation_id": "tasks.dependencies.get_graph",
+                    "method": "GET",
+                    "path": "/api/v1/tasks/{taskId}/dependencies"
+                },
+                "GET /api/v1/views/saved-views": {
+                    "operation_id": "views.saved_views.list",
+                    "method": "GET",
+                    "path": "/api/v1/views/saved-views"
+                },
+                "GET /api/v1/views/saved-views/{viewId}": {
+                    "operation_id": "views.saved_views.get",
+                    "method": "GET",
+                    "path": "/api/v1/views/saved-views/{viewId}"
+                },
+                "PATCH /api/v1/boards/{boardId}/columns": {
+                    "operation_id": "boards.columns.configure",
                     "method": "PATCH",
-                    "path": "/api/v1/sales/deals/{dealId}"
+                    "path": "/api/v1/boards/{boardId}/columns"
                 },
-                "POST /api/v1/sales/activities": {
-                    "operation_id": "sales.activities.log",
-                    "method": "POST",
-                    "path": "/api/v1/sales/activities"
+                "PATCH /api/v1/constructors/entities/{entityType}/layout": {
+                    "operation_id": "constructors.layouts.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/constructors/entities/{entityType}/layout"
                 },
-                "POST /api/v1/sales/companies/upsert": {
-                    "operation_id": "sales.companies.upsert",
-                    "method": "POST",
-                    "path": "/api/v1/sales/companies/upsert"
+                "PATCH /api/v1/projects/{projectId}": {
+                    "operation_id": "projects.projects.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/projects/{projectId}"
                 },
-                "POST /api/v1/sales/contacts/upsert": {
-                    "operation_id": "sales.contacts.upsert",
-                    "method": "POST",
-                    "path": "/api/v1/sales/contacts/upsert"
+                "PATCH /api/v1/smart-processes/{typeSlug}/records/{recordId}": {
+                    "operation_id": "smart_process.records.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/smart-processes/{typeSlug}/records/{recordId}"
                 },
-                "POST /api/v1/sales/counterparties/find-duplicates": {
-                    "operation_id": "sales.counterparties.find_duplicates",
-                    "method": "POST",
-                    "path": "/api/v1/sales/counterparties/find-duplicates"
+                "PATCH /api/v1/tasks/{taskId}": {
+                    "operation_id": "tasks.tasks.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/tasks/{taskId}"
                 },
-                "POST /api/v1/sales/deals": {
-                    "operation_id": "sales.deals.create",
-                    "method": "POST",
-                    "path": "/api/v1/sales/deals"
+                "PATCH /api/v1/tasks/{taskId}/checklist": {
+                    "operation_id": "tasks.checklists.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/tasks/{taskId}/checklist"
                 },
-                "POST /api/v1/sales/deals/{dealId}/move-stage": {
-                    "operation_id": "sales.deal.move_stage",
-                    "method": "POST",
-                    "path": "/api/v1/sales/deals/{dealId}/move-stage"
+                "PATCH /api/v1/views/saved-views/{viewId}": {
+                    "operation_id": "views.saved_views.update",
+                    "method": "PATCH",
+                    "path": "/api/v1/views/saved-views/{viewId}"
                 },
-                "POST /api/v1/sales/entities/link": {
-                    "operation_id": "sales.entities.link",
+                "POST /api/v1/boards/dependencies": {
+                    "operation_id": "boards.dependencies.link",
                     "method": "POST",
-                    "path": "/api/v1/sales/entities/link"
+                    "path": "/api/v1/boards/dependencies"
                 },
-                "POST /api/v1/sales/entities/merge": {
-                    "operation_id": "sales.entities.merge",
+                "POST /api/v1/boards/{boardId}/cards/move": {
+                    "operation_id": "boards.cards.move",
                     "method": "POST",
-                    "path": "/api/v1/sales/entities/merge"
+                    "path": "/api/v1/boards/{boardId}/cards/move"
                 },
-                "POST /api/v1/sales/leads": {
-                    "operation_id": "sales.leads.create",
+                "POST /api/v1/boards/{boardId}/columns/rebalance": {
+                    "operation_id": "boards.columns.rebalance_window",
                     "method": "POST",
-                    "path": "/api/v1/sales/leads"
+                    "path": "/api/v1/boards/{boardId}/columns/rebalance"
                 },
-                "POST /api/v1/sales/leads/{leadId}/convert": {
-                    "operation_id": "sales.leads.convert",
+                "POST /api/v1/boards/{boardId}/sprints/plan": {
+                    "operation_id": "boards.sprints.plan",
                     "method": "POST",
-                    "path": "/api/v1/sales/leads/{leadId}/convert"
+                    "path": "/api/v1/boards/{boardId}/sprints/plan"
                 },
-                "POST /api/v1/sales/marketing-consents": {
-                    "operation_id": "sales.marketing.record_consent",
+                "POST /api/v1/constructors/blueprints": {
+                    "operation_id": "constructors.blueprints.create",
                     "method": "POST",
-                    "path": "/api/v1/sales/marketing-consents"
+                    "path": "/api/v1/constructors/blueprints"
                 },
-                "POST /api/v1/sales/requests": {
-                    "operation_id": "sales.requests.create",
+                "POST /api/v1/constructors/blueprints/{blueprintId}/instantiate": {
+                    "operation_id": "constructors.blueprints.instantiate",
                     "method": "POST",
-                    "path": "/api/v1/sales/requests"
+                    "path": "/api/v1/constructors/blueprints/{blueprintId}/instantiate"
                 },
-                "POST /api/v1/sales/requests/{requestId}/qualify": {
-                    "operation_id": "sales.requests.qualify",
+                "POST /api/v1/constructors/entities/{entityTypeKey}/fields": {
+                    "operation_id": "constructors.fields.define",
                     "method": "POST",
-                    "path": "/api/v1/sales/requests/{requestId}/qualify"
+                    "path": "/api/v1/constructors/entities/{entityTypeKey}/fields"
+                },
+                "POST /api/v1/entities/relations": {
+                    "operation_id": "entities.relations.link",
+                    "method": "POST",
+                    "path": "/api/v1/entities/relations"
+                },
+                "POST /api/v1/entities/search": {
+                    "operation_id": "entities.search",
+                    "method": "POST",
+                    "path": "/api/v1/entities/search"
+                },
+                "POST /api/v1/entities/types/runtime": {
+                    "operation_id": "entities.types.register_runtime",
+                    "method": "POST",
+                    "path": "/api/v1/entities/types/runtime"
+                },
+                "POST /api/v1/projects/from-template": {
+                    "operation_id": "projects.projects.create_from_template",
+                    "method": "POST",
+                    "path": "/api/v1/projects/from-template"
+                },
+                "POST /api/v1/projects/{projectId}/departments": {
+                    "operation_id": "projects.departments.bind",
+                    "method": "POST",
+                    "path": "/api/v1/projects/{projectId}/departments"
+                },
+                "POST /api/v1/projects/{projectId}/links": {
+                    "operation_id": "projects.projects.link_entity",
+                    "method": "POST",
+                    "path": "/api/v1/projects/{projectId}/links"
+                },
+                "POST /api/v1/projects/{projectId}/members": {
+                    "operation_id": "projects.members.manage",
+                    "method": "POST",
+                    "path": "/api/v1/projects/{projectId}/members"
+                },
+                "POST /api/v1/projects/{projectId}/status": {
+                    "operation_id": "projects.projects.transition_status",
+                    "method": "POST",
+                    "path": "/api/v1/projects/{projectId}/status"
+                },
+                "POST /api/v1/settings/overrides/reset": {
+                    "operation_id": "settings.reset_override",
+                    "method": "POST",
+                    "path": "/api/v1/settings/overrides/reset"
+                },
+                "POST /api/v1/smart-processes/types/{typeSlug}/evolve": {
+                    "operation_id": "smart_process.schema.evolve",
+                    "method": "POST",
+                    "path": "/api/v1/smart-processes/types/{typeSlug}/evolve"
+                },
+                "POST /api/v1/smart-processes/{typeSlug}/records": {
+                    "operation_id": "smart_process.records.create",
+                    "method": "POST",
+                    "path": "/api/v1/smart-processes/{typeSlug}/records"
+                },
+                "POST /api/v1/smart-processes/{typeSlug}/records/{recordId}/move-stage": {
+                    "operation_id": "smart_process.records.move_stage",
+                    "method": "POST",
+                    "path": "/api/v1/smart-processes/{typeSlug}/records/{recordId}/move-stage"
+                },
+                "POST /api/v1/tasks": {
+                    "operation_id": "tasks.tasks.create",
+                    "method": "POST",
+                    "path": "/api/v1/tasks"
+                },
+                "POST /api/v1/tasks/templates": {
+                    "operation_id": "tasks.templates.create",
+                    "method": "POST",
+                    "path": "/api/v1/tasks/templates"
+                },
+                "POST /api/v1/tasks/templates/{templateId}/instantiate": {
+                    "operation_id": "tasks.templates.instantiate",
+                    "method": "POST",
+                    "path": "/api/v1/tasks/templates/{templateId}/instantiate"
+                },
+                "POST /api/v1/tasks/{taskId}/dependencies": {
+                    "operation_id": "tasks.dependencies.link",
+                    "method": "POST",
+                    "path": "/api/v1/tasks/{taskId}/dependencies"
+                },
+                "POST /api/v1/tasks/{taskId}/time-entries": {
+                    "operation_id": "tasks.time_entries.log",
+                    "method": "POST",
+                    "path": "/api/v1/tasks/{taskId}/time-entries"
+                },
+                "POST /api/v1/tasks/{taskId}/transition": {
+                    "operation_id": "tasks.tasks.transition_status",
+                    "method": "POST",
+                    "path": "/api/v1/tasks/{taskId}/transition"
+                },
+                "POST /api/v1/views/saved-views": {
+                    "operation_id": "views.saved_views.create",
+                    "method": "POST",
+                    "path": "/api/v1/views/saved-views"
+                },
+                "POST /api/v1/views/saved-views/{viewId}/execute": {
+                    "operation_id": "views.saved_views.execute",
+                    "method": "POST",
+                    "path": "/api/v1/views/saved-views/{viewId}/execute"
+                },
+                "POST /api/v1/views/saved-views/{viewId}/shares": {
+                    "operation_id": "views.saved_views.share",
+                    "method": "POST",
+                    "path": "/api/v1/views/saved-views/{viewId}/shares"
+                },
+                "PUT /api/v1/settings/overrides": {
+                    "operation_id": "settings.set_override",
+                    "method": "PUT",
+                    "path": "/api/v1/settings/overrides"
+                },
+                "PUT /api/v1/tasks/{taskId}/recurrence": {
+                    "operation_id": "tasks.recurrences.configure",
+                    "method": "PUT",
+                    "path": "/api/v1/tasks/{taskId}/recurrence"
                 }
             },
             "wire": {
-                "POST /internal/v1/sales/activities/log": {
-                    "operation_id": "sales.activities.log",
+                "POST /internal/v1/boards/boards/list": {
+                    "operation_id": "boards.boards.list",
                     "method": "POST",
-                    "path": "/internal/v1/sales/activities/log"
+                    "path": "/internal/v1/boards/boards/list"
                 },
-                "POST /internal/v1/sales/analytics/get-pipeline": {
-                    "operation_id": "sales.analytics.get_pipeline",
+                "POST /internal/v1/boards/cards/get": {
+                    "operation_id": "boards.cards.get",
                     "method": "POST",
-                    "path": "/internal/v1/sales/analytics/get-pipeline"
+                    "path": "/internal/v1/boards/cards/get"
                 },
-                "POST /internal/v1/sales/companies/upsert": {
-                    "operation_id": "sales.companies.upsert",
+                "POST /internal/v1/boards/cards/move": {
+                    "operation_id": "boards.cards.move",
                     "method": "POST",
-                    "path": "/internal/v1/sales/companies/upsert"
+                    "path": "/internal/v1/boards/cards/move"
                 },
-                "POST /internal/v1/sales/contacts/upsert": {
-                    "operation_id": "sales.contacts.upsert",
+                "POST /internal/v1/boards/columns/configure": {
+                    "operation_id": "boards.columns.configure",
                     "method": "POST",
-                    "path": "/internal/v1/sales/contacts/upsert"
+                    "path": "/internal/v1/boards/columns/configure"
                 },
-                "POST /internal/v1/sales/conversations/ingest": {
-                    "operation_id": "sales.conversations.ingest_wire",
+                "POST /internal/v1/boards/columns/rebalance-window": {
+                    "operation_id": "boards.columns.rebalance_window",
                     "method": "POST",
-                    "path": "/internal/v1/sales/conversations/ingest"
+                    "path": "/internal/v1/boards/columns/rebalance-window"
                 },
-                "POST /internal/v1/sales/counterparties/find-duplicates": {
-                    "operation_id": "sales.counterparties.find_duplicates",
+                "POST /internal/v1/boards/dependencies/link": {
+                    "operation_id": "boards.dependencies.link",
                     "method": "POST",
-                    "path": "/internal/v1/sales/counterparties/find-duplicates"
+                    "path": "/internal/v1/boards/dependencies/link"
                 },
-                "POST /internal/v1/sales/counterparties/search": {
-                    "operation_id": "sales.counterparties.search",
+                "POST /internal/v1/boards/sprints/plan": {
+                    "operation_id": "boards.sprints.plan",
                     "method": "POST",
-                    "path": "/internal/v1/sales/counterparties/search"
+                    "path": "/internal/v1/boards/sprints/plan"
                 },
-                "POST /internal/v1/sales/deals/create": {
-                    "operation_id": "sales.deals.create",
+                "POST /internal/v1/constructors/blueprints/create": {
+                    "operation_id": "constructors.blueprints.create",
                     "method": "POST",
-                    "path": "/internal/v1/sales/deals/create"
+                    "path": "/internal/v1/constructors/blueprints/create"
                 },
-                "POST /internal/v1/sales/deals/move-stage": {
-                    "operation_id": "sales.deal.move_stage",
+                "POST /internal/v1/constructors/blueprints/instantiate": {
+                    "operation_id": "constructors.blueprints.instantiate",
                     "method": "POST",
-                    "path": "/internal/v1/sales/deals/move-stage"
+                    "path": "/internal/v1/constructors/blueprints/instantiate"
                 },
-                "POST /internal/v1/sales/deals/search": {
-                    "operation_id": "sales.deals.search",
+                "POST /internal/v1/constructors/fields/define": {
+                    "operation_id": "constructors.fields.define",
                     "method": "POST",
-                    "path": "/internal/v1/sales/deals/search"
+                    "path": "/internal/v1/constructors/fields/define"
                 },
-                "POST /internal/v1/sales/deals/update": {
-                    "operation_id": "sales.deals.update",
+                "POST /internal/v1/constructors/layouts/update": {
+                    "operation_id": "constructors.layouts.update",
                     "method": "POST",
-                    "path": "/internal/v1/sales/deals/update"
+                    "path": "/internal/v1/constructors/layouts/update"
                 },
-                "POST /internal/v1/sales/entities/get-card": {
-                    "operation_id": "sales.entities.get_card",
+                "POST /internal/v1/constructors/schemas/list": {
+                    "operation_id": "constructors.schema.list",
                     "method": "POST",
-                    "path": "/internal/v1/sales/entities/get-card"
+                    "path": "/internal/v1/constructors/schemas/list"
                 },
-                "POST /internal/v1/sales/entities/link": {
-                    "operation_id": "sales.entities.link",
+                "POST /internal/v1/entities/authority/exists-batch": {
+                    "operation_id": "entities.exists_batch",
                     "method": "POST",
-                    "path": "/internal/v1/sales/entities/link"
+                    "path": "/internal/v1/entities/authority/exists-batch"
                 },
-                "POST /internal/v1/sales/entities/merge": {
-                    "operation_id": "sales.entities.merge",
+                "POST /internal/v1/entities/authority/get-summary-batch": {
+                    "operation_id": "entities.get_summary_batch",
                     "method": "POST",
-                    "path": "/internal/v1/sales/entities/merge"
+                    "path": "/internal/v1/entities/authority/get-summary-batch"
                 },
-                "POST /internal/v1/sales/leads/convert": {
-                    "operation_id": "sales.leads.convert",
+                "POST /internal/v1/entities/authority/resolve-access-batch": {
+                    "operation_id": "entities.resolve_access_batch",
                     "method": "POST",
-                    "path": "/internal/v1/sales/leads/convert"
+                    "path": "/internal/v1/entities/authority/resolve-access-batch"
                 },
-                "POST /internal/v1/sales/leads/create": {
-                    "operation_id": "sales.leads.create",
+                "POST /internal/v1/entities/relations/link": {
+                    "operation_id": "entities.relations.link",
                     "method": "POST",
-                    "path": "/internal/v1/sales/leads/create"
+                    "path": "/internal/v1/entities/relations/link"
                 },
-                "POST /internal/v1/sales/leads/search": {
-                    "operation_id": "sales.leads.search",
+                "POST /internal/v1/entities/relations/list": {
+                    "operation_id": "entities.relations.list",
                     "method": "POST",
-                    "path": "/internal/v1/sales/leads/search"
+                    "path": "/internal/v1/entities/relations/list"
                 },
-                "POST /internal/v1/sales/marketing/record-consent": {
-                    "operation_id": "sales.marketing.record_consent",
+                "POST /internal/v1/entities/relations/unlink": {
+                    "operation_id": "entities.relations.unlink",
                     "method": "POST",
-                    "path": "/internal/v1/sales/marketing/record-consent"
+                    "path": "/internal/v1/entities/relations/unlink"
                 },
-                "POST /internal/v1/sales/pipelines/list": {
-                    "operation_id": "sales.pipelines.list",
+                "POST /internal/v1/entities/search/query": {
+                    "operation_id": "entities.search",
                     "method": "POST",
-                    "path": "/internal/v1/sales/pipelines/list"
+                    "path": "/internal/v1/entities/search/query"
                 },
-                "POST /internal/v1/sales/requests/create": {
-                    "operation_id": "sales.requests.create",
+                "POST /internal/v1/entities/types/register-runtime": {
+                    "operation_id": "entities.types.register_runtime",
                     "method": "POST",
-                    "path": "/internal/v1/sales/requests/create"
+                    "path": "/internal/v1/entities/types/register-runtime"
                 },
-                "POST /internal/v1/sales/requests/qualify": {
-                    "operation_id": "sales.requests.qualify",
+                "POST /internal/v1/projects/departments/bind": {
+                    "operation_id": "projects.departments.bind",
                     "method": "POST",
-                    "path": "/internal/v1/sales/requests/qualify"
+                    "path": "/internal/v1/projects/departments/bind"
                 },
-                "POST /internal/v1/sales/requests/search": {
-                    "operation_id": "sales.requests.search",
+                "POST /internal/v1/projects/members/manage": {
+                    "operation_id": "projects.members.manage",
                     "method": "POST",
-                    "path": "/internal/v1/sales/requests/search"
+                    "path": "/internal/v1/projects/members/manage"
                 },
-                "POST /internal/v1/sales/timeline/list": {
-                    "operation_id": "sales.timeline.list",
+                "POST /internal/v1/projects/projects/create-from-template": {
+                    "operation_id": "projects.projects.create_from_template",
                     "method": "POST",
-                    "path": "/internal/v1/sales/timeline/list"
+                    "path": "/internal/v1/projects/projects/create-from-template"
+                },
+                "POST /internal/v1/projects/projects/get": {
+                    "operation_id": "projects.projects.get",
+                    "method": "POST",
+                    "path": "/internal/v1/projects/projects/get"
+                },
+                "POST /internal/v1/projects/projects/link-entity": {
+                    "operation_id": "projects.projects.link_entity",
+                    "method": "POST",
+                    "path": "/internal/v1/projects/projects/link-entity"
+                },
+                "POST /internal/v1/projects/projects/list": {
+                    "operation_id": "projects.projects.list",
+                    "method": "POST",
+                    "path": "/internal/v1/projects/projects/list"
+                },
+                "POST /internal/v1/projects/projects/transition-status": {
+                    "operation_id": "projects.projects.transition_status",
+                    "method": "POST",
+                    "path": "/internal/v1/projects/projects/transition-status"
+                },
+                "POST /internal/v1/projects/projects/update": {
+                    "operation_id": "projects.projects.update",
+                    "method": "POST",
+                    "path": "/internal/v1/projects/projects/update"
+                },
+                "POST /internal/v1/settings/definitions/list": {
+                    "operation_id": "settings.list_definitions",
+                    "method": "POST",
+                    "path": "/internal/v1/settings/definitions/list"
+                },
+                "POST /internal/v1/settings/overrides/reset": {
+                    "operation_id": "settings.reset_override",
+                    "method": "POST",
+                    "path": "/internal/v1/settings/overrides/reset"
+                },
+                "POST /internal/v1/settings/overrides/set": {
+                    "operation_id": "settings.set_override",
+                    "method": "POST",
+                    "path": "/internal/v1/settings/overrides/set"
+                },
+                "POST /internal/v1/settings/values/explain-cascade": {
+                    "operation_id": "settings.explain_cascade",
+                    "method": "POST",
+                    "path": "/internal/v1/settings/values/explain-cascade"
+                },
+                "POST /internal/v1/settings/values/resolve-effective": {
+                    "operation_id": "settings.resolve_effective",
+                    "method": "POST",
+                    "path": "/internal/v1/settings/values/resolve-effective"
+                },
+                "POST /internal/v1/smart-process/records/create": {
+                    "operation_id": "smart_process.records.create",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/records/create"
+                },
+                "POST /internal/v1/smart-process/records/delete": {
+                    "operation_id": "smart_process.records.delete",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/records/delete"
+                },
+                "POST /internal/v1/smart-process/records/get-card": {
+                    "operation_id": "smart_process.records.get_card",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/records/get-card"
+                },
+                "POST /internal/v1/smart-process/records/move-stage": {
+                    "operation_id": "smart_process.records.move_stage",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/records/move-stage"
+                },
+                "POST /internal/v1/smart-process/records/search": {
+                    "operation_id": "smart_process.records.search",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/records/search"
+                },
+                "POST /internal/v1/smart-process/records/update": {
+                    "operation_id": "smart_process.records.update",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/records/update"
+                },
+                "POST /internal/v1/smart-process/schemas/evolve": {
+                    "operation_id": "smart_process.schema.evolve",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/schemas/evolve"
+                },
+                "POST /internal/v1/smart-process/types/describe": {
+                    "operation_id": "smart_process.types.describe",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/types/describe"
+                },
+                "POST /internal/v1/smart-process/types/list": {
+                    "operation_id": "smart_process.types.list",
+                    "method": "POST",
+                    "path": "/internal/v1/smart-process/types/list"
+                },
+                "POST /internal/v1/tasks/checklists/update": {
+                    "operation_id": "tasks.checklists.update",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/checklists/update"
+                },
+                "POST /internal/v1/tasks/dependencies/get-graph": {
+                    "operation_id": "tasks.dependencies.get_graph",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/dependencies/get-graph"
+                },
+                "POST /internal/v1/tasks/dependencies/link": {
+                    "operation_id": "tasks.dependencies.link",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/dependencies/link"
+                },
+                "POST /internal/v1/tasks/kpi/get-member": {
+                    "operation_id": "tasks.kpi.get_member",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/kpi/get-member"
+                },
+                "POST /internal/v1/tasks/recurrences/configure": {
+                    "operation_id": "tasks.recurrences.configure",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/recurrences/configure"
+                },
+                "POST /internal/v1/tasks/tasks/create": {
+                    "operation_id": "tasks.tasks.create",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/tasks/create"
+                },
+                "POST /internal/v1/tasks/tasks/delete": {
+                    "operation_id": "tasks.tasks.delete",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/tasks/delete"
+                },
+                "POST /internal/v1/tasks/tasks/get-card": {
+                    "operation_id": "tasks.tasks.get_card",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/tasks/get-card"
+                },
+                "POST /internal/v1/tasks/tasks/search": {
+                    "operation_id": "tasks.tasks.search",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/tasks/search"
+                },
+                "POST /internal/v1/tasks/tasks/transition-status": {
+                    "operation_id": "tasks.tasks.transition_status",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/tasks/transition-status"
+                },
+                "POST /internal/v1/tasks/tasks/update": {
+                    "operation_id": "tasks.tasks.update",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/tasks/update"
+                },
+                "POST /internal/v1/tasks/templates/create": {
+                    "operation_id": "tasks.templates.create",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/templates/create"
+                },
+                "POST /internal/v1/tasks/templates/instantiate": {
+                    "operation_id": "tasks.templates.instantiate",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/templates/instantiate"
+                },
+                "POST /internal/v1/tasks/time-entries/log": {
+                    "operation_id": "tasks.time_entries.log",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/time-entries/log"
+                },
+                "POST /internal/v1/tasks/wakeups/schedule": {
+                    "operation_id": "tasks.wakeups.schedule",
+                    "method": "POST",
+                    "path": "/internal/v1/tasks/wakeups/schedule"
+                },
+                "POST /internal/v1/views/saved-views/create": {
+                    "operation_id": "views.saved_views.create",
+                    "method": "POST",
+                    "path": "/internal/v1/views/saved-views/create"
+                },
+                "POST /internal/v1/views/saved-views/delete": {
+                    "operation_id": "views.saved_views.delete",
+                    "method": "POST",
+                    "path": "/internal/v1/views/saved-views/delete"
+                },
+                "POST /internal/v1/views/saved-views/execute": {
+                    "operation_id": "views.saved_views.execute",
+                    "method": "POST",
+                    "path": "/internal/v1/views/saved-views/execute"
+                },
+                "POST /internal/v1/views/saved-views/get": {
+                    "operation_id": "views.saved_views.get",
+                    "method": "POST",
+                    "path": "/internal/v1/views/saved-views/get"
+                },
+                "POST /internal/v1/views/saved-views/list": {
+                    "operation_id": "views.saved_views.list",
+                    "method": "POST",
+                    "path": "/internal/v1/views/saved-views/list"
+                },
+                "POST /internal/v1/views/saved-views/share": {
+                    "operation_id": "views.saved_views.share",
+                    "method": "POST",
+                    "path": "/internal/v1/views/saved-views/share"
+                },
+                "POST /internal/v1/views/saved-views/update": {
+                    "operation_id": "views.saved_views.update",
+                    "method": "POST",
+                    "path": "/internal/v1/views/saved-views/update"
                 }
             },
             "mcp": {
-                "sales_convert_lead": {
-                    "operation_id": "sales.leads.convert",
-                    "name": "sales_convert_lead"
+                "boards_configure_columns": {
+                    "operation_id": "boards.columns.configure",
+                    "name": "boards_configure_columns"
                 },
-                "sales_create_deal": {
-                    "operation_id": "sales.deals.create",
-                    "name": "sales_create_deal"
+                "boards_get_cards": {
+                    "operation_id": "boards.cards.get",
+                    "name": "boards_get_cards"
                 },
-                "sales_create_lead": {
-                    "operation_id": "sales.leads.create",
-                    "name": "sales_create_lead"
+                "boards_list": {
+                    "operation_id": "boards.boards.list",
+                    "name": "boards_list"
                 },
-                "sales_create_request": {
-                    "operation_id": "sales.requests.create",
-                    "name": "sales_create_request"
+                "boards_move_card": {
+                    "operation_id": "boards.cards.move",
+                    "name": "boards_move_card"
                 },
-                "sales_find_duplicates": {
-                    "operation_id": "sales.counterparties.find_duplicates",
-                    "name": "sales_find_duplicates"
+                "boards_plan_sprint": {
+                    "operation_id": "boards.sprints.plan",
+                    "name": "boards_plan_sprint"
                 },
-                "sales_get_entity_card": {
-                    "operation_id": "sales.entities.get_card",
-                    "name": "sales_get_entity_card"
+                "constructors_create_task_template": {
+                    "operation_id": "constructors.blueprints.create",
+                    "name": "constructors_create_task_template"
                 },
-                "sales_get_pipeline_analytics": {
-                    "operation_id": "sales.analytics.get_pipeline",
-                    "name": "sales_get_pipeline_analytics"
+                "constructors_define_custom_field": {
+                    "operation_id": "constructors.fields.define",
+                    "name": "constructors_define_custom_field"
                 },
-                "sales_link_entities": {
-                    "operation_id": "sales.entities.link",
-                    "name": "sales_link_entities"
+                "constructors_instantiate_task_template": {
+                    "operation_id": "constructors.blueprints.instantiate",
+                    "name": "constructors_instantiate_task_template"
                 },
-                "sales_list_pipelines": {
-                    "operation_id": "sales.pipelines.list",
-                    "name": "sales_list_pipelines"
+                "constructors_list_entity_schema": {
+                    "operation_id": "constructors.schema.list",
+                    "name": "constructors_list_entity_schema"
                 },
-                "sales_list_timeline": {
-                    "operation_id": "sales.timeline.list",
-                    "name": "sales_list_timeline"
+                "constructors_update_card_layout": {
+                    "operation_id": "constructors.layouts.update",
+                    "name": "constructors_update_card_layout"
                 },
-                "sales_log_activity": {
-                    "operation_id": "sales.activities.log",
-                    "name": "sales_log_activity"
+                "entities_link_related": {
+                    "operation_id": "entities.relations.link",
+                    "name": "entities_link_related"
                 },
-                "sales_merge_entities": {
-                    "operation_id": "sales.entities.merge",
-                    "name": "sales_merge_entities"
+                "entities_list_related": {
+                    "operation_id": "entities.relations.list",
+                    "name": "entities_list_related"
                 },
-                "sales_move_deal_stage": {
-                    "operation_id": "sales.deal.move_stage",
-                    "name": "sales_move_deal_stage"
+                "entities_register_runtime_type": {
+                    "operation_id": "entities.types.register_runtime",
+                    "name": "entities_register_runtime_type"
                 },
-                "sales_qualify_request": {
-                    "operation_id": "sales.requests.qualify",
-                    "name": "sales_qualify_request"
+                "entities_search": {
+                    "operation_id": "entities.search",
+                    "name": "entities_search"
                 },
-                "sales_record_marketing_consent": {
-                    "operation_id": "sales.marketing.record_consent",
-                    "name": "sales_record_marketing_consent"
+                "entities_unlink_related": {
+                    "operation_id": "entities.relations.unlink",
+                    "name": "entities_unlink_related"
                 },
-                "sales_search_counterparties": {
-                    "operation_id": "sales.counterparties.search",
-                    "name": "sales_search_counterparties"
+                "projects_create_from_template": {
+                    "operation_id": "projects.projects.create_from_template",
+                    "name": "projects_create_from_template"
                 },
-                "sales_search_deals": {
-                    "operation_id": "sales.deals.search",
-                    "name": "sales_search_deals"
+                "projects_get": {
+                    "operation_id": "projects.projects.get",
+                    "name": "projects_get"
                 },
-                "sales_search_leads": {
-                    "operation_id": "sales.leads.search",
-                    "name": "sales_search_leads"
+                "projects_link_entity": {
+                    "operation_id": "projects.projects.link_entity",
+                    "name": "projects_link_entity"
                 },
-                "sales_search_requests": {
-                    "operation_id": "sales.requests.search",
-                    "name": "sales_search_requests"
+                "projects_list": {
+                    "operation_id": "projects.projects.list",
+                    "name": "projects_list"
                 },
-                "sales_update_deal": {
-                    "operation_id": "sales.deals.update",
-                    "name": "sales_update_deal"
+                "projects_manage_members": {
+                    "operation_id": "projects.members.manage",
+                    "name": "projects_manage_members"
                 },
-                "sales_upsert_company": {
-                    "operation_id": "sales.companies.upsert",
-                    "name": "sales_upsert_company"
+                "settings_explain_cascade": {
+                    "operation_id": "settings.explain_cascade",
+                    "name": "settings_explain_cascade"
                 },
-                "sales_upsert_contact": {
-                    "operation_id": "sales.contacts.upsert",
-                    "name": "sales_upsert_contact"
+                "settings_list_definitions": {
+                    "operation_id": "settings.list_definitions",
+                    "name": "settings_list_definitions"
+                },
+                "settings_reset_override": {
+                    "operation_id": "settings.reset_override",
+                    "name": "settings_reset_override"
+                },
+                "settings_resolve_effective": {
+                    "operation_id": "settings.resolve_effective",
+                    "name": "settings_resolve_effective"
+                },
+                "settings_set_override": {
+                    "operation_id": "settings.set_override",
+                    "name": "settings_set_override"
+                },
+                "sp_create_record": {
+                    "operation_id": "smart_process.records.create",
+                    "name": "sp_create_record"
+                },
+                "sp_delete_record": {
+                    "operation_id": "smart_process.records.delete",
+                    "name": "sp_delete_record"
+                },
+                "sp_describe_type": {
+                    "operation_id": "smart_process.types.describe",
+                    "name": "sp_describe_type"
+                },
+                "sp_evolve_schema": {
+                    "operation_id": "smart_process.schema.evolve",
+                    "name": "sp_evolve_schema"
+                },
+                "sp_get_record_card": {
+                    "operation_id": "smart_process.records.get_card",
+                    "name": "sp_get_record_card"
+                },
+                "sp_list_types": {
+                    "operation_id": "smart_process.types.list",
+                    "name": "sp_list_types"
+                },
+                "sp_move_stage": {
+                    "operation_id": "smart_process.records.move_stage",
+                    "name": "sp_move_stage"
+                },
+                "sp_search_records": {
+                    "operation_id": "smart_process.records.search",
+                    "name": "sp_search_records"
+                },
+                "sp_update_record": {
+                    "operation_id": "smart_process.records.update",
+                    "name": "sp_update_record"
+                },
+                "tasks_configure_recurrence": {
+                    "operation_id": "tasks.recurrences.configure",
+                    "name": "tasks_configure_recurrence"
+                },
+                "tasks_create_task": {
+                    "operation_id": "tasks.tasks.create",
+                    "name": "tasks_create_task"
+                },
+                "tasks_create_task_template": {
+                    "operation_id": "tasks.templates.create",
+                    "name": "tasks_create_task_template"
+                },
+                "tasks_delete_task": {
+                    "operation_id": "tasks.tasks.delete",
+                    "name": "tasks_delete_task"
+                },
+                "tasks_get_dependency_graph": {
+                    "operation_id": "tasks.dependencies.get_graph",
+                    "name": "tasks_get_dependency_graph"
+                },
+                "tasks_get_member_kpi": {
+                    "operation_id": "tasks.kpi.get_member",
+                    "name": "tasks_get_member_kpi"
+                },
+                "tasks_get_task_card": {
+                    "operation_id": "tasks.tasks.get_card",
+                    "name": "tasks_get_task_card"
+                },
+                "tasks_instantiate_template": {
+                    "operation_id": "tasks.templates.instantiate",
+                    "name": "tasks_instantiate_template"
+                },
+                "tasks_link_dependency": {
+                    "operation_id": "tasks.dependencies.link",
+                    "name": "tasks_link_dependency"
+                },
+                "tasks_log_time_entry": {
+                    "operation_id": "tasks.time_entries.log",
+                    "name": "tasks_log_time_entry"
+                },
+                "tasks_manage_checklist": {
+                    "operation_id": "tasks.checklists.update",
+                    "name": "tasks_manage_checklist"
+                },
+                "tasks_search_tasks": {
+                    "operation_id": "tasks.tasks.search",
+                    "name": "tasks_search_tasks"
+                },
+                "tasks_transition_task_status": {
+                    "operation_id": "tasks.tasks.transition_status",
+                    "name": "tasks_transition_task_status"
+                },
+                "tasks_update_task": {
+                    "operation_id": "tasks.tasks.update",
+                    "name": "tasks_update_task"
+                },
+                "views_create_saved_view": {
+                    "operation_id": "views.saved_views.create",
+                    "name": "views_create_saved_view"
+                },
+                "views_delete_saved_view": {
+                    "operation_id": "views.saved_views.delete",
+                    "name": "views_delete_saved_view"
+                },
+                "views_execute_saved_view": {
+                    "operation_id": "views.saved_views.execute",
+                    "name": "views_execute_saved_view"
+                },
+                "views_get_saved_view": {
+                    "operation_id": "views.saved_views.get",
+                    "name": "views_get_saved_view"
+                },
+                "views_list_saved_views": {
+                    "operation_id": "views.saved_views.list",
+                    "name": "views_list_saved_views"
+                },
+                "views_update_saved_view": {
+                    "operation_id": "views.saved_views.update",
+                    "name": "views_update_saved_view"
                 }
             }
         },
         "wire_n_minus_1_aliases": {
-            "/internal/v1/crm/resolve-inbound-conversation": "sales.conversations.ingest_wire"
+            "/internal/v1/crm/resolve-inbound-conversation": "sales.conversations.ingest_wire",
+            "/internal/v1/tasks/templates/create-from-template": "tasks.templates.instantiate"
         },
         "permissions": [
             "sales.analytics.view",
@@ -872,7 +1738,82 @@
             "sales.pipeline.view",
             "sales.request.create",
             "sales.request.edit",
-            "sales.request.view"
+            "sales.request.view",
+            "access.assignments.manage",
+            "access.assignments.view",
+            "access.audit.explain",
+            "access.catalog.view",
+            "access.roles.manage",
+            "access.roles.view",
+            "access.session.switch_role",
+            "access.share.manage",
+            "boards.board.configure",
+            "boards.board.view",
+            "boards.card.move",
+            "boards.sprint.plan",
+            "entities.record.view",
+            "entities.relation.link",
+            "entities.relation.view",
+            "entities.type.manage",
+            "entities.type.view",
+            "org.account.manage_ownership",
+            "org.seats.manage",
+            "projects.member.manage",
+            "projects.project.create",
+            "projects.project.edit",
+            "projects.project.view",
+            "settings.schema.view",
+            "settings.value.explain",
+            "settings.value.manage",
+            "settings.value.view",
+            "smart_process.blueprint.instantiate",
+            "smart_process.blueprint.manage",
+            "smart_process.layout.manage",
+            "smart_process.record.create",
+            "smart_process.record.delete",
+            "smart_process.record.edit",
+            "smart_process.record.move_stage",
+            "smart_process.record.view",
+            "smart_process.schema.manage",
+            "smart_process.type.view",
+            "tasks.kpi.view",
+            "tasks.task.create",
+            "tasks.task.delete",
+            "tasks.task.edit",
+            "tasks.task.transition",
+            "tasks.task.view",
+            "tasks.template.create",
+            "tasks.time.log",
+            "views.view.create",
+            "views.view.delete",
+            "views.view.edit",
+            "views.view.execute",
+            "views.view.read",
+            "webhooks.audit.outbound",
+            "webhooks.billing.inbound",
+            "webhooks.messenger.inbound",
+            "wire.ai.egress_proxy",
+            "wire.ai.mcp_dispatch",
+            "wire.ai.rag_retrieve",
+            "wire.central.ai_metering",
+            "wire.central.entitlements_sync",
+            "wire.central.identity_assert",
+            "wire.central.seats_allocate",
+            "wire.crm.access_evaluate",
+            "wire.crm.entities_authority",
+            "wire.crm.sales_ingest",
+            "wire.crm.settings_snapshot",
+            "wire.entities.exists",
+            "wire.entities.get_summary",
+            "wire.entities.resolve_access",
+            "wire.feed.activity_publish",
+            "wire.feed.audit_append",
+            "wire.files.acl_sync",
+            "wire.files.collab_bump_pv",
+            "wire.files.render_snapshot",
+            "wire.messenger.discussion_sync",
+            "wire.messenger.notify_dispatch",
+            "wire.tasks.schedule_wakeup"
         ]
     }
 }

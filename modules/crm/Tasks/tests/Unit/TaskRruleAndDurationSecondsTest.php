@@ -8,6 +8,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Modules\Tasks\Application\Actions\ConfigureTaskRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Actions\ConfigureTaskRecurrenceInput;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
@@ -52,6 +54,8 @@ use FlexCrm\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';
+require_once dirname(__DIR__, 4).'/SavedViews/src/Domain/Contracts/WakeupIntent.php';
+require_once dirname(__DIR__, 4).'/SavedViews/src/Domain/Contracts/WakeupDispatcher.php';
 
 final class TaskRruleAndDurationSecondsTest extends TestCase
 {
@@ -305,6 +309,60 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
             self::assertSame(422, $problem->httpStatus());
             self::assertSame('tasks.dod_incomplete', $problem->errorCode);
         }
+    }
+
+    public function test_wakeup_scheduler_cancel_delegates_or_fails_closed_without_synthesizing(): void
+    {
+        $ctx = $this->makeContext();
+
+        // 1. Null dispatcher => fail closed tasks.wakeup_dispatcher_unavailable
+        $nullScheduler = RlanvinRruleEvaluator::wakeupScheduler(null, static fn (): OperationContext => $ctx);
+        try {
+            $ignored = $nullScheduler->cancel(self::COMPANY_ID, 'tasks.due_reminder', 'due:1', $ctx);
+            unset($ignored);
+            self::fail('Expected null dispatcher to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('tasks.wakeup_dispatcher_unavailable', $problem->errorCode);
+        }
+
+        // 2. Dispatcher without cancel() => fail closed tasks.wakeup_cancel_unsupported (0 dispatched .cancelled wakeups)
+        $dispatched = [];
+        $dispatchOnly = new class($dispatched) implements WakeupDispatcher {
+            /** @param list<WakeupIntent> $dispatched */
+            public function __construct(private array &$dispatched) {}
+            public function dispatch(WakeupIntent $intent, OperationContext $ctx): string { $this->dispatched[] = $intent; return '0194f3a0-9999-7000-8000-000000000001'; }
+            public function dispatchBatch(array $intents, OperationContext $ctx): array { return []; }
+            public function dispatchFromCursor(string $streamKey, ?string $cursor, int $batchSize, OperationContext $ctx): array { return ['dispatched' => 0, 'next_cursor' => null]; }
+        };
+        $unsupportedScheduler = RlanvinRruleEvaluator::wakeupScheduler($dispatchOnly, static fn (): OperationContext => $ctx);
+        try {
+            $ignored = $unsupportedScheduler->cancel(self::COMPANY_ID, 'tasks.due_reminder', 'due:1', $ctx);
+            unset($ignored);
+            self::fail('Expected unsupported cancel() to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('tasks.wakeup_cancel_unsupported', $problem->errorCode);
+        }
+        self::assertSame([], $dispatched, 'cancel() must never dispatch a synthetic .cancelled wakeup.');
+
+        // 3. Dispatcher exposing cancel() => delegates directly
+        $cancelledCalls = [];
+        $cancellable = new class($cancelledCalls) implements WakeupDispatcher {
+            /** @param list<array{companyId: string, wakeupType: string, dedupeKey: string}> $calls */
+            public function __construct(private array &$calls) {}
+            public function dispatch(WakeupIntent $intent, OperationContext $ctx): string { return '0194f3a0-9999-7000-8000-000000000002'; }
+            public function dispatchBatch(array $intents, OperationContext $ctx): array { return []; }
+            public function dispatchFromCursor(string $streamKey, ?string $cursor, int $batchSize, OperationContext $ctx): array { return ['dispatched' => 0, 'next_cursor' => null]; }
+            public function cancel(string $companyId, string $wakeupType, string $dedupeKey, ?OperationContext $context = null): ?string
+            {
+                $this->calls[] = ['companyId' => $companyId, 'wakeupType' => $wakeupType, 'dedupeKey' => $dedupeKey];
+
+                return '0194f3a0-9999-7000-8000-000000000009';
+            }
+        };
+        $delegatingScheduler = RlanvinRruleEvaluator::wakeupScheduler($cancellable, static fn (): OperationContext => $ctx);
+        $cancelledId = $delegatingScheduler->cancel(self::COMPANY_ID, 'tasks.due_reminder', 'due:1', $ctx);
+        self::assertSame('0194f3a0-9999-7000-8000-000000000009', $cancelledId);
+        self::assertSame([['companyId' => self::COMPANY_ID, 'wakeupType' => 'tasks.due_reminder', 'dedupeKey' => 'due:1']], $cancelledCalls);
     }
 
     /**

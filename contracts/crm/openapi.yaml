@@ -4,8 +4,2209 @@ info:
   version: "1.0.0"
   x-cell: "crm"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:9f6be927fe918e56f516889f2197fdbfda928d37afa5a7e73fc2c5acc0efb8bc"
+  x-manifest-hash: "jcs-sha256-v1:1d9e7ed49ac2c1fc19cbb3625838cf8d23ea72e66bd1f8ffc2f515925b5a567a"
 paths:
+  "/api/v1/access/assignments":
+    get:
+      operationId: "access.assignments.list"
+      summary: "List active role assignments for a target user across org nodes and resources."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:24791cbd7c1bd35ac3b9b7a130f7b082f6dcb45744a78ce85406e00b2a411759"
+      parameters:
+        - name: "roleId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "targetUserId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assignments:
+                    items:
+                      "$ref": "#/components/schemas/UserRoleAssignmentItem"
+                    type: "array"
+                  totalCount:
+                    type: "integer"
+                  userId:
+                    type: "string"
+                required:
+                  - "userId"
+                  - "assignments"
+                  - "totalCount"
+                type: "object"
+    post:
+      operationId: "access.assignments.assign_role"
+      summary: "Assign a role to a user within an org or resource scope under Poset anti-escalation checks."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:ceca616356db268f4694149a697fb7099105e514ef5c63476b8472b73fcc56bd"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                allowedStageIds:
+                  anyOf:
+                    - items:
+                        type: "string"
+                      type:
+                        - "array"
+                        - "null"
+                    - type: "null"
+                resourceRef:
+                  type:
+                    - "string"
+                    - "null"
+                roleId:
+                  type: "string"
+                scopeKind:
+                  type: "string"
+                scopeLtree:
+                  type:
+                    - "string"
+                    - "null"
+                targetCompanyId:
+                  type:
+                    - "string"
+                    - "null"
+                targetUserId:
+                  type: "string"
+              required:
+                - "targetUserId"
+                - "roleId"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assignmentId:
+                    type: "string"
+                  newRoleEpoch:
+                    type: "integer"
+                  roleId:
+                    type: "string"
+                  scopeKind:
+                    type: "string"
+                  targetUserId:
+                    type: "string"
+                required:
+                  - "assignmentId"
+                  - "targetUserId"
+                  - "roleId"
+                  - "scopeKind"
+                  - "newRoleEpoch"
+                type: "object"
+  "/api/v1/access/assignments/{assignmentId}/revoke":
+    post:
+      operationId: "access.assignments.revoke_role"
+      summary: "Revoke a user role assignment with anti-lockout enforcement and session invalidation."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:57e0aaa4b177c6cd951276e5bcf1b7dfe68b1a301f49120bbe5c28abb91fa128"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                assignmentId:
+                  type: "string"
+                reason:
+                  type: "string"
+              required:
+                - "assignmentId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assignmentId:
+                    type: "string"
+                  invalidatedSessions:
+                    type: "integer"
+                  newRoleEpoch:
+                    type: "integer"
+                  roleId:
+                    type: "string"
+                  targetUserId:
+                    type: "string"
+                required:
+                  - "assignmentId"
+                  - "targetUserId"
+                  - "roleId"
+                  - "invalidatedSessions"
+                  - "newRoleEpoch"
+                type: "object"
+  "/api/v1/access/explain":
+    post:
+      operationId: "access.decisions.explain"
+      summary: "Explain an authorization decision across all 7 security contours."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:3f1c37a687a34c22a8daf6eb95ef8ea0760688804ed3ae0256383ee0e3fe61d4"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedRevEpoch:
+                  type:
+                    - "integer"
+                    - "null"
+                fieldName:
+                  type:
+                    - "string"
+                    - "null"
+                intent:
+                  type: "string"
+                permissionKey:
+                  type: "string"
+                resourceRef:
+                  type:
+                    - "string"
+                    - "null"
+                stageId:
+                  type:
+                    - "string"
+                    - "null"
+                targetCompanyId:
+                  type:
+                    - "string"
+                    - "null"
+                targetDeptLtree:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "permissionKey"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  afterHookEffect:
+                    type:
+                      - "string"
+                      - "null"
+                  allowed:
+                    type: "boolean"
+                  contours:
+                    items:
+                      "$ref": "#/components/schemas/ExplainContourStep"
+                    type: "array"
+                  deniedAtContour:
+                    type:
+                      - "string"
+                      - "null"
+                  denyReason:
+                    type:
+                      - "string"
+                      - "null"
+                  isReadOnlyDegraded:
+                    type: "boolean"
+                  permissionKey:
+                    type: "string"
+                required:
+                  - "permissionKey"
+                  - "allowed"
+                  - "isReadOnlyDegraded"
+                  - "contours"
+                type: "object"
+  "/api/v1/access/permissions":
+    get:
+      operationId: "access.catalog.list_permissions"
+      summary: "List compiled permission catalog entries, scopes, risk classes, and FLS metadata."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:31225d76515bd8c7a9ce08ebad20b8ce5da2d12de28b899835d246e0ceb795bb"
+      parameters:
+        - name: "domain"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "grantableOnly"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+        - name: "tariffSlot"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  catalogSha256:
+                    type: "string"
+                  epochTag:
+                    type: "string"
+                  permissions:
+                    items:
+                      "$ref": "#/components/schemas/PermissionCatalogItem"
+                    type: "array"
+                required:
+                  - "catalogSha256"
+                  - "epochTag"
+                  - "permissions"
+                type: "object"
+  "/api/v1/access/roles":
+    get:
+      operationId: "access.roles.list"
+      summary: "List neutral system archetype roles and custom tenant roles."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:de856631d6f88ec04ba6c0dbb64518b1a64c08a2d800297c95463f37f927a07f"
+      parameters:
+        - name: "includeArchived"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+        - name: "requiredAppSlot"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  roles:
+                    items:
+                      "$ref": "#/components/schemas/RoleSummaryItem"
+                    type: "array"
+                  totalCount:
+                    type: "integer"
+                required:
+                  - "roles"
+                  - "totalCount"
+                type: "object"
+    post:
+      operationId: "access.roles.create"
+      summary: "Create a custom tenant role with AntiEscalationPolicyGuard and FLS mandatory-field checks."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:9d1e493ac9adacbd3a7aaf5422c0619836f6e5fe31dff527df85c1f4fe90726c"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                name:
+                  type: "string"
+                permissionItems:
+                  items:
+                    "$ref": "#/components/schemas/CreateRolePermissionItem"
+                  type: "array"
+                requiredAppSlot:
+                  type:
+                    - "string"
+                    - "null"
+                slug:
+                  type: "string"
+              required:
+                - "slug"
+                - "name"
+                - "permissionItems"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  name:
+                    type: "string"
+                  newCatalogEpoch:
+                    type: "integer"
+                  permissionCount:
+                    type: "integer"
+                  requiredAppSlot:
+                    type:
+                      - "string"
+                      - "null"
+                  roleId:
+                    type: "string"
+                  slug:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "roleId"
+                  - "slug"
+                  - "name"
+                  - "version"
+                  - "permissionCount"
+                  - "newCatalogEpoch"
+                type: "object"
+  "/api/v1/access/roles/{roleId}":
+    patch:
+      operationId: "access.roles.update"
+      summary: "Update a custom tenant role permissions and FLS policy under anti-escalation and OCC checks."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:6734d57085e5bd138d9c293b2174a73e10ff4ac75838a736cb34c3c2edf55792"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: "integer"
+                name:
+                  type: "string"
+                permissionItems:
+                  items:
+                    "$ref": "#/components/schemas/UpdateRolePermissionItem"
+                  type: "array"
+                requiredAppSlot:
+                  type:
+                    - "string"
+                    - "null"
+                roleId:
+                  type: "string"
+              required:
+                - "roleId"
+                - "name"
+                - "permissionItems"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  name:
+                    type: "string"
+                  newCatalogEpoch:
+                    type: "integer"
+                  permissionCount:
+                    type: "integer"
+                  roleId:
+                    type: "string"
+                  slug:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "roleId"
+                  - "slug"
+                  - "name"
+                  - "version"
+                  - "permissionCount"
+                  - "newCatalogEpoch"
+                type: "object"
+  "/api/v1/access/roles/{roleId}/permissions":
+    get:
+      operationId: "access.roles.get_permissions"
+      summary: "Get the permission matrix, data scopes, and FLS overrides for a specific role."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:92690ec72d012426284778f261fab99aa54a8cf1905890ea8365161cf7fe5791"
+      parameters:
+        - name: "roleId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  isSystem:
+                    type: "boolean"
+                  name:
+                    type: "string"
+                  permissions:
+                    items:
+                      "$ref": "#/components/schemas/RolePermissionMatrixItem"
+                    type: "array"
+                  requiredAppSlot:
+                    type:
+                      - "string"
+                      - "null"
+                  roleId:
+                    type: "string"
+                  slug:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "roleId"
+                  - "slug"
+                  - "name"
+                  - "isSystem"
+                  - "version"
+                  - "permissions"
+                type: "object"
+  "/api/v1/access/session/switch-role":
+    post:
+      operationId: "access.session.switch_active_role"
+      summary: "Switch the actor single active role in the current session after verifying AppSeat ownership."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:36cd6493974c76887507b5972ab7c2ec2a3d11f51bc6a78fc4e4c3751dc07539"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                boundCompanyId:
+                  type:
+                    - "string"
+                    - "null"
+                sessionId:
+                  type: "string"
+                targetRoleId:
+                  type: "string"
+              required:
+                - "sessionId"
+                - "targetRoleId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  emittedEventType:
+                    type: "string"
+                  previousRoleId:
+                    type:
+                      - "string"
+                      - "null"
+                  roleEpoch:
+                    type: "integer"
+                  selectedRoleId:
+                    type: "string"
+                  sessionId:
+                    type: "string"
+                required:
+                  - "sessionId"
+                  - "selectedRoleId"
+                  - "roleEpoch"
+                  - "emittedEventType"
+                type: "object"
+  "/api/v1/boards":
+    get:
+      operationId: "boards.boards.list"
+      summary: "List visible Kanban, Scrum, Gantt, and personal_plan boards"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:0b6c5b7b434b2522a72a5dff9349a5ecb3b51487fb0e879558e41cb2bd0b4129"
+      parameters:
+        - name: "columnMode"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "entityType"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "projectId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/boards/dependencies":
+    post:
+      operationId: "boards.dependencies.link"
+      summary: "Link an FS/SS/FF/SF Gantt entity dependency with DAG cycle guard and WorkCalendarReader lag calculation"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:329a90e807202d6e458a917585a90fc8ecd3f599800bc49783f108bbacb7e748"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                depType:
+                  type: "string"
+                lagWorkMinutes:
+                  type: "integer"
+                predecessorFinishIso:
+                  type:
+                    - "string"
+                    - "null"
+                predecessorId:
+                  type: "string"
+                predecessorStartIso:
+                  type:
+                    - "string"
+                    - "null"
+                predecessorType:
+                  type: "string"
+                successorId:
+                  type: "string"
+                successorType:
+                  type: "string"
+              required:
+                - "predecessorType"
+                - "predecessorId"
+                - "successorType"
+                - "successorId"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  constrainedBoundary:
+                    type:
+                      - "string"
+                      - "null"
+                  depType:
+                    type: "string"
+                  dependencyId:
+                    type: "string"
+                  earliestSuccessorIso:
+                    type:
+                      - "string"
+                      - "null"
+                  lagWorkMinutes:
+                    type: "integer"
+                  predecessorId:
+                    type: "string"
+                  predecessorType:
+                    type: "string"
+                  successorId:
+                    type: "string"
+                  successorType:
+                    type: "string"
+                required:
+                  - "dependencyId"
+                  - "predecessorType"
+                  - "predecessorId"
+                  - "successorType"
+                  - "successorId"
+                  - "depType"
+                  - "lagWorkMinutes"
+                type: "object"
+  "/api/v1/boards/{boardId}/cards":
+    get:
+      operationId: "boards.cards.get"
+      summary: "Get ordered board columns, positioned cards, and FLS-oracle-safe column summaries"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:bf44040144eb7e64fff09360ee4d60fdffdbc01977825bf370c7ebb3acb8b2e6"
+      parameters:
+        - name: "boardId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "candidateEntityIds"
+          in: "query"
+          required: false
+          schema:
+            items:
+              type: "string"
+            type: "array"
+        - name: "columnId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "sprintId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  boardId:
+                    type: "string"
+                  cards:
+                    items:
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "null"
+                      type: "object"
+                    type: "array"
+                  columnMode:
+                    type: "string"
+                  columns:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "boardId"
+                  - "columnMode"
+                  - "columns"
+                  - "cards"
+                type: "object"
+  "/api/v1/boards/{boardId}/cards/move":
+    post:
+      operationId: "boards.cards.move"
+      summary: "Move a card on a stage_backed, board_custom, or personal_plan board using LexoRank Base-62 with 2-byte jitter"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:89cad6ccb4d86560bd5bc7eb8a8b1549ab72e57e82923550ee48c22a985eac0e"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                boardId:
+                  type: "string"
+                causationDepth:
+                  type: "integer"
+                entityId:
+                  type: "string"
+                entityType:
+                  type: "string"
+                fromStageId:
+                  type:
+                    - "string"
+                    - "null"
+                nextRankKey:
+                  type:
+                    - "string"
+                    - "null"
+                prevRankKey:
+                  type:
+                    - "string"
+                    - "null"
+                sprintId:
+                  type:
+                    - "string"
+                    - "null"
+                targetColumnId:
+                  type: "string"
+              required:
+                - "boardId"
+                - "entityType"
+                - "entityId"
+                - "targetColumnId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  automationsTriggered:
+                    type: "integer"
+                  boardId:
+                    type: "string"
+                  columnId:
+                    type: "string"
+                  entityId:
+                    type: "string"
+                  entityType:
+                    type: "string"
+                  notificationsEmitted:
+                    type: "integer"
+                  rankKey:
+                    type: "string"
+                  rebalanceScheduled:
+                    type: "boolean"
+                  wipSoftWarning:
+                    type: "boolean"
+                required:
+                  - "boardId"
+                  - "entityType"
+                  - "entityId"
+                  - "columnId"
+                  - "rankKey"
+                  - "wipSoftWarning"
+                  - "rebalanceScheduled"
+                  - "automationsTriggered"
+                  - "notificationsEmitted"
+                type: "object"
+  "/api/v1/boards/{boardId}/columns":
+    patch:
+      operationId: "boards.columns.configure"
+      summary: "Configure or create board columns, WIP limits, stage bindings, and auto_mutations"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:84b18b8a9950b5695c04f5c304e523d72d1f8710beaf916a96948d020b6f3474"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                boardId:
+                  type: "string"
+                boardTitle:
+                  type:
+                    - "string"
+                    - "null"
+                columnMode:
+                  type:
+                    - "string"
+                    - "null"
+                columnsSpecJson:
+                  type: "string"
+                entityType:
+                  type:
+                    - "string"
+                    - "null"
+                expectedVersion:
+                  type:
+                    - "integer"
+                    - "null"
+                projectId:
+                  type:
+                    - "string"
+                    - "null"
+                subGroupByField:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "boardId"
+                - "columnsSpecJson"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  boardId:
+                    type: "string"
+                  columnMode:
+                    type: "string"
+                  columns:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  version:
+                    type: "integer"
+                required:
+                  - "boardId"
+                  - "columnMode"
+                  - "version"
+                  - "columns"
+                type: "object"
+  "/api/v1/boards/{boardId}/columns/rebalance":
+    post:
+      operationId: "boards.columns.rebalance_window"
+      summary: "Locally rebalance a window W <= 512 of board card rank keys under FOR UPDATE SKIP LOCKED back to <= 5 bytes"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:cb4903c27616f9bba71898bf27318d720399cccfd837e178c59f7e0a201ab04d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                aroundRankKey:
+                  type:
+                    - "string"
+                    - "null"
+                boardId:
+                  type: "string"
+                columnId:
+                  type: "string"
+                windowSize:
+                  type: "integer"
+              required:
+                - "boardId"
+                - "columnId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  boardId:
+                    type: "string"
+                  columnId:
+                    type: "string"
+                  maxKeyLengthAfter:
+                    type: "integer"
+                  rebalancedCount:
+                    type: "integer"
+                required:
+                  - "boardId"
+                  - "columnId"
+                  - "rebalancedCount"
+                  - "maxKeyLengthAfter"
+                type: "object"
+  "/api/v1/boards/{boardId}/sprints/plan":
+    post:
+      operationId: "boards.sprints.plan"
+      summary: "Plan a Scrum sprint by assigning backlog cards to sprint_id and allocating Base-62 ranks"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:92c80fc4479353fefb87bda768ab7fec2e8abeed8a2bef392079d4574199c431"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                boardId:
+                  type: "string"
+                entityIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                entityType:
+                  type: "string"
+                sprintId:
+                  type: "string"
+                targetColumnId:
+                  type: "string"
+              required:
+                - "boardId"
+                - "sprintId"
+                - "targetColumnId"
+                - "entityType"
+                - "entityIds"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  boardId:
+                    type: "string"
+                  columnId:
+                    type: "string"
+                  plannedCardsCount:
+                    type: "integer"
+                  sprintId:
+                    type: "string"
+                required:
+                  - "boardId"
+                  - "sprintId"
+                  - "columnId"
+                  - "plannedCardsCount"
+                type: "object"
+  "/api/v1/constructors/blueprints":
+    post:
+      operationId: "constructors.blueprints.create"
+      summary: "Create a reusable task or project template blueprint."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:41411e80a89a30671e2c52a73a4105c9eb28fd7208b70d3d7ada62dcf40cdd8d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                blueprintKind:
+                  type: "string"
+                specJson:
+                  type: "string"
+                title:
+                  type: "string"
+              required:
+                - "blueprintKind"
+                - "title"
+                - "specJson"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  blueprintId:
+                    type: "string"
+                  blueprintKind:
+                    type: "string"
+                  dagEdgesCount:
+                    type: "integer"
+                  tasksCount:
+                    type: "integer"
+                  title:
+                    type: "string"
+                required:
+                  - "blueprintId"
+                  - "blueprintKind"
+                  - "title"
+                  - "tasksCount"
+                  - "dagEdgesCount"
+                type: "object"
+  "/api/v1/constructors/blueprints/{blueprintId}/instantiate":
+    post:
+      operationId: "constructors.blueprints.instantiate"
+      summary: "Instantiate a task or project blueprint using work calendar offsets and role bindings."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:764d0949ed5235065494b1d56aad7c88a05c4bfc9183f6b837a76dfe6b038fb3"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                anchorDateIso:
+                  type: "string"
+                blueprintId:
+                  type: "string"
+                roleBindingsJson:
+                  type: "string"
+              required:
+                - "blueprintId"
+                - "anchorDateIso"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  anchorDate:
+                    type: "string"
+                  blueprintId:
+                    type: "string"
+                  blueprintKind:
+                    type: "string"
+                  dagEdges:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  recurrenceRrule:
+                    type:
+                      - "string"
+                      - "null"
+                  tasks:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "blueprintId"
+                  - "blueprintKind"
+                  - "anchorDate"
+                  - "tasks"
+                  - "dagEdges"
+                type: "object"
+  "/api/v1/constructors/entities/{entityTypeKey}/fields":
+    post:
+      operationId: "constructors.fields.define"
+      summary: "Define a custom field across 17 canonical types with sidecar index/unique quotas and 0 DDL."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:f95f8d39214748b524a6bde9a78849df7bd49ff1567636588e06740b04f34daa"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                configJson:
+                  type: "string"
+                decimalScale:
+                  type:
+                    - "integer"
+                    - "null"
+                dictionaryId:
+                  type:
+                    - "string"
+                    - "null"
+                entityTypeKey:
+                  type: "string"
+                fieldSlug:
+                  type: "string"
+                fieldType:
+                  type: "string"
+                fieldUid:
+                  type: "string"
+                formulaAstJson:
+                  type:
+                    - "string"
+                    - "null"
+                isIndexed:
+                  type: "boolean"
+                isRequired:
+                  type: "boolean"
+                isUnique:
+                  type: "boolean"
+                optionsJson:
+                  type: "string"
+              required:
+                - "entityTypeKey"
+                - "fieldUid"
+                - "fieldSlug"
+                - "fieldType"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  ddlStatementsExecuted:
+                    type: "integer"
+                  entityTypeKey:
+                    type: "string"
+                  fieldDefinitionId:
+                    type: "string"
+                  fieldSlug:
+                    type: "string"
+                  fieldType:
+                    type: "string"
+                  fieldUid:
+                    type: "string"
+                  isIndexed:
+                    type: "boolean"
+                  isRequired:
+                    type: "boolean"
+                  isUnique:
+                    type: "boolean"
+                  optionsCount:
+                    type: "integer"
+                required:
+                  - "fieldDefinitionId"
+                  - "entityTypeKey"
+                  - "fieldUid"
+                  - "fieldSlug"
+                  - "fieldType"
+                  - "isIndexed"
+                  - "isUnique"
+                  - "isRequired"
+                  - "optionsCount"
+                type: "object"
+  "/api/v1/constructors/entities/{entityTypeKey}/schema":
+    get:
+      operationId: "constructors.schema.list"
+      summary: "Inspect custom field definitions, index/unique quota consumption, and CardLayouts for an entity type."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:afc561471fafd51cc1532a64a92d7c35bb402d2d73c87c4d54066c0e950ad42a"
+      parameters:
+        - name: "entityTypeKey"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  cardLayouts:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  entityTypeKey:
+                    type: "string"
+                  fields:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  indexedFieldsUsed:
+                    type: "integer"
+                  maxIndexedFields:
+                    type: "integer"
+                  maxUniqueFields:
+                    type: "integer"
+                  uniqueFieldsUsed:
+                    type: "integer"
+                required:
+                  - "entityTypeKey"
+                  - "fields"
+                  - "cardLayouts"
+                  - "indexedFieldsUsed"
+                  - "maxIndexedFields"
+                  - "uniqueFieldsUsed"
+                  - "maxUniqueFields"
+                type: "object"
+  "/api/v1/constructors/entities/{entityType}/layout":
+    patch:
+      operationId: "constructors.layouts.update"
+      summary: "Update or create a CardLayout profile per entity type, pipeline, and role."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:a88752c148b8a3a49de66672e0ebe4346c2f3c165e0720fabd9a5412440ef1ad"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                entityType:
+                  type: "string"
+                guestSafeFields:
+                  items:
+                    type: "string"
+                  type: "array"
+                kanbanPreviewFields:
+                  items:
+                    type: "string"
+                  type: "array"
+                pipelineId:
+                  type:
+                    - "string"
+                    - "null"
+                quickCreateFields:
+                  items:
+                    type: "string"
+                  type: "array"
+                tabsSchemaJson:
+                  type: "string"
+                targetRoleId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "entityType"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  entityType:
+                    type: "string"
+                  guestSafeFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  kanbanPreviewFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  layoutId:
+                    type: "string"
+                  pipelineId:
+                    type:
+                      - "string"
+                      - "null"
+                  quickCreateFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  tabsSchemaJson:
+                    type: "string"
+                  targetRoleId:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "layoutId"
+                  - "entityType"
+                  - "tabsSchemaJson"
+                  - "kanbanPreviewFields"
+                  - "quickCreateFields"
+                  - "guestSafeFields"
+                type: "object"
+  "/api/v1/entities/relations":
+    post:
+      operationId: "entities.relations.link"
+      summary: "Link two entities in the relation graph (dual-end ACL, JCS idempotency, core.entity.updated.v1)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:151f49a582d2bc3471f011e120ba4846254341cd1baa62a46b5ceeb8ef9f620a"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                metadataJson:
+                  type: "string"
+                relationKind:
+                  type: "string"
+                sourceId:
+                  type: "string"
+                sourceType:
+                  type: "string"
+                targetId:
+                  type: "string"
+                targetType:
+                  type: "string"
+              required:
+                - "sourceType"
+                - "sourceId"
+                - "targetType"
+                - "targetId"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  changed:
+                    type: "boolean"
+                  relation:
+                    "$ref": "#/components/schemas/EntityRelationDto"
+                  replayed:
+                    type: "boolean"
+                required:
+                  - "relation"
+                  - "changed"
+                type: "object"
+  "/api/v1/entities/relations/{relationId}":
+    delete:
+      operationId: "entities.relations.unlink"
+      summary: "Archive a relation edge between two entities (JCS idempotency, core.entity.updated.v1)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:150c6447339d4351dd5e3bf7522f2d7186e75ce855b0a47892b85854b403dd11"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                relationId:
+                  type: "string"
+              required:
+                - "relationId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  relationId:
+                    type: "string"
+                  relationState:
+                    type: "string"
+                  replayed:
+                    type: "boolean"
+                required:
+                  - "relationId"
+                  - "relationState"
+                type: "object"
+  "/api/v1/entities/search":
+    post:
+      operationId: "entities.search"
+      summary: "Search entities via tsv_public/tsv_restricted BitmapOr + trigram 0.35 with EntityAuthority filtering."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a19daf97412952a908f31c9711399bcdc2e056b7e578834d54418f066c75a67f"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                entityTypes:
+                  items:
+                    type: "string"
+                  type: "array"
+                limit:
+                  type: "integer"
+                minLsn:
+                  type:
+                    - "string"
+                    - "null"
+                query:
+                  type: "string"
+              required:
+                - "query"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  hits:
+                    items:
+                      "$ref": "#/components/schemas/SearchEntityHitDto"
+                    type: "array"
+                required:
+                  - "hits"
+                type: "object"
+  "/api/v1/entities/types/runtime":
+    post:
+      operationId: "entities.types.register_runtime"
+      summary: "Register a runtime smart-process entity type sp.<slug> (catalog row, 0 DDL)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:92466da7b446e00ad6c434cef0bdb59b0f2233aa3ee5dad7446f37bc34e1c41e"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                discussionEnabled:
+                  type: "boolean"
+                requiresAppSeat:
+                  type: "boolean"
+                slug:
+                  type: "string"
+                tariffSlot:
+                  type:
+                    - "string"
+                    - "null"
+                titlePlural:
+                  type: "string"
+                titleSingular:
+                  type: "string"
+              required:
+                - "slug"
+                - "titleSingular"
+                - "titlePlural"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  capabilityPrefix:
+                    type: "string"
+                  ddlStatementsExecuted:
+                    type: "integer"
+                  replayed:
+                    type: "boolean"
+                  schemaVersion:
+                    type: "integer"
+                  sourceKind:
+                    type: "string"
+                  typeKey:
+                    type: "string"
+                required:
+                  - "typeKey"
+                  - "sourceKind"
+                  - "capabilityPrefix"
+                  - "schemaVersion"
+                type: "object"
+  "/api/v1/entities/{entityType}/{entityId}/relations":
+    get:
+      operationId: "entities.relations.list"
+      summary: "List relations of an entity (dual-end ACL via EntityAuthority)."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:7157068542966c545e3c86e950c293ca96c59ed88122969e54e39181a20091b4"
+      parameters:
+        - name: "afterId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "direction"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "entityId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "entityType"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  nextAfterId:
+                    type:
+                      - "string"
+                      - "null"
+                  relations:
+                    items:
+                      "$ref": "#/components/schemas/EntityRelationDto"
+                    type: "array"
+                required:
+                  - "relations"
+                type: "object"
+  "/api/v1/projects":
+    get:
+      operationId: "projects.projects.list"
+      summary: "List visible project workspaces with deterministic space IDs and provisioning state"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:4979f7ed29394ad1d73a3b2a215ec34e65370f7763dd19e12a88bc1ea64ecd12"
+      parameters:
+        - name: "afterId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "kind"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  nextAfterId:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/projects/from-template":
+    post:
+      operationId: "projects.projects.create_from_template"
+      summary: "Create a project collaboration workspace from template with deterministic UUIDv5 Drive/Chat/Feed spaces"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:7b60c030bbaac1cc9a2dd87147072e2d2f37d563b0e6a8f11450a1b106bed33f"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                code:
+                  type: "string"
+                customFieldsJson:
+                  type: "string"
+                enabledFeatures:
+                  items:
+                    type: "string"
+                  type: "array"
+                kind:
+                  type: "string"
+                scrumConfigJson:
+                  type: "string"
+                seedFolders:
+                  items:
+                    type: "string"
+                  type: "array"
+                templateKey:
+                  type:
+                    - "string"
+                    - "null"
+                title:
+                  type: "string"
+                visibility:
+                  type: "string"
+              required:
+                - "code"
+                - "title"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  aclEpoch:
+                    type: "integer"
+                  chatSpaceId:
+                    type: "string"
+                  code:
+                    type: "string"
+                  driveId:
+                    type: "string"
+                  feedGroupId:
+                    type: "string"
+                  kind:
+                    type: "string"
+                  principalGroupUrns:
+                    additionalProperties:
+                      type: "string"
+                    type: "object"
+                  projectId:
+                    type: "string"
+                  provisioningState:
+                    type: "string"
+                  status:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                  visibility:
+                    type: "string"
+                required:
+                  - "projectId"
+                  - "code"
+                  - "title"
+                  - "kind"
+                  - "visibility"
+                  - "status"
+                  - "driveId"
+                  - "chatSpaceId"
+                  - "feedGroupId"
+                  - "provisioningState"
+                  - "aclEpoch"
+                  - "version"
+                  - "principalGroupUrns"
+                type: "object"
+  "/api/v1/projects/{projectId}":
+    get:
+      operationId: "projects.projects.get"
+      summary: "Get project workspace details, Principal-Group URNs, and guest-filtered entity links"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:f4f55767acb91d6aaa292f1dd974506978bf17c2fa912a7b3844c23a7b89f3bb"
+      parameters:
+        - name: "projectId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  aclEpoch:
+                    type: "integer"
+                  actorPrincipalUrns:
+                    items:
+                      type: "string"
+                    type: "array"
+                  chatSpaceId:
+                    type: "string"
+                  code:
+                    type: "string"
+                  driveId:
+                    type: "string"
+                  effectiveProjectRole:
+                    type: "string"
+                  features:
+                    additionalProperties:
+                      type: "boolean"
+                    type: "object"
+                  feedGroupId:
+                    type: "string"
+                  kind:
+                    type: "string"
+                  ownerUserId:
+                    type: "string"
+                  principalGroupUrns:
+                    additionalProperties:
+                      type: "string"
+                    type: "object"
+                  projectId:
+                    type: "string"
+                  provisioningState:
+                    type: "string"
+                  status:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                  visibility:
+                    type: "string"
+                  visibleEntityLinks:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "projectId"
+                  - "code"
+                  - "title"
+                  - "kind"
+                  - "visibility"
+                  - "status"
+                  - "driveId"
+                  - "chatSpaceId"
+                  - "feedGroupId"
+                  - "provisioningState"
+                  - "aclEpoch"
+                  - "version"
+                  - "ownerUserId"
+                  - "effectiveProjectRole"
+                  - "principalGroupUrns"
+                  - "actorPrincipalUrns"
+                  - "visibleEntityLinks"
+                type: "object"
+    patch:
+      operationId: "projects.projects.update"
+      summary: "Update project metadata, visibility, features, and custom fields under OCC"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:393ffe469f2f599ea57789adb5917eedb4a0fc8430861962f87d1e98f760d19e"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                customFieldsJson:
+                  type:
+                    - "string"
+                    - "null"
+                enabledFeatures:
+                  anyOf:
+                    - items:
+                        type: "string"
+                      type:
+                        - "array"
+                        - "null"
+                    - type: "null"
+                expectedVersion:
+                  type: "integer"
+                projectId:
+                  type: "string"
+                scrumConfigJson:
+                  type:
+                    - "string"
+                    - "null"
+                title:
+                  type:
+                    - "string"
+                    - "null"
+                visibility:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "projectId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  aclEpoch:
+                    type: "integer"
+                  projectId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                  visibility:
+                    type: "string"
+                required:
+                  - "projectId"
+                  - "title"
+                  - "visibility"
+                  - "status"
+                  - "aclEpoch"
+                  - "version"
+                type: "object"
+  "/api/v1/projects/{projectId}/departments":
+    post:
+      operationId: "projects.departments.bind"
+      summary: "Bind or unbind an organization ltree department on a project and sync Principal-Group URN epoch"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:eccf9c454a85410bd8b1716abd5b0cbcb4cfc51254fae6c4f02b911bbac0f9ff"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                defaultProjectRole:
+                  type: "string"
+                deptPath:
+                  type: "string"
+                includeSubdepartments:
+                  type: "boolean"
+                mutation:
+                  type: "string"
+                projectId:
+                  type: "string"
+              required:
+                - "projectId"
+                - "mutation"
+                - "deptPath"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  aclEpoch:
+                    type: "integer"
+                  departmentUrn:
+                    type: "string"
+                  deptPath:
+                    type: "string"
+                  mutation:
+                    type: "string"
+                  projectId:
+                    type: "string"
+                required:
+                  - "projectId"
+                  - "deptPath"
+                  - "mutation"
+                  - "departmentUrn"
+                  - "aclEpoch"
+                type: "object"
+  "/api/v1/projects/{projectId}/links":
+    post:
+      operationId: "projects.projects.link_entity"
+      summary: "Link or unlink a business entity on a project workspace with guest summary exposure control"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:c329849b4e489d80fa57c674b603f6aceff66994f5a51a41d17cd7ee58fff849"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                entityId:
+                  type: "string"
+                entityType:
+                  type: "string"
+                exposeSummaryToGuests:
+                  type: "boolean"
+                mutation:
+                  type: "string"
+                projectId:
+                  type: "string"
+              required:
+                - "projectId"
+                - "entityType"
+                - "entityId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  entityId:
+                    type: "string"
+                  entityType:
+                    type: "string"
+                  exposeSummaryToGuests:
+                    type: "boolean"
+                  linked:
+                    type: "boolean"
+                  projectId:
+                    type: "string"
+                required:
+                  - "projectId"
+                  - "entityType"
+                  - "entityId"
+                  - "exposeSummaryToGuests"
+                  - "linked"
+                type: "object"
+  "/api/v1/projects/{projectId}/members":
+    post:
+      operationId: "projects.members.manage"
+      summary: "Add, update, or remove a project member, atomically bump acl_epoch, and sync Principal-Group URN delta"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:61931a3a9e56d242f5947db8d9128829f29c091a5b5f73055248582711671bdc"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                guestScope:
+                  type: "string"
+                mutation:
+                  type: "string"
+                projectId:
+                  type: "string"
+                projectRole:
+                  type: "string"
+                requiredAppSeat:
+                  type:
+                    - "string"
+                    - "null"
+                userId:
+                  type: "string"
+              required:
+                - "projectId"
+                - "mutation"
+                - "userId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  aclEpoch:
+                    type: "integer"
+                  mutation:
+                    type: "string"
+                  principalUrn:
+                    type: "string"
+                  projectId:
+                    type: "string"
+                  userId:
+                    type: "string"
+                required:
+                  - "projectId"
+                  - "userId"
+                  - "mutation"
+                  - "principalUrn"
+                  - "aclEpoch"
+                type: "object"
+  "/api/v1/projects/{projectId}/status":
+    post:
+      operationId: "projects.projects.transition_status"
+      summary: "Transition project lifecycle status (active, on_hold, completed, archived, legal_hold)"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:6b57836cc31853628675ec1401b4d4efa1bf8c8c1f0ed9de31c23f1c6803266d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: "integer"
+                projectId:
+                  type: "string"
+                targetStatus:
+                  type: "string"
+              required:
+                - "projectId"
+                - "targetStatus"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  previousStatus:
+                    type: "string"
+                  projectId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "projectId"
+                  - "previousStatus"
+                  - "status"
+                  - "version"
+                type: "object"
   "/api/v1/sales/activities":
     post:
       operationId: "sales.activities.log"
@@ -1296,8 +3497,2586 @@ paths:
                   - "qualifiedKind"
                   - "qualifiedEntityId"
                 type: "object"
+  "/api/v1/settings/definitions":
+    get:
+      operationId: "settings.list_definitions"
+      summary: "List registered setting definitions with clamped pagination and redacted secret defaults."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:6501a69cf35e3083f95addb6eca474f622e753b8f90dae68ad65dfad68f70948"
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "modulePrefix"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/settings/effective":
+    get:
+      operationId: "settings.resolve_effective"
+      summary: "Resolve the effective setting value across the 7-level cascade via Redis epoch cache."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:d96caa673e7baf7fe470bb07fefa2cdd3fd3640b55c8f72a5812f167da97e37b"
+      parameters:
+        - name: "departmentId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "deptPath"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "settingKey"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "targetRoleId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "targetUserId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  effectiveLevel:
+                    enum:
+                      - 1
+                      - 2
+                      - 3
+                      - 4
+                      - 5
+                      - 6
+                      - 7
+                    type: "integer"
+                  effectiveScopeRef:
+                    type: "string"
+                  fromCache:
+                    type: "boolean"
+                  isSecret:
+                    type: "boolean"
+                  locked:
+                    type: "boolean"
+                  settingKey:
+                    type: "string"
+                  valueJson:
+                    type: "string"
+                required:
+                  - "settingKey"
+                  - "valueJson"
+                  - "effectiveLevel"
+                  - "effectiveScopeRef"
+                  - "locked"
+                  - "isSecret"
+                type: "object"
+  "/api/v1/settings/explain":
+    get:
+      operationId: "settings.explain_cascade"
+      summary: "Explain all 7 cascade levels, department ltree nodes, parent locks, and discarded lower overrides."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:fe7649744910e10a4dac2ffda34edeead58de49562e50c4c589143ecaa5c713b"
+      parameters:
+        - name: "departmentId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "deptPath"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "settingKey"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "targetRoleId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "targetUserId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  effectiveLevel:
+                    enum:
+                      - 1
+                      - 2
+                      - 3
+                      - 4
+                      - 5
+                      - 6
+                      - 7
+                    type: "integer"
+                  effectiveScopeRef:
+                    type: "string"
+                  effectiveValueJson:
+                    type: "string"
+                  isSecret:
+                    type: "boolean"
+                  locked:
+                    type: "boolean"
+                  lockedByLevel:
+                    anyOf:
+                      - enum:
+                          - 1
+                          - 2
+                          - 3
+                          - 4
+                          - 5
+                          - 6
+                          - 7
+                        type: "integer"
+                      - type: "null"
+                  settingKey:
+                    type: "string"
+                  steps:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "settingKey"
+                  - "effectiveValueJson"
+                  - "effectiveLevel"
+                  - "effectiveScopeRef"
+                  - "locked"
+                  - "isSecret"
+                  - "steps"
+                type: "object"
+  "/api/v1/settings/overrides":
+    put:
+      operationId: "settings.set_override"
+      summary: "Create or update a setting override with JSON Schema 2020-12 validation, PAE secret encryption, and OCC."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:5d1ccd786de831691bf449898c1e6c9eb8490f2164913c8d8813dbf566c00cba"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                departmentId:
+                  type:
+                    - "string"
+                    - "null"
+                deptPath:
+                  type:
+                    - "string"
+                    - "null"
+                expectedVersion:
+                  type:
+                    - "integer"
+                    - "null"
+                lockedByParent:
+                  type: "boolean"
+                scopeLevel:
+                  enum:
+                    - 1
+                    - 2
+                    - 3
+                    - 4
+                    - 5
+                    - 6
+                    - 7
+                  type: "integer"
+                scopeRef:
+                  type:
+                    - "string"
+                    - "null"
+                settingKey:
+                  type: "string"
+                targetRoleId:
+                  type:
+                    - "string"
+                    - "null"
+                targetUserId:
+                  type:
+                    - "string"
+                    - "null"
+                valueJson:
+                  type: "string"
+              required:
+                - "settingKey"
+                - "scopeLevel"
+                - "valueJson"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  cacheEpoch:
+                    type: "integer"
+                  deptPath:
+                    type:
+                      - "string"
+                      - "null"
+                  isSecret:
+                    type: "boolean"
+                  lockedByParent:
+                    type: "boolean"
+                  overrideId:
+                    type: "string"
+                  scopeLevel:
+                    enum:
+                      - 1
+                      - 2
+                      - 3
+                      - 4
+                      - 5
+                      - 6
+                      - 7
+                    type: "integer"
+                  scopeRef:
+                    type: "string"
+                  settingKey:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "overrideId"
+                  - "settingKey"
+                  - "scopeLevel"
+                  - "scopeRef"
+                  - "lockedByParent"
+                  - "version"
+                  - "isSecret"
+                  - "cacheEpoch"
+                type: "object"
+  "/api/v1/settings/overrides/reset":
+    post:
+      operationId: "settings.reset_override"
+      summary: "Reset (delete) a scoped setting override with OCC check and invalidate the account cache epoch."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:0b6201faa72011d17c57d0d884d44cb3986820d075137e1404672f09ebe00051"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                departmentId:
+                  type:
+                    - "string"
+                    - "null"
+                deptPath:
+                  type:
+                    - "string"
+                    - "null"
+                expectedVersion:
+                  type: "integer"
+                scopeLevel:
+                  enum:
+                    - 1
+                    - 2
+                    - 3
+                    - 4
+                    - 5
+                    - 6
+                    - 7
+                  type: "integer"
+                scopeRef:
+                  type:
+                    - "string"
+                    - "null"
+                settingKey:
+                  type: "string"
+                targetRoleId:
+                  type:
+                    - "string"
+                    - "null"
+                targetUserId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "settingKey"
+                - "scopeLevel"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  cacheEpoch:
+                    type: "integer"
+                  deleted:
+                    type: "boolean"
+                  scopeLevel:
+                    enum:
+                      - 1
+                      - 2
+                      - 3
+                      - 4
+                      - 5
+                      - 6
+                      - 7
+                    type: "integer"
+                  settingKey:
+                    type: "string"
+                required:
+                  - "settingKey"
+                  - "scopeLevel"
+                  - "deleted"
+                  - "cacheEpoch"
+                type: "object"
+  "/api/v1/smart-processes/types":
+    get:
+      operationId: "smart_process.types.list"
+      summary: "List registered dynamic smart-process types for the active company."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a26af581ef4425c5ee5ce9a032a69425ed16a10260ccfb46f95d4e0644391063"
+      parameters:
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  total:
+                    type: "integer"
+                required:
+                  - "items"
+                  - "total"
+                type: "object"
+  "/api/v1/smart-processes/types/{typeSlug}":
+    get:
+      operationId: "smart_process.types.describe"
+      summary: "Describe a smart-process type with its pipelines, stages, custom fields, and quota usage."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:dd30408a926d6bdb909c3eda82baf5d0a3ac0ab88e276deb3ce375f991ea652e"
+      parameters:
+        - name: "typeSlug"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  entityTypeKey:
+                    type: "string"
+                  fields:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  indexedFieldsUsed:
+                    type: "integer"
+                  pipelines:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  processTypeId:
+                    type: "string"
+                  schemaVersion:
+                    type: "integer"
+                  slug:
+                    type: "string"
+                  stages:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  title:
+                    type: "string"
+                  uniqueFieldsUsed:
+                    type: "integer"
+                required:
+                  - "processTypeId"
+                  - "slug"
+                  - "entityTypeKey"
+                  - "title"
+                  - "schemaVersion"
+                  - "pipelines"
+                  - "stages"
+                  - "fields"
+                  - "indexedFieldsUsed"
+                  - "uniqueFieldsUsed"
+                type: "object"
+  "/api/v1/smart-processes/types/{typeSlug}/evolve":
+    post:
+      operationId: "smart_process.schema.evolve"
+      summary: "Create or evolve a smart-process type, pipelines, stages, and FLS rules with 0 DDL."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:bb02b3465478cb7a12292093dabd6ca33e8117f0c3822369ff4a95666856eea0"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                defaultPipelineTitle:
+                  type:
+                    - "string"
+                    - "null"
+                dryRun:
+                  type: "boolean"
+                flsPoliciesJson:
+                  type: "string"
+                stagesJson:
+                  type: "string"
+                title:
+                  type: "string"
+                titlePlural:
+                  type: "string"
+                typeSlug:
+                  type: "string"
+              required:
+                - "typeSlug"
+                - "title"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  ddlStatementsExecuted:
+                    type: "integer"
+                  dryRun:
+                    type: "boolean"
+                  entityTypeKey:
+                    type: "string"
+                  flsPoliciesUpserted:
+                    type: "integer"
+                  processTypeId:
+                    type: "string"
+                  registeredInEntityDirectory:
+                    type: "boolean"
+                  schemaVersion:
+                    type: "integer"
+                  slug:
+                    type: "string"
+                  stagesUpserted:
+                    type: "integer"
+                  title:
+                    type: "string"
+                required:
+                  - "processTypeId"
+                  - "slug"
+                  - "entityTypeKey"
+                  - "title"
+                  - "schemaVersion"
+                  - "dryRun"
+                  - "registeredInEntityDirectory"
+                  - "stagesUpserted"
+                  - "flsPoliciesUpserted"
+                type: "object"
+  "/api/v1/smart-processes/{typeSlug}/records":
+    get:
+      operationId: "smart_process.records.search"
+      summary: "Search smart-process records through leakproof sidecar typed indexes with FLS anti-oracle protection."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:02c99401f75926fc08df53d66d74849e5e14140a55f3b4f209e793a40530abd2"
+      parameters:
+        - name: "filtersJson"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "offset"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "sortDirection"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "sortFieldUid"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "typeSlug"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  "_fls_masked_fields":
+                    items:
+                      type: "string"
+                    type: "array"
+                  entityTypeKey:
+                    type: "string"
+                  items:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  limit:
+                    type: "integer"
+                  offset:
+                    type: "integer"
+                  total:
+                    type: "integer"
+                required:
+                  - "entityTypeKey"
+                  - "items"
+                  - "total"
+                  - "limit"
+                  - "offset"
+                type: "object"
+    post:
+      operationId: "smart_process.records.create"
+      summary: "Create a smart-process record with synchronous leakproof sidecar index projection."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:2d160b51e5ade1d4e310fc8e990ccc6804d7974db2ab37f6551ac783b35fa7c4"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                customFieldsJson:
+                  type: "string"
+                ownerUserId:
+                  type:
+                    - "string"
+                    - "null"
+                pipelineId:
+                  type:
+                    - "string"
+                    - "null"
+                stageId:
+                  type:
+                    - "string"
+                    - "null"
+                title:
+                  type: "string"
+                typeSlug:
+                  type: "string"
+              required:
+                - "typeSlug"
+                - "title"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  "_fls_masked_fields":
+                    items:
+                      type: "string"
+                    type: "array"
+                  customFieldsJson:
+                    type: "string"
+                  ddlStatementsExecuted:
+                    type: "integer"
+                  entityTypeKey:
+                    type: "string"
+                  ownerUserId:
+                    type: "string"
+                  pipelineId:
+                    type:
+                      - "string"
+                      - "null"
+                  recordId:
+                    type: "string"
+                  stageId:
+                    type:
+                      - "string"
+                      - "null"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "recordId"
+                  - "entityTypeKey"
+                  - "title"
+                  - "ownerUserId"
+                  - "customFieldsJson"
+                  - "version"
+                type: "object"
+  "/api/v1/smart-processes/{typeSlug}/records/{recordId}":
+    delete:
+      operationId: "smart_process.records.delete"
+      summary: "Delete a smart-process record and purge its sidecar index rows."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:df53161d8d2ee3d842686d50f7c3d1569a7fe19f7493255cd49c758348aa6a1b"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                recordId:
+                  type: "string"
+                typeSlug:
+                  type: "string"
+              required:
+                - "typeSlug"
+                - "recordId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  deleted:
+                    type: "boolean"
+                  entityTypeKey:
+                    type: "string"
+                  recordId:
+                    type: "string"
+                required:
+                  - "recordId"
+                  - "entityTypeKey"
+                  - "deleted"
+                type: "object"
+    get:
+      operationId: "smart_process.records.get_card"
+      summary: "Get a smart-process record card projected with CardLayout and 4-contour FLS."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:9c513d728336d17038ca2334d164692aa37cb59e86e770e05a28500e70e24aae"
+      parameters:
+        - name: "guestMode"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+        - name: "recordId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "typeSlug"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  "_fls_masked_fields":
+                    items:
+                      type: "string"
+                    type: "array"
+                  entityTypeKey:
+                    type: "string"
+                  fieldsJson:
+                    type: "string"
+                  guestSafeFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  kanbanPreviewFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  layoutId:
+                    type:
+                      - "string"
+                      - "null"
+                  ownerUserId:
+                    type: "string"
+                  pipelineId:
+                    type:
+                      - "string"
+                      - "null"
+                  quickCreateFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  recordId:
+                    type: "string"
+                  stageId:
+                    type:
+                      - "string"
+                      - "null"
+                  tabsSchemaJson:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "recordId"
+                  - "entityTypeKey"
+                  - "title"
+                  - "ownerUserId"
+                  - "version"
+                  - "tabsSchemaJson"
+                  - "fieldsJson"
+                  - "kanbanPreviewFields"
+                  - "quickCreateFields"
+                  - "guestSafeFields"
+                  - "_fls_masked_fields"
+                type: "object"
+    patch:
+      operationId: "smart_process.records.update"
+      summary: "Update a smart-process record and resynchronize sidecar indexes atomically."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:db3f6faa13b1c2371fa94fe7017153869026e186a751e67bee97a07f7cbe9e26"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                customFieldsPatchJson:
+                  type: "string"
+                expectedVersion:
+                  type: "integer"
+                ownerUserId:
+                  type:
+                    - "string"
+                    - "null"
+                recordId:
+                  type: "string"
+                title:
+                  type:
+                    - "string"
+                    - "null"
+                typeSlug:
+                  type: "string"
+              required:
+                - "typeSlug"
+                - "recordId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  "_fls_masked_fields":
+                    items:
+                      type: "string"
+                    type: "array"
+                  customFieldsJson:
+                    type: "string"
+                  entityTypeKey:
+                    type: "string"
+                  ownerUserId:
+                    type: "string"
+                  recordId:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "recordId"
+                  - "entityTypeKey"
+                  - "title"
+                  - "ownerUserId"
+                  - "customFieldsJson"
+                  - "version"
+                type: "object"
+  "/api/v1/smart-processes/{typeSlug}/records/{recordId}/move-stage":
+    post:
+      operationId: "smart_process.records.move_stage"
+      summary: "Move a smart-process record to a target stage with stage-gate and FLS checks."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:1207ce1eb982a145d0eb4df3139daddf3b67765cd27cc497413072f847c1011a"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: "integer"
+                recordId:
+                  type: "string"
+                targetPipelineId:
+                  type:
+                    - "string"
+                    - "null"
+                targetStageId:
+                  type: "string"
+                typeSlug:
+                  type: "string"
+              required:
+                - "typeSlug"
+                - "recordId"
+                - "targetStageId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  currentStageId:
+                    type: "string"
+                  entityTypeKey:
+                    type: "string"
+                  pipelineId:
+                    type:
+                      - "string"
+                      - "null"
+                  previousStageId:
+                    type:
+                      - "string"
+                      - "null"
+                  recordId:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "recordId"
+                  - "entityTypeKey"
+                  - "currentStageId"
+                  - "version"
+                type: "object"
+  "/api/v1/tasks":
+    get:
+      operationId: "tasks.tasks.search"
+      summary: "Search tasks visible in the active company scope with 4-contour FLS anti-oracle filtering"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:4ae71aa4163acf3d3c9f8347904b5e5109c448050aac54a69e6e05b98c7e567e"
+      parameters:
+        - name: "afterId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "assigneeUserId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "filterField"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "projectId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "query"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  flsMaskedFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/SearchTaskItemOutput"
+                    type: "array"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "items"
+                type: "object"
+    post:
+      operationId: "tasks.tasks.create"
+      summary: "Create a new task in the active company scope"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:55542708cafc142bb532ff6b29cbf1b7f41c8c4b3f7db2350fdcb190675e67ea"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                assigneeUserId:
+                  type:
+                    - "string"
+                    - "null"
+                customFieldsJson:
+                  type:
+                    - "string"
+                    - "null"
+                description:
+                  type:
+                    - "string"
+                    - "null"
+                dueAtIso8601:
+                  type:
+                    - "string"
+                    - "null"
+                estimatedSeconds:
+                  anyOf:
+                    - type: "string"
+                    - type: "integer"
+                parentTaskId:
+                  type:
+                    - "string"
+                    - "null"
+                plannedStartAtIso8601:
+                  type:
+                    - "string"
+                    - "null"
+                priority:
+                  type: "integer"
+                projectId:
+                  type:
+                    - "string"
+                    - "null"
+                requiresAcceptance:
+                  type: "boolean"
+                sprintId:
+                  type:
+                    - "string"
+                    - "null"
+                stageId:
+                  type:
+                    - "string"
+                    - "null"
+                taskTypeId:
+                  type:
+                    - "string"
+                    - "null"
+                title:
+                  type: "string"
+              required:
+                - "title"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assigneeUserId:
+                    type:
+                      - "string"
+                      - "null"
+                  estimatedSeconds:
+                    type: "integer"
+                  priority:
+                    type: "integer"
+                  projectId:
+                    type:
+                      - "string"
+                      - "null"
+                  status:
+                    type: "string"
+                  taskId:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "taskId"
+                  - "title"
+                  - "status"
+                  - "priority"
+                  - "estimatedSeconds"
+                  - "version"
+                type: "object"
+  "/api/v1/tasks/kpi/members/{memberId}":
+    get:
+      operationId: "tasks.kpi.get_member"
+      summary: "Get member task KPI summary strictly in integer seconds (planned/logged/overdue)"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a540b9c4a4bb8a2540ea85e3ca9fc39bc083b53c4822239116ee92643401c2e5"
+      parameters:
+        - name: "fromDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "memberId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "throughDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assignedCount:
+                    type: "integer"
+                  completedCount:
+                    type: "integer"
+                  loggedSeconds:
+                    type: "integer"
+                  memberId:
+                    type: "string"
+                  onTimeCount:
+                    type: "integer"
+                  overdueCount:
+                    type: "integer"
+                  periodFrom:
+                    type: "string"
+                  periodThrough:
+                    type: "string"
+                  plannedSeconds:
+                    type: "integer"
+                  reworkCount:
+                    type: "integer"
+                  submittedCount:
+                    type: "integer"
+                required:
+                  - "memberId"
+                  - "periodFrom"
+                  - "periodThrough"
+                  - "assignedCount"
+                  - "submittedCount"
+                  - "completedCount"
+                  - "onTimeCount"
+                  - "overdueCount"
+                  - "reworkCount"
+                  - "plannedSeconds"
+                  - "loggedSeconds"
+                type: "object"
+  "/api/v1/tasks/templates":
+    post:
+      operationId: "tasks.templates.create"
+      summary: "Create a task template with roleBinding, dag_edges, and optional RRULE"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:48359fcb98d4e1e536ae718f3916ae70d67756d7fecefc1cd7a66e7a9d1e6080"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                dagEdges:
+                  items:
+                    "$ref": "#/components/schemas/TemplateDagEdgeSpecInput"
+                  type: "array"
+                nodes:
+                  items:
+                    "$ref": "#/components/schemas/TemplateNodeSpecInput"
+                  type: "array"
+                recurrenceRrule:
+                  type:
+                    - "string"
+                    - "null"
+                roleBindings:
+                  items:
+                    "$ref": "#/components/schemas/TemplateRoleBindingInput"
+                  type: "array"
+                title:
+                  type: "string"
+              required:
+                - "title"
+                - "nodes"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  edgeCount:
+                    type: "integer"
+                  nodeCount:
+                    type: "integer"
+                  templateId:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "templateId"
+                  - "title"
+                  - "nodeCount"
+                  - "edgeCount"
+                  - "version"
+                type: "object"
+  "/api/v1/tasks/templates/{templateId}/instantiate":
+    post:
+      operationId: "tasks.templates.instantiate"
+      summary: "Instantiate tasks from a template with roleBinding, dag_edges, and Calendar workday relativeOffset"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:5d888f38905251b0d07949d2c8f793e1a0d0188742fa2a5dfc42c057b9cb49d4"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                anchorAtIso8601:
+                  type: "string"
+                projectId:
+                  type:
+                    - "string"
+                    - "null"
+                roleBindings:
+                  items:
+                    "$ref": "#/components/schemas/RoleBindingOverrideInput"
+                  type: "array"
+                templateId:
+                  type: "string"
+              required:
+                - "templateId"
+                - "anchorAtIso8601"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  linkedDependenciesCount:
+                    type: "integer"
+                  projectId:
+                    type:
+                      - "string"
+                      - "null"
+                  recurrenceRrule:
+                    type:
+                      - "string"
+                      - "null"
+                  tasks:
+                    items:
+                      "$ref": "#/components/schemas/InstantiatedTaskItemOutput"
+                    type: "array"
+                  templateId:
+                    type: "string"
+                required:
+                  - "templateId"
+                  - "tasks"
+                  - "linkedDependenciesCount"
+                type: "object"
+  "/api/v1/tasks/{taskId}":
+    delete:
+      operationId: "tasks.tasks.delete"
+      summary: "Soft-delete a task after mandatory two-phase ConfirmationGate HITL approval"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:48d819b6ed5adfc2934012014f92dbc6708ed79fc7aa9b08336dbca4ef7d7051"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: "integer"
+                taskId:
+                  type: "string"
+              required:
+                - "taskId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "204":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  deleted:
+                    type: "boolean"
+                  taskId:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "taskId"
+                  - "version"
+                  - "deleted"
+                type: "object"
+    get:
+      operationId: "tasks.tasks.get_card"
+      summary: "Get a task card with FLS projection and independent board card positions (boards.board_card_positions)"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a39f2088a32897e60f22a2d8c9aeebf87fe2ef025175ef7be5174bd3e16bc7c9"
+      parameters:
+        - name: "taskId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assigneeUserId:
+                    type:
+                      - "string"
+                      - "null"
+                  boardPositions:
+                    items:
+                      "$ref": "#/components/schemas/BoardPositionItemOutput"
+                    type: "array"
+                  creatorUserId:
+                    type: "string"
+                  description:
+                    type:
+                      - "string"
+                      - "null"
+                  dueAtIso8601:
+                    type:
+                      - "string"
+                      - "null"
+                  estimatedSeconds:
+                    type: "integer"
+                  flsMaskedFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  loggedSeconds:
+                    type: "integer"
+                  plannedStartAtIso8601:
+                    type:
+                      - "string"
+                      - "null"
+                  priority:
+                    type: "integer"
+                  projectId:
+                    type:
+                      - "string"
+                      - "null"
+                  sprintId:
+                    type:
+                      - "string"
+                      - "null"
+                  stageId:
+                    type:
+                      - "string"
+                      - "null"
+                  status:
+                    type: "string"
+                  taskId:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "taskId"
+                  - "title"
+                  - "status"
+                  - "priority"
+                  - "creatorUserId"
+                  - "estimatedSeconds"
+                  - "loggedSeconds"
+                  - "version"
+                  - "boardPositions"
+                type: "object"
+    patch:
+      operationId: "tasks.tasks.update"
+      summary: "Update task attributes under OCC If-Match version guard"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:128067df5cb8e68d77a2a0f93f136a017ed5466699861c07ec5accd2d7252e05"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                assigneeUserId:
+                  type:
+                    - "string"
+                    - "null"
+                customFieldsJson:
+                  type:
+                    - "string"
+                    - "null"
+                description:
+                  type:
+                    - "string"
+                    - "null"
+                dueAtIso8601:
+                  type:
+                    - "string"
+                    - "null"
+                estimatedSeconds:
+                  anyOf:
+                    - type: "string"
+                    - type: "integer"
+                    - type: "null"
+                expectedVersion:
+                  type: "integer"
+                plannedStartAtIso8601:
+                  type:
+                    - "string"
+                    - "null"
+                priority:
+                  type:
+                    - "integer"
+                    - "null"
+                projectId:
+                  type:
+                    - "string"
+                    - "null"
+                sprintId:
+                  type:
+                    - "string"
+                    - "null"
+                stageId:
+                  type:
+                    - "string"
+                    - "null"
+                taskId:
+                  type: "string"
+                title:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "taskId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assigneeUserId:
+                    type:
+                      - "string"
+                      - "null"
+                  estimatedSeconds:
+                    type: "integer"
+                  priority:
+                    type: "integer"
+                  status:
+                    type: "string"
+                  taskId:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "taskId"
+                  - "title"
+                  - "status"
+                  - "priority"
+                  - "estimatedSeconds"
+                  - "version"
+                type: "object"
+  "/api/v1/tasks/{taskId}/checklist":
+    patch:
+      operationId: "tasks.checklists.update"
+      summary: "Add, toggle, or update task checklist and DoD items"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:da561788a4139ec15e75fdaa6d526d3bbac558db18847bc696ea61ccd46c1ec7"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                items:
+                  items:
+                    "$ref": "#/components/schemas/ChecklistItemPatchInput"
+                  type: "array"
+                taskId:
+                  type: "string"
+              required:
+                - "taskId"
+                - "items"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  incompleteMandatoryCount:
+                    type: "integer"
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/ChecklistItemOutput"
+                    type: "array"
+                  taskId:
+                    type: "string"
+                required:
+                  - "taskId"
+                  - "items"
+                  - "incompleteMandatoryCount"
+                type: "object"
+  "/api/v1/tasks/{taskId}/dependencies":
+    get:
+      operationId: "tasks.dependencies.get_graph"
+      summary: "Get FS/SS/FF/SF dependency DAG edges and lag_work_minutes for a task"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:c14492ef07741b5cfa989119133346f0eeb9138e4f7fc7f1b6c50e0322bf2477"
+      parameters:
+        - name: "taskId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  edges:
+                    items:
+                      "$ref": "#/components/schemas/TaskDependencyEdgeOutput"
+                    type: "array"
+                  taskId:
+                    type: "string"
+                required:
+                  - "taskId"
+                  - "edges"
+                type: "object"
+    post:
+      operationId: "tasks.dependencies.link"
+      summary: "Link FS/SS/FF/SF task dependency with DAG cycle guard and Calendar workday lag"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:1da7571ebf4b0cd450e0c9509f4ae4010d4f18051d1daae4889ee7dbd861d1b2"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                dependencyType:
+                  type: "string"
+                lagWorkMinutes:
+                  type: "integer"
+                predecessorFinishIso8601:
+                  type:
+                    - "string"
+                    - "null"
+                predecessorStartIso8601:
+                  type:
+                    - "string"
+                    - "null"
+                successorTaskId:
+                  type: "string"
+                taskId:
+                  type: "string"
+              required:
+                - "taskId"
+                - "successorTaskId"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  constrainedBoundary:
+                    type:
+                      - "string"
+                      - "null"
+                  dependencyId:
+                    type: "string"
+                  dependencyType:
+                    type: "string"
+                  earliestSuccessorIso8601:
+                    type:
+                      - "string"
+                      - "null"
+                  lagWorkMinutes:
+                    type: "integer"
+                  predecessorTaskId:
+                    type: "string"
+                  successorTaskId:
+                    type: "string"
+                required:
+                  - "dependencyId"
+                  - "predecessorTaskId"
+                  - "successorTaskId"
+                  - "dependencyType"
+                  - "lagWorkMinutes"
+                type: "object"
+  "/api/v1/tasks/{taskId}/recurrence":
+    put:
+      operationId: "tasks.recurrences.configure"
+      summary: "Configure RFC 5545 RRULE recurrence with creator_timezone and WakeupScheduler"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:1f9877e9b914bac9f0715a14a420a84278f37ea01c5db7af66e124b2110caec3"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                anchorLocalDate:
+                  type: "string"
+                catchupPolicy:
+                  type: "string"
+                creatorTimezone:
+                  type: "string"
+                nowUtcIso8601:
+                  type:
+                    - "string"
+                    - "null"
+                rrule:
+                  type: "string"
+                status:
+                  type: "string"
+                taskId:
+                  type: "string"
+                untilLocalDate:
+                  type:
+                    - "string"
+                    - "null"
+                wallTime:
+                  type: "string"
+              required:
+                - "taskId"
+                - "rrule"
+                - "creatorTimezone"
+                - "anchorLocalDate"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  creatorTimezone:
+                    type: "string"
+                  nextOccurrenceUtcIso8601:
+                    type:
+                      - "string"
+                      - "null"
+                  rrule:
+                    type: "string"
+                  ruleId:
+                    type: "string"
+                  taskId:
+                    type: "string"
+                  version:
+                    type: "integer"
+                  wakeupId:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "ruleId"
+                  - "taskId"
+                  - "rrule"
+                  - "creatorTimezone"
+                  - "version"
+                type: "object"
+  "/api/v1/tasks/{taskId}/time-entries":
+    post:
+      operationId: "tasks.time_entries.log"
+      summary: "Log task time spent strictly in whole integer seconds (DurationSeconds)"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:27b1b37a02e72eb0247a035ac4454a2bd0e6f0ea0bd71779f05e886e71956900"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                durationSeconds:
+                  anyOf:
+                    - type: "string"
+                    - type: "integer"
+                loggedOnDate:
+                  type:
+                    - "string"
+                    - "null"
+                note:
+                  type:
+                    - "string"
+                    - "null"
+                taskId:
+                  type: "string"
+              required:
+                - "taskId"
+                - "durationSeconds"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  durationSeconds:
+                    type: "integer"
+                  loggedOnDate:
+                    type: "string"
+                  taskId:
+                    type: "string"
+                  timeEntryId:
+                    type: "string"
+                  userId:
+                    type: "string"
+                required:
+                  - "timeEntryId"
+                  - "taskId"
+                  - "userId"
+                  - "durationSeconds"
+                  - "loggedOnDate"
+                type: "object"
+  "/api/v1/tasks/{taskId}/transition":
+    post:
+      operationId: "tasks.tasks.transition_status"
+      summary: "Transition a task status under StateMachineSqlGuard, OCC, and DoD checklist verification"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:a871e139ccaa2f31847eea6a3d19e2497dd60b605434c6d57e39f8fd6180c0b6"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: "integer"
+                reason:
+                  type:
+                    - "string"
+                    - "null"
+                targetStatus:
+                  enum:
+                    - "open"
+                    - "in_progress"
+                    - "waiting"
+                    - "review"
+                    - "done"
+                    - "cancelled"
+                  type: "string"
+                taskId:
+                  type: "string"
+              required:
+                - "taskId"
+                - "targetStatus"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  currentStatus:
+                    type: "string"
+                  newVersion:
+                    type: "integer"
+                  previousStatus:
+                    type: "string"
+                  taskId:
+                    type: "string"
+                  transitionedAtIso8601:
+                    type: "string"
+                required:
+                  - "taskId"
+                  - "previousStatus"
+                  - "currentStatus"
+                  - "newVersion"
+                  - "transitionedAtIso8601"
+                type: "object"
+  "/api/v1/ui/placements":
+    get:
+      operationId: "access.placements.resolve_ui"
+      summary: "Resolve visible UI placements via 5-factor intersection and Redis epoch cache."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:1736128f1f75ca434fbd83bdcb2e1a3a3b014fe5a674fc25807f47a0a68d4e6e"
+      parameters:
+        - name: "slot"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "targetEntityType"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  appSeatEpoch:
+                    type: "integer"
+                  cacheKey:
+                    type: "string"
+                  fromCache:
+                    type: "boolean"
+                  placements:
+                    items:
+                      "$ref": "#/components/schemas/ResolvedUiPlacementItem"
+                    type: "array"
+                  roleEpoch:
+                    type: "integer"
+                required:
+                  - "cacheKey"
+                  - "fromCache"
+                  - "roleEpoch"
+                  - "appSeatEpoch"
+                  - "placements"
+                type: "object"
+  "/api/v1/views/saved-views":
+    get:
+      operationId: "views.saved_views.list"
+      summary: "List visible saved views for the active actor with clamped pagination (1..50)."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:3a2806ec6797405d63007ad1f7e405c09a76c1a8ca424c192d67cc0df849a234"
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "entityType"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "items"
+                type: "object"
+    post:
+      operationId: "views.saved_views.create"
+      summary: "Create a saved view with FilterQuerySpec AST validation and FLS anti-oracle enforcement."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:e62b8964e4e2f3b2a6c688e52bb85fd69cc522382718ba654d23001e7f9b170e"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                creatorTimezone:
+                  type: "string"
+                displayFields:
+                  items:
+                    type: "string"
+                  type: "array"
+                entityType:
+                  type: "string"
+                filterAstJson:
+                  type: "string"
+                sortSpecJson:
+                  type: "string"
+                title:
+                  type: "string"
+                viewType:
+                  enum:
+                    - "board"
+                    - "list"
+                    - "gantt"
+                    - "calendar"
+                    - "scrum_backlog"
+                  type: "string"
+                visibility:
+                  enum:
+                    - "private"
+                    - "shared"
+                  type: "string"
+              required:
+                - "entityType"
+                - "title"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  creatorTimezone:
+                    type: "string"
+                  displayFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  entityType:
+                    type: "string"
+                  filterAstJson:
+                    type: "string"
+                  sortSpecJson:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                  viewId:
+                    type: "string"
+                  viewType:
+                    type: "string"
+                  visibility:
+                    type: "string"
+                required:
+                  - "viewId"
+                  - "entityType"
+                  - "title"
+                  - "viewType"
+                  - "visibility"
+                  - "creatorTimezone"
+                  - "filterAstJson"
+                  - "sortSpecJson"
+                  - "displayFields"
+                  - "version"
+                type: "object"
+  "/api/v1/views/saved-views/{viewId}":
+    delete:
+      operationId: "views.saved_views.delete"
+      summary: "Delete a saved view owned by the active actor."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:d8166a6b067b6633968bc8d2dc023ffc1d468a84b92903a39c26a4cdc2e49527"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                viewId:
+                  type: "string"
+              required:
+                - "viewId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  deleted:
+                    type: "boolean"
+                  viewId:
+                    type: "string"
+                required:
+                  - "viewId"
+                  - "deleted"
+                type: "object"
+    get:
+      operationId: "views.saved_views.get"
+      summary: "Retrieve one visible saved view with its sharing rules."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:838686b8e85cef7385e9c66b0c7bc58198eec70d116cab0ca5026225015cba5d"
+      parameters:
+        - name: "viewId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  creatorTimezone:
+                    type: "string"
+                  displayFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  entityType:
+                    type: "string"
+                  filterAstJson:
+                    type: "string"
+                  ownerUserId:
+                    type: "string"
+                  shares:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  sortSpecJson:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                  viewId:
+                    type: "string"
+                  viewType:
+                    type: "string"
+                  visibility:
+                    type: "string"
+                required:
+                  - "viewId"
+                  - "entityType"
+                  - "ownerUserId"
+                  - "title"
+                  - "viewType"
+                  - "visibility"
+                  - "creatorTimezone"
+                  - "filterAstJson"
+                  - "sortSpecJson"
+                  - "displayFields"
+                  - "version"
+                type: "object"
+    patch:
+      operationId: "views.saved_views.update"
+      summary: "Update a saved view with optimistic concurrency control (version) and FLS anti-oracle verification."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:3bd0017c13587ea6d2b90718c8d6a6e480ac8b940977fd652bd5dcfe78c1a5ce"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                creatorTimezone:
+                  type:
+                    - "string"
+                    - "null"
+                displayFields:
+                  items:
+                    type: "string"
+                  type:
+                    - "array"
+                    - "null"
+                expectedVersion:
+                  type: "integer"
+                filterAstJson:
+                  type:
+                    - "string"
+                    - "null"
+                sortSpecJson:
+                  type:
+                    - "string"
+                    - "null"
+                title:
+                  type:
+                    - "string"
+                    - "null"
+                viewId:
+                  type: "string"
+                viewType:
+                  anyOf:
+                    - enum:
+                        - "board"
+                        - "list"
+                        - "gantt"
+                        - "calendar"
+                        - "scrum_backlog"
+                      type: "string"
+                    - type: "null"
+                visibility:
+                  anyOf:
+                    - enum:
+                        - "private"
+                        - "shared"
+                      type: "string"
+                    - type: "null"
+              required:
+                - "viewId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  creatorTimezone:
+                    type: "string"
+                  displayFields:
+                    items:
+                      type: "string"
+                    type: "array"
+                  entityType:
+                    type: "string"
+                  filterAstJson:
+                    type: "string"
+                  sortSpecJson:
+                    type: "string"
+                  title:
+                    type: "string"
+                  version:
+                    type: "integer"
+                  viewId:
+                    type: "string"
+                  viewType:
+                    type: "string"
+                  visibility:
+                    type: "string"
+                required:
+                  - "viewId"
+                  - "entityType"
+                  - "title"
+                  - "viewType"
+                  - "visibility"
+                  - "creatorTimezone"
+                  - "filterAstJson"
+                  - "sortSpecJson"
+                  - "displayFields"
+                  - "version"
+                type: "object"
+  "/api/v1/views/saved-views/{viewId}/execute":
+    post:
+      operationId: "views.saved_views.execute"
+      summary: "Execute a saved view with pre-SQL FLS anti-oracle enforcement and keyset pagination (1..50)."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:81a7152005738166f4ca5044ac5e4ed3e9b323bbeb627bbf3e367e5c7165d772"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                adHocDisplayFields:
+                  items:
+                    type: "string"
+                  type:
+                    - "array"
+                    - "null"
+                adHocFilterAstJson:
+                  type:
+                    - "string"
+                    - "null"
+                adHocSortSpecJson:
+                  type:
+                    - "string"
+                    - "null"
+                creatorTimezone:
+                  type:
+                    - "string"
+                    - "null"
+                cursorId:
+                  type:
+                    - "string"
+                    - "null"
+                limit:
+                  type: "integer"
+                sortValues:
+                  items:
+                    type: "string"
+                  type: "array"
+                viewId:
+                  type: "string"
+              required:
+                - "viewId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  "_fls_masked_fields":
+                    items:
+                      type: "string"
+                    type: "array"
+                  entityType:
+                    type: "string"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                  rows:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  viewId:
+                    type: "string"
+                  viewType:
+                    type: "string"
+                required:
+                  - "viewId"
+                  - "entityType"
+                  - "viewType"
+                  - "rows"
+                type: "object"
+  "/api/v1/views/saved-views/{viewId}/shares":
+    post:
+      operationId: "views.saved_views.share"
+      summary: "Replace sharing rules for a saved view owned by the active actor."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:407c18df506e46d3797b06ee29afe884ba671b35d637ae27a83c48f9c67c3889"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: "integer"
+                sharesJson:
+                  type: "string"
+                viewId:
+                  type: "string"
+              required:
+                - "viewId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  shares:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  version:
+                    type: "integer"
+                  viewId:
+                    type: "string"
+                required:
+                  - "viewId"
+                  - "version"
+                  - "shares"
+                type: "object"
 components:
   schemas:
+    BoardPositionItemOutput:
+      additionalProperties: false
+      properties:
+        boardId:
+          type: "string"
+        columnId:
+          type: "string"
+        rankKey:
+          type: "string"
+        sprintId:
+          type:
+            - "string"
+            - "null"
+      required:
+        - "boardId"
+        - "columnId"
+        - "rankKey"
+      type: "object"
+    ChecklistItemOutput:
+      additionalProperties: false
+      properties:
+        isCompleted:
+          type: "boolean"
+        isMandatory:
+          type: "boolean"
+        itemId:
+          type: "string"
+        sortOrder:
+          type: "integer"
+        title:
+          type: "string"
+      required:
+        - "itemId"
+        - "title"
+        - "isCompleted"
+        - "isMandatory"
+        - "sortOrder"
+      type: "object"
+    ChecklistItemPatchInput:
+      additionalProperties: false
+      properties:
+        isCompleted:
+          type: "boolean"
+        isMandatory:
+          type: "boolean"
+        itemId:
+          type:
+            - "string"
+            - "null"
+        sortOrder:
+          type: "integer"
+        title:
+          type: "string"
+      required:
+        - "title"
+      type: "object"
     CounterpartySummaryItem:
       additionalProperties: false
       properties:
@@ -1323,6 +6102,39 @@ components:
         - "entityKind"
         - "id"
         - "title"
+      type: "object"
+    CreateRoleFlsOverrideItem:
+      additionalProperties: false
+      properties:
+        field:
+          type: "string"
+        mode:
+          type: "string"
+      required:
+        - "field"
+        - "mode"
+      type: "object"
+    CreateRolePermissionItem:
+      additionalProperties: false
+      properties:
+        allowedStageIds:
+          anyOf:
+            - items:
+                type: "string"
+              type:
+                - "array"
+                - "null"
+            - type: "null"
+        dataScope:
+          type: "string"
+        flsOverrides:
+          items:
+            "$ref": "#/components/schemas/CreateRoleFlsOverrideItem"
+          type: "array"
+        permissionKey:
+          type: "string"
+      required:
+        - "permissionKey"
       type: "object"
     DealSummaryItem:
       additionalProperties: false
@@ -1369,6 +6181,88 @@ components:
         - "id"
         - "entityKind"
         - "title"
+      type: "object"
+    EntityRefDto:
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        type:
+          type: "string"
+      required:
+        - "type"
+        - "id"
+      type: "object"
+    EntityRelationDto:
+      additionalProperties: false
+      properties:
+        created_at:
+          type: "string"
+        metadata:
+          additionalProperties:
+            anyOf:
+              - type: "string"
+              - type: "integer"
+              - type: "boolean"
+              - type: "null"
+          type: "object"
+        relation_id:
+          type: "string"
+        relation_kind:
+          type: "string"
+        relation_state:
+          type: "string"
+        source:
+          "$ref": "#/components/schemas/EntityRefDto"
+        target:
+          "$ref": "#/components/schemas/EntityRefDto"
+      required:
+        - "relation_id"
+        - "source"
+        - "target"
+        - "relation_kind"
+        - "metadata"
+        - "relation_state"
+        - "created_at"
+      type: "object"
+    ExplainContourStep:
+      additionalProperties: false
+      properties:
+        contour:
+          type: "string"
+        denyReason:
+          type:
+            - "string"
+            - "null"
+        detail:
+          type: "string"
+        status:
+          type: "string"
+      required:
+        - "contour"
+        - "status"
+        - "detail"
+      type: "object"
+    InstantiatedTaskItemOutput:
+      additionalProperties: false
+      properties:
+        assigneeUserId:
+          type:
+            - "string"
+            - "null"
+        dueAtIso8601:
+          type: "string"
+        nodeKey:
+          type: "string"
+        taskId:
+          type: "string"
+        title:
+          type: "string"
+      required:
+        - "nodeKey"
+        - "taskId"
+        - "title"
+        - "dueAtIso8601"
       type: "object"
     LeadRequestSummaryItem:
       additionalProperties: false
@@ -1424,6 +6318,46 @@ components:
         - "estimatedAmountMinor"
         - "currency"
       type: "object"
+    PermissionCatalogItem:
+      additionalProperties: false
+      properties:
+        description:
+          type: "string"
+        domain:
+          type: "string"
+        grantableToCustomRoles:
+          type: "boolean"
+        isSystemCapability:
+          type: "boolean"
+        key:
+          type: "string"
+        ownerModule:
+          type: "string"
+        requiresAppSeat:
+          type: "boolean"
+        riskClass:
+          type: "string"
+        supportedScopes:
+          items:
+            type: "string"
+          type: "array"
+        tariffSlot:
+          type: "string"
+        title:
+          type: "string"
+      required:
+        - "key"
+        - "domain"
+        - "title"
+        - "description"
+        - "supportedScopes"
+        - "tariffSlot"
+        - "requiresAppSeat"
+        - "riskClass"
+        - "grantableToCustomRoles"
+        - "isSystemCapability"
+        - "ownerModule"
+      type: "object"
     PipelineStageSummary:
       additionalProperties: false
       properties:
@@ -1465,6 +6399,170 @@ components:
         - "title"
         - "leadMode"
       type: "object"
+    ResolvedUiPlacementItem:
+      additionalProperties: false
+      properties:
+        appSlug:
+          type: "string"
+        entrypoint:
+          type: "string"
+        placementId:
+          type: "string"
+        requiredAppSlot:
+          type:
+            - "string"
+            - "null"
+        requiredPermission:
+          type:
+            - "string"
+            - "null"
+        slot:
+          type: "string"
+        sortOrder:
+          type: "integer"
+        surfaceMode:
+          type: "string"
+        targetEntityTypes:
+          items:
+            type: "string"
+          type: "array"
+        title:
+          type: "string"
+      required:
+        - "placementId"
+        - "appSlug"
+        - "slot"
+        - "surfaceMode"
+        - "title"
+        - "entrypoint"
+        - "targetEntityTypes"
+        - "sortOrder"
+      type: "object"
+    RoleBindingOverrideInput:
+      additionalProperties: false
+      properties:
+        roleSlot:
+          type: "string"
+        userId:
+          type: "string"
+      required:
+        - "roleSlot"
+        - "userId"
+      type: "object"
+    RolePermissionMatrixItem:
+      additionalProperties: false
+      properties:
+        allowedStageIds:
+          items:
+            type: "string"
+          type: "array"
+        dataScope:
+          type: "string"
+        flsOverrides:
+          additionalProperties:
+            type: "string"
+          type: "object"
+        permissionKey:
+          type: "string"
+      required:
+        - "permissionKey"
+        - "dataScope"
+        - "flsOverrides"
+        - "allowedStageIds"
+      type: "object"
+    RoleSummaryItem:
+      additionalProperties: false
+      properties:
+        archetype:
+          type:
+            - "string"
+            - "null"
+        isArchived:
+          type: "boolean"
+        isSystem:
+          type: "boolean"
+        name:
+          type: "string"
+        requiredAppSlot:
+          type:
+            - "string"
+            - "null"
+        roleId:
+          type: "string"
+        slug:
+          type: "string"
+        version:
+          type: "integer"
+      required:
+        - "roleId"
+        - "slug"
+        - "name"
+        - "isSystem"
+        - "isArchived"
+        - "version"
+      type: "object"
+    SearchEntityHitDto:
+      additionalProperties: false
+      properties:
+        id:
+          type: "string"
+        matched_via:
+          type: "string"
+        redacted_badge:
+          type: "boolean"
+        title:
+          type: "string"
+        type:
+          type: "string"
+      required:
+        - "type"
+        - "id"
+        - "title"
+        - "matched_via"
+        - "redacted_badge"
+      type: "object"
+    SearchTaskItemOutput:
+      additionalProperties: false
+      properties:
+        assigneeUserId:
+          type:
+            - "string"
+            - "null"
+        dueAtIso8601:
+          type:
+            - "string"
+            - "null"
+        estimatedSeconds:
+          type: "integer"
+        flsMaskedFields:
+          items:
+            type: "string"
+          type: "array"
+        loggedSeconds:
+          type: "integer"
+        priority:
+          type: "integer"
+        projectId:
+          type:
+            - "string"
+            - "null"
+        status:
+          type: "string"
+        taskId:
+          type: "string"
+        title:
+          type: "string"
+        version:
+          type: "integer"
+      required:
+        - "taskId"
+        - "title"
+        - "status"
+        - "priority"
+        - "estimatedSeconds"
+        - "loggedSeconds"
+        - "version"
+      type: "object"
     StageAnalyticsBucket:
       additionalProperties: false
       properties:
@@ -1481,6 +6579,77 @@ components:
         - "dealCount"
         - "totalAmountMinor"
         - "currency"
+      type: "object"
+    TaskDependencyEdgeOutput:
+      additionalProperties: false
+      properties:
+        dependencyId:
+          type: "string"
+        dependencyType:
+          type: "string"
+        lagWorkMinutes:
+          type: "integer"
+        predecessorTaskId:
+          type: "string"
+        successorTaskId:
+          type: "string"
+      required:
+        - "dependencyId"
+        - "predecessorTaskId"
+        - "successorTaskId"
+        - "dependencyType"
+        - "lagWorkMinutes"
+      type: "object"
+    TemplateDagEdgeSpecInput:
+      additionalProperties: false
+      properties:
+        dependencyType:
+          type: "string"
+        fromNodeKey:
+          type: "string"
+        lagWorkMinutes:
+          type: "integer"
+        toNodeKey:
+          type: "string"
+      required:
+        - "fromNodeKey"
+        - "toNodeKey"
+      type: "object"
+    TemplateNodeSpecInput:
+      additionalProperties: false
+      properties:
+        estimatedSeconds:
+          type: "integer"
+        nodeKey:
+          type: "string"
+        parentNodeKey:
+          type:
+            - "string"
+            - "null"
+        relativeOffsetWorkdays:
+          type: "integer"
+        requiresAcceptance:
+          type: "boolean"
+        roleSlot:
+          type:
+            - "string"
+            - "null"
+        title:
+          type: "string"
+      required:
+        - "nodeKey"
+        - "title"
+      type: "object"
+    TemplateRoleBindingInput:
+      additionalProperties: false
+      properties:
+        roleSlot:
+          type: "string"
+        userId:
+          type: "string"
+      required:
+        - "roleSlot"
+        - "userId"
       type: "object"
     TimelineEntryItem:
       additionalProperties: false
@@ -1512,4 +6681,74 @@ components:
         - "entryKind"
         - "visibilityScope"
         - "payloadJson"
+      type: "object"
+    UpdateRoleFlsOverrideItem:
+      additionalProperties: false
+      properties:
+        field:
+          type: "string"
+        mode:
+          type: "string"
+      required:
+        - "field"
+        - "mode"
+      type: "object"
+    UpdateRolePermissionItem:
+      additionalProperties: false
+      properties:
+        allowedStageIds:
+          anyOf:
+            - items:
+                type: "string"
+              type:
+                - "array"
+                - "null"
+            - type: "null"
+        dataScope:
+          type: "string"
+        flsOverrides:
+          items:
+            "$ref": "#/components/schemas/UpdateRoleFlsOverrideItem"
+          type: "array"
+        permissionKey:
+          type: "string"
+      required:
+        - "permissionKey"
+      type: "object"
+    UserRoleAssignmentItem:
+      additionalProperties: false
+      properties:
+        allowedStageIds:
+          items:
+            type: "string"
+          type: "array"
+        assignmentId:
+          type: "string"
+        isActive:
+          type: "boolean"
+        resourceRef:
+          type:
+            - "string"
+            - "null"
+        roleId:
+          type: "string"
+        scopeKind:
+          type: "string"
+        scopeLtree:
+          type:
+            - "string"
+            - "null"
+        targetCompanyId:
+          type:
+            - "string"
+            - "null"
+        userId:
+          type: "string"
+      required:
+        - "assignmentId"
+        - "userId"
+        - "roleId"
+        - "scopeKind"
+        - "allowedStageIds"
+        - "isActive"
       type: "object"

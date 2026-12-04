@@ -1321,6 +1321,25 @@
         },
         {
             "seq": 67,
+            "migration_id": "crm:2026_12_01_000702_polish_tasks_schema_no_kanban_rank",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "modules/crm/Tasks/src/Infrastructure/Migrations/2026_12_01_000702_polish_tasks_schema_no_kanban_rank.php",
+            "checksum_sha256": "c6815198f837eebe64539e3450e30aa29b0e136acec3dd4012159179691f0cf4",
+            "target_schemas": [
+                "tasks"
+            ],
+            "ddl_phase": "contract",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
+                "crm:2026_04_09_000002_create_saved_view_commands"
+            ]
+        },
+        {
+            "seq": 68,
             "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1339,7 +1358,7 @@
             ]
         },
         {
-            "seq": 68,
+            "seq": 69,
             "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
             "cell": "vertical",
             "vertical_slug": "construction",

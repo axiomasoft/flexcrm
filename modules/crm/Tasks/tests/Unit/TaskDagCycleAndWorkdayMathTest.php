@@ -124,6 +124,48 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
         self::assertCount(3, $graph->edges);
     }
 
+    public function test_calendar_work_reader_invokes_execute_range_query_with_context(): void
+    {
+        $ctx = $this->makeContext();
+        $calls = [];
+        $rangeQuery = new class($calls) {
+            /** @param list<array{from: string, to: string, company: ?string}> $calls */
+            public function __construct(private array &$calls) {}
+
+            public function execute(mixed $in, OperationContext $ctx): object
+            {
+                $from = is_object($in) ? (string) ($in->fromDate ?? '') : (string) ($in['fromDate'] ?? '');
+                $to = is_object($in) ? (string) ($in->toDate ?? '') : (string) ($in['toDate'] ?? '');
+                $this->calls[] = ['from' => $from, 'to' => $to, 'company' => $ctx->activeCompanyId?->value];
+
+                $minutes = match ($from) {
+                    '2026-04-30' => 420,
+                    '2026-05-01' => 0,
+                    default => 480,
+                };
+
+                return (object) [
+                    'calendarCode' => 'RU_FEDERAL',
+                    'totalWorkMinutes' => $minutes,
+                    'days' => [
+                        (object) ['dateYmd' => $from, 'workMinutes' => $minutes],
+                    ],
+                ];
+            }
+        };
+
+        $reader = new CalendarModuleWorkReader(
+            calendarRangeQuery: $rangeQuery,
+            contextResolver: static fn (): OperationContext => $ctx,
+        );
+
+        self::assertSame(420, $reader->workMinutesOnDate(self::COMPANY_ID, new DateTimeImmutable('2026-04-30T09:00:00Z')));
+        self::assertSame(0, $reader->workMinutesOnDate(self::COMPANY_ID, new DateTimeImmutable('2026-05-01T09:00:00Z')));
+        self::assertFalse($reader->isWorkingDay(self::COMPANY_ID, new DateTimeImmutable('2026-05-01T09:00:00Z')));
+        self::assertCount(3, $calls);
+        self::assertSame(self::COMPANY_ID, $calls[0]['company']);
+    }
+
     public function test_rejects_cycle_a_b_c_a_and_self_link_a_a_with_422(): void
     {
         $taskStore = $this->seedTaskStore([

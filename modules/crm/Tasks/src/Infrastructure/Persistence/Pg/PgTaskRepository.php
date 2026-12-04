@@ -9,11 +9,41 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
+use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
+use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
+use FlexCrm\Modules\Tasks\Application\Actions\SpawnTasksFromEventAction;
+use FlexCrm\Modules\Tasks\Application\Services\RecurrenceMaterializerService;
+use FlexCrm\Modules\Tasks\Application\Services\TaskDagCycleGuardService;
+use FlexCrm\Modules\Tasks\Application\Services\WorkdayScheduleMathService;
+use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\KpiCalculator;
+use FlexCrm\Modules\Tasks\Domain\Contracts\RecurrenceRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\SprintRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\TaskTemplateRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\TimeEntryRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\WakeupScheduler;
+use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
+use FlexCrm\Modules\Tasks\Domain\Entities\Checklist;
+use FlexCrm\Modules\Tasks\Domain\Entities\ChecklistItem;
+use FlexCrm\Modules\Tasks\Domain\Entities\Sprint;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
+use FlexCrm\Modules\Tasks\Domain\Entities\TaskTemplate;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
+use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
+use FlexCrm\Modules\Tasks\Infrastructure\Panels\TasksSavedViewEntityExecutor;
+use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RlanvinRruleEvaluator;
+use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
+use FlexCrm\Sdk\Entity\EntityTypeKey;
+use FlexCrm\Sdk\Operations\OperationContext;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseManager;
 use JsonException;
 use stdClass;
 
@@ -425,5 +455,357 @@ final readonly class PgTaskRepository implements TaskRepository
     private function connection(): ConnectionInterface
     {
         return $this->db instanceof Closure ? ($this->db)() : $this->db;
+    }
+
+    /**
+     * @param list<class-string> $operationClasses
+     */
+    public static function registerModule(Application $app, array $operationClasses): void
+    {
+        $app->singleton(TasksModuleManifest::class, static fn (): TasksModuleManifest => new TasksModuleManifest());
+
+        $dbResolver = static fn (Application $c): Closure => static fn (): ConnectionInterface => $c->make(DatabaseManager::class)->connection('tenant');
+        $ctxResolver = static fn (Application $c): Closure => static fn (): ?OperationContext => $c->bound(OperationContext::class)
+            ? ($c->make(OperationContext::class) instanceof OperationContext ? $c->make(OperationContext::class) : null)
+            : null;
+
+        $app->singleton(
+            TasksSavedViewEntityExecutor::class,
+            static fn (Application $c): TasksSavedViewEntityExecutor => new TasksSavedViewEntityExecutor($dbResolver($c)),
+        );
+        $app->tag([TasksSavedViewEntityExecutor::class], SavedViewsModuleManifest::EXECUTORS_TAG);
+
+        $app->singleton(TaskRepository::class, static fn (Application $c): TaskRepository => new self($dbResolver($c)));
+        $app->singleton(DependencyGraphRepository::class, static fn (Application $c): DependencyGraphRepository => new PgDependencyGraphRepository($dbResolver($c)));
+        $app->singleton(TimeEntryRepository::class, static fn (Application $c): TimeEntryRepository => new PgTimeEntryRepository($dbResolver($c)));
+        $app->singleton(KpiCalculator::class, static fn (Application $c): KpiCalculator => new PgKpiCalculator($dbResolver($c)));
+        $app->singleton(WorkCalendarReader::class, static function (Application $c) use ($ctxResolver): WorkCalendarReader {
+            $rangeQuery = $c->bound(CalendarModuleWorkReader::CALENDAR_RANGE_QUERY_CLASS)
+                ? $c->make(CalendarModuleWorkReader::CALENDAR_RANGE_QUERY_CLASS)
+                : null;
+            $exceptions = $c->bound(CalendarModuleWorkReader::CALENDAR_EXCEPTIONS_BINDING)
+                ? $c->make(CalendarModuleWorkReader::CALENDAR_EXCEPTIONS_BINDING)
+                : null;
+
+            return new CalendarModuleWorkReader(
+                exceptionMinutesResolver: $exceptions instanceof Closure ? $exceptions : null,
+                calendarRangeQuery: is_object($rangeQuery) || $rangeQuery instanceof Closure ? $rangeQuery : null,
+                contextResolver: $ctxResolver($c),
+            );
+        });
+
+        $app->singleton(ChecklistRepository::class, static fn (Application $c): ChecklistRepository => self::checklistRepository($dbResolver($c)));
+        $app->singleton(SprintRepository::class, static fn (Application $c): SprintRepository => self::sprintRepository($dbResolver($c)));
+        $app->singleton(TaskTemplateRepository::class, static fn (Application $c): TaskTemplateRepository => self::templateRepository($dbResolver($c)));
+        $app->singleton(RecurrenceRepository::class, static fn (Application $c): RecurrenceRepository => RlanvinRruleEvaluator::recurrenceRepository($dbResolver($c)));
+        $app->singleton(WakeupScheduler::class, static function (Application $c) use ($ctxResolver): WakeupScheduler {
+            $dispatcher = $c->bound(WakeupDispatcher::class) ? $c->make(WakeupDispatcher::class) : null;
+
+            return RlanvinRruleEvaluator::wakeupScheduler(
+                $dispatcher instanceof WakeupDispatcher ? $dispatcher : null,
+                $ctxResolver($c),
+            );
+        });
+
+        $app->singleton(RlanvinRruleEvaluator::class);
+        $app->singleton(TaskDagCycleGuardService::class);
+        $app->singleton(WorkdayScheduleMathService::class);
+        $app->singleton(RecurrenceMaterializerService::class, static function (Application $c): RecurrenceMaterializerService {
+            $eval = $c->make(RlanvinRruleEvaluator::class);
+
+            return new RecurrenceMaterializerService(
+                wakeupScheduler: $c->make(WakeupScheduler::class),
+                rruleValidator: static fn (string $rrule, string $tz): mixed => $eval->assertValidRrule($rrule, $tz),
+                nextOccurrenceResolver: static fn (
+                    string $rrule,
+                    string $tz,
+                    string $anchorDate,
+                    string $wallTime,
+                    DateTimeImmutable $notBeforeUtc,
+                    ?string $untilDate,
+                ): ?DateTimeImmutable => $eval->nextOccurrenceUtc($rrule, $tz, $anchorDate, $wallTime, $notBeforeUtc, $untilDate),
+            );
+        });
+        $app->singleton(CreateTaskTemplateAction::class, static function (Application $c): CreateTaskTemplateAction {
+            $eval = $c->make(RlanvinRruleEvaluator::class);
+
+            return new CreateTaskTemplateAction(
+                templates: $c->make(TaskTemplateRepository::class),
+                cycleGuard: $c->make(TaskDagCycleGuardService::class),
+                rruleValidator: static fn (string $rrule, string $tz): mixed => $eval->assertValidRrule($rrule, $tz),
+            );
+        });
+        $app->singleton(SpawnTasksFromEventAction::class);
+
+        foreach ($operationClasses as $operationClass) {
+            if ($operationClass === CreateTaskTemplateAction::class) {
+                continue;
+            }
+            $app->singleton($operationClass);
+        }
+    }
+
+    public static function bootModule(Application $app): void
+    {
+        if (! $app->bound(InMemoryEntityFieldCatalog::class)) {
+            return;
+        }
+
+        $catalog = $app->make(InMemoryEntityFieldCatalog::class);
+        $catalog->registerEntity(
+            EntityTypeKey::fromString('tasks.task'),
+            'tasks.tsk_tasks',
+            [
+                new EntityFieldDefinition('title', 'title', 'text'),
+                new EntityFieldDefinition('status', 'status', 'text'),
+                new EntityFieldDefinition('priority', 'priority', 'bigint'),
+                new EntityFieldDefinition('due_at', 'due_at', 'timestamptz'),
+                new EntityFieldDefinition('assignee_id', 'assignee_id', 'uuid'),
+                new EntityFieldDefinition('author_id', 'author_id', 'uuid'),
+                new EntityFieldDefinition('department_id', 'department_id', 'uuid'),
+                new EntityFieldDefinition('completed_at', 'completed_at', 'timestamptz'),
+            ],
+        );
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    public static function checklistRepository(Closure $resolveDb): ChecklistRepository
+    {
+        return new class($resolveDb) implements ChecklistRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findByTask(string $companyId, string $taskId): Checklist
+            {
+                $rows = ($this->db)()->select(
+                    'SELECT * FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid ORDER BY sort_order ASC, id ASC',
+                    [$companyId, $taskId],
+                );
+                $items = [];
+                foreach ($rows as $row) {
+                    $d = $row instanceof stdClass ? (array) $row : (array) $row;
+                    $items[] = new ChecklistItem(
+                        id: (string) ($d['id'] ?? ''),
+                        companyId: (string) ($d['company_id'] ?? $companyId),
+                        taskId: (string) ($d['task_id'] ?? $taskId),
+                        title: (string) ($d['title'] ?? ''),
+                        isCompleted: (bool) ($d['is_completed'] ?? false),
+                        isMandatory: (bool) ($d['is_mandatory'] ?? true),
+                        completedByUserId: isset($d['completed_by_user_id']) && is_string($d['completed_by_user_id']) ? $d['completed_by_user_id'] : null,
+                        completedAt: isset($d['completed_at']) && is_string($d['completed_at']) ? new DateTimeImmutable($d['completed_at']) : null,
+                        sortOrder: (int) ($d['sort_order'] ?? 0),
+                    );
+                }
+
+                return new Checklist($taskId, $companyId, $items);
+            }
+
+            public function saveItems(string $companyId, string $taskId, array $items): Checklist
+            {
+                $conn = ($this->db)();
+                $conn->statement('DELETE FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid', [$companyId, $taskId]);
+                foreach ($items as $item) {
+                    $conn->statement(
+                        'INSERT INTO tasks.tsk_checklist_items (id, company_id, task_id, title, is_completed, is_mandatory, completed_by_user_id, completed_at, sort_order)
+                         VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?::uuid, ?::timestamptz, ?)',
+                        [$item->id, $companyId, $taskId, $item->title, $item->isCompleted, $item->isMandatory, $item->completedByUserId, $item->completedAt?->format(DateTimeImmutable::ATOM), $item->sortOrder],
+                    );
+                }
+
+                return new Checklist($taskId, $companyId, $items);
+            }
+        };
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    public static function sprintRepository(Closure $resolveDb): SprintRepository
+    {
+        return new class($resolveDb) implements SprintRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findById(string $companyId, string $sprintId): ?Sprint
+            {
+                $row = ($this->db)()->selectOne('SELECT * FROM tasks.tsk_sprints WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1', [$companyId, $sprintId]);
+
+                return $row !== null ? self::hydrate($row) : null;
+            }
+
+            public function findActiveByProject(string $companyId, string $projectId): ?Sprint
+            {
+                $row = ($this->db)()->selectOne("SELECT * FROM tasks.tsk_sprints WHERE company_id = ?::uuid AND project_id = ?::uuid AND status = 'active' LIMIT 1", [$companyId, $projectId]);
+
+                return $row !== null ? self::hydrate($row) : null;
+            }
+
+            private static function hydrate(mixed $row): Sprint
+            {
+                $d = $row instanceof stdClass ? (array) $row : (array) $row;
+
+                return new Sprint(
+                    id: (string) ($d['id'] ?? ''),
+                    companyId: (string) ($d['company_id'] ?? ''),
+                    projectId: (string) ($d['project_id'] ?? ''),
+                    name: (string) ($d['name'] ?? ''),
+                    status: (string) ($d['status'] ?? 'planned'),
+                    startsAt: new DateTimeImmutable((string) ($d['starts_at'] ?? 'now')),
+                    endsAt: new DateTimeImmutable((string) ($d['ends_at'] ?? 'now')),
+                    goal: isset($d['goal']) && is_string($d['goal']) ? $d['goal'] : null,
+                );
+            }
+        };
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    public static function templateRepository(Closure $resolveDb): TaskTemplateRepository
+    {
+        return new class($resolveDb) implements TaskTemplateRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findById(string $companyId, string $templateId): ?TaskTemplate
+            {
+                $conn = ($this->db)();
+                $row = $conn->selectOne('SELECT * FROM tasks.tsk_templates WHERE company_id = ?::uuid AND id = ?::uuid AND archived_at IS NULL LIMIT 1', [$companyId, $templateId]);
+                if ($row === null) {
+                    return null;
+                }
+                $d = $row instanceof stdClass ? (array) $row : (array) $row;
+                $childRows = $conn->select('SELECT * FROM tasks.tsk_template_children WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
+                $nodes = [];
+                foreach ($childRows as $cRow) {
+                    $cd = $cRow instanceof stdClass ? (array) $cRow : (array) $cRow;
+                    $intra = json_decode((string) ($cd['intra_dependencies_json'] ?? '[]'), true) ?: [];
+                    $meta = [];
+                    if (is_array($intra)) {
+                        foreach ($intra as $entry) {
+                            if (is_array($entry) && ($entry['kind'] ?? null) === 'node_meta') {
+                                $meta = $entry;
+                                break;
+                            }
+                        }
+                    }
+                    $startMin = (int) ($cd['relative_start_offset_min'] ?? 0);
+                    $nodes[] = [
+                        'node_key' => (string) ($cd['node_key'] ?? ''),
+                        'title' => (string) ($cd['title'] ?? ''),
+                        'parent_node_key' => isset($cd['parent_node_key']) && is_string($cd['parent_node_key']) ? $cd['parent_node_key'] : null,
+                        'role_slot' => isset($meta['role_slot']) && is_string($meta['role_slot']) ? $meta['role_slot'] : null,
+                        'relative_offset_workdays' => isset($meta['relative_offset_workdays'])
+                            ? max(0, (int) $meta['relative_offset_workdays'])
+                            : max(0, intdiv($startMin, CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES)),
+                        'estimated_seconds' => max(0, (int) ($meta['estimated_seconds'] ?? 0)),
+                        'requires_acceptance' => (bool) ($meta['requires_acceptance'] ?? false),
+                    ];
+                }
+
+                /** @var array<string, string> $bindings */
+                $bindings = json_decode((string) ($d['role_bindings_json'] ?? '{}'), true) ?: [];
+                /** @var list<array{from: string, to: string, dependency_type?: string, lag_work_minutes?: int}> $edges */
+                $edges = json_decode((string) ($d['dag_edges_json'] ?? '[]'), true) ?: [];
+
+                return new TaskTemplate(
+                    id: (string) ($d['id'] ?? $templateId),
+                    companyId: (string) ($d['company_id'] ?? $companyId),
+                    title: (string) ($d['title'] ?? ''),
+                    authorUserId: (string) ($d['author_id'] ?? ''),
+                    nodes: $nodes,
+                    roleBindings: $bindings,
+                    dagEdges: $edges,
+                    recurrenceRrule: isset($d['recurrence_rrule']) && is_string($d['recurrence_rrule']) ? $d['recurrence_rrule'] : null,
+                    version: (int) ($d['version'] ?? 1),
+                );
+            }
+
+            public function save(TaskTemplate $template): TaskTemplate
+            {
+                $conn = ($this->db)();
+                $conn->statement(
+                    'INSERT INTO tasks.tsk_templates (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
+                     VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?::jsonb, ?::jsonb, ?, ?)',
+                    [
+                        $template->id,
+                        $template->companyId,
+                        $template->title,
+                        $template->authorUserId,
+                        json_encode($template->roleBindings === [] ? (object) [] : $template->roleBindings, JSON_THROW_ON_ERROR),
+                        json_encode($template->dagEdges, JSON_THROW_ON_ERROR),
+                        $template->recurrenceRrule,
+                        $template->version,
+                    ],
+                );
+
+                foreach (self::orderNodesParentFirst($template->nodes) as $node) {
+                    $workdays = max(0, (int) ($node['relative_offset_workdays'] ?? 0));
+                    $startMin = (int) ($node['relative_start_offset_min'] ?? ($workdays * CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES));
+                    $dueMin = max($startMin, (int) ($node['relative_due_offset_min'] ?? $startMin));
+                    $metaJson = json_encode([[
+                        'kind' => 'node_meta',
+                        'role_slot' => $node['role_slot'] ?? null,
+                        'relative_offset_workdays' => $workdays,
+                        'estimated_seconds' => max(0, (int) ($node['estimated_seconds'] ?? 0)),
+                        'requires_acceptance' => (bool) ($node['requires_acceptance'] ?? false),
+                    ]], JSON_THROW_ON_ERROR);
+
+                    $conn->statement(
+                        'INSERT INTO tasks.tsk_template_children (
+                            company_id, template_id, node_key, parent_node_key, title,
+                            relative_start_offset_min, relative_due_offset_min, calendar_mode, intra_dependencies_json
+                         ) VALUES (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?::jsonb)',
+                        [
+                            $template->companyId,
+                            $template->id,
+                            (string) $node['node_key'],
+                            $node['parent_node_key'] ?? null,
+                            (string) $node['title'],
+                            $startMin,
+                            $dueMin,
+                            'business',
+                            $metaJson,
+                        ],
+                    );
+                }
+
+                return $template;
+            }
+
+            /**
+             * @param list<array<string, mixed>> $nodes
+             * @return list<array<string, mixed>>
+             */
+            private static function orderNodesParentFirst(array $nodes): array
+            {
+                $remaining = [];
+                foreach ($nodes as $node) {
+                    $remaining[(string) ($node['node_key'] ?? '')] = $node;
+                }
+                $ordered = [];
+                $inserted = [];
+                while ($remaining !== []) {
+                    $progressed = false;
+                    foreach ($remaining as $key => $node) {
+                        $parent = isset($node['parent_node_key']) && is_string($node['parent_node_key']) ? $node['parent_node_key'] : null;
+                        if ($parent === null || isset($inserted[$parent]) || ! isset($remaining[$parent])) {
+                            $ordered[] = $node;
+                            $inserted[$key] = true;
+                            unset($remaining[$key]);
+                            $progressed = true;
+                        }
+                    }
+                    if (! $progressed) {
+                        array_push($ordered, ...array_values($remaining));
+                        break;
+                    }
+                }
+
+                return $ordered;
+            }
+        };
     }
 }
