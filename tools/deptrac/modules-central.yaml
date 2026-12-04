@@ -6,43 +6,47 @@ deptrac:
   layers:
     - name: Identity_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Identity\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Identity\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Identity_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Identity\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Identity\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Entitlements_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Entitlements\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Entitlements\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Entitlements_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Entitlements\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Entitlements\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Provisioning_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Provisioning\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Provisioning\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Provisioning_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Provisioning\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Provisioning\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: AiMetering_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\AiMetering\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\AiMetering\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: AiMetering_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\AiMetering\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\AiMetering\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Billing_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Billing\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Billing\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Billing_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Billing\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Billing\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
+    - name: External
+      collectors:
+        - { type: classLike, value: '^(?!(?:FlexCrm\\Modules\\Identity\\|FlexCrm\\Modules\\Entitlements\\|FlexCrm\\Modules\\Provisioning\\|FlexCrm\\Modules\\AiMetering\\|FlexCrm\\Modules\\Billing\\))' }
   ruleset:
-    Identity_Contracts: []
-    Identity_Internal: [Identity_Contracts]
-    Entitlements_Contracts: []
-    Entitlements_Internal: [Entitlements_Contracts]
-    Provisioning_Contracts: []
-    Provisioning_Internal: [Provisioning_Contracts, Identity_Contracts, Entitlements_Contracts]
-    AiMetering_Contracts: []
-    AiMetering_Internal: [AiMetering_Contracts, Entitlements_Contracts]
-    Billing_Contracts: []
-    Billing_Internal: [Billing_Contracts, Identity_Contracts, Entitlements_Contracts, Provisioning_Contracts, AiMetering_Contracts]
+    External: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Identity_Contracts: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Identity_Internal: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Entitlements_Contracts: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Entitlements_Internal: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Provisioning_Contracts: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Provisioning_Internal: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    AiMetering_Contracts: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    AiMetering_Internal: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Billing_Contracts: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
+    Billing_Internal: [External, Identity_Contracts, Identity_Internal, Entitlements_Contracts, Entitlements_Internal, Provisioning_Contracts, Provisioning_Internal, AiMetering_Contracts, AiMetering_Internal, Billing_Contracts, Billing_Internal]
   skip_violations: {}

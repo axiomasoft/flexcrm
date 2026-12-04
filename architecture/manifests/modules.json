@@ -602,7 +602,9 @@
             "kind": "core",
             "path": "modules/ai/KnowledgeRag",
             "namespace": "FlexCrm\\Modules\\KnowledgeRag",
-            "depends_on": [],
+            "depends_on": [
+                "McpHub"
+            ],
             "owns_schemas": [
                 "ai_knk",
                 "ai"
@@ -660,9 +662,6 @@
             "path": "modules/ai/McpHub",
             "namespace": "FlexCrm\\Modules\\McpHub",
             "depends_on": [
-                "AgentRuntime",
-                "KnowledgeRag",
-                "OfficeAiBridge",
                 "ExternalEgress"
             ],
             "owns_schemas": [

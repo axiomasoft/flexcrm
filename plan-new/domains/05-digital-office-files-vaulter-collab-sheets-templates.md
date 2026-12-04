@@ -1,6 +1,6 @@
 # Доменная книга `domains/05-digital-office-files-vaulter-collab-sheets-templates.md`
 
-> **Статус:** Каноническая спецификация макро-клетки **`apps/files`** (синтез [DECISIONS.md](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) и раздела `apps/files` из [07-synthesis-crm-workspaces-boards-files.md](file:///home/vostrikov/projects/flexcrm/plan-new/artifacts/07-synthesis-crm-workspaces-boards-files.md), без чтения внешних документов и без изменений на диске).
+> **Статус:** Каноническая спецификация макро-клетки **`apps/files`** (синтез [DECISIONS.md](../DECISIONS.md) и раздела `apps/files` из [07-synthesis-crm-workspaces-boards-files.md](../artifacts/07-synthesis-crm-workspaces-boards-files.md), без чтения внешних документов и без изменений на диске).
 > **Связанные ADR и конфликты:** `ADR-N01..N04`, `ADR-N07..N10`, `ADR-N16..N20`, `ADR-N26`, `ADR-N27`, `ADR-N30..N36`; `CF-01..CF-12`, `CF-14`, `CF-16`, `CF-19`, `CF-20`.
 > **Примечание по полноте источников:** ниже приведены все точные имена классов, таблиц, операций и лимитов, зафиксированные в двух прочитанных документах; позиции, не развёрнутые поимённо в этих двух источниках (например, полный перечень REST-маршрутов или полные списки всех `*Service`/`*Repository` сверх названных), явно помечены как выведенные из канона `DECISIONS.md` или не детализированные в прочитанных источниках.
 

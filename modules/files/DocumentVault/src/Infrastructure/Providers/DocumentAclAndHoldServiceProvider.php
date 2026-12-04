@@ -51,17 +51,7 @@ final class DocumentAclAndHoldServiceProvider extends ServiceProvider
     {
         FilesAclBindings::morphs();
         PurgeDriveQueue::register($this->app);
-        $this->callAfterResolving(ExceptionHandler::class, static function (ExceptionHandler $handler): void {
-            if ($handler instanceof Handler) {
-                $handler->renderable(static function (QueryException $error, Request $request): ?Response {
-                    if (($error->errorInfo[0] ?? null) !== 'P0423') {
-                        return null;
-                    }
-
-                    return FilesHttpBoundary::project($request, DocumentVaultProblems::legalHoldLocked());
-                });
-            }
-        });
+        $this->callAfterResolving(ExceptionHandler::class, self::registerLegalHoldRenderer(...));
         $this->app->make('events')->listen(EffectivePermissionsChanged::class, PublishVaulterAclFence::class);
         if (in_array(config('database.connections.pgsql.username'), ['office_files_migrator', 'office_files_maintenance'], true)) {
             return;
@@ -72,5 +62,21 @@ final class DocumentAclAndHoldServiceProvider extends ServiceProvider
         $guard->register(AclReadConnection::REPLICA, 'files', 'v_nodes', 'tenant_id');
         $guard->register(AclReadConnection::REPLICA, 'files', 'v_drives', 'tenant_id');
         $guard->register(AclReadConnection::REPLICA, 'files', 'v_node_grants', 'tenant_id');
+    }
+
+    private static function registerLegalHoldRenderer(ExceptionHandler $handler): void
+    {
+        if ($handler instanceof Handler) {
+            $handler->renderable(self::renderLegalHoldQueryException(...));
+        }
+    }
+
+    private static function renderLegalHoldQueryException(QueryException $error, Request $request): ?Response
+    {
+        if (($error->errorInfo[0] ?? null) !== 'P0423') {
+            return null;
+        }
+
+        return FilesHttpBoundary::project($request, DocumentVaultProblems::legalHoldLocked());
     }
 }

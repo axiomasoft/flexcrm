@@ -10,7 +10,7 @@
 
 Phase 01 полностью закрывает **все 19 P0/P1/P2 багов надёжности шасси**, ликвидирует **все 7 продуктовых утечек `S17`**, консолидирует дубликаты (SQL-лексер, RFC 8785 JCS, `UuidV7`, `TariffGatePort`, `TenantSqlTransaction`, `DirtySetKeySchema`, `ChassisProductLiteralTest`), добавляет фундамент Кольца 0 для Кольца 1 (`DomainProblem`, `FlexTenantMigration`, `RlsPolicyBuilder`, `ExternalIoGuard`) и устраняет нарушения `S09` (сессионный `pg_advisory_lock`) и `S18` (`markTestSkipped`) в `packages/testing` и live-PG тестах.
 
-**Инвариант интеграции:** внутри монорепозитория `/home/vostrikov/projects/flexcrm` карточки `E1.1 → E1.2 → E1.3 → E1.4 → E1.5` интегрируются строго последовательно (`parallel = 1`, `git merge --ff-only` неизменяемого `CANDIDATE_SHA`), с обязательным кросс-семейственным независимым ревью (`executor != reviewer`).
+**Инвариант интеграции:** внутри монорепозитория `<repo-root>` карточки `E1.1 → E1.2 → E1.3 → E1.4 → E1.5` интегрируются строго последовательно (`parallel = 1`, `git merge --ff-only` неизменяемого `CANDIDATE_SHA`), с обязательным кросс-семейственным независимым ревью (`executor != reviewer`).
 
 ---
 

@@ -61,12 +61,18 @@ final class ExternalEgressServiceProvider extends ServiceProvider
         }
         ProxymaOptions::fromArray(config('proxyma'));
         LlmSseProxymaProhibition::assertEnabled(config('proxyma.policy.project_defaults'));
-        if (!$this->app->routesAreCached()) {
-            foreach (ProxymaWireController::OPERATIONS as $path => $operation) {
-                $router->post(ProxymaWireController::PATH.$path, ProxymaWireController::class)->name('ai.proxyma.'.$operation);
-            }
-            $router->post(WebhookProxymaWireEndpoint::PATH, DeliverWebhookWireController::class)
-                ->name(WebhookProxymaWireEndpoint::OPERATION);
+        $this->registerWireRoutes($router);
+    }
+
+    private function registerWireRoutes(Router $router): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
         }
+        foreach (ProxymaWireController::OPERATIONS as $path => $operation) {
+            $router->post(ProxymaWireController::PATH.$path, ProxymaWireController::class)->name('ai.proxyma.'.$operation);
+        }
+        $router->post(WebhookProxymaWireEndpoint::PATH, DeliverWebhookWireController::class)
+            ->name(WebhookProxymaWireEndpoint::OPERATION);
     }
 }

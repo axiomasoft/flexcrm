@@ -1,8 +1,8 @@
 # 02. Единый стандарт нейминга, Чистой Архитектуры и стратегия рефакторинга (`plan-new/02-NAMING-AND-CLEAN-CODE-STANDARD.md`)
 
-> **Статус:** Нормативный документ уровня Конституции [`plan-new/DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) (`ADR-N01`..`ADR-N10`, закрытые конфликты `CF-01`..`CF-22`, инварианты `S00`..`S21`).
+> **Статус:** Нормативный документ уровня Конституции [`plan-new/DECISIONS.md`](DECISIONS.md) (`ADR-N01`..`ADR-N10`, закрытые конфликты `CF-01`..`CF-22`, инварианты `S00`..`S21`).
 > **Базовый стек:** PHP `^8.6` (PHP-FPM + Nginx, без Octane/Fibers), Laravel `^13.44` (`dont-discover: ["*"]`, `withEvents(discover: false)`), PostgreSQL `19.0` (`DEFAULT uuidv7()`, `ENABLE + FORCE RLS`, `ltree`, `\Pdo\Pgsql::ATTR_DISABLE_PREPARES => true`), Redis `7`, `axiomasoft/packman 0.1.2` (`auto_load_migrations = false`), `opis/json-schema ^2.6`, `brick/math`, `PHPStan 2.3.1`, `Deptrac 3.0.0`, `ShipMonk composer-dependency-analyser 1.8.4`, `Rector`.
-> **Приоритет источников:** при любом расхождении между отчётами Deep Research и [`DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) безоговорочно действует [`DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md).
+> **Приоритет источников:** при любом расхождении между отчётами Deep Research и [`DECISIONS.md`](DECISIONS.md) безоговорочно действует [`DECISIONS.md`](DECISIONS.md).
 
 ---
 

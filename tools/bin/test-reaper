@@ -15,28 +15,67 @@ require_once dirname(__DIR__, 2).'/packages/runtime/src/bootstrap.php';
 try {
     $olderThan = 7200;
     $dryRun = false;
+    $verifyClean = false;
     foreach (array_slice($argv, 1) as $argument) {
         if ($argument === '--dry-run') {
             $dryRun = true;
+        } elseif ($argument === '--verify-clean') {
+            $verifyClean = true;
         } elseif (preg_match('/\A--older-than=([1-9][0-9]{0,6})m\z/', $argument, $matches) === 1 && (int) $matches[1] >= 120) {
             $olderThan = (int) $matches[1] * 60;
         } else {
-            throw new InvalidArgumentException('Usage: test-reaper [--older-than=120m] [--dry-run]');
+            throw new InvalidArgumentException('Usage: test-reaper [--older-than=120m] [--dry-run] [--verify-clean]');
         }
     }
 
     $config = TestGuardConfig::forPrefix('flexcrm');
-    $host = getenv('TEST_PGHOST') ?: '';
+    $host = getenv('TEST_PGHOST') ?: getenv('FLEXCRM_DB_CONTROL_HOST') ?: '';
+    $port = getenv('TEST_PGPORT') ?: getenv('FLEXCRM_DB_CONTROL_PORT') ?: '';
+    $maintenanceDb = getenv('TEST_PGMAINTENANCE_DB') ?: getenv('FLEXCRM_DB_CONTROL_DATABASE') ?: 'postgres';
+    $username = getenv('TEST_PGUSERNAME') ?: getenv('FLEXCRM_DB_CONTROL_USERNAME') ?: '';
+    $password = getenv('TEST_PGPASSWORD') ?: getenv('FLEXCRM_DB_CONTROL_PASSWORD') ?: '';
     $config->assertEnvironmentAndHost($host);
     $journal = new TestRunJournal($config);
-    $catalog = (new PostgresAdmin($host, getenv('TEST_PGPORT') ?: '', getenv('TEST_PGMAINTENANCE_DB') ?: '',
-        getenv('TEST_PGUSERNAME') ?: '', getenv('TEST_PGPASSWORD') ?: ''))->catalog();
-    $provisioner = new GuardedPostgresProvisioner($config, $catalog, $journal);
+    $catalog = (new PostgresAdmin($host, $port, $maintenanceDb, $username, $password))->catalog();
     $entries = [];
     foreach ($journal->entries() as $entry) {
         $key = $entry['host'].":".$entry['run'].":".$entry['database'].":".$entry['pid'];
         $entries[$key] = $entry;
     }
+
+    if ($verifyClean) {
+        $runId = getenv('FLEXCRM_TEST_RUN_ID') ?: '';
+        $orphans = [];
+        foreach ($entries as $entry) {
+            if ($entry['host'] !== $host) {
+                continue;
+            }
+            $matchesRun = $runId !== '' && $entry['run'] === $runId;
+            $deadLocalPid = $runId === ''
+                && $entry['owner'] === TestRunJournal::localOwner()
+                && $entry['pid'] >= 2
+                && !posix_kill($entry['pid'], 0)
+                && posix_get_last_error() === 3;
+            if (!$matchesRun && !$deadLocalPid) {
+                continue;
+            }
+            $ownership = $catalog->ownership($entry['database']);
+            if ($ownership !== null && ($entry['oid'] === 0 || $ownership['oid'] === $entry['oid'])) {
+                $orphans[] = $entry['database'];
+            }
+        }
+        $orphans = array_values(array_unique($orphans));
+        if ($orphans !== []) {
+            foreach ($orphans as $orphan) {
+                fwrite(STDERR, 'Orphan test database remains: '.$orphan.PHP_EOL);
+            }
+            exit(1);
+        }
+        fwrite(STDOUT, 'Test database state clean'.PHP_EOL);
+        exit(0);
+    }
+
+    $provisioner = new GuardedPostgresProvisioner($config, $catalog, $journal);
     foreach ($entries as $entry) {
         if ($provisioner->reap($entry['database'], $entry['run'], $entry['oid'], $entry['pid'],
             $entry['created_at'], $entry['owner'], $entry['host'], $olderThan, $dryRun)) {

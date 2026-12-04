@@ -1,6 +1,6 @@
 # Доменная архитектурная книга `domains/03-core-platform-settings-entities-views-projects-boards-constructors.md`
 
-> **Статус:** Каноническая целевая спецификация платформенного кольца клетки `apps/crm` (синтезирована по верховной конституции [`plan-new/DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) и дистилляту [`plan-new/artifacts/07-synthesis-crm-workspaces-boards-files.md`](file:///home/vostrikov/projects/flexcrm/plan-new/artifacts/07-synthesis-crm-workspaces-boards-files.md)).
+> **Статус:** Каноническая целевая спецификация платформенного кольца клетки `apps/crm` (синтезирована по верховной конституции [`plan-new/DECISIONS.md`](../DECISIONS.md) и дистилляту [`plan-new/artifacts/07-synthesis-crm-workspaces-boards-files.md`](../artifacts/07-synthesis-crm-workspaces-boards-files.md)).
 > **Область действия:** Кольцо 1 `ConstructorSDK` / платформенные контракты (`packages/sdk`, `FlexCrm\Sdk\`, строго 0 I/O) и 6 платформенных модулей в `apps/crm`: **`Settings`**, **`EntityDirectory`**, **`SavedViews`**, **`Projects`**, **`Boards`**, **`SmartProcesses`**.
 > **Закрытые конфликты (`CF-*`):** `CF-01`..`CF-10`, `CF-14`, `CF-16`, `CF-17`, `CF-18`, `CF-19`.
 

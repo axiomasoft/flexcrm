@@ -29,16 +29,22 @@ final class OrgStructureServiceProvider extends ServiceProvider
     public function boot(): void
     {
         foreach (['api-read' => 120, 'api-write' => 60] as $name => $limit) {
-            if (RateLimiter::limiter($name) === null) {
-                RateLimiter::for($name, static function (Request $request) use ($limit): Limit {
-                    $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
-                    $key = $proof instanceof AccessProof ? $proof->accountId().':'.$proof->principalId() : $request->ip();
-
-                    return Limit::perMinute($limit)->by((string) $key);
-                });
-            }
+            self::registerRateLimiter($name, $limit);
         }
         $this->loadRoutesFrom($this->app->basePath('routes/api_org.php'));
         $this->loadRoutesFrom($this->app->basePath('routes/wire_org.php'));
+    }
+
+    private static function registerRateLimiter(string $name, int $limit): void
+    {
+        if (RateLimiter::limiter($name) !== null) {
+            return;
+        }
+        RateLimiter::for($name, static function (Request $request) use ($limit): Limit {
+            $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+            $key = $proof instanceof AccessProof ? $proof->accountId().':'.$proof->principalId() : $request->ip();
+
+            return Limit::perMinute($limit)->by((string) $key);
+        });
     }
 }

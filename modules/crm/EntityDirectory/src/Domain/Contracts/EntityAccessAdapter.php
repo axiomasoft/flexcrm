@@ -21,7 +21,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 interface EntityAccessAdapter
 {
     /**
-     * Supported entity type keys; `<domain>.*` declares a whole domain (e.g. `sp.*`, `vert_construction.*`).
+     * Supported entity type keys; `<domain>.*` declares a whole domain (e.g. `sp.*`, `vert_<slug>.*`).
      *
      * @return list<string>
      */

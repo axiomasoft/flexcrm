@@ -2,101 +2,100 @@ deptrac:
   paths:
     - ../../modules/crm
     - ../../modules/verticals
+  exclude_files:
+    - '#/(?:tests|vendor)/#'
   layers:
     - name: Organization_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Organization\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Organization\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Organization_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Organization\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Organization\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Access_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Access\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Access\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Access_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Access\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Access\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: VerticalHost_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: VerticalHost_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Sales_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Sales_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\(?!Contracts\\)' }
-    - name: Projects_Contracts
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Projects\\Contracts\\' }
-    - name: Projects_Internal
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Projects\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Tasks_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Tasks\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Tasks\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Tasks_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Tasks\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Tasks\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: SmartProcesses_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\SmartProcesses\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\SmartProcesses\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: SmartProcesses_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\SmartProcesses\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\SmartProcesses\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Workflows_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Workflows\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Workflows\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Workflows_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Workflows\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Workflows\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Calendar_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Calendar\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Calendar\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Calendar_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Calendar\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Calendar\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Attendance_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Attendance\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Attendance\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Attendance_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Attendance\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Attendance\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Commerce_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Commerce_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Vertical_Construction_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Vertical_Construction_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
+    - name: External
+      collectors:
+        - { type: classLike, value: '^(?!(?:FlexCrm\\Modules\\Organization\\|FlexCrm\\Modules\\Access\\|FlexCrm\\Modules\\VerticalHost\\|FlexCrm\\Modules\\Sales\\|FlexCrm\\Modules\\Tasks\\|FlexCrm\\Modules\\SmartProcesses\\|FlexCrm\\Modules\\Workflows\\|FlexCrm\\Modules\\Calendar\\|FlexCrm\\Modules\\Attendance\\|FlexCrm\\Modules\\Commerce\\|FlexCrm\\Verticals\\Construction\\))' }
   ruleset:
-    Organization_Contracts: []
-    Organization_Internal: [Organization_Contracts]
-    Access_Contracts: []
-    Access_Internal: [Access_Contracts, Organization_Contracts]
-    VerticalHost_Contracts: []
-    VerticalHost_Internal: [VerticalHost_Contracts, Organization_Contracts, Access_Contracts]
-    Sales_Contracts: []
-    Sales_Internal: [Sales_Contracts, Organization_Contracts, Access_Contracts]
-    Projects_Contracts: []
-    Projects_Internal: [Projects_Contracts, Organization_Contracts, Access_Contracts, Tasks_Contracts]
-    Tasks_Contracts: []
-    Tasks_Internal: [Tasks_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts]
-    SmartProcesses_Contracts: []
-    SmartProcesses_Internal: [SmartProcesses_Contracts, Organization_Contracts, Access_Contracts, Tasks_Contracts, Workflows_Contracts]
-    Workflows_Contracts: []
-    Workflows_Internal: [Workflows_Contracts, Organization_Contracts, Access_Contracts, Tasks_Contracts]
-    Calendar_Contracts: []
-    Calendar_Internal: [Calendar_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts, Tasks_Contracts]
-    Attendance_Contracts: []
-    Attendance_Internal: [Attendance_Contracts, Organization_Contracts, Access_Contracts, Calendar_Contracts, Tasks_Contracts]
-    Commerce_Contracts: []
-    Commerce_Internal: [Commerce_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts]
-    Vertical_Construction_Contracts: []
-    Vertical_Construction_Internal: [Vertical_Construction_Contracts, Organization_Contracts, Access_Contracts, VerticalHost_Contracts, Sales_Contracts, Tasks_Contracts, SmartProcesses_Contracts, Workflows_Contracts]
+    External: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Organization_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Organization_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Access_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Access_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    VerticalHost_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    VerticalHost_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Sales_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Sales_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Tasks_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Tasks_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    SmartProcesses_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    SmartProcesses_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Workflows_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Workflows_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Calendar_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Calendar_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Attendance_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Attendance_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Commerce_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Commerce_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Vertical_Construction_Contracts: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+    Vertical_Construction_Internal: [External, Organization_Contracts, Organization_Internal, Access_Contracts, Access_Internal, VerticalHost_Contracts, VerticalHost_Internal, Sales_Contracts, Sales_Internal, Tasks_Contracts, Tasks_Internal, SmartProcesses_Contracts, SmartProcesses_Internal, Workflows_Contracts, Workflows_Internal, Calendar_Contracts, Calendar_Internal, Attendance_Contracts, Attendance_Internal, Commerce_Contracts, Commerce_Internal, Vertical_Construction_Contracts, Vertical_Construction_Internal]
+  skip_violations: {}

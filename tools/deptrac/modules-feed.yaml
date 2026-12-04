@@ -7,19 +7,23 @@ deptrac:
   layers:
     - name: Audit_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Audit_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Audit\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Feed_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?:Contracts|Domain\\Contracts)\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Feed_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?!Contracts\\|Domain\\Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Feed\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
+    - name: External
+      collectors:
+        - { type: classLike, value: '^(?!(?:FlexCrm\\Modules\\Audit\\|FlexCrm\\Modules\\Feed\\))' }
   ruleset:
-    Audit_Contracts: []
-    Audit_Internal: [Audit_Contracts, Feed_Contracts]
-    Feed_Contracts: []
-    Feed_Internal: [Feed_Contracts]
+    External: [External, Audit_Contracts, Audit_Internal, Feed_Contracts, Feed_Internal]
+    Audit_Contracts: [External, Audit_Contracts, Audit_Internal, Feed_Contracts, Feed_Internal]
+    Audit_Internal: [External, Audit_Contracts, Audit_Internal, Feed_Contracts, Feed_Internal]
+    Feed_Contracts: [External, Audit_Contracts, Audit_Internal, Feed_Contracts, Feed_Internal]
+    Feed_Internal: [External, Audit_Contracts, Audit_Internal, Feed_Contracts, Feed_Internal]
   skip_violations: {}

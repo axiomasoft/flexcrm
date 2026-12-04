@@ -38,17 +38,28 @@ final class KnowledgeRagServiceProvider extends ServiceProvider
 
     public function boot(Router $router): void
     {
+        $this->assertHostManagedMigrations();
+        $this->app['config']->set('database.connections.flexcrm_catalogs_ro', config('knowkit.catalog_connection'));
+        $this->registerRoutes($router);
+        if ($this->app->runningInConsole()) {
+            $this->commands([VerifyHnswCommand::class]);
+        }
+    }
+
+    private function assertHostManagedMigrations(): void
+    {
         if (config('packman.schema.auto_load_migrations') !== false || config('knowkit.migrations.publish') !== false) {
             throw new \LogicException('KnowKit requires host-managed migrations.');
         }
-        $this->app['config']->set('database.connections.flexcrm_catalogs_ro', config('knowkit.catalog_connection'));
-        if (!$this->app->routesAreCached()) {
-            foreach (RagWireController::ROUTES as $path => $name) {
-                $router->post($path, RagWireController::class)->name($name);
-            }
+    }
+
+    private function registerRoutes(Router $router): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
         }
-        if ($this->app->runningInConsole()) {
-            $this->commands([VerifyHnswCommand::class]);
+        foreach (RagWireController::ROUTES as $path => $name) {
+            $router->post($path, RagWireController::class)->name($name);
         }
     }
 }

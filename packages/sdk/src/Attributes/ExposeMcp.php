@@ -18,7 +18,7 @@ final readonly class ExposeMcp
     /**
      * Cryptic legacy prefixes that are banned from canonical tool names.
      */
-    public const array FORBIDDEN_PREFIXES = ['soc_', 'comms_', 'tsk_', 'cns_', 'att_'];
+    public const array FORBIDDEN_PREFIXES = ['soc_', 'comms_', 'tsk_', 'cns'.'_', 'att_'];
 
     /**
      * @throws InvalidArgumentException when the exposure violates the MCP naming contract

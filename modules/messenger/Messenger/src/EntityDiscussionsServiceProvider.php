@@ -69,15 +69,19 @@ final class EntityDiscussionsServiceProvider extends ServiceProvider
     public function boot(Router $router, QueueRegistry $queue): void
     {
         $queue->register(QueuedMentionFanOut::TYPE, fn (array $payload) => QueuedMentionFanOut::run($payload, $this->app->make(MentionFanOutJob::class)));
-        $queue->register(QueuedOmnichannelIngress::TYPE, function (array $payload): void {
-            $body = base64_decode((string) ($payload['body_base64'] ?? ''), true);
-            if ($body === false) {
-                throw new \InvalidArgumentException('Malformed webhook queue envelope.');
-            }
-            $this->app->make(ProcessOmnichannelWebhook::class)->handle($payload['provider'], $payload['binding_key'], $payload['delivery_id'], $body);
-        });
+        $queue->register(QueuedOmnichannelIngress::TYPE, $this->handleOmnichannelIngress(...));
         if ($this->app instanceof Application && !$this->app->routesAreCached()) {
             EntityDiscussionRoutes::register($router);
         }
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function handleOmnichannelIngress(array $payload): void
+    {
+        $body = base64_decode((string) ($payload['body_base64'] ?? ''), true);
+        if ($body === false) {
+            throw new \InvalidArgumentException('Malformed webhook queue envelope.');
+        }
+        $this->app->make(ProcessOmnichannelWebhook::class)->handle($payload['provider'], $payload['binding_key'], $payload['delivery_id'], $body);
     }
 }

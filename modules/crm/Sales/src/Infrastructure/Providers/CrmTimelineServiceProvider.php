@@ -46,16 +46,28 @@ final class CrmTimelineServiceProvider extends ServiceProvider
             $this->app->bind($port, $repository);
         }
 
+        $this->registerCrmWakeupHandlers();
+        $this->app->extend('crm.tenancy.http_admission', static fn (callable $admit, Application $app): callable =>
+            static fn (Request $request) => self::admitWireRequest($request, $admit, $app));
+    }
+
+    private function registerCrmWakeupHandlers(): void
+    {
         foreach (WakeupTypeRegistry::cases() as $type) {
             if (str_starts_with($type->value, 'crm.')) {
                 $this->app->bind($type->value, static fn (Application $app) => $app->make(CrmWakeupHandlerFactory::class)->make($type));
                 $this->app->tag($type->value, 'crm.tasks.wakeup_handlers');
             }
         }
-        $this->app->extend('crm.tenancy.http_admission', static fn (callable $admit, Application $app): callable =>
-            static fn (Request $request) => $request->isMethod('POST') && $app->make(CrmWireOperationCatalog::class)->operation($request->getPathInfo()) !== null
-                ? $app->make(CrmWireEndpointController::class)->admit($request)
-                : $admit($request));
+    }
+
+    private static function admitWireRequest(Request $request, callable $admit, Application $app): mixed
+    {
+        if ($request->isMethod('POST') && $app->make(CrmWireOperationCatalog::class)->operation($request->getPathInfo()) !== null) {
+            return $app->make(CrmWireEndpointController::class)->admit($request);
+        }
+
+        return $admit($request);
     }
 
     public function boot(TenantSqlGuard $guard): void
@@ -69,10 +81,16 @@ final class CrmTimelineServiceProvider extends ServiceProvider
         }
         $this->commands([ConsumeTimelineEventsCommand::class, DetachTimelinePartitionsCommand::class]);
         $this->loadRoutesFrom(__DIR__.'/../../Application/Timeline/routes.php');
-        if (!$this->app->routesAreCached()) {
-            foreach ($this->app->make(CrmWireOperationCatalog::class)->operations() as $operation) {
-                Route::post($operation->path, CrmWireEndpointController::class)->name($operation->name);
-            }
+        $this->registerWireRoutes();
+    }
+
+    private function registerWireRoutes(): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+        foreach ($this->app->make(CrmWireOperationCatalog::class)->operations() as $operation) {
+            Route::post($operation->path, CrmWireEndpointController::class)->name($operation->name);
         }
     }
 }

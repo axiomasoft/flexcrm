@@ -228,7 +228,7 @@ final readonly class RendererSandbox
         int $slotId = 1,
         string $outputPath = '-',
     ): array {
-        (void) $this->cgroupSpec('typst', $slotId);
+        $_ = $this->cgroupSpec('typst', $slotId);
         $normalizedRoot = $this->normalizePosixPath($rootDir);
         $relativeSource = $this->assertPathWithinRoot($normalizedRoot, $sourcePath);
 
@@ -286,7 +286,7 @@ final readonly class RendererSandbox
         string $outDir = '/tmp/lo_out',
         ?string $hostOutDir = null,
     ): array {
-        (void) $this->cgroupSpec('libreoffice', $slotId);
+        $_ = $this->cgroupSpec('libreoffice', $slotId);
         if ($docxPaths === [] || count($docxPaths) > self::LIBREOFFICE_MAX_BATCH_SIZE) {
             throw DocumentTemplatesProblems::fromCode(
                 'invalid_render_request',

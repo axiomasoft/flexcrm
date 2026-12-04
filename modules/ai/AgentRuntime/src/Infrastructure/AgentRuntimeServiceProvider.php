@@ -27,14 +27,35 @@ final class AgentRuntimeServiceProvider extends ServiceProvider
     public function register(): void
     {
         AgentRuntimeBindings::register($this->app);
-        $smetaHost = config('agentools.host_bindings.smeta');
-        if (is_string($smetaHost) && is_a($smetaHost, SmetaHostGateway::class, true)) {
-            $this->app->scoped(SmetaHostGateway::class, $smetaHost);
-        }
+        $this->bindSmetaHost();
         $this->app->when(SmetaWireController::class)->needs(WireProtocol::class)->give(static fn (): WireProtocol =>
             new WireProtocol(new WireHeaderConfig('FlexCrm', 'ai',
                 cells: ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], signatureSuffix: 'Context-Sig'),
                 new MountedWireKeys(new FileSecrets((string) config('proxyma.policy.project_defaults.wire_key_directory')))));
+        $this->registerScopedPorts();
+
+        $this->app->scoped(CanonicalToolRegistry::class, static fn (Application $app) =>
+            new CanonicalToolRegistry($app->tagged('agentools.tool_handlers')));
+        $this->app->bind(TenantKeys::class, static fn () => new TenantFileKeys((string) config('agentools.pii_gateway.key_dir')));
+        $this->app->bind(OfflinePiiDetector::class, static fn () => new LocalRussianNerDetector(
+            (string) config('agentools.pii_gateway.ner_endpoint'), (string) config('agentools.pii_gateway.ner_host'),
+        ));
+        $this->app->bind(SignedApprovalAuthenticator::class, static fn (Application $app) => new SignedApprovalAuthenticator(
+            $app->make(\FlexCrm\Modules\AgentRuntime\Application\Services\ArgumentsFingerprint::class),
+            config('agentools.confirmation_gate'),
+        ));
+    }
+
+    private function bindSmetaHost(): void
+    {
+        $smetaHost = config('agentools.host_bindings.smeta');
+        if (is_string($smetaHost) && is_a($smetaHost, SmetaHostGateway::class, true)) {
+            $this->app->scoped(SmetaHostGateway::class, $smetaHost);
+        }
+    }
+
+    private function registerScopedPorts(): void
+    {
         foreach ([
             DisclosureSanitizer::class => EchoLeakOutputSanitizer::class,
             NameMorphology::class => MorphosNames::class,
@@ -49,17 +70,6 @@ final class AgentRuntimeServiceProvider extends ServiceProvider
         ] as $port => $adapter) {
             $this->app->scoped($port, $adapter);
         }
-
-        $this->app->scoped(CanonicalToolRegistry::class, static fn (Application $app) =>
-            new CanonicalToolRegistry($app->tagged('agentools.tool_handlers')));
-        $this->app->bind(TenantKeys::class, static fn () => new TenantFileKeys((string) config('agentools.pii_gateway.key_dir')));
-        $this->app->bind(OfflinePiiDetector::class, static fn () => new LocalRussianNerDetector(
-            (string) config('agentools.pii_gateway.ner_endpoint'), (string) config('agentools.pii_gateway.ner_host'),
-        ));
-        $this->app->bind(SignedApprovalAuthenticator::class, static fn (Application $app) => new SignedApprovalAuthenticator(
-            $app->make(\FlexCrm\Modules\AgentRuntime\Application\Services\ArgumentsFingerprint::class),
-            config('agentools.confirmation_gate'),
-        ));
     }
 
     public function boot(): void

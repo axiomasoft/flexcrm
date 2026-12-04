@@ -1,7 +1,7 @@
 # Кластер 02: Стандарт Нейминга, Чистоты Кода и Топологии 6 Клеток (ADR-N07 … ADR-N10)
 
 > **Документ:** `plan-new/decisions/02-naming-cells-and-clean-slices.md`
-> **Статус:** Принято и заморожено консилиумом. Опирается на [DECISIONS.md](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) и [02-NAMING-AND-CLEAN-CODE-STANDARD.md](file:///home/vostrikov/projects/flexcrm/plan-new/02-NAMING-AND-CLEAN-CODE-STANDARD.md).
+> **Статус:** Принято и заморожено консилиумом. Опирается на [DECISIONS.md](../DECISIONS.md) и [02-NAMING-AND-CLEAN-CODE-STANDARD.md](../02-NAMING-AND-CLEAN-CODE-STANDARD.md).
 
 ---
 

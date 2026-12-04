@@ -6,35 +6,39 @@ deptrac:
   layers:
     - name: DocumentVault_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentVault\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentVault\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: DocumentVault_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentVault\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentVault\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Collab_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Collab\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Collab\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Collab_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Collab\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Collab\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Spreadsheets_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Spreadsheets\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Spreadsheets\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Spreadsheets_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Spreadsheets\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Spreadsheets\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: DocumentTemplates_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentTemplates\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentTemplates\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: DocumentTemplates_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentTemplates\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\DocumentTemplates\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
+    - name: External
+      collectors:
+        - { type: classLike, value: '^(?!(?:FlexCrm\\Modules\\DocumentVault\\|FlexCrm\\Modules\\Collab\\|FlexCrm\\Modules\\Spreadsheets\\|FlexCrm\\Modules\\DocumentTemplates\\))' }
   ruleset:
-    DocumentVault_Contracts: []
-    DocumentVault_Internal: [DocumentVault_Contracts]
-    Collab_Contracts: []
-    Collab_Internal: [Collab_Contracts, DocumentVault_Contracts]
-    Spreadsheets_Contracts: []
-    Spreadsheets_Internal: [Spreadsheets_Contracts, DocumentVault_Contracts]
-    DocumentTemplates_Contracts: []
-    DocumentTemplates_Internal: [DocumentTemplates_Contracts, DocumentVault_Contracts]
+    External: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    DocumentVault_Contracts: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    DocumentVault_Internal: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    Collab_Contracts: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    Collab_Internal: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    Spreadsheets_Contracts: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    Spreadsheets_Internal: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    DocumentTemplates_Contracts: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
+    DocumentTemplates_Internal: [External, DocumentVault_Contracts, DocumentVault_Internal, Collab_Contracts, Collab_Internal, Spreadsheets_Contracts, Spreadsheets_Internal, DocumentTemplates_Contracts, DocumentTemplates_Internal]
   skip_violations: {}

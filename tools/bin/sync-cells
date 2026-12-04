@@ -464,20 +464,24 @@ if (!is_file($dockerfilePath)) {
     if (!str_contains($df, "{$expectedCase}) ;;")) {
         $errors[] = "docker/app.Dockerfile CELL case must equal '{$expectedCase}) ;;'.";
     }
-    if (preg_match('/messenger\)\s+find\s+modules\s+([^\n]+)/', $df, $m) !== 1) {
-        $errors[] = 'docker/app.Dockerfile missing messenger modules isolation branch.';
-    } else {
-        $line = $m[1];
-        if (str_contains($line, '! -name audit') || str_contains($line, '! -name feed')) {
-            $errors[] = 'docker/app.Dockerfile messenger branch must not retain audit or feed modules.';
+    $usesPositiveManifestFilter = str_contains($df, 'architecture/manifests/modules.json')
+        && str_contains($df, '($m["cell"] ?? null) === $cell');
+    if (!$usesPositiveManifestFilter) {
+        if (preg_match('/messenger\)\s+find\s+modules\s+([^\n]+)/', $df, $m) !== 1) {
+            $errors[] = 'docker/app.Dockerfile missing messenger modules isolation branch.';
+        } else {
+            $line = $m[1];
+            if (str_contains($line, '! -name audit') || str_contains($line, '! -name feed')) {
+                $errors[] = 'docker/app.Dockerfile messenger branch must not retain audit or feed modules.';
+            }
         }
-    }
-    if (preg_match('/feed\)\s+find\s+modules\s+([^\n]+)/', $df, $m) !== 1) {
-        $errors[] = 'docker/app.Dockerfile missing feed modules isolation branch.';
-    } else {
-        $line = $m[1];
-        if (str_contains($line, '! -name messenger') || str_contains($line, '! -name notifications')) {
-            $errors[] = 'docker/app.Dockerfile feed branch must not retain messenger or notifications modules.';
+        if (preg_match('/feed\)\s+find\s+modules\s+([^\n]+)/', $df, $m) !== 1) {
+            $errors[] = 'docker/app.Dockerfile missing feed modules isolation branch.';
+        } else {
+            $line = $m[1];
+            if (str_contains($line, '! -name messenger') || str_contains($line, '! -name notifications')) {
+                $errors[] = 'docker/app.Dockerfile feed branch must not retain messenger or notifications modules.';
+            }
         }
     }
 }

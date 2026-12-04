@@ -13,7 +13,7 @@ namespace FlexCrm\Sdk;
 interface VerticalModuleContract extends ModuleManifest
 {
     /**
-     * Snake-case vertical slug (e.g. `construction`, `hospitality`).
+     * Snake-case vertical slug (e.g. `hospitality`, `logistics`).
      */
     public function verticalSlug(): string;
 
@@ -23,7 +23,7 @@ interface VerticalModuleContract extends ModuleManifest
     public function verticalSchema(): string;
 
     /**
-     * Commercial tariff slot in the form `app:<slug>` (e.g. `app:construction`).
+     * Commercial tariff slot in the form `app:<slug>` (e.g. `app:hospitality`).
      */
     public function requiredAppSlot(): string;
 

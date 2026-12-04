@@ -50,30 +50,65 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
         $this->app->singleton(ContextRequestBoundary::class, static fn (Application $app) => new ContextRequestBoundary(
             $app->make(TenantRuntime::class),
             $app,
-            static function (Request $request) use ($app): Selection {
-                $selection = $request->attributes->get(CalendarCredentialAdmission::class)
-                    ?? $request->attributes->get(UnsubscribeAdmission::class)
-                    ?? ($app->bound('crm.tenancy.http_admission')
-                        ? ($app->make('crm.tenancy.http_admission'))($request)
-                        : $request->attributes->get(Selection::class));
-                if (!$selection instanceof Selection || $selection->mode !== 'tenant' || $selection->expectedBinding === null) {
-                    throw new ScopeRequired();
-                }
-                return $selection;
-            },
+            static fn (Request $request): Selection => self::resolveSelection($request, $app),
         ));
+        $this->configureCached();
+        $this->app->afterResolving(Command::class, self::applyMigrateDefault(...));
+        QueueBoundaryFactory::registerControlCommands($this->app);
+    }
+
+    private static function resolveSelection(Request $request, Application $app): Selection
+    {
+        $selection = $request->attributes->get(CalendarCredentialAdmission::class)
+            ?? $request->attributes->get(UnsubscribeAdmission::class);
+        $selection ??= self::resolveAppAdmission($request, $app);
+        self::assertTenantSelection($selection);
+
+        return $selection;
+    }
+
+    private static function assertTenantSelection(mixed $selection): void
+    {
+        if (!$selection instanceof Selection) {
+            throw new ScopeRequired();
+        }
+        if ($selection->mode !== 'tenant') {
+            throw new ScopeRequired();
+        }
+        self::assertExpectedBinding($selection);
+    }
+
+    private static function assertExpectedBinding(Selection $selection): void
+    {
+        if ($selection->expectedBinding === null) {
+            throw new ScopeRequired();
+        }
+    }
+
+    private static function resolveAppAdmission(Request $request, Application $app): mixed
+    {
+        if ($app->bound('crm.tenancy.http_admission')) {
+            return ($app->make('crm.tenancy.http_admission'))($request);
+        }
+
+        return $request->attributes->get(Selection::class);
+    }
+
+    private function configureCached(): void
+    {
         // The upstream facilities decorate these values during boot, including the boot used by config:cache.
         if ($this->app->configurationIsCached()) {
             config()->set('cache.stores.tenant.driver', 'redis');
             config()->set('runtime.readiness_connection', 'pgsql');
         }
-        $this->app->afterResolving(Command::class, static function (Command $command): void {
-            if (in_array($command->getName(), ['migrate', 'migrate:fresh', 'migrate:refresh', 'migrate:reset',
-                'migrate:rollback', 'migrate:status', 'db:wipe'], true)) {
-                $command->getDefinition()->getOption('database')->setDefault('pgsql');
-            }
-        });
-        QueueBoundaryFactory::registerControlCommands($this->app);
+    }
+
+    private static function applyMigrateDefault(Command $command): void
+    {
+        if (in_array($command->getName(), ['migrate', 'migrate:fresh', 'migrate:refresh', 'migrate:reset',
+            'migrate:rollback', 'migrate:status', 'db:wipe'], true)) {
+            $command->getDefinition()->getOption('database')->setDefault('pgsql');
+        }
     }
 
     public function boot(Kernel $kernel): void

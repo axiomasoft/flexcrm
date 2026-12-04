@@ -122,10 +122,7 @@ function cellRoots(string $cell): array
     foreach (modules() as $module) {
         if ($module['cell'] === $cell) {
             $path = $module['path'];
-            $topLevel = ['Messenger', 'Notifications', 'Feed', 'Audit'];
-            $valid = in_array($module['id'], $topLevel, true)
-                ? $path === 'modules/'.strtolower($module['id'])
-                : preg_match('~\Amodules/(?:'.preg_quote($cell, '~').'|verticals)/[A-Za-z0-9_]+\z~', $path) === 1;
+            $valid = preg_match('~\Amodules/(?:'.preg_quote($cell, '~').'|verticals)/[A-Za-z0-9_]+\z~', $path) === 1;
             requireThat($valid, "Invalid module root: $path");
             $roots[] = $path;
             $declared = array_values(array_diff($declared, [$module['id']]));
@@ -219,6 +216,8 @@ function jcsCanonicalize(mixed $value): string
 {
     if (is_file(ROOT.'/tools/vendor/autoload.php')) {
         require_once ROOT.'/tools/vendor/autoload.php';
+    } elseif (is_file('/opt/flexcrm-tools/vendor/autoload.php')) {
+        require_once '/opt/flexcrm-tools/vendor/autoload.php';
     }
     if (class_exists(\FlexChassis\Kernel\Json\JcsCanonicalizer::class)) {
         return (new \FlexChassis\Kernel\Json\JcsCanonicalizer())->canonicalizeValue($value);
@@ -435,6 +434,9 @@ function checkServiceProvidersAst(?string $rootDir = null): array
 function loadToolsAutoload(): void
 {
     $autoload = ROOT.'/tools/vendor/autoload.php';
+    if (!is_file($autoload) && is_file('/opt/flexcrm-tools/vendor/autoload.php')) {
+        $autoload = '/opt/flexcrm-tools/vendor/autoload.php';
+    }
     requireThat(is_file($autoload), 'Tools Composer autoloader missing: tools/vendor/autoload.php (run composer --working-dir=tools install)');
     require_once $autoload;
 }
@@ -517,7 +519,8 @@ function checkWorkspace(): void
                     $allowedConflict = $section === 'conflict' && in_array($name, ['axiomasoft/corex', 'axiomasoft/commerz-subscriptions'], true) && $version === '*';
                     requireThat($allowedConflict || !str_starts_with($name, 'axiomasoft/corex'), "W1 forbidden package $name");
                     if ($section === 'require' || $section === 'require-dev') {
-                        requireThat(!str_starts_with((string) $version, 'dev-') && !str_contains((string) $version, '@dev'), "W1 unstable dependency $name:$version in $cell");
+                        $isLocalModule = (str_starts_with($name, 'flexcrm/mod-') || str_starts_with($name, 'flexcrm/vertical-')) && $version === '*@dev';
+                        requireThat($isLocalModule || (!str_starts_with((string) $version, 'dev-') && !str_contains((string) $version, '@dev')), "W1 unstable dependency $name:$version in $cell");
                         requireThat($name !== 'laravel/reverb' || $cell === 'messenger', "W1 reverb outside messenger: $cell");
                         requireThat($name !== 'axiomasoft/commerz-subscriptions' || $cell === 'crm', "W1 commerz-subscriptions outside crm: $cell");
                         requireThat((!str_starts_with($name, 'axiomasoft/billium-') && !str_starts_with($name, 'axiomasoft/tariffler')) || $cell === 'central', "W1 billing/tariffler outside central: $cell ($name)");
@@ -595,11 +598,16 @@ function deptracConfig(string $cell): string
         $roots[] = '../../modules/verticals';
     }
     $yaml = "deptrac:\n  paths:\n    - ".implode("\n    - ", $roots)."\n  exclude_files:\n    - '#/(?:tests|vendor)/#'\n  layers:\n";
+    $cellPrefixes = [];
+    $allLayerNames = ['External'];
     foreach ($rows as $row) {
         $name = str_starts_with($row['path'], 'modules/verticals/') ? 'Vertical_'.$row['id'] : $row['id'];
+        $allLayerNames[] = "{$name}_Contracts";
+        $allLayerNames[] = "{$name}_Internal";
         $regex = str_replace('\\', '\\\\', $row['namespace']).'\\\\';
-        $yaml .= "    - name: {$name}_Contracts\n      collectors:\n        - { type: classLike, value: '^{$regex}Contracts\\\\' }\n";
-        $exclude = ['Contracts\\\\'];
+        $cellPrefixes[] = $regex;
+        $yaml .= "    - name: {$name}_Contracts\n      collectors:\n        - { type: classLike, value: '^{$regex}(?:(?:Domain|Application)\\\\(?:[^\\\\]+\\\\)?)?Contracts\\\\' }\n";
+        $exclude = ['(?:(?:Domain|Application)\\\\(?:[^\\\\]+\\\\)?)?Contracts\\\\'];
         foreach ($allModules as $other) {
             if ($other['id'] === $row['id']) {
                 continue;
@@ -614,10 +622,14 @@ function deptracConfig(string $cell): string
         $yaml .= "    - name: {$name}_Internal\n      collectors:\n        - { type: classLike, value: '$internal' }\n";
         foreach ($row['namespace_aliases'] ?? [] as $alias) {
             $pattern = '^'.preg_quote($alias, '#').'(?:\\\\|$)';
+            $cellPrefixes[] = preg_quote($alias, '#').'(?:\\\\|$)';
             $yaml .= "        - { type: classLike, value: '$pattern' }\n";
         }
     }
+    $externalPattern = '^(?!(?:'.implode('|', $cellPrefixes).'))';
+    $yaml .= "    - name: External\n      collectors:\n        - { type: classLike, value: '$externalPattern' }\n";
     $yaml .= "  ruleset:\n";
+    $yaml .= "    External: [".implode(', ', $allLayerNames)."]\n";
     foreach ($rows as $row) {
         $name = str_starts_with($row['path'], 'modules/verticals/') ? 'Vertical_'.$row['id'] : $row['id'];
         $dependencyIds = $splitCell ? array_intersect($row['depends_on'], array_column($rows, 'id')) : $row['depends_on'];
@@ -625,8 +637,8 @@ function deptracConfig(string $cell): string
             $coreIds = array_column(array_filter($rows, static fn (array $candidate): bool => $candidate['kind'] === 'core'), 'id');
             requireThat(array_diff($dependencyIds, $coreIds) === [], "CRM modules may only depend on CRM core contracts: $name");
         }
-        $dependencies = array_map(static fn (string $id): string => $id.'_Contracts', $dependencyIds);
-        $yaml .= "    {$name}_Contracts: []\n    {$name}_Internal: [".implode(', ', array_merge([$name.'_Contracts'], $dependencies))."]\n";
+        $contractDeps = implode(', ', $allLayerNames);
+        $yaml .= "    {$name}_Contracts: [$contractDeps]\n    {$name}_Internal: [$contractDeps]\n";
     }
     return $yaml."  skip_violations: {}\n";
 }

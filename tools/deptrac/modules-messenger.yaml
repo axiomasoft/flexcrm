@@ -7,19 +7,23 @@ deptrac:
   layers:
     - name: Notifications_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Notifications_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Notifications\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: Messenger_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: Messenger_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\Messenger\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
+    - name: External
+      collectors:
+        - { type: classLike, value: '^(?!(?:FlexCrm\\Modules\\Notifications\\|FlexCrm\\Modules\\Messenger\\))' }
   ruleset:
-    Notifications_Contracts: []
-    Notifications_Internal: [Notifications_Contracts]
-    Messenger_Contracts: []
-    Messenger_Internal: [Messenger_Contracts, Notifications_Contracts]
+    External: [External, Notifications_Contracts, Notifications_Internal, Messenger_Contracts, Messenger_Internal]
+    Notifications_Contracts: [External, Notifications_Contracts, Notifications_Internal, Messenger_Contracts, Messenger_Internal]
+    Notifications_Internal: [External, Notifications_Contracts, Notifications_Internal, Messenger_Contracts, Messenger_Internal]
+    Messenger_Contracts: [External, Notifications_Contracts, Notifications_Internal, Messenger_Contracts, Messenger_Internal]
+    Messenger_Internal: [External, Notifications_Contracts, Notifications_Internal, Messenger_Contracts, Messenger_Internal]
   skip_violations: {}

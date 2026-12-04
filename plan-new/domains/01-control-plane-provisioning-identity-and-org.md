@@ -1,6 +1,6 @@
 # Доменная книга 01: Control Plane, Provisioning, Identity и Organization (domains/01-control-plane-provisioning-identity-and-org.md)
 
-> **Статус:** Нормативная доменная архитектурная книга, полностью подчинённая [`plan-new/DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) (`ADR-N01`–`ADR-N10`, `ADR-N13`, `ADR-N16`–`ADR-N21`, `ADR-N34`, `ADR-N35`, `CF-01`–`CF-12`, `CF-16`, инварианты `S00`–`S18`, `S21`), [`S03-DATABASE-PG19-DDL-AND-RLS-MATRIX.md`](file:///home/vostrikov/projects/flexcrm/plan-new/specs/S03-DATABASE-PG19-DDL-AND-RLS-MATRIX.md) и [`S04-OPERATIONS-REST-WIRE-EVENTS-AND-MCP-MATRIX.md`](file:///home/vostrikov/projects/flexcrm/plan-new/specs/S04-OPERATIONS-REST-WIRE-EVENTS-AND-MCP-MATRIX.md).  
+> **Статус:** Нормативная доменная архитектурная книга, полностью подчинённая [`plan-new/DECISIONS.md`](../DECISIONS.md) (`ADR-N01`–`ADR-N10`, `ADR-N13`, `ADR-N16`–`ADR-N21`, `ADR-N34`, `ADR-N35`, `CF-01`–`CF-12`, `CF-16`, инварианты `S00`–`S18`, `S21`), [`S03-DATABASE-PG19-DDL-AND-RLS-MATRIX.md`](../specs/S03-DATABASE-PG19-DDL-AND-RLS-MATRIX.md) и [`S04-OPERATIONS-REST-WIRE-EVENTS-AND-MCP-MATRIX.md`](../specs/S04-OPERATIONS-REST-WIRE-EVENTS-AND-MCP-MATRIX.md).  
 > **Область покрытия:** Клетка `apps/central` (модули `central/Provisioning`, `central/Identity` — бывший `GlobalIdentity`) и клетка `apps/crm` (модуль `crm/Organization` — бывший `OrgStructure`, с точным разграничением ответственности с `crm/Access` и `crm/Settings`).
 
 ---

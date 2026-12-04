@@ -8,7 +8,7 @@
 
 ## Сводная таблица закрытия противоречий Кластера 08 (`C1..C12` и `CF-*`)
 
-Перед изложением каждого ADR зафиксированы итоговые канонические развязки по [DECISIONS.md](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) (верховный источник истины) относительно межотчётных расхождений из [09-synthesis-migrations-ci-prod-runtime.md](file:///home/vostrikov/projects/flexcrm/plan-new/artifacts/09-synthesis-migrations-ci-prod-runtime.md):
+Перед изложением каждого ADR зафиксированы итоговые канонические развязки по [DECISIONS.md](../DECISIONS.md) (верховный источник истины) относительно межотчётных расхождений из [09-synthesis-migrations-ci-prod-runtime.md](../artifacts/09-synthesis-migrations-ci-prod-runtime.md):
 
 | ID | Противоречие | Принятый канон Кластера 08 |
 |---|---|---|
@@ -131,7 +131,7 @@
 ### 1. Контекст
 На срезе `HEAD` CI/QA-контур пропускал критические классы дефектов:
 - `tools/bin/gate` запускал только **52 из 300** (позже на `HEAD = 47ff495` база выросла до **`354+`**) тестовых файлов — свыше 82% тестов находились в слепой зоне, 15 тестов шасси дублировались в 6 клетках, 10 тестов подменяли PG 19 на SQLite, использовались `markTestSkipped` (`S18`) и сессионный `pg_advisory_lock(..., 0)` в `GuardedPostgresProvisioner`.
-- 3 гейта падали: `workspace facts-check`, `workspace check` (`service_provider_max_loc: 80` ломал 87-строчный `TenantRuntimeServiceProvider`), `prod-doctor` (ложно падал на `minio/minio` в `tools/bin/*` и `pm.max_requests`).
+- 3 гейта падали: `workspace facts-check`, `workspace check` (`service_provider_max_loc: 80` ломал 87-строчный `TenantRuntimeServiceProvider`), `prod-doctor` (ложно падал на `legacy MinIO image` в `tools/bin/*` и `pm.max_requests`).
 - 4 плоских модуля (`messenger`, `notifications`, `feed`, `audit`) не укладывались в `CallEdgeCollector` regex, в `apps/feed` оставался прямой импорт `modules/messenger` (и хак `CellAssertions.php:51-55`), в `ExportAstFactsRule` функция `ownsPrefix` давала ложное срабатывание (`"sys_saved_view"`), отсутствовал сканер raw SQL, а PHPStan Issue `#15659` (частичный анализ) портил `ast-facts/*.json`.
 
 ### 2. Контракты и архитектура
@@ -141,7 +141,7 @@
 
 1. **`01` `runtime-preflight`** — PHP `>= 8.6.0`, удаление/запрет `packages/kernel/vendor/`, проверка `tools/composer.lock`.
 2. **`02` `orphan-tests-guard` (`OrphanedTestFileCheck`)** — биекция всех `*Test.php` на диске (на `HEAD = 47ff495` — **`354+` файлов**; в срезе `276c957` — `300/300`) со сьютами корневого `phpunit.xml`, запрет локальных `apps/*/phpunit*.xml*`.
-3. **`03` `workspace-check` + `prod-doctor`** — проверка AST-метрик сервис-провайдеров (`CC <= 3` на метод, `0` БД/сети/`env()` в `register()`, `<= 60` императивных инструкций, потолок `160` LOC вместо `80`) + `prod-doctor --strict-compose` (поиск `minio/minio` ограничен прод-путями `apps/`, `deploy/`, `docker/`, `compose.prod.yaml`, `.github/workflows/`; проверка PHP `>= 8.6`, `session.upload_progress.enabled = 0`, `pm.max_requests ∈ [250..2000]`, `ConnectionHygieneMiddleware`).
+3. **`03` `workspace-check` + `prod-doctor`** — проверка AST-метрик сервис-провайдеров (`CC <= 3` на метод, `0` БД/сети/`env()` в `register()`, `<= 60` императивных инструкций, потолок `160` LOC вместо `80`) + `prod-doctor --strict-compose` (поиск `legacy MinIO image` ограничен прод-путями `apps/`, `deploy/`, `docker/`, `compose.prod.yaml`, `.github/workflows/`; проверка PHP `>= 8.6`, `session.upload_progress.enabled = 0`, `pm.max_requests ∈ [250..2000]`, `ConnectionHygieneMiddleware`).
 4. **`04` `composer-deps`** — `shipmonk/composer-dependency-analyser ^1.8.4` (`0` теневых и неиспользуемых зависимостей).
 5. **`05` `deptrac-arch`** — Deptrac `^3.0` (`tools/deptrac/layers.yaml`, флаги `--report-uncovered --fail-on-uncovered`) по 16 слоям и группам `Modules`, `Verticals`, `Apps`, `Packages`, `VendorDomainPackages`.
 6. **`06` `phpstan-and-facts`** — PHPStan `2.3.7` L8/L9 (0-baseline + 10 правил) + 9 AST-коллекторов + JCS-синхронизация и SHA-256 сверка всех 6 `ast-facts/*.json` (`facts-check` через `.build/ast-facts-verify/`).
@@ -295,13 +295,13 @@
 3. **Односемейственная слепота:** проверка кода той же моделью, которая его сгенерировала, пропускает систематические галлюцинации и нарушения инвариантов.
 
 ### 2. Контракты и архитектура
-По зафиксированным нормам [DECISIONS.md](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) (раздел `ADR-N37`) и [AGENTS.md](file:///home/vostrikov/projects/flexcrm/AGENTS.md) (`S00`) действуют следующие правила:
+По зафиксированным нормам [DECISIONS.md](../DECISIONS.md) (раздел `ADR-N37`) и [AGENTS.md](../../AGENTS.md) (`S00`) действуют следующие правила:
 
 1. **Жёсткий формат карточек задач `§0..§6` (контракт для механического исполнения):**
    - **`S00` Lock task scope and require nonempty evidence:** область каждой карточки жёстко запечатана до начала правок, а принятие задачи без непустых доказательств прогона запрещено.
    - **`§1` (таргетированные источники):** исполнитель читает строго указанные в карточке целевые файлы и срезы контекста (`tools/bin/ctx locate`, `tools/bin/ctx slice <Module> --compact`), не выгружая нерелевантный монорепозиторий в контекстное окно.
    - **`§2` (закрытый пофайловый write set):** явный исчерпывающий список файлов с разрешёнными операциями **`CREATE / EDIT / MOVE / DELETE`**. Любое изменение файла вне `§2` запрещено.
-   - *Примечание о границах данных:* в [DECISIONS.md](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) и [09-synthesis-migrations-ci-prod-runtime.md](file:///home/vostrikov/projects/flexcrm/plan-new/artifacts/09-synthesis-migrations-ci-prod-runtime.md) зафиксированы структура `§0..§6`, роль `§1` и закрытого списка `§2` (`CREATE / EDIT / MOVE / DELETE`), однако поименные заголовки секций `§0`, `§3`, `§4`, `§5`, `§6` в этих двух файлах не расписаны (требуется чтение самих файлов карточек/спецификации роя вне ограничения текущего запроса).
+   - *Примечание о границах данных:* в [DECISIONS.md](../DECISIONS.md) и [09-synthesis-migrations-ci-prod-runtime.md](../artifacts/09-synthesis-migrations-ci-prod-runtime.md) зафиксированы структура `§0..§6`, роль `§1` и закрытого списка `§2` (`CREATE / EDIT / MOVE / DELETE`), однако поименные заголовки секций `§0`, `§3`, `§4`, `§5`, `§6` в этих двух файлах не расписаны (требуется чтение самих файлов карточек/спецификации роя вне ограничения текущего запроса).
 2. **Разделение контуров проверки по времени отклика:**
    - **Во время кодинга (внутри цикла исполнителя):** допускаются только **быстрые локальные проверки `< 2s`** (точечный синтаксис/типы/unit-тест из области карточки).
    - **После завершения правки:** приёмка проходит через **изолированный интеграционный контур** (`tools/bin/gate --mode=full --receipt-out=/tmp/gate.json` при наличии acceptance-инфраструктуры, либо `pr-fast` для PR).

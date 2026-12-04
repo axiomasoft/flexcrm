@@ -469,18 +469,17 @@ final readonly class ProvisionSimulator
                 break;
             }
         }
-        $hasManifestMfePlacement = false;
+        $hasManifestNativePlacement = false;
         foreach ((array) ($rawManifest['placements'] ?? []) as $mp) {
             if (is_array($mp)
-                && is_array($mp['frame_source'] ?? null)
-                && ($mp['frame_source']['surface_mode'] ?? null) === 'federated_shell_mfe'
+                && in_array($mp['render_mode'] ?? null, ['native_packman_panel', 'declarative_sdui'], true)
                 && is_array($mp['access_gate'] ?? null)
                 && ($mp['access_gate']['require_app_seat'] ?? false) === true) {
-                $hasManifestMfePlacement = true;
+                $hasManifestNativePlacement = true;
                 break;
             }
         }
-        $placementsOk = count($module->placements()) >= 1 && $hasSiblingShellPlacement && $hasManifestMfePlacement;
+        $placementsOk = count($module->placements()) >= 1 && $hasSiblingShellPlacement && $hasManifestNativePlacement;
 
         // Verify N-1 AiFinaExportPort pull + ack cursor behavior via LegacyAiFinaExportFacade
         $inMemoryDb = $this->makeInMemoryExportConnection();
@@ -1200,7 +1199,7 @@ final readonly class ProvisionSimulator
              * @param  array<string, mixed>  $fetchUsing
              * @return list<mixed>
              */
-            public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 return [[
                     'id' => '01960000-0000-7000-8000-000000000801',
@@ -1222,7 +1221,7 @@ final readonly class ProvisionSimulator
             }
 
             /** @param list<mixed> $bindings */
-            public function selectOne(string $query, array $bindings = [], bool $useReadPdo = true): mixed
+            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
             {
                 $key = ((string) ($bindings[0] ?? '')).'|'.((string) ($bindings[1] ?? '')).'|'.((string) ($bindings[2] ?? 'account_62'));
 
@@ -1230,7 +1229,7 @@ final readonly class ProvisionSimulator
             }
 
             /** @param list<mixed> $bindings */
-            public function statement(string $query, array $bindings = []): bool
+            public function statement($query, $bindings = []): bool
             {
                 if (str_contains((string) $query, 'aifina_export_cursors')) {
                     $key = ((string) ($bindings[0] ?? '')).'|'.((string) ($bindings[1] ?? '')).'|'.((string) ($bindings[2] ?? 'account_62'));
@@ -1245,25 +1244,25 @@ final readonly class ProvisionSimulator
             }
 
             /** @param list<mixed> $bindings */
-            public function affectingStatement(string $query, array $bindings = []): int { return 1; }
-            public function transaction(Closure $callback, int $attempts = 1): mixed { return $callback($this); }
-            public function table(\Closure|\Illuminate\Contracts\Database\Query\Builder|string $table, ?string $as = null): \Illuminate\Database\Query\Builder { throw new \BadMethodCallException(); }
-            public function raw(mixed $value): \Illuminate\Contracts\Database\Query\Expression { throw new \BadMethodCallException(); }
+            public function affectingStatement($query, $bindings = []): int { return 1; }
+            public function transaction(Closure $callback, $attempts = 1): mixed { return $callback($this); }
+            public function table($table, $as = null): \Illuminate\Database\Query\Builder { throw new \BadMethodCallException(); }
+            public function raw($value): \Illuminate\Contracts\Database\Query\Expression { throw new \BadMethodCallException(); }
             /** @param list<mixed> $bindings */
-            public function scalar(string $query, array $bindings = [], bool $useReadPdo = true): mixed { return null; }
+            public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
             /**
              * @param  list<mixed>  $bindings
              * @param  array<string, mixed>  $fetchUsing
              * @return Generator<int, mixed>
              */
-            public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
             /** @param list<mixed> $bindings */
-            public function insert(string $query, array $bindings = []): bool { return true; }
+            public function insert($query, $bindings = []): bool { return true; }
             /** @param list<mixed> $bindings */
-            public function update(string $query, array $bindings = []): int { return 0; }
+            public function update($query, $bindings = []): int { return 0; }
             /** @param list<mixed> $bindings */
-            public function delete(string $query, array $bindings = []): int { return 0; }
-            public function unprepared(string $query): bool { return true; }
+            public function delete($query, $bindings = []): int { return 0; }
+            public function unprepared($query): bool { return true; }
             /**
              * @param  list<mixed>  $bindings
              * @return list<mixed>

@@ -52,8 +52,8 @@ final class FeedFeaturesServiceProvider extends ServiceProvider
                 'soc.poll_options_max', 'soc.fanout_batch_size', 'audit.retention_days',
             ],
             uncachedEntitlementKeys: ['comms.webhooks.enabled', 'audit.webhooks.enabled'],
-            entitlementSecretsDir: (string) (getenv('FEED_ENTITLEMENT_KEY_DIR') ?: getenv('COMMS_ENTITLEMENT_KEY_DIR') ?: '/run/secrets/feed/entitlements'),
-            wireSecretsDir: (string) (getenv('FEED_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/feed/wire'),
+            entitlementSecretsDir: self::resolveSecretDir('FEED_ENTITLEMENT_KEY_DIR', 'COMMS_ENTITLEMENT_KEY_DIR', '/run/secrets/feed/entitlements'),
+            wireSecretsDir: self::resolveSecretDir('FEED_WIRE_KEY_DIR', 'COMMS_WIRE_KEY_DIR', '/run/secrets/feed/wire'),
         );
         $app->make('config')->set('packman.schema.auto_load_migrations', false);
         $app->booting(static fn () => config()->set('packman.schema.auto_load_migrations', false));
@@ -69,6 +69,18 @@ final class FeedFeaturesServiceProvider extends ServiceProvider
 
         OutboundWebhookBindings::register($app);
         ErasureBindings::register($app);
+    }
+
+    private static function resolveSecretDir(string $primary, string $fallback, string $default): string
+    {
+        return self::nonEmptyEnv($primary) ?? self::nonEmptyEnv($fallback) ?? $default;
+    }
+
+    private static function nonEmptyEnv(string $name): ?string
+    {
+        $value = getenv($name);
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     public function boot(QueueRegistry $queue): void

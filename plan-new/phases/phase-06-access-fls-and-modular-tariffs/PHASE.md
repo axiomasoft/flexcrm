@@ -1,7 +1,7 @@
 # Phase 06 — Плагинный Access (`AzGuard`), Динамические Роли, 4-Контурный FLS и Модульные Per-Seat Тарифы (`EntitlementSnapshot v2` + `TariffPriceCalculator`)
 
 > **Директория фазы:** `plan-new/phases/phase-06-access-fls-and-modular-tariffs/`
-> **Статус:** Механический пакет исполнения роя (`ADR-N37`) · **100% соответствие [`plan-new/DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md)** и **[`plan-new/specs/S05-ACCESS-FLS-TARIFF-CATALOG-AND-CALCULATOR.md`](file:///home/vostrikov/projects/flexcrm/plan-new/specs/S05-ACCESS-FLS-TARIFF-CATALOG-AND-CALCULATOR.md)**.
+> **Статус:** Механический пакет исполнения роя (`ADR-N37`) · **100% соответствие [`plan-new/DECISIONS.md`](../../DECISIONS.md)** и **[`plan-new/specs/S05-ACCESS-FLS-TARIFF-CATALOG-AND-CALCULATOR.md`](../../specs/S05-ACCESS-FLS-TARIFF-CATALOG-AND-CALCULATOR.md)**.
 > **Входная граница фазы:** `E5.5` (завершена Phase 05 — Платформенное кольцо Ядра: `Settings`, `EntityDirectory`/`EntityAuthority`, `SavedViews`, `Projects`, `Boards`, `SmartProcesses`).
 > **Выходная граница фазы:** Разблокирует `Phase 07` (`E7.1..E7.5`, полировка модулей CRM + MCP) и `Phase 08` (`E8.1..E8.4`, полировка `apps/files` `Vaulter*`).
 
@@ -26,7 +26,7 @@ $$\text{EffectiveAccess} = \text{Identity} \cap \text{AccountTariff} \cap \text{
 
 ## 2. Граф исполнения Phase 06 (`E6.1` .. `E6.6`)
 
-> **Дисциплина интеграции (`06-REFACTORING-ROADMAP-AND-EXECUTION-DAG.md` §2):** логический DAG допускает ветвление после `E6.2` (`E6.3` и `E6.4 -> E6.5`), однако в монорепозитории `/home/vostrikov/projects/flexcrm` интеграция в `main` идёт строго последовательно (`parallel = 1`, `git merge --ff-only` неизменяемого `CANDIDATE_SHA`) в порядке **`E6.1 → E6.2 → E6.3 → E6.4 → E6.5 → E6.6`** во избежание конфликтов `composer.lock`, `architecture/manifests/*.json` и `tenant-migrations.json`.
+> **Дисциплина интеграции (`06-REFACTORING-ROADMAP-AND-EXECUTION-DAG.md` §2):** логический DAG допускает ветвление после `E6.2` (`E6.3` и `E6.4 -> E6.5`), однако в монорепозитории `<repo-root>` интеграция в `main` идёт строго последовательно (`parallel = 1`, `git merge --ff-only` неизменяемого `CANDIDATE_SHA`) в порядке **`E6.1 → E6.2 → E6.3 → E6.4 → E6.5 → E6.6`** во избежание конфликтов `composer.lock`, `architecture/manifests/*.json` и `tenant-migrations.json`.
 
 ```mermaid
 flowchart LR

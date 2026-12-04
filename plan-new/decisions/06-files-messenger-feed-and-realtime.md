@@ -1,6 +1,6 @@
 # Книга архитектурных решений — Кластер 06: Файлы (`Vaulter*`), Мессенджер (`Chatom`), Лента (`SocKit`), Аудит и Realtime (`decisions/06-files-messenger-feed-and-realtime.md`)
 
-> **Статус:** Заморожено на базе конституции [`plan-new/DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) и синтезов [`07-synthesis-crm-workspaces-boards-files.md`](file:///home/vostrikov/projects/flexcrm/plan-new/artifacts/07-synthesis-crm-workspaces-boards-files.md) / [`08-synthesis-ai-mcp-axioma-packages.md`](file:///home/vostrikov/projects/flexcrm/plan-new/artifacts/08-synthesis-ai-mcp-axioma-packages.md).
+> **Статус:** Заморожено на базе конституции [`plan-new/DECISIONS.md`](../DECISIONS.md) и синтезов [`07-synthesis-crm-workspaces-boards-files.md`](../artifacts/07-synthesis-crm-workspaces-boards-files.md) / [`08-synthesis-ai-mcp-axioma-packages.md`](../artifacts/08-synthesis-ai-mcp-axioma-packages.md).
 > **Базовый контекст репозитория:** `HEAD = 47ff495` (профайлинг клетки `apps/files` выполнен на `HEAD = 276c957` с переносом всех инвариантов и закрытием конфликтов на уровень `47ff495`).
 > **Область видимости источников:** документ собран строго из 3 разрешённых первоисточников (`DECISIONS.md`, `artifacts/07`, `artifacts/08`). Детальные колонки БД и сигнатуры внутренних DTO мессенджера/ленты/Reverb, относящиеся к отдельным дистиллятам `artifacts/05-*`, `artifacts/06-*` и `domains/06` (вне текущего чтения), отмечены явно без домысливания.
 

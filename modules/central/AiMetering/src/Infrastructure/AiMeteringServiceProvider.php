@@ -52,19 +52,31 @@ final class AiMeteringServiceProvider extends ServiceProvider
 
     public function boot(Router $router, Application $app): void
     {
-        if (!$app->routesAreCached()) {
-            foreach (array_keys(AiMeteringWireController::OPERATIONS) as $operation) {
-                $router->post(AiMeteringWireController::PREFIX.$operation, AiMeteringWireController::class)
-                    ->name('cp.ai_metering.'.str_replace('-', '_', $operation));
-            }
-        }
+        $this->registerWireRoutes($router, $app);
         if ($this->app->runningInConsole()) {
             $this->commands([SweepReservations::class]);
         }
-        if ($this->app['config']->get('database.connections.central.username') === 'cp_worker') {
-            $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
-                $schedule->command('ai-metering:sweep-reservations')->everyTenSeconds();
-            });
+        $this->scheduleSweeper();
+    }
+
+    private function registerWireRoutes(Router $router, Application $app): void
+    {
+        if ($app->routesAreCached()) {
+            return;
         }
+        foreach (array_keys(AiMeteringWireController::OPERATIONS) as $operation) {
+            $router->post(AiMeteringWireController::PREFIX.$operation, AiMeteringWireController::class)
+                ->name('cp.ai_metering.'.str_replace('-', '_', $operation));
+        }
+    }
+
+    private function scheduleSweeper(): void
+    {
+        if ($this->app['config']->get('database.connections.central.username') !== 'cp_worker') {
+            return;
+        }
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            $schedule->command('ai-metering:sweep-reservations')->everyTenSeconds();
+        });
     }
 }

@@ -34,15 +34,7 @@ final class WakeupAndViewsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        spl_autoload_register(static function (string $class): void {
-            $prefix = 'FlexCrm\\Modules\\Tasks\\';
-            if (str_starts_with($class, $prefix)) {
-                $path = dirname(__DIR__, 2).'/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
-                if (is_file($path)) {
-                    require_once $path;
-                }
-            }
-        });
+        self::registerAutoloader();
 
         $this->app->bind(WakeupScheduler::class, PgWakeupRepository::class);
         $this->app->bind(WakeupLease::class, WakeupClaimer::class);
@@ -54,9 +46,27 @@ final class WakeupAndViewsServiceProvider extends ServiceProvider
         $this->app->tag(PublishWakeupDueHandler::class, self::HANDLERS);
         $this->app->when(WakeupDispatcher::class)->needs('$handlers')->giveTagged(self::HANDLERS);
         $this->app->extend('crm.tenancy.http_admission', static fn (callable $admit, Application $app): callable =>
-            static fn (Request $request) => WakeupScheduleWireController::matches($request)
-                ? $app->make(WakeupScheduleWireController::class)->admit($request)
-                : $admit($request));
+            static fn (Request $request) => self::admitRequest($request, $admit, $app));
+    }
+
+    private static function registerAutoloader(): void
+    {
+        spl_autoload_register(static function (string $class): void {
+            $prefix = 'FlexCrm\\Modules\\Tasks\\';
+            if (str_starts_with($class, $prefix)) {
+                $path = dirname(__DIR__, 2).'/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+                if (is_file($path)) {
+                    require_once $path;
+                }
+            }
+        });
+    }
+
+    private static function admitRequest(Request $request, callable $admit, Application $app): mixed
+    {
+        return WakeupScheduleWireController::matches($request)
+            ? $app->make(WakeupScheduleWireController::class)->admit($request)
+            : $admit($request);
     }
 
     public function boot(TenantSqlGuard $sql): void

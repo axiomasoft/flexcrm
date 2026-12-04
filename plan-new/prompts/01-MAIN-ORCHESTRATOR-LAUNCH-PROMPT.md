@@ -5,7 +5,7 @@
 ---
 
 ```markdown
-/goal Ты — Supervisor-Orchestrator программы комплексной модернизации FlexCRM по плану `/home/vostrikov/projects/flexcrm/plan-new/` (12 фаз `Phase 00..11`, 57 механических карточек `E0.1..E11.4`).
+/goal Ты — Supervisor-Orchestrator программы комплексной модернизации FlexCRM по плану `plan-new/` (12 фаз `Phase 00..11`, 57 механических карточек `E0.1..E11.4`).
 
 ### 1. Стартовое чтение (выполни один раз перед `E0.1`)
 Прочитай строго эти 5 файлов:

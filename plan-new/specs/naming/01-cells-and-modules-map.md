@@ -23,7 +23,7 @@
 
 ### 1.2. Все 27 базовых модулей (`HEAD = 47ff495`), вертикаль `Construction`, сплит и выделяемые модули
 
-> **Счёт на `HEAD = 47ff495`:** 27 продуктовых модулей ядра (`5 central + 9 crm + 4 files + 2 messenger + 2 feed + 5 ai`) + 1 вертикаль (`Construction`) = 28 записей в [`architecture/manifests/modules.json`](file:///home/vostrikov/projects/flexcrm/architecture/manifests/modules.json). Ниже приведены все 27+1 существующих модулей и целевые выделяемые/планируемые модули (`[SPLIT]`, `[NEW]`, `[PLANNED]`).
+> **Счёт на `HEAD = 47ff495`:** 27 продуктовых модулей ядра (`5 central + 9 crm + 4 files + 2 messenger + 2 feed + 5 ai`) + 1 вертикаль (`Construction`) = 28 записей в [`architecture/manifests/modules.json`](../../../architecture/manifests/modules.json). Ниже приведены все 27+1 существующих модулей и целевые выделяемые/планируемые модули (`[SPLIT]`, `[NEW]`, `[PLANNED]`).
 
 | # | Клетка | Старый путь (`HEAD = 47ff495`) | Старое имя Composer | Старый Namespace | Старая PG схема | Новый путь (`plan-new`) | Новое имя Composer | Новый Namespace | Новая PG схема | Статус |
 |---:|---|---|---|---|---|---|---|---|---|---|

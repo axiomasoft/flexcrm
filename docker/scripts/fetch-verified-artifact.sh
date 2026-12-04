@@ -73,7 +73,7 @@ tmp_output="${output_path}.download.$$"
 trap 'rm -f -- "$tmp_output"' EXIT
 
 curl --fail --show-error --silent --location --retry 3 \
-  --proto '=https' --proto-redir '=https' --tlsv1.3 \
+  --proto '=https' --proto-redir '=https' --tlsv1.2 \
   --output "$tmp_output" "$locked_url"
 
 printf '%s  %s\n' "$expected_sha256" "$tmp_output" | sha256sum --strict --check -

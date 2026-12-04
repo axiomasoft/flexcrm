@@ -46,7 +46,7 @@ final class SaasBillingServiceProvider extends ServiceProvider
         }
         $config->set('saas_billing.environment', $environment);
         $config->set('billium', array_diff_key($config->get('billium'), ['environment' => true]));
-        $processRef = $config->get('saas_billing.process_ref', env('BILLIUM_PROCESS_REF', ''));
+        $processRef = $config->get('saas_billing.process_ref', $config->get('billium.process_ref', ''));
         if (!is_string($processRef)) {
             throw new \RuntimeException('BILLIUM_PROCESS_REF must be a string.');
         }

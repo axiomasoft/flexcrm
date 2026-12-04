@@ -1,6 +1,6 @@
 # Phase 04 — Миграции PG 19, 4-командный InitPlan RLS, Атомарный Rector-нейминг, Консолидация `*Problem` и Выселение Контроллеров из `Infrastructure/` (`E4.1`..`E4.5`)
 
-> **Конституционный статус:** Фаза исполняется строго последовательно поверх закрытой `Phase 03` (`E3.4`) в соответствии с [`plan-new/DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) (`ADR-N02`–`ADR-N04`, `ADR-N08`–`ADR-N10`, `ADR-N34`, `ADR-N37`; `CF-02`–`CF-12`, `CF-21`, `CF-22`; `S00`–`S21`) и мастер-графом [`plan-new/06-REFACTORING-ROADMAP-AND-EXECUTION-DAG.md`](file:///home/vostrikov/projects/flexcrm/plan-new/06-REFACTORING-ROADMAP-AND-EXECUTION-DAG.md).
+> **Конституционный статус:** Фаза исполняется строго последовательно поверх закрытой `Phase 03` (`E3.4`) в соответствии с [`plan-new/DECISIONS.md`](../../DECISIONS.md) (`ADR-N02`–`ADR-N04`, `ADR-N08`–`ADR-N10`, `ADR-N34`, `ADR-N37`; `CF-02`–`CF-12`, `CF-21`, `CF-22`; `S00`–`S21`) и мастер-графом [`plan-new/06-REFACTORING-ROADMAP-AND-EXECUTION-DAG.md`](../../06-REFACTORING-ROADMAP-AND-EXECUTION-DAG.md).
 > **Базовый срез кода:** `HEAD = 47ff495` (после завершения `Phase 00..03`).
 > **Дисциплина интеграции:** `parallel = 1`, `git merge --ff-only` неизменяемого `CANDIDATE_SHA` (`E4.1 -> E4.2 -> E4.3 -> E4.4 -> E4.5`).
 

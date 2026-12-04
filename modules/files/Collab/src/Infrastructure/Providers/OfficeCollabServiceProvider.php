@@ -48,24 +48,45 @@ final class OfficeCollabServiceProvider extends ServiceProvider
     public function boot(TenantSqlGuard $guard, Router $routes): void
     {
         CollaborationSecretsInvariant::assertValid(CollaborationOptions::fromArray(config('vaulter-collaboration')));
-        $role = config('database.connections.pgsql.username');
-        if (!in_array($role, ['office_files_migrator', 'office_files_maintenance'], true)) {
-            foreach (CollaborationTables::TABLES as $table) {
-                $guard->register('pgsql', 'files', $table, 'tenant_id');
-            }
-        }
-        if (!$this->app->routesAreCached()) {
-            EditorProEndpointCatalog::registerCollabTokenRoute($routes, $this->app);
-            $routes->post(BumpPermissionVersionWireHandler::PATH, BumpPermissionVersionWireHandler::class)
-                ->middleware(['api'])->name(BumpPermissionVersionWireHandler::OPERATION);
-        }
+        $role = (string) config('database.connections.pgsql.username');
+        $this->registerTenantGuards($guard, $role);
+        $this->registerRoutes($routes);
+        $this->bindWireKernel();
+        $this->commands([ReconcileCollaborationControlCommand::class]);
+        $this->scheduleReconciliation($role);
+    }
 
+    private function registerTenantGuards(TenantSqlGuard $guard, string $role): void
+    {
+        if (in_array($role, ['office_files_migrator', 'office_files_maintenance'], true)) {
+            return;
+        }
+        foreach (CollaborationTables::TABLES as $table) {
+            $guard->register('pgsql', 'files', $table, 'tenant_id');
+        }
+    }
+
+    private function registerRoutes(Router $routes): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+        EditorProEndpointCatalog::registerCollabTokenRoute($routes, $this->app);
+        $routes->post(BumpPermissionVersionWireHandler::PATH, BumpPermissionVersionWireHandler::class)
+            ->middleware(['api'])->name(BumpPermissionVersionWireHandler::OPERATION);
+    }
+
+    private function bindWireKernel(): void
+    {
         if ($this->app->bound(AuthorizerInterface::class) && $this->app->bound(EpochFenceReaderInterface::class)) {
             $this->app->bindIf(WireKernel::class, fn ($app) => OfficeCollabBindings::wireKernel(
                 $app, $app->make(Request::class), $app->make(AuthorizerInterface::class), $app->make(EpochFenceReaderInterface::class),
             ));
         }
-        $this->commands([ReconcileCollaborationControlCommand::class]);
+    }
+
+    private function scheduleReconciliation(string $role): void
+    {
         if ($role === 'office_files_worker') {
             $this->callAfterResolving(Schedule::class, static fn (Schedule $schedule) =>
                 $schedule->command(ReconcileCollaborationControlCommand::class)->everySecond());

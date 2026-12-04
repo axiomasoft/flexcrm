@@ -30,25 +30,37 @@
         <testsuite name="unit-modules">
             <directory>modules/central/AiMetering/tests/Unit</directory>
             <directory>modules/central/Billing/tests/Unit</directory>
+            <directory>modules/central/Entitlements/tests/Unit</directory>
+            <directory>modules/crm/Access/tests/Unit</directory>
+            <directory>modules/crm/Attendance/tests/Unit</directory>
+            <directory>modules/crm/Boards/tests/Unit</directory>
             <directory>modules/crm/Calendar/tests/Unit</directory>
+            <directory>modules/crm/EntityDirectory/tests/Unit</directory>
+            <directory>modules/crm/Projects/tests/Unit</directory>
             <directory>modules/crm/Sales/tests/Unit</directory>
+            <directory>modules/crm/SavedViews/tests/Unit</directory>
+            <directory>modules/crm/Settings/tests/Unit</directory>
             <directory>modules/crm/SmartProcesses/tests/Unit</directory>
+            <directory>modules/crm/VerticalHost/tests/Unit</directory>
             <directory>modules/crm/Workflows/tests/Unit</directory>
             <directory>modules/crm/Tasks/tests/Unit</directory>
             <directory>modules/crm/Commerce/tests/Unit</directory>
             <directory>modules/verticals/Construction/tests/Unit</directory>
+            <directory>modules/verticals/Hospitality/tests/Unit</directory>
             <directory>modules/files/DocumentTemplates/tests/Unit</directory>
             <directory>modules/files/DocumentVault/tests/Unit</directory>
             <directory>modules/files/Collab/tests/Unit</directory>
             <directory>modules/files/Spreadsheets/tests/Unit</directory>
-            <directory>modules/audit/tests/Unit</directory>
-            <directory>modules/feed/tests/Unit</directory>
-            <directory>modules/messenger/tests/Unit</directory>
-            <directory>modules/notifications/tests/Unit</directory>
+            <directory>modules/feed/Audit/tests/Unit</directory>
+            <directory>modules/feed/Feed/tests/Unit</directory>
+            <directory>modules/messenger/Messenger/tests/Unit</directory>
+            <directory>modules/messenger/Notifications/tests/Unit</directory>
             <directory>modules/ai/ExternalEgress/tests/Unit</directory>
+            <directory>modules/ai/OfficeAiBridge/tests/Unit</directory>
         </testsuite>
 
         <testsuite name="unit-apps">
+            <directory>apps/ai/tests/Unit</directory>
             <directory>apps/central/tests/Unit</directory>
             <directory>apps/ai/tests/Boot</directory>
             <directory>apps/central/tests/Boot</directory>
@@ -78,49 +90,73 @@
             <directory>modules/central/Billing/tests/Contract</directory>
             <directory>modules/central/Billing/tests/Fault</directory>
             <directory>modules/central/Billing/tests/Feature</directory>
+            <directory>modules/central/Billing/tests/Integration</directory>
             <directory>modules/central/Billing/tests/Security</directory>
+            <directory>modules/central/Entitlements/tests/Integration</directory>
+            <directory>modules/crm/Access/tests/Integration</directory>
+            <directory>modules/crm/Attendance/tests/Integration</directory>
+            <directory>modules/crm/Boards/tests/Integration</directory>
             <directory>modules/crm/Calendar/tests/Concurrency</directory>
             <directory>modules/crm/Calendar/tests/Feature</directory>
+            <directory>modules/crm/Calendar/tests/Integration</directory>
             <directory>modules/crm/Calendar/tests/Security</directory>
+            <directory>modules/crm/EntityDirectory/tests/Integration</directory>
+            <directory>modules/crm/Projects/tests/Integration</directory>
             <directory>modules/crm/Sales/tests/Integration</directory>
+            <directory>modules/crm/SavedViews/tests/Integration</directory>
+            <directory>modules/crm/Settings/tests/Integration</directory>
             <directory>modules/crm/SmartProcesses/tests/Integration</directory>
+            <directory>modules/crm/VerticalHost/tests/Integration</directory>
             <directory>modules/crm/Workflows/tests/Integration</directory>
             <directory>modules/crm/Tasks/tests/Integration</directory>
             <directory>modules/crm/Commerce/tests/Contract</directory>
             <directory>modules/crm/Commerce/tests/Feature</directory>
+            <directory>modules/crm/Commerce/tests/Integration</directory>
             <directory>modules/crm/Commerce/tests/Security</directory>
             <directory>modules/verticals/Construction/tests/Concurrency</directory>
             <directory>modules/verticals/Construction/tests/Feature</directory>
+            <directory>modules/verticals/Construction/tests/Integration</directory>
             <directory>modules/verticals/Construction/tests/Security</directory>
+            <directory>modules/verticals/Hospitality/tests/Integration</directory>
+            <directory>modules/files/DocumentTemplates/tests/Feature</directory>
             <directory>modules/files/DocumentTemplates/tests/Integration</directory>
+            <directory>modules/files/DocumentVault/tests/Feature</directory>
             <directory>modules/files/DocumentVault/tests/Integration</directory>
+            <directory>modules/files/Collab/tests/Feature</directory>
             <directory>modules/files/Collab/tests/Integration</directory>
             <directory>modules/files/Spreadsheets/tests/Feature</directory>
             <directory>modules/files/Spreadsheets/tests/Integration</directory>
-            <directory>modules/audit/tests/Integration</directory>
-            <directory>modules/feed/tests/Integration</directory>
-            <directory>modules/messenger/tests/Integration</directory>
-            <directory>modules/notifications/tests/Integration</directory>
+            <directory>modules/feed/Audit/tests/Integration</directory>
+            <directory>modules/feed/Feed/tests/Integration</directory>
+            <directory>modules/messenger/Messenger/tests/Integration</directory>
+            <directory>modules/messenger/Notifications/tests/Integration</directory>
             <directory>modules/ai/AgentRuntime/tests</directory>
             <directory>modules/ai/ExternalEgress/tests</directory>
             <exclude>modules/ai/ExternalEgress/tests/Unit</exclude>
             <directory>modules/ai/KnowledgeRag/tests</directory>
             <directory>modules/ai/McpHub/tests</directory>
+            <directory>modules/ai/OfficeAiBridge/tests/Feature</directory>
         </testsuite>
 
         <testsuite name="integration-tools">
+            <directory>tools/db-verify/tests</directory>
             <directory>tools/tests/Docker</directory>
+            <directory>tools/tests/Integration</directory>
+            <directory>tools/tests/Qualification</directory>
         </testsuite>
 
         <testsuite name="feature-apps">
             <directory>apps/ai/tests/Component</directory>
+            <directory>apps/ai/tests/Feature</directory>
             <directory>apps/central/tests/Component</directory>
+            <directory>apps/central/tests/Contract</directory>
             <directory>apps/central/tests/Feature</directory>
             <directory>apps/crm/tests/Component</directory>
             <directory>apps/crm/tests/Contract</directory>
             <directory>apps/crm/tests/E2E</directory>
             <directory>apps/crm/tests/Feature</directory>
             <directory>apps/crm/tests/Qualification</directory>
+            <directory>apps/crm/tests/Security</directory>
             <directory>apps/feed/tests/Component</directory>
             <directory>apps/feed/tests/Feature</directory>
             <directory>apps/files/tests/Component</directory>

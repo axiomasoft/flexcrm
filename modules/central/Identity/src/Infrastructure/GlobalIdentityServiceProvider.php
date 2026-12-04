@@ -15,6 +15,14 @@ final class GlobalIdentityServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        self::registerAutoloader();
+        $this->registerOptionalProviders();
+        IdentityAuthBindings::configure($this->app);
+        IdentityPortBindings::register($this->app);
+    }
+
+    private static function registerAutoloader(): void
+    {
         // Cell lockfiles currently omit the module's PSR-4 mapping.
         spl_autoload_register(static function (string $class): void {
             $prefix = 'FlexCrm\Modules\Identity\\';
@@ -25,17 +33,22 @@ final class GlobalIdentityServiceProvider extends ServiceProvider
                 }
             }
         });
+    }
+
+    private function registerOptionalProviders(): void
+    {
         if (class_exists(Fortify::class)) {
             Fortify::ignoreRoutes();
         }
-        if (class_exists(FortifyServiceProvider::class)) {
-            $this->app->register(FortifyServiceProvider::class);
+        $this->registerIfPresent(FortifyServiceProvider::class);
+        $this->registerIfPresent(SanctumServiceProvider::class);
+    }
+
+    private function registerIfPresent(string $provider): void
+    {
+        if (class_exists($provider)) {
+            $this->app->register($provider);
         }
-        if (class_exists(SanctumServiceProvider::class)) {
-            $this->app->register(SanctumServiceProvider::class);
-        }
-        IdentityAuthBindings::configure($this->app);
-        IdentityPortBindings::register($this->app);
     }
 
     public function boot(): void

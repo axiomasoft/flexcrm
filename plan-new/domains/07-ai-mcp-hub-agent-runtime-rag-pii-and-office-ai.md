@@ -1,6 +1,6 @@
 # Доменная книга 07: Клетка `apps/ai` — `McpHub`, `AgentRuntime`, `KnowledgeRag`, `OfficeAiBridge` и `ExternalEgress` (`domains/07-ai-mcp-hub-agent-runtime-rag-pii-and-office-ai.md`)
 
-> **Источники канона:** [`plan-new/DECISIONS.md`](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) (`ADR-N01..ADR-N04`, `ADR-N07..ADR-N09`, `ADR-N24`, `ADR-N29..ADR-N34`, `CF-01..CF-10`, `CF-13`, `CF-19`, `CF-21`, `CF-22`) и [`plan-new/03-MCP-AND-AI-COMPLETE-CATALOG.md`](file:///home/vostrikov/projects/flexcrm/plan-new/03-MCP-AND-AI-COMPLETE-CATALOG.md).
+> **Источники канона:** [`plan-new/DECISIONS.md`](../DECISIONS.md) (`ADR-N01..ADR-N04`, `ADR-N07..ADR-N09`, `ADR-N24`, `ADR-N29..ADR-N34`, `CF-01..CF-10`, `CF-13`, `CF-19`, `CF-21`, `CF-22`) и [`plan-new/03-MCP-AND-AI-COMPLETE-CATALOG.md`](../03-MCP-AND-AI-COMPLETE-CATALOG.md).
 > **Примечание о полноте:** настоящий документ синтезирован строго из двух указанных выше файлов. Где в них приведён только общий канон раскладки (`ADR-N08`, `DECISIONS.md §1`), но не перечислены все внутренние файлы или таблицы БД, такие места явно помечены как `[выведено из ADR-N08]` или отмечены как нераскрытые в этих двух источниках.
 
 ---

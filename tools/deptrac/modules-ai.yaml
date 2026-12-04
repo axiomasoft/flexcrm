@@ -6,43 +6,47 @@ deptrac:
   layers:
     - name: ExternalEgress_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\ExternalEgress\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\ExternalEgress\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: ExternalEgress_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\ExternalEgress\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\ExternalEgress\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: KnowledgeRag_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\KnowledgeRag\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\KnowledgeRag\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: KnowledgeRag_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\KnowledgeRag\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\KnowledgeRag\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: AgentRuntime_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\AgentRuntime\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\AgentRuntime\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: AgentRuntime_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\AgentRuntime\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\AgentRuntime\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: OfficeAiBridge_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeAiBridge\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeAiBridge\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: OfficeAiBridge_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeAiBridge\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\OfficeAiBridge\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
     - name: McpHub_Contracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\McpHub\\Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\McpHub\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: McpHub_Internal
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\McpHub\\(?!Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\McpHub\\(?!(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\)' }
+    - name: External
+      collectors:
+        - { type: classLike, value: '^(?!(?:FlexCrm\\Modules\\ExternalEgress\\|FlexCrm\\Modules\\KnowledgeRag\\|FlexCrm\\Modules\\AgentRuntime\\|FlexCrm\\Modules\\OfficeAiBridge\\|FlexCrm\\Modules\\McpHub\\))' }
   ruleset:
-    ExternalEgress_Contracts: []
-    ExternalEgress_Internal: [ExternalEgress_Contracts]
-    KnowledgeRag_Contracts: []
-    KnowledgeRag_Internal: [KnowledgeRag_Contracts]
-    AgentRuntime_Contracts: []
-    AgentRuntime_Internal: [AgentRuntime_Contracts, KnowledgeRag_Contracts, ExternalEgress_Contracts]
-    OfficeAiBridge_Contracts: []
-    OfficeAiBridge_Internal: [OfficeAiBridge_Contracts, AgentRuntime_Contracts]
-    McpHub_Contracts: []
-    McpHub_Internal: [McpHub_Contracts, AgentRuntime_Contracts, KnowledgeRag_Contracts, OfficeAiBridge_Contracts, ExternalEgress_Contracts]
+    External: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    ExternalEgress_Contracts: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    ExternalEgress_Internal: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    KnowledgeRag_Contracts: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    KnowledgeRag_Internal: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    AgentRuntime_Contracts: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    AgentRuntime_Internal: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    OfficeAiBridge_Contracts: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    OfficeAiBridge_Internal: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    McpHub_Contracts: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
+    McpHub_Internal: [External, ExternalEgress_Contracts, ExternalEgress_Internal, KnowledgeRag_Contracts, KnowledgeRag_Internal, AgentRuntime_Contracts, AgentRuntime_Internal, OfficeAiBridge_Contracts, OfficeAiBridge_Internal, McpHub_Contracts, McpHub_Internal]
   skip_violations: {}

@@ -1,4 +1,4 @@
-Каталог фактических путей, классов и контрактов репозитория `/home/vostrikov/projects/flexcrm` на `HEAD = 47ff495` (без изменений на диске, директория `vendor/` исключена).
+Каталог фактических путей, классов и контрактов репозитория `<repo-root>` на `HEAD = 47ff495` (без изменений на диске, директория `vendor/` исключена).
 
 ---
 
@@ -8,58 +8,58 @@
 
 | Путь | FQCN |
 | --- | --- |
-| [CrmConversationWireController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Crm/src/Infrastructure/Consumers/CrmConversationWireController.php) | `FlexCrm\Modules\Crm\Infrastructure\Consumers\CrmConversationWireController` |
-| [WorkflowCatalogController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/WorkflowCatalogController.php) | `FlexCrm\Modules\DynamicProcesses\Infrastructure\Persistence\Http\WorkflowCatalogController` |
-| [WorkflowExecutionController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/WorkflowExecutionController.php) | `FlexCrm\Modules\DynamicProcesses\Infrastructure\Persistence\Http\WorkflowExecutionController` |
-| [ParticipantController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/ParticipantController.php) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\ParticipantController` |
-| [PlanningController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/PlanningController.php) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\PlanningController` |
-| [TaskController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskController.php) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskController` |
-| [TaskDependencyController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskDependencyController.php) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskDependencyController` |
-| [TaskRecurrenceController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskRecurrenceController.php) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskRecurrenceController` |
-| [TaskTemplateController.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskTemplateController.php) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskTemplateController` |
-| [DocumentTemplatesController.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentTemplates/src/Infrastructure/Persistence/Http/DocumentTemplatesController.php) | `FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\DocumentTemplatesController` |
-| [RenderSnapshotWireController.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentTemplates/src/Infrastructure/Persistence/Http/RenderSnapshotWireController.php) | `FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\RenderSnapshotWireController` |
-| [VaultDownloadController.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Infrastructure/Http/VaultDownloadController.php) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController` |
-| [VaultTusController.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Infrastructure/Http/VaultTusController.php) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultTusController` |
-| [VaultUploadController.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Infrastructure/Http/VaultUploadController.php) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController` |
-| [AnchoredCommentController.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/AnchoredCommentController.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\AnchoredCommentController` |
-| [DocxExchangeController.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/DocxExchangeController.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\DocxExchangeController` |
-| [RevisionPinController.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/RevisionPinController.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\RevisionPinController` |
-| [SuggestionController.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/SuggestionController.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\SuggestionController` |
-| [BumpPermissionVersionController.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/Vaulter/BumpPermissionVersionController.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter\BumpPermissionVersionController` |
-| [CollaborationTokenController.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/Vaulter/CollaborationTokenController.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter\CollaborationTokenController` |
-| [SheetController.php](file:///home/vostrikov/projects/flexcrm/modules/files/Spreadsheets/src/Infrastructure/Runtime/SheetController.php) | `FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetController` |
+| CrmConversationWireController.php (`modules/crm/Crm/src/Infrastructure/Consumers/CrmConversationWireController.php`) | `FlexCrm\Modules\Crm\Infrastructure\Consumers\CrmConversationWireController` |
+| WorkflowCatalogController.php (`modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/WorkflowCatalogController.php`) | `FlexCrm\Modules\DynamicProcesses\Infrastructure\Persistence\Http\WorkflowCatalogController` |
+| WorkflowExecutionController.php (`modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/WorkflowExecutionController.php`) | `FlexCrm\Modules\DynamicProcesses\Infrastructure\Persistence\Http\WorkflowExecutionController` |
+| ParticipantController.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/ParticipantController.php`) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\ParticipantController` |
+| PlanningController.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/PlanningController.php`) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\PlanningController` |
+| TaskController.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskController.php`) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskController` |
+| TaskDependencyController.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskDependencyController.php`) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskDependencyController` |
+| TaskRecurrenceController.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskRecurrenceController.php`) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskRecurrenceController` |
+| TaskTemplateController.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskTemplateController.php`) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskTemplateController` |
+| DocumentTemplatesController.php (`modules/files/DocumentTemplates/src/Infrastructure/Persistence/Http/DocumentTemplatesController.php`) | `FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\DocumentTemplatesController` |
+| RenderSnapshotWireController.php (`modules/files/DocumentTemplates/src/Infrastructure/Persistence/Http/RenderSnapshotWireController.php`) | `FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\RenderSnapshotWireController` |
+| VaultDownloadController.php (`modules/files/DocumentVault/src/Infrastructure/Http/VaultDownloadController.php`) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultDownloadController` |
+| VaultTusController.php (`modules/files/DocumentVault/src/Infrastructure/Http/VaultTusController.php`) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultTusController` |
+| VaultUploadController.php (`modules/files/DocumentVault/src/Infrastructure/Http/VaultUploadController.php`) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\VaultUploadController` |
+| AnchoredCommentController.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/AnchoredCommentController.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\AnchoredCommentController` |
+| DocxExchangeController.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/DocxExchangeController.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\DocxExchangeController` |
+| RevisionPinController.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/RevisionPinController.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\RevisionPinController` |
+| SuggestionController.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/SuggestionController.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\SuggestionController` |
+| BumpPermissionVersionController.php (`modules/files/OfficeCollab/src/Infrastructure/Vaulter/BumpPermissionVersionController.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter\BumpPermissionVersionController` |
+| CollaborationTokenController.php (`modules/files/OfficeCollab/src/Infrastructure/Vaulter/CollaborationTokenController.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\Vaulter\CollaborationTokenController` |
+| SheetController.php (`modules/files/Spreadsheets/src/Infrastructure/Runtime/SheetController.php`) | `FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetController` |
 
 ### 1.2. Реквесты (8 HTTP Request + 2 смежных с `Request` в имени)
 
 | Путь | FQCN |
 | --- | --- |
-| [WorkflowRequest.php](file:///home/vostrikov/projects/flexcrm/modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/WorkflowRequest.php) | `FlexCrm\Modules\DynamicProcesses\Infrastructure\Persistence\Http\WorkflowRequest` |
-| [TaskRequest.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskRequest.php) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskRequest` |
-| [AnchoredCommentRequest.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/AnchoredCommentRequest.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\AnchoredCommentRequest` |
-| [CommentStateRequest.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/CommentStateRequest.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\CommentStateRequest` |
-| [DecideSuggestionRequest.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/DecideSuggestionRequest.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\DecideSuggestionRequest` |
-| [ProposeSuggestionRequest.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/ProposeSuggestionRequest.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\ProposeSuggestionRequest` |
-| [QueueDocxRequest.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/QueueDocxRequest.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\QueueDocxRequest` |
-| [ReviewPageRequest.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/ReviewPageRequest.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\ReviewPageRequest` |
-| [RequestToolSlot.php](file:///home/vostrikov/projects/flexcrm/modules/ai/McpHub/src/Infrastructure/KnowKit/RequestToolSlot.php) *(слот, не HTTP Request)* | `FlexCrm\Modules\McpHub\Infrastructure\KnowKit\RequestToolSlot` |
-| [SheetRequestScope.php](file:///home/vostrikov/projects/flexcrm/modules/files/Spreadsheets/src/Infrastructure/Runtime/SheetRequestScope.php) *(scope-хелпер, не HTTP Request)* | `FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetRequestScope` |
+| WorkflowRequest.php (`modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/WorkflowRequest.php`) | `FlexCrm\Modules\DynamicProcesses\Infrastructure\Persistence\Http\WorkflowRequest` |
+| TaskRequest.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/TaskRequest.php`) | `FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TaskRequest` |
+| AnchoredCommentRequest.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/AnchoredCommentRequest.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\AnchoredCommentRequest` |
+| CommentStateRequest.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/CommentStateRequest.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\CommentStateRequest` |
+| DecideSuggestionRequest.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/DecideSuggestionRequest.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\DecideSuggestionRequest` |
+| ProposeSuggestionRequest.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/ProposeSuggestionRequest.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\ProposeSuggestionRequest` |
+| QueueDocxRequest.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/QueueDocxRequest.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\QueueDocxRequest` |
+| ReviewPageRequest.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/ReviewPageRequest.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\ReviewPageRequest` |
+| RequestToolSlot.php (`modules/ai/McpHub/src/Infrastructure/KnowKit/RequestToolSlot.php`) *(слот, не HTTP Request)* | `FlexCrm\Modules\McpHub\Infrastructure\KnowKit\RequestToolSlot` |
+| SheetRequestScope.php (`modules/files/Spreadsheets/src/Infrastructure/Runtime/SheetRequestScope.php`) *(scope-хелпер, не HTTP Request)* | `FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetRequestScope` |
 
 ### 1.3. Роуты и регистраторы маршрутов (7 + 4 смежных `Router`/`RouteSupport`)
 
 | Путь | FQCN |
 | --- | --- |
-| [process-routes.php](file:///home/vostrikov/projects/flexcrm/modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/process-routes.php) | *(без класса)* |
-| [tasks-advanced-routes.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/Http/tasks-advanced-routes.php) | *(без класса)* |
-| [DocumentTemplateRoutes.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentTemplates/src/Infrastructure/Persistence/Http/DocumentTemplateRoutes.php) | `FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\DocumentTemplateRoutes` |
-| [FilesVaultRoutes.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Infrastructure/Http/FilesVaultRoutes.php) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\FilesVaultRoutes` |
-| [EditorProRoutes.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/EditorProRoutes.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\EditorProRoutes` |
-| [RequireFilesReviewRoute.php](file:///home/vostrikov/projects/flexcrm/modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/RequireFilesReviewRoute.php) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\RequireFilesReviewRoute` |
-| [SheetRoutes.php](file:///home/vostrikov/projects/flexcrm/modules/files/Spreadsheets/src/Infrastructure/Runtime/SheetRoutes.php) | `FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetRoutes` |
-| [WireRouteRegistrar.php](file:///home/vostrikov/projects/flexcrm/modules/central/Entitlements/src/Infrastructure/Wire/WireRouteRegistrar.php) *(регистратор)* | `FlexCrm\Modules\Entitlements\Infrastructure\Wire\WireRouteRegistrar` |
-| [FlexCrmBillingRouteSupport.php](file:///home/vostrikov/projects/flexcrm/modules/central/Entitlements/src/Infrastructure/Tariffler/FlexCrmBillingRouteSupport.php) *(route support)* | `FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmBillingRouteSupport` |
-| [ModelTransportRouter.php](file:///home/vostrikov/projects/flexcrm/modules/ai/AgentRuntime/src/Infrastructure/ModelTransports/ModelTransportRouter.php) *(транспортный роутер)* | `FlexCrm\Modules\AgentRuntime\Infrastructure\ModelTransports\ModelTransportRouter` |
-| [LeakproofSearchColumnRouter.php](file:///home/vostrikov/projects/flexcrm/modules/crm/AccessControl/src/Infrastructure/Fls/LeakproofSearchColumnRouter.php) *(FLS-роутер колонок)* | `FlexCrm\Modules\AccessControl\Infrastructure\Fls\LeakproofSearchColumnRouter` |
+| process-routes.php (`modules/crm/DynamicProcesses/src/Infrastructure/Persistence/Http/process-routes.php`) | *(без класса)* |
+| tasks-advanced-routes.php (`modules/crm/Tasks/src/Infrastructure/Persistence/Http/tasks-advanced-routes.php`) | *(без класса)* |
+| DocumentTemplateRoutes.php (`modules/files/DocumentTemplates/src/Infrastructure/Persistence/Http/DocumentTemplateRoutes.php`) | `FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\DocumentTemplateRoutes` |
+| FilesVaultRoutes.php (`modules/files/DocumentVault/src/Infrastructure/Http/FilesVaultRoutes.php`) | `FlexCrm\Modules\DocumentVault\Infrastructure\Http\FilesVaultRoutes` |
+| EditorProRoutes.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/EditorProRoutes.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\EditorProRoutes` |
+| RequireFilesReviewRoute.php (`modules/files/OfficeCollab/src/Infrastructure/EditorPro/Http/RequireFilesReviewRoute.php`) | `FlexCrm\Modules\OfficeCollab\Infrastructure\EditorPro\Http\RequireFilesReviewRoute` |
+| SheetRoutes.php (`modules/files/Spreadsheets/src/Infrastructure/Runtime/SheetRoutes.php`) | `FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\SheetRoutes` |
+| WireRouteRegistrar.php (`modules/central/Entitlements/src/Infrastructure/Wire/WireRouteRegistrar.php`) *(регистратор)* | `FlexCrm\Modules\Entitlements\Infrastructure\Wire\WireRouteRegistrar` |
+| [FlexCrmBillingRouteSupport.php](../../modules/central/Entitlements/src/Infrastructure/Tariffler/FlexCrmBillingRouteSupport.php) *(route support)* | `FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmBillingRouteSupport` |
+| [ModelTransportRouter.php](../../modules/ai/AgentRuntime/src/Infrastructure/ModelTransports/ModelTransportRouter.php) *(транспортный роутер)* | `FlexCrm\Modules\AgentRuntime\Infrastructure\ModelTransports\ModelTransportRouter` |
+| LeakproofSearchColumnRouter.php (`modules/crm/AccessControl/src/Infrastructure/Fls/LeakproofSearchColumnRouter.php`) *(FLS-роутер колонок)* | `FlexCrm\Modules\AccessControl\Infrastructure\Fls\LeakproofSearchColumnRouter` |
 
 ### 1.4. MCP-контрибьюторы в `modules/**/Infrastructure/` (10 контрибьюторов + 9 прочих MCP-классов в `Infrastructure/`)
 
@@ -67,16 +67,16 @@
 
 | Путь | FQCN |
 | --- | --- |
-| [VaulterOfficeMcpContributor.php](file:///home/vostrikov/projects/flexcrm/modules/ai/OfficeAiBridge/src/Infrastructure/VaulterOfficeMcpContributor.php) | `FlexCrm\Modules\OfficeAiBridge\Infrastructure\VaulterOfficeMcpContributor` |
-| [AuditMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/audit/src/Infrastructure/Mcp/AuditMcpToolContributor.php) | `FlexCrm\Modules\Audit\Infrastructure\Mcp\AuditMcpToolContributor` |
-| [SaasBillingReadMcpContributor.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Infrastructure/Mcp/SaasBillingReadMcpContributor.php) | `FlexCrm\Modules\SaasBilling\Infrastructure\Mcp\SaasBillingReadMcpContributor` |
-| [AttendanceMcpContributor.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Attendance/src/Infrastructure/Mcp/AttendanceMcpContributor.php) | `FlexCrm\Modules\Attendance\Infrastructure\Mcp\AttendanceMcpContributor` |
-| [CalendarMcpContributor.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Calendar/src/Infrastructure/Mcp/CalendarMcpContributor.php) | `FlexCrm\Modules\Calendar\Infrastructure\Mcp\CalendarMcpContributor` |
-| [TenantCommerceMcpContributor.php](file:///home/vostrikov/projects/flexcrm/modules/crm/TenantCommerce/src/Infrastructure/Mcp/TenantCommerceMcpContributor.php) | `FlexCrm\Modules\TenantCommerce\Infrastructure\Mcp\TenantCommerceMcpContributor` |
-| [FeedMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/feed/src/Infrastructure/Mcp/FeedMcpToolContributor.php) | `FlexCrm\Modules\Feed\Infrastructure\Mcp\FeedMcpToolContributor` |
-| [MessengerMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/messenger/src/Infrastructure/Mcp/MessengerMcpToolContributor.php) | `FlexCrm\Modules\Messenger\Infrastructure\Mcp\MessengerMcpToolContributor` |
-| [NotificationsMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/notifications/src/Infrastructure/Mcp/NotificationsMcpToolContributor.php) | `FlexCrm\Modules\Notifications\Infrastructure\Mcp\NotificationsMcpToolContributor` |
-| [ConstructionMcpContributor.php](file:///home/vostrikov/projects/flexcrm/modules/verticals/Construction/src/Infrastructure/Mcp/ConstructionMcpContributor.php) | `FlexCrm\Verticals\Construction\Infrastructure\Mcp\ConstructionMcpContributor` |
+| VaulterOfficeMcpContributor.php (`modules/ai/OfficeAiBridge/src/Infrastructure/VaulterOfficeMcpContributor.php`) | `FlexCrm\Modules\OfficeAiBridge\Infrastructure\VaulterOfficeMcpContributor` |
+| AuditMcpToolContributor.php (`modules/audit/src/Infrastructure/Mcp/AuditMcpToolContributor.php`) | `FlexCrm\Modules\Audit\Infrastructure\Mcp\AuditMcpToolContributor` |
+| SaasBillingReadMcpContributor.php (`modules/central/SaasBilling/src/Infrastructure/Mcp/SaasBillingReadMcpContributor.php`) | `FlexCrm\Modules\SaasBilling\Infrastructure\Mcp\SaasBillingReadMcpContributor` |
+| AttendanceMcpContributor.php (`modules/crm/Attendance/src/Infrastructure/Mcp/AttendanceMcpContributor.php`) | `FlexCrm\Modules\Attendance\Infrastructure\Mcp\AttendanceMcpContributor` |
+| CalendarMcpContributor.php (`modules/crm/Calendar/src/Infrastructure/Mcp/CalendarMcpContributor.php`) | `FlexCrm\Modules\Calendar\Infrastructure\Mcp\CalendarMcpContributor` |
+| TenantCommerceMcpContributor.php (`modules/crm/TenantCommerce/src/Infrastructure/Mcp/TenantCommerceMcpContributor.php`) | `FlexCrm\Modules\TenantCommerce\Infrastructure\Mcp\TenantCommerceMcpContributor` |
+| FeedMcpToolContributor.php (`modules/feed/src/Infrastructure/Mcp/FeedMcpToolContributor.php`) | `FlexCrm\Modules\Feed\Infrastructure\Mcp\FeedMcpToolContributor` |
+| MessengerMcpToolContributor.php (`modules/messenger/src/Infrastructure/Mcp/MessengerMcpToolContributor.php`) | `FlexCrm\Modules\Messenger\Infrastructure\Mcp\MessengerMcpToolContributor` |
+| NotificationsMcpToolContributor.php (`modules/notifications/src/Infrastructure/Mcp/NotificationsMcpToolContributor.php`) | `FlexCrm\Modules\Notifications\Infrastructure\Mcp\NotificationsMcpToolContributor` |
+| ConstructionMcpContributor.php (`modules/verticals/Construction/src/Infrastructure/Mcp/ConstructionMcpContributor.php`) | `FlexCrm\Verticals\Construction\Infrastructure\Mcp\ConstructionMcpContributor` |
 
 *(Прочие MCP-файлы в `modules/**/Infrastructure/`: `modules/ai/McpHub/src/Infrastructure/Console/LintMcpCatalogCommand.php`, `modules/ai/McpHub/src/Infrastructure/KnowKit/UnavailableMcpResources.php`, `modules/ai/McpHub/src/Infrastructure/McpHubBindings.php`, `modules/ai/McpHub/src/Infrastructure/McpHubServiceProvider.php`, `modules/ai/McpHub/src/Infrastructure/McpScopeAuthenticator.php`, `modules/ai/McpHub/src/Infrastructure/Repositories/RedisMcpQuotaRepository.php`, `modules/ai/McpHub/src/Infrastructure/Wire/McpDeadlineAdmission.php`, `modules/ai/McpHub/src/Infrastructure/Wire/McpWireClient.php`, `modules/ai/OfficeAiBridge/src/Infrastructure/OfficeMcpInvoker.php`.)*
 
@@ -86,60 +86,60 @@
 
 | Путь | Сигнатура `__construct` |
 | --- | --- |
-| [MeteringProblem.php](file:///home/vostrikov/projects/flexcrm/modules/central/AiMetering/src/Domain/MeteringProblem.php) | `public function __construct(public readonly string $errorCode, public readonly int $status, string $message)` |
-| [EntitlementProblem.php](file:///home/vostrikov/projects/flexcrm/modules/central/Entitlements/src/Contracts/EntitlementProblem.php) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $detail, public readonly bool $retryable = false, public readonly ?int $retryAfter = null, )` |
-| [IdentityProblem.php](file:///home/vostrikov/projects/flexcrm/modules/central/GlobalIdentity/src/Domain/IdentityProblem.php) | `public function __construct(public readonly string $errorCode, public readonly int $status)` |
-| [ProvisioningProblem.php](file:///home/vostrikov/projects/flexcrm/modules/central/Provisioning/src/Contracts/ProvisioningProblem.php) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $detail, public readonly bool $retryable, public readonly ?int $retryAfter, )` |
-| [ActivatedDatabaseDropForbiddenException.php](file:///home/vostrikov/projects/flexcrm/modules/central/Provisioning/src/Domain/ActivatedDatabaseDropForbiddenException.php) | *(нет `__construct`)* |
-| [BillingAdmissionDeniedException.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Domain/BillingAdmissionDeniedException.php) | *(нет `__construct`)* |
-| [AuthorityInOpenTransactionException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/AccessControl/src/Application/AuthorityInOpenTransactionException.php) | *(нет `__construct`)* |
-| [CalendarProblem.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Calendar/src/Domain/CalendarProblem.php) | `public function __construct(public readonly string $errorCode, public readonly int $status, string $message)` |
-| [CrmProblem.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Crm/src/Contracts/CrmProblem.php) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $message, public readonly bool $retryable = false, )` |
-| [WorkflowProblem.php](file:///home/vostrikov/projects/flexcrm/modules/crm/DynamicProcesses/src/Domain/Runtime/WorkflowProblem.php) | `public function __construct(public readonly string $errorCode, public readonly int $status = 422)` |
-| [SmartProcessProblem.php](file:///home/vostrikov/projects/flexcrm/modules/crm/DynamicProcesses/src/Domain/SmartProcess/SmartProcessProblem.php) | `public function __construct(public readonly string $errorCode, public readonly int $status = 422)` |
-| [OrgConcurrencyException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/OrgStructure/src/Contracts/Exceptions/OrgConcurrencyException.php) | `public function __construct(string $message = 'Concurrent org tree operation in progress.', ?Throwable $previous = null)` |
-| [OrgHierarchyCycleException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/OrgStructure/src/Contracts/Exceptions/OrgHierarchyCycleException.php) | `public function __construct(string $message = 'Cannot move a hierarchy node beneath its own subtree.', ?Throwable $previous = null)` |
-| [OrgNotFoundException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/OrgStructure/src/Contracts/Exceptions/OrgNotFoundException.php) | `public function __construct(string $message = 'Organization record not found.', ?Throwable $previous = null)` |
-| [OrgStructureException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/OrgStructure/src/Contracts/Exceptions/OrgStructureException.php) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $message, ?Throwable $previous = null, )` |
-| [OrgValidationException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/OrgStructure/src/Contracts/Exceptions/OrgValidationException.php) | `public function __construct(string $message, string $errorCode = 'validation_failed', ?Throwable $previous = null)` |
-| [HttpProblemException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/OrgStructure/src/Contracts/HttpProblemException.php) | `public function __construct( public readonly string $errorCode, public readonly int $status, public readonly bool $retryable = false, )` |
-| [OrgProblem.php](file:///home/vostrikov/projects/flexcrm/modules/crm/OrgStructure/src/Presentation/Http/Requests/OrgProblem.php) | `public function __construct(public readonly string $errorCode, public readonly int $status, public readonly bool $retryable = false)` |
-| [TenantCommerceException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/TenantCommerce/src/Domain/TenantCommerceException.php) | `public function __construct(public readonly string $errorCode, public readonly int $status)` |
-| [CommercePersistenceProblem.php](file:///home/vostrikov/projects/flexcrm/modules/crm/TenantCommerce/src/Infrastructure/CommercePersistenceProblem.php) | *(нет `__construct`)* |
-| [VerticalPurgeHoldException.php](file:///home/vostrikov/projects/flexcrm/modules/crm/VerticalHost/src/Domain/VerticalPurgeHoldException.php) | *(нет `__construct`)* |
-| [VerticalProblem.php](file:///home/vostrikov/projects/flexcrm/modules/crm/VerticalHost/src/Presentation/Http/Resources/VerticalProblem.php) | *(нет `__construct`)* |
-| [FeedProblem.php](file:///home/vostrikov/projects/flexcrm/modules/feed/src/Contracts/FeedProblem.php) | `public function __construct(public readonly int $status, public readonly string $problem)` |
-| [RenderProblem.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentTemplates/src/Domain/Render/RenderProblem.php) | `public function __construct(public readonly string $problem, public readonly int $status = 422)` |
-| [RenderVaultProblem.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Infrastructure/Http/RenderVaultProblem.php) | *(нет `__construct`)* |
-| [RenderLegalHoldMoveProblem.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/RenderLegalHoldMoveProblem.php) | *(нет `__construct`)* |
-| [FilesProblem.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Presentation/Http/Controllers/FilesProblem.php) | *(нет `__construct`)* |
-| [RenderFilesProblem.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Presentation/Http/Routes/RenderFilesProblem.php) | *(нет `__construct`)* |
-| [SpreadsheetProblem.php](file:///home/vostrikov/projects/flexcrm/modules/files/Spreadsheets/src/Domain/Shared/SpreadsheetProblem.php) | `public function __construct( public readonly string $problem, public readonly int $status, public readonly array $detail = [], )` |
-| [WebhookProblem.php](file:///home/vostrikov/projects/flexcrm/modules/messenger/src/Application/Webhooks/WebhookProblem.php) | `public function __construct(public readonly int $status, string $code)` |
-| [MessengerProblem.php](file:///home/vostrikov/projects/flexcrm/modules/messenger/src/Domain/MessengerProblem.php) | `public function __construct(public readonly int $status, public readonly string $problemCode)` |
-| [ConstructionProblem.php](file:///home/vostrikov/projects/flexcrm/modules/verticals/Construction/src/Presentation/Http/Resources/ConstructionProblem.php) | *(нет `__construct`)* |
-| [CrossModuleTransactionException.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/Database/CrossModuleTransactionException.php) | *(нет `__construct`)* |
-| [DirectStateMutationException.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/Database/DirectStateMutationException.php) | *(нет `__construct`)* |
-| [TenantBindingMismatchException.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/Database/TenantBindingMismatchException.php) | *(нет `__construct`)* |
-| [TenantConnectionLostException.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/Database/TenantConnectionLostException.php) | *(нет `__construct`)* |
-| [TenantContextSwitchException.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/Database/TenantContextSwitchException.php) | *(нет `__construct`)* |
-| [UnsafeMigrationDownException.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/Database/UnsafeMigrationDownException.php) | *(нет `__construct`)* |
-| [InvalidTransitionException.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/StateMachine/InvalidTransitionException.php) | `public function __construct( public readonly string $entityType, public readonly string $fromState, public readonly string $toState, public readonly array $allowedTargets = [], )` |
-| [OutOfOrderDeliveryException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Consumer/OutOfOrderDeliveryException.php) | *(нет `__construct`)* |
-| [WorkerLeaseLostException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Consumer/WorkerLeaseLostException.php) | *(нет `__construct`)* |
-| [RuntimePoisonedException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/DirtySet/RuntimePoisonedException.php) | *(нет `__construct`)* |
-| [CustodyCasConflictException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Intent/CustodyCasConflictException.php) | *(нет `__construct`)* |
-| [CustodyDigestMismatchException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Intent/CustodyDigestMismatchException.php) | *(нет `__construct`)* |
-| [InvalidIntentTransitionException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Intent/InvalidIntentTransitionException.php) | *(нет `__construct`)* |
-| [OutboxEnvelopeMismatchException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Writer/OutboxEnvelopeMismatchException.php) | *(нет `__construct`)* |
-| [OutboxIoInTransactionException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Writer/OutboxIoInTransactionException.php) | *(нет `__construct`)* |
-| [OutboxTransactionRequiredException.php](file:///home/vostrikov/projects/flexcrm/packages/outbox/src/Writer/OutboxTransactionRequiredException.php) | *(нет `__construct`)* |
-| [UnsafeDatabaseTargetException.php](file:///home/vostrikov/projects/flexcrm/packages/testing/src/UnsafeDatabaseTargetException.php) | `public function __construct(string $message, ?Throwable $previous = null)` |
-| [WireInTransactionException.php](file:///home/vostrikov/projects/flexcrm/packages/wire/src/Client/WireInTransactionException.php) | `public function __construct()` |
-| [WireTransportException.php](file:///home/vostrikov/projects/flexcrm/packages/wire/src/Client/WireTransportException.php) | *(нет `__construct`)* |
-| [DuplicateJsonKeyException.php](file:///home/vostrikov/projects/flexcrm/packages/wire/src/Jcs/DuplicateJsonKeyException.php) | `public function __construct()` |
-| [CommandInProgressException.php](file:///home/vostrikov/projects/flexcrm/packages/wire/src/Server/CommandInProgressException.php) | `public function __construct()` |
-| [PolicyEpochDriftException.php](file:///home/vostrikov/projects/flexcrm/packages/wire/src/Server/PolicyEpochDriftException.php) | `public function __construct()` |
+| MeteringProblem.php (`modules/central/AiMetering/src/Domain/MeteringProblem.php`) | `public function __construct(public readonly string $errorCode, public readonly int $status, string $message)` |
+| EntitlementProblem.php (`modules/central/Entitlements/src/Contracts/EntitlementProblem.php`) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $detail, public readonly bool $retryable = false, public readonly ?int $retryAfter = null, )` |
+| IdentityProblem.php (`modules/central/GlobalIdentity/src/Domain/IdentityProblem.php`) | `public function __construct(public readonly string $errorCode, public readonly int $status)` |
+| ProvisioningProblem.php (`modules/central/Provisioning/src/Contracts/ProvisioningProblem.php`) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $detail, public readonly bool $retryable, public readonly ?int $retryAfter, )` |
+| ActivatedDatabaseDropForbiddenException.php (`modules/central/Provisioning/src/Domain/ActivatedDatabaseDropForbiddenException.php`) | *(нет `__construct`)* |
+| BillingAdmissionDeniedException.php (`modules/central/SaasBilling/src/Domain/BillingAdmissionDeniedException.php`) | *(нет `__construct`)* |
+| AuthorityInOpenTransactionException.php (`modules/crm/AccessControl/src/Application/AuthorityInOpenTransactionException.php`) | *(нет `__construct`)* |
+| CalendarProblem.php (`modules/crm/Calendar/src/Domain/CalendarProblem.php`) | `public function __construct(public readonly string $errorCode, public readonly int $status, string $message)` |
+| CrmProblem.php (`modules/crm/Crm/src/Contracts/CrmProblem.php`) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $message, public readonly bool $retryable = false, )` |
+| WorkflowProblem.php (`modules/crm/DynamicProcesses/src/Domain/Runtime/WorkflowProblem.php`) | `public function __construct(public readonly string $errorCode, public readonly int $status = 422)` |
+| SmartProcessProblem.php (`modules/crm/DynamicProcesses/src/Domain/SmartProcess/SmartProcessProblem.php`) | `public function __construct(public readonly string $errorCode, public readonly int $status = 422)` |
+| OrgConcurrencyException.php (`modules/crm/OrgStructure/src/Contracts/Exceptions/OrgConcurrencyException.php`) | `public function __construct(string $message = 'Concurrent org tree operation in progress.', ?Throwable $previous = null)` |
+| OrgHierarchyCycleException.php (`modules/crm/OrgStructure/src/Contracts/Exceptions/OrgHierarchyCycleException.php`) | `public function __construct(string $message = 'Cannot move a hierarchy node beneath its own subtree.', ?Throwable $previous = null)` |
+| OrgNotFoundException.php (`modules/crm/OrgStructure/src/Contracts/Exceptions/OrgNotFoundException.php`) | `public function __construct(string $message = 'Organization record not found.', ?Throwable $previous = null)` |
+| OrgStructureException.php (`modules/crm/OrgStructure/src/Contracts/Exceptions/OrgStructureException.php`) | `public function __construct( public readonly string $errorCode, public readonly int $status, string $message, ?Throwable $previous = null, )` |
+| OrgValidationException.php (`modules/crm/OrgStructure/src/Contracts/Exceptions/OrgValidationException.php`) | `public function __construct(string $message, string $errorCode = 'validation_failed', ?Throwable $previous = null)` |
+| HttpProblemException.php (`modules/crm/OrgStructure/src/Contracts/HttpProblemException.php`) | `public function __construct( public readonly string $errorCode, public readonly int $status, public readonly bool $retryable = false, )` |
+| OrgProblem.php (`modules/crm/OrgStructure/src/Presentation/Http/Requests/OrgProblem.php`) | `public function __construct(public readonly string $errorCode, public readonly int $status, public readonly bool $retryable = false)` |
+| TenantCommerceException.php (`modules/crm/TenantCommerce/src/Domain/TenantCommerceException.php`) | `public function __construct(public readonly string $errorCode, public readonly int $status)` |
+| CommercePersistenceProblem.php (`modules/crm/TenantCommerce/src/Infrastructure/CommercePersistenceProblem.php`) | *(нет `__construct`)* |
+| VerticalPurgeHoldException.php (`modules/crm/VerticalHost/src/Domain/VerticalPurgeHoldException.php`) | *(нет `__construct`)* |
+| VerticalProblem.php (`modules/crm/VerticalHost/src/Presentation/Http/Resources/VerticalProblem.php`) | *(нет `__construct`)* |
+| FeedProblem.php (`modules/feed/src/Contracts/FeedProblem.php`) | `public function __construct(public readonly int $status, public readonly string $problem)` |
+| RenderProblem.php (`modules/files/DocumentTemplates/src/Domain/Render/RenderProblem.php`) | `public function __construct(public readonly string $problem, public readonly int $status = 422)` |
+| RenderVaultProblem.php (`modules/files/DocumentVault/src/Infrastructure/Http/RenderVaultProblem.php`) | *(нет `__construct`)* |
+| RenderLegalHoldMoveProblem.php (`modules/files/DocumentVault/src/Infrastructure/Vaulter/RenderLegalHoldMoveProblem.php`) | *(нет `__construct`)* |
+| FilesProblem.php (`modules/files/DocumentVault/src/Presentation/Http/Controllers/FilesProblem.php`) | *(нет `__construct`)* |
+| RenderFilesProblem.php (`modules/files/DocumentVault/src/Presentation/Http/Routes/RenderFilesProblem.php`) | *(нет `__construct`)* |
+| SpreadsheetProblem.php (`modules/files/Spreadsheets/src/Domain/Shared/SpreadsheetProblem.php`) | `public function __construct( public readonly string $problem, public readonly int $status, public readonly array $detail = [], )` |
+| WebhookProblem.php (`modules/messenger/src/Application/Webhooks/WebhookProblem.php`) | `public function __construct(public readonly int $status, string $code)` |
+| MessengerProblem.php (`modules/messenger/src/Domain/MessengerProblem.php`) | `public function __construct(public readonly int $status, public readonly string $problemCode)` |
+| ConstructionProblem.php (`modules/verticals/Construction/src/Presentation/Http/Resources/ConstructionProblem.php`) | *(нет `__construct`)* |
+| [CrossModuleTransactionException.php](../../packages/kernel/src/Database/CrossModuleTransactionException.php) | *(нет `__construct`)* |
+| [DirectStateMutationException.php](../../packages/kernel/src/Database/DirectStateMutationException.php) | *(нет `__construct`)* |
+| [TenantBindingMismatchException.php](../../packages/kernel/src/Database/TenantBindingMismatchException.php) | *(нет `__construct`)* |
+| [TenantConnectionLostException.php](../../packages/kernel/src/Database/TenantConnectionLostException.php) | *(нет `__construct`)* |
+| [TenantContextSwitchException.php](../../packages/kernel/src/Database/TenantContextSwitchException.php) | *(нет `__construct`)* |
+| [UnsafeMigrationDownException.php](../../packages/kernel/src/Database/UnsafeMigrationDownException.php) | *(нет `__construct`)* |
+| [InvalidTransitionException.php](../../packages/kernel/src/StateMachine/InvalidTransitionException.php) | `public function __construct( public readonly string $entityType, public readonly string $fromState, public readonly string $toState, public readonly array $allowedTargets = [], )` |
+| [OutOfOrderDeliveryException.php](../../packages/outbox/src/Consumer/OutOfOrderDeliveryException.php) | *(нет `__construct`)* |
+| [WorkerLeaseLostException.php](../../packages/outbox/src/Consumer/WorkerLeaseLostException.php) | *(нет `__construct`)* |
+| [RuntimePoisonedException.php](../../packages/outbox/src/DirtySet/RuntimePoisonedException.php) | *(нет `__construct`)* |
+| [CustodyCasConflictException.php](../../packages/outbox/src/Intent/CustodyCasConflictException.php) | *(нет `__construct`)* |
+| [CustodyDigestMismatchException.php](../../packages/outbox/src/Intent/CustodyDigestMismatchException.php) | *(нет `__construct`)* |
+| [InvalidIntentTransitionException.php](../../packages/outbox/src/Intent/InvalidIntentTransitionException.php) | *(нет `__construct`)* |
+| [OutboxEnvelopeMismatchException.php](../../packages/outbox/src/Writer/OutboxEnvelopeMismatchException.php) | *(нет `__construct`)* |
+| [OutboxIoInTransactionException.php](../../packages/outbox/src/Writer/OutboxIoInTransactionException.php) | *(нет `__construct`)* |
+| [OutboxTransactionRequiredException.php](../../packages/outbox/src/Writer/OutboxTransactionRequiredException.php) | *(нет `__construct`)* |
+| [UnsafeDatabaseTargetException.php](../../packages/testing/src/UnsafeDatabaseTargetException.php) | `public function __construct(string $message, ?Throwable $previous = null)` |
+| [WireInTransactionException.php](../../packages/wire/src/Client/WireInTransactionException.php) | `public function __construct()` |
+| [WireTransportException.php](../../packages/wire/src/Client/WireTransportException.php) | *(нет `__construct`)* |
+| [DuplicateJsonKeyException.php](../../packages/wire/src/Jcs/DuplicateJsonKeyException.php) | `public function __construct()` |
+| [CommandInProgressException.php](../../packages/wire/src/Server/CommandInProgressException.php) | `public function __construct()` |
+| [PolicyEpochDriftException.php](../../packages/wire/src/Server/PolicyEpochDriftException.php) | `public function __construct()` |
 
 ---
 
@@ -586,28 +586,28 @@
 
 | Путь | Назначение / описанные тулы |
 | --- | --- |
-| [McpToolConfirmation.php](file:///home/vostrikov/projects/flexcrm/modules/ai/McpHub/src/Contracts/McpToolConfirmation.php) | DTO подтверждения вызова тула (0 тулов) |
-| [McpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/ai/McpHub/src/Contracts/McpToolContributor.php) | Интерфейс контрибьютора (0 тулов) |
-| [AuditMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/audit/src/Infrastructure/Mcp/AuditMcpToolContributor.php) | Фильтрует `audit.*` из `contracts/comms/mcp-tools.json` (**3 тула**) |
-| [CrmMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/crm/Crm/src/Presentation/Mcp/CrmMcpToolContributor.php) | Загружает и валидирует `contracts/crm/mcp-tools.json` (`COUNTS = ['crm' => 15, 'tasks' => 9, 'proc' => 4, 'sp' => 3]`, **31 тул**) |
-| [FeedMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/feed/src/Infrastructure/Mcp/FeedMcpToolContributor.php) | Фильтрует `soc.*` из `contracts/comms/mcp-tools.json` (**13 тулов**) |
-| [FilesMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/files/DocumentVault/src/Presentation/Mcp/FilesMcpToolContributor.php) | Загружает и валидирует `contracts/files/mcp-tools.json` (`vaulter.*`, `office.*`, **14 тулов**) |
-| [MessengerMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/messenger/src/Infrastructure/Mcp/MessengerMcpToolContributor.php) | Фильтрует `comms.*` из `contracts/comms/mcp-tools.json` (**11 тулов**) |
-| [NotificationsMcpToolContributor.php](file:///home/vostrikov/projects/flexcrm/modules/notifications/src/Infrastructure/Mcp/NotificationsMcpToolContributor.php) | Фильтрует `ntf.*` из `contracts/comms/mcp-tools.json` (**3 тула**) |
-| [NotificationsMcpToolContributorTest.php](file:///home/vostrikov/projects/flexcrm/modules/notifications/tests/Unit/NotificationsMcpToolContributorTest.php) | Unit-тест контрибьютора уведомлений |
-| [McpToolPort.php](file:///home/vostrikov/projects/flexcrm/packages/kernel/src/Ports/McpToolPort.php) | Базовый порт исполнения MCP-тула (0 тулов) |
-| [McpToolBindingCollector.php](file:///home/vostrikov/projects/flexcrm/tools/phpstan/Collectors/McpToolBindingCollector.php) | PHPStan-коллектор привязок MCP-тулов |
+| [McpToolConfirmation.php](../../modules/ai/McpHub/src/Contracts/McpToolConfirmation.php) | DTO подтверждения вызова тула (0 тулов) |
+| [McpToolContributor.php](../../modules/ai/McpHub/src/Contracts/McpToolContributor.php) | Интерфейс контрибьютора (0 тулов) |
+| AuditMcpToolContributor.php (`modules/audit/src/Infrastructure/Mcp/AuditMcpToolContributor.php`) | Фильтрует `audit.*` из `contracts/comms/mcp-tools.json` (**3 тула**) |
+| CrmMcpToolContributor.php (`modules/crm/Crm/src/Presentation/Mcp/CrmMcpToolContributor.php`) | Загружает и валидирует `contracts/crm/mcp-tools.json` (`COUNTS = ['crm' => 15, 'tasks' => 9, 'proc' => 4, 'sp' => 3]`, **31 тул**) |
+| FeedMcpToolContributor.php (`modules/feed/src/Infrastructure/Mcp/FeedMcpToolContributor.php`) | Фильтрует `soc.*` из `contracts/comms/mcp-tools.json` (**13 тулов**) |
+| FilesMcpToolContributor.php (`modules/files/DocumentVault/src/Presentation/Mcp/FilesMcpToolContributor.php`) | Загружает и валидирует `contracts/files/mcp-tools.json` (`vaulter.*`, `office.*`, **14 тулов**) |
+| MessengerMcpToolContributor.php (`modules/messenger/src/Infrastructure/Mcp/MessengerMcpToolContributor.php`) | Фильтрует `comms.*` из `contracts/comms/mcp-tools.json` (**11 тулов**) |
+| NotificationsMcpToolContributor.php (`modules/notifications/src/Infrastructure/Mcp/NotificationsMcpToolContributor.php`) | Фильтрует `ntf.*` из `contracts/comms/mcp-tools.json` (**3 тула**) |
+| NotificationsMcpToolContributorTest.php (`modules/notifications/tests/Unit/NotificationsMcpToolContributorTest.php`) | Unit-тест контрибьютора уведомлений |
+| [McpToolPort.php](../../packages/kernel/src/Ports/McpToolPort.php) | Базовый порт исполнения MCP-тула (0 тулов) |
+| [McpToolBindingCollector.php](../../tools/phpstan/Collectors/McpToolBindingCollector.php) | PHPStan-коллектор привязок MCP-тулов |
 
 ### 4.2. Файлы `contracts/**/mcp*.json` (6)
 
 | Путь | Кол-во тулов | Разбивка по namespace |
 | --- | --- | --- |
-| [mcp-catalog.generated.json](file:///home/vostrikov/projects/flexcrm/contracts/api/v1/mcp-catalog.generated.json) | **133** | `att`: 13, `audit`: 3, `billing`: 2, `cal`: 12, `commerce`: 8, `comms`: 11, `construction`: 17, `crm`: 15, `flex`: 3, `kb`: 3, `ntf`: 3, `office`: 7, `proc`: 4, `soc`: 13, `sp`: 3, `tasks`: 9, `vaulter`: 7 |
-| [mcp-tools.json](file:///home/vostrikov/projects/flexcrm/contracts/comms/mcp-tools.json) | **30** | `comms`: 11, `soc`: 13, `ntf`: 3, `audit`: 3 |
-| [mcp-tools.json](file:///home/vostrikov/projects/flexcrm/contracts/crm/mcp-tools.json) | **31** | `crm`: 15, `tasks`: 9, `proc`: 4, `sp`: 3 |
-| [mcp-tools.json](file:///home/vostrikov/projects/flexcrm/contracts/files/mcp-tools.json) | **14** | `vaulter`: 7, `office`: 7 |
-| [mcp-tool-descriptor.schema.json](file:///home/vostrikov/projects/flexcrm/contracts/_shared/mcp-tool-descriptor.schema.json) | **0** *(JSON Schema)* | — |
-| [mcp-schema-lint-rules.json](file:///home/vostrikov/projects/flexcrm/contracts/ai/mcp-schema-lint-rules.json) | **0** *(правила линтера)* | — |
+| [mcp-catalog.generated.json](../../contracts/api/v1/mcp-catalog.generated.json) | **133** | `att`: 13, `audit`: 3, `billing`: 2, `cal`: 12, `commerce`: 8, `comms`: 11, `construction`: 17, `crm`: 15, `flex`: 3, `kb`: 3, `ntf`: 3, `office`: 7, `proc`: 4, `soc`: 13, `sp`: 3, `tasks`: 9, `vaulter`: 7 |
+| mcp-tools.json (`contracts/comms/mcp-tools.json`) | **30** | `comms`: 11, `soc`: 13, `ntf`: 3, `audit`: 3 |
+| [mcp-tools.json](../../contracts/crm/mcp-tools.json) | **31** | `crm`: 15, `tasks`: 9, `proc`: 4, `sp`: 3 |
+| [mcp-tools.json](../../contracts/files/mcp-tools.json) | **14** | `vaulter`: 7, `office`: 7 |
+| [mcp-tool-descriptor.schema.json](../../contracts/_shared/mcp-tool-descriptor.schema.json) | **0** *(JSON Schema)* | — |
+| [mcp-schema-lint-rules.json](../../contracts/ai/mcp-schema-lint-rules.json) | **0** *(правила линтера)* | — |
 
 ---
 
@@ -615,25 +615,25 @@
 
 ### 5.1. Контракты `contracts/central/aifina-*` (2)
 
-- [aifina-accounting-fact.v1.schema.json](file:///home/vostrikov/projects/flexcrm/contracts/central/aifina-accounting-fact.v1.schema.json) — JSON Schema `urn:flexcrm:central:billium.accounting.fact.v1` (`title: "Billium accounting fact"`, `schema: "billium.accounting.fact.v1"`).
-- [aifina-asyncapi.yaml](file:///home/vostrikov/projects/flexcrm/contracts/central/aifina-asyncapi.yaml) — AsyncAPI `3.0.0` (`title: FlexCRM AiFina export`, канал `billing/{environment}/{sellerRef}/accounting-facts`, операция `emitAccountingFact`, сообщение `billing.aifina.fact_emitted`).
+- [aifina-accounting-fact.v1.schema.json](../../contracts/central/aifina-accounting-fact.v1.schema.json) — JSON Schema `urn:flexcrm:central:billium.accounting.fact.v1` (`title: "Billium accounting fact"`, `schema: "billium.accounting.fact.v1"`).
+- [aifina-asyncapi.yaml](../../contracts/central/aifina-asyncapi.yaml) — AsyncAPI `3.0.0` (`title: FlexCRM AiFina export`, канал `billing/{environment}/{sellerRef}/accounting-facts`, операция `emitAccountingFact`, сообщение `billing.aifina.fact_emitted`).
 
 ### 5.2. Файлы и упоминания `aifina` в `modules/**`
 
 **Файлы в `modules/central/SaasBilling/` (10):**
-- [AiFinaExportPort.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Contracts/AiFinaExportPort.php) — `FlexCrm\Modules\SaasBilling\Contracts\AiFinaExportPort` (`PRIMARY_CONSUMER = 'aifina_gl_primary'`, `PUSH_CONSUMER = 'aifina_gl_push'`)
-- [ExportAiFinaFactsHandler.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Application/ExportAiFinaFactsHandler.php) — `FlexCrm\Modules\SaasBilling\Application\ExportAiFinaFactsHandler`
-- [AckAiFinaCursorHandler.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Application/AckAiFinaCursorHandler.php) — `FlexCrm\Modules\SaasBilling\Application\AckAiFinaCursorHandler`
-- [AiFinaExportController.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Presentation/Http/Controllers/AiFinaExportController.php) — `FlexCrm\Modules\SaasBilling\Presentation\Http\Controllers\AiFinaExportController` (роуты `/api/v1/aifina/facts`, `/api/v1/aifina/cursors/ack`, `/api/v1/aifina/reconciliation/account-62`)
-- [AiFinaEventPublisher.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Infrastructure/Accounting/AiFinaEventPublisher.php) — событие `billing.aifina.fact_emitted`
-- [AiFinaExportCursorRepository.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Infrastructure/Accounting/AiFinaExportCursorRepository.php) — таблицы `billing.cp_aifina_facts`, `billing.cp_aifina_export_cursors`
-- [AiFinaReconciliationRepository.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/src/Infrastructure/Accounting/AiFinaReconciliationRepository.php) — таблица `billing.cp_aifina_reconciliation_runs`
-- [AiFinaAccountingFactDeterminismTest.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/tests/Contract/AiFinaAccountingFactDeterminismTest.php)
-- [AiFinaCursorAndReconciliationRlsTest.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/tests/Feature/AiFinaCursorAndReconciliationRlsTest.php)
-- [AiFinaEventPublisherTest.php](file:///home/vostrikov/projects/flexcrm/modules/central/SaasBilling/tests/Unit/AiFinaEventPublisherTest.php)
+- AiFinaExportPort.php (`modules/central/SaasBilling/src/Contracts/AiFinaExportPort.php`) — `FlexCrm\Modules\SaasBilling\Contracts\AiFinaExportPort` (`PRIMARY_CONSUMER = 'aifina_gl_primary'`, `PUSH_CONSUMER = 'aifina_gl_push'`)
+- ExportAiFinaFactsHandler.php (`modules/central/SaasBilling/src/Application/ExportAiFinaFactsHandler.php`) — `FlexCrm\Modules\SaasBilling\Application\ExportAiFinaFactsHandler`
+- AckAiFinaCursorHandler.php (`modules/central/SaasBilling/src/Application/AckAiFinaCursorHandler.php`) — `FlexCrm\Modules\SaasBilling\Application\AckAiFinaCursorHandler`
+- AiFinaExportController.php (`modules/central/SaasBilling/src/Presentation/Http/Controllers/AiFinaExportController.php`) — `FlexCrm\Modules\SaasBilling\Presentation\Http\Controllers\AiFinaExportController` (роуты `/api/v1/aifina/facts`, `/api/v1/aifina/cursors/ack`, `/api/v1/aifina/reconciliation/account-62`)
+- AiFinaEventPublisher.php (`modules/central/SaasBilling/src/Infrastructure/Accounting/AiFinaEventPublisher.php`) — событие `billing.aifina.fact_emitted`
+- AiFinaExportCursorRepository.php (`modules/central/SaasBilling/src/Infrastructure/Accounting/AiFinaExportCursorRepository.php`) — таблицы `billing.cp_aifina_facts`, `billing.cp_aifina_export_cursors`
+- AiFinaReconciliationRepository.php (`modules/central/SaasBilling/src/Infrastructure/Accounting/AiFinaReconciliationRepository.php`) — таблица `billing.cp_aifina_reconciliation_runs`
+- AiFinaAccountingFactDeterminismTest.php (`modules/central/SaasBilling/tests/Contract/AiFinaAccountingFactDeterminismTest.php`)
+- AiFinaCursorAndReconciliationRlsTest.php (`modules/central/SaasBilling/tests/Feature/AiFinaCursorAndReconciliationRlsTest.php`)
+- AiFinaEventPublisherTest.php (`modules/central/SaasBilling/tests/Unit/AiFinaEventPublisherTest.php`)
 
 **Прочие упоминания `aifina` в `modules/**` (4 файла):**
-- [AuditEventNames.php](file:///home/vostrikov/projects/flexcrm/modules/audit/src/Domain/AuditEventNames.php#L34) — маппинг `'billing.aifina.fact_emitted' => 'aifina_fact'`
-- [attendance-tables.sql](file:///home/vostrikov/projects/flexcrm/modules/crm/Attendance/src/Infrastructure/Eloquent/attendance-tables.sql#L195) — `CHECK (target_system IN ('aifina','1c_zup_enterprisedata','1c_zup_xlsx'))`
-- [CanonicalToolRegistry.php](file:///home/vostrikov/projects/flexcrm/modules/ai/AgentRuntime/src/Application/Services/CanonicalToolRegistry.php#L21) — фильтр/запрет имени тула по regex `/(?:\A|[._])(?:marketing|campaign|campaigns|psp|aifina)(?:[._]|\z)/`
-- [TenantCommerceContractsAndMcpTest.php](file:///home/vostrikov/projects/flexcrm/modules/crm/TenantCommerce/tests/Contract/TenantCommerceContractsAndMcpTest.php#L78) — assertion отсутствия `aifina` в MCP-реестре `TenantCommerce`
+- AuditEventNames.php (`modules/audit/src/Domain/AuditEventNames.php#L34`) — маппинг `'billing.aifina.fact_emitted' => 'aifina_fact'`
+- [attendance-tables.sql](../../modules/crm/Attendance/src/Infrastructure/Eloquent/attendance-tables.sql#L195) — `CHECK (target_system IN ('aifina','1c_zup_enterprisedata','1c_zup_xlsx'))`
+- [CanonicalToolRegistry.php](../../modules/ai/AgentRuntime/src/Application/Services/CanonicalToolRegistry.php#L21) — фильтр/запрет имени тула по regex `/(?:\A|[._])(?:marketing|campaign|campaigns|psp|aifina)(?:[._]|\z)/`
+- TenantCommerceContractsAndMcpTest.php (`modules/crm/TenantCommerce/tests/Contract/TenantCommerceContractsAndMcpTest.php#L78`) — assertion отсутствия `aifina` в MCP-реестре `TenantCommerce`

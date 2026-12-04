@@ -31,7 +31,7 @@
    - `${FLEXCRM_SUPERVISOR_STATE_DIR:-/var/lib/flexcrm-supervisor}/plan-retrospective-log.jsonl`
    - свежие вердикты ревью и логи последних выполненных карточек `EX.Y` в `${FLEXCRM_SUPERVISOR_STATE_DIR:-/var/lib/flexcrm-supervisor}/`
 3. Состояние репозитория и скриптов:
-   - `git log -n 15 --stat` и `git status --porcelain` в `/home/vostrikov/projects/flexcrm` и в `.private-vendor/*`
+   - `git log -n 15 --stat` и `git status --porcelain` в `<repo-root>` и в `.private-vendor/*`
    - `tools/bin/*` (`gate`, `suite`, `naming-lint`, `ctx`), `phpstan*`, `deptrac*`, `.gitignore`.
 
 ### Шаг 2. Семь обязательных проверок на пробуксовку и дрейф (уроки прошлого прогона!)

@@ -32,7 +32,7 @@ Phase 00 переводит монорепозиторий и его 18 внеш
 
 ## 3. Сводная матрица правил для исполнителей
 
-1. **Запрет выхода за `§2 Locked Write Set`:** ни `E0.1`, ни `E0.2` не правят файлы в `/home/vostrikov/projects/flexcrm/{apps,modules,packages}`; `E0.3` не правит `.private-vendor/*` и `tools/*`; `E0.4` не правит `apps/*`, `modules/*`, `packages/*` и `.private-vendor/*`.
+1. **Запрет выхода за `§2 Locked Write Set`:** ни `E0.1`, ни `E0.2` не правят файлы в `{apps,modules,packages}`; `E0.3` не правит `.private-vendor/*` и `tools/*`; `E0.4` не правит `apps/*`, `modules/*`, `packages/*` и `.private-vendor/*`.
 2. **Обязательное инспектирование на старте:** в файлах, которые на `HEAD = 47ff495` были усечены в сводном каталоге `plan-new/artifacts/03-head-47ff495-migrations-and-composers.md` (хвосты `apps/{central,crm,files,messenger}/bootstrap/providers.php`), а также в некаталогизированных в `03` файлах `tools/*` и `.gitignore`, исполнитель ОБЯЗАН сначала выполнить `read_file` / инспекцию перед правкой.
 3. **Критерий выхода из Phase 00 (`Exit Gate`):**
    - Все 18 `.private-vendor/*` находятся на чистых именованных ветках (не detached `HEAD`), совместимы с PHP 8.6 и не загружают миграции по умолчанию (`S21`).

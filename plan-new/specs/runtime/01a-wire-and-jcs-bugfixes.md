@@ -7,7 +7,7 @@
 
 ## §0. База, границы и критерий завершения
 
-Спецификация привязана к `47ff495ae1c5824052853809c060877bce775c79`. Номера строк ниже относятся к этому коммиту. Аудит составлялся для `276c957`. При расхождении исходное поведение определяет код `47ff495`, целевое поведение — `ADR-N04`, `ADR-N34`–`ADR-N37`, `CF-07`, `CF-08`, `CF-10`, `CF-13`, `CF-14`, `CF-20`. [DECISIONS.md](file:///home/vostrikov/projects/flexcrm/plan-new/DECISIONS.md) · `Аудит надёжности` · `Аудит архитектуры, §4` · [Синтез CI и runtime](file:///home/vostrikov/projects/flexcrm/plan-new/artifacts/09-synthesis-migrations-ci-prod-runtime.md)
+Спецификация привязана к `47ff495ae1c5824052853809c060877bce775c79`. Номера строк ниже относятся к этому коммиту. Аудит составлялся для `276c957`. При расхождении исходное поведение определяет код `47ff495`, целевое поведение — `ADR-N04`, `ADR-N34`–`ADR-N37`, `CF-07`, `CF-08`, `CF-10`, `CF-13`, `CF-14`, `CF-20`. [DECISIONS.md](../../DECISIONS.md) · `Аудит надёжности` · `Аудит архитектуры, §4` · [Синтез CI и runtime](../../artifacts/09-synthesis-migrations-ci-prod-runtime.md)
 
 | Проверенная величина | Значение на `47ff495` |
 |---|---:|
@@ -24,15 +24,15 @@
 | Зарегистрированные классы коллекторов | 9 |
 | Настроенный уровень PHPStan | 5 |
 
-Число 54 получено раскрытием директорий из `workspace::bootCheck()`, `workspace::unitChecks()`, шести `phpunit-unit.xml` и `suite::suiteChild()`. Это статически определённый выбор файлов. Успешное исполнение этих файлов имеющимися квитанциями не установлено. Числа `52/300` из синтеза к этому коммиту неприменимы. [gate](file:///home/vostrikov/projects/flexcrm/tools/bin/gate#L107) · [workspace](file:///home/vostrikov/projects/flexcrm/tools/bin/workspace#L398) · [suite](file:///home/vostrikov/projects/flexcrm/tools/bin/suite#L41)
+Число 54 получено раскрытием директорий из `workspace::bootCheck()`, `workspace::unitChecks()`, шести `phpunit-unit.xml` и `suite::suiteChild()`. Это статически определённый выбор файлов. Успешное исполнение этих файлов имеющимися квитанциями не установлено. Числа `52/300` из синтеза к этому коммиту неприменимы. [gate](../../../tools/bin/gate#L107) · [workspace](../../../tools/bin/workspace#L398) · [suite](../../../tools/bin/suite#L41)
 
 **Критерий выпуска:** двенадцать успешных шагов `full`, полное совпадение обнаруженных и исполненных тестов, шесть полных наборов AST-фактов, ноль ошибок PHPStan и Deptrac, проверенные N−1-контракты, live-квитанция для конкретных SHA исходников и digest образов. Допуск переиспользования FPM child имеет дополнительное условие в §5.
 
-Файловая система сессии доступна только для чтения. Поэтому спецификация приведена здесь. Файл [S06-RUNTIME-CI-AST-COLLECTORS-AND-DOCKER.md](file:///home/vostrikov/projects/flexcrm/plan-new/specs/S06-RUNTIME-CI-AST-COLLECTORS-AND-DOCKER.md) на момент проверки пуст. Локальный `php` — 8.3.37. Приведённые замены являются проектом реализации для PHP 8.6 / PG 19. Полный гейт, сборка образов и FPM-квалификация в этой сессии не выполнялись.
+Файловая система сессии доступна только для чтения. Поэтому спецификация приведена здесь. Файл [S06-RUNTIME-CI-AST-COLLECTORS-AND-DOCKER.md](../S06-RUNTIME-CI-AST-COLLECTORS-AND-DOCKER.md) на момент проверки пуст. Локальный `php` — 8.3.37. Приведённые замены являются проектом реализации для PHP 8.6 / PG 19. Полный гейт, сборка образов и FPM-квалификация в этой сессии не выполнялись.
 
 ## §1. Пофайловая карта 19 исправлений
 
-В столбце «Замена» сохранение имени метода означает сохранение его публичной сигнатуры, кроме явно указанных изменений. `I` в таблицах и SQL-фрагментах обозначает **один конкретный файл** `packages/outbox/database/migrations/integration_schema_installer.php`. `{$qSchema}` в SQL означает существующий результат `IntegrationSchemaInstaller::quoteIdent()`. [Установщик схемы](file:///home/vostrikov/projects/flexcrm/packages/outbox/database/migrations/integration_schema_installer.php)
+В столбце «Замена» сохранение имени метода означает сохранение его публичной сигнатуры, кроме явно указанных изменений. `I` в таблицах и SQL-фрагментах обозначает **один конкретный файл** `packages/outbox/database/migrations/integration_schema_installer.php`. `{$qSchema}` в SQL означает существующий результат `IntegrationSchemaInstaller::quoteIdent()`. [Установщик схемы](../../../packages/outbox/database/migrations/integration_schema_installer.php)
 
 | № | Файл и строки HEAD | Замена | Обязательная проверка |
 |---|---|---|---|

@@ -36,27 +36,41 @@ final class DocumentVaultServiceProvider extends ServiceProvider
     public function boot(TenantSqlGuard $guard): void
     {
         $this->app->make(BlobRetention::class);
-        // Migration roles must be able to create the very relations the runtime guard verifies.
-        if (!in_array(config('database.connections.pgsql.username'), ['office_files_migrator', 'office_files_maintenance'], true)) {
-            foreach (VaulterCoreTables::GROUPS as $tables) {
-                foreach ($tables as $table) {
-                    $guard->register('pgsql', 'files', $table, 'tenant_id');
-                }
-            }
-        }
-
+        $this->registerTenantGuards($guard);
         if (!$this->app->routesAreCached()) {
             DocumentVaultEndpointCatalog::register($this->app->make(Router::class), $this->app);
         }
 
         $this->commands([S3ConditionalPutSelfTestCommand::class, VerifyRecoveryCommand::class]);
-        $this->app->make('events')->listen(CommandStarting::class, function (CommandStarting $event): void {
-            if (in_array($event->command, ['vaulter:blobs:gc', 'vaulter:blobs:reconcile'], true)) {
-                throw new \LogicException('Vault blob maintenance requires the Files custody workflow.');
-            }
-            if (in_array($event->command, ['queue:work', 'queue:listen', 'schedule:work', 'serve'], true)) {
-                $this->app->make(S3ConditionalPutProbe::class)->verify();
-            }
-        });
+        $this->app->make('events')->listen(CommandStarting::class, $this->onCommandStarting(...));
+    }
+
+    private function registerTenantGuards(TenantSqlGuard $guard): void
+    {
+        // Migration roles must be able to create the very relations the runtime guard verifies.
+        if (in_array(config('database.connections.pgsql.username'), ['office_files_migrator', 'office_files_maintenance'], true)) {
+            return;
+        }
+        foreach (VaulterCoreTables::GROUPS as $tables) {
+            $this->registerGuardTables($guard, $tables);
+        }
+    }
+
+    /** @param list<string> $tables */
+    private function registerGuardTables(TenantSqlGuard $guard, array $tables): void
+    {
+        foreach ($tables as $table) {
+            $guard->register('pgsql', 'files', $table, 'tenant_id');
+        }
+    }
+
+    private function onCommandStarting(CommandStarting $event): void
+    {
+        if (in_array($event->command, ['vaulter:blobs:gc', 'vaulter:blobs:reconcile'], true)) {
+            throw new \LogicException('Vault blob maintenance requires the Files custody workflow.');
+        }
+        if (in_array($event->command, ['queue:work', 'queue:listen', 'schedule:work', 'serve'], true)) {
+            $this->app->make(S3ConditionalPutProbe::class)->verify();
+        }
     }
 }

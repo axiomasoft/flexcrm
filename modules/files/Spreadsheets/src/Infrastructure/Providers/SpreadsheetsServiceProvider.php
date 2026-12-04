@@ -21,9 +21,25 @@ final class SpreadsheetsServiceProvider extends ServiceProvider
         $this->app->when(SignedSheetEntitlements::class)->needs(FileSecrets::class)->give(
             static fn () => new FileSecrets('/run/secrets/files/tariffler-ed25519'),
         );
+        $this->configureReplicaConnection();
+    }
+
+    private function configureReplicaConnection(): void
+    {
         $config = $this->app->make('config');
         $replicaUrl = $config->get('vaulter-sheets.replica_db_url');
-        if (is_string($replicaUrl) && $replicaUrl !== '' && !$config->has('database.connections.files_acl_replica')) {
+        if (!is_string($replicaUrl)) {
+            return;
+        }
+        $this->registerReplicaIfMissing($config, $replicaUrl);
+    }
+
+    private function registerReplicaIfMissing(mixed $config, string $replicaUrl): void
+    {
+        if ($replicaUrl === '') {
+            return;
+        }
+        if (!$config->has('database.connections.files_acl_replica')) {
             $config->set('database.connections.files_acl_replica', [
                 ...$config->array('database.connections.pgsql'),
                 'url' => $replicaUrl,

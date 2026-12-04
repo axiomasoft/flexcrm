@@ -92,7 +92,7 @@
    - `specs/S05-ACCESS-FLS-TARIFF-CATALOG-AND-CALCULATOR.md` — полный каталог системных и модульных capabilities, FLS-матрица, тарифный каталог `tariff-catalog.v2.json` и формулы калькулятора `TariffPriceCalculator`.
    - `specs/S06-RUNTIME-CI-AST-COLLECTORS-AND-DOCKER.md` — спецификации `FlexTenantMigration`, 9 AST-коллекторов, правил PHPStan L8/Deptrac/naming-lint, `Dockerfile` и `compose.prod.yaml`.
 
-4. **Эталонные компилируемые примеры кода (`plan-new/examples/`, проверенные `php8.4 -l` и JSON Schema):**
+4. **Эталонные компилируемые примеры кода (`plan-new/examples/`, проверенные `php -l` и JSON Schema):**
    - `examples/sdk/` — эталонные файлы `packages/sdk` (`ModuleManifest.php`, `DomainProblem.php`, `ProblemCategory.php`, `FieldViolation.php`, `VerticalModuleContract.php`, `FederatedModuleContract.php`, `Attributes/OperationAttributes.php`, `Operations/OperationContext.php`, `Entity/EntityContracts.php`, `Access/AccessContracts.php`, `Settings/SettingsContracts.php`, `Placements/PlacementContracts.php`, `composer.json`).
    - `examples/modules/` — эталонный вертикальный срез доменного модуля (`MoveDealStageAction.php` с атрибутами REST+Wire+MCP, `MoveDealStageDtos.php`, `SalesModuleManifest.php`, `DealRepository.php`, `SalesProblems.php` — образец «скопируй структуру 1-в-1»).
    - `examples/verticals/` и `examples/aifina/` — эталон `ConstructionModuleManifest.php` + `construction.app-manifest.v2.json` и эталон федеративного адаптера `iFina`/`AiFina` (`AiFinaFederatedManifest.php`, `aifina.app-manifest.v2.json`).

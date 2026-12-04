@@ -36,7 +36,7 @@ Phase 05 строит единое платформенное кольцо кл�
 
 ## 2. Порядок исполнения и матрица зависимостей (Sequential Merge Discipline)
 
-Внутри `/home/vostrikov/projects/flexcrm` задачи интегрируются строго последовательно (`parallel = 1`, `git merge --ff-only` неизменяемого `CANDIDATE_SHA`) во избежание конфликтов `composer.lock`, `architecture/manifests/*.json` и DAG миграций:
+Внутри `<repo-root>` задачи интегрируются строго последовательно (`parallel = 1`, `git merge --ff-only` неизменяемого `CANDIDATE_SHA`) во избежание конфликтов `composer.lock`, `architecture/manifests/*.json` и DAG миграций:
 
 ```text
 E4.5 (Phase 04)

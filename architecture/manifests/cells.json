@@ -89,7 +89,13 @@
                 "attendance",
                 "commerce",
                 "mod",
-                "vert_construction"
+                "vert_construction",
+                "settings",
+                "entities",
+                "views",
+                "projects",
+                "boards",
+                "vert_hospitality"
             ],
             "cross_cell_schema_usage": [
                 "public",
@@ -113,6 +119,12 @@
                 "commerce",
                 "mod",
                 "vert_construction",
+                "settings",
+                "entities",
+                "views",
+                "projects",
+                "boards",
+                "vert_hospitality",
                 "integration",
                 "ext",
                 "pg_temp"
