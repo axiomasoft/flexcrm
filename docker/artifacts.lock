@@ -1,0 +1,137 @@
+{
+  "artifacts": {
+    "composer": {
+      "linux/amd64": {
+        "arch": "amd64",
+        "os": "linux",
+        "sha256": "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec",
+        "upstream_checksum_url": "https://getcomposer.org/download/2.11.3/composer.phar.sha256sum",
+        "url": "https://getcomposer.org/download/2.11.3/composer.phar",
+        "version": "2.11.3"
+      },
+      "linux/arm64": {
+        "arch": "arm64",
+        "os": "linux",
+        "sha256": "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec",
+        "upstream_checksum_url": "https://getcomposer.org/download/2.11.3/composer.phar.sha256sum",
+        "url": "https://getcomposer.org/download/2.11.3/composer.phar",
+        "version": "2.11.3"
+      }
+    },
+    "libreoffice": {
+      "linux/amd64": {
+        "arch": "amd64",
+        "os": "linux",
+        "sha256": "f57b3451b77f7b417ee654346acd77478800f2ea9685ea9ee4d1f15476f12958",
+        "upstream_checksum_url": "https://downloadarchive.documentfoundation.org/libreoffice/old/26.2.7.2/deb/x86_64/LibreOffice_26.2.7.2_Linux_x86-64_deb.tar.gz.sha256",
+        "url": "https://downloadarchive.documentfoundation.org/libreoffice/old/26.2.7.2/deb/x86_64/LibreOffice_26.2.7.2_Linux_x86-64_deb.tar.gz",
+        "version": "26.2.7.2"
+      },
+      "linux/arm64": {
+        "arch": "arm64",
+        "os": "linux",
+        "sha256": "0d0791e902e7d87f59b0461944b8b949569027f26137b68493d2be08b614e89c",
+        "upstream_checksum_url": "https://downloadarchive.documentfoundation.org/libreoffice/old/26.2.7.2/deb/aarch64/LibreOffice_26.2.7.2_Linux_aarch64_deb.tar.gz.sha256",
+        "url": "https://downloadarchive.documentfoundation.org/libreoffice/old/26.2.7.2/deb/aarch64/LibreOffice_26.2.7.2_Linux_aarch64_deb.tar.gz",
+        "version": "26.2.7.2"
+      }
+    },
+    "node": {
+      "linux/amd64": {
+        "arch": "amd64",
+        "os": "linux",
+        "sha256": "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864",
+        "upstream_checksum_url": "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt",
+        "url": "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz",
+        "version": "26.13.1"
+      },
+      "linux/arm64": {
+        "arch": "arm64",
+        "os": "linux",
+        "sha256": "89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd",
+        "upstream_checksum_url": "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt",
+        "url": "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.xz",
+        "version": "26.13.1"
+      }
+    },
+    "pgbouncer": {
+      "linux/amd64": {
+        "arch": "amd64",
+        "os": "linux",
+        "sha256": "00886a2994b4844cd37110970df777772cfc42a74c400522c82fba509a3f42d9",
+        "upstream_checksum_url": "https://www.pgbouncer.org/downloads/files/1.26.1/pgbouncer-1.26.1.tar.gz.sha256",
+        "url": "https://www.pgbouncer.org/downloads/files/1.26.1/pgbouncer-1.26.1.tar.gz",
+        "version": "1.26.1"
+      },
+      "linux/arm64": {
+        "arch": "arm64",
+        "os": "linux",
+        "sha256": "00886a2994b4844cd37110970df777772cfc42a74c400522c82fba509a3f42d9",
+        "upstream_checksum_url": "https://www.pgbouncer.org/downloads/files/1.26.1/pgbouncer-1.26.1.tar.gz.sha256",
+        "url": "https://www.pgbouncer.org/downloads/files/1.26.1/pgbouncer-1.26.1.tar.gz",
+        "version": "1.26.1"
+      }
+    },
+    "typst": {
+      "linux/amd64": {
+        "arch": "amd64",
+        "os": "linux",
+        "sha256": "7d214bfeffc2e585dc422d1a09d2b144969421281e8c7f5d784b65fc69b5673f",
+        "upstream_checksum_url": "https://github.com/typst/typst/releases/tag/v0.13.1",
+        "url": "https://github.com/typst/typst/releases/download/v0.13.1/typst-x86_64-unknown-linux-musl.tar.xz",
+        "version": "0.13.1"
+      },
+      "linux/arm64": {
+        "arch": "arm64",
+        "os": "linux",
+        "sha256": "4f5b7ee6e57fb639019ee0f6bffcf940edad228ede6ff5269a9f05a1544ceed4",
+        "upstream_checksum_url": "https://github.com/typst/typst/releases/tag/v0.13.1",
+        "url": "https://github.com/typst/typst/releases/download/v0.13.1/typst-aarch64-unknown-linux-musl.tar.xz",
+        "version": "0.13.1"
+      }
+    }
+  },
+  "images": {
+    "edge_proxy": {
+      "index_digest": "sha256:6784fb0834aa7dbbe12e3d7471e69c290df3e6ba810dc38b34ae33d3c1c05f7d",
+      "platform_digests": {
+        "linux/amd64": "sha256:fafd5f55296511cd0f1c991efa0cb85f323449bf643f3b6d760c6542f020d6e5",
+        "linux/arm64": "sha256:e6017bb25206300fa159619f19498e0d682d0b48eed71fbdb08064b29888b103"
+      },
+      "repository": "nginx",
+      "tag": "1.27.5-bookworm",
+      "version": "1.27.5"
+    },
+    "node_build": {
+      "index_digest": "sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9",
+      "platform_digests": {
+        "linux/amd64": "sha256:40168539433ce47c04c4106f8ca42aee6f493cff42c08dede9e1f2ca0398b05b",
+        "linux/arm64": "sha256:a654e335251c185023165a81c4b94aa810324ad792ce8197ca2fb9c0be43ef76"
+      },
+      "repository": "node",
+      "tag": "26.13.1-bookworm-slim",
+      "version": "26.13.1"
+    },
+    "pgbouncer": {
+      "index_digest": "sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624",
+      "platform_digests": {
+        "linux/amd64": "sha256:a26a00a576e248e73230eff35c8fbe77279bf0d8b6550d3007c56ee69287c664",
+        "linux/arm64": "sha256:3e89f38939cf42bb3639563e758a0d6f8a06f674bae790bf50c6415bf54d14ed"
+      },
+      "repository": "edoburu/pgbouncer",
+      "tag": "v1.26.1-p0",
+      "version": "1.26.1"
+    },
+    "php_fpm_base": {
+      "index_digest": "sha256:ca011d23187931fef48cac15c66a298cf16ee0bc3b83830ccaa5f0daa699dab3",
+      "platform_digests": {
+        "linux/amd64": "sha256:ee5d66fbbbb707850373bb8c77c31e142d1aa9647cdbe5749da7b33687d05526",
+        "linux/arm64": "sha256:88619534b4c823e5890b7657d6696810d7e1b125dd2d9c08c9939a055c632ea3"
+      },
+      "repository": "php",
+      "tag": "8.6-fpm-bookworm",
+      "version": "8.6"
+    }
+  },
+  "schema_version": 1
+}

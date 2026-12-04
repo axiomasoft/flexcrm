@@ -1,0 +1,312 @@
+{
+    "$schema": "../schemas/schedules.schema.json",
+    "schema_version": 1,
+    "always_on_one_server": true,
+    "lock_store": "central",
+    "cells": {
+        "ai": {
+            "scheduler_service": "ai-scheduler",
+            "worker_role": "ai_gateway_worker",
+            "lock_store": "central",
+            "always_on_one_server": true,
+            "tasks": [
+                {
+                    "name": "ai:confirmations:expire",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\AgentRuntime\\Application\\Ports\\ConfirmationStore",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "ai:dispatch-guards:reconcile",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\AgentRuntime\\Application\\Ports\\RunStateStore",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "ai:knowkit:verify-hnsw",
+                    "kind": "command",
+                    "target": "knowkit:pgvector:verify-hnsw",
+                    "cron": "0 * * * *",
+                    "without_overlapping_minutes": 30,
+                    "on_one_server": true
+                },
+                {
+                    "name": "ai:outbox:reconcile",
+                    "kind": "callback",
+                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                }
+            ]
+        },
+        "central": {
+            "scheduler_service": "central-scheduler",
+            "worker_role": "cp_worker",
+            "lock_store": "central",
+            "always_on_one_server": true,
+            "tasks": [
+                {
+                    "name": "cp:provisioning:watchdog",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\Provisioning\\Application\\SagaWatchdogService::tick",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "cp:entitlements:publish-pending",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\Entitlements\\Infrastructure\\Snapshot\\PolicyEpochPublisher::drainPending",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 2,
+                    "on_one_server": true
+                },
+                {
+                    "name": "cp:entitlements:enforce-over-quota-grace",
+                    "kind": "job",
+                    "target": "FlexCrm\\Modules\\Entitlements\\Infrastructure\\Jobs\\EnforceOverQuotaGraceJob",
+                    "cron": "*/15 * * * *",
+                    "without_overlapping_minutes": 15,
+                    "on_one_server": true
+                },
+                {
+                    "name": "cp:entitlements:sweep-expired-seat-leases",
+                    "kind": "job",
+                    "target": "FlexCrm\\Modules\\Entitlements\\Infrastructure\\Jobs\\SweepExpiredSeatLeasesJob",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "cp:fleet:tick",
+                    "kind": "command",
+                    "target": "cp:fleet:tick",
+                    "cron": "*/5 * * * *",
+                    "without_overlapping_minutes": 15,
+                    "on_one_server": true
+                },
+                {
+                    "name": "identity:deliver-password-resets",
+                    "kind": "command",
+                    "target": "identity:deliver-password-resets",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "ai-metering:sweep-reservations",
+                    "kind": "command",
+                    "target": "ai-metering:sweep-reservations",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "central:outbox:reconcile",
+                    "kind": "callback",
+                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                }
+            ]
+        },
+        "crm": {
+            "scheduler_service": "crm-scheduler",
+            "worker_role": "crm_core_worker",
+            "lock_store": "central",
+            "always_on_one_server": true,
+            "tasks": [
+                {
+                    "name": "crm:tasks:wakeups-dispatch",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\Tasks\\Application\\Wakeup\\Services\\WakeupDispatcher",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "crm:partitions:ensure",
+                    "kind": "callback",
+                    "target": "FlexChassis\\Outbox\\Schema\\PartitionMaintainer",
+                    "cron": "0 0 * * *",
+                    "without_overlapping_minutes": 60,
+                    "on_one_server": true
+                },
+                {
+                    "name": "crm:outbox:reconcile",
+                    "kind": "callback",
+                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                }
+            ]
+        },
+        "feed": {
+            "scheduler_service": "feed-scheduler",
+            "worker_role": "feed_worker",
+            "lock_store": "central",
+            "always_on_one_server": true,
+            "tasks": [
+                {
+                    "name": "audit:partitions:ensure",
+                    "kind": "command",
+                    "target": "audit:partitions:ensure",
+                    "cron": "0 0 * * *",
+                    "without_overlapping_minutes": 60,
+                    "on_one_server": true
+                },
+                {
+                    "name": "audit:merkle:seal",
+                    "kind": "command",
+                    "target": "audit:merkle:seal",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "audit:partitions:archive-expired",
+                    "kind": "command",
+                    "target": "audit:partitions:archive-expired",
+                    "cron": "0 * * * *",
+                    "without_overlapping_minutes": 60,
+                    "on_one_server": true
+                },
+                {
+                    "name": "audit:outbox:consume",
+                    "kind": "command",
+                    "target": "audit:outbox:consume",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "audit:erasure:advance",
+                    "kind": "command",
+                    "target": "audit:erasure:advance",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "audit:webhooks:schedule",
+                    "kind": "command",
+                    "target": "audit:webhooks:schedule",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "feed:events:consume",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\Feed\\Presentation\\Console\\ConsumeFeedEventsCommand",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "feed:sck-outbox:relay",
+                    "kind": "command",
+                    "target": "feed:sck-outbox:relay",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "feed:outbox:reconcile",
+                    "kind": "callback",
+                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                }
+            ]
+        },
+        "files": {
+            "scheduler_service": "files-scheduler",
+            "worker_role": "office_files_worker",
+            "lock_store": "central",
+            "always_on_one_server": true,
+            "tasks": [
+                {
+                    "name": "files:pitr-purge",
+                    "kind": "command",
+                    "target": "files:pitr-purge",
+                    "cron": "*/5 * * * *",
+                    "without_overlapping_minutes": 15,
+                    "on_one_server": true
+                },
+                {
+                    "name": "files:collaboration:reconcile-control",
+                    "kind": "command",
+                    "target": "files:collaboration:reconcile-control",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "files:sheets:reconcile-tariff",
+                    "kind": "command",
+                    "target": "files:sheets:reconcile-tariff",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "files:outbox:reconcile",
+                    "kind": "callback",
+                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                }
+            ]
+        },
+        "messenger": {
+            "scheduler_service": "messenger-scheduler",
+            "worker_role": "messenger_worker",
+            "lock_store": "central",
+            "always_on_one_server": true,
+            "tasks": [
+                {
+                    "name": "notifications:consume",
+                    "kind": "command",
+                    "target": "notifications:consume",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "messenger:intents:reconcile",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\Notifications\\Application\\Services\\RealtimeIntentWorker",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "notifications:digest:flush",
+                    "kind": "command",
+                    "target": "notifications:digest:flush",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "messenger:outbox:reconcile",
+                    "kind": "callback",
+                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                }
+            ]
+        }
+    }
+}

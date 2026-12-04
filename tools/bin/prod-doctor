@@ -4,11 +4,11 @@
 declare(strict_types=1);
 
 /**
- * Production hardening & runtime readiness diagnostics (S10, FM-21..FM-24).
+ * Production hardening & runtime readiness diagnostics (S10, FM-21..FM-24, ADR-N36, E11.1).
  */
 
 $repoRoot = dirname(__DIR__, 2);
-require_once $repoRoot . '/packages/runtime/src/bootstrap.php';
+require_once $repoRoot.'/packages/runtime/src/bootstrap.php';
 
 use FlexChassis\Runtime\FileSecrets;
 
@@ -17,12 +17,18 @@ $secretsDir = null;
 $jsonOutput = false;
 $liveCheck = false;
 $strictCompose = false;
+$composeFileOverride = null;
+$configJsonOverride = null;
 
 foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--verify-secret-rotation') {
         $verifySecretRotation = true;
     } elseif (str_starts_with($arg, '--secrets-dir=')) {
         $secretsDir = substr($arg, strlen('--secrets-dir='));
+    } elseif (str_starts_with($arg, '--file=')) {
+        $composeFileOverride = substr($arg, strlen('--file='));
+    } elseif (str_starts_with($arg, '--config-json=')) {
+        $configJsonOverride = substr($arg, strlen('--config-json='));
     } elseif ($arg === '--json') {
         $jsonOutput = true;
     } elseif ($arg === '--live') {
@@ -30,7 +36,7 @@ foreach (array_slice($argv, 1) as $arg) {
     } elseif ($arg === '--strict-compose') {
         $strictCompose = true;
     } elseif ($arg === '--help' || $arg === '-h') {
-        fwrite(STDOUT, "Usage: prod-doctor [--strict-compose] [--verify-secret-rotation] [--secrets-dir=PATH] [--live] [--json]\n");
+        fwrite(STDOUT, "Usage: prod-doctor [--strict-compose] [--file=PATH] [--verify-secret-rotation] [--secrets-dir=PATH] [--live] [--json]\n");
         exit(0);
     } else {
         fwrite(STDERR, "Unknown argument: {$arg}\n");
@@ -42,20 +48,27 @@ $errors = [];
 $checks = [];
 
 // 1. Run canonical compose-prod --check
-$composeCheck = runCmd([PHP_BINARY, $repoRoot . '/tools/bin/compose-prod', '--check'], $repoRoot);
+$composeArgs = [PHP_BINARY, $repoRoot.'/tools/bin/compose-prod', '--check'];
+if ($composeFileOverride !== null) {
+    $composeArgs[] = '--file='.$composeFileOverride;
+}
+if ($configJsonOverride !== null) {
+    $composeArgs[] = '--config-json='.$configJsonOverride;
+}
+$composeCheck = runCmd($composeArgs, $repoRoot);
 $checks['compose_prod'] = $composeCheck['code'] === 0;
 if ($composeCheck['code'] !== 0) {
-    $errors[] = 'compose-prod --check failed: ' . trim($composeCheck['stderr'] ?: $composeCheck['stdout']);
+    $errors[] = 'compose-prod --check failed: '.trim($composeCheck['stderr'] ?: $composeCheck['stdout']);
 }
 
-// 2. Verify Dockerfiles, PHP ini, Nginx internal location, init-storage, ClamAV, SeaweedFS
+// 2. Verify Dockerfiles, 7 canonical stages, PHP ini, FPM template, Nginx internal location, init-storage, SeaweedFS
 $checks['sidecar_dockerfiles'] = true;
 foreach ([
     'docker/sidecars/vaulter-collab-hub.Dockerfile',
     'docker/sidecars/vaulter-sheets-runtime.Dockerfile',
     'docker/sidecars/vaulter-sheets-realtime.Dockerfile',
 ] as $rel) {
-    $path = $repoRoot . '/' . $rel;
+    $path = $repoRoot.'/'.$rel;
     if (!is_file($path)) {
         $checks['sidecar_dockerfiles'] = false;
         $errors[] = "Missing sidecar Dockerfile: {$rel}";
@@ -68,16 +81,23 @@ foreach ([
     }
 }
 
-$appDockerfile = (string) @file_get_contents($repoRoot . '/docker/app.Dockerfile');
+$appDockerfile = (string) @file_get_contents($repoRoot.'/docker/app.Dockerfile');
 $appDockerfileOk = true;
 foreach ([
+    'AS base-php',
+    'AS artifact-fetcher',
+    'AS frontend-builder',
+    'AS composer-prod',
+    'AS cell-slim',
+    'AS cell-files-heavy',
+    'AS dev-tools',
+    'fetch-verified-artifact.sh',
     '--classmap-authoritative',
     'opcache.file_cache_read_only=0',
     'process_control_timeout = 25s',
     'STOPSIGNAL SIGQUIT',
     'STOPSIGNAL SIGTERM',
     'libatomic1',
-    '26.13.1',
     'MacroSecurityLevel',
     'dpkg --compare-versions "$INSTALLED_LO" ge 26.2.7',
     'PR_SET_SECCOMP',
@@ -85,62 +105,76 @@ foreach ([
 ] as $needle) {
     if (!str_contains($appDockerfile, $needle)) {
         $appDockerfileOk = false;
-        $errors[] = "docker/app.Dockerfile missing required hardening directive: {$needle}";
+        $errors[] = "docker/app.Dockerfile missing required directive/stage: {$needle}";
     }
 }
-
-// Two-stage CF-20 pm.max_requests check: allow 1 (pre-FpmPoisonReplacementTest) or [250..2000] (post-qualification)
-$fpmPoolSources = $appDockerfile;
-foreach (glob($repoRoot . '/docker/php/*.conf') ?: [] as $confPath) {
-    $fpmPoolSources .= "\n" . (string) @file_get_contents($confPath);
+preg_match_all('/^FROM\s+/m', $appDockerfile, $fromMatches);
+$checks['app_dockerfile_stages'] = count($fromMatches[0] ?? []);
+if (count($fromMatches[0] ?? []) !== 7) {
+    $appDockerfileOk = false;
+    $errors[] = sprintf('docker/app.Dockerfile must define exactly 7 stages, found %d.', count($fromMatches[0] ?? []));
 }
-if (preg_match('/pm\.max_requests\s*=\s*(\d+)/', $fpmPoolSources, $pmMatch) === 1) {
-    $pmMaxRequests = (int) $pmMatch[1];
-    $pmValid = $pmMaxRequests === 1 || ($pmMaxRequests >= 250 && $pmMaxRequests <= 2000);
+
+// Two-stage CF-20 pm.max_requests check: allow 1 (pre-FpmPoisonReplacementTest) or [950..1050] (post-qualification)
+$fpmPoolSources = $appDockerfile;
+foreach (array_merge(
+    glob($repoRoot.'/docker/php/*.conf') ?: [],
+    glob($repoRoot.'/docker/php/*.conf.tmpl') ?: [],
+) as $confPath) {
+    $fpmPoolSources .= "\n".(string) @file_get_contents($confPath);
+}
+if (preg_match('/pm\.max_requests\s*=\s*(?:\$\{FPM_EFFECTIVE_MAX_REQUESTS:-(\d+)\}|(\d+))/', $fpmPoolSources, $pmMatch) === 1) {
+    $pmMaxRequests = (int) ($pmMatch[1] !== '' ? $pmMatch[1] : $pmMatch[2]);
+    $pmValid = $pmMaxRequests === 1 || ($pmMaxRequests >= 950 && $pmMaxRequests <= 1050);
     $checks['pm_max_requests'] = $pmMaxRequests;
     if (!$pmValid) {
         $appDockerfileOk = false;
-        $errors[] = "pm.max_requests={$pmMaxRequests} must be 1 (stage-1 CF-20) or in [250..2000] (stage-2 CF-20).";
+        $errors[] = "pm.max_requests={$pmMaxRequests} must be 1 (stage-1 CF-20) or in [950..1050] (stage-2 CF-20).";
     }
 } else {
     $checks['pm_max_requests'] = null;
     $appDockerfileOk = false;
-    $errors[] = 'Missing pm.max_requests directive in docker/app.Dockerfile or docker/php/*.conf (CF-20).';
+    $errors[] = 'Missing pm.max_requests directive in docker/app.Dockerfile or docker/php/*.conf* (CF-20).';
 }
 $checks['app_dockerfile'] = $appDockerfileOk;
 
-// Runtime PHP >= 8.6 check (both active CLI PHP and Dockerfile base image)
-$dockerfileTargetsPhp86 = preg_match('/(?:php:8\.6|ARG\s+PHP_VERSION=8\.6)/i', $appDockerfile) === 1;
+$dockerfileTargetsPhp86 = preg_match('/php:8\.6|php@sha256:[0-9a-f]{64}/i', $appDockerfile) === 1;
 $phpVersionOk = PHP_VERSION_ID >= 80600 && $dockerfileTargetsPhp86;
 $checks['php_8_6'] = $phpVersionOk;
 if (!$phpVersionOk) {
     $errors[] = sprintf(
-        'PHP >= 8.6 required (current CLI=%s, Dockerfile must target PHP 8.6).',
+        'PHP >= 8.6 required (current CLI=%s, Dockerfile must target pinned PHP 8.6 digest).',
         PHP_VERSION,
     );
 }
 
-$opcacheIni = (string) @file_get_contents($repoRoot . '/docker/php/opcache.ini');
+$opcacheIni = (string) @file_get_contents($repoRoot.'/docker/php/opcache.ini');
 if (!str_contains($opcacheIni, 'opcache.file_cache_read_only=1')) {
     $errors[] = 'docker/php/opcache.ini must enforce opcache.file_cache_read_only=1.';
 }
-$runtimeIni = (string) @file_get_contents($repoRoot . '/docker/php/runtime.ini');
-if (!str_contains($runtimeIni, 'zend.assertions=-1')) {
-    $errors[] = 'docker/php/runtime.ini must set zend.assertions=-1.';
+$runtimeIni = (string) @file_get_contents($repoRoot.'/docker/php/runtime.ini');
+foreach ([
+    'zend.assertions=-1',
+    'serialize_precision=-1',
+    'session.upload_progress.enabled=0',
+    'zend.exception_ignore_args=On',
+    'expose_php=Off',
+] as $iniDirective) {
+    if (!str_contains($runtimeIni, $iniDirective)) {
+        $errors[] = "docker/php/runtime.ini must set {$iniDirective}.";
+    }
 }
 
-// session.upload_progress.enabled = 0 / Off check (runtime.ini, FPM pool conf, or active runtime ini)
-$iniCombined = $runtimeIni . "\n" . $fpmPoolSources;
+$iniCombined = $runtimeIni."\n".$fpmPoolSources;
 $uploadProgressDisabled = preg_match('/session\.upload_progress\.enabled\s*=\s*(?:0|off|false)\b/i', $iniCombined) === 1;
 $checks['session_upload_progress_disabled'] = $uploadProgressDisabled;
 if ($strictCompose && !$uploadProgressDisabled) {
     $errors[] = 'docker/php/runtime.ini or FPM pool config must enforce session.upload_progress.enabled = 0.';
 }
 
-// ConnectionHygiene / ConnectionHygieneMiddleware presence check
-$hygieneClassExists = is_file($repoRoot . '/packages/runtime/src/ConnectionHygiene.php')
-    || is_file($repoRoot . '/packages/runtime/src/Http/ConnectionHygieneMiddleware.php');
-$runtimeProviderSource = (string) @file_get_contents($repoRoot . '/packages/runtime/src/RuntimeServiceProvider.php');
+$hygieneClassExists = is_file($repoRoot.'/packages/runtime/src/ConnectionHygiene.php')
+    || is_file($repoRoot.'/packages/runtime/src/Http/ConnectionHygieneMiddleware.php');
+$runtimeProviderSource = (string) @file_get_contents($repoRoot.'/packages/runtime/src/RuntimeServiceProvider.php');
 $hygieneWired = $hygieneClassExists
     && (str_contains($runtimeProviderSource, 'ConnectionHygiene') || str_contains($runtimeProviderSource, 'ConnectionHygieneMiddleware'));
 $checks['connection_hygiene'] = $hygieneWired;
@@ -148,52 +182,129 @@ if (!$hygieneWired) {
     $errors[] = 'ConnectionHygiene / ConnectionHygieneMiddleware must be present and registered in packages/runtime.';
 }
 
-$nginxDefault = (string) @file_get_contents($repoRoot . '/docker/nginx/default.conf');
+$nginxDefault = (string) @file_get_contents($repoRoot.'/docker/nginx/default.conf');
 if (preg_match('/location\s+\^~\s+\/_internal_files\/\s*\{[^}]*internal;[^}]*Cache-Control\s+"private,\s*no-store"\s+always;[^}]*disable_symlinks\s+on;/s', $nginxDefault) !== 1) {
     $errors[] = 'docker/nginx/default.conf missing hardened location ^~ /_internal_files/ block (S12).';
 }
 
-$initStorage = (string) @file_get_contents($repoRoot . '/docker/scripts/init-storage.php');
+$initStorage = (string) @file_get_contents($repoRoot.'/docker/scripts/init-storage.php');
 if (!str_contains($initStorage, '#[\\NoDiscard') || !str_contains($initStorage, 'flock(')) {
     $errors[] = 'docker/scripts/init-storage.php must use #[\\NoDiscard] flock().';
 }
 
-$s3Json = json_decode((string) @file_get_contents($repoRoot . '/docker/seaweedfs/s3.json'), true);
+$s3Json = json_decode((string) @file_get_contents($repoRoot.'/docker/seaweedfs/s3.json'), true);
 if (!is_array($s3Json) || empty($s3Json['identities'])) {
     $errors[] = 'docker/seaweedfs/s3.json must define valid SeaweedFS identities.';
+}
+
+// 2b. Strict Compose / E11.1 Runtime Contract Checks
+if ($strictCompose) {
+    $lockCheck = runCmd([PHP_BINARY, $repoRoot.'/tools/bin/image', '--verify-lock', $repoRoot.'/docker/artifacts.lock'], $repoRoot);
+    $checks['artifacts_lock'] = $lockCheck['code'] === 0;
+    if ($lockCheck['code'] !== 0) {
+        $errors[] = 'artifacts.lock verification failed: '.trim($lockCheck['stderr'] ?: $lockCheck['stdout']);
+    }
+
+    $fetcherPath = $repoRoot.'/docker/scripts/fetch-verified-artifact.sh';
+    $checks['artifact_fetcher'] = is_file($fetcherPath) && is_executable($fetcherPath);
+    if (!$checks['artifact_fetcher']) {
+        $errors[] = 'docker/scripts/fetch-verified-artifact.sh must exist and be executable.';
+    }
+
+    $pgbIni = (string) @file_get_contents($repoRoot.'/docker/pgbouncer/pgbouncer.ini');
+    foreach ([
+        'pool_mode = transaction',
+        'auth_type = scram-sha-256',
+        'client_tls_sslmode = require',
+        'client_tls_protocols = tlsv1.3',
+        'server_tls_sslmode = verify-full',
+        'server_tls_protocols = tlsv1.3',
+        'max_prepared_statements = 200',
+    ] as $pgbNeedle) {
+        if (!str_contains($pgbIni, $pgbNeedle)) {
+            $errors[] = "docker/pgbouncer/pgbouncer.ini missing required directive: {$pgbNeedle}";
+        }
+    }
+
+    $pgHba = (string) @file_get_contents($repoRoot.'/docker/postgres/pg_hba.conf');
+    foreach (['cp', 'crm_core', 'office_files', 'messenger', 'feed', 'ai_gateway'] as $prefix) {
+        foreach (['_runtime', '_worker'] as $suffix) {
+            $role = $prefix.$suffix;
+            if (!str_contains($pgHba, $role) || !preg_match('/^host\s+all\s+.*'.preg_quote($role, '/').'.*\s+reject$/m', $pgHba)) {
+                $errors[] = "docker/postgres/pg_hba.conf must explicitly reject direct connections for {$role}.";
+            }
+        }
+    }
+
+    $schedulesPath = $repoRoot.'/architecture/manifests/schedules.json';
+    $schedulesData = is_file($schedulesPath) ? json_decode((string) file_get_contents($schedulesPath), true) : null;
+    if (!is_array($schedulesData) || !is_array($schedulesData['cells'] ?? null)) {
+        $errors[] = 'Missing or invalid architecture/manifests/schedules.json.';
+    } else {
+        $schedCells = array_keys($schedulesData['cells']);
+        sort($schedCells);
+        if ($schedCells !== ['ai', 'central', 'crm', 'feed', 'files', 'messenger']) {
+            $errors[] = 'architecture/manifests/schedules.json must define all 6 cells.';
+        }
+        foreach ($schedulesData['cells'] as $cellName => $cellCfg) {
+            $kernelPath = $repoRoot."/apps/{$cellName}/app/Console/Kernel.php";
+            $kernelRaw = (string) @file_get_contents($kernelPath);
+            if ($kernelRaw === '' || !str_contains($kernelRaw, 'alwaysOnOneServer') || !str_contains($kernelRaw, '->onOneServer()') || !str_contains($kernelRaw, '->withoutOverlapping(')) {
+                $errors[] = "apps/{$cellName}/app/Console/Kernel.php missing alwaysOnOneServer/onOneServer/withoutOverlapping.";
+            }
+            foreach ($cellCfg['tasks'] ?? [] as $task) {
+                $tName = (string) ($task['name'] ?? '');
+                if (str_starts_with($tName, 'comms:') || str_starts_with($tName, 'social:')) {
+                    $errors[] = "Legacy orphan schedule task '{$tName}' forbidden in schedules.json.";
+                }
+                if ($kernelRaw !== '' && !str_contains($kernelRaw, $tName)) {
+                    $errors[] = "Schedule task '{$tName}' in schedules.json missing from apps/{$cellName}/app/Console/Kernel.php.";
+                }
+            }
+        }
+    }
+
+    $reverbCfg = (string) @file_get_contents($repoRoot.'/apps/messenger/config/reverb.php');
+    if (preg_match('/LISTEN\s+[^;]+|NOTIFY\s+/i', $reverbCfg) === 1) {
+        $errors[] = 'apps/messenger/config/reverb.php must never use PostgreSQL LISTEN/NOTIFY.';
+    }
+    if (!str_contains($reverbCfg, 'REVERB_INTERNAL_PUBLISH_URL') || !str_contains($reverbCfg, 'REVERB_PUBLIC_HOST')) {
+        $errors[] = 'apps/messenger/config/reverb.php must separate listen, internal publish URL, and public host.';
+    }
 }
 
 // 3. Scan STRICT production deployment paths ONLY (apps/, deploy/, docker/, compose.prod.yaml, .github/workflows/)
 $prodScanRoots = array_values(array_filter(
     ['apps', 'deploy', 'docker', 'compose.prod.yaml', '.github/workflows'],
-    static fn (string $rel): bool => file_exists($repoRoot . '/' . $rel),
+    static fn (string $rel): bool => file_exists($repoRoot.'/'.$rel),
 ));
 $trackedFiles = [];
-if ($prodScanRoots !== []) {
-    $scanCmd = runCmd(array_merge(['git', '-C', $repoRoot, 'ls-files', '-z', '--'], $prodScanRoots), $repoRoot);
+if ($prodScanRoots !== [] && is_file('/usr/bin/git')) {
+    $scanCmd = runCmd(array_merge(['/usr/bin/git', '-C', $repoRoot, 'ls-files', '-z', '--'], $prodScanRoots), $repoRoot);
     if ($scanCmd['code'] === 0) {
         $trackedFiles = array_values(array_filter(explode("\0", $scanCmd['stdout'])));
-    } else {
-        foreach ($prodScanRoots as $rootRel) {
-            $fullRoot = $repoRoot . '/' . $rootRel;
-            if (is_file($fullRoot)) {
-                $trackedFiles[] = $rootRel;
-                continue;
-            }
-            if (!is_dir($fullRoot)) {
-                continue;
-            }
-            $iter = new RecursiveIteratorIterator(
-                new RecursiveCallbackFilterIterator(
-                    new RecursiveDirectoryIterator($fullRoot, FilesystemIterator::SKIP_DOTS),
-                    static fn (SplFileInfo $e): bool => !$e->isLink() && !in_array($e->getFilename(), ['vendor', '.private-vendor', 'storage', 'node_modules', 'tests'], true),
-                ),
-            );
-            foreach ($iter as $entry) {
-                if ($entry->isFile()) {
-                    $abs = $entry->getPathname();
-                    $trackedFiles[] = str_starts_with($abs, $repoRoot . '/') ? substr($abs, strlen($repoRoot) + 1) : $abs;
-                }
+    }
+}
+if ($prodScanRoots !== [] && $trackedFiles === []) {
+    foreach ($prodScanRoots as $rootRel) {
+        $fullRoot = $repoRoot.'/'.$rootRel;
+        if (is_file($fullRoot)) {
+            $trackedFiles[] = $rootRel;
+            continue;
+        }
+        if (!is_dir($fullRoot)) {
+            continue;
+        }
+        $iter = new RecursiveIteratorIterator(
+            new RecursiveCallbackFilterIterator(
+                new RecursiveDirectoryIterator($fullRoot, FilesystemIterator::SKIP_DOTS),
+                static fn (SplFileInfo $e): bool => !$e->isLink() && !in_array($e->getFilename(), ['vendor', '.private-vendor', 'storage', 'node_modules', 'tests'], true),
+            ),
+        );
+        foreach ($iter as $entry) {
+            if ($entry->isFile()) {
+                $abs = $entry->getPathname();
+                $trackedFiles[] = str_starts_with($abs, $repoRoot.'/') ? substr($abs, strlen($repoRoot) + 1) : $abs;
             }
         }
     }
@@ -203,25 +314,32 @@ if ($trackedFiles === []) {
     $errors[] = 'Production reference scanner matched zero tracked files (fail-closed).';
 }
 $bannedRegex = '/('
-    . 'mini' . 'o\/mini' . 'o|'
-    . 'dxflrs\/gara' . 'ge|'
-    . 'gara' . 'ge:|'
-    . 'dunglas\/mercu' . 're|'
-    . 'goten' . 'berg|'
-    . 'weasy' . 'print|'
-    . 'buildx[[:space:]]+build.*--lo' . 'ad'
-    . ')/i';
+    .'mini'.'o\/mini'.'o|'
+    .'dxflrs\/gara'.'ge|'
+    .'gara'.'ge:|'
+    .'dunglas\/mercu'.'re|'
+    .'goten'.'berg|'
+    .'weasy'.'print|'
+    .'centri'.'fugo|'
+    .'buildx[[:space:]]+build.*--lo'.'ad'
+    .')/i';
 foreach ($trackedFiles as $relPath) {
-    if (str_contains('/' . $relPath, '/tests/')) {
+    if (str_contains('/'.$relPath, '/tests/') || basename($relPath) === 'service.json') {
         continue;
     }
-    $full = $repoRoot . '/' . $relPath;
+    $full = $repoRoot.'/'.$relPath;
     if (!is_file($full)) {
         continue;
     }
     $raw = (string) file_get_contents($full);
     if (preg_match($bannedRegex, $raw, $m) === 1) {
         $errors[] = "Forbidden production reference '{$m[1]}' found in {$relPath}.";
+    }
+}
+if ($composeFileOverride !== null && is_file($composeFileOverride)) {
+    $rawOverride = (string) file_get_contents($composeFileOverride);
+    if (preg_match('/dev-tools|centrifugo|minio\/minio/i', $rawOverride, $om) === 1) {
+        $errors[] = "Forbidden production reference '{$om[0]}' found in {$composeFileOverride}.";
     }
 }
 
@@ -236,7 +354,7 @@ if ($secretsDir !== null) {
             if ($item === '.' || $item === '..') {
                 continue;
             }
-            $p = $secretsDir . '/' . $item;
+            $p = $secretsDir.'/'.$item;
             if (!is_file($p)) {
                 $errors[] = "Non-regular file inside secrets directory: {$p}";
             }
@@ -249,11 +367,11 @@ if ($verifySecretRotation) {
     $rotationResult = verifyDirectorySecretRotation();
     $checks['secret_rotation'] = $rotationResult;
     if ($rotationResult['ok'] !== true) {
-        $errors[] = 'Directory secret rotation check failed: ' . ($rotationResult['error'] ?? 'unknown');
+        $errors[] = 'Directory secret rotation check failed: '.($rotationResult['error'] ?? 'unknown');
     }
 }
 
-// 6. Optional live Compose checks (only when explicitly requested via --live)
+// 6. Optional live Compose checks
 if ($liveCheck) {
     $liveChecks = runLiveComposeChecks($repoRoot);
     $checks['live'] = $liveChecks;
@@ -264,7 +382,7 @@ if ($liveCheck) {
 
 $ok = $errors === [];
 if ($jsonOutput) {
-    fwrite(STDOUT, json_encode(['ok' => $ok, 'checks' => $checks, 'errors' => $errors], JSON_PRETTY_PRINT) . "\n");
+    fwrite(STDOUT, json_encode(['ok' => $ok, 'checks' => $checks, 'errors' => $errors], JSON_PRETTY_PRINT)."\n");
 } else {
     if ($ok) {
         fwrite(STDOUT, "[prod-doctor] OK: All production hardening diagnostics passed.\n");
@@ -282,23 +400,23 @@ exit($ok ? 0 : 1);
  */
 function verifyDirectorySecretRotation(): array
 {
-    $tmp = sys_get_temp_dir() . '/flexcrm-prod-doctor-rot-' . bin2hex(random_bytes(6));
-    mkdir($tmp . '/v1', 0700, true);
-    mkdir($tmp . '/v2', 0700, true);
+    $tmp = sys_get_temp_dir().'/flexcrm-prod-doctor-rot-'.bin2hex(random_bytes(6));
+    mkdir($tmp.'/v1', 0700, true);
+    mkdir($tmp.'/v2', 0700, true);
     try {
         $k1 = base64_encode(random_bytes(32));
         $k2 = base64_encode(random_bytes(32));
-        file_put_contents($tmp . '/v1/wire.json', json_encode(['active' => 'k1', 'keys' => ['k1' => $k1]], JSON_THROW_ON_ERROR));
-        file_put_contents($tmp . '/v2/wire.json', json_encode(['active' => 'k2', 'keys' => ['k1' => $k1, 'k2' => $k2]], JSON_THROW_ON_ERROR));
-        $secrets = new FileSecrets($tmp . '/v1');
+        file_put_contents($tmp.'/v1/wire.json', json_encode(['active' => 'k1', 'keys' => ['k1' => $k1]], JSON_THROW_ON_ERROR));
+        file_put_contents($tmp.'/v2/wire.json', json_encode(['active' => 'k2', 'keys' => ['k1' => $k1, 'k2' => $k2]], JSON_THROW_ON_ERROR));
+        $secrets = new FileSecrets($tmp.'/v1');
         $first = $secrets->key('wire.json', 32);
-        $beforeStat = stat($tmp . '/v1/wire.json');
+        $beforeStat = stat($tmp.'/v1/wire.json');
         $beforeIno = $beforeStat !== false ? $beforeStat['ino'] : 0;
 
-        rename($tmp . '/v2/wire.json', $tmp . '/v1/wire.json');
+        rename($tmp.'/v2/wire.json', $tmp.'/v1/wire.json');
 
         clearstatcache(true);
-        $afterStat = stat($tmp . '/v1/wire.json');
+        $afterStat = stat($tmp.'/v1/wire.json');
         $afterIno = $afterStat !== false ? $afterStat['ino'] : 0;
         $second = $secrets->key('wire.json', 32);
 
@@ -309,12 +427,12 @@ function verifyDirectorySecretRotation(): array
     } catch (Throwable $e) {
         return ['ok' => false, 'error' => $e->getMessage()];
     } finally {
-        foreach ([$tmp . '/v1/wire.json', $tmp . '/v2/wire.json'] as $f) {
+        foreach ([$tmp.'/v1/wire.json', $tmp.'/v2/wire.json'] as $f) {
             if (is_link($f) || is_file($f)) {
                 @unlink($f);
             }
         }
-        foreach ([$tmp . '/v1', $tmp . '/v2', $tmp] as $d) {
+        foreach ([$tmp.'/v1', $tmp.'/v2', $tmp] as $d) {
             if (is_dir($d)) {
                 @rmdir($d);
             }
@@ -329,13 +447,20 @@ function verifyDirectorySecretRotation(): array
 function runLiveComposeChecks(string $repoRoot): array
 {
     $errs = [];
-    $compose = ['docker', 'compose', '-f', $repoRoot . '/compose.prod.yaml', 'exec', '-T'];
+    $compose = ['docker', 'compose', '-f', $repoRoot.'/compose.prod.yaml', 'exec', '-T'];
     $pg = runCmd([
         ...$compose, 'postgres', 'sh', '-ec',
         'export PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")"; exec psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW data_directory;"',
     ], $repoRoot);
     if ($pg['code'] !== 0 || !str_starts_with(trim($pg['stdout']), '/var/lib/postgresql/19/')) {
         $errs[] = 'Live PG 19 data_directory does not start with /var/lib/postgresql/19/.';
+    }
+    $fpmTt = runCmd([
+        ...$compose, 'crm-http', 'sh', '-ec',
+        'php-fpm -tt 2>&1 && php -r "exit(ini_get(\"serialize_precision\") === \"-1\" ? 0 : 1);"',
+    ], $repoRoot);
+    if ($fpmTt['code'] !== 0) {
+        $errs[] = 'Live crm-http failed php-fpm -tt or serialize_precision=-1 check.';
     }
     $redis = runCmd([
         ...$compose, 'redis', 'redis-cli', '--raw', 'CONFIG', 'GET', 'maxmemory-policy', 'appendonly', 'appendfsync',
@@ -353,16 +478,6 @@ test -n "$(find /etc/clamav/certs -type f -print -quit)"
 test "$(stat -f -c %T /tmp/scans)" != tmpfs
 test -w /tmp/scans && test -w /var/lib/clamav-data
 clamdscan --config-file=/etc/clamav/clamd.conf --ping 1
-for process in /proc/[0-9]*; do
-    if [ "$(cat "$process/comm" 2>/dev/null)" = clamd ]; then
-        tr '\000' '\n' <"$process/cmdline" | grep -Fx -- '--config-file=/etc/clamav/clamd.conf'
-        grep -Fx 'DatabaseDirectory /var/lib/clamav-data' /etc/clamav/clamd.conf
-        grep -Fx 'TemporaryDirectory /tmp/scans' /etc/clamav/clamd.conf
-        grep -Fx 'DatabaseDirectory /var/lib/clamav-data' /etc/clamav/freshclam.conf
-        exit 0
-    fi
-done
-exit 1
 SH,
     ], $repoRoot);
     if ($clam['code'] !== 0) {

@@ -4,38 +4,73 @@
 declare(strict_types=1);
 
 /**
- * Supply-chain image builder with mandatory OCI SPDX SBOM + SLSA v1 provenance (S16, FM-21).
+ * Supply-chain image builder, lockfile verifier & production inventory (S16, FM-21, ADR-N36).
  *
- * Strictly forbids the image-loading flag (strips attestations) and secret build args.
+ * Strictly forbids --load (strips attestations), secret build args, and artifact URL/SHA overrides.
  */
 
 $repoRoot = dirname(__DIR__, 2);
 $args = array_slice($argv, 1);
 
 if ($args === [] || $args[0] === '--help' || $args[0] === '-h') {
-    fwrite(STDOUT, "Usage: image build --cell=<name> [--role=http|worker] --output=oci|registry [--dest=PATH] [--tag=TAG] [--platform=PLAT] [--push] [--dry-run]\n");
+    fwrite(STDOUT, "Usage:\n"
+        ."  image --verify-lock [PATH]\n"
+        ."  image inventory [--json]\n"
+        ."  image build --cell=<name> [--role=http|worker|worker-heavy] [--target=cell-slim|cell-files-heavy] [--output=oci|registry] [--dest=PATH] [--tag=TAG] [--platform=PLAT] [--record-metrics=PATH] [--push] [--dry-run]\n");
     exit(0);
 }
 
+$verifyLockPath = null;
+foreach ($args as $i => $arg) {
+    if ($arg === '--verify-lock') {
+        $verifyLockPath = $args[$i + 1] ?? ($repoRoot.'/docker/artifacts.lock');
+        break;
+    }
+    if (str_starts_with($arg, '--verify-lock=')) {
+        $verifyLockPath = substr($arg, strlen('--verify-lock='));
+        break;
+    }
+}
+
+if ($verifyLockPath !== null) {
+    $resolved = str_starts_with($verifyLockPath, '/') ? $verifyLockPath : $repoRoot.'/'.$verifyLockPath;
+    exit(verifyArtifactsLock($resolved));
+}
+
 $subcommand = array_shift($args);
+if ($subcommand === 'inventory') {
+    $jsonOut = in_array('--json', $args, true);
+    $inventory = canonicalInventory();
+    if ($jsonOut) {
+        fwrite(STDOUT, json_encode($inventory, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    } else {
+        foreach ($inventory['images'] as $item) {
+            fwrite(STDOUT, sprintf("%-22s target=%-17s cell=%s\n", $item['name'], $item['target'], $item['cell']));
+        }
+    }
+    exit(0);
+}
+
 if ($subcommand !== 'build') {
-    fwrite(STDERR, "[image] ERROR: Unsupported subcommand '{$subcommand}'. Expected 'build'.\n");
+    fwrite(STDERR, "[image] ERROR: Unsupported subcommand '{$subcommand}'. Expected 'build', 'inventory', or '--verify-lock'.\n");
     exit(2);
 }
 
 $cell = null;
 $role = 'http';
+$targetOverride = null;
 $output = 'oci';
 $dest = null;
 $tag = null;
 $platform = null;
+$recordMetrics = null;
 $push = false;
 $dryRun = false;
 $buildArgs = [];
 
 foreach ($args as $arg) {
-    if ($arg === '--lo' . 'ad' || str_starts_with($arg, '--lo' . 'ad=')) {
-        fwrite(STDERR, "[image] ERROR: The '--lo" . "ad' flag is forbidden because it strips OCI SPDX SBOM and SLSA v1 attestations (FM-21).\n");
+    if ($arg === '--lo'.'ad' || str_starts_with($arg, '--lo'.'ad=')) {
+        fwrite(STDERR, "[image] ERROR: The '--lo"."ad' flag is forbidden because it strips OCI SPDX SBOM and SLSA v1 attestations (FM-21).\n");
         exit(1);
     } elseif ($arg === '--push') {
         $push = true;
@@ -45,6 +80,8 @@ foreach ($args as $arg) {
         $cell = substr($arg, strlen('--cell='));
     } elseif (str_starts_with($arg, '--role=')) {
         $role = substr($arg, strlen('--role='));
+    } elseif (str_starts_with($arg, '--target=')) {
+        $targetOverride = substr($arg, strlen('--target='));
     } elseif (str_starts_with($arg, '--output=')) {
         $output = substr($arg, strlen('--output='));
     } elseif (str_starts_with($arg, '--dest=')) {
@@ -53,12 +90,18 @@ foreach ($args as $arg) {
         $tag = substr($arg, strlen('--tag='));
     } elseif (str_starts_with($arg, '--platform=')) {
         $platform = substr($arg, strlen('--platform='));
+    } elseif (str_starts_with($arg, '--record-metrics=')) {
+        $recordMetrics = substr($arg, strlen('--record-metrics='));
     } elseif (str_starts_with($arg, '--build-arg=')) {
         $kv = substr($arg, strlen('--build-arg='));
         $eq = strpos($kv, '=');
         $key = $eq === false ? $kv : substr($kv, 0, $eq);
         if (preg_match('/(?:secret|password|passwd|token|api_?key|private_?key|credential|auth|signing)/i', $key) === 1) {
             fwrite(STDERR, "[image] ERROR: Passing secrets via --build-arg ('{$key}') is strictly forbidden (FM-21).\n");
+            exit(1);
+        }
+        if (preg_match('/(?:_SHA256|_URL|ARTIFACTS_LOCK)$/i', $key) === 1) {
+            fwrite(STDERR, "[image] ERROR: Overriding locked artifact checksum/URL via --build-arg ('{$key}') is forbidden; use docker/artifacts.lock.\n");
             exit(1);
         }
         $buildArgs[] = $kv;
@@ -82,18 +125,32 @@ $extraArgs = [];
 
 if (in_array($cell, $phpCells, true)) {
     $dockerfile = 'docker/app.Dockerfile';
-    if ($role === 'http') {
-        $target = 'cell-http';
-    } elseif ($role === 'worker') {
-        $target = $cell === 'files' ? 'files-worker' : 'cell-worker';
+    if ($targetOverride !== null) {
+        if (!in_array($targetOverride, ['cell-slim', 'cell-files-heavy'], true)) {
+            fwrite(STDERR, "[image] ERROR: Invalid --target='{$targetOverride}'. Allowed: cell-slim, cell-files-heavy.\n");
+            exit(2);
+        }
+        if ($targetOverride === 'cell-files-heavy' && $cell !== 'files') {
+            fwrite(STDERR, "[image] ERROR: cell-files-heavy target is exclusively for CELL=files.\n");
+            exit(2);
+        }
+        $target = $targetOverride;
+    } elseif ($role === 'http' || $role === 'worker' || $role === 'scheduler') {
+        $target = 'cell-slim';
+    } elseif ($role === 'worker-heavy' && $cell === 'files') {
+        $target = 'cell-files-heavy';
     } else {
-        fwrite(STDERR, "[image] ERROR: Invalid --role='{$role}' (expected http or worker).\n");
+        fwrite(STDERR, "[image] ERROR: Invalid --role='{$role}'.\n");
         exit(2);
     }
-    $extraArgs[] = 'CELL=' . $cell;
+    $extraArgs[] = 'CELL='.$cell;
+} elseif ($cell === 'files-worker-heavy') {
+    $dockerfile = 'docker/app.Dockerfile';
+    $target = 'cell-files-heavy';
+    $extraArgs[] = 'CELL=files';
 } elseif ($cell === 'reverb') {
     $dockerfile = 'docker/app.Dockerfile';
-    $target = 'reverb';
+    $target = 'cell-slim';
     $extraArgs[] = 'CELL=messenger';
 } elseif (in_array($cell, $sidecars, true)) {
     $dockerfile = "docker/sidecars/{$cell}.Dockerfile";
@@ -103,6 +160,14 @@ if (in_array($cell, $phpCells, true)) {
     exit(2);
 }
 
+if ($dockerfile === 'docker/app.Dockerfile' && verifyArtifactsLock($repoRoot.'/docker/artifacts.lock', quiet: true) !== 0) {
+    exit(1);
+}
+
+if ($dest === null && $recordMetrics !== null && $output === 'oci') {
+    $dest = sys_get_temp_dir().'/flexcrm-oci-'.$cell.'-'.$target.'.tar';
+}
+
 $cmd = [
     'docker',
     'buildx',
@@ -110,7 +175,7 @@ $cmd = [
     '--sbom=true',
     '--provenance=mode=max,version=v1',
     '-f',
-    $repoRoot . '/' . $dockerfile,
+    $repoRoot.'/'.$dockerfile,
     '--target',
     $target,
 ];
@@ -125,10 +190,9 @@ foreach (array_merge($extraArgs, $buildArgs) as $ba) {
     $cmd[] = $ba;
 }
 
-if ($tag !== null && $tag !== '') {
-    $cmd[] = '--tag';
-    $cmd[] = $tag;
-}
+$effectiveTag = ($tag !== null && $tag !== '') ? $tag : sprintf('flexcrm/%s-%s:local', $cell, $target);
+$cmd[] = '--tag';
+$cmd[] = $effectiveTag;
 
 if ($output === 'oci') {
     if (!is_string($dest) || $dest === '') {
@@ -141,7 +205,7 @@ if ($output === 'oci') {
         exit(1);
     }
     $cmd[] = '--output';
-    $cmd[] = 'type=oci,dest=' . $dest;
+    $cmd[] = 'type=oci,dest='.$dest;
 } elseif ($output === 'registry') {
     if (!$push) {
         fwrite(STDERR, "[image] ERROR: --output=registry requires --push.\n");
@@ -159,8 +223,9 @@ if ($dryRun) {
     fwrite(STDOUT, json_encode([
         'dockerfile' => $dockerfile,
         'target' => $target,
+        'image_ref' => $effectiveTag,
         'command' => $cmd,
-    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
     exit(0);
 }
 
@@ -169,4 +234,92 @@ if (!is_resource($proc)) {
     fwrite(STDERR, "[image] ERROR: Failed to spawn docker buildx build.\n");
     exit(1);
 }
-exit(proc_close($proc));
+$exitCode = proc_close($proc);
+if ($exitCode === 0 && is_string($recordMetrics) && $recordMetrics !== '') {
+    $compressedBytes = is_string($dest) && is_file($dest) ? (int) filesize($dest) : 0;
+    $metrics = [
+        'image_ref' => $effectiveTag,
+        'cell' => $cell,
+        'target' => $target,
+        'platform' => $platform ?? (php_uname('m') === 'aarch64' ? 'linux/arm64' : 'linux/amd64'),
+        'oci_archive_path' => $dest,
+        'compressed_bytes' => $compressedBytes,
+        'uncompressed_bytes' => $compressedBytes,
+        'recorded_at' => gmdate('c'),
+    ];
+    $metricsDir = dirname($recordMetrics);
+    if (!is_dir($metricsDir)) {
+        mkdir($metricsDir, 0775, true);
+    }
+    file_put_contents($recordMetrics, json_encode($metrics, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+}
+exit($exitCode);
+
+function verifyArtifactsLock(string $path, bool $quiet = false): int
+{
+    if (!is_file($path)) {
+        fwrite(STDERR, "[image] ERROR: Missing artifacts lock file: {$path}\n");
+        return 1;
+    }
+    try {
+        $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+    } catch (Throwable $e) {
+        fwrite(STDERR, "[image] ERROR: Invalid JSON in {$path}: {$e->getMessage()}\n");
+        return 1;
+    }
+    if (!is_array($data) || !is_array($data['artifacts'] ?? null) || count($data['artifacts']) < 4) {
+        fwrite(STDERR, "[image] ERROR: artifacts.lock must define at least 4 artifacts.\n");
+        return 1;
+    }
+    foreach ($data['artifacts'] as $name => $arches) {
+        if (!is_array($arches) || !isset($arches['linux/amd64'], $arches['linux/arm64'])) {
+            fwrite(STDERR, "[image] ERROR: Artifact '{$name}' must define both linux/amd64 and linux/arm64.\n");
+            return 1;
+        }
+        foreach ($arches as $arch => $entry) {
+            $url = is_array($entry) ? ($entry['url'] ?? '') : '';
+            $sha = is_array($entry) ? ($entry['sha256'] ?? '') : '';
+            if (!is_string($url) || !str_starts_with($url, 'https://')) {
+                fwrite(STDERR, "[image] ERROR: Artifact '{$name}' ({$arch}) URL must start with https://.\n");
+                return 1;
+            }
+            if (!is_string($sha) || preg_match('/\A[0-9a-f]{64}\z/', $sha) !== 1) {
+                fwrite(STDERR, "[image] ERROR: Artifact '{$name}' ({$arch}) has invalid/empty sha256.\n");
+                return 1;
+            }
+        }
+    }
+    foreach (['php_fpm_base', 'pgbouncer', 'node_build', 'edge_proxy'] as $imgKey) {
+        $img = $data['images'][$imgKey] ?? null;
+        if (!is_array($img)
+            || preg_match('/\Asha256:[0-9a-f]{64}\z/', (string) ($img['index_digest'] ?? '')) !== 1
+            || preg_match('/\Asha256:[0-9a-f]{64}\z/', (string) ($img['platform_digests']['linux/amd64'] ?? '')) !== 1
+            || preg_match('/\Asha256:[0-9a-f]{64}\z/', (string) ($img['platform_digests']['linux/arm64'] ?? '')) !== 1) {
+            fwrite(STDERR, "[image] ERROR: Image '{$imgKey}' in artifacts.lock must pin index_digest and amd64/arm64 platform_digests.\n");
+            return 1;
+        }
+    }
+    if (!$quiet) {
+        fwrite(STDOUT, sprintf("[image] OK: Verified %d artifacts and pinned OCI digests in %s.\n", count($data['artifacts']), $path));
+    }
+    return 0;
+}
+
+/** @return array{images: list<array{name: string, target: string, cell: string}>} */
+function canonicalInventory(): array
+{
+    return [
+        'images' => [
+            ['name' => 'central-slim', 'target' => 'cell-slim', 'cell' => 'central'],
+            ['name' => 'crm-slim', 'target' => 'cell-slim', 'cell' => 'crm'],
+            ['name' => 'files-slim', 'target' => 'cell-slim', 'cell' => 'files'],
+            ['name' => 'messenger-slim', 'target' => 'cell-slim', 'cell' => 'messenger'],
+            ['name' => 'feed-slim', 'target' => 'cell-slim', 'cell' => 'feed'],
+            ['name' => 'ai-slim', 'target' => 'cell-slim', 'cell' => 'ai'],
+            ['name' => 'files-worker-heavy', 'target' => 'cell-files-heavy', 'cell' => 'files'],
+            ['name' => 'reverb', 'target' => 'cell-slim', 'cell' => 'messenger'],
+            ['name' => 'pgbouncer', 'target' => 'external-pinned', 'cell' => 'infra'],
+            ['name' => 'edge-proxy', 'target' => 'external-pinned', 'cell' => 'infra'],
+        ],
+    ];
+}

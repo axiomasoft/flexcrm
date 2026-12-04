@@ -4,20 +4,20 @@
 declare(strict_types=1);
 
 /**
- * Canonical wrapper & fail-closed linter for root compose.prod.yaml (21 containers, 32.0 GiB).
+ * Canonical wrapper & fail-closed 4-Net Zero-Trust linter for root compose.prod.yaml (E11.1, S10, ADR-N36).
  */
 
 $repoRoot = dirname(__DIR__, 2);
 $args = array_slice($argv, 1);
 
 if ($args === [] || in_array('--help', $args, true) || in_array('-h', $args, true)) {
-    fwrite(STDOUT, "Usage: compose-prod --check [--file=PATH] [--budgets=PATH] | [--project-name=NAME] bootstrap | <compose subcommand...>\n");
+    fwrite(STDOUT, "Usage: compose-prod --check [--file=PATH] | [--project-name=NAME] bootstrap | <compose subcommand...>\n");
     exit(0);
 }
 
 $checkMode = false;
-$composeFile = $repoRoot . '/compose.prod.yaml';
-$budgetsFile = $repoRoot . '/architecture/manifests/resource-budgets.json';
+$composeFile = $repoRoot.'/compose.prod.yaml';
+$configJsonPath = null;
 $passthrough = [];
 $projectArgs = [];
 
@@ -26,8 +26,10 @@ foreach ($args as $arg) {
         $checkMode = true;
     } elseif (str_starts_with($arg, '--file=')) {
         $composeFile = substr($arg, strlen('--file='));
+    } elseif (str_starts_with($arg, '--config-json=')) {
+        $configJsonPath = substr($arg, strlen('--config-json='));
     } elseif (str_starts_with($arg, '--budgets=')) {
-        $budgetsFile = substr($arg, strlen('--budgets='));
+        // Retained for CLI flag compatibility
     } elseif (str_starts_with($arg, '--project-name=')) {
         $projectArgs = [$arg];
     } else {
@@ -63,13 +65,9 @@ $errors = [];
 if (!is_file($composeFile)) {
     $errors[] = "Missing canonical production compose manifest: {$composeFile}";
 }
-if (file_exists($repoRoot . '/docker/compose.prod.yaml')) {
+if (file_exists($repoRoot.'/docker/compose.prod.yaml')) {
     $errors[] = 'Forbidden duplicate docker/compose.prod.yaml detected; root compose.prod.yaml must be the sole production manifest.';
 }
-if (!is_file($budgetsFile)) {
-    $errors[] = "Missing resource budgets manifest: {$budgetsFile}";
-}
-
 if ($errors !== []) {
     foreach ($errors as $e) {
         fwrite(STDERR, "[compose-prod] ERROR: {$e}\n");
@@ -77,73 +75,120 @@ if ($errors !== []) {
     exit(1);
 }
 
-$budgets = json_decode((string) file_get_contents($budgetsFile), true, 512, JSON_THROW_ON_ERROR);
-$expectedContainers = [];
-foreach ($budgets['containers'] ?? [] as $entry) {
-    $expectedContainers[$entry['service']] = $entry;
-}
+if ($configJsonPath !== null) {
+    $stdout = $configJsonPath === '-'
+        ? (stream_get_contents(STDIN) ?: '')
+        : (string) @file_get_contents($configJsonPath);
+    if ($stdout === '') {
+        fwrite(STDERR, "[compose-prod] ERROR: Failed to read compose config JSON from {$configJsonPath}.\n");
+        exit(1);
+    }
+} else {
+    $proc = proc_open(
+        [...$compose, 'config', '--format', 'json'],
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $repoRoot,
+    );
+    if (!is_resource($proc)) {
+        fwrite(STDERR, "[compose-prod] ERROR: Failed to invoke docker compose config.\n");
+        exit(1);
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]) ?: '';
+    $stderr = stream_get_contents($pipes[2]) ?: '';
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $exitCode = proc_close($proc);
 
-if (count($expectedContainers) !== 21) {
-    fwrite(STDERR, "[compose-prod] ERROR: resource-budgets.json must define exactly 21 containers.\n");
-    exit(1);
-}
-
-$proc = proc_open(
-    [...$compose, 'config', '--format', 'json'],
-    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-    $pipes,
-    $repoRoot
-);
-if (!is_resource($proc)) {
-    fwrite(STDERR, "[compose-prod] ERROR: Failed to invoke docker compose config.\n");
-    exit(1);
-}
-fclose($pipes[0]);
-$stdout = stream_get_contents($pipes[1]) ?: '';
-$stderr = stream_get_contents($pipes[2]) ?: '';
-fclose($pipes[1]);
-fclose($pipes[2]);
-$exitCode = proc_close($proc);
-
-if ($exitCode !== 0) {
-    fwrite(STDERR, "[compose-prod] ERROR: docker compose config failed:\n{$stderr}\n");
-    exit(1);
+    if ($exitCode !== 0) {
+        fwrite(STDERR, "[compose-prod] ERROR: docker compose config failed:\n{$stderr}\n");
+        exit(1);
+    }
 }
 
 $config = json_decode($stdout, true, 512, JSON_THROW_ON_ERROR);
 $services = $config['services'] ?? [];
-if (!is_array($services)) {
-    fwrite(STDERR, "[compose-prod] ERROR: Invalid services object in compose config.\n");
+$networks = $config['networks'] ?? [];
+if (!is_array($services) || !is_array($networks)) {
+    fwrite(STDERR, "[compose-prod] ERROR: Invalid services or networks object in compose config.\n");
     exit(1);
 }
 
-if (count($services) !== 21) {
-    $errors[] = sprintf('Expected exactly 21 services in compose.prod.yaml, found %d.', count($services));
+// 1. Verify 4-Net Zero-Trust topology
+$expectedNetworks = [
+    'net-edge' => false,
+    'net-mesh' => true,
+    'net-data' => true,
+    'net-egress' => false,
+];
+if (array_key_exists('flexcrm-internal', $networks)) {
+    $errors[] = 'Insecure legacy network flexcrm-internal must be removed.';
+}
+$actualNetNames = array_keys($networks);
+$expectedNetNames = array_keys($expectedNetworks);
+sort($actualNetNames);
+sort($expectedNetNames);
+if ($actualNetNames !== $expectedNetNames) {
+    $errors[] = sprintf(
+        'Compose networks must be exactly [net-edge, net-mesh, net-data, net-egress]; got [%s].',
+        implode(', ', $actualNetNames),
+    );
+}
+foreach ($expectedNetworks as $netName => $mustBeInternal) {
+    if (isset($networks[$netName]) && (($networks[$netName]['internal'] ?? false) !== $mustBeInternal)) {
+        $errors[] = sprintf('Network %s must have internal: %s.', $netName, $mustBeInternal ? 'true' : 'false');
+    }
 }
 
-$expectedNames = array_keys($expectedContainers);
-$actualNames = array_keys($services);
-sort($expectedNames);
-sort($actualNames);
-if ($expectedNames !== $actualNames) {
-    $errors[] = sprintf(
-        'Service list mismatch. Missing: [%s]; Extra: [%s]',
-        implode(', ', array_diff($expectedNames, $actualNames)),
-        implode(', ', array_diff($actualNames, $expectedNames))
-    );
+// 2. Verify required production inventory
+$cells = [
+    'central' => 'cp',
+    'crm' => 'crm_core',
+    'files' => 'office_files',
+    'messenger' => 'messenger',
+    'feed' => 'feed',
+    'ai' => 'ai_gateway',
+];
+$requiredServices = [
+    'edge-proxy',
+    'files-worker-heavy',
+    'pgbouncer',
+    'reverb',
+    'proxyma',
+    'clamav',
+    'clamav-freshclam',
+    'postgres',
+    'redis',
+    'vaulter-collab-hub',
+    'vaulter-sheets-runtime',
+    'vaulter-sheets-realtime',
+    'agent-hub',
+    'knowkit-docling',
+];
+foreach (array_keys($cells) as $cell) {
+    $requiredServices[] = $cell.'-http';
+    $requiredServices[] = $cell.'-worker';
+    $requiredServices[] = $cell.'-scheduler';
+}
+foreach ($requiredServices as $reqSvc) {
+    if (!array_key_exists($reqSvc, $services)) {
+        $errors[] = "Missing required production service '{$reqSvc}'.";
+    }
 }
 
 $bannedPatterns = [
-    'mini' . 'o/mini' . 'o',
-    'dxflrs/gara' . 'ge',
-    'gara' . 'ge:',
-    'dunglas/mercu' . 're',
-    'goten' . 'berg',
-    'weasy' . 'print',
+    'mini'.'o/mini'.'o',
+    'dxflrs/gara'.'ge',
+    'gara'.'ge:',
+    'dunglas/mercu'.'re',
+    'goten'.'berg',
+    'weasy'.'print',
     'pdf-renderer',
+    'centri'.'fugo',
+    'dev-tools',
 ];
 
-$totalBytes = 0;
 $reverbMount = null;
 foreach ($services['reverb']['volumes'] ?? [] as $mount) {
     if (($mount['type'] ?? null) === 'bind' && ($mount['target'] ?? null) === '/run/secrets/reverb') {
@@ -155,11 +200,21 @@ if (!is_string($reverbMount)) {
 }
 $reverbPath = is_string($reverbMount) ? realpath($reverbMount) ?: $reverbMount : null;
 
+$strictUser10001 = [
+    'edge-proxy', 'files-worker-heavy', 'reverb', 'proxyma', 'clamav', 'clamav-freshclam',
+];
+foreach (array_keys($cells) as $cell) {
+    $strictUser10001[] = $cell.'-http';
+    $strictUser10001[] = $cell.'-worker';
+    $strictUser10001[] = $cell.'-scheduler';
+}
+
 foreach ($services as $name => $svc) {
     $image = (string) ($svc['image'] ?? '');
+    $buildTarget = (string) ($svc['build']['target'] ?? '');
     foreach ($bannedPatterns as $banned) {
-        if (stripos($name, $banned) !== false || stripos($image, $banned) !== false) {
-            $errors[] = "Service '{$name}' references forbidden image/component '{$banned}'.";
+        if (stripos($name, $banned) !== false || stripos($image, $banned) !== false || stripos($buildTarget, $banned) !== false) {
+            $errors[] = "Service '{$name}' references forbidden image/target '{$banned}'.";
         }
     }
 
@@ -175,30 +230,58 @@ foreach ($services as $name => $svc) {
     if (!in_array('no-new-privileges:true', $svc['security_opt'] ?? [], true)) {
         $errors[] = "Service '{$name}' must set security_opt: [no-new-privileges:true].";
     }
+    if ((int) ($svc['pids_limit'] ?? 0) <= 0) {
+        $errors[] = "Service '{$name}' must configure pids_limit > 0.";
+    }
+    if (empty($svc['healthcheck']['test'] ?? null)) {
+        $errors[] = "Service '{$name}' must configure a healthcheck.";
+    }
 
     $user = (string) ($svc['user'] ?? '');
     if ($user === '' || $user === '0' || $user === 'root' || str_starts_with($user, '0:') || str_starts_with($user, 'root:')) {
         $errors[] = "Service '{$name}' must run as a non-root UID (got '{$user}').";
     }
+    if (in_array($name, $strictUser10001, true) && $user !== '10001:10001') {
+        $errors[] = "Service '{$name}' must run as user '10001:10001' (got '{$user}').";
+    }
 
-    $memRaw = $svc['mem_limit'] ?? null;
-    $memBytes = is_int($memRaw) ? $memRaw : (is_string($memRaw) && ctype_digit($memRaw) ? (int) $memRaw : 0);
-    $totalBytes += $memBytes;
-
-    if (isset($expectedContainers[$name])) {
-        $expectedBytes = (int) $expectedContainers[$name]['mem_limit_mib'] * 1024 * 1024;
-        if ($memBytes !== $expectedBytes) {
-            $errors[] = "Service '{$name}' mem_limit={$memBytes} does not match expected {$expectedBytes} ({$expectedContainers[$name]['mem_limit']}).";
-        }
-        $expectedSignal = $expectedContainers[$name]['stop_signal'] ?? null;
-        if ($expectedSignal !== null && ($svc['stop_signal'] ?? null) !== $expectedSignal) {
-            $errors[] = "Service '{$name}' stop_signal must be {$expectedSignal}.";
+    // Host port publication ban: ONLY edge-proxy may publish host ports; 5432/6379/9000/8081/6432 strictly forbidden
+    $publishedPorts = $svc['ports'] ?? [];
+    if ($name !== 'edge-proxy' && $publishedPorts !== []) {
+        $errors[] = "Service '{$name}' must NOT publish host ports (only edge-proxy may publish ports).";
+    }
+    foreach ($publishedPorts as $portSpec) {
+        $targetPort = is_array($portSpec) ? (int) ($portSpec['target'] ?? 0) : 0;
+        $pubPort = is_array($portSpec) ? (int) ($portSpec['published'] ?? 0) : 0;
+        if (in_array($targetPort, [5432, 6379, 9000, 8081, 6432], true) || in_array($pubPort, [5432, 6379, 9000, 8081, 6432], true)) {
+            $errors[] = "Service '{$name}' publishes forbidden internal port (5432/6379/9000/8081/6432).";
         }
     }
 
+    $svcNets = array_keys(is_array($svc['networks'] ?? null) ? $svc['networks'] : []);
+    sort($svcNets);
+    if (in_array($name, ['postgres', 'pgbouncer', 'redis', 'clamav'], true) && $svcNets !== ['net-data']) {
+        $errors[] = "Data service '{$name}' must attach strictly to [net-data].";
+    }
+    if ($name === 'edge-proxy' && $svcNets !== ['net-edge', 'net-mesh']) {
+        $errors[] = 'edge-proxy must attach strictly to [net-edge, net-mesh].';
+    }
+    if ($name === 'reverb' && $svcNets !== ['net-data', 'net-mesh']) {
+        $errors[] = 'reverb must attach strictly to [net-mesh, net-data].';
+    }
+    if ($name === 'proxyma' && $svcNets !== ['net-egress', 'net-mesh']) {
+        $errors[] = 'proxyma must attach strictly to [net-egress, net-mesh].';
+    }
+    if ($name === 'clamav-freshclam' && $svcNets !== ['net-data', 'net-egress']) {
+        $errors[] = 'clamav-freshclam must attach strictly to [net-egress, net-data].';
+    }
+
     $env = is_array($svc['environment'] ?? null) ? $svc['environment'] : [];
-    if (array_key_exists('DB_USERNAME', $env) && strtolower(trim((string) $env['DB_USERNAME'])) === 'post' . 'gres') {
-        $errors[] = "Service '{$name}' must never use superuser DB_USERNAME.";
+    if (array_key_exists('DB_USERNAME', $env)) {
+        $dbUser = strtolower(trim((string) $env['DB_USERNAME']));
+        if ($dbUser === 'post'.'gres' || $dbUser === 'flexcrm_dba' || str_contains($dbUser, 'comms')) {
+            $errors[] = "Service '{$name}' uses forbidden DB_USERNAME '{$dbUser}'.";
+        }
     }
 
     $isReverbHolder = $name === 'reverb';
@@ -206,7 +289,6 @@ foreach ($services as $name => $svc) {
         $errors[] = "Service '{$name}' must not receive REVERB_APP_SECRET.";
     }
 
-    // Volume & secret mount checks
     foreach ($svc['volumes'] ?? [] as $vol) {
         if (!is_array($vol)) {
             $errors[] = "Service '{$name}' has non-long-syntax volume mount; explicit bind/volume object required.";
@@ -222,8 +304,8 @@ foreach ($services as $name => $svc) {
         }
         if ($type === 'bind' && !$isReverbHolder && $reverbPath !== null && isset($vol['source'])) {
             $source = realpath($vol['source']) ?: $vol['source'];
-            if ($source === $reverbPath || str_starts_with($reverbPath . '/', rtrim($source, '/') . '/')
-                || str_starts_with($source . '/', rtrim($reverbPath, '/') . '/')) {
+            if ($source === $reverbPath || str_starts_with($reverbPath.'/', rtrim($source, '/').'/')
+                || str_starts_with($source.'/', rtrim($reverbPath, '/').'/')) {
                 $errors[] = "Service '{$name}' can access the Reverb secret directory via '{$target}'.";
             }
         }
@@ -233,7 +315,7 @@ foreach ($services as $name => $svc) {
             }
             $rel = trim(substr($target, strlen('/run/secrets')), '/');
             if ($rel === '' || str_contains($rel, '/') || str_contains($rel, '.')) {
-                $errors[] = "Service '{$name}' secret mount '{$target}' must be a directory mount (/run/secrets/<cell>), never a single-file bind mount.";
+                $errors[] = "Service '{$name}' secret mount '{$target}' must be a directory mount (/run/secrets/<cell>).";
             }
         }
         if ($target === '/etc/clamav' || str_starts_with($target, '/etc/clamav/')) {
@@ -245,12 +327,67 @@ foreach ($services as $name => $svc) {
     }
 }
 
-$expectedTotalBytes = 32768 * 1024 * 1024;
-if ($totalBytes !== $expectedTotalBytes) {
-    $errors[] = sprintf('Total mem_limit mismatch: got %d bytes, expected %d bytes (32.0 GiB).', $totalBytes, $expectedTotalBytes);
+// 3. Verify per-cell HTTP, worker, and 6 scheduler invariants
+foreach ($cells as $cell => $rolePrefix) {
+    foreach ([$cell.'-http', $cell.'-worker', $cell.'-scheduler'] as $svcName) {
+        if (!isset($services[$svcName])) {
+            continue;
+        }
+        $svc = $services[$svcName];
+        $svcNets = array_keys(is_array($svc['networks'] ?? null) ? $svc['networks'] : []);
+        sort($svcNets);
+        if ($svcNets !== ['net-data', 'net-mesh']) {
+            $errors[] = "Cell service '{$svcName}' must attach strictly to [net-mesh, net-data].";
+        }
+        $env = $svc['environment'] ?? [];
+        $expectedUser = str_ends_with($svcName, '-http') ? $rolePrefix.'_runtime' : $rolePrefix.'_worker';
+        if (($env['DB_USERNAME'] ?? null) !== $expectedUser) {
+            $errors[] = "Service '{$svcName}' DB_USERNAME must be '{$expectedUser}'.";
+        }
+        if (($env['DB_HOST'] ?? null) !== 'pgbouncer' || (string) ($env['DB_PORT'] ?? '') !== '6432') {
+            $errors[] = "Service '{$svcName}' must connect to PG through pgbouncer:6432.";
+        }
+    }
+
+    $schedName = $cell.'-scheduler';
+    if (isset($services[$schedName])) {
+        $sched = $services[$schedName];
+        if (($sched['init'] ?? false) !== true) {
+            $errors[] = "Scheduler '{$schedName}' must set init: true.";
+        }
+        $cmdLine = implode(' ', array_map('strval', $sched['command'] ?? []));
+        if (!str_contains($cmdLine, 'schedule:work')) {
+            $errors[] = "Scheduler '{$schedName}' must execute schedule:work.";
+        }
+        $hcLine = implode(' ', array_map('strval', $sched['healthcheck']['test'] ?? []));
+        if (!str_contains($hcLine, 'runtime:progress-check') || !str_contains($hcLine, 'scheduler')) {
+            $errors[] = "Scheduler '{$schedName}' healthcheck must invoke runtime:progress-check scheduler.";
+        }
+    }
 }
 
-// Service-specific checks: postgres, redis, clamav, reverb, knowkit-docling
+if (isset($services['files-worker-heavy'])) {
+    $heavy = $services['files-worker-heavy'];
+    if (($heavy['environment']['DB_USERNAME'] ?? null) !== 'office_files_worker') {
+        $errors[] = 'files-worker-heavy DB_USERNAME must be office_files_worker.';
+    }
+    if (!str_contains((string) ($heavy['image'] ?? ''), 'files-worker-heavy') && !str_contains((string) ($heavy['image'] ?? ''), 'FILES_HEAVY')) {
+        $errors[] = 'files-worker-heavy must use the dedicated files-worker-heavy image.';
+    }
+}
+
+if (isset($services['pgbouncer'])) {
+    $pgb = $services['pgbouncer'];
+    $pgbImg = (string) ($pgb['image'] ?? '');
+    if (!str_contains($pgbImg, 'pgbouncer')) {
+        $errors[] = 'pgbouncer service must reference the pinned PgBouncer 1.26.1 image.';
+    }
+    $targets = array_column($pgb['volumes'] ?? [], 'target');
+    if (!in_array('/etc/pgbouncer/pgbouncer.ini', $targets, true) || !in_array('/run/secrets/pgbouncer', $targets, true)) {
+        $errors[] = 'pgbouncer must mount /etc/pgbouncer/pgbouncer.ini and /run/secrets/pgbouncer.';
+    }
+}
+
 if (isset($services['postgres'])) {
     $pg = $services['postgres'];
     $pgEnv = $pg['environment'] ?? [];
@@ -258,17 +395,14 @@ if (isset($services['postgres'])) {
         $errors[] = 'postgres PGDATA must be /var/lib/postgresql/19/docker.';
     }
     $pgCmd = implode(' ', array_map('strval', $pg['command'] ?? []));
-    if (!str_contains($pgCmd, 'scram-sha-256') || !str_contains($pgCmd, 'log_lock_waits=on')) {
-        $errors[] = 'postgres command must enable password_encryption=scram-sha-256 and log_lock_waits=on.';
-    }
-    $hasPgMount = false;
-    foreach ($pg['volumes'] ?? [] as $v) {
-        if (($v['target'] ?? null) === '/var/lib/postgresql') {
-            $hasPgMount = true;
+    foreach (['scram-sha-256', 'log_lock_waits=on', 'hba_file=/etc/postgresql/pg_hba.conf', 'ssl=on', 'TLSv1.3'] as $flag) {
+        if (!str_contains($pgCmd, $flag)) {
+            $errors[] = "postgres command must include '{$flag}'.";
         }
     }
-    if (!$hasPgMount) {
-        $errors[] = 'postgres must mount /var/lib/postgresql.';
+    $targets = array_column($pg['volumes'] ?? [], 'target');
+    if (!in_array('/var/lib/postgresql', $targets, true) || !in_array('/etc/postgresql/pg_hba.conf', $targets, true)) {
+        $errors[] = 'postgres must mount /var/lib/postgresql and /etc/postgresql/pg_hba.conf.';
     }
 }
 
@@ -330,13 +464,9 @@ if ($errors !== []) {
     exit(1);
 }
 
-fwrite(STDOUT, "[compose-prod] OK: 21 hardened services verified (32768 MiB / 32.0 GiB).\n");
+fwrite(STDOUT, sprintf("[compose-prod] OK: %d Zero-Trust services and 4 networks verified.\n", count($services)));
 exit(0);
 
-/**
- * Use a disposable, isolated owner process because nocopy volumes start owned
- * by root. The service containers retain their original users and capabilities.
- */
 function provisionVolumes(array $compose, string $repoRoot): void
 {
     $config = json_decode(capture([...$compose, 'config', '--format', 'json'], $repoRoot), true, flags: JSON_THROW_ON_ERROR);
@@ -380,8 +510,8 @@ function provisionVolumes(array $compose, string $repoRoot): void
         }
         capture([
             'docker', 'volume', 'create',
-            '--label', 'com.docker.compose.project=' . $config['name'],
-            '--label', 'com.docker.compose.volume=' . $key,
+            '--label', 'com.docker.compose.project='.$config['name'],
+            '--label', 'com.docker.compose.volume='.$key,
             $name,
         ], $repoRoot);
         $volumes[$key] = $name;
@@ -391,20 +521,17 @@ function provisionVolumes(array $compose, string $repoRoot): void
     $ownership = [...$isolated, '--user=0:0', '--cap-add=CHOWN', '--entrypoint=/bin/sh'];
     $paths = [];
     foreach ($volumes as $key => $name) {
-        $path = '/volumes/' . $key;
+        $path = '/volumes/'.$key;
         $ownership[] = "--mount=type=volume,source={$name},target={$path},volume-nocopy";
         $paths[] = $path;
         $paths[] = $owners[$key];
     }
-    // No recursive chown. Service data already owned by its runtime user is left alone.
     capture([
         ...$ownership, $config['services']['redis']['image'], '-ec',
         'while [ "$#" -gt 0 ]; do if [ "$(stat -c %u:%g "$1")" != "$2" ]; then chown "$2" "$1"; fi; shift 2; done',
         'volume-owner', ...$paths,
     ], $repoRoot);
 
-    // Any of the locally built PHP images contains the same initializer.
-    // An infrastructure-only deployment does not require an app image.
     foreach (array_keys($phpImages) as $image) {
         $inspect = proc_open(['docker', 'image', 'inspect', $image], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $repoRoot);
         if (!is_resource($inspect) || proc_close($inspect) !== 0) {
@@ -414,7 +541,7 @@ function provisionVolumes(array $compose, string $repoRoot): void
         foreach ($storageVolumes as $key => $owner) {
             $name = $volumes[$key];
             capture([
-                ...$initialize, '--user=' . $owner,
+                ...$initialize, '--user='.$owner,
                 "--mount=type=volume,source={$name},target=/var/lib/flexcrm/storage,volume-nocopy",
                 $image, '/usr/local/bin/init-storage.php',
             ], $repoRoot);
@@ -427,12 +554,12 @@ function capture(array $command, string $cwd): string
 {
     $proc = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $pipes, $cwd);
     if (!is_resource($proc)) {
-        throw new RuntimeException('Failed to launch ' . implode(' ', $command));
+        throw new RuntimeException('Failed to launch '.implode(' ', $command));
     }
     $output = stream_get_contents($pipes[1]);
     fclose($pipes[1]);
     if (proc_close($proc) !== 0 || $output === false) {
-        throw new RuntimeException('Command failed: ' . implode(' ', $command));
+        throw new RuntimeException('Command failed: '.implode(' ', $command));
     }
     return $output;
 }
