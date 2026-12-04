@@ -116,11 +116,11 @@ final readonly class InstantiateTaskTemplateAction
     #[\NoDiscard]
     public function execute(InstantiateTaskTemplateInput $in, OperationContext $ctx): InstantiateTaskTemplateOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = ($ctx->activeCompanyId ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'tasks.active_company_required',
             detail: 'Instantiating a task template requires an active company.',
-        );
+        ))->value;
 
         $templateId = strtolower(trim($in->templateId));
         $template = $this->templates->findById($companyId, $templateId);
@@ -156,38 +156,23 @@ final readonly class InstantiateTaskTemplateAction
             ? strtolower(trim($in->projectId))
             : null;
 
-        /** @var array<string, array<string, mixed>> $nodesByKey */
-        $nodesByKey = [];
-        /** @var list<string> $order */
-        $order = [];
-        foreach ($template->nodes as $node) {
-            $key = (string) ($node['node_key'] ?? '');
-            if ($key !== '') {
-                $nodesByKey[$key] = $node;
-                $order[] = $key;
-            }
-        }
-
-        /** @var array<string, string> $createdTaskIdsByNode */
-        $createdTaskIdsByNode = [];
-        $instantiated = [];
-
-        foreach ($order as $nodeKey) {
-            $node = $nodesByKey[$nodeKey];
+        $instantiatedByNode = [];
+        foreach ($template->nodesParentFirst() as $node) {
+            $nodeKey = $node['node_key'];
             $offsetWorkdays = max(0, (int) ($node['relative_offset_workdays'] ?? 0));
             $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, $offsetWorkdays);
 
-            $roleSlot = isset($node['role_slot']) && is_string($node['role_slot']) ? $node['role_slot'] : null;
+            $roleSlot = $node['role_slot'] ?? null;
             $assigneeId = $roleSlot !== null ? ($effectiveBindings[$roleSlot] ?? $ctx->actorUserId->value) : $ctx->actorUserId->value;
 
-            $parentKey = isset($node['parent_node_key']) && is_string($node['parent_node_key']) ? $node['parent_node_key'] : null;
-            $parentTaskId = $parentKey !== null ? ($createdTaskIdsByNode[$parentKey] ?? null) : null;
+            $parentKey = $node['parent_node_key'] ?? null;
+            $parentTaskId = $parentKey !== null ? $instantiatedByNode[$parentKey]->taskId : null;
 
             $task = new Task(
                 id: UuidV7::generate(),
                 companyId: $companyId,
                 creatorUserId: $ctx->actorUserId->value,
-                title: (string) ($node['title'] ?? $nodeKey),
+                title: $node['title'],
                 status: TaskStatus::Open,
                 priority: 2,
                 projectId: $projectId,
@@ -201,9 +186,7 @@ final readonly class InstantiateTaskTemplateAction
             );
 
             $savedTask = $this->tasks->create($task);
-            $createdTaskIdsByNode[$nodeKey] = $savedTask->id;
-
-            $instantiated[] = new InstantiatedTaskItemOutput(
+            $instantiatedByNode[$nodeKey] = new InstantiatedTaskItemOutput(
                 nodeKey: $nodeKey,
                 taskId: $savedTask->id,
                 title: $savedTask->title,
@@ -214,16 +197,16 @@ final readonly class InstantiateTaskTemplateAction
 
         $linkedEdges = 0;
         foreach ($template->dagEdges as $edge) {
-            $fromKey = (string) ($edge['from'] ?? '');
-            $toKey = (string) ($edge['to'] ?? '');
-            if (! isset($createdTaskIdsByNode[$fromKey], $createdTaskIdsByNode[$toKey])) {
+            $fromKey = $edge['from'];
+            $toKey = $edge['to'];
+            if (! isset($instantiatedByNode[$fromKey], $instantiatedByNode[$toKey])) {
                 continue;
             }
             $dep = new TaskDependency(
                 id: UuidV7::generate(),
                 companyId: $companyId,
-                predecessorTaskId: $createdTaskIdsByNode[$fromKey],
-                successorTaskId: $createdTaskIdsByNode[$toKey],
+                predecessorTaskId: $instantiatedByNode[$fromKey]->taskId,
+                successorTaskId: $instantiatedByNode[$toKey]->taskId,
                 dependencyType: DependencyType::fromInput((string) ($edge['dependency_type'] ?? 'FS')),
                 lagWorkMinutes: LagWorkMinutes::fromInt((int) ($edge['lag_work_minutes'] ?? 0)),
                 projectId: $projectId,
@@ -237,7 +220,7 @@ final readonly class InstantiateTaskTemplateAction
             templateId: $template->id,
             projectId: $projectId,
             recurrenceRrule: $template->recurrenceRrule,
-            tasks: $instantiated,
+            tasks: array_map(static fn (array $node): InstantiatedTaskItemOutput => $instantiatedByNode[$node['node_key']], $template->nodes),
             linkedDependenciesCount: $linkedEdges,
         );
     }

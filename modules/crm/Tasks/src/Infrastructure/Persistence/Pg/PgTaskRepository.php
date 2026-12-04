@@ -725,6 +725,7 @@ final readonly class PgTaskRepository implements TaskRepository
 
             public function save(TaskTemplate $template): TaskTemplate
             {
+                $nodes = $template->nodesParentFirst();
                 $conn = ($this->db)();
                 $conn->statement(
                     'INSERT INTO tasks.tsk_templates (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
@@ -741,7 +742,7 @@ final readonly class PgTaskRepository implements TaskRepository
                     ],
                 );
 
-                foreach (self::orderNodesParentFirst($template->nodes) as $node) {
+                foreach ($nodes as $node) {
                     $workdays = max(0, (int) ($node['relative_offset_workdays'] ?? 0));
                     $startMin = (int) ($node['relative_start_offset_min'] ?? ($workdays * CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES));
                     $dueMin = max($startMin, (int) ($node['relative_due_offset_min'] ?? $startMin));
@@ -773,38 +774,6 @@ final readonly class PgTaskRepository implements TaskRepository
                 }
 
                 return $template;
-            }
-
-            /**
-             * @param list<array<string, mixed>> $nodes
-             * @return list<array<string, mixed>>
-             */
-            private static function orderNodesParentFirst(array $nodes): array
-            {
-                $remaining = [];
-                foreach ($nodes as $node) {
-                    $remaining[(string) ($node['node_key'] ?? '')] = $node;
-                }
-                $ordered = [];
-                $inserted = [];
-                while ($remaining !== []) {
-                    $progressed = false;
-                    foreach ($remaining as $key => $node) {
-                        $parent = isset($node['parent_node_key']) && is_string($node['parent_node_key']) ? $node['parent_node_key'] : null;
-                        if ($parent === null || isset($inserted[$parent]) || ! isset($remaining[$parent])) {
-                            $ordered[] = $node;
-                            $inserted[$key] = true;
-                            unset($remaining[$key]);
-                            $progressed = true;
-                        }
-                    }
-                    if (! $progressed) {
-                        array_push($ordered, ...array_values($remaining));
-                        break;
-                    }
-                }
-
-                return $ordered;
             }
         };
     }

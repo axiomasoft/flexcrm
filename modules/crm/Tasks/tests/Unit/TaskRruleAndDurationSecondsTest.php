@@ -191,7 +191,7 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
             title: 'Deal Onboarding',
             authorUserId: self::ACTOR_ID,
             nodes: [
-                ['node_key' => 'kickoff', 'title' => 'Kickoff', 'role_slot' => 'pm', 'relative_offset_workdays' => 1, 'estimated_seconds' => 1800],
+                ['node_key' => 'kickoff', 'title' => 'Kickoff', 'parent_node_key' => 'setup', 'role_slot' => 'pm', 'relative_offset_workdays' => 1, 'estimated_seconds' => 1800],
                 ['node_key' => 'setup', 'title' => 'Setup', 'role_slot' => 'eng', 'relative_offset_workdays' => 2, 'estimated_seconds' => 3600],
             ],
             roleBindings: ['pm' => self::ACTOR_ID],
@@ -223,6 +223,10 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
         self::assertSame('2026-05-04T10:00:00+00:00', $instOut->tasks[0]->dueAtIso8601);
         self::assertSame(self::MEMBER_ID, $instOut->tasks[1]->assigneeUserId);
         self::assertSame('2026-05-05T10:00:00+00:00', $instOut->tasks[1]->dueAtIso8601);
+        self::assertSame(['kickoff', 'setup'], array_column($instOut->tasks, 'nodeKey'));
+        $child = $tasks->findById(self::COMPANY_ID, $instOut->tasks[0]->taskId);
+        self::assertSame($instOut->tasks[1]->taskId, $child?->parentTaskId);
+        self::assertSame($instOut->tasks[1]->taskId, $depRepo->edges[0]->successorTaskId);
 
         // Idempotent event spawn for sales.deal.won.v1
         $spawner = new SpawnTasksFromEventAction($tasks, $math);
@@ -239,6 +243,35 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
 
         self::assertCount(1, $first->spawnedTaskIds);
         self::assertSame($first->spawnedTaskIds, $second->spawnedTaskIds);
+    }
+
+    public function test_invalid_template_parent_graph_fails_before_creating_any_tasks(): void
+    {
+        foreach (['missing', 'child'] as $parentOfBranch) {
+            $template = new TaskTemplate(self::TEMPLATE_ID, self::COMPANY_ID, 'Invalid hierarchy', self::ACTOR_ID, [
+                ['node_key' => 'root', 'title' => 'Valid root'],
+                ['node_key' => 'branch', 'title' => 'Branch', 'parent_node_key' => $parentOfBranch],
+                ['node_key' => 'child', 'title' => 'Child', 'parent_node_key' => 'branch'],
+            ]);
+            $templates = $this->createStub(TaskTemplateRepository::class);
+            $templates->method('findById')->willReturn($template);
+            $tasks = $this->createTaskRepo([]);
+            $action = new InstantiateTaskTemplateAction(
+                $templates,
+                $tasks,
+                $this->createStub(DependencyGraphRepository::class),
+                new WorkdayScheduleMathService(new CalendarModuleWorkReader()),
+            );
+
+            try {
+                $result = $action->execute(new InstantiateTaskTemplateInput(self::TEMPLATE_ID, '2026-04-30'), $this->makeContext());
+                self::fail('Created '.count($result->tasks).' tasks from an invalid hierarchy.');
+            } catch (DomainProblem $problem) {
+                self::assertSame(422, $problem->httpStatus());
+                self::assertSame('tasks.invalid_template', $problem->errorCode);
+            }
+            self::assertSame([], $tasks->search(self::COMPANY_ID, []));
+        }
     }
 
     public function test_duration_seconds_integer_only_kpi_and_dod_incomplete_422(): void
