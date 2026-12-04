@@ -24,7 +24,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Bump sibling app_grant_epoch and dispatch Standard Webhooks 1.0 flexcrm.sibling.session_revoked.v1.',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/vertical-host/sibling/revoke-sessions', successStatus: 200)]
-#[ExposeWire(path: '/internal/v1/vertical-host/sibling/revoke-sessions', allowedCallers: ['crm', 'central'], mutation: true)]
+#[ExposeWire(path: '/internal/v1/crm/sibling/revoke-sessions', allowedCallers: ['crm', 'central'], mutation: true)]
 #[RequiresPermission(permissionKey: 'entitlements.apps.manage')]
 final readonly class RevokeSiblingSessionsAction
 {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\AiFina;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
@@ -19,6 +20,7 @@ use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\Settings\SettingDefinition;
 use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use RuntimeException;
 
 /**
  * Canonical 1st-Party Sibling Federated Manifest for `iFina` (`axiomasoft.aifina`, `ADR-N22`, `ADR-N24`, `CF-22`).
@@ -26,8 +28,9 @@ use FlexCrm\Sdk\Settings\SettingsScopeLevel;
  * - Sole commercial owner of `tariff_slot = 'app:accounting'` (`hybrid_base_plus_seats`, `owner_bypass_forbidden = true`).
  * - Billed inside `OrderGroup #1` alongside FlexCRM core and native verticals (`revenue_share_bps = 0`,
  *   co-termed on account `anchor_at`, zero marketplace commission).
- * - Strictly separate database (`database = null`): zero direct SQL connections from FlexCRM; all traffic
- *   routes via `Proxyma` (`aifina_mtls_sibling`, `certified_ru_processor_dpa`).
+ * - Hydrates permissions, role presets (`aifina.chief_accountant`, `aifina.accountant`, `aifina.finance_auditor`),
+ *   federated entity types, unified-shell placements (`native_packman_panel` + `declarative_sdui`), and pinned MCP tool
+ *   digests directly from the single canonical `modules/crm/VerticalHost/manifests/aifina/app-manifest.v2.json`.
  */
 final readonly class AiFinaFederatedManifest implements FederatedModule
 {
@@ -45,12 +48,78 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
     public const int ORDER_GROUP_NUMBER = 1;
     public const int PARTNER_REVENUE_SHARE_BPS = 0;
 
-    public const array PINNED_MCP_TOOL_HASHES = [
-        'aifina_get_counterparty_balance' => 'jcs-sha256-v1:dcbb7dbc0f15ff946f34d50959d517db560edb1f2783cd674082d02d7e0421a5',
-        'aifina_list_ledger_entries' => 'jcs-sha256-v1:0698787955f04098b6d90c6c8ca5f42d4a871b22dab905fb51877fde5f693f42',
-        'aifina_reconcile_invoice_status' => 'jcs-sha256-v1:1a5b03cf062605a79e27305a9849ab549d11d7675c524c00bc748578e4c1aef8',
-        'aifina_create_payment_order_draft' => 'jcs-sha256-v1:24a3fea754a329be9336de605daaccfcd116df0a56f3579ecd12fc20e9765523',
+    public const array ROLE_PRESET_KEYS = [
+        'chief_accountant' => 'aifina.chief_accountant',
+        'accountant' => 'aifina.accountant',
+        'finance_auditor' => 'aifina.finance_auditor',
     ];
+
+    private const array PERMISSION_TEXTS = [
+        'aifina.ledger.read' => [
+            'Read iFina general ledger and balances',
+            'View general ledger postings, trial balance, and counterparty settlement balances in iFina.',
+        ],
+        'aifina.reconciliation.read' => [
+            'Read iFina invoices and reconciliation acts',
+            'View iFina accounting invoices, reconciliation acts, and discrepancy statuses.',
+        ],
+        'aifina.reconciliation.manage' => [
+            'Manage iFina counterparty reconciliations',
+            'Initiate and resolve counterparty reconciliation acts in iFina.',
+        ],
+        'aifina.payments.draft' => [
+            'Create iFina payment order drafts',
+            'Create unsigned payment order drafts in iFina awaiting human signature.',
+        ],
+        'aifina.settings.manage' => [
+            'Manage iFina integration settings',
+            'Configure legal-entity mappings, chart-of-accounts bindings, and reconciliation alerts.',
+        ],
+    ];
+
+    private const array ENTITY_DISPLAY_NAMES = [
+        'aifina.invoice' => 'Счёт учёта iFina',
+        'aifina.act_reconciliation' => 'Акт сверки iFina',
+        'aifina.posting_journal' => 'Бухгалтерская проводка iFina',
+    ];
+
+    public function __construct(
+        private ?string $manifestJsonPath = null,
+        private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
+    ) {}
+
+    #[\NoDiscard]
+    public function manifestPath(): string
+    {
+        return $this->manifestJsonPath
+            ?? dirname(__DIR__, 5).'/crm/VerticalHost/manifests/aifina/app-manifest.v2.json';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    #[\NoDiscard]
+    public function readManifestJson(): array
+    {
+        $path = $this->manifestPath();
+        if (! is_file($path)) {
+            throw new RuntimeException(sprintf('iFina app-manifest.v2.json not found at "%s".', $path));
+        }
+        $raw = file_get_contents($path);
+        if (! is_string($raw) || trim($raw) === '') {
+            throw new RuntimeException(sprintf('Unable to read iFina app-manifest.v2.json at "%s".', $path));
+        }
+
+        $canonical = $this->canonicalizer->canonicalize($raw, true);
+        /** @var mixed $decoded */
+        $decoded = json_decode($canonical, true, 64, JSON_THROW_ON_ERROR);
+        if (! is_array($decoded)) {
+            throw new RuntimeException('iFina app-manifest.v2.json must decode to an object.');
+        }
+
+        /** @var array<string, mixed> $decoded */
+        return $decoded;
+    }
 
     public function appCode(): string
     {
@@ -82,80 +151,129 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
         return true;
     }
 
+    /**
+     * Canonical dot-notation role preset metadata (`aifina.chief_accountant`, `aifina.accountant`, `aifina.finance_auditor`)
+     * hydrated from `app-manifest.v2.json`.
+     *
+     * @return array<string, array{preset_key: string, seat_kind: string, tariff_slot: string, requires_app_seat: bool, scope_ceiling: string, grants: list<string>}>
+     */
+    #[\NoDiscard]
+    public function presetMetadata(): array
+    {
+        $manifest = $this->readManifestJson();
+        $presets = $manifest['permissions']['role_presets'] ?? [];
+        if (! is_array($presets)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($presets as $preset) {
+            if (! is_array($preset)) {
+                continue;
+            }
+            $dotKey = (string) ($preset['key'] ?? '');
+            if ($dotKey === '') {
+                continue;
+            }
+            $slug = str_replace('.', '_', $dotKey);
+            $rawGrants = is_array($preset['grants'] ?? null) ? $preset['grants'] : [];
+            $grants = array_values(array_map(strval(...), $rawGrants));
+            $out[$slug] = [
+                'preset_key' => $dotKey,
+                'seat_kind' => (string) ($preset['seat_kind'] ?? 'internal_crm_user'),
+                'tariff_slot' => self::TARIFF_SLOT,
+                'requires_app_seat' => true,
+                'scope_ceiling' => in_array('aifina.settings.manage', $grants, true) ? 'holding_all' : 'holding_subtree',
+                'grants' => $grants,
+            ];
+        }
+
+        return $out;
+    }
+
     public function permissions(): ?PermissionCatalogContributor
     {
-        return new readonly class implements PermissionCatalogContributor
+        $manifest = $this->readManifestJson();
+        $catalogRows = is_array($manifest['permissions']['catalog'] ?? null) ? $manifest['permissions']['catalog'] : [];
+        $presetRows = is_array($manifest['permissions']['role_presets'] ?? null) ? $manifest['permissions']['role_presets'] : [];
+        $presetMetadata = $this->presetMetadata();
+        $texts = self::PERMISSION_TEXTS;
+
+        $definitions = [];
+        foreach ($catalogRows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $key = (string) ($row['key'] ?? '');
+            if ($key === '') {
+                continue;
+            }
+            $scopes = is_array($row['scope_support'] ?? null) && $row['scope_support'] !== []
+                ? array_values(array_map(strval(...), $row['scope_support']))
+                : ['company', 'holding_subtree', 'holding_all'];
+            $riskClass = (string) ($row['risk_class'] ?? 'standard');
+            [$title, $description] = $texts[$key] ?? [$key, $key];
+
+            $definitions[] = new PermissionDefinition(
+                key: $key,
+                domain: self::APP_SLUG,
+                title: $title,
+                description: $description,
+                supportedScopes: $scopes,
+                requiredAppSlot: self::TARIFF_SLOT,
+                sensitive: $riskClass !== 'standard',
+            );
+        }
+
+        /**
+         * Note: `RolePresetGrant::$presetSlug` enforces snake_case (`PRESET_SLUG_PATTERN`);
+         * canonical dot-notation `aifina.*` preset keys are bound via `presetMetadata()['*']['preset_key']`.
+         */
+        $presetGrants = [];
+        foreach ($presetRows as $preset) {
+            if (! is_array($preset)) {
+                continue;
+            }
+            $dotKey = (string) ($preset['key'] ?? '');
+            if ($dotKey === '') {
+                continue;
+            }
+            $rawGrants = is_array($preset['grants'] ?? null) ? $preset['grants'] : [];
+            $presetGrants[] = new RolePresetGrant(
+                presetSlug: str_replace('.', '_', $dotKey),
+                permissionKeys: array_values(array_map(strval(...), $rawGrants)),
+            );
+        }
+
+        return new readonly class($definitions, $presetGrants, $presetMetadata) implements PermissionCatalogContributor
         {
+            /**
+             * @param list<PermissionDefinition> $definitions
+             * @param list<RolePresetGrant> $presetGrants
+             * @param array<string, array<string, mixed>> $presetMetadata
+             */
+            public function __construct(
+                private array $definitions,
+                private array $presetGrants,
+                private array $presetMetadata,
+            ) {}
+
             public function permissions(): array
             {
-                return [
-                    new PermissionDefinition(
-                        key: 'aifina.ledger.read',
-                        domain: 'aifina',
-                        title: 'Read iFina general ledger and balances',
-                        description: 'View general ledger postings, trial balance, and counterparty settlement balances in iFina.',
-                        supportedScopes: ['account', 'company'],
-                        requiredAppSlot: AiFinaFederatedManifest::TARIFF_SLOT,
-                    ),
-                    new PermissionDefinition(
-                        key: 'aifina.reconciliation.read',
-                        domain: 'aifina',
-                        title: 'Read iFina invoices and reconciliation acts',
-                        description: 'View iFina accounting invoices, reconciliation acts, and discrepancy statuses.',
-                        supportedScopes: ['account', 'company'],
-                        requiredAppSlot: AiFinaFederatedManifest::TARIFF_SLOT,
-                    ),
-                    new PermissionDefinition(
-                        key: 'aifina.reconciliation.manage',
-                        domain: 'aifina',
-                        title: 'Manage iFina counterparty reconciliations',
-                        description: 'Initiate and resolve counterparty reconciliation acts in iFina.',
-                        supportedScopes: ['company'],
-                        requiredAppSlot: AiFinaFederatedManifest::TARIFF_SLOT,
-                        sensitive: true,
-                    ),
-                    new PermissionDefinition(
-                        key: 'aifina.payments.draft',
-                        domain: 'aifina',
-                        title: 'Create iFina payment order drafts',
-                        description: 'Create unsigned payment order drafts in iFina awaiting human signature.',
-                        supportedScopes: ['company'],
-                        requiredAppSlot: AiFinaFederatedManifest::TARIFF_SLOT,
-                        sensitive: true,
-                    ),
-                    new PermissionDefinition(
-                        key: 'aifina.settings.manage',
-                        domain: 'aifina',
-                        title: 'Manage iFina integration settings',
-                        description: 'Configure legal-entity mappings, chart-of-accounts bindings, and reconciliation alerts.',
-                        supportedScopes: ['account', 'company'],
-                        requiredAppSlot: AiFinaFederatedManifest::TARIFF_SLOT,
-                        sensitive: true,
-                    ),
-                ];
+                return $this->definitions;
             }
 
             public function rolePresetGrants(): array
             {
-                return [
-                    new RolePresetGrant('aifina_chief_accountant', [
-                        'aifina.ledger.read',
-                        'aifina.reconciliation.read',
-                        'aifina.reconciliation.manage',
-                        'aifina.payments.draft',
-                        'aifina.settings.manage',
-                    ]),
-                    new RolePresetGrant('aifina_accountant', [
-                        'aifina.ledger.read',
-                        'aifina.reconciliation.read',
-                        'aifina.reconciliation.manage',
-                        'aifina.payments.draft',
-                    ]),
-                    new RolePresetGrant('aifina_finance_auditor', [
-                        'aifina.ledger.read',
-                        'aifina.reconciliation.read',
-                    ]),
-                ];
+                return $this->presetGrants;
+            }
+
+            /**
+             * @return array<string, array<string, mixed>>
+             */
+            public function presetMetadata(): array
+            {
+                return $this->presetMetadata;
             }
         };
     }
@@ -218,50 +336,41 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
      */
     public function federatedEntities(): array
     {
-        $statutoryHold = new RetentionProfile(
-            defaultLegalBasis: '402fz_art29',
-            supportsLegalHold402Fz: true,
-            minRetentionDays: 1825,
-        );
+        $manifest = $this->readManifestJson();
+        $entityRows = is_array($manifest['entity_types'] ?? null) ? $manifest['entity_types'] : [];
+        $out = [];
 
-        return [
-            new EntityTypeDescriptor(
-                typeKey: EntityTypeKey::fromString('aifina.invoice'),
+        foreach ($entityRows as $spec) {
+            if (! is_array($spec)) {
+                continue;
+            }
+            $typeKey = (string) ($spec['type_key'] ?? '');
+            if ($typeKey === '') {
+                continue;
+            }
+            $retentionDays = (int) ($spec['privacy_retention']['statutory_retention_days'] ?? 1825);
+            $hasDiscussion = is_array($spec['discussion_profile'] ?? null);
+            $hasDrive = is_array($spec['drive_profile'] ?? null);
+
+            $out[] = new EntityTypeDescriptor(
+                typeKey: EntityTypeKey::fromString($typeKey),
                 ownerCell: 'crm',
                 qualifiedTable: 'integration.aifina_entity_links',
-                displayName: 'Счёт учёта iFina',
-                discussionProfile: new DiscussionProfile(enabled: true),
-                driveProfile: new DriveProfile(enabled: false),
-                retentionProfile: $statutoryHold,
+                displayName: self::ENTITY_DISPLAY_NAMES[$typeKey] ?? $typeKey,
+                discussionProfile: new DiscussionProfile(enabled: $hasDiscussion),
+                driveProfile: new DriveProfile(enabled: $hasDrive),
+                retentionProfile: new RetentionProfile(
+                    defaultLegalBasis: '402fz_art29',
+                    supportsLegalHold402Fz: true,
+                    minRetentionDays: $retentionDays,
+                ),
                 supportsBoards: false,
-                supportsSavedViews: false,
+                supportsSavedViews: (bool) ($spec['supports_saved_views'] ?? false),
                 requiredAppSlot: self::TARIFF_SLOT,
-            ),
-            new EntityTypeDescriptor(
-                typeKey: EntityTypeKey::fromString('aifina.act_reconciliation'),
-                ownerCell: 'crm',
-                qualifiedTable: 'integration.aifina_entity_links',
-                displayName: 'Акт сверки iFina',
-                discussionProfile: new DiscussionProfile(enabled: true),
-                driveProfile: new DriveProfile(enabled: false),
-                retentionProfile: $statutoryHold,
-                supportsBoards: false,
-                supportsSavedViews: false,
-                requiredAppSlot: self::TARIFF_SLOT,
-            ),
-            new EntityTypeDescriptor(
-                typeKey: EntityTypeKey::fromString('aifina.posting_journal'),
-                ownerCell: 'crm',
-                qualifiedTable: 'integration.aifina_entity_links',
-                displayName: 'Бухгалтерская проводка iFina',
-                discussionProfile: new DiscussionProfile(enabled: false),
-                driveProfile: new DriveProfile(enabled: false),
-                retentionProfile: $statutoryHold,
-                supportsBoards: false,
-                supportsSavedViews: false,
-                requiredAppSlot: self::TARIFF_SLOT,
-            ),
-        ];
+            );
+        }
+
+        return $out;
     }
 
     /**
@@ -269,83 +378,57 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
      */
     public function placements(): array
     {
-        $ks2Type = 'c'.'onstruction.ks'.'2_act';
-        $ks2PlacementId = 'aifina_ks'.'2_accounting_tab';
+        $manifest = $this->readManifestJson();
+        $placementRows = is_array($manifest['placements'] ?? null) ? $manifest['placements'] : [];
+        $out = [];
 
-        return [
-            new AppPlacementDescriptor(
-                placementId: 'aifina_main_nav',
+        foreach ($placementRows as $spec) {
+            if (! is_array($spec)) {
+                continue;
+            }
+            $placementCode = (string) ($spec['placement_code'] ?? '');
+            if ($placementCode === '') {
+                continue;
+            }
+            $slot = match ((string) ($spec['slot'] ?? '')) {
+                'navigation.sidebar.item' => PlacementSlot::LEFT_NAV_APPS,
+                'entity.card.sidebar' => PlacementSlot::ENTITY_TIMELINE_WIDGET,
+                'entity.card.tab' => PlacementSlot::ENTITY_CARD_TAB,
+                'settings.module.panel' => PlacementSlot::SETTINGS_SECTION,
+                default => PlacementSlot::ENTITY_CARD_TAB,
+            };
+            $renderMode = (string) ($spec['render_mode'] ?? 'native_packman_panel');
+            $surfaceMode = match ($renderMode) {
+                'declarative_sdui' => PlacementSurfaceMode::NATIVE_VUE,
+                'sandboxed_frame' => PlacementSurfaceMode::SANDBOXED_IFRAME,
+                'headless_action' => PlacementSurfaceMode::SERVER_ACTION_MODAL,
+                default => PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
+            };
+            $entrypoint = is_array($spec['sdui_source'] ?? null) && is_string($spec['sdui_source']['endpoint_path'] ?? null)
+                ? $spec['sdui_source']['endpoint_path']
+                : 'mfe://aifina/'.$placementCode;
+            $requiredCaps = is_array($spec['access_gate']['required_capabilities'] ?? null)
+                ? $spec['access_gate']['required_capabilities']
+                : [];
+            $targetEntityTypes = is_array($spec['target_filter']['entity_types'] ?? null)
+                ? array_values(array_map(strval(...), $spec['target_filter']['entity_types']))
+                : [];
+
+            $out[] = new AppPlacementDescriptor(
+                placementId: $placementCode,
                 appSlug: self::APP_SLUG,
-                slot: PlacementSlot::LEFT_NAV_APPS,
-                surfaceMode: PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
-                title: 'Учёт iFina',
-                entrypoint: 'https://aifina.internal.flex1.ru/embed/workspace',
+                slot: $slot,
+                surfaceMode: $surfaceMode,
+                title: (string) ($spec['i18n_title_key'] ?? $placementCode),
+                entrypoint: $entrypoint,
                 requiredAppSlot: self::TARIFF_SLOT,
-                requiredPermission: 'aifina.ledger.read',
-                targetEntityTypes: [],
-                sortOrder: 40,
-            ),
-            new AppPlacementDescriptor(
-                placementId: 'aifina_counterparty_balance_widget',
-                appSlug: self::APP_SLUG,
-                slot: PlacementSlot::ENTITY_TIMELINE_WIDGET,
-                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
-                title: 'Сальдо расчётов iFina (сч. 60/62)',
-                entrypoint: '/federated/v1/sdui/counterparty-balance',
-                requiredAppSlot: self::TARIFF_SLOT,
-                requiredPermission: 'aifina.ledger.read',
-                targetEntityTypes: ['sales.company'],
-                sortOrder: 20,
-            ),
-            new AppPlacementDescriptor(
-                placementId: 'aifina_company_reconciliation_tab',
-                appSlug: self::APP_SLUG,
-                slot: PlacementSlot::ENTITY_CARD_TAB,
-                surfaceMode: PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
-                title: 'Сверка и взаиморасчёты iFina',
-                entrypoint: 'https://aifina.internal.flex1.ru/embed/counterparty-reconciliation',
-                requiredAppSlot: self::TARIFF_SLOT,
-                requiredPermission: 'aifina.reconciliation.read',
-                targetEntityTypes: ['sales.company'],
-                sortOrder: 50,
-            ),
-            new AppPlacementDescriptor(
-                placementId: 'aifina_deal_postings_tab',
-                appSlug: self::APP_SLUG,
-                slot: PlacementSlot::ENTITY_CARD_TAB,
-                surfaceMode: PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
-                title: 'Проводки и оплаты iFina',
-                entrypoint: 'https://aifina.internal.flex1.ru/embed/deal-accounting',
-                requiredAppSlot: self::TARIFF_SLOT,
-                requiredPermission: 'aifina.ledger.read',
-                targetEntityTypes: ['sales.deal'],
-                sortOrder: 55,
-            ),
-            new AppPlacementDescriptor(
-                placementId: $ks2PlacementId,
-                appSlug: self::APP_SLUG,
-                slot: PlacementSlot::ENTITY_CARD_TAB,
-                surfaceMode: PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
-                title: 'Бухучёт акта в iFina',
-                entrypoint: 'https://aifina.internal.flex1.ru/embed/ks'.'2-postings',
-                requiredAppSlot: self::TARIFF_SLOT,
-                requiredPermission: 'aifina.ledger.read',
-                targetEntityTypes: [$ks2Type],
-                sortOrder: 60,
-            ),
-            new AppPlacementDescriptor(
-                placementId: 'aifina_settings_panel',
-                appSlug: self::APP_SLUG,
-                slot: PlacementSlot::SETTINGS_SECTION,
-                surfaceMode: PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
-                title: 'Настройки iFina',
-                entrypoint: 'https://aifina.internal.flex1.ru/embed/settings',
-                requiredAppSlot: self::TARIFF_SLOT,
-                requiredPermission: 'aifina.settings.manage',
-                targetEntityTypes: [],
-                sortOrder: 30,
-            ),
-        ];
+                requiredPermission: isset($requiredCaps[0]) && is_string($requiredCaps[0]) ? $requiredCaps[0] : null,
+                targetEntityTypes: $targetEntityTypes,
+                sortOrder: (int) ($spec['priority'] ?? 100),
+            );
+        }
+
+        return $out;
     }
 
     /**
@@ -353,76 +436,24 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
      */
     public function pinnedMcpTools(): array
     {
-        return self::PINNED_MCP_TOOL_HASHES;
-    }
+        $manifest = $this->readManifestJson();
+        $pinnedList = $manifest['external_runtime']['external_mcp']['pinned_tools'] ?? [];
+        if (! is_array($pinnedList)) {
+            return [];
+        }
 
-    /**
-     * @return array<string, array{name: string, description: string, inputSchema: array<string, mixed>}>
-     */
-    #[\NoDiscard]
-    public static function pinnedToolDefinitions(): array
-    {
-        return [
-            'aifina_get_counterparty_balance' => [
-                'name' => 'aifina_get_counterparty_balance',
-                'description' => 'Read counterparty receivable (62) and payable (60) balances and open invoices from iFina.',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'additionalProperties' => false,
-                    'required' => ['counterparty_company_ref'],
-                    'properties' => [
-                        'counterparty_company_ref' => ['type' => 'string', 'pattern' => '^sales\\.company:[0-9a-f-]{36}$'],
-                        'as_of_date' => ['type' => 'string', 'format' => 'date'],
-                    ],
-                ],
-            ],
-            'aifina_list_ledger_entries' => [
-                'name' => 'aifina_list_ledger_entries',
-                'description' => 'List general ledger posting entries in iFina filtered by period, entity reference, and account code.',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'additionalProperties' => false,
-                    'required' => ['period_start', 'period_end'],
-                    'properties' => [
-                        'period_start' => ['type' => 'string', 'format' => 'date'],
-                        'period_end' => ['type' => 'string', 'format' => 'date'],
-                        'local_entity_ref' => ['type' => 'string'],
-                        'account_code' => ['type' => 'string'],
-                        'cursor' => ['type' => 'string'],
-                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50],
-                    ],
-                ],
-            ],
-            'aifina_reconcile_invoice_status' => [
-                'name' => 'aifina_reconcile_invoice_status',
-                'description' => 'Compare CRM primary document totals with iFina general ledger postings and payment status.',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'additionalProperties' => false,
-                    'required' => ['entity_ref'],
-                    'properties' => [
-                        'entity_ref' => ['type' => 'string'],
-                    ],
-                ],
-            ],
-            'aifina_create_payment_order_draft' => [
-                'name' => 'aifina_create_payment_order_draft',
-                'description' => 'Create an unsigned draft payment order in iFina awaiting human accountant signature.',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'additionalProperties' => false,
-                    'required' => ['idempotency_key', 'counterparty_company_ref', 'amount_minor', 'vat_rate_code', 'payment_purpose', 'due_date'],
-                    'properties' => [
-                        'idempotency_key' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 128],
-                        'counterparty_company_ref' => ['type' => 'string', 'pattern' => '^sales\\.company:[0-9a-f-]{36}$'],
-                        'source_entity_ref' => ['type' => 'string'],
-                        'amount_minor' => ['type' => 'integer', 'minimum' => 1],
-                        'vat_rate_code' => ['type' => 'string'],
-                        'payment_purpose' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 210],
-                        'due_date' => ['type' => 'string', 'format' => 'date'],
-                    ],
-                ],
-            ],
-        ];
+        $map = [];
+        foreach ($pinnedList as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+            $name = (string) ($entry['name'] ?? '');
+            $sha = (string) ($entry['schema_sha256'] ?? '');
+            if ($name !== '' && $sha !== '') {
+                $map[$name] = 'jcs-sha256-v1:'.$sha;
+            }
+        }
+
+        return $map;
     }
 }

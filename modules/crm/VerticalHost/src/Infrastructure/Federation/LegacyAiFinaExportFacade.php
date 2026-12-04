@@ -166,18 +166,55 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
             if ($cursorRows !== []) {
                 $existing = (array) $cursorRows[0];
                 $currentAcked = (int) ($existing['acked_cursor_seq'] ?? 0);
-                $prevReceipt = (string) ($existing['last_ack_receipt_sha256'] ?? '');
-                if ($currentAcked >= $upToCursorSeq && ($prevReceipt === '' || hash_equals($prevReceipt, $batchReceiptSha256))) {
-                    return new AiFinaCursorAckResult(
-                        accountId: $accountId,
-                        companyId: $companyId,
-                        streamCode: self::STREAM_ACCOUNT_62,
-                        ackedCursorSeq: $currentAcked,
-                        ackOperationId: $ackOperationId,
-                        batchReceiptSha256: $batchReceiptSha256,
-                        transitionedCount: 0,
-                        idempotentReplay: true,
-                    );
+                $prevReceipt = trim((string) ($existing['last_ack_receipt_sha256'] ?? ''));
+                if ($currentAcked >= $upToCursorSeq) {
+                    if ($prevReceipt !== '') {
+                        if (! hash_equals($prevReceipt, $batchReceiptSha256)) {
+                            throw new DomainProblem(
+                                category: ProblemCategory::Conflict,
+                                errorCode: 'aifina.cursor_receipt_mismatch',
+                                detail: sprintf(
+                                    'Batch receipt SHA-256 mismatch when acknowledging already-acked cursor %d (stored %s, got %s).',
+                                    $upToCursorSeq,
+                                    $prevReceipt,
+                                    $batchReceiptSha256,
+                                ),
+                                context: [
+                                    'acked_cursor_seq' => $currentAcked,
+                                    'up_to_cursor_seq' => $upToCursorSeq,
+                                ],
+                                httpStatusOverride: 409,
+                            );
+                        }
+
+                        return new AiFinaCursorAckResult(
+                            accountId: $accountId,
+                            companyId: $companyId,
+                            streamCode: self::STREAM_ACCOUNT_62,
+                            ackedCursorSeq: $currentAcked,
+                            ackOperationId: $ackOperationId,
+                            batchReceiptSha256: $batchReceiptSha256,
+                            transitionedCount: 0,
+                            idempotentReplay: true,
+                        );
+                    }
+
+                    if ($currentAcked > 0) {
+                        throw new DomainProblem(
+                            category: ProblemCategory::Conflict,
+                            errorCode: 'aifina.cursor_receipt_mismatch',
+                            detail: sprintf(
+                                'Cannot verify replay receipt for cursor %d because stored cursor (%d) has no recorded receipt.',
+                                $upToCursorSeq,
+                                $currentAcked,
+                            ),
+                            context: [
+                                'acked_cursor_seq' => $currentAcked,
+                                'up_to_cursor_seq' => $upToCursorSeq,
+                            ],
+                            httpStatusOverride: 409,
+                        );
+                    }
                 }
             }
 
@@ -221,11 +258,14 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
 
             $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
 
-            // Transition only non-terminal rows: NEVER overwrite `posted_confirmed` or `discrepancy_flagged`!
+            // Transition only non-terminal rows: NEVER overwrite `posted_confirmed` or `discrepancy_flagged`,
+            // and bump `fence_token = fence_token + 1, locked_until = NULL` (`S06`) to fence out delayed in-flight workers!
             $transitioned = $this->db->affectingStatement(
                 <<<'SQL'
                     UPDATE integration.aifina_sync_intents
                     SET delivery_state = 'delivered_awaiting_posting',
+                        fence_token = fence_token + 1,
+                        locked_until = NULL,
                         updated_at = ?
                     WHERE account_id = ?
                       AND company_id = ?

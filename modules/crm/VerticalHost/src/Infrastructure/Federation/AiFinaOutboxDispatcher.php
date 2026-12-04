@@ -14,6 +14,7 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
+use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
 use Illuminate\Database\ConnectionInterface;
 
@@ -33,9 +34,11 @@ final readonly class AiFinaOutboxDispatcher
 {
     public const int LEASE_SECONDS = 30;
     public const int MAX_ATTEMPTS = 8;
+    public const int MIN_DISPATCH_BUDGET_MS = ExposeWire::MIN_CALLER_BUDGET_MS;
 
     /**
      * @param ?Closure(): DateTimeImmutable $clock
+     * @param ?Closure(): int $monotonicClock `(void): int` monotonic nanoseconds
      */
     public function __construct(
         private ConnectionInterface $db,
@@ -43,6 +46,7 @@ final readonly class AiFinaOutboxDispatcher
         private ?ExternalEntityLinkRepository $entityLinks = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
         private ?Closure $clock = null,
+        private ?Closure $monotonicClock = null,
     ) {}
 
     #[\NoDiscard]
@@ -197,10 +201,48 @@ final readonly class AiFinaOutboxDispatcher
         int $deadlineMonotonicNs,
         int $nowMonotonicNs,
     ): array {
+        if ($this->db->transactionLevel() > 0) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'vertical_host.external_io_inside_tx_forbidden',
+                detail: 'S04 violation: AiFinaOutboxDispatcher::dispatchBatch() must start outside any open DB transaction.',
+                httpStatusOverride: 500,
+            );
+        }
+
+        $anchorHrtimeNs = (int) hrtime(true);
+        $readMonotonicNs = function () use ($nowMonotonicNs, $anchorHrtimeNs): int {
+            if ($this->monotonicClock !== null) {
+                return ($this->monotonicClock)();
+            }
+
+            return $nowMonotonicNs + max(0, ((int) hrtime(true)) - $anchorHrtimeNs);
+        };
+
+        // S03: validate remaining monotonic WireDeadlineBudget BEFORE claiming or locking any rows!
+        $preClaimMonotonicNs = $readMonotonicNs();
+        $this->assertSufficientRemainingBudget($deadlineMonotonicNs, $preClaimMonotonicNs, 'before claiming outbox rows');
+
         $claimed = $this->claimBatchWithFence($accountId, $limit);
         $results = [];
 
-        foreach ($claimed as $intent) {
+        foreach ($claimed as $idx => $intent) {
+            $iterMonotonicNs = $readMonotonicNs();
+            if ($this->remainingBudgetMs($deadlineMonotonicNs, $iterMonotonicNs) < self::MIN_DISPATCH_BUDGET_MS) {
+                for ($remIdx = $idx, $total = count($claimed); $remIdx < $total; ++$remIdx) {
+                    $remIntent = $claimed[$remIdx];
+                    $remPrior = (string) ($remIntent['prior_delivery_state'] ?? 'pending');
+                    $_released = $this->applyFencedOutcome(
+                        intentId: (string) $remIntent['id'],
+                        expectedFenceToken: (int) $remIntent['fence_token'],
+                        nextDeliveryState: $remPrior === 'uncertain' ? 'uncertain' : 'pending',
+                        journalEntryId: null,
+                        errorCode: 'wire.deadline_exceeded',
+                    );
+                }
+                $this->assertSufficientRemainingBudget($deadlineMonotonicNs, $iterMonotonicNs, 'during batch iteration');
+            }
+
             $intentId = (string) $intent['id'];
             $companyId = (string) $intent['company_id'];
             $operationId = (string) $intent['operation_id'];
@@ -217,7 +259,7 @@ final readonly class AiFinaOutboxDispatcher
                     companyId: $companyId,
                     operationId: $operationId,
                     deadlineMonotonicNs: $deadlineMonotonicNs,
-                    nowMonotonicNs: $nowMonotonicNs,
+                    nowMonotonicNs: $iterMonotonicNs,
                 );
 
                 if ($reconciled['state'] === 'posted_confirmed' && $reconciled['journal_entry_id'] !== null) {
@@ -263,6 +305,7 @@ final readonly class AiFinaOutboxDispatcher
                     continue;
                 }
                 // Only when `state === 'absent_confirmed'` (404 from iFina) do we proceed to POST with the same operation_id!
+                $iterMonotonicNs = $readMonotonicNs();
             }
 
             $pushResult = $this->gateway->pushSyncIntent(
@@ -273,7 +316,7 @@ final readonly class AiFinaOutboxDispatcher
                 fenceToken: $fenceToken,
                 payload: $payload,
                 deadlineMonotonicNs: $deadlineMonotonicNs,
-                nowMonotonicNs: $nowMonotonicNs,
+                nowMonotonicNs: $iterMonotonicNs,
             );
 
             if ($pushResult['outcome'] === 'uncertain_timeout') {
@@ -656,6 +699,31 @@ final readonly class AiFinaOutboxDispatcher
                 lastOperationId: (string) $intent['operation_id'],
                 lastSyncedAt: $now,
             ));
+        }
+    }
+
+    private function remainingBudgetMs(int $deadlineMonotonicNs, int $nowMonotonicNs): int
+    {
+        $remainingNs = $deadlineMonotonicNs - $nowMonotonicNs;
+
+        return $remainingNs <= 0 ? 0 : intdiv($remainingNs, 1_000_000);
+    }
+
+    private function assertSufficientRemainingBudget(int $deadlineMonotonicNs, int $nowMonotonicNs, string $stage): void
+    {
+        $remainingMs = $this->remainingBudgetMs($deadlineMonotonicNs, $nowMonotonicNs);
+        if ($remainingMs < self::MIN_DISPATCH_BUDGET_MS) {
+            throw new DomainProblem(
+                category: ProblemCategory::Timeout,
+                errorCode: 'wire.deadline_exceeded',
+                detail: sprintf(
+                    'Monotonic WireDeadlineBudget (%dms) is below minimum %dms %s (S03).',
+                    $remainingMs,
+                    self::MIN_DISPATCH_BUDGET_MS,
+                    $stage,
+                ),
+                httpStatusOverride: 504,
+            );
         }
     }
 

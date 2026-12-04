@@ -19,14 +19,15 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Sdk\Operations\OperationContext;
 
 /**
- * First-party sibling SSO delegation & session revocation service (`ADR-N23`, `ADR-N24`, `CF-11`, `CF-22`):
+ * First-party sibling SSO delegation & session revocation service (`ADR-N23`, `ADR-N24`, `CF-11`, `CF-22`, `S01`, `S08`, `S11`):
  *
  * 1. `issueLaunchToken()` (`Tx0`): verifies 7-contour access + `TariffGatePort` + personal `AppSeat`
  *    (`app:accounting`, strictly zero owner bypass!) + `{authz:<acc>}:app_grant_epoch:<installed_app_id>`,
- *    and issues a single-use 60s Ed25519 `launch_token` (**Zero Token Passthrough**).
- * 2. `redeemLaunchToken()`: atomically consumes single-use `jti` (replay -> `401`), verifies `nonce` &
- *    RFC 8707 `aud`, applies 14-day grace `read_only_degraded` scope stripping on `grace_over_quota` /
- *    `read_only_over_quota`, and mints a 900s Ed25519 RFC 8707 + RFC 8693 OBO `access_token` with 4 epochs.
+ *    allowlists RFC 8707 `aud`, and issues a single-use 60s Ed25519 `launch_token` (**Zero Token Passthrough**).
+ * 2. `redeemLaunchToken()`: verifies `S08` tenant binding (`account_id`), atomically consumes single-use `jti`
+ *    (replay -> `401`), verifies `nonce` & RFC 8707 `aud`, applies 14-day grace `read_only_degraded` scope
+ *    stripping on `grace_over_quota` / `read_only_over_quota`, and mints a 900s Ed25519 RFC 8707 + RFC 8693 OBO
+ *    `access_token` with 4 epochs.
  * 3. `revokeSessions()`: increments `{authz:<acc>}:app_grant_epoch:<installed_app_id>` and dispatches
  *    signed Standard Webhooks 1.0 `flexcrm.sibling.session_revoked.v1` outside DB transactions (`S04`).
  */
@@ -46,22 +47,22 @@ final readonly class SiblingSsoDelegationService
     ];
 
     /**
-     * @param ?Closure(string): int $grantEpochReader `(string $redisKey): int`
-     * @param ?Closure(string): int $grantEpochIncrementer `(string $redisKey): int`
-     * @param ?Closure(string, string, int): void $launchJtiStore `(string $redisKey, string $nonce, int $ttlSeconds): void`
-     * @param ?Closure(string): ?string $launchJtiAtomicConsumer `(string $redisKey): ?string` (returns stored nonce once, null on replay)
-     * @param ?Closure(ExternalSessionRevokedV1, OperationContext): array{delivery_id: string, delivered: bool} $revocationWebhookSender
+     * @param Closure(string): int $grantEpochReader `(string $redisKey): int`
+     * @param Closure(string): int $grantEpochIncrementer `(string $redisKey): int`
+     * @param Closure(string, string, int): void $launchJtiStore `(string $redisKey, string $nonce, int $ttlSeconds): void`
+     * @param Closure(string): ?string $launchJtiAtomicConsumer `(string $redisKey): ?string` (returns stored nonce once, null on replay)
+     * @param Closure(ExternalSessionRevokedV1, OperationContext): array{delivery_id: string, delivered: bool} $revocationWebhookSender
      * @param ?Closure(): DateTimeImmutable $clock
      */
     public function __construct(
         private InstalledAppRepository $installedApps,
         private SiblingTokenIssuer $tokenIssuer,
-        private ?TariffGatePort $tariffGate = null,
-        private ?Closure $grantEpochReader = null,
-        private ?Closure $grantEpochIncrementer = null,
-        private ?Closure $launchJtiStore = null,
-        private ?Closure $launchJtiAtomicConsumer = null,
-        private ?Closure $revocationWebhookSender = null,
+        private TariffGatePort $tariffGate,
+        private Closure $grantEpochReader,
+        private Closure $grantEpochIncrementer,
+        private Closure $launchJtiStore,
+        private Closure $launchJtiAtomicConsumer,
+        private Closure $revocationWebhookSender,
         private ?Closure $clock = null,
     ) {}
 
@@ -91,6 +92,7 @@ final readonly class SiblingSsoDelegationService
         array $entitledFeatures = [self::FEATURE_AIFINA_FEDERATION],
         ?string $entityRef = null,
         ?string $audienceOverride = null,
+        bool $allowMcpAudience = false,
     ): array {
         $accountId = $ctx->accountId->value;
         $app = $this->requireReadableInstalledApp($accountId, $appSlug);
@@ -120,9 +122,7 @@ final readonly class SiblingSsoDelegationService
 
         $this->assertPlacementCapability($app, $placementCode, $aifinaScopes);
 
-        $audience = $audienceOverride !== null && trim($audienceOverride) !== ''
-            ? $audienceOverride
-            : self::DEFAULT_AIFINA_AUDIENCE;
+        $audience = $this->resolveAllowlistedAudience($audienceOverride, $ctx, $allowMcpAudience);
 
         $now = $this->nowUtc();
         $iat = $now->getTimestamp();
@@ -172,13 +172,11 @@ final readonly class SiblingSsoDelegationService
 
         $token = $this->tokenIssuer->issueLaunchToken($launchClaims);
 
-        if ($this->launchJtiStore !== null) {
-            ($this->launchJtiStore)(
-                self::jtiRedisKey($accountId, $jti),
-                $nonce,
-                self::LAUNCH_TOKEN_TTL_SECONDS,
-            );
-        }
+        ($this->launchJtiStore)(
+            self::jtiRedisKey($accountId, $jti),
+            $nonce,
+            self::LAUNCH_TOKEN_TTL_SECONDS,
+        );
 
         return [
             'launch_token' => $token,
@@ -190,7 +188,7 @@ final readonly class SiblingSsoDelegationService
     }
 
     /**
-     * Back-channel single-use redemption (`POST /internal/v1/crm/vertical-host/sibling/redeem-token`).
+     * Back-channel single-use redemption (`POST /internal/v1/crm/sibling/redeem-token`).
      *
      * @return array{
      *   access_token: string,
@@ -205,7 +203,17 @@ final readonly class SiblingSsoDelegationService
         string $launchToken,
         string $expectedAudience,
         string $expectedNonce,
+        ?string $expectedAccountId = null,
     ): array {
+        if (! in_array($expectedAudience, [self::DEFAULT_AIFINA_AUDIENCE, self::MCP_AIFINA_AUDIENCE], true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_token_audience_mismatch',
+                detail: sprintf('Expected audience "%s" is not an allowlisted sibling RFC 8707 resource.', $expectedAudience),
+                httpStatusOverride: 401,
+            );
+        }
+
         $now = $this->nowUtc();
         $nowUnix = $now->getTimestamp();
 
@@ -238,18 +246,36 @@ final readonly class SiblingSsoDelegationService
         $installedAppId = (string) ($launchBlock['installed_app_id'] ?? '');
         $appSlug = (string) ($launchBlock['app_slug'] ?? '');
 
-        // Atomic single-use JTI consumption: second redeem MUST fail with 401!
-        if ($this->launchJtiAtomicConsumer !== null) {
-            $consumedNonce = ($this->launchJtiAtomicConsumer)(self::jtiRedisKey($accountId, $jti));
-            if ($consumedNonce === null || ! hash_equals($consumedNonce, $expectedNonce)) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Authentication,
-                    errorCode: 'auth.sibling_launch_token_replayed',
-                    detail: 'Single-use sibling launch_token has already been redeemed or expired.',
-                    context: ['jti' => $jti],
-                    httpStatusOverride: 401,
-                );
-            }
+        if ($accountId === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_launch_claims_missing',
+                detail: 'Launch token is missing account_id claim.',
+                httpStatusOverride: 401,
+            );
+        }
+
+        // S08 tenant binding: reject cross-tenant token redemption BEFORE touching {authz:<account_id>} JTI store!
+        if ($expectedAccountId !== null && ! hash_equals($expectedAccountId, $accountId)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_tenant_mismatch',
+                detail: 'Launch token account_id does not match bound OperationContext account_id (S08).',
+                context: ['expected_account_id' => $expectedAccountId, 'token_account_id' => $accountId],
+                httpStatusOverride: 403,
+            );
+        }
+
+        // Atomic single-use JTI consumption: second redeem MUST fail closed with 401!
+        $consumedNonce = ($this->launchJtiAtomicConsumer)(self::jtiRedisKey($accountId, $jti));
+        if ($consumedNonce === null || ! hash_equals($consumedNonce, $expectedNonce)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_launch_token_replayed',
+                detail: 'Single-use sibling launch_token has already been redeemed or expired.',
+                context: ['jti' => $jti],
+                httpStatusOverride: 401,
+            );
         }
 
         $currentGrantEpoch = $this->readAppGrantEpoch($accountId, $installedAppId);
@@ -328,7 +354,7 @@ final readonly class SiblingSsoDelegationService
     }
 
     /**
-     * Issues a dedicated RFC 8707 short-lived OBO token for `McpHub -> Proxyma -> iFina MCP` (`aud = .../mcp`).
+     * Issues a dedicated RFC 8707 short-lived OBO token for internal `McpHub -> Proxyma -> iFina MCP` (`aud = .../mcp`).
      *
      * @param list<string> $activeCapabilities
      */
@@ -343,6 +369,15 @@ final readonly class SiblingSsoDelegationService
         int $appSeatEpoch = 1,
         bool $seatReadOnlyOverQuota = false,
     ): string {
+        if ($ctx->channel === 'rest') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_audience_override_forbidden',
+                detail: 'Internal MCP resource tokens cannot be minted directly from REST callers (RFC 8707).',
+                httpStatusOverride: 403,
+            );
+        }
+
         $remainingMs = $ctx->remainingBudgetMs($nowMonotonicNs);
         if ($remainingMs <= 0) {
             throw new DomainProblem(
@@ -364,12 +399,14 @@ final readonly class SiblingSsoDelegationService
             appSeatEpoch: $appSeatEpoch,
             seatReadOnlyOverQuota: $seatReadOnlyOverQuota,
             audienceOverride: self::MCP_AIFINA_AUDIENCE,
+            allowMcpAudience: true,
         );
 
         $redeemed = $this->redeemLaunchToken(
             launchToken: $launched['launch_token'],
             expectedAudience: self::MCP_AIFINA_AUDIENCE,
             expectedNonce: $launched['nonce'],
+            expectedAccountId: $ctx->accountId->value,
         );
 
         return $redeemed['access_token'];
@@ -407,9 +444,7 @@ final readonly class SiblingSsoDelegationService
         }
 
         $epochKey = self::appGrantEpochRedisKey($accountId, $installed->id);
-        $newGrantEpoch = $this->grantEpochIncrementer !== null
-            ? ($this->grantEpochIncrementer)($epochKey)
-            : ($this->readAppGrantEpoch($accountId, $installed->id) + 1);
+        $newGrantEpoch = ($this->grantEpochIncrementer)($epochKey);
 
         $event = new ExternalSessionRevokedV1(
             eventId: UuidV7::generate(),
@@ -425,9 +460,7 @@ final readonly class SiblingSsoDelegationService
             occurredAt: $this->nowUtc(),
         );
 
-        $delivery = $this->revocationWebhookSender !== null
-            ? ($this->revocationWebhookSender)($event, $ctx)
-            : ['delivery_id' => 'wh_'.$event->eventId, 'delivered' => true];
+        $delivery = ($this->revocationWebhookSender)($event, $ctx);
 
         return [
             'event' => $event,
@@ -447,6 +480,37 @@ final readonly class SiblingSsoDelegationService
     public static function jtiRedisKey(string $accountId, string $jti): string
     {
         return sprintf('{authz:%s}:sibling_launch_jti:%s', $accountId, $jti);
+    }
+
+    private function resolveAllowlistedAudience(
+        ?string $audienceOverride,
+        OperationContext $ctx,
+        bool $allowMcpAudience,
+    ): string {
+        if ($audienceOverride === null || trim($audienceOverride) === '') {
+            return self::DEFAULT_AIFINA_AUDIENCE;
+        }
+
+        if ($audienceOverride === self::DEFAULT_AIFINA_AUDIENCE && $ctx->channel !== 'rest') {
+            return self::DEFAULT_AIFINA_AUDIENCE;
+        }
+
+        if (
+            $audienceOverride === self::MCP_AIFINA_AUDIENCE
+            && $allowMcpAudience
+            && $ctx->channel !== 'rest'
+            && in_array($ctx->channel, ['wire', 'mcp', 'in_process'], true)
+        ) {
+            return self::MCP_AIFINA_AUDIENCE;
+        }
+
+        throw new DomainProblem(
+            category: ProblemCategory::Authorization,
+            errorCode: 'auth.sibling_audience_override_forbidden',
+            detail: sprintf('Sibling RFC 8707 audience override "%s" is forbidden on channel "%s".', $audienceOverride, $ctx->channel),
+            context: ['audience' => $audienceOverride, 'channel' => $ctx->channel],
+            httpStatusOverride: 403,
+        );
     }
 
     private function requireReadableInstalledApp(string $accountId, string $appSlug): InstalledApp
@@ -475,7 +539,7 @@ final readonly class SiblingSsoDelegationService
         bool $isAccountOwner,
     ): void {
         $accountId = $ctx->accountId->value;
-        if ($this->tariffGate !== null && ! $this->tariffGate->hasFeature($accountId, $app->tariffSlot, true, $ctx->policyEpoch)) {
+        if (! $this->tariffGate->hasFeature($accountId, $app->tariffSlot, true, $ctx->policyEpoch)) {
             throw new DomainProblem(
                 category: ProblemCategory::EntitlementRequired,
                 errorCode: 'entitlements.tariff_slot_required',
@@ -517,8 +581,14 @@ final readonly class SiblingSsoDelegationService
     private function assertPlacementCapability(InstalledApp $app, string $placementCode, array $grantedAifinaScopes): void
     {
         $placements = $app->manifestSnapshot['placements'] ?? [];
-        if (! is_array($placements)) {
-            return;
+        if (! is_array($placements) || $placements === [] || trim($placementCode) === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.unknown_placement_code',
+                detail: sprintf('Placement "%s" is not declared in manifest for "%s".', $placementCode, $app->slug),
+                context: ['app_slug' => $app->slug, 'placement_code' => $placementCode],
+                httpStatusOverride: 422,
+            );
         }
 
         foreach ($placements as $spec) {
@@ -542,14 +612,18 @@ final readonly class SiblingSsoDelegationService
 
             return;
         }
+
+        throw new DomainProblem(
+            category: ProblemCategory::Validation,
+            errorCode: 'vertical_host.unknown_placement_code',
+            detail: sprintf('Placement "%s" is not declared in manifest for "%s".', $placementCode, $app->slug),
+            context: ['app_slug' => $app->slug, 'placement_code' => $placementCode],
+            httpStatusOverride: 422,
+        );
     }
 
     private function readAppGrantEpoch(string $accountId, string $installedAppId): int
     {
-        if ($this->grantEpochReader === null) {
-            return 1;
-        }
-
         return max(1, ($this->grantEpochReader)(self::appGrantEpochRedisKey($accountId, $installedAppId)));
     }
 

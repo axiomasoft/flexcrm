@@ -28,7 +28,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Resolve external sibling accounting EntityRef links and RedactedEntityBadge previews.',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/vertical-host/sibling/entity-links/resolve', successStatus: 200)]
-#[ExposeWire(path: '/internal/v1/vertical-host/sibling/resolve-entity-links', allowedCallers: ['crm', 'files', 'messenger', 'ai'], mutation: false)]
+#[ExposeWire(path: '/internal/v1/crm/sibling/resolve-entity-links', allowedCallers: ['crm', 'files', 'messenger', 'ai'], mutation: false)]
 final readonly class ResolveExternalEntityLinksQuery
 {
     private const string TARIFF_SLOT_ACCOUNTING = 'app:accounting';

@@ -215,7 +215,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_int_aifina_entity_links_del ON integration.aifina_entity_links
-                AS PERMISSIVE FOR DELETE TO crm_core_runtime
+                AS PERMISSIVE FOR DELETE TO crm_core_runtime, crm_core_worker
                 USING (
                     account_id = (SELECT COALESCE(access.ctx_account_id(), NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid))
                     AND company_id = ANY((SELECT access.ctx_visible_company_ids()))
@@ -250,7 +250,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_int_aifina_sync_intents_del ON integration.aifina_sync_intents
-                AS PERMISSIVE FOR DELETE TO crm_core_runtime
+                AS PERMISSIVE FOR DELETE TO crm_core_runtime, crm_core_worker
                 USING (
                     account_id = (SELECT COALESCE(access.ctx_account_id(), NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid))
                     AND company_id = ANY((SELECT access.ctx_visible_company_ids()))
@@ -285,7 +285,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_int_aifina_export_cursors_del ON integration.aifina_export_cursors
-                AS PERMISSIVE FOR DELETE TO crm_core_runtime
+                AS PERMISSIVE FOR DELETE TO crm_core_runtime, crm_core_worker
                 USING (
                     account_id = (SELECT COALESCE(access.ctx_account_id(), NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid))
                     AND company_id = ANY((SELECT access.ctx_visible_company_ids()))
@@ -320,7 +320,7 @@ return new class extends FlexTenantMigration
                 );
 
             CREATE POLICY p_int_aifina_reconciliation_runs_del ON integration.aifina_reconciliation_runs
-                AS PERMISSIVE FOR DELETE TO crm_core_runtime
+                AS PERMISSIVE FOR DELETE TO crm_core_runtime, crm_core_worker
                 USING (
                     account_id = (SELECT COALESCE(access.ctx_account_id(), NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid))
                     AND company_id = ANY((SELECT access.ctx_visible_company_ids()))

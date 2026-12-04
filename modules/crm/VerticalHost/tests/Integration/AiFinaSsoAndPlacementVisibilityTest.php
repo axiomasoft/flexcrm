@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Integration;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Entitlements\EntitlementDecision;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
@@ -31,88 +34,12 @@ use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\ProxymaSiblingGateway;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\Ed25519SiblingTokenIssuer;
 use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;
+use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
 use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-
-$repoRoot = dirname(__DIR__, 5);
-if (is_file($repoRoot.'/packages/testing/tests/bootstrap.php')) {
-    require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
-}
-foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeRest.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
-    '/packages/sdk/src/Access/PermissionCatalogContributor.php',
-    '/packages/sdk/src/Access/PermissionDefinition.php',
-    '/packages/sdk/src/Access/RolePresetGrant.php',
-    '/packages/sdk/src/Settings/SettingsScopeLevel.php',
-    '/packages/sdk/src/Settings/SettingDefinition.php',
-    '/packages/sdk/src/Settings/ModuleSettingsContributor.php',
-    '/packages/sdk/src/Entity/EntityTypeKey.php',
-    '/packages/sdk/src/Entity/EntityRef.php',
-    '/packages/sdk/src/Entity/EntitySummaryItem.php',
-    '/packages/sdk/src/Entity/EntityAccessRequestItem.php',
-    '/packages/sdk/src/Entity/EntityAccessDecision.php',
-    '/packages/sdk/src/Entity/DiscussionProfile.php',
-    '/packages/sdk/src/Entity/DriveProfile.php',
-    '/packages/sdk/src/Entity/RetentionProfile.php',
-    '/packages/sdk/src/Entity/EntityTypeDescriptor.php',
-    '/packages/sdk/src/Placements/PlacementSlot.php',
-    '/packages/sdk/src/Placements/PlacementSurfaceMode.php',
-    '/packages/sdk/src/Placements/AppPlacementDescriptor.php',
-    '/packages/sdk/src/FederatedModuleContract.php',
-    '/packages/sdk/src/Federation/FederatedModule.php',
-    '/packages/sdk/src/Verticals/PurgeBlocker.php',
-    '/modules/crm/Access/src/Contracts/FieldPolicyMode.php',
-    '/modules/crm/Access/src/Contracts/ResolvedFieldPolicy.php',
-    '/modules/crm/Access/src/Contracts/FieldPolicyEnforcer.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppCode.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppLifecycleState.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/PlacementMatchContext.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/ResolvedPlacement.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/InstalledApp.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/AppLifecycleEvent.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/ExternalEntityLink.php',
-    '/modules/crm/VerticalHost/src/Domain/Events/ExternalSessionRevokedV1.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/InstalledAppRepository.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/ExternalEntityLinkRepository.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/SiblingTokenIssuer.php',
-    '/modules/crm/VerticalHost/src/Presentation/SduiPayloadSanitizer.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Security/Ed25519SiblingTokenIssuer.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaFederatedModule.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/ProxymaSiblingGateway.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaEntityAuthorityAdapter.php',
-    '/modules/crm/VerticalHost/src/Application/Services/PlacementResolver.php',
-    '/modules/crm/VerticalHost/src/Application/Services/SiblingSsoDelegationService.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsAction.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolveExternalEntityLinksInput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolveExternalEntityLinksOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolveExternalEntityLinksQuery.php',
-] as $rel) {
-    if (is_file($repoRoot.$rel)) {
-        require_once $repoRoot.$rel;
-    }
-}
 
 final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
 {
@@ -228,6 +155,7 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
                 launchToken: $launched['launch_token'],
                 expectedAudience: 'https://aifina.internal.flex1.ru',
                 expectedNonce: $launched['nonce'],
+                expectedAccountId: self::ACCOUNT_ID,
             );
             self::assertSame(900, $redeemed['expires_in']);
             self::assertSame('read_write', $redeemed['claims']['flexcrm']['seat_access_mode']);
@@ -241,12 +169,25 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
         $federatedModule = new AiFinaFederatedModule();
         $installed = $this->makeInstalledAiFina($federatedModule, AppLifecycleState::Active, $now);
         $appRepo = $this->makeAppRepo($installed);
-        $sanitizer = new SduiPayloadSanitizer($this->makeFieldPolicyEnforcer([]));
+        $flsEnforcer = $this->makeFieldPolicyEnforcer([]);
+        $sanitizer = new SduiPayloadSanitizer($flsEnforcer);
         $resolver = new PlacementResolver($appRepo, $sanitizer->sanitize(...));
 
         $linkRepo = $this->makeSeededLinkRepository($now);
-        $authority = new AiFinaEntityAuthorityAdapter($linkRepo);
-        $query = new ResolveExternalEntityLinksQuery($linkRepo);
+        $authority = new AiFinaEntityAuthorityAdapter(
+            links: $linkRepo,
+            fieldPolicyEnforcer: $flsEnforcer,
+            capabilitiesResolver: static fn (OperationContext $c): array => $c->hasLicensedAppSlot('app:accounting')
+                ? ['aifina.ledger.read', 'aifina.reconciliation.read']
+                : ['sales.deals.read'],
+        );
+        $query = new ResolveExternalEntityLinksQuery(
+            links: $linkRepo,
+            fieldPolicyEnforcer: $flsEnforcer,
+            capabilitiesResolver: static fn (OperationContext $c): array => $c->hasLicensedAppSlot('app:accounting')
+                ? ['aifina.ledger.read', 'aifina.reconciliation.read']
+                : ['sales.deals.read'],
+        );
 
         for ($userNo = 3; $userNo <= 100; ++$userNo) {
             $userId = sprintf('01960000-0000-7000-8000-%012d', $userNo);
@@ -316,6 +257,55 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
     }
 
     #[Test]
+    public function postingJournalAntiOracleExistsAndResolveAccessPreventExistenceLeak(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
+        $linkRepo = $this->makeSeededLinkRepository($now);
+
+        $invoiceRef = EntityRef::of('aifina.invoice', self::INVOICE_ID);
+        $journalRef = EntityRef::of('aifina.posting_journal', self::JOURNAL_ID);
+
+        $authority = new AiFinaEntityAuthorityAdapter(
+            links: $linkRepo,
+            capabilitiesResolver: static fn (OperationContext $c): array => $c->hasLicensedAppSlot('app:accounting')
+                ? ['aifina.reconciliation.read'] // intentionally omit `aifina.ledger.read` on fallback!
+                : ['sales.deals.read'],
+        );
+
+        // 1. Base employee WITHOUT `app:accounting` seat -> `exists()` returns FALSE for `aifina.posting_journal` (ADR-N12 anti-oracle!)
+        $baseUserCtx = $this->makeContext('01960000-0000-7000-8000-000000000050', ['plan:base']);
+        $existsForBaseUser = $authority->exists([$invoiceRef, $journalRef], $baseUserCtx, ['aifina.ledger.read']);
+        self::assertTrue($existsForBaseUser[$invoiceRef->toUrn()]);
+        self::assertFalse($existsForBaseUser[$journalRef->toUrn()]);
+
+        // 2. Seat holder WITH `app:accounting` seat but WITHOUT `aifina.ledger.read` capability -> `exists()` STILL returns FALSE!
+        $reconciliationOnlySeatCtx = $this->makeContext('01960000-0000-7000-8000-000000000002', ['plan:base', 'app:accounting']);
+        $existsWithoutLedgerPerm = $authority->exists([$invoiceRef, $journalRef], $reconciliationOnlySeatCtx);
+        self::assertTrue($existsWithoutLedgerPerm[$invoiceRef->toUrn()]);
+        self::assertFalse($existsWithoutLedgerPerm[$journalRef->toUrn()]);
+
+        $accessDecisions = $authority->resolveAccess(
+            [
+                new EntityAccessRequestItem($invoiceRef->type, $invoiceRef->id),
+                new EntityAccessRequestItem($journalRef->type, $journalRef->id),
+            ],
+            $reconciliationOnlySeatCtx,
+            ['aifina.reconciliation.read'],
+        );
+        self::assertTrue($accessDecisions[$invoiceRef->toUrn()]->visible);
+        self::assertFalse($accessDecisions[$journalRef->toUrn()]->visible);
+
+        // 3. Authorized accountant WITH `app:accounting` seat AND `aifina.ledger.read` -> `exists()` returns TRUE!
+        $existsForAccountant = $authority->exists(
+            [$invoiceRef, $journalRef],
+            $reconciliationOnlySeatCtx,
+            ['aifina.reconciliation.read', 'aifina.ledger.read'],
+        );
+        self::assertTrue($existsForAccountant[$invoiceRef->toUrn()]);
+        self::assertTrue($existsForAccountant[$journalRef->toUrn()]);
+    }
+
+    #[Test]
     public function replayedLaunchTokenRejectedAndSeatRevocationTriggersWebhook(): void
     {
         $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
@@ -371,15 +361,17 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
             launchToken: $launched['launch_token'],
             expectedAudience: 'https://aifina.internal.flex1.ru',
             expectedNonce: $launched['nonce'],
+            expectedAccountId: self::ACCOUNT_ID,
         );
         self::assertNotEmpty($firstRedeem['access_token']);
 
         // Replay of the exact same launch_token MUST fail with 401!
         try {
-            $_replayed = $sso->redeemLaunchToken(
+            $_ = $sso->redeemLaunchToken(
                 launchToken: $launched['launch_token'],
                 expectedAudience: 'https://aifina.internal.flex1.ru',
                 expectedNonce: $launched['nonce'],
+                expectedAccountId: self::ACCOUNT_ID,
             );
             self::fail('Expected replayed launch_token to be rejected with 401.');
         } catch (DomainProblem $e) {
@@ -444,6 +436,7 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
             launchToken: $launched['launch_token'],
             expectedAudience: 'https://aifina.internal.flex1.ru',
             expectedNonce: $launched['nonce'],
+            expectedAccountId: self::ACCOUNT_ID,
         );
 
         $flex = $redeemed['claims']['flexcrm'];
@@ -510,11 +503,37 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
         DateTimeImmutable $now,
         array &$epochs,
         array &$jtiStore,
-        ?\Closure $webhookSender = null,
+        ?Closure $webhookSender = null,
     ): SiblingSsoDelegationService {
+        $tariffGate = new readonly class implements TariffGatePort
+        {
+            public function withinRequest(Closure $work): mixed
+            {
+                return $work($this);
+            }
+            public function hasFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): bool
+            {
+                return true;
+            }
+            public function requireFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): EntitlementDecision
+            {
+                return new EntitlementDecision(true, $minimumEpoch, 'ok');
+            }
+            public function limitFor(string $accountId, string $quotaKey, bool $write = false, int $minimumEpoch = 1, bool $localEntityCap = false): ?string
+            {
+                return null;
+            }
+        };
+
+        $resolvedWebhookSender = $webhookSender ?? static fn (ExternalSessionRevokedV1 $ev): array => [
+            'delivery_id' => 'msg_'.$ev->eventId,
+            'delivered' => true,
+        ];
+
         return new SiblingSsoDelegationService(
             installedApps: $appRepo,
             tokenIssuer: $issuer,
+            tariffGate: $tariffGate,
             grantEpochReader: static fn (string $k): int => $epochs[$k] ?? 1,
             grantEpochIncrementer: static function (string $k) use (&$epochs): int {
                 $epochs[$k] = ($epochs[$k] ?? 1) + 1;
@@ -533,7 +552,7 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
 
                 return $v;
             },
-            revocationWebhookSender: $webhookSender,
+            revocationWebhookSender: $resolvedWebhookSender,
             clock: static fn (): DateTimeImmutable => $now,
         );
     }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application\Actions;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -26,7 +28,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Issue a single-use 60s Ed25519 launch_token for a 1st-party sibling application in Tx0 (Zero Token Passthrough).',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/vertical-host/sibling/launch-token', successStatus: 200)]
-#[ExposeWire(path: '/internal/v1/vertical-host/sibling/launch-token', allowedCallers: ['crm', 'ai'], mutation: true)]
+#[ExposeWire(path: '/internal/v1/crm/sibling/launch-token', allowedCallers: ['crm', 'ai'], mutation: true)]
 #[RequiresEntitlement(appSlot: 'app:accounting', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'aifina.ledger.read')]
 final readonly class IssueSiblingLaunchTokenAction
@@ -51,18 +53,27 @@ final readonly class IssueSiblingLaunchTokenAction
     #[\NoDiscard]
     public function execute(IssueSiblingLaunchTokenInput $input, OperationContext $ctx): IssueSiblingLaunchTokenOutput
     {
-        $resolved = $this->seatContextResolver !== null
-            ? ($this->seatContextResolver)($ctx)
-            : [
-                'capabilities' => ['aifina.ledger.read'],
-                'seat_allocation_id' => $ctx->hasLicensedAppSlot('app:accounting') ? $ctx->actorUserId->value : '',
-                'rev_epoch' => 1,
-                'role_epoch' => max(1, $ctx->policyEpoch),
-                'app_seat_epoch' => max(1, $ctx->policyEpoch),
-                'seat_read_only_over_quota' => false,
-                'is_account_owner' => false,
-                'entitled_features' => [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION],
-            ];
+        if ($this->seatContextResolver === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'vertical_host.seat_context_resolver_unconfigured',
+                detail: 'Sibling SSO seatContextResolver must be configured (fail closed; zero fabricated seat/entitlement fallbacks).',
+                httpStatusOverride: 500,
+            );
+        }
+
+        $isInternalAiWireCaller = $ctx->channel === 'wire' && $ctx->callerCell === 'ai';
+        if ($input->audienceOverride !== null && trim($input->audienceOverride) !== '' && ! $isInternalAiWireCaller) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_audience_override_forbidden',
+                detail: 'REST callers are forbidden from overriding RFC 8707 sibling audience.',
+                context: ['audience' => $input->audienceOverride, 'channel' => $ctx->channel],
+                httpStatusOverride: 403,
+            );
+        }
+
+        $resolved = ($this->seatContextResolver)($ctx);
 
         $issued = $this->ssoService->issueLaunchToken(
             ctx: $ctx,
@@ -77,7 +88,8 @@ final readonly class IssueSiblingLaunchTokenAction
             isAccountOwner: $resolved['is_account_owner'],
             entitledFeatures: $resolved['entitled_features'],
             entityRef: $input->entityRef,
-            audienceOverride: $input->audienceOverride,
+            audienceOverride: $isInternalAiWireCaller ? $input->audienceOverride : null,
+            allowMcpAudience: $isInternalAiWireCaller,
         );
 
         return new IssueSiblingLaunchTokenOutput(

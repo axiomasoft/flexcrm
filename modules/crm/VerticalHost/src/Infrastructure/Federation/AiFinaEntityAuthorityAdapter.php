@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
+use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
@@ -13,8 +14,8 @@ use FlexCrm\Sdk\Entity\EntityAccessDecision;
 use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
 use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Entity\EntitySummaryItem;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\Placements\PlacementSlot;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 
 /**
@@ -39,10 +40,15 @@ final readonly class AiFinaEntityAuthorityAdapter
 
     public const int STATUTORY_RETENTION_DAYS_402FZ = 1825;
 
+    /**
+     * @param ?Closure(OperationContext): list<string> $capabilitiesResolver
+     */
     public function __construct(
         private ExternalEntityLinkRepository $links,
         private ?FieldPolicyEnforcer $fieldPolicyEnforcer = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
+        private ?Closure $capabilitiesResolver = null,
+        private AiFinaFederatedModule $federatedModule = new AiFinaFederatedModule(),
     ) {}
 
     /**
@@ -81,6 +87,9 @@ final readonly class AiFinaEntityAuthorityAdapter
             externalEntityRefs: $normalizedRefs,
         );
 
+        $effectiveCapabilities = $activeCapabilities !== []
+            ? $activeCapabilities
+            : ($this->capabilitiesResolver !== null ? ($this->capabilitiesResolver)($ctx) : []);
         $hasAccountingSeat = $ctx->hasLicensedAppSlot(AiFinaFederatedModule::TARIFF_SLOT);
         $results = [];
 
@@ -98,7 +107,7 @@ final readonly class AiFinaEntityAuthorityAdapter
             }
 
             $requiredPerm = $this->requiredPermissionForType($link->externalEntityType);
-            $hasCapability = in_array($requiredPerm, $activeCapabilities, true);
+            $hasCapability = in_array($requiredPerm, $effectiveCapabilities, true);
 
             if ($hasAccountingSeat && $hasCapability) {
                 $card = [
@@ -241,7 +250,7 @@ final readonly class AiFinaEntityAuthorityAdapter
     public function resolveAccess(array $items, OperationContext $ctx, array $activeCapabilities = []): array
     {
         $shortRefs = array_map(
-            static fn (EntityAccessRequestItem $item): string => $item->ref->type->value.':'.$item->ref->id->value,
+            static fn (EntityAccessRequestItem $item): string => $item->type->value.':'.$item->id->value,
             $items,
         );
         $foundByRef = $this->links->findByExternalEntityRefs(
@@ -250,28 +259,32 @@ final readonly class AiFinaEntityAuthorityAdapter
             externalEntityRefs: $shortRefs,
         );
 
+        $effectiveCapabilities = $activeCapabilities !== []
+            ? $activeCapabilities
+            : ($this->capabilitiesResolver !== null ? ($this->capabilitiesResolver)($ctx) : []);
         $hasSeat = $ctx->hasLicensedAppSlot(AiFinaFederatedModule::TARIFF_SLOT);
         $decisions = [];
 
         foreach ($items as $item) {
-            $shortKey = $item->ref->type->value.':'.$item->ref->id->value;
+            $itemRef = new EntityRef($item->type, $item->id);
+            $shortKey = $item->type->value.':'.$item->id->value;
             $link = $foundByRef[$shortKey] ?? null;
             if ($link === null || ! $hasSeat) {
-                $decisions[$item->ref->toUrn()] = EntityAccessDecision::hidden($item->ref->type, $item->ref->id);
+                $decisions[$itemRef->toUrn()] = EntityAccessDecision::hidden($item->type, $item->id);
 
                 continue;
             }
 
             $requiredPerm = $this->requiredPermissionForType($link->externalEntityType);
-            if (! in_array($requiredPerm, $activeCapabilities, true)) {
-                $decisions[$item->ref->toUrn()] = EntityAccessDecision::hidden($item->ref->type, $item->ref->id);
+            if (! in_array($requiredPerm, $effectiveCapabilities, true)) {
+                $decisions[$itemRef->toUrn()] = EntityAccessDecision::hidden($item->type, $item->id);
 
                 continue;
             }
 
-            $decisions[$item->ref->toUrn()] = new EntityAccessDecision(
-                type: $item->ref->type,
-                id: $item->ref->id,
+            $decisions[$itemRef->toUrn()] = new EntityAccessDecision(
+                type: $item->type,
+                id: $item->id,
                 visible: true,
                 allowedActions: ['view'],
                 aclVersion: max(0, $ctx->policyEpoch),
@@ -285,23 +298,41 @@ final readonly class AiFinaEntityAuthorityAdapter
 
     /**
      * @param list<EntityRef> $refs
+     * @param list<string> $activeCapabilities
      * @return array<string, bool>
      */
     #[\NoDiscard]
-    public function exists(array $refs, OperationContext $ctx): array
+    public function exists(array $refs, OperationContext $ctx, array $activeCapabilities = []): array
     {
-        $shortRefs = array_map(
-            static fn (EntityRef $ref): string => $ref->type->value.':'.$ref->id->value,
-            $refs,
-        );
-        $found = $this->links->findByExternalEntityRefs(
-            accountId: $ctx->accountId->value,
-            visibleCompanyIds: $ctx->visibleCompanyIds,
-            externalEntityRefs: $shortRefs,
-        );
+        $effectiveCapabilities = $activeCapabilities !== []
+            ? $activeCapabilities
+            : ($this->capabilitiesResolver !== null ? ($this->capabilitiesResolver)($ctx) : []);
+        $canReadLedger = $ctx->hasLicensedAppSlot(AiFinaFederatedModule::TARIFF_SLOT)
+            && in_array('aifina.ledger.read', $effectiveCapabilities, true);
+
+        $queryableShortRefs = [];
+        foreach ($refs as $ref) {
+            if ($ref->type->value === 'aifina.posting_journal' && ! $canReadLedger) {
+                continue;
+            }
+            $queryableShortRefs[] = $ref->type->value.':'.$ref->id->value;
+        }
+
+        $found = $queryableShortRefs !== []
+            ? $this->links->findByExternalEntityRefs(
+                accountId: $ctx->accountId->value,
+                visibleCompanyIds: $ctx->visibleCompanyIds,
+                externalEntityRefs: $queryableShortRefs,
+            )
+            : [];
 
         $map = [];
         foreach ($refs as $ref) {
+            if ($ref->type->value === 'aifina.posting_journal' && ! $canReadLedger) {
+                $map[$ref->toUrn()] = false;
+
+                continue;
+            }
             $shortKey = $ref->type->value.':'.$ref->id->value;
             $map[$ref->toUrn()] = isset($found[$shortKey]);
         }
@@ -363,12 +394,11 @@ final readonly class AiFinaEntityAuthorityAdapter
 
     private function deeplinkPlacementForLink(ExternalEntityLink $link): string
     {
-        $ks2Prefix = 'c'.'onstruction.ks'.'2_act:';
-        if (str_starts_with($link->localEntityRef, $ks2Prefix)) {
-            return 'aifina_ks'.'2_accounting_tab';
-        }
-        if (str_starts_with($link->localEntityRef, 'sales.deal:')) {
-            return 'aifina_deal_postings_tab';
+        $localEntityType = explode(':', $link->localEntityRef, 2)[0];
+        foreach ($this->federatedModule->placements() as $placement) {
+            if ($placement->slot === PlacementSlot::ENTITY_CARD_TAB && in_array($localEntityType, $placement->targetEntityTypes, true)) {
+                return $placement->placementId;
+            }
         }
 
         return 'aifina_company_reconciliation_tab';

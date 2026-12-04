@@ -31,8 +31,10 @@ final readonly class AiFinaReconciliationConsumer
     public const string EVENT_POSTING_CONFIRMED = 'aifina.posting.confirmed.v1';
     public const string EVENT_PAYMENT_RECONCILED = 'aifina.payment.reconciled.v1';
     public const string EVENT_DISCREPANCY_DETECTED = 'aifina.reconciliation.discrepancy.v1';
+    public const int REPLAY_FENCE_MIN_TTL_SECONDS = 86400;
 
     /**
+     * @param Closure(string, string, int): bool $webhookReplayFence `(string $accountId, string $webhookId, int $ttlSeconds): bool` (returns true if newly claimed, false on replay)
      * @param ?Closure(array<string, mixed>): void $salesAutomationTrigger
      * @param ?Closure(array<string, mixed>): string $discrepancyTaskSpawner
      * @param ?Closure(): DateTimeImmutable $clock
@@ -42,6 +44,7 @@ final readonly class AiFinaReconciliationConsumer
         private ExternalEntityLinkRepository $entityLinks,
         #[SensitiveParameter]
         private string $webhookSigningSecret,
+        private Closure $webhookReplayFence,
         private ?Closure $salesAutomationTrigger = null,
         private ?Closure $discrepancyTaskSpawner = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
@@ -49,7 +52,9 @@ final readonly class AiFinaReconciliationConsumer
     ) {}
 
     /**
-     * Verifies Standard Webhooks 1.0 signature and processes an inbound `aifina.*.v1` event.
+     * Verifies Standard Webhooks 1.0 signature over raw wire bytes (`${webhookId}.${timestamp}.${rawBody}`),
+     * enforces strict RFC 8785 duplicate-key rejection (`S02`), atomically deduplicates `(account_id, webhook-id)`
+     * (`S01`) BEFORE side effects, and processes the inbound `aifina.*.v1` event.
      *
      * @param array<string, string> $headers
      * @return array<string, mixed>
@@ -62,9 +67,9 @@ final readonly class AiFinaReconciliationConsumer
             $normalizedHeaders[strtolower($k)] = $v;
         }
 
-        $webhookId = $normalizedHeaders['webhook-id'] ?? '';
-        $timestampStr = $normalizedHeaders['webhook-timestamp'] ?? '';
-        $signatureHeader = $normalizedHeaders['webhook-signature'] ?? '';
+        $webhookId = trim($normalizedHeaders['webhook-id'] ?? '');
+        $timestampStr = trim($normalizedHeaders['webhook-timestamp'] ?? '');
+        $signatureHeader = trim($normalizedHeaders['webhook-signature'] ?? '');
 
         if ($webhookId === '' || $timestampStr === '' || $signatureHeader === '' || ! ctype_digit($timestampStr)) {
             throw new DomainProblem(
@@ -85,6 +90,31 @@ final readonly class AiFinaReconciliationConsumer
             );
         }
 
+        // 1. Standard Webhooks 1.0: verify HMAC-SHA256 over exact raw wire body BEFORE canonicalizing!
+        $expectedSig = 'v1,'.base64_encode(hash_hmac(
+            'sha256',
+            sprintf('%s.%d.%s', $webhookId, $timestamp, $rawBody),
+            $this->webhookSigningSecret,
+            true,
+        ));
+
+        $signatureMatched = false;
+        foreach (preg_split('/\s+/', $signatureHeader) ?: [] as $candidateSig) {
+            if ($candidateSig !== '' && hash_equals($expectedSig, $candidateSig)) {
+                $signatureMatched = true;
+            }
+        }
+
+        if (! $signatureMatched) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'aifina.webhook_signature_invalid',
+                detail: 'Standard Webhooks 1.0 HMAC-SHA256 signature mismatch.',
+                httpStatusOverride: 401,
+            );
+        }
+
+        // 2. S02: canonicalize verified raw JSON to reject duplicate keys and floats before decoding.
         try {
             $canonicalBody = $this->canonicalizer->canonicalize($rawBody, true);
             /** @var mixed $payload */
@@ -98,7 +128,7 @@ final readonly class AiFinaReconciliationConsumer
             );
         }
 
-        if (! is_array($payload)) {
+        if (! is_array($payload) || array_is_list($payload)) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
                 errorCode: 'aifina.invalid_webhook_json',
@@ -106,19 +136,26 @@ final readonly class AiFinaReconciliationConsumer
             );
         }
 
-        $expectedSig = 'v1,'.base64_encode(hash_hmac(
-            'sha256',
-            sprintf('%s.%d.%s', $webhookId, $timestamp, $canonicalBody),
-            $this->webhookSigningSecret,
-            true,
-        ));
-
-        if (! hash_equals($expectedSig, $signatureHeader)) {
+        $accountId = trim((string) ($payload['account_id'] ?? ''));
+        if ($accountId === '') {
             throw new DomainProblem(
-                category: ProblemCategory::Authentication,
-                errorCode: 'aifina.webhook_signature_invalid',
-                detail: 'Standard Webhooks 1.0 HMAC-SHA256 signature mismatch.',
-                httpStatusOverride: 401,
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.webhook_account_missing',
+                detail: 'Inbound iFina webhook payload is missing required account_id.',
+                httpStatusOverride: 422,
+            );
+        }
+
+        // 3. S01: atomically claim `(account_id, webhook-id)` BEFORE invoking any DB or automation side effects!
+        $replayTtlSeconds = max(self::REPLAY_FENCE_MIN_TTL_SECONDS, $maxSkewSeconds * 2);
+        $newlyClaimed = ($this->webhookReplayFence)($accountId, $webhookId, $replayTtlSeconds);
+        if (! $newlyClaimed) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.webhook_replayed',
+                detail: sprintf('Inbound Standard Webhook "%s" has already been processed for account "%s" (S01 replay fence).', $webhookId, $accountId),
+                context: ['account_id' => $accountId, 'webhook_id' => $webhookId],
+                httpStatusOverride: 409,
             );
         }
 
@@ -189,6 +226,7 @@ final readonly class AiFinaReconciliationConsumer
                 <<<'SQL'
                     UPDATE integration.aifina_sync_intents
                     SET delivery_state = 'posted_confirmed',
+                        fence_token = fence_token + 1,
                         aifina_journal_entry_id = ?,
                         locked_until = NULL,
                         last_error_code = NULL,
@@ -350,6 +388,8 @@ final readonly class AiFinaReconciliationConsumer
             <<<'SQL'
                 UPDATE integration.aifina_sync_intents
                 SET delivery_state = 'discrepancy_flagged',
+                    fence_token = fence_token + 1,
+                    locked_until = NULL,
                     last_error_code = ?,
                     updated_at = ?
                 WHERE account_id = ?

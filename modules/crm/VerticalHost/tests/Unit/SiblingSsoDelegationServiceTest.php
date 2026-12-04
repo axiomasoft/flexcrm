@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Entitlements\EntitlementDecision;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
@@ -29,77 +32,12 @@ use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-
-$repoRoot = dirname(__DIR__, 5);
-foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeRest.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
-    '/packages/sdk/src/Access/PermissionCatalogContributor.php',
-    '/packages/sdk/src/Access/PermissionDefinition.php',
-    '/packages/sdk/src/Access/RolePresetGrant.php',
-    '/packages/sdk/src/Settings/SettingsScopeLevel.php',
-    '/packages/sdk/src/Settings/SettingDefinition.php',
-    '/packages/sdk/src/Settings/ModuleSettingsContributor.php',
-    '/packages/sdk/src/Entity/EntityTypeKey.php',
-    '/packages/sdk/src/Entity/DiscussionProfile.php',
-    '/packages/sdk/src/Entity/DriveProfile.php',
-    '/packages/sdk/src/Entity/RetentionProfile.php',
-    '/packages/sdk/src/Entity/EntityTypeDescriptor.php',
-    '/packages/sdk/src/Placements/PlacementSlot.php',
-    '/packages/sdk/src/Placements/PlacementSurfaceMode.php',
-    '/packages/sdk/src/Placements/AppPlacementDescriptor.php',
-    '/packages/sdk/src/FederatedModuleContract.php',
-    '/packages/sdk/src/Federation/FederatedModule.php',
-    '/modules/crm/Access/src/Contracts/FieldPolicyMode.php',
-    '/modules/crm/Access/src/Contracts/ResolvedFieldPolicy.php',
-    '/modules/crm/Access/src/Contracts/FieldPolicyEnforcer.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppCode.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppLifecycleState.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/PlacementMatchContext.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/InstalledApp.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/AppLifecycleEvent.php',
-    '/modules/crm/VerticalHost/src/Domain/Events/ExternalSessionRevokedV1.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/InstalledAppRepository.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/SiblingTokenIssuer.php',
-    '/modules/crm/VerticalHost/src/Presentation/SduiPayloadSanitizer.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Security/Ed25519SiblingTokenIssuer.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaFederatedModule.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/ProxymaSiblingGateway.php',
-    '/modules/crm/VerticalHost/src/Application/Services/SiblingSsoDelegationService.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/IssueSiblingLaunchTokenInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/IssueSiblingLaunchTokenOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/IssueSiblingLaunchTokenAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RedeemSiblingLaunchTokenInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RedeemSiblingLaunchTokenOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RedeemSiblingLaunchTokenAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsAction.php',
-] as $rel) {
-    if (is_file($repoRoot.$rel)) {
-        require_once $repoRoot.$rel;
-    }
-}
+use RuntimeException;
 
 final class SiblingSsoDelegationServiceTest extends TestCase
 {
     private const string ACCOUNT_ID = '01960000-0000-7000-8000-000000000042';
+    private const string FOREIGN_ACCOUNT_ID = '01960000-0000-7000-8000-000000000099';
     private const string COMPANY_ID = '01960000-0000-7000-8000-000000000201';
     private const string ACCOUNTANT_ID = '01960000-0000-7000-8000-000000000777';
     private const string OWNER_ID = '01960000-0000-7000-8000-000000000001';
@@ -183,16 +121,31 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         self::assertArrayNotHasKey('crm_session_token', $verifiedObo);
         self::assertSame(self::COMPANY_ID, $verifiedObo['flexcrm']['active_company_id']);
         self::assertContains('aifina.payments.draft', $verifiedObo['flexcrm']['granted_scopes']);
+
+        // Internal MCP channel can mint dedicated RFC 8707 `.../mcp` OBO token
+        $mcpCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'mcp', 'ai');
+        $mcpOboToken = $sso->issueMcpResourceToken(
+            ctx: $mcpCtx,
+            seatAllocationId: self::SEAT_ALLOC_ID,
+            activeCapabilities: ['aifina.ledger.read'],
+            nowMonotonicNs: 85_000_000_000,
+        );
+        $verifiedMcpObo = $issuer->verifyOboAccessToken(
+            $mcpOboToken,
+            SiblingSsoDelegationService::MCP_AIFINA_AUDIENCE,
+            $now->getTimestamp() + 5,
+        );
+        self::assertSame(SiblingSsoDelegationService::MCP_AIFINA_AUDIENCE, $verifiedMcpObo['aud']);
     }
 
     #[Test]
-    public function rejectsSessionTokenPassthroughAndAudienceOrNonceMismatch(): void
+    public function rejectsSessionTokenPassthroughUnknownPlacementAndAudienceOrNonceMismatch(): void
     {
         $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
         $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
 
         try {
-            $_tok = $issuer->issueLaunchToken([
+            $_ = $issuer->issueLaunchToken([
                 'iss' => Ed25519SiblingTokenIssuer::ISSUER,
                 'sub' => self::ACCOUNTANT_ID,
                 'aud' => 'https://aifina.internal.flex1.ru',
@@ -212,6 +165,20 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
         $ctx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting']);
 
+        try {
+            $_ = $sso->issueLaunchToken(
+                ctx: $ctx,
+                appSlug: 'aifina',
+                placementCode: 'aifina_undeclared_phantom_panel',
+                activeCapabilities: ['aifina.ledger.read'],
+                seatAllocationId: self::SEAT_ALLOC_ID,
+            );
+            self::fail('Expected unknown placementCode to fail closed with 422.');
+        } catch (DomainProblem $e) {
+            self::assertSame('vertical_host.unknown_placement_code', $e->errorCode);
+            self::assertSame(422, $e->httpStatus());
+        }
+
         $launched = $sso->issueLaunchToken(
             ctx: $ctx,
             appSlug: 'aifina',
@@ -221,10 +188,11 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         );
 
         try {
-            $_badAud = $sso->redeemLaunchToken(
+            $_ = $sso->redeemLaunchToken(
                 launchToken: $launched['launch_token'],
                 expectedAudience: 'https://evil-partner.example/embed',
                 expectedNonce: $launched['nonce'],
+                expectedAccountId: self::ACCOUNT_ID,
             );
             self::fail('Expected RFC 8707 audience mismatch 401.');
         } catch (DomainProblem $e) {
@@ -233,10 +201,11 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         }
 
         try {
-            $_badNonce = $sso->redeemLaunchToken(
+            $_ = $sso->redeemLaunchToken(
                 launchToken: $launched['launch_token'],
                 expectedAudience: 'https://aifina.internal.flex1.ru',
                 expectedNonce: 'wrong-nonce',
+                expectedAccountId: self::ACCOUNT_ID,
             );
             self::fail('Expected nonce mismatch 401.');
         } catch (DomainProblem $e) {
@@ -246,7 +215,94 @@ final class SiblingSsoDelegationServiceTest extends TestCase
     }
 
     #[Test]
-    public function rejectsAccountOwnerWithoutPersonalAccountingAppSeat(): void
+    public function rejectsRestAudienceOverrideAndUnconfiguredSeatContextResolver(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
+        $restCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'rest');
+
+        // 1. Fail closed when `seatContextResolver` is unconfigured (`null`)
+        $unconfiguredAction = new IssueSiblingLaunchTokenAction($sso, null);
+        try {
+            $_ = $unconfiguredAction->execute(
+                new IssueSiblingLaunchTokenInput(appSlug: 'aifina', placementCode: 'aifina_main_nav'),
+                $restCtx,
+            );
+            self::fail('Expected unconfigured seatContextResolver to fail closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('vertical_host.seat_context_resolver_unconfigured', $e->errorCode);
+            self::assertSame(500, $e->httpStatus());
+        }
+
+        $configuredAction = new IssueSiblingLaunchTokenAction(
+            ssoService: $sso,
+            seatContextResolver: static fn (): array => [
+                'capabilities' => ['aifina.ledger.read'],
+                'seat_allocation_id' => self::SEAT_ALLOC_ID,
+                'rev_epoch' => 1,
+                'role_epoch' => 1,
+                'app_seat_epoch' => 1,
+                'seat_read_only_over_quota' => false,
+                'is_account_owner' => false,
+                'entitled_features' => [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION],
+            ],
+        );
+
+        // 2. REST caller attempting RFC 8707 audience injection (`.../mcp` or external URL) MUST fail with 403!
+        foreach ([
+            SiblingSsoDelegationService::MCP_AIFINA_AUDIENCE,
+            SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+            'https://attacker.example/oauth',
+        ] as $forbiddenRestOverride) {
+            try {
+                $_ = $configuredAction->execute(
+                    new IssueSiblingLaunchTokenInput(
+                        appSlug: 'aifina',
+                        placementCode: 'aifina_main_nav',
+                        audienceOverride: $forbiddenRestOverride,
+                    ),
+                    $restCtx,
+                );
+                self::fail(sprintf('Expected REST audienceOverride "%s" to be rejected.', $forbiddenRestOverride));
+            } catch (DomainProblem $e) {
+                self::assertSame('auth.sibling_audience_override_forbidden', $e->errorCode);
+                self::assertSame(403, $e->httpStatus());
+            }
+        }
+
+        // 3. Direct `issueMcpResourceToken()` from REST channel MUST also fail with 403!
+        try {
+            $_ = $sso->issueMcpResourceToken(
+                ctx: $restCtx,
+                seatAllocationId: self::SEAT_ALLOC_ID,
+                activeCapabilities: ['aifina.ledger.read'],
+                nowMonotonicNs: 85_000_000_000,
+            );
+            self::fail('Expected REST issueMcpResourceToken to be forbidden.');
+        } catch (DomainProblem $e) {
+            self::assertSame('auth.sibling_audience_override_forbidden', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+
+        // 4. Internal Wire `ai` cell caller IS permitted to request allowlisted `MCP_AIFINA_AUDIENCE`
+        $aiWireCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'wire', 'ai');
+        $mcpIssued = $configuredAction->execute(
+            new IssueSiblingLaunchTokenInput(
+                appSlug: 'aifina',
+                placementCode: 'aifina_main_nav',
+                audienceOverride: SiblingSsoDelegationService::MCP_AIFINA_AUDIENCE,
+            ),
+            $aiWireCtx,
+        );
+        self::assertSame(SiblingSsoDelegationService::MCP_AIFINA_AUDIENCE, $mcpIssued->audience);
+    }
+
+    #[Test]
+    public function rejectsCrossTenantRedeemSiblingLaunchTokenActionWithoutConsumingJti(): void
     {
         $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
         $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
@@ -255,11 +311,79 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         $jtiStore = [];
         $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
 
+        $tenantACtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'rest', null, self::ACCOUNT_ID);
+        $launched = $sso->issueLaunchToken(
+            ctx: $tenantACtx,
+            appSlug: 'aifina',
+            placementCode: 'aifina_main_nav',
+            activeCapabilities: ['aifina.ledger.read'],
+            seatAllocationId: self::SEAT_ALLOC_ID,
+        );
+
+        $redeemAction = new RedeemSiblingLaunchTokenAction($sso);
+        $foreignWireCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'wire', 'ai', self::FOREIGN_ACCOUNT_ID);
+
+        try {
+            $_ = $redeemAction->execute(
+                new RedeemSiblingLaunchTokenInput(
+                    launchToken: $launched['launch_token'],
+                    expectedAudience: SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+                    nonce: $launched['nonce'],
+                ),
+                $foreignWireCtx,
+            );
+            self::fail('Expected S08 cross-tenant launch_token redemption to be rejected with 403.');
+        } catch (DomainProblem $e) {
+            self::assertSame('auth.sibling_tenant_mismatch', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+
+        // Legitimate Tenant A Wire caller can still redeem because cross-tenant check ran BEFORE JTI consumption!
+        $legitWireCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'wire', 'ai', self::ACCOUNT_ID);
+        $redeemed = $redeemAction->execute(
+            new RedeemSiblingLaunchTokenInput(
+                launchToken: $launched['launch_token'],
+                expectedAudience: SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+                nonce: $launched['nonce'],
+            ),
+            $legitWireCtx,
+        );
+        self::assertSame(900, $redeemed->expiresInSeconds);
+    }
+
+    #[Test]
+    public function rejectsAccountOwnerWithoutPersonalAccountingAppSeatAndMissingTariffSlot(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+
+        // Missing account-level tariff slot on `TariffGatePort` -> 403 entitlements.tariff_slot_required
+        $ssoNoTariff = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore, null, false);
+        $accountantCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting']);
+        try {
+            $_ = $ssoNoTariff->issueLaunchToken(
+                ctx: $accountantCtx,
+                appSlug: 'aifina',
+                placementCode: 'aifina_main_nav',
+                activeCapabilities: ['aifina.ledger.read'],
+                seatAllocationId: self::SEAT_ALLOC_ID,
+            );
+            self::fail('Expected TariffGatePort denial to reject launch token.');
+        } catch (DomainProblem $e) {
+            self::assertSame('entitlements.tariff_slot_required', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+
+        // Account owner without personal `app:accounting` seat -> 403 entitlements.app_seat_required
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
         $ownerCtxWithoutSeat = $this->makeContext(self::OWNER_ID, ['plan:base']);
 
         $this->expectException(DomainProblem::class);
         try {
-            $_denied = $sso->issueLaunchToken(
+            $_ = $sso->issueLaunchToken(
                 ctx: $ownerCtxWithoutSeat,
                 appSlug: 'aifina',
                 placementCode: 'aifina_main_nav',
@@ -304,6 +428,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
             launchToken: $launched['launch_token'],
             expectedAudience: 'https://aifina.internal.flex1.ru',
             expectedNonce: $launched['nonce'],
+            expectedAccountId: self::ACCOUNT_ID,
         );
 
         $flex = $redeemed['claims']['flexcrm'];
@@ -342,11 +467,11 @@ final class SiblingSsoDelegationServiceTest extends TestCase
             public function affectingStatement($query, $bindings = []): int { return 0; }
             public function unprepared($query): bool { return true; }
             public function prepareBindings(array $bindings): array { return $bindings; }
-            public function transaction(\Closure $callback, $attempts = 1): mixed { return $callback($this); }
+            public function transaction(Closure $callback, $attempts = 1): mixed { return $callback($this); }
             public function beginTransaction(): void { ++$this->level; }
             public function commit(): void { --$this->level; }
             public function rollBack($toLevel = null): void { $this->level = 0; }
-            public function pretend(\Closure $callback): array { return []; }
+            public function pretend(Closure $callback): array { return []; }
             public function getDatabaseName(): string { return 'acc_test'; }
         };
 
@@ -408,10 +533,11 @@ final class SiblingSsoDelegationServiceTest extends TestCase
 
         // Pending launch_token issued at epoch 1 must now fail closed with 401!
         try {
-            $_lateRedeem = $sso->redeemLaunchToken(
+            $_ = $sso->redeemLaunchToken(
                 launchToken: $launchedBeforeRevoke['launch_token'],
                 expectedAudience: 'https://aifina.internal.flex1.ru',
                 expectedNonce: $launchedBeforeRevoke['nonce'],
+                expectedAccountId: self::ACCOUNT_ID,
             );
             self::fail('Expected revoked grant epoch to block pending launch_token redemption.');
         } catch (DomainProblem $e) {
@@ -422,7 +548,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         // S04 check: ProxymaSiblingGateway rejects webhook I/O inside an open DB transaction
         $dbGuardStub->beginTransaction();
         try {
-            $_inTx = $revokeAction->execute(
+            $_ = $revokeAction->execute(
                 new RevokeSiblingSessionsInput('aifina', self::ACCOUNTANT_ID, 'seat_revoked', 66, 12),
                 $ctx,
             );
@@ -444,7 +570,8 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         DateTimeImmutable $now,
         array &$epochs,
         array &$jtiStore,
-        ?\Closure $webhookSender = null,
+        ?Closure $webhookSender = null,
+        bool $tariffSlotAllowed = true,
     ): SiblingSsoDelegationService {
         $repo = new readonly class($app) implements InstalledAppRepository
         {
@@ -465,9 +592,40 @@ final class SiblingSsoDelegationServiceTest extends TestCase
             public function appendLifecycleEvent(AppLifecycleEvent $event): void {}
         };
 
+        $tariffGate = new readonly class($tariffSlotAllowed) implements TariffGatePort
+        {
+            public function __construct(private bool $allowed) {}
+            public function withinRequest(Closure $work): mixed
+            {
+                return $work($this);
+            }
+            public function hasFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): bool
+            {
+                return $this->allowed;
+            }
+            public function requireFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): EntitlementDecision
+            {
+                if (! $this->allowed) {
+                    throw new RuntimeException('Tariff slot disabled.');
+                }
+
+                return new EntitlementDecision(true, $minimumEpoch, 'ok');
+            }
+            public function limitFor(string $accountId, string $quotaKey, bool $write = false, int $minimumEpoch = 1, bool $localEntityCap = false): ?string
+            {
+                return null;
+            }
+        };
+
+        $resolvedWebhookSender = $webhookSender ?? static fn (ExternalSessionRevokedV1 $ev): array => [
+            'delivery_id' => 'msg_'.$ev->eventId,
+            'delivered' => true,
+        ];
+
         return new SiblingSsoDelegationService(
             installedApps: $repo,
             tokenIssuer: $issuer,
+            tariffGate: $tariffGate,
             grantEpochReader: static function (string $key) use (&$epochs): int {
                 return $epochs[$key] ?? 1;
             },
@@ -489,7 +647,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
 
                 return $val;
             },
-            revocationWebhookSender: $webhookSender,
+            revocationWebhookSender: $resolvedWebhookSender,
             clock: static fn (): DateTimeImmutable => $now,
         );
     }
@@ -526,9 +684,10 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         array $licensedSlots,
         string $channel = 'rest',
         ?string $callerCell = null,
+        string $accountId = self::ACCOUNT_ID,
     ): OperationContext {
         return new OperationContext(
-            accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
+            accountId: SdkUuidV7::fromString($accountId),
             activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
             companyMode: 'single',
             visibleCompanyIds: [self::COMPANY_ID],

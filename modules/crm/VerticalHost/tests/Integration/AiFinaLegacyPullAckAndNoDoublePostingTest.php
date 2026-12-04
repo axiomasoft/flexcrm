@@ -8,13 +8,15 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
-use FlexCrm\Modules\Commerce\Domain\ValueObjects\MoneyLineTotals;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\RationalVatRate;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
+use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaControlTotalsJob;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaOutboxDispatcher;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaReconciliationConsumer;
@@ -28,6 +30,8 @@ use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
+use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -193,7 +197,13 @@ final class AiFinaLegacyPullAckAndNoDoublePostingTest extends TestCase
         self::assertSame($ks2IntentFirst['operation_id'], $ks2IntentDup['operation_id']);
         self::assertSame($ks2IntentFirst['cursor_seq'], $ks2IntentDup['cursor_seq']);
 
-        $commerceBridge = new CommerceFinanceDocumentBridge();
+        /** @var list<EventEnvelope> $publishedCommerceEnvelopes */
+        $publishedCommerceEnvelopes = [];
+        $commerceBridge = new CommerceFinanceDocumentBridge(
+            outboxWriter: static function (EventEnvelope $envelope) use (&$publishedCommerceEnvelopes): void {
+                $publishedCommerceEnvelopes[] = $envelope;
+            },
+        );
         $vat22 = new RationalVatRate(22, 100, 'vat_22');
         $lineTotals = $vat22->computeLineTotals(500000, 'RUB');
         $invoice = new CommercialInvoice(
@@ -284,11 +294,22 @@ final class AiFinaLegacyPullAckAndNoDoublePostingTest extends TestCase
         // 5. Inbound payment reconciliation triggers Sales automation (`payment_received`)
         /** @var list<array<string, mixed>> $automationEvents */
         $automationEvents = [];
+        /** @var array<string, int> $claimedWebhookIds */
+        $claimedWebhookIds = [];
         $webhookSecret = 'whsec_inbound_aifina_secret_32b';
         $consumer = new AiFinaReconciliationConsumer(
             db: $conn,
             entityLinks: $linkRepo,
             webhookSigningSecret: $webhookSecret,
+            webhookReplayFence: static function (string $accountId, string $webhookId, int $ttlSeconds) use (&$claimedWebhookIds): bool {
+                $fenceKey = $accountId.'|'.$webhookId;
+                if (isset($claimedWebhookIds[$fenceKey]) || $ttlSeconds <= 0) {
+                    return false;
+                }
+                $claimedWebhookIds[$fenceKey] = $ttlSeconds;
+
+                return true;
+            },
             salesAutomationTrigger: static function (array $ev) use (&$automationEvents): void {
                 $automationEvents[] = $ev;
             },
@@ -513,7 +534,408 @@ final class AiFinaLegacyPullAckAndNoDoublePostingTest extends TestCase
         self::assertCount(1, $spawnedTasks);
     }
 
-    private function makeKs2FinanceDocument(string $operationId): FinanceDocumentReadyV1
+    #[Test]
+    public function reconciliationConsumerRejectsReplayedWebhookId(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T10:00:00Z', new DateTimeZone('UTC'));
+        $conn = new InMemoryIntegrationConnection();
+        $linkRepo = new PgExternalEntityLinkRepository($conn);
+        $webhookSecret = 'whsec_replay_fence_secret_32bytes';
+
+        /** @var array<string, int> $seenWebhooks */
+        $seenWebhooks = [];
+        /** @var list<array<string, mixed>> $automationEvents */
+        $automationEvents = [];
+
+        $consumer = new AiFinaReconciliationConsumer(
+            db: $conn,
+            entityLinks: $linkRepo,
+            webhookSigningSecret: $webhookSecret,
+            webhookReplayFence: static function (string $accountId, string $webhookId, int $ttlSeconds) use (&$seenWebhooks): bool {
+                $key = $accountId.'|'.$webhookId;
+                if (isset($seenWebhooks[$key]) || $ttlSeconds <= 0) {
+                    return false;
+                }
+                $seenWebhooks[$key] = $ttlSeconds;
+
+                return true;
+            },
+            salesAutomationTrigger: static function (array $ev) use (&$automationEvents): void {
+                $automationEvents[] = $ev;
+            },
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+
+        $jcs = new JcsCanonicalizer();
+        $opId = UuidV7::generate();
+        $invoiceEntityId = UuidV7::generate();
+        $rawBody = $jcs->canonicalizeValue([
+            'event_type' => AiFinaReconciliationConsumer::EVENT_PAYMENT_RECONCILED,
+            'account_id' => self::ACCOUNT_ID,
+            'company_id' => self::COMPANY_ID,
+            'operation_id' => $opId,
+            'invoice_entity_id' => $invoiceEntityId,
+            'payment_status' => 'paid',
+            'local_entity_ref' => 'sales.deal:01960000-0000-7000-8000-000000000444',
+            'doc_number' => 'KS2-REPLAY-01',
+            'doc_date' => '2026-12-04',
+            'total_net_minor' => 1000000,
+            'total_vat_minor' => 220000,
+            'total_gross_minor' => 1220000,
+            'currency' => 'RUB',
+        ], true);
+
+        $ts = $now->getTimestamp();
+        $whId = 'msg_01960000_replay_guard_01';
+        $sig = 'v1,'.base64_encode(hash_hmac('sha256', sprintf('%s.%d.%s', $whId, $ts, $rawBody), $webhookSecret, true));
+        $headers = [
+            'webhook-id' => $whId,
+            'webhook-timestamp' => (string) $ts,
+            'webhook-signature' => $sig,
+        ];
+
+        $firstResult = $consumer->consumeSignedWebhook($rawBody, $headers, $ts);
+        self::assertTrue($firstResult['automation_triggered']);
+        self::assertCount(1, $automationEvents);
+
+        try {
+            $_ = $consumer->consumeSignedWebhook($rawBody, $headers, $ts);
+            self::fail('Expected DomainProblem on duplicate webhook-id replay.');
+        } catch (DomainProblem $problem) {
+            self::assertGreaterThanOrEqual(400, $problem->httpStatus());
+        }
+
+        self::assertCount(1, $automationEvents);
+    }
+
+    #[Test]
+    public function cursorAckFencesDelayedInFlightWorkerAndRejectsReceiptMismatch(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T10:00:00Z', new DateTimeZone('UTC'));
+        $conn = new InMemoryIntegrationConnection();
+        $gateway = new ProxymaSiblingGateway(
+            transport: static fn (): array => ['status' => 200, 'body' => []],
+            webhookSigningSecret: 'whsec_cursor_ack_fence_secret_32',
+            db: $conn,
+        );
+        $dispatcher = new AiFinaOutboxDispatcher(
+            db: $conn,
+            gateway: $gateway,
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+        $legacyPort = new LegacyAiFinaExportFacade(
+            db: $conn,
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+
+        $doc = $this->makeKs2FinanceDocument('01960000-0000-7000-8000-000000000811');
+        $intent = $dispatcher->recordFinanceDocumentReady($doc);
+        $intentId = (string) $intent['id'];
+
+        $inFlightClaim = $dispatcher->claimBatchWithFence(self::ACCOUNT_ID, 1);
+        self::assertSame(1, $inFlightClaim[0]['fence_token']);
+        self::assertSame('in_flight', $conn->intentById($intentId)['delivery_state']);
+
+        $pulledBatch = $legacyPort->pullAccount62Batch(self::ACCOUNT_ID, self::COMPANY_ID, null, 10);
+        self::assertCount(1, $pulledBatch->items);
+
+        $badAckOpId = UuidV7::generate();
+        try {
+            $_ = $legacyPort->ackAccount62Cursor(
+                accountId: self::ACCOUNT_ID,
+                companyId: self::COMPANY_ID,
+                upToCursorSeq: $pulledBatch->nextCursorSeq,
+                ackOperationId: $badAckOpId,
+                batchReceiptSha256: str_repeat('a', 64),
+            );
+            self::fail('Expected DomainProblem on mismatched batchReceiptSha256.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame('aifina.cursor_receipt_mismatch', self::extractProblemCode($problem));
+        }
+
+        self::assertSame('in_flight', $conn->intentById($intentId)['delivery_state']);
+
+        $validAckOpId = UuidV7::generate();
+        $ackResult = $legacyPort->ackAccount62Cursor(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            upToCursorSeq: $pulledBatch->nextCursorSeq,
+            ackOperationId: $validAckOpId,
+            batchReceiptSha256: $pulledBatch->batchReceiptSha256,
+        );
+        self::assertSame(1, $ackResult->ackedCursorSeq);
+        self::assertFalse($ackResult->idempotentReplay);
+        self::assertSame('delivered_awaiting_posting', $conn->intentById($intentId)['delivery_state']);
+        self::assertGreaterThan(1, $conn->intentById($intentId)['fence_token']);
+
+        $delayedWorkerApplied = $dispatcher->applyFencedOutcome(
+            intentId: $intentId,
+            expectedFenceToken: 1,
+            nextDeliveryState: 'uncertain',
+            journalEntryId: null,
+            errorCode: 'proxyma.upstream_timeout',
+        );
+        self::assertFalse($delayedWorkerApplied);
+        self::assertSame('delivered_awaiting_posting', $conn->intentById($intentId)['delivery_state']);
+
+        $mismatchedReplayOpId = UuidV7::generate();
+        try {
+            $_ = $legacyPort->ackAccount62Cursor(
+                accountId: self::ACCOUNT_ID,
+                companyId: self::COMPANY_ID,
+                upToCursorSeq: $pulledBatch->nextCursorSeq,
+                ackOperationId: $mismatchedReplayOpId,
+                batchReceiptSha256: str_repeat('b', 64),
+            );
+            self::fail('Expected DomainProblem on replay receipt mismatch.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame('aifina.cursor_receipt_mismatch', self::extractProblemCode($problem));
+        }
+    }
+
+    #[Test]
+    public function commerceBridgeMapsInclusiveRussianVatRatesAndRejectsUnsupportedVat(): void
+    {
+        /** @var list<EventEnvelope> $outboxEnvelopes */
+        $outboxEnvelopes = [];
+        $bridge = new CommerceFinanceDocumentBridge(
+            outboxWriter: static function (EventEnvelope $envelope) use (&$outboxEnvelopes): void {
+                $outboxEnvelopes[] = $envelope;
+            },
+        );
+
+        $inclusiveCases = [
+            ['num' => 22, 'den' => 122, 'code' => 'vat_22_122', 'unit_minor' => 122000],
+            ['num' => 10, 'den' => 110, 'code' => 'vat_10_110', 'unit_minor' => 110000],
+            ['num' => 5, 'den' => 105, 'code' => 'vat_5_105', 'unit_minor' => 105000],
+            ['num' => 7, 'den' => 107, 'code' => 'vat_7_107', 'unit_minor' => 107000],
+        ];
+
+        $mappedCodes = [];
+        foreach ($inclusiveCases as $idx => $spec) {
+            $vat = new RationalVatRate($spec['num'], $spec['den'], $spec['code']);
+            $totals = $vat->computeLineTotals($spec['unit_minor'], 'RUB');
+            $invoiceId = UuidV7::generate();
+            $orderId = UuidV7::generate();
+            $lineId = UuidV7::generate();
+            $quoteId = UuidV7::generate();
+            $opId = UuidV7::generate();
+
+            $invoice = new CommercialInvoice(
+                id: $invoiceId,
+                companyId: self::COMPANY_ID,
+                orderId: $orderId,
+                invoiceNumber: 'INV-INCL-'.$idx,
+                status: 'issued',
+                shipmentTaxDate: '2026-12-04',
+                currency: 'RUB',
+                totals: $totals,
+            );
+            $item = new QuoteLineItem(
+                id: $lineId,
+                companyId: self::COMPANY_ID,
+                quoteId: $quoteId,
+                lineNo: 1,
+                productRef: 'SKU-INCL-'.$idx,
+                title: 'Позиция с расчетным НДС',
+                sku: 'SKU-INCL-'.$idx,
+                qtyFixed6: '1.000000',
+                unitMinor: $spec['unit_minor'],
+                vatRate: $vat,
+                totals: $totals,
+            );
+
+            $doc = $bridge->mapInvoiceToFinanceDocument(
+                accountId: self::ACCOUNT_ID,
+                invoice: $invoice,
+                items: [$item],
+                counterpartyCompanyId: self::COUNTERPARTY_ID,
+                counterpartyInn: '7707083893',
+                operationId: $opId,
+            );
+            $mappedCodes[] = $doc->lines[0]->vatRateCode;
+        }
+
+        self::assertCount(4, $mappedCodes);
+        self::assertCount(4, array_unique(array_map(static fn (VatRateCode $c): string => $c->value, $mappedCodes)));
+        self::assertSame([], $outboxEnvelopes);
+
+        $unsupportedVat = new RationalVatRate(18, 100, 'vat_18_discontinued');
+        $badTotals = $unsupportedVat->computeLineTotals(100000, 'RUB');
+        $badInvoiceId = UuidV7::generate();
+        $badOrderId = UuidV7::generate();
+        $badLineId = UuidV7::generate();
+        $badQuoteId = UuidV7::generate();
+        $badOpId = UuidV7::generate();
+
+        $badInvoice = new CommercialInvoice(
+            id: $badInvoiceId,
+            companyId: self::COMPANY_ID,
+            orderId: $badOrderId,
+            invoiceNumber: 'INV-BAD-VAT',
+            status: 'issued',
+            shipmentTaxDate: '2026-12-04',
+            currency: 'RUB',
+            totals: $badTotals,
+        );
+        $badItem = new QuoteLineItem(
+            id: $badLineId,
+            companyId: self::COMPANY_ID,
+            quoteId: $badQuoteId,
+            lineNo: 1,
+            productRef: 'SKU-BAD-VAT',
+            title: 'Неподдерживаемая ставка НДС',
+            sku: 'SKU-BAD-VAT',
+            qtyFixed6: '1.000000',
+            unitMinor: 100000,
+            vatRate: $unsupportedVat,
+            totals: $badTotals,
+        );
+
+        try {
+            $_ = $bridge->mapInvoiceToFinanceDocument(
+                accountId: self::ACCOUNT_ID,
+                invoice: $badInvoice,
+                items: [$badItem],
+                counterpartyCompanyId: self::COUNTERPARTY_ID,
+                counterpartyInn: '7707083893',
+                operationId: $badOpId,
+            );
+            self::fail('Expected DomainProblem commerce.unsupported_vat_rate.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('commerce.unsupported_vat_rate', self::extractProblemCode($problem));
+        }
+    }
+
+    #[Test]
+    public function entityLinkRepositoryFindsLinksByExternalEntityRefs(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T10:00:00Z', new DateTimeZone('UTC'));
+        $conn = new InMemoryIntegrationConnection();
+        $linkRepo = new PgExternalEntityLinkRepository($conn);
+
+        $journalOne = UuidV7::generate();
+        $journalTwo = UuidV7::generate();
+        $seq = 0;
+
+        $gateway = new ProxymaSiblingGateway(
+            transport: static function () use (&$seq, $journalOne, $journalTwo): array {
+                ++$seq;
+
+                return [
+                    'status' => 200,
+                    'body' => [
+                        'journal_entry_id' => $seq === 1 ? $journalOne : $journalTwo,
+                        'doc_number' => 'KS2-LINK-'.$seq,
+                    ],
+                ];
+            },
+            webhookSigningSecret: 'whsec_entity_link_lookup_secret_32',
+            db: $conn,
+        );
+        $dispatcher = new AiFinaOutboxDispatcher(
+            db: $conn,
+            gateway: $gateway,
+            entityLinks: $linkRepo,
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+
+        $docOne = $this->makeKs2FinanceDocument('01960000-0000-7000-8000-000000000851', self::KS2_ID);
+        $docTwo = $this->makeKs2FinanceDocument('01960000-0000-7000-8000-000000000852', '01960000-0000-7000-8000-000000000699');
+        $_ = $dispatcher->recordFinanceDocumentReady($docOne);
+        $_ = $dispatcher->recordFinanceDocumentReady($docTwo);
+        $dispatched = $dispatcher->dispatchBatch(self::ACCOUNT_ID, 10, 20_000_000_000, 10_000_000_000);
+        self::assertCount(2, $dispatched);
+
+        $emptyCompanies = $linkRepo->findByExternalEntityRefs(
+            self::ACCOUNT_ID,
+            [],
+            ['aifina.posting_journal:'.$journalOne],
+        );
+        self::assertSame([], $emptyCompanies);
+
+        $emptyFound = $linkRepo->findByExternalEntityRefs(self::ACCOUNT_ID, [self::COMPANY_ID], []);
+        self::assertSame([], $emptyFound);
+
+        $unmatchedCompany = $linkRepo->findByExternalEntityRefs(
+            self::ACCOUNT_ID,
+            ['01960000-0000-7000-8000-000000000998'],
+            ['aifina.posting_journal:'.$journalOne],
+        );
+        self::assertSame([], $unmatchedCompany);
+
+        $missingRef = 'aifina.posting_journal:'.UuidV7::generate();
+        $found = $linkRepo->findByExternalEntityRefs(
+            self::ACCOUNT_ID,
+            [self::COMPANY_ID],
+            [
+                'aifina.posting_journal:'.$journalOne,
+                'aifina.posting_journal:'.$journalTwo,
+                $missingRef,
+            ],
+        );
+        self::assertCount(2, $found);
+        $foundRefs = array_map(static fn (ExternalEntityLink $link): string => $link->externalEntityRef(), array_values($found));
+        self::assertContains('aifina.posting_journal:'.$journalOne, $foundRefs);
+        self::assertContains('aifina.posting_journal:'.$journalTwo, $foundRefs);
+    }
+
+    #[Test]
+    public function configuredPostgresDsnConnectsFailLoudWithoutSwallowingExceptions(): void
+    {
+        $rawDsn = getenv('FLEXCRM_TEST_PG_DSN');
+        $configuredDsn = is_string($rawDsn) ? trim($rawDsn) : trim((string) ($_ENV['FLEXCRM_TEST_PG_DSN'] ?? ''));
+
+        if ($configuredDsn !== '') {
+            $pdo = self::openPostgresFailLoud($configuredDsn);
+            $probe = $pdo->query('SELECT 1');
+            self::assertNotFalse($probe);
+            self::assertSame(1, (int) $probe->fetchColumn());
+        }
+
+        try {
+            $_ = self::openPostgresFailLoud('invalid_pg_driver_e94:unswallowed_probe');
+            self::fail('Expected PDOException from unguarded PDO connection.');
+        } catch (PDOException $exception) {
+            self::assertNotSame('', $exception->getMessage());
+        }
+    }
+
+    private static function openPostgresFailLoud(string $dsn): PDO
+    {
+        return new PDO($dsn, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+    }
+
+    private static function extractProblemCode(DomainProblem $problem): string
+    {
+        $vars = get_object_vars($problem);
+        foreach (['errorCode', 'problemCode', 'type', 'key'] as $prop) {
+            if (isset($vars[$prop]) && is_string($vars[$prop])) {
+                return $vars[$prop];
+            }
+        }
+        foreach (['toProblemDetails', 'toArray', 'jsonSerialize'] as $method) {
+            if (method_exists($problem, $method)) {
+                /** @var mixed $payload */
+                $payload = $problem->{$method}();
+                if (is_array($payload)) {
+                    foreach (['error_code', 'code', 'problem_code', 'type'] as $k) {
+                        if (isset($payload[$k]) && is_string($payload[$k])) {
+                            return $payload[$k];
+                        }
+                    }
+                }
+            }
+        }
+
+        return implode(',', get_class_methods($problem)).'|'.json_encode($vars, JSON_THROW_ON_ERROR);
+    }
+
+    private function makeKs2FinanceDocument(string $operationId, string $ks2Id = self::KS2_ID): FinanceDocumentReadyV1
     {
         $line = new FinanceDocumentLineV1(
             lineNo: 1,
@@ -534,7 +956,7 @@ final class AiFinaLegacyPullAckAndNoDoublePostingTest extends TestCase
             accountId: self::ACCOUNT_ID,
             companyId: self::COMPANY_ID,
             sourceModuleSlug: 'construction',
-            sourceEntityRef: EntityRef::of('construction.ks2_act', self::KS2_ID),
+            sourceEntityRef: EntityRef::of('construction.ks2_act', $ks2Id),
             documentRevision: 1,
             supersedesEntityRef: null,
             documentKind: FinanceDocumentKind::Ks2Act,
@@ -629,6 +1051,14 @@ final class InMemoryIntegrationConnection implements ConnectionInterface
     public function intentById(string $id): array
     {
         return $this->intents[$id] ?? [];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function allLinks(): array
+    {
+        return array_values($this->links);
     }
 
     public function transaction(Closure $callback, $attempts = 1): mixed
@@ -789,6 +1219,12 @@ final class InMemoryIntegrationConnection implements ConnectionInterface
                     && in_array($row['delivery_state'], ['pending', 'in_flight'], true)
                 ) {
                     $this->intents[$id]['delivery_state'] = 'delivered_awaiting_posting';
+                    if (str_contains($sql, 'fence_token')) {
+                        $this->intents[$id]['fence_token'] = ((int) $row['fence_token']) + 1;
+                    }
+                    if (str_contains($sql, 'locked_until')) {
+                        $this->intents[$id]['locked_until'] = null;
+                    }
                     $this->intents[$id]['updated_at'] = (string) $nowIso;
                     ++$count;
                 }
@@ -916,6 +1352,63 @@ final class InMemoryIntegrationConnection implements ConnectionInterface
             $out = [];
             foreach ($this->links as $row) {
                 if ($row['account_id'] === $acc && $row['company_id'] === $comp && $row['local_entity_ref'] === $localRef) {
+                    $out[] = $row;
+                }
+            }
+
+            return $out;
+        }
+
+        if (str_contains($sql, 'FROM integration.aifina_entity_links')) {
+            $acc = (string) ($bindings[0] ?? '');
+            /** @var list<string>|null $allowedCompanies */
+            $allowedCompanies = null;
+            $offset = 1;
+            if (preg_match('/company_id\s+IN\s*\(([^)]+)\)/i', $sql, $matches) === 1) {
+                $companyCount = substr_count($matches[1], '?');
+                $allowedCompanies = array_map('strval', array_slice($bindings, 1, $companyCount));
+                $offset = 1 + $companyCount;
+            } elseif (str_contains($sql, 'company_id = ?')) {
+                $allowedCompanies = [(string) ($bindings[1] ?? '')];
+                $offset = 2;
+            }
+            $rest = array_slice($bindings, $offset);
+
+            /** @var list<string> $targetRefs */
+            $targetRefs = [];
+            $containsColonRefs = false;
+            foreach ($rest as $val) {
+                if (str_contains((string) $val, ':')) {
+                    $containsColonRefs = true;
+                    break;
+                }
+            }
+
+            if ($containsColonRefs) {
+                foreach ($rest as $val) {
+                    $targetRefs[] = (string) $val;
+                }
+            } else {
+                $currentType = null;
+                foreach ($rest as $val) {
+                    $strVal = (string) $val;
+                    if (str_contains($strVal, '.')) {
+                        $currentType = $strVal;
+                    } elseif ($currentType !== null) {
+                        $targetRefs[] = $currentType.':'.$strVal;
+                    }
+                }
+            }
+
+            $out = [];
+            foreach ($this->links as $row) {
+                if ($row['account_id'] !== $acc) {
+                    continue;
+                }
+                if ($allowedCompanies !== null && ! in_array($row['company_id'], $allowedCompanies, true)) {
+                    continue;
+                }
+                if (in_array($row['external_entity_ref'], $targetRefs, true)) {
                     $out[] = $row;
                 }
             }

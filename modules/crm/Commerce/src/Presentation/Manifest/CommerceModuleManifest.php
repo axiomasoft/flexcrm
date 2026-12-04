@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Presentation\Manifest;
 
+use Closure;
 use FlexCrm\Modules\Commerce\Application\Actions\{AutoIssueOrderOnDealWonAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
 use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrdersQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
+use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
@@ -23,6 +25,23 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
     public function settingsContributors(): array { return [self::class]; }
     public function placements(): array { return []; }
     public function rolePresetGrants(): array { return []; }
+
+    /**
+     * @return list<class-string>
+     */
+    public function financeDocumentBridges(): array
+    {
+        return [CommerceFinanceDocumentBridge::class];
+    }
+
+    /**
+     * @param Closure(\FlexChassis\Kernel\Events\EventEnvelope): void $outboxWriter
+     */
+    #[\NoDiscard]
+    public function createFinanceDocumentBridge(Closure $outboxWriter): CommerceFinanceDocumentBridge
+    {
+        return new CommerceFinanceDocumentBridge($outboxWriter);
+    }
 
     public function operationClasses(): array
     {

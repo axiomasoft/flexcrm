@@ -10,6 +10,8 @@ use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
 use FlexCrm\Sdk\Entity\EntityRef;
@@ -25,10 +27,10 @@ use FlexCrm\Sdk\Events\Finance\VatRateCode;
 final readonly class CommerceFinanceDocumentBridge
 {
     /**
-     * @param ?Closure(EventEnvelope): void $outboxWriter
+     * @param Closure(EventEnvelope): void $outboxWriter
      */
     public function __construct(
-        private ?Closure $outboxWriter = null,
+        private Closure $outboxWriter,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
     ) {}
 
@@ -148,41 +150,85 @@ final readonly class CommerceFinanceDocumentBridge
             payload: $payload,
         );
 
-        if ($this->outboxWriter !== null) {
-            ($this->outboxWriter)($envelope);
-        }
+        ($this->outboxWriter)($envelope);
 
         return $envelope;
     }
 
     private function mapVatRateCode(int $num, int $den, string $taxCode): VatRateCode
     {
-        $lowerCode = strtolower($taxCode);
-        if (str_contains($lowerCode, '149')) {
-            return VatRateCode::Exempt149_2_26;
-        }
-        if (str_contains($lowerCode, 'usn_no_vat') || str_contains($lowerCode, 'no_vat')) {
-            return VatRateCode::UsnNoVat;
-        }
-        if ($num === 0) {
-            return VatRateCode::Vat0;
-        }
-        if ($den > 0) {
-            $pct = intdiv($num * 100, $den);
-            if ($pct === 22) {
-                return VatRateCode::Vat22;
-            }
-            if ($pct === 10) {
-                return VatRateCode::Vat10;
-            }
-            if ($pct === 5) {
-                return VatRateCode::UsnVat5;
-            }
-            if ($pct === 7) {
-                return VatRateCode::UsnVat7;
-            }
+        if ($den <= 0 || $num < 0) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'commerce.unsupported_vat_rate',
+                detail: sprintf('Invalid rational VAT rate %d/%d (taxCode="%s").', $num, $den, $taxCode),
+                context: ['numerator' => $num, 'denominator' => $den, 'tax_code' => $taxCode],
+                httpStatusOverride: 422,
+            );
         }
 
-        return VatRateCode::Vat22;
+        $code = strtolower(trim($taxCode));
+
+        if ($num === 0) {
+            if (in_array($code, ['vat_exempt_149_2_26', 'exempt_149_2_26', '149_2_26'], true) || str_contains($code, '149')) {
+                return VatRateCode::Exempt149_2_26;
+            }
+            if (in_array($code, ['usn_no_vat', 'no_vat'], true)) {
+                return VatRateCode::UsnNoVat;
+            }
+            if (in_array($code, ['vat_0', '0', 'custom'], true)) {
+                return VatRateCode::Vat0;
+            }
+
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'commerce.unsupported_vat_rate',
+                detail: sprintf('Unsupported zero-rate VAT taxCode "%s" for %d/%d.', $taxCode, $num, $den),
+                context: ['numerator' => $num, 'denominator' => $den, 'tax_code' => $taxCode],
+                httpStatusOverride: 422,
+            );
+        }
+
+        $divisor = self::gcd($num, $den);
+        $reducedNum = intdiv($num, $divisor);
+        $reducedDen = intdiv($den, $divisor);
+
+        return match ([$reducedNum, $reducedDen]) {
+            [11, 50], [11, 61] => in_array($code, ['vat_22', 'vat_22_included', 'vat_22_100', 'vat_22_122', 'custom'], true)
+                ? VatRateCode::Vat22
+                : $this->throwUnsupportedVatRate($num, $den, $taxCode),
+            [1, 10], [1, 11] => in_array($code, ['vat_10', 'vat_10_included', 'vat_10_100', 'vat_10_110', 'custom'], true)
+                ? VatRateCode::Vat10
+                : $this->throwUnsupportedVatRate($num, $den, $taxCode),
+            [1, 20], [1, 21] => in_array($code, ['usn_5', 'usn_5_included', 'usn_vat_5', 'vat_5_100', 'vat_5_105', 'custom'], true)
+                ? VatRateCode::UsnVat5
+                : $this->throwUnsupportedVatRate($num, $den, $taxCode),
+            [7, 100], [7, 107] => in_array($code, ['usn_7', 'usn_7_included', 'usn_vat_7', 'vat_7_100', 'vat_7_107', 'custom'], true)
+                ? VatRateCode::UsnVat7
+                : $this->throwUnsupportedVatRate($num, $den, $taxCode),
+            default => $this->throwUnsupportedVatRate($num, $den, $taxCode),
+        };
+    }
+
+    private function throwUnsupportedVatRate(int $num, int $den, string $taxCode): never
+    {
+        throw new DomainProblem(
+            category: ProblemCategory::Validation,
+            errorCode: 'commerce.unsupported_vat_rate',
+            detail: sprintf('Unsupported VAT rate %d/%d (taxCode="%s") for iFina finance document export.', $num, $den, $taxCode),
+            context: ['numerator' => $num, 'denominator' => $den, 'tax_code' => $taxCode],
+            httpStatusOverride: 422,
+        );
+    }
+
+    private static function gcd(int $a, int $b): int
+    {
+        $x = abs($a);
+        $y = abs($b);
+        while ($y !== 0) {
+            [$x, $y] = [$y, $x % $y];
+        }
+
+        return max(1, $x);
     }
 }

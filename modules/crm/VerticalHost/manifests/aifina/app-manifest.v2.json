@@ -188,12 +188,7 @@
         "required_capabilities": ["aifina.ledger.read"],
         "min_tariff_feature": "accounting.aifina_federation.enabled"
       },
-      "render_mode": "sandboxed_frame",
-      "frame_source": {
-        "entry_url": "https://aifina.internal.flex1.ru/embed/workspace",
-        "surface_mode": "federated_shell_mfe",
-        "sandbox_flags": ["allow-scripts", "allow-forms", "allow-downloads"]
-      }
+      "render_mode": "native_packman_panel"
     },
     {
       "placement_code": "aifina_counterparty_balance_widget",
@@ -230,12 +225,7 @@
         "required_capabilities": ["aifina.reconciliation.read"],
         "min_tariff_feature": "accounting.aifina_federation.enabled"
       },
-      "render_mode": "sandboxed_frame",
-      "frame_source": {
-        "entry_url": "https://aifina.internal.flex1.ru/embed/counterparty-reconciliation",
-        "surface_mode": "federated_shell_mfe",
-        "sandbox_flags": ["allow-scripts", "allow-forms", "allow-downloads"]
-      }
+      "render_mode": "native_packman_panel"
     },
     {
       "placement_code": "aifina_deal_postings_tab",
@@ -251,12 +241,7 @@
         "required_capabilities": ["aifina.ledger.read"],
         "min_tariff_feature": "accounting.aifina_federation.enabled"
       },
-      "render_mode": "sandboxed_frame",
-      "frame_source": {
-        "entry_url": "https://aifina.internal.flex1.ru/embed/deal-accounting",
-        "surface_mode": "federated_shell_mfe",
-        "sandbox_flags": ["allow-scripts", "allow-forms", "allow-downloads"]
-      }
+      "render_mode": "native_packman_panel"
     },
     {
       "placement_code": "aifina_ks2_accounting_tab",
@@ -272,12 +257,7 @@
         "required_capabilities": ["aifina.ledger.read"],
         "min_tariff_feature": "accounting.aifina_federation.enabled"
       },
-      "render_mode": "sandboxed_frame",
-      "frame_source": {
-        "entry_url": "https://aifina.internal.flex1.ru/embed/ks2-postings",
-        "surface_mode": "federated_shell_mfe",
-        "sandbox_flags": ["allow-scripts", "allow-forms", "allow-downloads"]
-      }
+      "render_mode": "native_packman_panel"
     },
     {
       "placement_code": "aifina_settings_panel",
@@ -290,12 +270,7 @@
         "required_capabilities": ["aifina.settings.manage"],
         "min_tariff_feature": "accounting.aifina_federation.enabled"
       },
-      "render_mode": "sandboxed_frame",
-      "frame_source": {
-        "entry_url": "https://aifina.internal.flex1.ru/embed/settings",
-        "surface_mode": "federated_shell_mfe",
-        "sandbox_flags": ["allow-scripts", "allow-forms"]
-      }
+      "render_mode": "native_packman_panel"
     }
   ],
   "event_wiring": {

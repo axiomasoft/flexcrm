@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Billing\BillingModuleManifest;
-use FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RedeemSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RevokeSiblingSessionsAction;
@@ -20,131 +20,10 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
 use FlexCrm\Modules\VerticalHost\VerticalHostModule;
+use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-
-$repoRoot = dirname(__DIR__, 5);
-foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Json/JcsDigest.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/runtime/src/Operations/BoundarySchemaPolicy.php',
-    '/packages/runtime/src/Operations/RecursiveBoundarySchemaValidator.php',
-    '/packages/runtime/src/Operations/SchemaCompiler.php',
-    '/packages/runtime/src/Operations/CompiledOperationSpec.php',
-    '/packages/runtime/src/Operations/CompiledModuleSpec.php',
-    '/packages/runtime/src/Operations/ManifestCompilerConfig.php',
-    '/packages/runtime/src/Operations/ManifestCompilationResult.php',
-    '/packages/runtime/src/Operations/ManifestCompiler.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeRest.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/ExposeMcp.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
-    '/packages/sdk/src/Events/ConsumerRegistration.php',
-    '/packages/sdk/src/Access/PermissionCatalogContributor.php',
-    '/packages/sdk/src/Access/PermissionDefinition.php',
-    '/packages/sdk/src/Access/RolePresetGrant.php',
-    '/packages/sdk/src/Settings/SettingsScopeLevel.php',
-    '/packages/sdk/src/Settings/SettingDefinition.php',
-    '/packages/sdk/src/Settings/ModuleSettingsContributor.php',
-    '/packages/sdk/src/Entity/EntityTypeKey.php',
-    '/packages/sdk/src/Entity/EntityRef.php',
-    '/packages/sdk/src/Entity/EntitySummaryItem.php',
-    '/packages/sdk/src/Entity/EntityAccessRequestItem.php',
-    '/packages/sdk/src/Entity/EntityAccessDecision.php',
-    '/packages/sdk/src/Entity/DiscussionProfile.php',
-    '/packages/sdk/src/Entity/DriveProfile.php',
-    '/packages/sdk/src/Entity/RetentionProfile.php',
-    '/packages/sdk/src/Entity/EntityTypeDescriptor.php',
-    '/packages/sdk/src/Placements/PlacementSlot.php',
-    '/packages/sdk/src/Placements/PlacementSurfaceMode.php',
-    '/packages/sdk/src/Placements/AppPlacementDescriptor.php',
-    '/packages/sdk/src/ModuleManifest.php',
-    '/packages/sdk/src/VerticalModuleContract.php',
-    '/packages/sdk/src/FederatedModuleContract.php',
-    '/packages/sdk/src/Federation/FederatedModule.php',
-    '/packages/sdk/src/Verticals/PurgeBlocker.php',
-    '/tools/src/Manifest/SdkManifestBridge.php',
-    '/modules/crm/Access/src/Contracts/FieldPolicyMode.php',
-    '/modules/crm/Access/src/Contracts/ResolvedFieldPolicy.php',
-    '/modules/crm/Access/src/Contracts/FieldPolicyEnforcer.php',
-    '/modules/central/Billing/src/Infrastructure/AiFina/AiFinaFederatedManifest.php',
-    '/modules/central/Billing/src/BillingModuleManifest.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppCode.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppLifecycleState.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/PlacementMatchContext.php',
-    '/modules/crm/VerticalHost/src/Domain/ValueObjects/ResolvedPlacement.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/InstalledApp.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/AppLifecycleEvent.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/SeededArtifact.php',
-    '/modules/crm/VerticalHost/src/Domain/Entities/ExternalEntityLink.php',
-    '/modules/crm/VerticalHost/src/Domain/Events/ExternalSessionRevokedV1.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/InstalledAppRepository.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/SeededArtifactRepository.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/VerticalRegistry.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/ExternalEntityLinkRepository.php',
-    '/modules/crm/VerticalHost/src/Domain/Contracts/SiblingTokenIssuer.php',
-    '/modules/crm/VerticalHost/src/Application/Services/ThreeWaySeedSynchronizer.php',
-    '/modules/crm/VerticalHost/src/Application/Services/VerticalCoreWiringOrchestrator.php',
-    '/modules/crm/VerticalHost/src/Application/Services/PlacementResolver.php',
-    '/modules/crm/VerticalHost/src/Application/Services/SiblingSsoDelegationService.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/InstallAppInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/InstallAppOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/InstallAppAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/UpgradeAppInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/UpgradeAppOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/UpgradeAppAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/DisableAppInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/DisableAppOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/DisableAppAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/StartOffboardExportInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/StartOffboardExportOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/StartOffboardExportAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/IssueSiblingLaunchTokenInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/IssueSiblingLaunchTokenOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/IssueSiblingLaunchTokenAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RedeemSiblingLaunchTokenInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RedeemSiblingLaunchTokenOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RedeemSiblingLaunchTokenAction.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsInput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Actions/RevokeSiblingSessionsAction.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ListInstalledAppsInput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ListInstalledAppsOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ListInstalledAppsQuery.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolvePlacementsInput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolvePlacementsOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolvePlacementsQuery.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolveExternalEntityLinksInput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolveExternalEntityLinksOutput.php',
-    '/modules/crm/VerticalHost/src/Application/Queries/ResolveExternalEntityLinksQuery.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Security/VerticalHostPermissionCatalog.php',
-    '/modules/crm/VerticalHost/src/Presentation/SduiPayloadSanitizer.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/ProxymaSiblingGateway.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaFederatedModule.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaOutboxDispatcher.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaReconciliationConsumer.php',
-    '/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaEntityAuthorityAdapter.php',
-    '/modules/crm/VerticalHost/src/VerticalHostModule.php',
-] as $rel) {
-    if (is_file($repoRoot.$rel)) {
-        require_once $repoRoot.$rel;
-    }
-}
 
 final class AiFinaFederatedManifestDescriptorTest extends TestCase
 {
@@ -152,7 +31,7 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
     public function validatesCanonicalAppManifestV2SchemaAndHarmonizesWithBillingManifest(): void
     {
         $compiler = new ManifestCompiler();
-        $federatedModule = new AiFinaFederatedModule();
+        $federatedModule = $this->makeConfiguredModule();
         $rawJson = (string) file_get_contents($federatedModule->manifestPath());
 
         $validated = $compiler->validateAppManifestV2($rawJson);
@@ -171,6 +50,20 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         self::assertSame('https://aifina.internal.flex1.ru/mcp', $validated['external_runtime']['external_mcp']['resource_indicator']);
         self::assertCount(6, $validated['placements']);
 
+        // Strictly zero `sandboxed_frame` placements for 1st-party sibling unified shell!
+        foreach ($validated['placements'] as $placementSpec) {
+            self::assertNotSame('sandboxed_frame', $placementSpec['render_mode']);
+            self::assertArrayNotHasKey('frame_source', $placementSpec);
+        }
+
+        $sdkPlacements = $federatedModule->placements();
+        self::assertCount(6, $sdkPlacements);
+        $shellPlacements = array_values(array_filter(
+            $sdkPlacements,
+            static fn ($p): bool => $p->surfaceMode === PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
+        ));
+        self::assertCount(5, $shellPlacements);
+
         $ks2Placement = array_values(array_filter(
             $validated['placements'],
             static fn (array $p): bool => ($p['placement_code'] ?? '') === 'aifina_ks2_accounting_tab',
@@ -178,7 +71,14 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         self::assertCount(1, $ks2Placement);
         self::assertSame(['construction.ks2_act'], $ks2Placement[0]['target_filter']['entity_types']);
 
+        // Dot-notation role presets harmonized across JSON manifest, VerticalHost, and Billing manifests
+        $modulePresets = $federatedModule->presetMetadata();
         $billingManifest = (new BillingModuleManifest())->aiFinaSiblingManifest();
+        self::assertSame($modulePresets, $billingManifest->presetMetadata());
+        self::assertSame('aifina.chief_accountant', $modulePresets['aifina_chief_accountant']['preset_key']);
+        self::assertSame('aifina.accountant', $modulePresets['aifina_accountant']['preset_key']);
+        self::assertSame('aifina.finance_auditor', $modulePresets['aifina_finance_auditor']['preset_key']);
+
         self::assertSame($billingManifest->pinnedMcpTools(), $federatedModule->pinnedMcpTools());
         self::assertCount(6, $billingManifest->placements());
         self::assertCount(3, $billingManifest->federatedEntities());
@@ -216,7 +116,9 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
     #[Test]
     public function licensedAccountantInvokesPinnedReadAndHitlDraftTools(): void
     {
-        $module = new AiFinaFederatedModule();
+        /** @var array<string, string> $issuedTicketsById */
+        $issuedTicketsById = [];
+        $module = $this->makeConfiguredModule($issuedTicketsById);
         $installed = $this->makeInstalledAiFina($module);
         $descriptors = AiFinaFederatedModule::canonicalToolDescriptors();
 
@@ -252,20 +154,25 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         );
         self::assertSame('auto_read_only_verified', $readStatus);
 
+        $draftArgs = [
+            'idempotency_key' => 'pay-draft-0001',
+            'counterparty_company_ref' => 'sales.company:01960000-0000-7000-8000-000000000202',
+            'amount_minor' => 2500000,
+            'vat_rate_code' => 'vat_22',
+            'payment_purpose' => 'Оплата по акту №14',
+            'due_date' => '2026-12-10',
+        ];
+        $payloadJcsSha = $module->computeApprovalPayloadJcsSha256('aifina_create_payment_order_draft', $draftArgs);
+        $ticket = 'at1:ticket_0001';
+        $issuedTicketsById[$ticket] = 'aifina_create_payment_order_draft|'.$payloadJcsSha;
+
         $draftStatus = $module->authorizeFederatedToolInvocation(
             app: $installed,
             ctx: $accountantCtx,
             toolName: 'aifina_create_payment_order_draft',
-            arguments: [
-                'idempotency_key' => 'pay-draft-0001',
-                'counterparty_company_ref' => 'sales.company:01960000-0000-7000-8000-000000000202',
-                'amount_minor' => 2500000,
-                'vat_rate_code' => 'vat_22',
-                'payment_purpose' => 'Оплата по акту КС-2 №14',
-                'due_date' => '2026-12-10',
-            ],
+            arguments: $draftArgs,
             remoteDescriptor: $descriptors['aifina_create_payment_order_draft'],
-            approvalTicket: 'at1:9f86d081884c7d659a2feaa0c55ad015',
+            approvalTicket: $ticket,
             approverHasPersonalAppSeat: true,
         );
         self::assertSame('draft_awaiting_human_sign', $draftStatus);
@@ -274,7 +181,7 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
     #[Test]
     public function oneByteSchemaDriftTriggers403TamperedAndAuditLog(): void
     {
-        $module = new AiFinaFederatedModule();
+        $module = $this->makeConfiguredModule();
         $installed = $this->makeInstalledAiFina($module);
         $tamperedDescriptors = AiFinaFederatedModule::canonicalToolDescriptors();
         // Mutate 1 byte inside inputSchema
@@ -295,7 +202,7 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         $auditRecords = [];
 
         try {
-            $_res = $module->authorizeFederatedToolInvocation(
+            $_ = $module->authorizeFederatedToolInvocation(
                 app: $installed,
                 ctx: $accountantCtx,
                 toolName: 'aifina_get_counterparty_balance',
@@ -319,7 +226,7 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
     #[Test]
     public function rejectsReverseMcpSamplingAndDraftWithoutAt1Ticket(): void
     {
-        $module = new AiFinaFederatedModule();
+        $module = $this->makeConfiguredModule();
         $installed = $this->makeInstalledAiFina($module);
         $descriptors = AiFinaFederatedModule::canonicalToolDescriptors();
 
@@ -343,7 +250,7 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         );
 
         try {
-            $_withoutTicket = $module->authorizeFederatedToolInvocation(
+            $_ = $module->authorizeFederatedToolInvocation(
                 app: $installed,
                 ctx: $accountantCtx,
                 toolName: 'aifina_create_payment_order_draft',
@@ -357,6 +264,172 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
             self::assertSame('ai.confirmation_gate_required', $e->errorCode);
             self::assertSame(403, $e->httpStatus());
         }
+    }
+
+    #[Test]
+    public function rejectsAt1JcsHashMismatchUnknownToolAndGatesAllMutatingTools(): void
+    {
+        /** @var array<string, string> $issuedTickets */
+        $issuedTickets = [];
+        $module = $this->makeConfiguredModule($issuedTickets);
+        $installed = $this->makeInstalledAiFina($module);
+        $descriptors = AiFinaFederatedModule::canonicalToolDescriptors();
+
+        $accountantCtx = new PlacementMatchContext(
+            accountId: '01960000-0000-7000-8000-000000000042',
+            actorUserId: '01960000-0000-7000-8000-000000000777',
+            activeCompanyId: '01960000-0000-7000-8000-000000000201',
+            slot: 'mcp.toolset',
+            activeCapabilities: [
+                'aifina.ledger.read',
+                'aifina.reconciliation.manage',
+                'aifina.payments.draft',
+            ],
+            assignedAppSlots: ['plan:base', 'app:accounting'],
+            entitledTariffSlots: ['plan:base', 'app:accounting'],
+            entitledFeatures: ['accounting.aifina_federation.enabled'],
+        );
+
+        // 1. Unknown / unpinned tool invoked by a licensed accountant -> distinct `403 ai.federated_tool_unpinned`!
+        try {
+            $_ = $module->authorizeFederatedToolInvocation(
+                app: $installed,
+                ctx: $accountantCtx,
+                toolName: 'aifina_drop_general_ledger',
+                arguments: [],
+                remoteDescriptor: [
+                    'name' => 'aifina_drop_general_ledger',
+                    'description' => 'Unpinned destructive tool.',
+                    'inputSchema' => ['type' => 'object'],
+                ],
+            );
+            self::fail('Expected unknown/unpinned tool to throw ai.federated_tool_unpinned.');
+        } catch (DomainProblem $e) {
+            self::assertSame('ai.federated_tool_unpinned', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+
+        // 2. `at1:` ticket bound to approved arguments MUST fail closed if arguments are modified (`amount_minor` drift)!
+        $approvedArgs = [
+            'idempotency_key' => 'pay-draft-0099',
+            'counterparty_company_ref' => 'sales.company:01960000-0000-7000-8000-000000000202',
+            'amount_minor' => 100000,
+            'vat_rate_code' => 'vat_22',
+            'payment_purpose' => 'Согласованный платёж',
+            'due_date' => '2026-12-12',
+        ];
+        $approvedHash = $module->computeApprovalPayloadJcsSha256('aifina_create_payment_order_draft', $approvedArgs);
+        $ticket = 'at1:approved_ticket_99';
+        $issuedTickets[$ticket] = 'aifina_create_payment_order_draft|'.$approvedHash;
+
+        $tamperedArgs = $approvedArgs;
+        $tamperedArgs['amount_minor'] = 9900000;
+
+        try {
+            $_ = $module->authorizeFederatedToolInvocation(
+                app: $installed,
+                ctx: $accountantCtx,
+                toolName: 'aifina_create_payment_order_draft',
+                arguments: $tamperedArgs,
+                remoteDescriptor: $descriptors['aifina_create_payment_order_draft'],
+                approvalTicket: $ticket,
+                approverHasPersonalAppSeat: true,
+            );
+            self::fail('Expected tampered arguments to fail at1: JCS SHA-256 verification.');
+        } catch (DomainProblem $e) {
+            self::assertSame('ai.confirmation_gate_ticket_mismatch', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+
+        // 3. Unconfigured `confirmationGateVerifier` (`null`) fails closed on `at1:` verification
+        $unconfiguredModule = new AiFinaFederatedModule();
+        try {
+            $_ = $unconfiguredModule->authorizeFederatedToolInvocation(
+                app: $installed,
+                ctx: $accountantCtx,
+                toolName: 'aifina_create_payment_order_draft',
+                arguments: $approvedArgs,
+                remoteDescriptor: $descriptors['aifina_create_payment_order_draft'],
+                approvalTicket: $ticket,
+                approverHasPersonalAppSeat: true,
+            );
+            self::fail('Expected null confirmationGateVerifier to fail closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('ai.confirmation_gate_unconfigured', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+
+        // 4. ANY non-read-only (`read_only === false`) pinned tool in manifest snapshot requires `at1:` ConfirmationGate
+        $voucherDescriptor = [
+            'name' => 'aifina_post_closing_voucher_draft',
+            'description' => 'Create closing voucher draft.',
+            'inputSchema' => ['type' => 'object', 'additionalProperties' => false],
+        ];
+        $jcs = new JcsCanonicalizer();
+        $voucherSha = hash('sha256', $jcs->canonicalizeValue($voucherDescriptor, true));
+        $customSnapshot = $module->readManifestJson();
+        $customSnapshot['operations']['mcp_tools'][] = [
+            'name' => 'aifina_post_closing_voucher_draft',
+            'required_permission' => 'aifina.reconciliation.manage',
+            'read_only' => false,
+        ];
+        $customSnapshot['external_runtime']['external_mcp']['pinned_tools'][] = [
+            'name' => 'aifina_post_closing_voucher_draft',
+            'schema_sha256' => $voucherSha,
+            'declared_read_only' => false,
+            'effective_hitl_policy' => 'confirm_on_write',
+        ];
+        $customInstalled = new InstalledApp(
+            id: $installed->id,
+            accountId: $installed->accountId,
+            appCode: $installed->appCode,
+            slug: $installed->slug,
+            deliveryTier: $installed->deliveryTier,
+            trustTier: $installed->trustTier,
+            tariffSlot: $installed->tariffSlot,
+            companionExternalSlot: null,
+            lifecycleState: AppLifecycleState::Active,
+            installedVersion: $installed->installedVersion,
+            seedChecksumSha256: $installed->seedChecksumSha256,
+            manifestSnapshot: $customSnapshot,
+            installedBy: $installed->installedBy,
+            installedAt: $installed->installedAt,
+            updatedAt: $installed->updatedAt,
+        );
+
+        try {
+            $_ = $module->authorizeFederatedToolInvocation(
+                app: $customInstalled,
+                ctx: $accountantCtx,
+                toolName: 'aifina_post_closing_voucher_draft',
+                arguments: [],
+                remoteDescriptor: $voucherDescriptor,
+                approvalTicket: null,
+                approverHasPersonalAppSeat: true,
+            );
+            self::fail('Expected non-read-only voucher draft tool to require at1: ConfirmationGate.');
+        } catch (DomainProblem $e) {
+            self::assertSame('ai.confirmation_gate_required', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+    }
+
+    /**
+     * @param array<string, string> $issuedTickets
+     */
+    private function makeConfiguredModule(array &$issuedTickets = []): AiFinaFederatedModule
+    {
+        return new AiFinaFederatedModule(
+            confirmationGateVerifier: static function (
+                string $ticket,
+                string $toolName,
+                string $expectedPayloadJcsSha256,
+            ) use (&$issuedTickets): bool {
+                $bound = $issuedTickets[$ticket] ?? null;
+
+                return $bound !== null && hash_equals($bound, $toolName.'|'.$expectedPayloadJcsSha256);
+            },
+        );
     }
 
     private function makeInstalledAiFina(AiFinaFederatedModule $module): InstalledApp
