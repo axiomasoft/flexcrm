@@ -4,100 +4,18 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f094190623e54c77f2489836f1d9299e",
+    "content-hash": "ac8baa98df18902c72561537157a45fd",
     "packages": [
-        {
-            "name": "agentools/chatom",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
-                "reference": "773a0600073704223d106e2edd2180896a2d0a9d"
-            },
-            "require": {
-                "axiomasoft/chatom": "^1.0@RC",
-                "axiomasoft/packman-plugins": "^0.1",
-                "php": "^8.4"
-            },
-            "suggest": {
-                "agentools/platform-postgres": "Optional PostgreSQL inbox, delivery and source fencing adapters; requires the compatible private owner candidate and explicit trusted host mapping."
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "AgenTools\\Chatom\\TranscriptServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "AgenTools\\Chatom\\": "src/"
-                }
-            },
-            "license": [
-                "MIT"
-            ],
-            "description": "Candidate AgenTools–Chatom typed transcript, delivery and lifecycle adapters; no generation runtime.",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "agentools/platform-chatom",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/agentools-platform/packages/agentools-chatom",
-                "reference": "3fcd3e8033181adfe73fa856daf328baf5025e9a"
-            },
-            "require": {
-                "agentools/chatom": "^0.1",
-                "agentools/platform-core": "^0.1",
-                "agentools/platform-postgres": "^0.1",
-                "agentools/sdk": "^0.1",
-                "axiomasoft/chatom": "^1.0@RC",
-                "php": ">=8.4 <8.7"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "AgenToolsPlatform\\Chatom\\": "src/"
-                }
-            },
-            "archive": {
-                "exclude": [
-                    "/tests",
-                    "/vendor",
-                    "/composer.lock",
-                    "/phpstan.neon"
-                ]
-            },
-            "scripts": {
-                "test": [
-                    "@php tests/smoke.php"
-                ]
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Private explicit Chatom text history and persisted-response composition over the owning platform APIs.",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
         {
             "name": "agentools/platform-core",
             "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-core",
-                "reference": "5f84d0d13f95bb4438f6b4ee80875a56eedc27aa"
+                "reference": "3092afc0dc94c24deffde2c9771ad57a590a722a"
             },
             "require": {
-                "php": ">=8.4 <8.7"
+                "php": ">=8.4"
             },
             "require-dev": {
                 "phpstan/phpstan": "^2.2"
@@ -149,10 +67,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/extensions/knowledge",
-                "reference": "53bf32b4ca58f298a483a8b1e5f1fcd185f42a3c"
+                "reference": "1bf85edb08c9e8a2798ca4857c759515f48fdfdb"
             },
             "require": {
-                "php": ">=8.3"
+                "php": ">=8.4"
             },
             "require-dev": {
                 "phpstan/phpstan": "^2.2",
@@ -206,15 +124,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-laravel",
-                "reference": "09ed2a330d479aec1a5d24f6a344eeab91bfa8a8"
+                "reference": "25676ed120e608342075c4f068040fbe0002ffc2"
             },
             "require": {
-                "agentools/platform-core": "^0.1",
-                "agentools/platform-model-adapter": "^0.1",
-                "agentools/platform-postgres": "^0.1",
-                "agentools/sdk": "^0.1",
+                "agentools/platform-core": "^0.1 || ^1.0 || dev-main",
+                "agentools/platform-model-adapter": "^0.1 || ^1.0 || dev-main",
+                "agentools/platform-postgres": "^0.1 || ^1.0 || dev-main",
+                "agentools/sdk": "^0.1 || ^1.0 || dev-main",
                 "laravel/framework": "^12.0 || ^13.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.4"
             },
             "require-dev": {
                 "laravel/octane": "^2.0",
@@ -226,7 +144,7 @@
                 "agentools": {
                     "private": true,
                     "evidence_tier": "contract-scripted",
-                    "framework_integration": "Laravel 12/13 explicit provider; no auto-discovery or routes"
+                    "framework_integration": "Laravel 12 explicit provider; no auto-discovery or routes"
                 }
             },
             "autoload": {
@@ -271,17 +189,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-model-adapter",
-                "reference": "7519a9e412baa515018d0e32fd555858db41352f"
+                "reference": "5fb5dd56a2ab1314c17eeba6c22eec8121f23346"
             },
             "require": {
-                "agentools/platform-core": "^0.1",
+                "agentools/platform-core": "^0.1 || ^1.0 || dev-main",
                 "ext-curl": "*",
                 "ext-json": "*",
                 "opis/json-schema": "^2.6",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.4"
             },
             "require-dev": {
-                "agentools/platform-testing": "^0.1",
+                "agentools/platform-testing": "^0.1 || ^1.0 || dev-main",
                 "ext-pdo_sqlite": "*",
                 "phpstan/phpstan": "^2.2"
             },
@@ -331,14 +249,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/packages/agentools-postgres",
-                "reference": "8d6d039a22d05f16ee37654fd6e81cb3dff24801"
+                "reference": "dba7f0df9d8d58206396c6f97542032872b87bc9"
             },
             "require": {
-                "agentools/platform-core": "^0.1",
-                "agentools/sdk": "^0.1",
+                "agentools/platform-core": "^0.1 || ^1.0 || dev-main",
+                "agentools/sdk": "^0.1 || ^1.0 || dev-main",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.4"
             },
             "require-dev": {
                 "phpstan/phpstan": "^2.2",
@@ -389,7 +307,7 @@
             "license": [
                 "proprietary"
             ],
-            "description": "Private additive PostgreSQL persistence and versioned platform migrations.",
+            "description": "Private PostgreSQL persistence. v1 is one schema install.",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -401,14 +319,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/php",
-                "reference": "c7a94037eafda7e33d5ae8a7a2be1be94cec9c46"
+                "reference": "4eb9ad51406ef2ee44e17aaef14ec447bac722ee"
             },
             "require": {
                 "ext-mbstring": "*",
                 "mmccook/php-json-canonicalization-scheme": "^1.0",
                 "opis/json-schema": "^2.6",
-                "php": ">=8.3",
+                "php": ">=8.4",
                 "symfony/uid": "^7.4"
+            },
+            "conflict": {
+                "paragonie/random_compat": "<9.99.99"
             },
             "require-dev": {
                 "infection/infection": "^0.35.4",
@@ -421,7 +342,7 @@
             "type": "library",
             "extra": {
                 "agentools": {
-                    "spec_rev": "2026-09",
+                    "spec_rev": "v1",
                     "declared_level": "L3"
                 }
             },
@@ -445,7 +366,6 @@
                     "/tests",
                     "/vendor",
                     "/tmp",
-                    "/.cursor",
                     "/.phpunit.result.cache"
                 ]
             },
@@ -733,7 +653,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/core",
-                "reference": "34e530b682079d2d825226bfc8982937cb87c234"
+                "reference": "f2b52eb61e3215e7b5cc9117f8681e92eea32814"
             },
             "require": {
                 "axiomasoft/controllm-contracts": "^0.1.0",
@@ -773,7 +693,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/contracts",
-                "reference": "973f7d4068152682e4d4480d41bc19b616d34cd9"
+                "reference": "0409609b33637351144926d2d6466212b419cf4b"
             },
             "require": {
                 "axiomasoft/packman": "0.1.2",
@@ -807,13 +727,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/kernel",
-                "reference": "4a535404ef59301ddadddb91062e849d2e04e102"
+                "reference": "2af60dd2e5346e4361c16f6770c04927dac4ab1f"
             },
             "require": {
                 "brick/math": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "illuminate/database": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -844,7 +767,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/outbox",
-                "reference": "d3ba7e6f79b796ff49cae12cb02b08e8a56f4b2a"
+                "reference": "4b63aa7bddab3c24b01dc925520299fe66d9a86f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -854,8 +777,7 @@
                 "ext-pdo": "*",
                 "ext-redis": "*",
                 "illuminate/database": "^13.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0"
+                "php": "^8.6"
             },
             "type": "library",
             "autoload": {
@@ -883,22 +805,25 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "35128e42a974fa8440d5b77013e37d83b781bc18"
+                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant-laravel": "^1.0",
                 "ext-hash": "*",
                 "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
                 "ext-sodium": "*",
                 "laravel/framework": "^13.44",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
-                "phpunit/phpunit": "^11.5 || ^12.0"
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
@@ -924,24 +849,68 @@
             }
         },
         {
+            "name": "axiomasoft/flex-sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/sdk",
+                "reference": "aa6704fea8f46aa7a02912ecd50cf54c94da9bf1"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "@dev",
+                "ext-json": "*",
+                "php": "^8.4 || ^8.5 || ^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "axiomasoft/flex-wire",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "c5f72c5deba9675d82d31d9f21b5c483b087e845"
+                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "ext-curl": "*",
                 "ext-hash": "*",
+                "ext-json": "*",
                 "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
                 "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -959,10 +928,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1047,7 +1016,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
+                "reference": "2b4f9ed5ca9da165601f9127c4322cad9cb5d94d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1055,7 +1024,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1113,7 +1082,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1121,7 +1090,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1180,7 +1149,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1188,7 +1157,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -1242,13 +1211,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/proxyma/packages/core",
-                "reference": "f28a51f7780b2237a8aee52efc153a8ef307133d"
+                "reference": "f95f18839f9cfc5b5357cc5b23480c2faeb966f4"
             },
             "require": {
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
+                "axiomasoft/packman": "^0.1",
+                "axiomasoft/packman-panels": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
+                "axiomasoft/packman-schema": "^0.1",
                 "ext-curl": "*",
                 "ext-mbstring": "*",
                 "ext-openssl": "*",
@@ -1260,7 +1229,7 @@
                 "illuminate/encryption": "^13.0",
                 "illuminate/events": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/log": "^3.0",
                 "symfony/http-foundation": "^7.4 || ^8.0",
                 "symfony/process": "^7.4 || ^8.0"
@@ -2107,11 +2076,11 @@
         },
         {
             "name": "flexcrm/mod-agent-runtime",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/ai/AgentRuntime",
-                "reference": "f85e1305c81bfeb9f920f4c96fc1d2a82107e9c4"
+                "reference": "c1c09bda299b52a0b5f24e941bd4724a5dbb6359"
             },
             "require": {
                 "agentools/platform-core": "0.1.0",
@@ -2119,6 +2088,7 @@
                 "agentools/platform-postgres": "0.1.0",
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-curl": "*",
                 "ext-dom": "*",
@@ -2134,6 +2104,11 @@
                     "FlexCrm\\Modules\\AgentRuntime\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\AgentRuntime\\Tests\\": "tests/"
+                }
+            },
             "license": [
                 "proprietary"
             ],
@@ -2145,23 +2120,31 @@
         },
         {
             "name": "flexcrm/mod-external-egress",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/ai/ExternalEgress",
-                "reference": "fe2038f7260548daa69a473647b360ac856b771b"
+                "reference": "d5c773ea254af7df71799f9532055c3a5e10b24f"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/proxyma-core": "0.1.0",
                 "ext-curl": "*",
                 "ext-hash": "*",
+                "ext-sodium": "*",
                 "php": "^8.6"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexCrm\\Modules\\ExternalEgress\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\ExternalEgress\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -2175,16 +2158,16 @@
         },
         {
             "name": "flexcrm/mod-knowledge-rag",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "../../modules/ai/KnowledgeRag",
-                "reference": "d4399c7ae0c4a4841d73f66d39e8fcb53b651e0d"
+                "reference": "e9a78c1b7b7e587aebc0bbfcea1d510a4149d626"
             },
             "require": {
+                "flexcrm/mod-mcp-hub": "^1.0",
                 "knowkit/core": "0.1.0",
-                "php": "^8.6",
-                "flexcrm/mod-mcp-hub": "^1.0"
+                "php": "^8.6"
             },
             "type": "library",
             "autoload": {
@@ -2207,16 +2190,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/ai/McpHub",
-                "reference": "d042cd66cbcd347d11d2960446b4f4fd13ad2a74"
+                "reference": "3c1ee98ff2e78e752ca10e582f581e63ab77373a"
             },
             "require": {
-                "axiomasoft/flex-wire": "^1.0",
-                "axiomasoft/packman": "0.1.2",
-                "ext-curl": "*",
-                "ext-mbstring": "*",
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "ext-sodium": "*",
+                "knowkit/context-compilers": "0.1.0",
                 "knowkit/mcp-bridge": "0.1.0",
-                "opis/json-schema": "^2.6",
                 "php": "^8.6"
             },
             "type": "library",
@@ -2225,10 +2206,47 @@
                     "FlexCrm\\Modules\\McpHub\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\McpHub\\Tests\\": "tests/"
+                }
+            },
             "license": [
                 "proprietary"
             ],
-            "description": "FlexCRM stateless MCP hub and progressive tool discovery",
+            "description": "FlexCRM stateless MCP hub, progressive tool discovery, 5D narrowing, and iFina proxy",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-office-ai-bridge",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/ai/OfficeAiBridge",
+                "reference": "8bf296daf053d056cd521d6ea92fe242e7764256"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/vaulter-ai-agentools": "1.0.0",
+                "axiomasoft/vaulter-ai-laravel-ai": "1.0.0",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\OfficeAiBridge\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Office AI bridge between AgentRuntime and DocumentVault/Collab",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -2791,13 +2809,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/agentools-bridge",
-                "reference": "7ba2df7dba8372ac570e7d7deea519ebd947e456"
+                "reference": "9b449c6ede45e7b7afa0b24a5780f97bb9e92d84"
             },
             "require": {
-                "agentools/platform-core": "^0.1",
-                "knowkit/context-compilers": "^0.1",
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7"
+                "agentools/platform-core": "^0.1 || ^1.0 || ^2.0 || dev-pinned",
+                "knowkit/context-compilers": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "php": ">=8.4"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -2828,12 +2846,12 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/answer",
-                "reference": "1f0f8bf5477c2623df55843742e0291203659023"
+                "reference": "eeb96ae540f31ba1fbfadb70e6cfc2dbfd2510e5"
             },
             "require": {
-                "knowkit/context-compilers": "^0.1",
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7",
+                "knowkit/context-compilers": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "php": ">=8.3",
                 "psr/http-client": "^1.0",
                 "psr/http-factory": "^1.1"
             },
@@ -2868,14 +2886,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/chatom",
-                "reference": "8daf3afaa28fb36ad661ef5f875b8939f0370642"
+                "reference": "f21e141af771ec2e5af809f0a1ccc9f6c50d94ad"
             },
             "require": {
-                "axiomasoft/chatom": "^1.0",
-                "illuminate/contracts": "^12.0 || ^13.0",
-                "knowkit/answer": "^0.1",
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7"
+                "axiomasoft/chatom": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "illuminate/contracts": "^13.0",
+                "knowkit/answer": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "php": ">=8.4"
             },
             "conflict": {
                 "symfony/mime": "<7.4.22 || >=8.0 <8.1.10",
@@ -2905,11 +2923,11 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/context-compilers",
-                "reference": "56d79ff962afba45b63361e8a4073a4fe75de095"
+                "reference": "077e4f5e38196951296072e6bc0fbda98e785452"
             },
             "require": {
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7"
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "php": ">=8.3"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -2935,16 +2953,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/core",
-                "reference": "317266324589dd2919756eec54afc33562c7c99f"
+                "reference": "3359431b6bcbe4aaf2f53f014d0dec90703a79cb"
             },
             "require": {
                 "ext-json": "*",
                 "ext-mbstring": "*",
                 "ext-pdo": "*",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.3"
             },
             "suggest": {
-                "axiomasoft/packman": "Optional SPI attribute metadata definitions (Packman\\Attributes\\Spi)",
                 "ext-pdo_pgsql": "Required when explicitly using the PostgreSQL adapter",
                 "ext-zlib": "Required when using gzip blob compression",
                 "ext-zstd": "Required when using zstd blob compression"
@@ -2980,11 +2997,11 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/http",
-                "reference": "71bb1c9a50de90f8ac45721df4262840ce176fd8"
+                "reference": "f18f0f504cd3915cf58a0533d5f750682b42b4ea"
             },
             "require": {
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7"
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "php": ">=8.3"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -3010,7 +3027,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/laravel",
-                "reference": "fd98af6d0eec7a1f9ad153405245cc04833faed5"
+                "reference": "3efd79459a0f27d7e40eb01a4d0c721f56523cf0"
             },
             "require": {
                 "illuminate/bus": "^12.0 || ^13.0",
@@ -3018,8 +3035,8 @@
                 "illuminate/http": "^12.0 || ^13.0",
                 "illuminate/routing": "^12.0 || ^13.0",
                 "illuminate/support": "^12.0 || ^13.0",
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7"
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "php": ">=8.3"
             },
             "require-dev": {
                 "laravel/framework": "^12.0 || ^13.0",
@@ -3050,13 +3067,12 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/mcp-bridge",
-                "reference": "5d9d662c129571c14d7626d791ac295dd987c3a0"
+                "reference": "f9249088bf9b773925e4e7268cedacfc5bfd75ea"
             },
             "require": {
-                "axiomasoft/packman": "^0.1",
-                "knowkit/context-compilers": "^0.1",
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7"
+                "knowkit/context-compilers": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || dev-main",
+                "php": ">=8.3"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -3082,12 +3098,12 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/knowkit/packages/pgvector",
-                "reference": "afba23eb833e37710d8d7e31e2dfea5b4a85397f"
+                "reference": "24e48ee35e7a90471952d71485062280f188ff31"
             },
             "require": {
                 "ext-pdo_pgsql": "*",
-                "knowkit/core": "^0.1",
-                "php": ">=8.4 <8.7"
+                "knowkit/core": "^0.1 || ^1.0 || ^2.0 || @dev",
+                "php": ">=8.3"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -8584,22 +8600,23 @@
     ],
     "minimum-stability": "stable",
     "stability-flags": {
-        "flexcrm/agent-runtime": 20,
-        "flexcrm/external-egress": 20,
-        "flexcrm/knowledge-rag": 20,
-        "flexcrm/mcp-hub": 20
+        "flexcrm/mod-agent-runtime": 20,
+        "flexcrm/mod-external-egress": 20,
+        "flexcrm/mod-knowledge-rag": 20,
+        "flexcrm/mod-mcp-hub": 20,
+        "flexcrm/mod-office-ai-bridge": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.6",
         "ext-curl": "*",
         "ext-dom": "*",
         "ext-hash": "*",
         "ext-mbstring": "*",
         "ext-openssl": "*",
-        "ext-sodium": "*"
+        "ext-sodium": "*",
+        "php": "^8.6"
     },
-    "platform-dev": [],
-    "plugin-api-version": "2.6.0"
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
 }

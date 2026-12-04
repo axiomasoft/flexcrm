@@ -4,7 +4,6 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "agentools/platform-chatom": "0.1.0",
         "agentools/platform-core": "0.1.0",
         "agentools/platform-knowledge": "0.1.0",
         "agentools/platform-laravel": "0.1.0",
@@ -148,17 +147,6 @@
                 "reference": "config",
                 "versions": {
                     "agentools/sdk": "1.0.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "agentools/chatom": "0.1.0"
                 }
             }
         },

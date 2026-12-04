@@ -1019,7 +1019,7 @@
       "local_path": "~/projects/packages/knowkit",
       "url": "https://github.com/axiomasoft/knowkit.git",
       "base_sha": "a84735fe9ba5f8ed6563bd32360a24be2dbe8e4b",
-      "commit": "a84735fe9ba5f8ed6563bd32360a24be2dbe8e4b",
+      "commit": "1029ac9a84f457474fac3c953b298b8924ede3ac",
       "token_env": "KNOWKIT_TOKEN",
       "consumers": [
         "ai"
@@ -1113,7 +1113,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "3c582997ba1fe988d4b46464144bb91b2dd93cf8",
+      "tree_sha256": "8b11b20d74227ca9db71d420b20a696b8ea40929",
       "branch": "main",
       "worktree_clean": true
     },
@@ -1124,7 +1124,7 @@
       "local_path": "~/projects/packages/agentools",
       "url": "https://github.com/axiomasoft/agentools.git",
       "base_sha": "c35c2762ee693eb75f29208806cb5e4665c97413",
-      "commit": "325a05ecb0123f6bf410fdfafdc3b599dc29a700",
+      "commit": "8c3126d9219aa7cc1f12cbd6698dbc9acea03805",
       "token_env": "AGENTOOLS_TOKEN",
       "consumers": [
         "files",
@@ -1203,7 +1203,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "6085cc915364b44cde18c9d94beb37ccb8eb913d",
+      "tree_sha256": "dd4dba146acabe70f89c409800cb247c4714d96c",
       "branch": "main",
       "worktree_clean": true
     },

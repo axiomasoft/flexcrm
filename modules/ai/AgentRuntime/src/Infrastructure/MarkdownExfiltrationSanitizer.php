@@ -8,7 +8,7 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 
 /**
- * AST & Markdown image exfiltration sanitizer for `agentools/platform-chatom` rendering (`ADR-N32`, `03 §4.1`).
+ * Filters image references in Markdown and structured block payloads handled by AI (`ADR-N32`, `03 §4.1`).
  *
  * Blocks/strips external Markdown images (`![alt](https://...)`, `![alt](http://...)`,
  * protocol-relative `![alt](//...)`, `data:` image payloads, reference-style external image defs,
@@ -147,7 +147,7 @@ final readonly class MarkdownExfiltrationSanitizer
     }
 
     /**
-     * Recursively sanitizes `agentools/platform-chatom` AST block payloads, removing external
+     * Recursively sanitizes AI block payloads, removing external
      * image AST nodes and stripping external Markdown image URLs from text fields.
      *
      * @param list<array<string, mixed>> $blocks

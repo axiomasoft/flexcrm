@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/agentools-platform/php",
-                "reference": "78c0199a9cf8454acd6964dfb3a5d98201a16940"
+                "reference": "4eb9ad51406ef2ee44e17aaef14ec447bac722ee"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -20,6 +20,9 @@
                 "opis/json-schema": "^2.6",
                 "php": ">=8.4",
                 "symfony/uid": "^7.4"
+            },
+            "conflict": {
+                "paragonie/random_compat": "<9.99.99"
             },
             "require-dev": {
                 "infection/infection": "^0.35.4",
@@ -56,7 +59,6 @@
                     "/tests",
                     "/vendor",
                     "/tmp",
-                    "/.cursor",
                     "/.phpunit.result.cache"
                 ]
             },

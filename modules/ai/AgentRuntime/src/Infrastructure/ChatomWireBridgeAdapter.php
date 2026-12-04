@@ -15,12 +15,9 @@ use PDO;
 use Throwable;
 
 /**
- * Isolation bridge for `agentools/platform-chatom` AST blocks (`agentools.ai-citation`,
- * `artifact-ref`, `action-ref`):
- * 1. Persists structured AST blocks strictly inside `ai_agt` tables (`0` direct SQL in `messenger.*`).
- * 2. Blocks Markdown external image exfiltration (`![...](https://...)`) inside AST payloads.
- * 3. Delivers structured blocks to `apps/messenger` strictly via signed Wire RPC
- *    `POST /internal/v1/messenger/messages/append-structured-blocks` (`FlexCrm-*` headers, `Tx0`, `>= 201ms`).
+ * AI stores citation, artifact and action blocks in `ai_agt` with a top-level `type` and `data`.
+ * After local persistence the adapter passes those blocks to the injected Messenger Wire client.
+ * Messenger owns the target channel and the Chatom message document.
  */
 final readonly class ChatomWireBridgeAdapter
 {
