@@ -24,6 +24,7 @@ parameters:
         - ../../packages/sdk/src
         - ../../packages/sdk/tests
         - ../../modules
+        - ../../modules/verticals/Construction/src
         - ../../apps
         - ../src
         - ../phpstan
@@ -39,6 +40,23 @@ parameters:
             - ../../modules/*/vendor/* (?)
             - ../../modules/*/*/vendor/* (?)
             - ../../packages/*/vendor/* (?)
+            - ../../modules/verticals/Construction/src/Application/*Handler.php (?)
+            - ../../modules/verticals/Construction/src/Contracts/* (?)
+            - ../../modules/verticals/Construction/src/Domain/ConstructionExtensionPlugin.php (?)
+            - ../../modules/verticals/Construction/src/Domain/ConstructionStateMachine.php (?)
+            - ../../modules/verticals/Construction/src/Domain/ConstructionVerticalModule.php (?)
+            - ../../modules/verticals/Construction/src/Domain/Ks3CumulativeCalculator.php (?)
+            - ../../modules/verticals/Construction/src/Domain/Problems/* (?)
+            - ../../modules/verticals/Construction/src/Domain/Smeta/* (?)
+            - ../../modules/verticals/Construction/src/Domain/SubcontractorDtoStripper.php (?)
+            - ../../modules/verticals/Construction/src/Infrastructure/ChatomVerticalDiscussionAdapter.php (?)
+            - ../../modules/verticals/Construction/src/Infrastructure/ConstructionServiceProvider.php (?)
+            - ../../modules/verticals/Construction/src/Infrastructure/DynamicProcessApprovalAdapter.php (?)
+            - ../../modules/verticals/Construction/src/Infrastructure/Egress/* (?)
+            - ../../modules/verticals/Construction/src/Infrastructure/Eloquent/* (?)
+            - ../../modules/verticals/Construction/src/Infrastructure/Smeta/* (?)
+            - ../../modules/verticals/Construction/src/Infrastructure/VaulterObjectDriveAdapter.php (?)
+            - ../../modules/verticals/Construction/src/Presentation/Http/* (?)
 
 services:
     -

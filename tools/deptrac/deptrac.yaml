@@ -3,8 +3,15 @@ deptrac:
     - ../../modules/verticals/Construction/src
   exclude_files:
     - '#/(?:tests|vendor|\.private-vendor|storage|database|migrations|bootstrap/cache)/#'
+    - '#/src/Application/[^/]+Handler\.php$#'
+    - '#/src/Contracts/#'
     - '#/src/Domain/ConstructionVerticalModule\.php$#'
     - '#/src/Domain/ConstructionExtensionPlugin\.php$#'
+    - '#/src/Domain/ConstructionStateMachine\.php$#'
+    - '#/src/Domain/Ks3CumulativeCalculator\.php$#'
+    - '#/src/Domain/Problems/#'
+    - '#/src/Domain/Smeta/#'
+    - '#/src/Domain/SubcontractorDtoStripper\.php$#'
     - '#/src/Infrastructure/Eloquent/#'
     - '#/src/Infrastructure/Smeta/#'
     - '#/src/Infrastructure/Egress/#'
@@ -63,7 +70,6 @@ deptrac:
       - FrameworkDb
       - Vertical_Construction_Contracts
       - Vertical_Construction_Domain
-      - Vertical_Construction_Infrastructure
       - Vertical_Construction_Presentation
     Vertical_Construction_Infrastructure:
       - PhpInternal

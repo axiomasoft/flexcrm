@@ -135,19 +135,59 @@ final readonly class DispatchKs2Edo691Action
         ]);
 
         $xmlSha256 = hash('sha256', $xml);
+        $now = $this->clock !== null ? ($this->clock)() : new DateTimeImmutable('now', new DateTimeZone('UTC'));
+
+        // S05 Tx1: Persist dispatch intent (`finance_operation_id` + `pending:<opId>`) BEFORE remote Proxyma I/O.
+        // If a completed dispatch already exists, reconcile and return without re-dispatching.
+        $persistIntentFn = function () use ($ctx, $companyId, $act, $now): array {
+            $locked = $this->ks2Acts->findById($ctx->accountId->value, $companyId, $act->id, forUpdate: true) ?? $act;
+            if ($locked->edoPackageId !== null && ! str_starts_with($locked->edoPackageId, 'pending:')) {
+                return [$locked, $locked->financeOperationId ?? $ctx->operationId->value, true];
+            }
+
+            $intentOpId = $locked->financeOperationId ?? $ctx->operationId->value;
+            $pendingPackageId = 'pending:'.$intentOpId;
+            if ($locked->financeOperationId !== $intentOpId || $locked->edoPackageId !== $pendingPackageId) {
+                $intentAct = $locked->withEdoDispatchIntent($intentOpId, $pendingPackageId, $now);
+                $this->ks2Acts->save($intentAct);
+                $locked = $intentAct;
+            }
+
+            return [$locked, $intentOpId, false];
+        };
+
+        /** @var array{0: \FlexCrm\Verticals\Construction\Domain\Entities\Ks2Act, 1: string, 2: bool} $intentOutcome */
+        $intentOutcome = $this->txRunner !== null
+            ? ($this->txRunner)($persistIntentFn)
+            : $persistIntentFn();
+        [$intentAct, $intentOperationId, $alreadyDispatched] = $intentOutcome;
+
+        if ($alreadyDispatched && $intentAct->edoPackageId !== null) {
+            return new DispatchKs2Edo691Output(
+                ks2ActId: $intentAct->id,
+                status: $intentAct->status->value,
+                edoPackageId: $intentAct->edoPackageId,
+                signedXmlFileId: $intentAct->signedXmlFileId,
+                xmlSha256: $xmlSha256,
+            );
+        }
+
+        // S04: Remote Proxyma EDO dispatch strictly outside any DB transaction, keyed by persisted S05 operationId.
+        if ($this->db !== null) {
+            ExternalIoGuard::assertOutsideTransaction($this->db, 'construction.dispatch_edo_691.tx0_effect');
+        }
         if ($this->proxymaDispatcher !== null) {
-            $dispatchResult = ($this->proxymaDispatcher)($ctx->operationId->value, $act->id, $xml);
+            $dispatchResult = ($this->proxymaDispatcher)($intentOperationId, $intentAct->id, $xml);
             $edoPackageId = $dispatchResult['edo_package_id'];
             $signedXmlFileId = $dispatchResult['signed_xml_file_id'];
         } else {
-            $edoPackageId = 'edo-691-'.$ctx->operationId->value;
-            $signedXmlFileId = $act->signedXmlFileId;
+            $edoPackageId = 'edo-691-'.$intentOperationId;
+            $signedXmlFileId = $intentAct->signedXmlFileId;
         }
 
-        $now = $this->clock !== null ? ($this->clock)() : new DateTimeImmutable('now', new DateTimeZone('UTC'));
-
-        $persistFn = function () use ($ctx, $companyId, $act, $edoPackageId, $signedXmlFileId, $now): \FlexCrm\Verticals\Construction\Domain\Entities\Ks2Act {
-            $locked = $this->ks2Acts->findById($ctx->accountId->value, $companyId, $act->id, forUpdate: true) ?? $act;
+        // S05 Tx2: Reconcile and persist final edo_package_id / signed_xml_file_id.
+        $persistFn = function () use ($ctx, $companyId, $intentAct, $edoPackageId, $signedXmlFileId, $now): \FlexCrm\Verticals\Construction\Domain\Entities\Ks2Act {
+            $locked = $this->ks2Acts->findById($ctx->accountId->value, $companyId, $intentAct->id, forUpdate: true) ?? $intentAct;
             $updated = $locked->markEdoDispatched($edoPackageId, $signedXmlFileId, $now);
             $this->ks2Acts->save($updated);
 

@@ -52,6 +52,7 @@ final readonly class ListWorkOrdersOutput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/apps/construction/sites/{id}/work-orders', successStatus: 200)]
 #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
+#[RequiresEntitlement(appSlot: 'app:construction_external', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'construction.work_orders.view', resourceParam: 'siteId', entityType: 'construction.site')]
 final readonly class ListWorkOrdersQuery
 {

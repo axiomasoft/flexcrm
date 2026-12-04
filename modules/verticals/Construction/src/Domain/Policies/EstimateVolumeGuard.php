@@ -17,7 +17,34 @@ use FlexCrm\Verticals\Construction\Domain\Entities\EstimateItem;
  */
 final readonly class EstimateVolumeGuard
 {
+    /** @var list<string> */
+    public const array HIDDEN_INTERNAL_COST_FIELDS = [
+        'internal_cost_cap_minor',
+        'internal_margin_minor',
+        'internal_unit_cost_minor',
+    ];
+
+    /** @var list<string> */
+    public const array INTERNAL_COST_VISIBLE_PRESETS = [
+        'construction.pto_engineer',
+        'construction.project_director',
+    ];
+
     private const string FIXED6_PATTERN = '/\A[0-9]{1,12}\.[0-9]{6}\z/';
+
+    /**
+     * Resolves whether internal cost/margin FLS fields must be hidden server-side (`ADR-N19`).
+     * Fails closed when no verified privileged preset is resolved.
+     */
+    #[\NoDiscard]
+    public static function shouldHideInternalCosts(bool $isExternalOnly, ?string $rolePresetKey): bool
+    {
+        if ($isExternalOnly || $rolePresetKey === null) {
+            return true;
+        }
+
+        return ! in_array($rolePresetKey, self::INTERNAL_COST_VISIBLE_PRESETS, true);
+    }
 
     public function assertCanClose(EstimateItem $item, string $requestedQtyFixed6): void
     {

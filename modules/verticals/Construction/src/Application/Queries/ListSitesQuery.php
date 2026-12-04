@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Application\Queries;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -19,7 +20,7 @@ use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteContractorRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteRepository;
-use FlexCrm\Verticals\Construction\Infrastructure\Sdk\ConstructionPermissionCatalog;
+use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
 
 final readonly class ListSitesInput
 {
@@ -63,12 +64,17 @@ final readonly class ListSitesOutput
     idempotentHint: true,
 )]
 #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
+#[RequiresEntitlement(appSlot: 'app:construction_external', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'construction.sites.view')]
 final readonly class ListSitesQuery
 {
+    /**
+     * @param ?Closure(OperationContext): ?string $rolePresetResolver Resolves server-side verified role preset key
+     */
     public function __construct(
         private SiteRepository $sites,
         private SiteContractorRepository $contractors,
+        private ?Closure $rolePresetResolver = null,
     ) {}
 
     #[\NoDiscard]
@@ -87,7 +93,9 @@ final readonly class ListSitesQuery
         }
 
         $isExternalOnly = ! $hasInternal && $hasExternal;
-        $this->assertNoFlsOracle($input->filterBy, $input->sortBy, $isExternalOnly);
+        $rolePreset = $this->rolePresetResolver !== null ? ($this->rolePresetResolver)($ctx) : null;
+        $hideInternalCosts = EstimateVolumeGuard::shouldHideInternalCosts($isExternalOnly, $rolePreset);
+        $this->assertNoFlsOracle($input->filterBy, $input->sortBy, $hideInternalCosts);
 
         $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
@@ -123,7 +131,7 @@ final readonly class ListSitesQuery
                 'site_kind' => $site->siteKind,
                 'status' => $site->status,
                 'contract_budget_minor' => $site->contractBudgetMinor,
-                'internal_cost_cap_minor' => $isExternalOnly ? null : $site->internalCostCapMinor,
+                'internal_cost_cap_minor' => $hideInternalCosts ? null : $site->internalCostCapMinor,
                 'currency' => $site->currency,
             ];
         }
@@ -134,14 +142,14 @@ final readonly class ListSitesQuery
         );
     }
 
-    private function assertNoFlsOracle(?string $filterBy, ?string $sortBy, bool $isExternalOnly): void
+    private function assertNoFlsOracle(?string $filterBy, ?string $sortBy, bool $hideInternalCosts): void
     {
-        if (! $isExternalOnly) {
+        if (! $hideInternalCosts) {
             return;
         }
 
         foreach ([$filterBy, $sortBy] as $candidate) {
-            if ($candidate !== null && in_array(strtolower(trim($candidate)), ConstructionPermissionCatalog::HIDDEN_INTERNAL_COST_FIELDS, true)) {
+            if ($candidate !== null && in_array(strtolower(trim($candidate)), EstimateVolumeGuard::HIDDEN_INTERNAL_COST_FIELDS, true)) {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,
                     errorCode: 'access.fls_oracle_blocked',

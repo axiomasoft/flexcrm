@@ -10,6 +10,7 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -48,6 +49,7 @@ final readonly class GenerateKs2ActInput
         public string $actDate,
         public array $progressIds,
         public ?string $supersedesKs2Id = null,
+        public ?string $approvalTicket = null,
     ) {}
 }
 
@@ -87,6 +89,8 @@ final readonly class GenerateKs2ActOutput
 final readonly class GenerateKs2ActAction
 {
     /**
+     * @param ?Closure(OperationContext, string, ?string): bool $confirmationGateVerifier
+     *        Verifies `(ctx, payloadJcsSha256, approvalTicket)` against `ConfirmationGate` and `AppSeat` (`CF-19`).
      * @param ?Closure(): DateTimeImmutable $clock
      */
     public function __construct(
@@ -96,8 +100,35 @@ final readonly class GenerateKs2ActAction
         private Ks2ActRepository $ks2Acts,
         private EstimateVolumeGuard $volumeGuard = new EstimateVolumeGuard(),
         private Ks3CumulativeCalculator $calculator = new Ks3CumulativeCalculator(),
+        private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
+        private ?Closure $confirmationGateVerifier = null,
         private ?Closure $clock = null,
     ) {}
+
+    /**
+     * Computes deterministic RFC 8785 JCS SHA-256 digest of the KS-2 payload for `at1:<sha256>` binding.
+     */
+    #[\NoDiscard]
+    public static function computeConfirmationPayloadSha256(
+        GenerateKs2ActInput $input,
+        ?JcsCanonicalizer $canonicalizer = null,
+    ): string {
+        $jcs = $canonicalizer ?? new JcsCanonicalizer();
+        $canonical = $jcs->canonicalizeValue([
+            'site_id' => $input->siteId,
+            'estimate_id' => $input->estimateId,
+            'act_number' => trim($input->actNumber),
+            'accounting_direction' => $input->accountingDirection,
+            'counterparty_company_id' => $input->counterpartyCompanyId,
+            'period_start' => $input->periodStart,
+            'period_end' => $input->periodEnd,
+            'act_date' => $input->actDate,
+            'progress_ids' => array_values($input->progressIds),
+            'supersedes_ks2_id' => $input->supersedesKs2Id,
+        ], zeroFloat: true);
+
+        return hash('sha256', $canonical);
+    }
 
     #[\NoDiscard]
     public function execute(GenerateKs2ActInput $input, OperationContext $ctx): GenerateKs2ActOutput
@@ -111,13 +142,18 @@ final readonly class GenerateKs2ActAction
             );
         }
 
-        // Fail closed unless a two-phase ConfirmationGate ticket (`at1:...`) is supplied (`CF-19`).
-        if ($ctx->idempotencyKey === null || ! str_starts_with($ctx->idempotencyKey, 'at1:')) {
+        // Fail closed unless a real ConfirmationGate ticket (`at1:<jcs_sha256>`) + AppSeat passes (`CF-19`).
+        // Never conflate `$ctx->idempotencyKey` with the approval ticket.
+        $payloadJcsSha256 = self::computeConfirmationPayloadSha256($input, $this->canonicalizer);
+        $this->assertConfirmationTicketValid($ctx, $payloadJcsSha256, $input->approvalTicket);
+
+        $periodStart = new DateTimeImmutable($input->periodStart, new DateTimeZone('UTC'));
+        $periodEnd = new DateTimeImmutable($input->periodEnd, new DateTimeZone('UTC'));
+        if ($periodEnd < $periodStart) {
             throw new DomainProblem(
-                category: ProblemCategory::PreconditionFailed,
-                errorCode: 'construction.confirmation_required',
-                detail: 'Generating a KS-2 act requires a valid two-phase ConfirmationGate ticket (at1:).',
-                httpStatusOverride: 428,
+                category: ProblemCategory::Validation,
+                errorCode: 'construction.invalid_ks2_period',
+                detail: 'periodEnd must not precede periodStart.',
             );
         }
 
@@ -158,6 +194,15 @@ final readonly class GenerateKs2ActAction
                 category: ProblemCategory::NotFound,
                 errorCode: 'construction.estimate_not_found',
                 detail: sprintf('Estimate "%s" was not found on site "%s".', $input->estimateId, $site->id),
+            );
+        }
+
+        if ($estimate->status !== 'approved') {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'construction.estimate_not_approved',
+                detail: sprintf('Estimate "%s" must be approved before generating KS-2 acts (current status: %s).', $estimate->id, $estimate->status),
+                context: ['estimate_id' => $estimate->id, 'status' => $estimate->status],
             );
         }
 
@@ -280,8 +325,8 @@ final readonly class GenerateKs2ActAction
             supersedesKs2Id: $input->supersedesKs2Id,
             accountingDirection: $input->accountingDirection,
             counterpartyCompanyId: $input->counterpartyCompanyId,
-            periodStart: new DateTimeImmutable($input->periodStart, new DateTimeZone('UTC')),
-            periodEnd: new DateTimeImmutable($input->periodEnd, new DateTimeZone('UTC')),
+            periodStart: $periodStart,
+            periodEnd: $periodEnd,
             actDate: new DateTimeImmutable($input->actDate, new DateTimeZone('UTC')),
             status: KsDocumentStatus::InApproval,
             totalNetMinor: $allocated['total_net_minor'],
@@ -322,5 +367,48 @@ final readonly class GenerateKs2ActAction
             totalGrossMinor: $act->totalGrossMinor,
             linesCount: count($ks2Lines),
         );
+    }
+
+    private function assertConfirmationTicketValid(
+        OperationContext $ctx,
+        string $payloadJcsSha256,
+        ?string $approvalTicket,
+    ): void {
+        if ($this->confirmationGateVerifier !== null) {
+            $verified = ($this->confirmationGateVerifier)($ctx, $payloadJcsSha256, $approvalTicket);
+            if ($verified === true) {
+                return;
+            }
+
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'construction.confirmation_required',
+                detail: 'Generating a KS-2 act requires a verified ConfirmationGate ticket (at1:<jcs_sha256>) bound to AppSeat.',
+                httpStatusOverride: 428,
+            );
+        }
+
+        $expectedTicket = 'at1:'.$payloadJcsSha256;
+        if ($approvalTicket === null || ! str_starts_with($approvalTicket, 'at1:')) {
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'construction.confirmation_required',
+                detail: 'Generating a KS-2 act requires a valid two-phase ConfirmationGate ticket (at1:<jcs_sha256>).',
+                httpStatusOverride: 428,
+            );
+        }
+
+        // Accept exact `at1:<sha256>` or `at1:<sha256>:<seat_binding>` bound to the canonical payload digest.
+        $ticketBody = substr($approvalTicket, 4);
+        $ticketDigest = explode(':', $ticketBody, 2)[0];
+        if (strlen($ticketDigest) !== 64 || ! hash_equals($payloadJcsSha256, $ticketDigest)) {
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'construction.confirmation_required',
+                detail: 'ConfirmationGate ticket JCS payload digest mismatch (at1:).',
+                context: ['expected_prefix' => substr($expectedTicket, 0, 12)],
+                httpStatusOverride: 428,
+            );
+        }
     }
 }

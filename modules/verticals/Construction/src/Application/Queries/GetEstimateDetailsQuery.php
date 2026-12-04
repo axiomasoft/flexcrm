@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Application\Queries;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -17,7 +18,7 @@ use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Verticals\Construction\Domain\Contracts\EstimateRepository;
-use FlexCrm\Verticals\Construction\Infrastructure\Sdk\ConstructionPermissionCatalog;
+use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
 
 final readonly class GetEstimateDetailsInput
 {
@@ -28,8 +29,6 @@ final readonly class GetEstimateDetailsInput
         public ?string $sortBy = null,
         #[FromQuery('filter_by')]
         public ?string $filterBy = null,
-        #[FromQuery('hide_internal_costs')]
-        public bool $hideInternalCosts = false,
     ) {}
 }
 
@@ -66,7 +65,13 @@ final readonly class GetEstimateDetailsOutput
 #[RequiresPermission(permissionKey: 'construction.estimates.view', resourceParam: 'estimateId', entityType: 'construction.estimate')]
 final readonly class GetEstimateDetailsQuery
 {
-    public function __construct(private EstimateRepository $estimates) {}
+    /**
+     * @param ?Closure(OperationContext): ?string $rolePresetResolver Resolves server-side verified role preset key
+     */
+    public function __construct(
+        private EstimateRepository $estimates,
+        private ?Closure $rolePresetResolver = null,
+    ) {}
 
     #[\NoDiscard]
     public function execute(GetEstimateDetailsInput $input, OperationContext $ctx): GetEstimateDetailsOutput
@@ -80,9 +85,12 @@ final readonly class GetEstimateDetailsQuery
             );
         }
 
-        if ($input->hideInternalCosts) {
+        $rolePreset = $this->rolePresetResolver !== null ? ($this->rolePresetResolver)($ctx) : null;
+        $hideInternalCosts = EstimateVolumeGuard::shouldHideInternalCosts(false, $rolePreset);
+
+        if ($hideInternalCosts) {
             foreach ([$input->filterBy, $input->sortBy] as $candidate) {
-                if ($candidate !== null && in_array(strtolower(trim($candidate)), ConstructionPermissionCatalog::HIDDEN_INTERNAL_COST_FIELDS, true)) {
+                if ($candidate !== null && in_array(strtolower(trim($candidate)), EstimateVolumeGuard::HIDDEN_INTERNAL_COST_FIELDS, true)) {
                     throw new DomainProblem(
                         category: ProblemCategory::Authorization,
                         errorCode: 'access.fls_oracle_blocked',
@@ -120,7 +128,7 @@ final readonly class GetEstimateDetailsQuery
                 'closed_quantity_cumul' => $item->closedQuantityCumulFixed6,
                 'unit_price_net_minor' => $item->unitPriceNetMinor,
                 'line_net_minor' => $item->lineNetMinor,
-                'internal_unit_cost_minor' => $input->hideInternalCosts ? null : $item->internalUnitCostMinor,
+                'internal_unit_cost_minor' => $hideInternalCosts ? null : $item->internalUnitCostMinor,
             ];
         }
 
@@ -133,7 +141,7 @@ final readonly class GetEstimateDetailsQuery
             totalNetMinor: $estimate->totalNetMinor,
             totalVatMinor: $estimate->totalVatMinor,
             totalGrossMinor: $estimate->totalGrossMinor,
-            internalMarginMinor: $input->hideInternalCosts ? null : $estimate->internalMarginMinor,
+            internalMarginMinor: $hideInternalCosts ? null : $estimate->internalMarginMinor,
             items: $mapped,
         );
     }

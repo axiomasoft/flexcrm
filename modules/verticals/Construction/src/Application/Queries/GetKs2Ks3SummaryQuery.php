@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Application\Queries;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -22,7 +23,7 @@ use FlexCrm\Verticals\Construction\Domain\Contracts\Ks2ActRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Ks3CertificateRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteContractorRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteRepository;
-use FlexCrm\Verticals\Construction\Infrastructure\Sdk\ConstructionPermissionCatalog;
+use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
 
 final readonly class GetKs2Ks3SummaryInput
 {
@@ -71,14 +72,19 @@ final readonly class GetKs2Ks3SummaryOutput
     idempotentHint: true,
 )]
 #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
+#[RequiresEntitlement(appSlot: 'app:construction_external', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'construction.ks2.view', resourceParam: 'siteId', entityType: 'construction.site')]
 final readonly class GetKs2Ks3SummaryQuery
 {
+    /**
+     * @param ?Closure(OperationContext): ?string $rolePresetResolver Resolves server-side verified role preset key
+     */
     public function __construct(
         private SiteRepository $sites,
         private Ks2ActRepository $ks2Acts,
         private Ks3CertificateRepository $ks3Certificates,
         private SiteContractorRepository $contractors,
+        private ?Closure $rolePresetResolver = null,
     ) {}
 
     #[\NoDiscard]
@@ -97,9 +103,11 @@ final readonly class GetKs2Ks3SummaryQuery
         }
 
         $isExternalOnly = ! $hasInternal && $hasExternal;
-        if ($isExternalOnly) {
+        $rolePreset = $this->rolePresetResolver !== null ? ($this->rolePresetResolver)($ctx) : null;
+        $hideInternalCosts = EstimateVolumeGuard::shouldHideInternalCosts($isExternalOnly, $rolePreset);
+        if ($hideInternalCosts) {
             foreach ([$input->filterBy, $input->sortBy] as $candidate) {
-                if ($candidate !== null && in_array(strtolower(trim($candidate)), ConstructionPermissionCatalog::HIDDEN_INTERNAL_COST_FIELDS, true)) {
+                if ($candidate !== null && in_array(strtolower(trim($candidate)), EstimateVolumeGuard::HIDDEN_INTERNAL_COST_FIELDS, true)) {
                     throw new DomainProblem(
                         category: ProblemCategory::Authorization,
                         errorCode: 'access.fls_oracle_blocked',

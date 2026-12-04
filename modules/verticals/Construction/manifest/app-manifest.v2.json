@@ -27,7 +27,7 @@
     "table_prefix": "cns_",
     "rls_posture": "enable_force_rls_4_permissive_4_restrictive",
     "zero_runtime_ddl": true,
-    "required_pg_extensions": ["ltree"]
+    "required_pg_extensions": ["btree_gist", "ltree"]
   },
   "php_entrypoints": {
     "module_class": "FlexCrm\\Verticals\\Construction\\ConstructionModule",
@@ -380,7 +380,21 @@
       },
       "render_mode": "declarative_sdui",
       "sdui_source": {
-        "route": "/apps/construction/sites"
+        "route": "/apps/construction/sites",
+        "fls_rules": {
+          "Hidden": {
+            "app:construction_external": [
+              "internal_cost_cap_minor",
+              "internal_margin_minor",
+              "internal_unit_cost_minor"
+            ],
+            "construction.foreman": [
+              "internal_cost_cap_minor",
+              "internal_margin_minor",
+              "internal_unit_cost_minor"
+            ]
+          }
+        }
       }
     },
     {

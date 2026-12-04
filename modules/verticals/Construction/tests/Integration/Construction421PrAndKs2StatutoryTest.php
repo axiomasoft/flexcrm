@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Integration;
 
+use Brick\Math\BigDecimal;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Database\ExternalIoGuard;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
@@ -27,6 +29,8 @@ use FlexCrm\Verticals\Construction\Application\Actions\CreateSiteAction;
 use FlexCrm\Verticals\Construction\Application\Actions\CreateSiteInput;
 use FlexCrm\Verticals\Construction\Application\Actions\CreateWorkOrderAction;
 use FlexCrm\Verticals\Construction\Application\Actions\CreateWorkOrderInput;
+use FlexCrm\Verticals\Construction\Application\Actions\DispatchKs2Edo691Action;
+use FlexCrm\Verticals\Construction\Application\Actions\DispatchKs2Edo691Input;
 use FlexCrm\Verticals\Construction\Application\Actions\FinalizeKs2ActAction;
 use FlexCrm\Verticals\Construction\Application\Actions\FinalizeKs2ActInput;
 use FlexCrm\Verticals\Construction\Application\Actions\GenerateKs2ActAction;
@@ -39,8 +43,10 @@ use FlexCrm\Verticals\Construction\Application\Actions\SubmitWorkOrderProgressAc
 use FlexCrm\Verticals\Construction\Application\Actions\SubmitWorkOrderProgressInput;
 use FlexCrm\Verticals\Construction\Application\Actions\ValidateEstimate421PrAction;
 use FlexCrm\Verticals\Construction\Application\Actions\ValidateEstimate421PrInput;
+use FlexCrm\Verticals\Construction\Domain\Entities\Ks2Act;
 use FlexCrm\Verticals\Construction\Domain\ValueObjects\EstimateMethodology;
-use FlexCrm\Verticals\Construction\Domain\ValueObjects\EstimateValidationReport;
+use FlexCrm\Verticals\Construction\Domain\ValueObjects\KsDocumentStatus;
+use FlexCrm\Verticals\Construction\Infrastructure\Edo\Fns691XmlGenerator;
 use FlexCrm\Verticals\Construction\Infrastructure\Persistence\PgEstimateRepository;
 use FlexCrm\Verticals\Construction\Infrastructure\Persistence\PgKs2ActRepository;
 use FlexCrm\Verticals\Construction\Infrastructure\Persistence\PgKs3CertificateRepository;
@@ -50,10 +56,12 @@ use FlexCrm\Verticals\Construction\Infrastructure\Persistence\PgWorkOrderReposit
 use FlexCrm\Verticals\Construction\Infrastructure\Sdk\ConstructionLifecycleHook;
 use FlexCrm\Verticals\Construction\Infrastructure\Validators\AgentHubSmetaValidatorRunner;
 use Illuminate\Database\ConnectionInterface;
+use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use ReflectionMethod;
 
 $repoRoot = dirname(__DIR__, 5);
 require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
@@ -70,6 +78,8 @@ foreach ([
     '/packages/kernel/src/Problem/DomainProblem.php',
     '/packages/kernel/src/Database/TransactionState.php',
     '/packages/kernel/src/Database/ExternalIoGuard.php',
+    '/packages/kernel/src/Database/RlsPolicyBuilder.php',
+    '/packages/kernel/src/Database/FlexTenantMigration.php',
     '/packages/sdk/src/ValueObjects/UuidV7.php',
     '/packages/sdk/src/Entity/EntityTypeKey.php',
     '/packages/sdk/src/Entity/EntityRef.php',
@@ -113,6 +123,7 @@ foreach (glob($repoRoot.'/modules/verticals/Construction/src/Infrastructure/Pers
 }
 foreach ([
     '/modules/verticals/Construction/src/Infrastructure/Validators/AgentHubSmetaValidatorRunner.php',
+    '/modules/verticals/Construction/src/Infrastructure/Edo/Fns691XmlGenerator.php',
     '/modules/verticals/Construction/src/Infrastructure/Sdk/ConstructionPermissionCatalog.php',
     '/modules/verticals/Construction/src/Infrastructure/Sdk/ConstructionSettingsContributor.php',
     '/modules/verticals/Construction/src/Infrastructure/Sdk/ConstructionLifecycleHook.php',
@@ -128,6 +139,7 @@ foreach ([
     '/modules/verticals/Construction/src/Application/Actions/GenerateKs2ActAction.php',
     '/modules/verticals/Construction/src/Application/Actions/GenerateKs3CertificateAction.php',
     '/modules/verticals/Construction/src/Application/Actions/FinalizeKs2ActAction.php',
+    '/modules/verticals/Construction/src/Application/Actions/DispatchKs2Edo691Action.php',
 ] as $relFile) {
     require_once $repoRoot.$relFile;
 }
@@ -143,7 +155,7 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
     #[Test]
     public function validates421PrOutsideTxGeneratesAndFinalizesKs2WithFinanceEvent(): void
     {
-        $conn = new ConstructionInMemoryPgConnection();
+        $conn = $this->createConnection();
         $sites = new PgSiteRepository($conn);
         $estimates = new PgEstimateRepository($conn);
         $workOrders = new PgWorkOrderRepository($conn);
@@ -153,10 +165,11 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
 
         $now = new DateTimeImmutable('2026-11-01T10:00:00Z', new DateTimeZone('UTC'));
         $clock = static fn (): DateTimeImmutable => $now;
+        $runSuffix = substr(UuidV7::generate(), -8);
 
         $createSite = new CreateSiteAction($sites, clock: $clock);
         $siteOut = $createSite->execute(new CreateSiteInput(
-            code: 'SITE-01',
+            code: 'SITE-01-'.$runSuffix,
             name: 'Residential Block 1',
             wbsPath: 'site_01',
             contractBudgetMinor: 10_000_000_00,
@@ -166,7 +179,7 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
         $importEstimate = new ImportEstimateAction($sites, $estimates, clock: $clock);
         $estOut = $importEstimate->execute(new ImportEstimateInput(
             siteId: $siteOut->siteId,
-            estimateNumber: 'LS-01-2026',
+            estimateNumber: 'LS-01-'.$runSuffix,
             title: 'Foundation Estimate',
             methodology: EstimateMethodology::Rim421Pr->value,
             priceLevelQuarter: '2026-Q4',
@@ -226,13 +239,13 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
         self::assertSame('passed', $valOut->validation421PrStatus);
         self::assertSame(122_000_00, $valOut->totalGrossMinor);
 
-        (new ApproveEstimateAction($estimates, clock: $clock))
+        $_approvedEst = (new ApproveEstimateAction($estimates, clock: $clock))
             ->execute(new ApproveEstimateInput($estOut->estimateId), $this->makeContext());
 
         $woOut = (new CreateWorkOrderAction($sites, $estimates, $workOrders, clock: $clock))->execute(new CreateWorkOrderInput(
             siteId: $siteOut->siteId,
             estimateId: $estOut->estimateId,
-            orderNumber: 'WO-001',
+            orderNumber: 'WO-001-'.$runSuffix,
             title: 'Pour foundation slab',
             assigneeUserId: self::USER_ID,
             supervisorUserId: self::USER_ID,
@@ -252,21 +265,37 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
                 reportedQuantityFixed6: '60.000000',
             ), $this->makeContext());
 
-        (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
+        $_acceptedProg = (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
             ->execute(new AcceptWorkOrderProgressInput($progOut->progressId, 'accepted'), $this->makeContext());
 
+        $ks2InputBase = new GenerateKs2ActInput(
+            siteId: $siteOut->siteId,
+            estimateId: $estOut->estimateId,
+            actNumber: 'KS2-2026-'.$runSuffix,
+            accountingDirection: 'receivable_sale',
+            counterpartyCompanyId: self::COUNTERPARTY_ID,
+            periodStart: '2026-10-01',
+            periodEnd: '2026-10-31',
+            actDate: '2026-10-31',
+            progressIds: [$progOut->progressId],
+        );
+        $ks2Ticket = 'at1:'.GenerateKs2ActAction::computeConfirmationPayloadSha256($ks2InputBase);
+        $ks2Input = new GenerateKs2ActInput(
+            siteId: $ks2InputBase->siteId,
+            estimateId: $ks2InputBase->estimateId,
+            actNumber: $ks2InputBase->actNumber,
+            accountingDirection: $ks2InputBase->accountingDirection,
+            counterpartyCompanyId: $ks2InputBase->counterpartyCompanyId,
+            periodStart: $ks2InputBase->periodStart,
+            periodEnd: $ks2InputBase->periodEnd,
+            actDate: $ks2InputBase->actDate,
+            progressIds: $ks2InputBase->progressIds,
+            approvalTicket: $ks2Ticket,
+        );
+
+        // Normal idempotencyKey works cleanly when approvalTicket carries a valid at1: JCS digest
         $ks2Out = (new GenerateKs2ActAction($sites, $estimates, $workOrders, $ks2Acts, clock: $clock))
-            ->execute(new GenerateKs2ActInput(
-                siteId: $siteOut->siteId,
-                estimateId: $estOut->estimateId,
-                actNumber: 'KS2-2026-100',
-                accountingDirection: 'receivable_sale',
-                counterpartyCompanyId: self::COUNTERPARTY_ID,
-                periodStart: '2026-10-01',
-                periodEnd: '2026-10-31',
-                actDate: '2026-10-31',
-                progressIds: [$progOut->progressId],
-            ), $this->makeContext(idempotencyKey: 'at1:approved-ks2-gen'));
+            ->execute($ks2Input, $this->makeContext(idempotencyKey: 'idem-regular-'.$runSuffix));
 
         self::assertSame(60_000_00, $ks2Out->totalNetMinor);
         self::assertSame(13_200_00, $ks2Out->totalVatMinor);
@@ -275,7 +304,7 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
         $ks3Out = (new GenerateKs3CertificateAction($sites, $ks2Acts, $ks3Certs, clock: $clock))
             ->execute(new GenerateKs3CertificateInput(
                 siteId: $siteOut->siteId,
-                certificateNumber: 'KS3-2026-100',
+                certificateNumber: 'KS3-2026-'.$runSuffix,
                 accountingDirection: 'receivable_sale',
                 counterpartyCompanyId: self::COUNTERPARTY_ID,
                 periodStart: '2026-10-01',
@@ -286,6 +315,61 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
 
         self::assertSame(60_000_00, $ks3Out->cumulativeSinceStartMinor);
         self::assertSame(73_200_00, $ks3Out->periodGrossMinor);
+
+        // S05 EDO 691@ dispatch: persist intent in Tx1 BEFORE Proxyma runs outside DB tx, reconcile on retry
+        $proxymaCalls = 0;
+        $observedTxLevelDuringProxyma = null;
+        $persistedIntentOpIdBeforeProxyma = null;
+        $dispatchAction = new DispatchKs2Edo691Action(
+            ks2Acts: $ks2Acts,
+            sites: $sites,
+            xmlBuilder: new Fns691XmlGenerator(),
+            db: $conn,
+            proxymaDispatcher: static function (string $opId, string $actId, string $xml) use (
+                $conn,
+                $ks2Acts,
+                &$proxymaCalls,
+                &$observedTxLevelDuringProxyma,
+                &$persistedIntentOpIdBeforeProxyma,
+            ): array {
+                ++$proxymaCalls;
+                $observedTxLevelDuringProxyma = $conn->transactionLevel();
+                $persistedAct = $ks2Acts->findById(self::ACCOUNT_ID, self::COMPANY_ID, $actId);
+                $persistedIntentOpIdBeforeProxyma = $persistedAct?->financeOperationId;
+
+                return [
+                    'edo_package_id' => 'edo-pkg-'.$opId,
+                    'signed_xml_file_id' => UuidV7::generate(),
+                ];
+            },
+            txRunner: static fn (Closure $fn): mixed => $conn->transaction($fn),
+            clock: $clock,
+        );
+        $dispatchOut1 = $dispatchAction->execute(new DispatchKs2Edo691Input(
+            ks2ActId: $ks2Out->ks2ActId,
+            sellerInn: '7701234567',
+            sellerName: 'StroyGeneral LLC',
+            buyerInn: '7709876543',
+            buyerName: 'Zakazchik JSC',
+            edoSenderId: '2BM-SENDER-01',
+            edoReceiverId: '2BM-RECEIVER-01',
+        ), $this->makeContext());
+        self::assertSame(1, $proxymaCalls);
+        self::assertSame(0, $observedTxLevelDuringProxyma, 'S04: Proxyma EDO dispatch must run outside DB tx.');
+        self::assertNotNull($persistedIntentOpIdBeforeProxyma, 'S05: finance_operation_id intent must be persisted before Proxyma I/O.');
+
+        // Retry reconciles already-dispatched package without re-invoking Proxyma
+        $dispatchOut2 = $dispatchAction->execute(new DispatchKs2Edo691Input(
+            ks2ActId: $ks2Out->ks2ActId,
+            sellerInn: '7701234567',
+            sellerName: 'StroyGeneral LLC',
+            buyerInn: '7709876543',
+            buyerName: 'Zakazchik JSC',
+            edoSenderId: '2BM-SENDER-01',
+            edoReceiverId: '2BM-RECEIVER-01',
+        ), $this->makeContext());
+        self::assertSame(1, $proxymaCalls, 'S05: Retry after dispatch must reconcile by persisted operationId without duplicate Proxyma call.');
+        self::assertSame($dispatchOut1->edoPackageId, $dispatchOut2->edoPackageId);
 
         /** @var list<EventEnvelope> $outboxEvents */
         $outboxEvents = [];
@@ -300,7 +384,7 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
             estimates: $estimates,
             outboxWriter: static function (EventEnvelope $env) use ($outboxBridge): void {
                 // Verify compatibility with FinanceDocumentOutboxBridge::publishFromRawJson & outbox write
-                $outboxBridge->publishFromRawJson(
+                $_published = $outboxBridge->publishFromRawJson(
                     json_encode($env->payload, JSON_THROW_ON_ERROR),
                     $env->occurredAt,
                     $env->actorId,
@@ -332,12 +416,27 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
         self::assertSame(60_000_00, $outboxEvents[0]->payload['total_net_minor']);
         self::assertSame(13_200_00, $outboxEvents[0]->payload['total_vat_minor']);
         self::assertSame(73_200_00, $outboxEvents[0]->payload['total_gross_minor']);
+
+        // FOR UPDATE concurrency/idempotency guard: second finalize call must reject with 409 and emit 0 extra Outbox events
+        try {
+            $_dupFin = $finalizeAction->execute(new FinalizeKs2ActInput(
+                ks2ActId: $ks2Out->ks2ActId,
+                counterpartyInn: '7701234567',
+                counterpartyKpp: '770101001',
+                counterpartyName: 'Zakazchik JSC',
+            ), $this->makeContext());
+            self::fail('Expected 409 construction.ks2_already_finalized on duplicate finalize.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('construction.ks2_already_finalized', $problem->errorCode);
+            self::assertSame(409, $problem->httpStatus());
+        }
+        self::assertCount(1, $outboxEvents);
     }
 
     #[Test]
     public function rejectsKs2OverEstimateVolumeUnderConcurrentLoad(): void
     {
-        $conn = new ConstructionInMemoryPgConnection();
+        $conn = $this->createConnection();
         $sites = new PgSiteRepository($conn);
         $estimates = new PgEstimateRepository($conn);
         $workOrders = new PgWorkOrderRepository($conn);
@@ -346,16 +445,17 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
 
         $now = new DateTimeImmutable('2026-11-01T10:00:00Z', new DateTimeZone('UTC'));
         $clock = static fn (): DateTimeImmutable => $now;
+        $runSuffix = substr(UuidV7::generate(), -8);
 
         $siteOut = (new CreateSiteAction($sites, clock: $clock))->execute(new CreateSiteInput(
-            code: 'SITE-OVER',
+            code: 'SITE-OVER-'.$runSuffix,
             name: 'Overclose Guard Site',
             wbsPath: 'site_over',
         ), $this->makeContext());
 
         $estOut = (new ImportEstimateAction($sites, $estimates, clock: $clock))->execute(new ImportEstimateInput(
             siteId: $siteOut->siteId,
-            estimateNumber: 'LS-OVER-01',
+            estimateNumber: 'LS-OVER-'.$runSuffix,
             title: 'Limited Estimate',
             methodology: EstimateMethodology::Commercial->value,
             priceLevelQuarter: '2026-Q4',
@@ -378,7 +478,7 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
         $woOut = (new CreateWorkOrderAction($sites, $estimates, $workOrders, clock: $clock))->execute(new CreateWorkOrderInput(
             siteId: $siteOut->siteId,
             estimateId: $estOut->estimateId,
-            orderNumber: 'WO-OVER-01',
+            orderNumber: 'WO-OVER-'.$runSuffix,
             title: 'Excavation WO',
             assigneeUserId: self::USER_ID,
             supervisorUserId: self::USER_ID,
@@ -389,43 +489,86 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
         // First progress closes 40.000000 of 50.000000
         $prog1 = (new SubmitWorkOrderProgressAction($workOrders, $sites, $estimates, $contractors, clock: $clock))
             ->execute(new SubmitWorkOrderProgressInput($woOut->workOrderId, $items[0]->id, '2026-10-10', '40.000000'), $this->makeContext());
-        (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
+        $_acc1 = (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
             ->execute(new AcceptWorkOrderProgressInput($prog1->progressId, 'accepted'), $this->makeContext());
 
-        $_firstKs2 = (new GenerateKs2ActAction($sites, $estimates, $workOrders, $ks2Acts, clock: $clock))
-            ->execute(new GenerateKs2ActInput(
-                siteId: $siteOut->siteId,
-                estimateId: $estOut->estimateId,
-                actNumber: 'KS2-OVER-1',
-                accountingDirection: 'receivable_sale',
-                counterpartyCompanyId: self::COUNTERPARTY_ID,
-                periodStart: '2026-10-01',
-                periodEnd: '2026-10-15',
-                actDate: '2026-10-15',
-                progressIds: [$prog1->progressId],
-            ), $this->makeContext(idempotencyKey: 'at1:ks2-over-1'));
+        $ks2Base1 = new GenerateKs2ActInput(
+            siteId: $siteOut->siteId,
+            estimateId: $estOut->estimateId,
+            actNumber: 'KS2-OVER-1-'.$runSuffix,
+            accountingDirection: 'receivable_sale',
+            counterpartyCompanyId: self::COUNTERPARTY_ID,
+            periodStart: '2026-10-01',
+            periodEnd: '2026-10-15',
+            actDate: '2026-10-15',
+            progressIds: [$prog1->progressId],
+        );
+        $ks2Input1 = new GenerateKs2ActInput(
+            siteId: $ks2Base1->siteId,
+            estimateId: $ks2Base1->estimateId,
+            actNumber: $ks2Base1->actNumber,
+            accountingDirection: $ks2Base1->accountingDirection,
+            counterpartyCompanyId: $ks2Base1->counterpartyCompanyId,
+            periodStart: $ks2Base1->periodStart,
+            periodEnd: $ks2Base1->periodEnd,
+            actDate: $ks2Base1->actDate,
+            progressIds: $ks2Base1->progressIds,
+            approvalTicket: 'at1:'.GenerateKs2ActAction::computeConfirmationPayloadSha256($ks2Base1),
+        );
 
-        self::assertTrue($conn->sawForUpdateLock, 'Expected SELECT ... FOR UPDATE lock on cns_estimate_items.');
+        // Unapproved draft estimate must be rejected before generating KS-2
+        try {
+            $_draftFail = (new GenerateKs2ActAction($sites, $estimates, $workOrders, $ks2Acts, clock: $clock))
+                ->execute($ks2Input1, $this->makeContext());
+            self::fail('Expected 409 construction.estimate_not_approved on draft estimate.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('construction.estimate_not_approved', $problem->errorCode);
+            self::assertSame(409, $problem->httpStatus());
+        }
+
+        $_approved = (new ApproveEstimateAction($estimates, clock: $clock))
+            ->execute(new ApproveEstimateInput($estOut->estimateId), $this->makeContext());
+
+        $_firstKs2 = (new GenerateKs2ActAction($sites, $estimates, $workOrders, $ks2Acts, clock: $clock))
+            ->execute($ks2Input1, $this->makeContext());
+
+        if ($conn instanceof ConstructionInMemoryPgConnection) {
+            self::assertTrue($conn->sawForUpdateLock, 'Expected SELECT ... FOR UPDATE lock on cns_estimate_items.');
+        }
 
         // Second progress attempts 15.000000 (40 + 15 = 55 > 50) -> must fail with 409 construction.estimate_volume_exceeded
         $prog2 = (new SubmitWorkOrderProgressAction($workOrders, $sites, $estimates, $contractors, clock: $clock))
             ->execute(new SubmitWorkOrderProgressInput($woOut->workOrderId, $items[0]->id, '2026-10-20', '15.000000'), $this->makeContext());
-        (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
+        $_acc2 = (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
             ->execute(new AcceptWorkOrderProgressInput($prog2->progressId, 'accepted'), $this->makeContext());
+
+        $ks2Base2 = new GenerateKs2ActInput(
+            siteId: $siteOut->siteId,
+            estimateId: $estOut->estimateId,
+            actNumber: 'KS2-OVER-2-'.$runSuffix,
+            accountingDirection: 'receivable_sale',
+            counterpartyCompanyId: self::COUNTERPARTY_ID,
+            periodStart: '2026-10-16',
+            periodEnd: '2026-10-31',
+            actDate: '2026-10-31',
+            progressIds: [$prog2->progressId],
+        );
+        $ks2Input2 = new GenerateKs2ActInput(
+            siteId: $ks2Base2->siteId,
+            estimateId: $ks2Base2->estimateId,
+            actNumber: $ks2Base2->actNumber,
+            accountingDirection: $ks2Base2->accountingDirection,
+            counterpartyCompanyId: $ks2Base2->counterpartyCompanyId,
+            periodStart: $ks2Base2->periodStart,
+            periodEnd: $ks2Base2->periodEnd,
+            actDate: $ks2Base2->actDate,
+            progressIds: $ks2Base2->progressIds,
+            approvalTicket: 'at1:'.GenerateKs2ActAction::computeConfirmationPayloadSha256($ks2Base2),
+        );
 
         try {
             $_badKs2 = (new GenerateKs2ActAction($sites, $estimates, $workOrders, $ks2Acts, clock: $clock))
-                ->execute(new GenerateKs2ActInput(
-                    siteId: $siteOut->siteId,
-                    estimateId: $estOut->estimateId,
-                    actNumber: 'KS2-OVER-2',
-                    accountingDirection: 'receivable_sale',
-                    counterpartyCompanyId: self::COUNTERPARTY_ID,
-                    periodStart: '2026-10-16',
-                    periodEnd: '2026-10-31',
-                    actDate: '2026-10-31',
-                    progressIds: [$prog2->progressId],
-                ), $this->makeContext(idempotencyKey: 'at1:ks2-over-2'));
+                ->execute($ks2Input2, $this->makeContext());
             self::fail('Expected 409 construction.estimate_volume_exceeded.');
         } catch (DomainProblem $problem) {
             self::assertSame('construction.estimate_volume_exceeded', $problem->errorCode);
@@ -440,20 +583,22 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
     #[Test]
     public function blocksDeleteAndAmountMutationOfAcceptedFinalKs2(): void
     {
-        $conn = new ConstructionInMemoryPgConnection();
+        $conn = $this->createConnection();
         $sites = new PgSiteRepository($conn);
         $estimates = new PgEstimateRepository($conn);
         $workOrders = new PgWorkOrderRepository($conn);
         $ks2Acts = new PgKs2ActRepository($conn);
+        $ks3Certs = new PgKs3CertificateRepository($conn);
         $contractors = new PgSiteContractorRepository($conn);
 
         $now = new DateTimeImmutable('2026-11-01T10:00:00Z', new DateTimeZone('UTC'));
         $clock = static fn (): DateTimeImmutable => $now;
+        $runSuffix = substr(UuidV7::generate(), -8);
 
-        $siteOut = (new CreateSiteAction($sites, clock: $clock))->execute(new CreateSiteInput('SITE-402', '402-FZ Site', 'site_402'), $this->makeContext());
+        $siteOut = (new CreateSiteAction($sites, clock: $clock))->execute(new CreateSiteInput('SITE-402-'.$runSuffix, '402-FZ Site', 'site_402'), $this->makeContext());
         $estOut = (new ImportEstimateAction($sites, $estimates, clock: $clock))->execute(new ImportEstimateInput(
             siteId: $siteOut->siteId,
-            estimateNumber: 'LS-402',
+            estimateNumber: 'LS-402-'.$runSuffix,
             title: '402-FZ Est',
             methodology: EstimateMethodology::Commercial->value,
             priceLevelQuarter: '2026-Q4',
@@ -463,31 +608,93 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
                 ),
             ],
         ), $this->makeContext());
+        $_approved = (new ApproveEstimateAction($estimates, clock: $clock))
+            ->execute(new ApproveEstimateInput($estOut->estimateId), $this->makeContext());
+
         $items = $estimates->listItems(self::ACCOUNT_ID, self::COMPANY_ID, $estOut->estimateId);
         $woOut = (new CreateWorkOrderAction($sites, $estimates, $workOrders, clock: $clock))->execute(new CreateWorkOrderInput(
-            $siteOut->siteId, $estOut->estimateId, 'WO-402', 'Walling WO', self::USER_ID, self::USER_ID, '2026-10-01', '2026-10-31'
+            $siteOut->siteId, $estOut->estimateId, 'WO-402-'.$runSuffix, 'Walling WO', self::USER_ID, self::USER_ID, '2026-10-01', '2026-10-31'
         ), $this->makeContext());
         $prog = (new SubmitWorkOrderProgressAction($workOrders, $sites, $estimates, $contractors, clock: $clock))
             ->execute(new SubmitWorkOrderProgressInput($woOut->workOrderId, $items[0]->id, '2026-10-10', '10.000000'), $this->makeContext());
-        (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
+        $_acc = (new AcceptWorkOrderProgressAction($workOrders, clock: $clock))
             ->execute(new AcceptWorkOrderProgressInput($prog->progressId, 'accepted'), $this->makeContext());
+
+        // 0. Verify DELETE of a non-finalized (draft) KS-2 act SUCCEEDS (trigger must RETURN OLD on DELETE!)
+        $draftAct = new Ks2Act(
+            id: UuidV7::generate(),
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            siteId: $siteOut->siteId,
+            estimateId: $estOut->estimateId,
+            actNumber: 'KS2-DRAFT-DEL-'.$runSuffix,
+            revisionNo: 1,
+            supersedesKs2Id: null,
+            accountingDirection: 'receivable_sale',
+            counterpartyCompanyId: self::COUNTERPARTY_ID,
+            periodStart: new DateTimeImmutable('2026-10-01', new DateTimeZone('UTC')),
+            periodEnd: new DateTimeImmutable('2026-10-15', new DateTimeZone('UTC')),
+            actDate: new DateTimeImmutable('2026-10-15', new DateTimeZone('UTC')),
+            status: KsDocumentStatus::Draft,
+            totalNetMinor: 0,
+            vatRateCode: VatRateCode::Vat22,
+            totalVatMinor: 0,
+            totalGrossMinor: 0,
+            currency: 'RUB',
+            edoFormatCode: 'fns_691_ks2',
+            edoPackageId: null,
+            signedXmlFileId: null,
+            pdfFileId: null,
+            documentJcsSha256: null,
+            financeOperationId: null,
+            statutoryHoldUntil: null,
+            createdBy: self::USER_ID,
+            finalizedBy: null,
+            finalizedAt: null,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $ks2Acts->save($draftAct);
+        $ks2Acts->deleteAct(self::ACCOUNT_ID, self::COMPANY_ID, $draftAct->id);
+        self::assertNull($ks2Acts->findById(self::ACCOUNT_ID, self::COMPANY_ID, $draftAct->id), 'DELETE of non-finalized draft KS-2 must succeed.');
+
+        $ks2Base = new GenerateKs2ActInput(
+            $siteOut->siteId, $estOut->estimateId, 'KS2-402-1-'.$runSuffix, 'receivable_sale', self::COUNTERPARTY_ID,
+            '2026-10-01', '2026-10-31', '2026-10-31', [$prog->progressId],
+        );
+        $ks2Input = new GenerateKs2ActInput(
+            $ks2Base->siteId, $ks2Base->estimateId, $ks2Base->actNumber, $ks2Base->accountingDirection, $ks2Base->counterpartyCompanyId,
+            $ks2Base->periodStart, $ks2Base->periodEnd, $ks2Base->actDate, $ks2Base->progressIds,
+            approvalTicket: 'at1:'.GenerateKs2ActAction::computeConfirmationPayloadSha256($ks2Base),
+        );
         $ks2Out = (new GenerateKs2ActAction($sites, $estimates, $workOrders, $ks2Acts, clock: $clock))
-            ->execute(new GenerateKs2ActInput(
-                $siteOut->siteId, $estOut->estimateId, 'KS2-402-1', 'receivable_sale', self::COUNTERPARTY_ID,
-                '2026-10-01', '2026-10-31', '2026-10-31', [$prog->progressId],
-            ), $this->makeContext(idempotencyKey: 'at1:ks2-402-1'));
+            ->execute($ks2Input, $this->makeContext());
+
+        $ks3Out = (new GenerateKs3CertificateAction($sites, $ks2Acts, $ks3Certs, clock: $clock))
+            ->execute(new GenerateKs3CertificateInput(
+                siteId: $siteOut->siteId,
+                certificateNumber: 'KS3-402-'.$runSuffix,
+                accountingDirection: 'receivable_sale',
+                counterpartyCompanyId: self::COUNTERPARTY_ID,
+                periodStart: '2026-10-01',
+                periodEnd: '2026-10-31',
+                certificateDate: '2026-10-31',
+                ks2ActIds: [$ks2Out->ks2ActId],
+            ), $this->makeContext());
 
         $bridge = new FinanceDocumentOutboxBridge(static function (EventEnvelope $env): void {});
-        (new FinalizeKs2ActAction($ks2Acts, $sites, $estimates, static function (EventEnvelope $env) use ($bridge): void {
-            $bridge->publishFromRawJson(json_encode($env->payload, JSON_THROW_ON_ERROR), $env->occurredAt, $env->actorId, $env->activeRoleId, $env->traceparent);
+        $_finOut = (new FinalizeKs2ActAction($ks2Acts, $sites, $estimates, static function (EventEnvelope $env) use ($bridge): void {
+            $_published = $bridge->publishFromRawJson(json_encode($env->payload, JSON_THROW_ON_ERROR), $env->occurredAt, $env->actorId, $env->activeRoleId, $env->traceparent);
         }, clock: $clock))
             ->execute(new FinalizeKs2ActInput($ks2Out->ks2ActId, '7701234567'), $this->makeContext());
 
-        // 1. Lifecycle inspectPurgeBlockers() returns non-empty statutory hold list
-        $hook = new ConstructionLifecycleHook($ks2Acts, $clock);
+        // 1. Lifecycle inspectPurgeBlockers() returns non-empty statutory hold list for BOTH KS-2 and KS-3
+        $hook = new ConstructionLifecycleHook($ks2Acts, $ks3Certs, $clock);
         $blockers = $hook->inspectPurgeBlockers(self::ACCOUNT_ID);
-        self::assertCount(1, $blockers);
-        self::assertSame('construction.ks2_statutory_hold_active', $blockers[0]->blockerCode);
+        $blockerCodes = array_map(static fn ($b): string => $b->blockerCode, $blockers);
+        self::assertContains('construction.ks2_statutory_hold_active', $blockerCodes);
+        self::assertContains('construction.ks3_statutory_hold_active', $blockerCodes);
+        self::assertNotEmpty($ks3Out->certificateId);
 
         // 2. DELETE rejected by trg_guard_finalized_ks2_immutability (SQLSTATE P0001)
         try {
@@ -497,10 +704,58 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
             self::assertSame('P0001', $e->getCode());
         }
 
-        // 3. Amount mutation rejected by trg_guard_finalized_ks2_immutability (SQLSTATE P0001)
+        // 3. Status downgrade (`accepted_final -> draft`) rejected by trg_guard_finalized_ks2_immutability (SQLSTATE P0001)
         $finalAct = $ks2Acts->findById(self::ACCOUNT_ID, self::COMPANY_ID, $ks2Out->ks2ActId);
         self::assertNotNull($finalAct);
-        $tampered = new \FlexCrm\Verticals\Construction\Domain\Entities\Ks2Act(
+        $downgraded = new Ks2Act(
+            id: $finalAct->id, accountId: $finalAct->accountId, companyId: $finalAct->companyId,
+            siteId: $finalAct->siteId, estimateId: $finalAct->estimateId, actNumber: $finalAct->actNumber,
+            revisionNo: $finalAct->revisionNo, supersedesKs2Id: $finalAct->supersedesKs2Id,
+            accountingDirection: $finalAct->accountingDirection, counterpartyCompanyId: $finalAct->counterpartyCompanyId,
+            periodStart: $finalAct->periodStart, periodEnd: $finalAct->periodEnd, actDate: $finalAct->actDate,
+            status: KsDocumentStatus::Draft,
+            totalNetMinor: $finalAct->totalNetMinor, vatRateCode: $finalAct->vatRateCode,
+            totalVatMinor: $finalAct->totalVatMinor, totalGrossMinor: $finalAct->totalGrossMinor,
+            currency: $finalAct->currency, edoFormatCode: $finalAct->edoFormatCode, edoPackageId: $finalAct->edoPackageId,
+            signedXmlFileId: $finalAct->signedXmlFileId, pdfFileId: $finalAct->pdfFileId,
+            documentJcsSha256: $finalAct->documentJcsSha256, financeOperationId: $finalAct->financeOperationId,
+            statutoryHoldUntil: $finalAct->statutoryHoldUntil, createdBy: $finalAct->createdBy,
+            finalizedBy: $finalAct->finalizedBy, finalizedAt: $finalAct->finalizedAt,
+            createdAt: $finalAct->createdAt, updatedAt: $finalAct->updatedAt,
+        );
+        try {
+            $ks2Acts->save($downgraded);
+            self::fail('Expected PDOException P0001 on status downgrade from accepted_final.');
+        } catch (PDOException $e) {
+            self::assertSame('P0001', $e->getCode());
+        }
+
+        // 4. Shortening statutory_hold_until rejected by trg_guard_finalized_ks2_immutability (SQLSTATE P0001)
+        $shortenedHold = new Ks2Act(
+            id: $finalAct->id, accountId: $finalAct->accountId, companyId: $finalAct->companyId,
+            siteId: $finalAct->siteId, estimateId: $finalAct->estimateId, actNumber: $finalAct->actNumber,
+            revisionNo: $finalAct->revisionNo, supersedesKs2Id: $finalAct->supersedesKs2Id,
+            accountingDirection: $finalAct->accountingDirection, counterpartyCompanyId: $finalAct->counterpartyCompanyId,
+            periodStart: $finalAct->periodStart, periodEnd: $finalAct->periodEnd, actDate: $finalAct->actDate,
+            status: $finalAct->status,
+            totalNetMinor: $finalAct->totalNetMinor, vatRateCode: $finalAct->vatRateCode,
+            totalVatMinor: $finalAct->totalVatMinor, totalGrossMinor: $finalAct->totalGrossMinor,
+            currency: $finalAct->currency, edoFormatCode: $finalAct->edoFormatCode, edoPackageId: $finalAct->edoPackageId,
+            signedXmlFileId: $finalAct->signedXmlFileId, pdfFileId: $finalAct->pdfFileId,
+            documentJcsSha256: $finalAct->documentJcsSha256, financeOperationId: $finalAct->financeOperationId,
+            statutoryHoldUntil: $now, createdBy: $finalAct->createdBy,
+            finalizedBy: $finalAct->finalizedBy, finalizedAt: $finalAct->finalizedAt,
+            createdAt: $finalAct->createdAt, updatedAt: $finalAct->updatedAt,
+        );
+        try {
+            $ks2Acts->save($shortenedHold);
+            self::fail('Expected PDOException P0001 when shortening statutory_hold_until.');
+        } catch (PDOException $e) {
+            self::assertSame('P0001', $e->getCode());
+        }
+
+        // 5. Amount mutation rejected by trg_guard_finalized_ks2_immutability (SQLSTATE P0001)
+        $tampered = new Ks2Act(
             id: $finalAct->id,
             accountId: $finalAct->accountId,
             companyId: $finalAct->companyId,
@@ -566,6 +821,7 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
             new PgKs2ActRepository($conn),
         );
 
+        // Missing approvalTicket (even if idempotencyKey starts with at1:) -> must fail with 428
         try {
             $_out = $action->execute(new GenerateKs2ActInput(
                 siteId: UuidV7::generate(),
@@ -577,12 +833,91 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
                 periodEnd: '2026-10-31',
                 actDate: '2026-10-31',
                 progressIds: [UuidV7::generate()],
-            ), $this->makeContext(idempotencyKey: 'regular-key-without-at1', channel: 'mcp'));
-            self::fail('Expected 428 construction.confirmation_required without at1: ticket.');
+            ), $this->makeContext(idempotencyKey: 'at1:forged-in-idem-key', channel: 'mcp'));
+            self::fail('Expected 428 construction.confirmation_required without approvalTicket.');
         } catch (DomainProblem $problem) {
             self::assertSame('construction.confirmation_required', $problem->errorCode);
             self::assertSame(428, $problem->httpStatus());
         }
+
+        // Forged approvalTicket not matching payload JCS SHA-256 -> must fail with 428
+        try {
+            $_out2 = $action->execute(new GenerateKs2ActInput(
+                siteId: UuidV7::generate(),
+                estimateId: UuidV7::generate(),
+                actNumber: 'KS2-FORGED-AT1',
+                accountingDirection: 'receivable_sale',
+                counterpartyCompanyId: self::COUNTERPARTY_ID,
+                periodStart: '2026-10-01',
+                periodEnd: '2026-10-31',
+                actDate: '2026-10-31',
+                progressIds: [UuidV7::generate()],
+                approvalTicket: 'at1:forged-digest',
+            ), $this->makeContext(channel: 'mcp'));
+            self::fail('Expected 428 construction.confirmation_required for forged at1: ticket.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('construction.confirmation_required', $problem->errorCode);
+            self::assertSame(428, $problem->httpStatus());
+        }
+    }
+
+    private function createConnection(): ConnectionInterface
+    {
+        $dsn = getenv('FLEXCRM_TEST_PG_DSN');
+        if (! is_string($dsn) || trim($dsn) === '') {
+            return new ConstructionInMemoryPgConnection();
+        }
+
+        $adminUser = getenv('FLEXCRM_TEST_PG_ADMIN_USER') ?: 'postgres';
+        $adminPass = getenv('FLEXCRM_TEST_PG_ADMIN_PASSWORD');
+        $adminPassStr = is_string($adminPass) ? $adminPass : '';
+
+        // Propagate PDOException if FLEXCRM_TEST_PG_DSN is set.
+        $pdo = new PDO($dsn, $adminUser, $adminPassStr, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec(<<<'SQL'
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_owner') THEN
+                    CREATE ROLE crm_core_owner NOLOGIN;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_runtime') THEN
+                    CREATE ROLE crm_core_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_worker') THEN
+                    CREATE ROLE crm_core_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_maintenance') THEN
+                    CREATE ROLE crm_core_maintenance NOLOGIN;
+                END IF;
+            END $$;
+            CREATE SCHEMA IF NOT EXISTS access AUTHORIZATION crm_core_owner;
+            CREATE OR REPLACE FUNCTION access.ctx_account_id() RETURNS uuid LANGUAGE sql STABLE PARALLEL SAFE
+            SET search_path = pg_catalog, pg_temp AS $fn$
+                SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid;
+            $fn$;
+            CREATE OR REPLACE FUNCTION access.ctx_visible_company_ids() RETURNS uuid[] LANGUAGE sql STABLE PARALLEL SAFE
+            SET search_path = pg_catalog, pg_temp AS $fn$
+                SELECT COALESCE(
+                    NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[],
+                    CASE
+                        WHEN NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '') IS NOT NULL
+                            THEN ARRAY[NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '')::uuid]
+                        ELSE ARRAY[]::uuid[]
+                    END
+                );
+            $fn$;
+            GRANT USAGE ON SCHEMA access TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT EXECUTE ON FUNCTION access.ctx_account_id() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT EXECUTE ON FUNCTION access.ctx_visible_company_ids() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            SQL);
+
+        $conn = new StatutoryPgPdoConnection($pdo, self::ACCOUNT_ID, self::COMPANY_ID);
+        $schemaMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php';
+        $rlsMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php';
+        (new ReflectionMethod($schemaMig, 'upTenant'))->invoke($schemaMig, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
+        (new ReflectionMethod($rlsMig, 'upTenant'))->invoke($rlsMig, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
+
+        return $conn;
     }
 
     private function makeContext(?string $idempotencyKey = null, string $channel = 'in_process'): OperationContext
@@ -753,6 +1088,22 @@ final class ConstructionInMemoryPgConnection implements ConnectionInterface
             return $out;
         }
 
+        if (str_contains($sql, 'FROM vert_construction.cns_ks3_certificates')) {
+            if (str_contains($sql, "status <> 'voided'")) {
+                $accId = (string) ($bindings[0] ?? '');
+                $asOf = new DateTimeImmutable((string) ($bindings[1] ?? 'now'));
+                $out = [];
+                foreach ($this->ks3Certs as $cert) {
+                    if ($cert['account_id'] === $accId && $cert['status'] !== 'voided'
+                        && $cert['statutory_hold_until'] !== null
+                        && new DateTimeImmutable((string) $cert['statutory_hold_until']) > $asOf) {
+                        $out[] = (object) $cert;
+                    }
+                }
+                return $out;
+            }
+        }
+
         return [];
     }
 
@@ -808,7 +1159,7 @@ final class ConstructionInMemoryPgConnection implements ConnectionInterface
             $itemId = (string) $bindings[3];
             if (isset($this->estimateItems[$itemId])) {
                 $limit = (string) $this->estimateItems[$itemId]['quantity'];
-                if (bccomp($newCumul, $limit, 6) > 0) {
+                if (BigDecimal::of($newCumul)->compareTo(BigDecimal::of($limit)) > 0) {
                     throw new PDOException('chk_cns_estimate_item_not_overclosed violated', 23514);
                 }
                 $this->estimateItems[$itemId]['closed_quantity_cumul'] = $newCumul;
@@ -838,6 +1189,22 @@ final class ConstructionInMemoryPgConnection implements ConnectionInterface
             $id = (string) $bindings[0];
             $prev = $this->ks2Acts[$id] ?? null;
             if ($prev !== null && $prev['status'] === 'accepted_final') {
+                $newStatus = (string) $bindings[13];
+                if ($newStatus !== $prev['status'] && $newStatus !== 'superseded') {
+                    $ex = new PDOException('construction.ks2_finalized_status_downgrade_forbidden');
+                    $rp = new \ReflectionProperty(PDOException::class, 'code');
+                    $rp->setValue($ex, 'P0001');
+                    throw $ex;
+                }
+                $newHold = $bindings[25];
+                $prevHold = $prev['statutory_hold_until'];
+                if ($newHold === null
+                    || ($prevHold !== null && new DateTimeImmutable((string) $newHold) < new DateTimeImmutable((string) $prevHold))) {
+                    $ex = new PDOException('construction.ks2_statutory_hold_shorten_forbidden');
+                    $rp = new \ReflectionProperty(PDOException::class, 'code');
+                    $rp->setValue($ex, 'P0001');
+                    throw $ex;
+                }
                 if ((int) $bindings[14] !== (int) $prev['total_net_minor']
                     || (int) $bindings[16] !== (int) $prev['total_vat_minor']
                     || (int) $bindings[17] !== (int) $prev['total_gross_minor']
@@ -921,4 +1288,104 @@ final class ConstructionInMemoryPgConnection implements ConnectionInterface
     public function transactionLevel(): int { return $this->txLevel; }
     public function pretend(Closure $callback): array { return []; }
     public function getDatabaseName(): string { return 'flexcrm_test_e92'; }
+}
+
+final class StatutoryPgPdoConnection implements ConnectionInterface
+{
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly string $accountId,
+        private readonly string $companyId,
+    ) {}
+
+    public function table($table, $as = null) { throw new \BadMethodCallException(); }
+    public function raw($value) { return $value; }
+    public function selectOne($query, $bindings = [], $useReadPdo = true): mixed { return $this->select($query, $bindings, $useReadPdo)[0] ?? null; }
+    public function scalar($query, $bindings = [], $useReadPdo = true): mixed
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+        $stmt->execute($this->prepareBindings($bindings));
+
+        return $stmt->fetchColumn();
+    }
+    public function select($query, $bindings = [], $useReadPdo = true): array
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+        $stmt->execute($this->prepareBindings($bindings));
+
+        return $stmt->fetchAll(PDO::FETCH_OBJ);
+    }
+    public function cursor($query, $bindings = [], $useReadPdo = true): \Generator
+    {
+        foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
+            yield $row;
+        }
+    }
+    public function insert($query, $bindings = []): bool { return $this->statement($query, $bindings); }
+    public function update($query, $bindings = []): int { return $this->affectingStatement($query, $bindings); }
+    public function delete($query, $bindings = []): int { return $this->affectingStatement($query, $bindings); }
+    public function statement($query, $bindings = []): bool
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+
+        return $stmt->execute($this->prepareBindings($bindings));
+    }
+    public function affectingStatement($query, $bindings = []): int
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+        $stmt->execute($this->prepareBindings($bindings));
+
+        return $stmt->rowCount();
+    }
+    public function unprepared($query): bool { $this->pdo->exec((string) $query); return true; }
+    public function prepareBindings(array $bindings): array
+    {
+        return array_map(static fn (mixed $v): mixed => is_bool($v) ? ($v ? 'true' : 'false') : $v, $bindings);
+    }
+    public function transaction(Closure $callback, $attempts = 1): mixed
+    {
+        $own = ! $this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+            $this->applySessionGucs();
+        }
+        try {
+            $res = $callback($this);
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->commit();
+            }
+
+            return $res;
+        } catch (\Throwable $e) {
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+    public function beginTransaction(): void
+    {
+        $this->pdo->beginTransaction();
+        $this->applySessionGucs();
+    }
+    public function commit(): void { $this->pdo->commit(); }
+    public function rollBack($toLevel = null): void { $this->pdo->rollBack(); }
+    public function transactionLevel(): int { return $this->pdo->inTransaction() ? 1 : 0; }
+    public function pretend(Closure $callback): array { return []; }
+    public function getDatabaseName(): string { return (string) $this->pdo->query('SELECT current_database()')->fetchColumn(); }
+
+    private function applySessionGucs(): void
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT pg_catalog.set_config('flexcrm.account_id', ?, true),
+                    pg_catalog.set_config('flexcrm.active_company_id', ?, true),
+                    pg_catalog.set_config('flexcrm.company_id', ?, true),
+                    pg_catalog.set_config('flexcrm.visible_company_ids', ?, true),
+                    pg_catalog.set_config('flexcrm.read_verticals', 'construction', true),
+                    pg_catalog.set_config('flexcrm.write_verticals', 'construction', true)"
+        );
+        if ($stmt !== false) {
+            $stmt->execute([$this->accountId, $this->companyId, $this->companyId, '{'.$this->companyId.'}']);
+        }
+    }
 }

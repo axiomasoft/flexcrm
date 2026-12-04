@@ -17,6 +17,7 @@
         "axiomasoft/commerz-shipping": "0.1.0",
         "axiomasoft/commerz-stored-value": "0.1.0",
         "axiomasoft/commerz-subscriptions": "0.1.0",
+        "axiomasoft/flex-kernel": "1.0.0",
         "axiomasoft/flex-sdk": "1.0.0",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-modules": "0.1.2",
@@ -70,7 +71,8 @@
                     "axiomasoft/flex-kernel": "1.0.0",
                     "axiomasoft/flex-outbox": "1.0.0",
                     "axiomasoft/flex-runtime": "1.0.0",
-                    "axiomasoft/flex-sdk": "1.0.0",
+                    "axiomasoft/flex-kernel": "1.0.0",
+        "axiomasoft/flex-sdk": "1.0.0",
                     "axiomasoft/flex-testing": "1.0.0",
                     "axiomasoft/flex-wire": "1.0.0"
                 }
@@ -338,6 +340,11 @@
     "autoload": {
         "psr-4": {
             "App\\": "app/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Verticals\\Construction\\Tests\\": "../../modules/verticals/Construction/tests/"
         }
     },
     "minimum-stability": "stable",

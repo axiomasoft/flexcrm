@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Application\Queries;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -20,6 +21,8 @@ use FlexCrm\Verticals\Construction\Domain\Contracts\Ks2ActRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteContractorRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\WorkOrderRepository;
+use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
+use FlexCrm\Verticals\Construction\Domain\ValueObjects\KsDocumentStatus;
 
 final readonly class GetSiteDashboardInput
 {
@@ -57,15 +60,20 @@ final readonly class GetSiteDashboardOutput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/apps/construction/sites/{id}/dashboard', successStatus: 200)]
 #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
+#[RequiresEntitlement(appSlot: 'app:construction_external', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'construction.sites.view', resourceParam: 'siteId', entityType: 'construction.site')]
 final readonly class GetSiteDashboardQuery
 {
+    /**
+     * @param ?Closure(OperationContext): ?string $rolePresetResolver Resolves server-side verified role preset key
+     */
     public function __construct(
         private SiteRepository $sites,
         private EstimateRepository $estimates,
         private WorkOrderRepository $workOrders,
         private Ks2ActRepository $ks2Acts,
         private SiteContractorRepository $contractors,
+        private ?Closure $rolePresetResolver = null,
     ) {}
 
     #[\NoDiscard]
@@ -99,6 +107,10 @@ final readonly class GetSiteDashboardQuery
         }
 
         $isExternalOnly = ! $hasInternal && $hasExternal;
+        $rolePreset = $this->rolePresetResolver !== null ? ($this->rolePresetResolver)($ctx) : null;
+        $hideInternalCosts = EstimateVolumeGuard::shouldHideInternalCosts($isExternalOnly, $rolePreset);
+
+        $contractorCompanyId = null;
         if ($isExternalOnly) {
             $assignment = $this->contractors->findActiveAssignment($ctx->accountId->value, $site->id, $ctx->actorUserId->value);
             if ($assignment === null || ! $assignment->allowsWbsPath($site->wbsPath)) {
@@ -109,15 +121,38 @@ final readonly class GetSiteDashboardQuery
                     httpStatusOverride: 403,
                 );
             }
+            $contractorCompanyId = $assignment->contractorCompanyId;
         }
 
         $siteEstimates = $isExternalOnly ? [] : $this->estimates->listBySite($ctx->accountId->value, $companyId, $site->id);
-        $siteOrders = $this->workOrders->listBySite($ctx->accountId->value, $companyId, $site->id);
-        $siteActs = $this->ks2Acts->listBySite($ctx->accountId->value, $companyId, $site->id);
+        $allOrders = $this->workOrders->listBySite($ctx->accountId->value, $companyId, $site->id);
+        $allActs = $this->ks2Acts->listBySite($ctx->accountId->value, $companyId, $site->id);
+
+        if ($isExternalOnly) {
+            $siteOrders = [];
+            $contractBudgetMinor = 0;
+            foreach ($allOrders as $order) {
+                if ($order->assigneeUserId === $ctx->actorUserId->value) {
+                    $siteOrders[] = $order;
+                    $contractBudgetMinor += $order->plannedAmountMinor;
+                }
+            }
+
+            $siteActs = [];
+            foreach ($allActs as $act) {
+                if ($act->counterpartyCompanyId === $contractorCompanyId) {
+                    $siteActs[] = $act;
+                }
+            }
+        } else {
+            $siteOrders = $allOrders;
+            $siteActs = $allActs;
+            $contractBudgetMinor = $site->contractBudgetMinor;
+        }
 
         $acceptedGross = 0;
         foreach ($siteActs as $act) {
-            if ($act->status->value === 'accepted_final') {
+            if ($act->status === KsDocumentStatus::AcceptedFinal) {
                 $acceptedGross += $act->totalGrossMinor;
             }
         }
@@ -128,8 +163,8 @@ final readonly class GetSiteDashboardQuery
             name: $site->name,
             wbsPath: $site->wbsPath->value,
             status: $site->status,
-            contractBudgetMinor: $site->contractBudgetMinor,
-            internalCostCapMinor: $isExternalOnly ? null : $site->internalCostCapMinor,
+            contractBudgetMinor: $contractBudgetMinor,
+            internalCostCapMinor: $hideInternalCosts ? null : $site->internalCostCapMinor,
             estimatesCount: count($siteEstimates),
             workOrdersCount: count($siteOrders),
             ks2ActsCount: count($siteActs),

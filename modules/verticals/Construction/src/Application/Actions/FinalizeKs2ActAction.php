@@ -201,6 +201,20 @@ final readonly class FinalizeKs2ActAction
         ): array {
             $locked = $this->ks2Acts->findById($ctx->accountId->value, $companyId, $act->id, forUpdate: true)
                 ?? $act;
+            if ($locked->status === KsDocumentStatus::AcceptedFinal) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'construction.ks2_already_finalized',
+                    detail: sprintf('KS-2 act "%s" is already finalized under 402-FZ.', $locked->id),
+                );
+            }
+            if (! $locked->status->canTransitionTo(KsDocumentStatus::AcceptedFinal)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'construction.ks2_invalid_transition',
+                    detail: sprintf('Cannot finalize KS-2 act from status "%s".', $locked->status->value),
+                );
+            }
             $finalized = $locked->finalize(
                 documentJcsSha256: $documentJcsSha256,
                 financeOperationId: $ctx->operationId->value,

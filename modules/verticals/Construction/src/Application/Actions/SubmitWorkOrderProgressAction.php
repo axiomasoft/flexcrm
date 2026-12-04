@@ -61,6 +61,7 @@ final readonly class SubmitWorkOrderProgressOutput
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/apps/construction/work-orders/{id}/progress', successStatus: 201)]
 #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
+#[RequiresEntitlement(appSlot: 'app:construction_external', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'construction.work_orders.report_progress', resourceParam: 'workOrderId', entityType: 'construction.work_order')]
 final readonly class SubmitWorkOrderProgressAction
 {

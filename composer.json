@@ -6,6 +6,7 @@
   "require": {
     "php": ">=8.4 <8.7",
     "axiomasoft/flex-sdk": "^1.0",
+    "flexcrm/vertical-construction": "*@dev",
     "opis/json-schema": "^2.6"
   },
   "require-dev": {
@@ -100,6 +101,17 @@
       "url": "modules/crm/*",
       "options": {
         "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/verticals/Construction",
+      "options": {
+        "symlink": true,
+        "reference": "config",
+        "versions": {
+          "flexcrm/vertical-construction": "1.0.0"
+        }
       }
     },
     {

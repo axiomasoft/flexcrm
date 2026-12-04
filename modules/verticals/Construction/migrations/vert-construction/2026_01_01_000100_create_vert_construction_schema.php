@@ -40,6 +40,7 @@ return new class extends FlexTenantMigration
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db->unprepared(<<<'SQL'
+            CREATE EXTENSION IF NOT EXISTS btree_gist;
             CREATE EXTENSION IF NOT EXISTS ltree;
             CREATE SCHEMA IF NOT EXISTS vert_construction AUTHORIZATION crm_core_owner;
 

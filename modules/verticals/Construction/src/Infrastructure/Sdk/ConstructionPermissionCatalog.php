@@ -8,17 +8,14 @@ use FlexCrm\Sdk\Access\FieldAccessMode;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
+use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
 
 /**
  * Pluggable permission catalog, FLS field posture, and role presets for Construction (`ADR-N17`, `ADR-N19`).
  */
 final readonly class ConstructionPermissionCatalog implements PermissionCatalogContributor
 {
-    public const array HIDDEN_INTERNAL_COST_FIELDS = [
-        'internal_cost_cap_minor',
-        'internal_margin_minor',
-        'internal_unit_cost_minor',
-    ];
+    public const array HIDDEN_INTERNAL_COST_FIELDS = EstimateVolumeGuard::HIDDEN_INTERNAL_COST_FIELDS;
 
     public const array PRESET_KEYS = [
         'pto_engineer' => 'construction.pto_engineer',
@@ -64,7 +61,7 @@ final readonly class ConstructionPermissionCatalog implements PermissionCatalogC
                 title: 'View construction sites',
                 description: 'Read construction site cards, WBS hierarchy, and public budget metadata.',
                 supportedScopes: ['own', 'department', 'department_tree', 'company', 'holding_subtree', 'holding_all', 'assigned_object'],
-                requiredAppSlot: 'app:construction',
+                requiredAppSlot: null,
             ),
             new PermissionDefinition(
                 key: 'construction.sites.create',
@@ -123,7 +120,7 @@ final readonly class ConstructionPermissionCatalog implements PermissionCatalogC
                 title: 'View work orders',
                 description: 'Read work orders and KS-6a progress logs.',
                 supportedScopes: ['own', 'department', 'company', 'assigned_object'],
-                requiredAppSlot: 'app:construction',
+                requiredAppSlot: null,
             ),
             new PermissionDefinition(
                 key: 'construction.work_orders.create',
@@ -139,7 +136,7 @@ final readonly class ConstructionPermissionCatalog implements PermissionCatalogC
                 title: 'Report KS-6a work order progress',
                 description: 'Submit daily work order progress and Vaulter evidence for internal crews or external subcontractors.',
                 supportedScopes: ['own', 'assigned_object', 'company'],
-                requiredAppSlot: 'app:construction_external',
+                requiredAppSlot: null,
             ),
             new PermissionDefinition(
                 key: 'construction.work_orders.accept_progress',
@@ -156,7 +153,7 @@ final readonly class ConstructionPermissionCatalog implements PermissionCatalogC
                 title: 'View KS-2 acts and KS-3 certificates',
                 description: 'Read KS-2 acceptance acts and KS-3 cost summaries.',
                 supportedScopes: ['company', 'holding_subtree', 'holding_all', 'assigned_object'],
-                requiredAppSlot: 'app:construction',
+                requiredAppSlot: null,
             ),
             new PermissionDefinition(
                 key: 'construction.ks2.generate',
@@ -197,6 +194,130 @@ final readonly class ConstructionPermissionCatalog implements PermissionCatalogC
         ];
     }
 
+    /**
+     * Permission metadata consumed by `PermissionCatalogCompilationPass` (`ADR-N17`).
+     * Dual-slot permissions (`sites.view`, `work_orders.view`, `work_orders.report_progress`, `ks2.view`)
+     * admit both `app:construction` and `app:construction_external` seat holders without AzGuard slot blocking.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function permissionMetadata(): array
+    {
+        $dualSlots = ['app:construction', 'app:construction_external'];
+
+        return [
+            'construction.sites.view' => [
+                'allowed_app_slots' => $dualSlots,
+                'fls_fields' => ['internal_cost_cap_minor' => 'Hidden'],
+            ],
+            'construction.estimates.view' => [
+                'fls_fields' => [
+                    'internal_margin_minor' => 'Hidden',
+                    'internal_unit_cost_minor' => 'Hidden',
+                ],
+            ],
+            'construction.work_orders.view' => [
+                'allowed_app_slots' => $dualSlots,
+            ],
+            'construction.work_orders.report_progress' => [
+                'allowed_app_slots' => $dualSlots,
+            ],
+            'construction.ks2.view' => [
+                'allowed_app_slots' => $dualSlots,
+            ],
+        ];
+    }
+
+    /**
+     * Maps snake_case `RolePresetGrant::$presetSlug` (required by SDK `PRESET_SLUG_PATTERN`)
+     * to canonical dot-notation `PRESET_KEYS` (`construction.*`) and FLS `Hidden` policies.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function presetMetadata(): array
+    {
+        $hiddenInternalFields = [
+            'internal_cost_cap_minor' => 'Hidden',
+            'internal_margin_minor' => 'Hidden',
+            'internal_unit_cost_minor' => 'Hidden',
+        ];
+
+        return [
+            'construction_pto_engineer' => [
+                'preset_key' => self::PRESET_KEYS['pto_engineer'],
+                'tariff_slot' => 'app:construction',
+                'requires_app_seat' => true,
+                'scope_ceiling' => 'holding_subtree',
+            ],
+            'construction_foreman' => [
+                'preset_key' => self::PRESET_KEYS['foreman'],
+                'tariff_slot' => 'app:construction',
+                'requires_app_seat' => true,
+                'scope_ceiling' => 'company',
+                'grants' => [
+                    'construction.sites.view' => [
+                        'data_scope' => 'company',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                ],
+            ],
+            'construction_project_director' => [
+                'preset_key' => self::PRESET_KEYS['project_director'],
+                'tariff_slot' => 'app:construction',
+                'requires_app_seat' => true,
+                'scope_ceiling' => 'holding_all',
+            ],
+            'construction_subcontractor_viewer' => [
+                'preset_key' => self::PRESET_KEYS['subcontractor_viewer'],
+                'tariff_slot' => 'app:construction_external',
+                'requires_app_seat' => true,
+                'scope_ceiling' => 'assigned_object',
+                'grants' => [
+                    'construction.sites.view' => [
+                        'data_scope' => 'assigned_object',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                    'construction.work_orders.view' => [
+                        'data_scope' => 'assigned_object',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                    'construction.ks2.view' => [
+                        'data_scope' => 'assigned_object',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                ],
+            ],
+            'construction_subcontractor_foreman' => [
+                'preset_key' => self::PRESET_KEYS['subcontractor_foreman'],
+                'tariff_slot' => 'app:construction_external',
+                'requires_app_seat' => true,
+                'scope_ceiling' => 'assigned_object',
+                'grants' => [
+                    'construction.sites.view' => [
+                        'data_scope' => 'assigned_object',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                    'construction.work_orders.view' => [
+                        'data_scope' => 'assigned_object',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                    'construction.work_orders.report_progress' => [
+                        'data_scope' => 'assigned_object',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                    'construction.ks2.view' => [
+                        'data_scope' => 'assigned_object',
+                        'field_policy' => $hiddenInternalFields,
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Note: `RolePresetGrant::$presetSlug` strictly requires lowercase snake_case (`PRESET_SLUG_PATTERN`);
+     * canonical dot-notation `construction.*` keys are bound via `presetMetadata()['*']['preset_key']`.
+     */
     public function rolePresetGrants(): array
     {
         return [

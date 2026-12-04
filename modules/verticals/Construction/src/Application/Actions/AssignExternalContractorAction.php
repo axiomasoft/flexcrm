@@ -105,13 +105,30 @@ final readonly class AssignExternalContractorAction
             );
         }
 
-        if ($this->externalSeatChecker !== null
-            && ! ($this->externalSeatChecker)($ctx->accountId->value, $input->externalUserId)) {
+        if ($this->externalSeatChecker === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::EntitlementRequired,
+                errorCode: 'entitlements.app_seat_required',
+                detail: 'External seat verification port is not configured; failing closed.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        if (! ($this->externalSeatChecker)($ctx->accountId->value, $input->externalUserId)) {
             throw new DomainProblem(
                 category: ProblemCategory::EntitlementRequired,
                 errorCode: 'entitlements.app_seat_required',
                 detail: sprintf('External user "%s" does not hold an active app:construction_external seat.', $input->externalUserId),
                 httpStatusOverride: 403,
+            );
+        }
+
+        if ($this->resourceRoleAssigner === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'construction.role_assignment_unavailable',
+                detail: 'Resource role assignment port is not configured; failing closed.',
+                httpStatusOverride: 503,
             );
         }
 
@@ -147,15 +164,13 @@ final readonly class AssignExternalContractorAction
 
         $presetRoleKey = $roleKind->defaultPresetKey();
         $resourceRef = 'construction.site:'.$site->id;
-        if ($this->resourceRoleAssigner !== null) {
-            ($this->resourceRoleAssigner)(
-                $ctx->accountId->value,
-                $companyId,
-                $input->externalUserId,
-                $presetRoleKey,
-                $resourceRef,
-            );
-        }
+        ($this->resourceRoleAssigner)(
+            $ctx->accountId->value,
+            $companyId,
+            $input->externalUserId,
+            $presetRoleKey,
+            $resourceRef,
+        );
 
         return new AssignExternalContractorOutput(
             assignmentId: $assignment->id,

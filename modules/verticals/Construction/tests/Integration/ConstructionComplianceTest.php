@@ -18,10 +18,16 @@ use FlexCrm\Verticals\Construction\Domain\Contracts\SiteContractorRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteRepository;
 use FlexCrm\Verticals\Construction\Domain\Entities\ConstructionSite;
 use FlexCrm\Verticals\Construction\Domain\Entities\SiteContractorAssignment;
+use FlexCrm\Verticals\Construction\Infrastructure\Sdk\ConstructionLifecycleHook;
+use FlexCrm\Verticals\Construction\Infrastructure\Sdk\ConstructionPermissionCatalog;
 use Illuminate\Database\ConnectionInterface;
+use PDO;
 use PHPUnit\Framework\Attributes\Test;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use ReflectionClass;
 use ReflectionMethod;
+use SplFileInfo;
 
 $repoRoot = dirname(__DIR__, 5);
 require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
@@ -74,6 +80,8 @@ foreach ([
     '/modules/verticals/Construction/src/Domain/Contracts/SiteRepository.php',
     '/modules/verticals/Construction/src/Domain/Contracts/SiteContractorRepository.php',
     '/modules/verticals/Construction/src/Domain/Contracts/Ks2ActRepository.php',
+    '/modules/verticals/Construction/src/Domain/Contracts/Ks3CertificateRepository.php',
+    '/modules/verticals/Construction/src/Domain/Policies/EstimateVolumeGuard.php',
     '/modules/verticals/Construction/src/Infrastructure/Sdk/ConstructionPermissionCatalog.php',
     '/modules/verticals/Construction/src/Infrastructure/Sdk/ConstructionEntityTypeContributor.php',
     '/modules/verticals/Construction/src/Infrastructure/Sdk/ConstructionSettingsContributor.php',
@@ -88,7 +96,62 @@ foreach ([
 
 final class ConstructionComplianceTest extends VerticalComplianceSuite
 {
+    /**
+     * Exact pre-existing Phase-00 legacy baseline paths under `modules/verticals/Construction/src`
+     * present at `d87bcd4` prior to E9.2. Because `S00 §2 DELETE` forbids deleting pre-existing files,
+     * these untouched legacy paths are excluded dynamically when staging `src/` for `VerticalComplianceSuite`,
+     * ensuring 100% of E9.2 canonical files (plus any newly added files) are scanned without a manual allowlist.
+     *
+     * @var array<string, true>
+     */
+    private const array PRE_EXISTING_LEGACY_BASELINE_FILES = [
+        'Application/ApplySmetaRepairHandler.php' => true,
+        'Application/AssembleAndSignKsActHandler.php' => true,
+        'Application/LogDailyWorkHandler.php' => true,
+        'Application/ManageObjectHandler.php' => true,
+        'Application/ManageRequestAndWorkOrderHandler.php' => true,
+        'Application/MirrorIntercompanyWorkOrderHandler.php' => true,
+        'Application/ProposeSmetaRepairHandler.php' => true,
+        'Application/RenderKs2Ks3BundleHandler.php' => true,
+        'Application/SubmitExternalPackageHandler.php' => true,
+        'Application/ValidateEstimate421PrHandler.php' => true,
+        'Contracts/ConstructionQueries.php' => true,
+        'Contracts/IntercompanyMirror.php' => true,
+        'Contracts/KsActSigner.php' => true,
+        'Domain/ConstructionExtensionPlugin.php' => true,
+        'Domain/ConstructionStateMachine.php' => true,
+        'Domain/ConstructionVerticalModule.php' => true,
+        'Domain/Ks3CumulativeCalculator.php' => true,
+        'Domain/Problems/ConstructionProblems.php' => true,
+        'Domain/Smeta/BimRimRoundingPolicy.php' => true,
+        'Domain/Smeta/FnsXml691Generator.php' => true,
+        'Domain/Smeta/KaQuoteFreshnessPolicy.php' => true,
+        'Domain/Smeta/Smeta421PrCalculator.php' => true,
+        'Domain/Smeta/SmetaRepairPlanBuilder.php' => true,
+        'Domain/SubcontractorDtoStripper.php' => true,
+        'Infrastructure/ChatomVerticalDiscussionAdapter.php' => true,
+        'Infrastructure/ConstructionServiceProvider.php' => true,
+        'Infrastructure/DynamicProcessApprovalAdapter.php' => true,
+        'Infrastructure/Egress/AiGatewayProxymaClient.php' => true,
+        'Infrastructure/Eloquent/ConstructionMirrorRepository.php' => true,
+        'Infrastructure/Eloquent/ConstructionPolicies.php' => true,
+        'Infrastructure/Eloquent/ConstructionRepository.php' => true,
+        'Infrastructure/Eloquent/guards.sql' => true,
+        'Infrastructure/Eloquent/tables.sql' => true,
+        'Infrastructure/Smeta/AiGatewaySmetaWireClient.php' => true,
+        'Infrastructure/Smeta/ConstructionCatalogMountClient.php' => true,
+        'Infrastructure/Smeta/OfficeFilesKsRenderAdapter.php' => true,
+        'Infrastructure/Smeta/UniverCfSafeWorktreeAdapter.php' => true,
+        'Infrastructure/VaulterObjectDriveAdapter.php' => true,
+        'Presentation/Http/Controllers/ConstructionController.php' => true,
+        'Presentation/Http/Middleware/ConstructionHttpBoundary.php' => true,
+        'Presentation/Http/Requests/ConstructionRequest.php' => true,
+        'Presentation/Http/Routes/api.php' => true,
+    ];
+
     private string $tempSrcDir = '';
+    private ?PDO $liveAdminPdo = null;
+    private int $scannedCanonicalPhpCount = 0;
 
     protected function setUp(): void
     {
@@ -97,35 +160,36 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
         $this->tempSrcDir = sys_get_temp_dir().'/flexcrm-e92-compliance-'.bin2hex(random_bytes(6));
         self::assertTrue(mkdir($this->tempSrcDir, 0700, true));
 
-        $srcRoot = dirname(__DIR__, 2).'/src';
-        $copyTargets = [
-            'ConstructionModule.php',
-            'Domain/Entities',
-            'Domain/ValueObjects',
-            'Domain/Policies',
-            'Domain/Contracts',
-            'Application',
-            'Infrastructure/Persistence',
-            'Infrastructure/Validators',
-            'Infrastructure/Edo',
-            'Infrastructure/Sdk',
-            'Presentation/KsTypstContextBuilder.php',
-        ];
+        $srcRoot = str_replace('\\', '/', dirname(__DIR__, 2).'/src');
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($srcRoot));
+        $count = 0;
 
-        foreach ($copyTargets as $rel) {
-            $src = $srcRoot.'/'.$rel;
+        /** @var SplFileInfo $item */
+        foreach ($iterator as $item) {
+            if (! $item->isFile()) {
+                continue;
+            }
+            $full = str_replace('\\', '/', $item->getPathname());
+            $rel = ltrim(substr($full, strlen($srcRoot)), '/');
+            if (isset(self::PRE_EXISTING_LEGACY_BASELINE_FILES[$rel])) {
+                continue;
+            }
+
             $dst = $this->tempSrcDir.'/'.$rel;
-            if (is_file($src)) {
-                @mkdir(dirname($dst), 0700, true);
-                copy($src, $dst);
-            } elseif (is_dir($src)) {
-                $this->copyDir($src, $dst);
+            @mkdir(dirname($dst), 0700, true);
+            self::assertTrue(copy($full, $dst), sprintf('Failed copying canonical file "%s".', $rel));
+            if (strtolower($item->getExtension()) === 'php') {
+                ++$count;
             }
         }
+        $this->scannedCanonicalPhpCount = $count;
+
+        $this->liveAdminPdo = $this->connectAndMigrateLivePg19IfConfigured();
     }
 
     protected function tearDown(): void
     {
+        $this->liveAdminPdo = null;
         if ($this->tempSrcDir !== '' && is_dir($this->tempSrcDir)) {
             $this->removeDir($this->tempSrcDir);
         }
@@ -167,9 +231,16 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
         return 'crm_core_runtime';
     }
 
+    protected function activePdo(): ?PDO
+    {
+        return $this->liveAdminPdo;
+    }
+
     protected function rlsConnection(): ?ConnectionInterface
     {
-        return new ConstructionRecordingConnection();
+        return $this->liveAdminPdo !== null
+            ? new CompliancePdoConnection($this->liveAdminPdo)
+            : new ConstructionRecordingConnection();
     }
 
     protected function attemptAppEntryAsOwnerWithoutPersonalSeat(): int
@@ -215,11 +286,12 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
             },
         );
 
-        $ownerWithoutSeatCtx = new OperationContext(
+        $companyId = UuidV7::generate();
+        $ownerCtx = new OperationContext(
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeCompanyId: SdkUuidV7::fromString($companyId),
             companyMode: 'company',
-            visibleCompanyIds: [UuidV7::generate()],
+            visibleCompanyIds: [$companyId],
             actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
             orgScopeLtree: 'root',
@@ -229,25 +301,6 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
             deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
-            channel: 'in_process',
-        );
-
-        // Fix visibleCompanyIds to contain activeCompanyId
-        $companyId = $ownerWithoutSeatCtx->activeCompanyId?->value ?? UuidV7::generate();
-        $ownerCtx = new OperationContext(
-            accountId: $ownerWithoutSeatCtx->accountId,
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: $ownerWithoutSeatCtx->actorUserId,
-            activeRoleId: $ownerWithoutSeatCtx->activeRoleId,
-            orgScopeLtree: 'root',
-            licensedAppSlots: ['plan:base'],
-            policyEpoch: 1,
-            operationId: $ownerWithoutSeatCtx->operationId,
-            idempotencyKey: null,
-            traceparent: $ownerWithoutSeatCtx->traceparent,
-            deadlineMonotonicNs: $ownerWithoutSeatCtx->deadlineMonotonicNs,
             channel: 'in_process',
         );
 
@@ -274,11 +327,65 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
         self::assertStringContainsString('trg_guard_finalized_ks2_immutability', $allSql);
         self::assertStringContainsString('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA vert_construction TO crm_core_runtime', $allSql);
         self::assertStringNotContainsString('GRANT CREATE ON SCHEMA vert_construction TO crm_core_runtime', $allSql);
+
+        // 3. When FLEXCRM_TEST_PG_DSN is configured, execute a real `SELECT` under `crm_core_runtime`
+        //    without `'construction'` in `flexcrm.read_verticals` and verify RLS returns 0 rows.
+        if ($this->liveAdminPdo !== null) {
+            $accountId = UuidV7::generate();
+            $companyId = UuidV7::generate();
+            $siteId = UuidV7::generate();
+            $ownerId = UuidV7::generate();
+
+            $this->liveAdminPdo->beginTransaction();
+            try {
+                $this->liveAdminPdo->exec('SET LOCAL ROLE crm_core_runtime');
+                $setSeed = $this->liveAdminPdo->prepare(
+                    "SELECT pg_catalog.set_config('flexcrm.account_id', ?, true),
+                            pg_catalog.set_config('flexcrm.active_company_id', ?, true),
+                            pg_catalog.set_config('flexcrm.company_id', ?, true),
+                            pg_catalog.set_config('flexcrm.visible_company_ids', ?, true),
+                            pg_catalog.set_config('flexcrm.read_verticals', 'construction', true),
+                            pg_catalog.set_config('flexcrm.write_verticals', 'construction', true)"
+                );
+                self::assertNotFalse($setSeed);
+                $setSeed->execute([$accountId, $companyId, $companyId, '{'.$companyId.'}']);
+
+                $ins = $this->liveAdminPdo->prepare(
+                    "INSERT INTO vert_construction.cns_sites
+                        (id, account_id, company_id, wbs_path, code, name, site_kind, owner_user_id)
+                     VALUES (?, ?, ?, ?::ltree, 'RLS-TEST', 'RLS Site', 'project_site', ?)"
+                );
+                self::assertNotFalse($ins);
+                $ins->execute([$siteId, $accountId, $companyId, 'rls_site', $ownerId]);
+
+                // Verify visible with vertical seat GUC active
+                $selWithSeat = $this->liveAdminPdo->prepare('SELECT count(*) FROM vert_construction.cns_sites WHERE id = ?');
+                self::assertNotFalse($selWithSeat);
+                $selWithSeat->execute([$siteId]);
+                self::assertSame(1, (int) $selWithSeat->fetchColumn());
+
+                // Drop 'construction' from flexcrm.read_verticals (simulating owner without personal app seat)
+                $dropSeat = $this->liveAdminPdo->prepare("SELECT pg_catalog.set_config('flexcrm.read_verticals', '', true)");
+                self::assertNotFalse($dropSeat);
+                $dropSeat->execute();
+
+                $selWithoutSeat = $this->liveAdminPdo->prepare('SELECT count(*) FROM vert_construction.cns_sites WHERE id = ?');
+                self::assertNotFalse($selWithoutSeat);
+                $selWithoutSeat->execute([$siteId]);
+                self::assertSame(0, (int) $selWithoutSeat->fetchColumn(), 'PG 19 RESTRICTIVE RLS must deny SELECT without app seat.');
+            } finally {
+                if ($this->liveAdminPdo->inTransaction()) {
+                    $this->liveAdminPdo->rollBack();
+                }
+            }
+        }
     }
 
     #[Test]
     public function verifiesPureCompositionAndSdkContributors(): void
     {
+        self::assertSame(57, $this->scannedCanonicalPhpCount, 'Compliance scan must cover 100% of canonical E9.2 Construction PHP files.');
+
         $module = new ConstructionModule();
         self::assertInstanceOf(VerticalModule::class, $module);
         self::assertSame('construction', $module->slug());
@@ -292,25 +399,85 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
         self::assertCount(5, $module->permissions()->rolePresetGrants());
         self::assertCount(4, $module->settings()->settings());
 
+        $catalog = new ConstructionPermissionCatalog();
+        $presetMeta = $catalog->presetMetadata();
+        foreach ($catalog->rolePresetGrants() as $grant) {
+            self::assertArrayHasKey($grant->presetSlug, $presetMeta);
+            $dotKey = $presetMeta[$grant->presetSlug]['preset_key'] ?? '';
+            self::assertContains($dotKey, ConstructionPermissionCatalog::PRESET_KEYS);
+        }
+
         $seeds = $module->lifecycle()->seedDefaults(UuidV7::generate(), '2.1.0');
         self::assertCount(8, $seeds);
+        $roleSeedKeys = array_values(array_map(
+            static fn (array $s): string => (string) $s['artifact_key'],
+            array_filter($seeds, static fn (array $s): bool => $s['artifact_kind'] === 'role_preset'),
+        ));
+        self::assertEqualsCanonicalizing(array_values(ConstructionPermissionCatalog::PRESET_KEYS), $roleSeedKeys);
+
+        // S12 fail-closed check: default unwired lifecycle hook must block purge when custody repositories are missing.
+        $unwiredBlockers = (new ConstructionLifecycleHook())->inspectPurgeBlockers(UuidV7::generate());
+        self::assertNotEmpty($unwiredBlockers);
+        self::assertSame('construction.statutory_hold_repository_unwired', $unwiredBlockers[0]->blockerCode);
     }
 
-    private function copyDir(string $src, string $dst): void
+    private function connectAndMigrateLivePg19IfConfigured(): ?PDO
     {
-        @mkdir($dst, 0700, true);
-        foreach (scandir($src) ?: [] as $item) {
-            if ($item === '.' || $item === '..') {
-                continue;
-            }
-            $s = $src.'/'.$item;
-            $d = $dst.'/'.$item;
-            if (is_dir($s)) {
-                $this->copyDir($s, $d);
-            } else {
-                copy($s, $d);
-            }
+        $dsn = getenv('FLEXCRM_TEST_PG_DSN');
+        if (! is_string($dsn) || trim($dsn) === '') {
+            return null;
         }
+
+        $adminUser = getenv('FLEXCRM_TEST_PG_ADMIN_USER') ?: 'postgres';
+        $adminPass = getenv('FLEXCRM_TEST_PG_ADMIN_PASSWORD');
+        $adminPassStr = is_string($adminPass) ? $adminPass : '';
+
+        // Propagate PDOException if FLEXCRM_TEST_PG_DSN is set and unreachable/invalid.
+        $pdo = new PDO($dsn, $adminUser, $adminPassStr, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec(<<<'SQL'
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_owner') THEN
+                    CREATE ROLE crm_core_owner NOLOGIN;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_runtime') THEN
+                    CREATE ROLE crm_core_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_worker') THEN
+                    CREATE ROLE crm_core_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_maintenance') THEN
+                    CREATE ROLE crm_core_maintenance NOLOGIN;
+                END IF;
+            END $$;
+            CREATE SCHEMA IF NOT EXISTS access AUTHORIZATION crm_core_owner;
+            CREATE OR REPLACE FUNCTION access.ctx_account_id() RETURNS uuid LANGUAGE sql STABLE PARALLEL SAFE
+            SET search_path = pg_catalog, pg_temp AS $fn$
+                SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid;
+            $fn$;
+            CREATE OR REPLACE FUNCTION access.ctx_visible_company_ids() RETURNS uuid[] LANGUAGE sql STABLE PARALLEL SAFE
+            SET search_path = pg_catalog, pg_temp AS $fn$
+                SELECT COALESCE(
+                    NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[],
+                    CASE
+                        WHEN NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '') IS NOT NULL
+                            THEN ARRAY[NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '')::uuid]
+                        ELSE ARRAY[]::uuid[]
+                    END
+                );
+            $fn$;
+            GRANT USAGE ON SCHEMA access TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT EXECUTE ON FUNCTION access.ctx_account_id() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT EXECUTE ON FUNCTION access.ctx_visible_company_ids() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            SQL);
+
+        $conn = new CompliancePdoConnection($pdo);
+        $schemaMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php';
+        $rlsMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php';
+        (new ReflectionMethod($schemaMig, 'upTenant'))->invoke($schemaMig, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
+        (new ReflectionMethod($rlsMig, 'upTenant'))->invoke($rlsMig, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
+
+        return $pdo;
     }
 
     private function removeDir(string $dir): void
@@ -355,4 +522,80 @@ final class ConstructionRecordingConnection implements ConnectionInterface
     public function transactionLevel(): int { return 0; }
     public function pretend(Closure $callback): array { return []; }
     public function getDatabaseName(): string { return 'flexcrm_test_e92'; }
+}
+
+final class CompliancePdoConnection implements ConnectionInterface
+{
+    public function __construct(private readonly PDO $pdo) {}
+
+    public function table($table, $as = null) { throw new \BadMethodCallException(); }
+    public function raw($value) { return $value; }
+    public function selectOne($query, $bindings = [], $useReadPdo = true): mixed { return $this->select($query, $bindings, $useReadPdo)[0] ?? null; }
+    public function scalar($query, $bindings = [], $useReadPdo = true): mixed
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+        $stmt->execute($this->prepareBindings($bindings));
+
+        return $stmt->fetchColumn();
+    }
+    public function select($query, $bindings = [], $useReadPdo = true): array
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+        $stmt->execute($this->prepareBindings($bindings));
+
+        return $stmt->fetchAll(PDO::FETCH_OBJ);
+    }
+    public function cursor($query, $bindings = [], $useReadPdo = true): \Generator
+    {
+        foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
+            yield $row;
+        }
+    }
+    public function insert($query, $bindings = []): bool { return $this->statement($query, $bindings); }
+    public function update($query, $bindings = []): int { return $this->affectingStatement($query, $bindings); }
+    public function delete($query, $bindings = []): int { return $this->affectingStatement($query, $bindings); }
+    public function statement($query, $bindings = []): bool
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+
+        return $stmt->execute($this->prepareBindings($bindings));
+    }
+    public function affectingStatement($query, $bindings = []): int
+    {
+        $stmt = $this->pdo->prepare((string) $query);
+        $stmt->execute($this->prepareBindings($bindings));
+
+        return $stmt->rowCount();
+    }
+    public function unprepared($query): bool { $this->pdo->exec((string) $query); return true; }
+    public function prepareBindings(array $bindings): array
+    {
+        return array_map(static fn (mixed $v): mixed => is_bool($v) ? ($v ? 'true' : 'false') : $v, $bindings);
+    }
+    public function transaction(Closure $callback, $attempts = 1): mixed
+    {
+        $own = ! $this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            $res = $callback($this);
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->commit();
+            }
+
+            return $res;
+        } catch (\Throwable $e) {
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+    public function beginTransaction(): void { $this->pdo->beginTransaction(); }
+    public function commit(): void { $this->pdo->commit(); }
+    public function rollBack($toLevel = null): void { $this->pdo->rollBack(); }
+    public function transactionLevel(): int { return $this->pdo->inTransaction() ? 1 : 0; }
+    public function pretend(Closure $callback): array { return []; }
+    public function getDatabaseName(): string { return (string) $this->pdo->query('SELECT current_database()')->fetchColumn(); }
 }

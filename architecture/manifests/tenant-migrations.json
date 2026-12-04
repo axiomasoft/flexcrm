@@ -1467,6 +1467,44 @@
                 "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
                 "ai:2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1"
             ]
+        },
+        {
+            "seq": 75,
+            "migration_id": "vertical:2026_01_01_000100_create_vert_construction_schema",
+            "cell": "vertical",
+            "vertical_slug": "construction",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php",
+            "checksum_sha256": "a7aad2fbfb69317ea5198ffa831369dceba96733340860dd6063ba367952e2ce",
+            "target_schemas": [
+                "vert_construction"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_09_01_000100_create_mod_schema_and_rls"
+            ]
+        },
+        {
+            "seq": 76,
+            "migration_id": "vertical:2026_01_01_000200_apply_vert_construction_rls",
+            "cell": "vertical",
+            "vertical_slug": "construction",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php",
+            "checksum_sha256": "aaf94bb0e0d68fd9aa1b34c145fe59137cbc89e7db57b17d228e9d3171d74ded",
+            "target_schemas": [
+                "vert_construction"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "vertical:2026_01_01_000100_create_vert_construction_schema"
+            ]
         }
     ]
 }

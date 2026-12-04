@@ -81,6 +81,15 @@ return new class extends FlexTenantMigration
                         RAISE EXCEPTION 'construction.ks2_statutory_hold_delete_forbidden: act % is under 402-FZ retention until %',
                             OLD.id, OLD.statutory_hold_until USING ERRCODE = 'P0001';
                     END IF;
+                    IF NEW.status <> OLD.status AND NEW.status <> 'superseded' THEN
+                        RAISE EXCEPTION 'construction.ks2_finalized_status_downgrade_forbidden: act % cannot transition from accepted_final to %',
+                            OLD.id, NEW.status USING ERRCODE = 'P0001';
+                    END IF;
+                    IF NEW.statutory_hold_until IS NULL
+                       OR (OLD.statutory_hold_until IS NOT NULL AND NEW.statutory_hold_until < OLD.statutory_hold_until) THEN
+                        RAISE EXCEPTION 'construction.ks2_statutory_hold_shorten_forbidden: statutory_hold_until on act % cannot be shortened or nulled',
+                            OLD.id USING ERRCODE = 'P0001';
+                    END IF;
                     IF NEW.total_net_minor <> OLD.total_net_minor
                        OR NEW.total_vat_minor <> OLD.total_vat_minor
                        OR NEW.total_gross_minor <> OLD.total_gross_minor
@@ -88,6 +97,9 @@ return new class extends FlexTenantMigration
                         RAISE EXCEPTION 'construction.ks2_finalized_immutable: create revision/UKD instead of mutating act %',
                             OLD.id USING ERRCODE = 'P0001';
                     END IF;
+                END IF;
+                IF TG_OP = 'DELETE' THEN
+                    RETURN OLD;
                 END IF;
                 RETURN NEW;
             END;

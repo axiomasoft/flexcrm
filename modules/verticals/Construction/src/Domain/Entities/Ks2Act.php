@@ -89,6 +89,47 @@ final readonly class Ks2Act
     }
 
     #[\NoDiscard]
+    public function withEdoDispatchIntent(
+        string $operationId,
+        string $pendingEdoPackageId,
+        DateTimeImmutable $updatedAt,
+    ): self {
+        return new self(
+            id: $this->id,
+            accountId: $this->accountId,
+            companyId: $this->companyId,
+            siteId: $this->siteId,
+            estimateId: $this->estimateId,
+            actNumber: $this->actNumber,
+            revisionNo: $this->revisionNo,
+            supersedesKs2Id: $this->supersedesKs2Id,
+            accountingDirection: $this->accountingDirection,
+            counterpartyCompanyId: $this->counterpartyCompanyId,
+            periodStart: $this->periodStart,
+            periodEnd: $this->periodEnd,
+            actDate: $this->actDate,
+            status: $this->status,
+            totalNetMinor: $this->totalNetMinor,
+            vatRateCode: $this->vatRateCode,
+            totalVatMinor: $this->totalVatMinor,
+            totalGrossMinor: $this->totalGrossMinor,
+            currency: $this->currency,
+            edoFormatCode: $this->edoFormatCode,
+            edoPackageId: $pendingEdoPackageId,
+            signedXmlFileId: $this->signedXmlFileId,
+            pdfFileId: $this->pdfFileId,
+            documentJcsSha256: $this->documentJcsSha256,
+            financeOperationId: $operationId,
+            statutoryHoldUntil: $this->statutoryHoldUntil,
+            createdBy: $this->createdBy,
+            finalizedBy: $this->finalizedBy,
+            finalizedAt: $this->finalizedAt,
+            createdAt: $this->createdAt,
+            updatedAt: $updatedAt,
+        );
+    }
+
+    #[\NoDiscard]
     public function markEdoDispatched(
         string $edoPackageId,
         ?string $signedXmlFileId,

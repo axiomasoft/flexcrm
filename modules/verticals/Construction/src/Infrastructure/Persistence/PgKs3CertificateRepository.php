@@ -54,6 +54,32 @@ final readonly class PgKs3CertificateRepository implements Ks3CertificateReposit
         return $out;
     }
 
+    public function listActiveStatutoryHolds(string $accountId, DateTimeImmutable $asOf): array
+    {
+        $rows = $this->db->select(<<<'SQL'
+            SELECT id, account_id, company_id, site_id, certificate_number,
+                   accounting_direction, counterparty_company_id,
+                   period_start, period_end, certificate_date, status,
+                   array_to_json(included_ks2_ids)::text AS included_ks2_ids_json,
+                   cumulative_since_start_minor, cumulative_ytd_minor,
+                   period_net_minor, period_vat_minor, period_gross_minor,
+                   currency, pdf_file_id, statutory_hold_until, created_by, created_at
+              FROM vert_construction.cns_ks3_certificates
+             WHERE account_id = ?
+               AND status <> 'voided'
+               AND statutory_hold_until IS NOT NULL
+               AND statutory_hold_until > ?
+             ORDER BY statutory_hold_until DESC
+            SQL, [$accountId, $asOf->format(DateTimeImmutable::ATOM)]);
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = $this->hydrate((array) $row);
+        }
+
+        return $out;
+    }
+
     public function save(Ks3Certificate $certificate): void
     {
         $ks2ArrayLiteral = '{'.implode(',', $certificate->includedKs2Ids).'}';
