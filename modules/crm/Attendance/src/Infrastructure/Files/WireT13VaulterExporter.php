@@ -47,6 +47,8 @@ final readonly class WireT13VaulterExporter implements T13PdfRenderer, LegalHold
         $this->assertNoOpenDbTransaction();
 
         $payload = [
+            'operation_id' => $ctx->operationId->value,
+            'idempotency_key' => $ctx->idempotencyKey,
             'template' => self::T13_TEMPLATE_NAME,
             'output_format' => 'pdf_a_2b',
             'period_month' => $periodMonthYmd,
@@ -80,6 +82,8 @@ final readonly class WireT13VaulterExporter implements T13PdfRenderer, LegalHold
         $this->assertNoOpenDbTransaction();
 
         $payload = [
+            'operation_id' => $ctx->operationId->value,
+            'idempotency_key' => $ctx->idempotencyKey,
             'node_id' => $nodeId,
             'period_month' => $periodMonthYmd,
             'retention_policy' => $retentionPolicy,

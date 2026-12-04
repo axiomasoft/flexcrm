@@ -87,7 +87,7 @@ final readonly class StopWorkDayAction
         $workDate = new DateTimeImmutable($in->workDate, new DateTimeZone('UTC'));
         $id = UuidV7::generate();
 
-        $this->overrides->upsert(new DayOverride(
+        $saved = $this->overrides->upsert(new DayOverride(
             id: $id,
             companyId: $companyId,
             employeeMemberId: $ctx->actorUserId->value,
@@ -98,15 +98,16 @@ final readonly class StopWorkDayAction
         ));
 
         if ($this->outboxPublisher !== null) {
-            ($this->outboxPublisher)('attendance.day_session.stopped.v1', $id, [
-                'work_date' => $workDate->format('Y-m-d'),
-                'worked_minutes' => $minutes->minutes,
+            ($this->outboxPublisher)('attendance.day_session.stopped.v1', $saved->id, [
+                'override_id' => $saved->id,
+                'work_date' => $saved->workDate->format('Y-m-d'),
+                'worked_minutes' => $saved->workedMinutes->minutes,
             ], $ctx);
         }
 
         return new StopWorkDayOutput(
-            workDate: $workDate->format('Y-m-d'),
-            workedMinutes: $minutes->minutes,
+            workDate: $saved->workDate->format('Y-m-d'),
+            workedMinutes: $saved->workedMinutes->minutes,
             status: 'pending_confirmation',
         );
     }

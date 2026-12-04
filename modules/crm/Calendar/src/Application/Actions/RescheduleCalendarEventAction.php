@@ -128,13 +128,16 @@ final readonly class RescheduleCalendarEventAction
         );
 
         $saved = $this->events->updateWithOcc($updated, $in->expectedVersion);
+        $this->valarms?->cancelAlarmsForEvent($companyId, $saved->id);
+        $scheduledReminders = $this->valarms !== null
+            ? $this->valarms->scheduleAlarmsForEvent($saved, $slot->startsAtUtc->modify('-30 days'))
+            : [];
         $this->meetingPair->publishMeetingChanged($saved, 'rescheduled', $ctx);
         $this->outbox?->publish('calendar.event.rescheduled.v1', $saved->id, [
             'event_id' => $saved->id,
             'version' => $saved->version,
+            'scheduled_reminders' => $scheduledReminders,
         ], $ctx);
-        $this->valarms?->cancelAlarmsForEvent($companyId, $saved->id);
-        $this->valarms?->scheduleAlarmsForEvent($saved, $slot->startsAtUtc->modify('-30 days'));
 
         return new RescheduleCalendarEventOutput(
             eventId: $saved->id,

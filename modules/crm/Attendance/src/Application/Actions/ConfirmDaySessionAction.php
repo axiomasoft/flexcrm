@@ -102,7 +102,7 @@ final readonly class ConfirmDaySessionAction
         $workDate = new DateTimeImmutable($in->workDate, new DateTimeZone('UTC'));
         $employeeId = strtolower(trim($in->employeeId));
 
-        $this->overrides->upsert(new DayOverride(
+        $saved = $this->overrides->upsert(new DayOverride(
             id: UuidV7::generate(),
             companyId: $companyId,
             employeeMemberId: $employeeId,
@@ -115,15 +115,16 @@ final readonly class ConfirmDaySessionAction
         if ($this->outboxPublisher !== null) {
             ($this->outboxPublisher)('attendance.day_session.confirmed.v1', $in->sessionId, [
                 'session_id' => $in->sessionId,
-                'employee_id' => $employeeId,
-                'confirmed_worked_minutes' => $minutes->minutes,
+                'override_id' => $saved->id,
+                'employee_id' => $saved->employeeMemberId,
+                'confirmed_worked_minutes' => $saved->workedMinutes->minutes,
             ], $ctx);
         }
 
         return new ConfirmDaySessionOutput(
             sessionId: $in->sessionId,
-            employeeId: $employeeId,
-            confirmedWorkedMinutes: $minutes->minutes,
+            employeeId: $saved->employeeMemberId,
+            confirmedWorkedMinutes: $saved->workedMinutes->minutes,
             status: 'confirmed',
         );
     }

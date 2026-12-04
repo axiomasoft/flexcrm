@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Presentation\Manifest;
 
 use Closure;
+use DateTimeImmutable;
+use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Calendar\Application\Actions\BookResourceAction;
 use FlexCrm\Modules\Calendar\Application\Actions\CancelCalendarEventAction;
 use FlexCrm\Modules\Calendar\Application\Actions\ReleaseResourceBookingAction;
@@ -23,29 +26,39 @@ use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeQ
 use FlexCrm\Modules\Calendar\Application\Services\EchoLoopSuppressionService;
 use FlexCrm\Modules\Calendar\Application\Services\ValarmWakeupBridgeService;
 use FlexCrm\Modules\Calendar\Domain\Contracts\CalDavSyncSupport;
+use FlexCrm\Modules\Calendar\Domain\Contracts\CalendarRepository;
 use FlexCrm\Modules\Calendar\Domain\Contracts\EventRepository;
 use FlexCrm\Modules\Calendar\Domain\Contracts\MeetingPair;
 use FlexCrm\Modules\Calendar\Domain\Contracts\ResourceBookingRepository;
+use FlexCrm\Modules\Calendar\Domain\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Calendar\Domain\Contracts\WorkCalendarRepository;
+use FlexCrm\Modules\Calendar\Domain\Entities\Calendar;
 use FlexCrm\Modules\Calendar\Infrastructure\CalDav\SabreDavCalendarGateway;
 use FlexCrm\Modules\Calendar\Infrastructure\Outbox\CalendarOutboxPublisher;
 use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgEventRepository;
 use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgResourceBookingRepository;
 use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgWorkCalendarRepository;
 use FlexCrm\Modules\Calendar\Infrastructure\Recurrence\RlanvinCalendarRruleExpander;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
+use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Entity\EntityTypeContributor;
 use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Sdk\Entity\RetentionProfile;
 use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
+use LogicException;
+use stdClass;
 
 /**
  * Declarative `Calendar` module manifest and composition root (`flexcrm/mod-calendar`,
@@ -70,12 +83,196 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
             ? $c->make(DatabaseManager::class)->connection('tenant')
             : null;
 
+        $this->app->singleton(CalendarRepository::class, static function (Application $c) use ($dbResolver): CalendarRepository {
+            $resolveDb = $dbResolver($c);
+
+            return new class($resolveDb) implements CalendarRepository {
+                /** @param Closure(): ConnectionInterface $db */
+                public function __construct(private readonly Closure $db) {}
+
+                public function listVisibleForActor(string $companyId, string $actorUserId, ?string $kind = null): array
+                {
+                    $sql = "SELECT c.*
+                            FROM calendar.calendars c
+                            WHERE c.company_id = ?::uuid
+                              AND (
+                                  c.owner_user_id = ?::uuid
+                                  OR c.company_default_acl <> 'none'
+                                  OR EXISTS (
+                                      SELECT 1
+                                      FROM calendar.calendar_shares s
+                                      WHERE s.company_id = c.company_id
+                                        AND s.calendar_id = c.id
+                                        AND s.grantee_type = 'user'
+                                        AND s.grantee_id = ?::uuid
+                                  )
+                              )";
+                    $bindings = [$companyId, $actorUserId, $actorUserId];
+                    if ($kind !== null && $kind !== '') {
+                        $sql .= ' AND c.kind = ?';
+                        $bindings[] = $kind;
+                    }
+                    $sql .= ' ORDER BY c.is_default DESC, c.name ASC, c.id ASC';
+
+                    $rows = ($this->db)()->select($sql, $bindings);
+
+                    return array_map(self::hydrate(...), $rows);
+                }
+
+                public function findById(string $companyId, string $calendarId): ?Calendar
+                {
+                    $row = ($this->db)()->selectOne(
+                        'SELECT * FROM calendar.calendars WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1',
+                        [$companyId, $calendarId],
+                    );
+
+                    return $row !== null ? self::hydrate($row) : null;
+                }
+
+                public function upsertShare(
+                    string $companyId,
+                    string $calendarId,
+                    string $granteeType,
+                    string $granteeId,
+                    string $accessLevel,
+                ): void {
+                    ($this->db)()->statement(
+                        'INSERT INTO calendar.calendar_shares (company_id, calendar_id, grantee_type, grantee_id, access_level)
+                         VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?)
+                         ON CONFLICT (calendar_id, grantee_type, grantee_id) DO UPDATE SET
+                            access_level = EXCLUDED.access_level',
+                        [$companyId, $calendarId, $granteeType, $granteeId, $accessLevel],
+                    );
+                }
+
+                private static function hydrate(mixed $row): Calendar
+                {
+                    $d = $row instanceof stdClass ? (array) $row : (array) $row;
+
+                    return new Calendar(
+                        id: (string) ($d['id'] ?? ''),
+                        companyId: (string) ($d['company_id'] ?? ''),
+                        kind: (string) ($d['kind'] ?? 'personal'),
+                        name: (string) ($d['name'] ?? ''),
+                        ownerUserId: isset($d['owner_user_id']) && is_string($d['owner_user_id']) ? $d['owner_user_id'] : null,
+                        groupId: isset($d['group_id']) && is_string($d['group_id']) ? $d['group_id'] : null,
+                        caldavUri: (string) ($d['caldav_uri'] ?? ''),
+                        syncTokenSeq: (int) ($d['sync_token_seq'] ?? 1),
+                        ctag: (int) ($d['ctag'] ?? 1),
+                        companyDefaultAcl: (string) ($d['company_default_acl'] ?? 'none'),
+                        isDefault: (bool) ($d['is_default'] ?? false),
+                    );
+                }
+            };
+        });
+
         $this->app->singleton(EventRepository::class, static fn (Application $c): EventRepository => new PgEventRepository($dbResolver($c)));
         $this->app->singleton(ResourceBookingRepository::class, static fn (Application $c): ResourceBookingRepository => new PgResourceBookingRepository($dbResolver($c)));
         $this->app->singleton(WorkCalendarRepository::class, static fn (Application $c): WorkCalendarRepository => new PgWorkCalendarRepository($nullableDb($c)));
         $this->app->singleton(CalDavSyncSupport::class, static fn (Application $c): CalDavSyncSupport => new SabreDavCalendarGateway($nullableDb($c)));
-        $this->app->singleton(CalendarOutboxPublisher::class);
+
+        $outboxWriter = new OutboxWriter('integration', rejectFloats: true);
+        $this->app->singleton(
+            CalendarOutboxPublisher::class,
+            static fn (Application $c): CalendarOutboxPublisher => new CalendarOutboxPublisher(
+                sink: static function (string $eventType, string $aggregateId, array $payload, OperationContext $ctx) use ($c, $nullableDb, $outboxWriter): void {
+                    $conn = ($nullableDb($c))();
+                    if ($conn === null) {
+                        return;
+                    }
+                    $companyId = $ctx->activeCompanyId?->value ?? $ctx->accountId->value;
+                    $envelope = $outboxWriter->buildEnvelope(
+                        eventId: UuidV7::generate(),
+                        eventType: $eventType,
+                        producerCell: 'crm',
+                        routingScope: 'intra_account',
+                        accountId: $ctx->accountId->value,
+                        scopeId: $ctx->activeCompanyId?->value,
+                        originScopeType: $ctx->activeCompanyId !== null ? 'company' : 'account',
+                        originScopeId: $companyId,
+                        actorType: 'human',
+                        actorId: $ctx->actorUserId->value,
+                        activeRoleId: $ctx->activeRoleId?->value,
+                        orderingKey: 'calendar:'.$aggregateId,
+                        orderingSeq: 1,
+                        revision: 1,
+                        traceparent: $ctx->traceparent,
+                        payload: $payload,
+                    );
+                    $write = static function () use ($conn, $outboxWriter, $envelope): void {
+                        $receipt = $outboxWriter->write($conn, $envelope);
+                        if ($receipt->eventId !== $envelope->eventId) {
+                            throw new LogicException('Outbox publish receipt mismatch for Calendar event.');
+                        }
+                    };
+                    if ($conn->transactionLevel() > 0) {
+                        $write();
+                    } else {
+                        $conn->transaction($write);
+                    }
+                },
+            ),
+        );
         $this->app->singleton(MeetingPair::class, CalendarOutboxPublisher::class);
+
+        $this->app->singleton(WakeupScheduler::class, static function (Application $c): WakeupScheduler {
+            return new class($c) implements WakeupScheduler {
+                public function __construct(private readonly Application $container) {}
+
+                public function scheduleReminder(
+                    string $companyId,
+                    string $eventId,
+                    string $dedupeKey,
+                    DateTimeImmutable $dueAtUtc,
+                    int $offsetMinutes,
+                ): string {
+                    if (! $this->container->bound(WakeupDispatcher::class)) {
+                        return UuidV7::generate();
+                    }
+
+                    /** @var WakeupDispatcher $dispatcher */
+                    $dispatcher = $this->container->make(WakeupDispatcher::class);
+                    $companyUuid = SdkUuidV7::fromString($companyId);
+                    $zero = SdkUuidV7::fromString('00000000-0000-7000-8000-000000000000');
+                    $ctx = new OperationContext(
+                        accountId: $companyUuid,
+                        activeCompanyId: $companyUuid,
+                        companyMode: 'company',
+                        visibleCompanyIds: [$companyUuid->value],
+                        actorUserId: $zero,
+                        activeRoleId: null,
+                        orgScopeLtree: null,
+                        licensedAppSlots: ['plan:base'],
+                        policyEpoch: 1,
+                        operationId: SdkUuidV7::fromString(UuidV7::generate()),
+                        idempotencyKey: null,
+                        traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
+                        deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                        channel: 'in_process',
+                    );
+
+                    return $dispatcher->dispatch(
+                        new WakeupIntent(
+                            entity: new EntityRef(EntityTypeKey::fromString('calendar.event'), $eventId),
+                            wakeupType: 'calendar.valarm',
+                            dedupeKey: $dedupeKey,
+                            dueAt: $dueAtUtc,
+                            payload: [
+                                'event_id' => $eventId,
+                                'offset_minutes' => $offsetMinutes,
+                            ],
+                        ),
+                        $ctx,
+                    );
+                }
+
+                public function cancelRemindersForEvent(string $companyId, string $eventId): void
+                {
+                    // VALARM reminders are fenced by ical_sequence and checked against event status on wakeup dispatch.
+                }
+            };
+        });
+
         $this->app->singleton(EchoLoopSuppressionService::class);
         $this->app->singleton(ValarmWakeupBridgeService::class);
         $this->app->singleton(RlanvinCalendarRruleExpander::class);

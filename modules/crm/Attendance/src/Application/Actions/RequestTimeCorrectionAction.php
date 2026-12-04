@@ -99,7 +99,7 @@ final readonly class RequestTimeCorrectionAction
         $workDate = new DateTimeImmutable($in->workDate, new DateTimeZone('UTC'));
         $id = UuidV7::generate();
 
-        $this->overrides->upsert(new DayOverride(
+        $saved = $this->overrides->upsert(new DayOverride(
             id: $id,
             companyId: $companyId,
             employeeMemberId: $ctx->actorUserId->value,
@@ -110,17 +110,17 @@ final readonly class RequestTimeCorrectionAction
         ));
 
         if ($this->outboxPublisher !== null) {
-            ($this->outboxPublisher)('attendance.correction.requested.v1', $id, [
-                'correction_id' => $id,
-                'work_date' => $workDate->format('Y-m-d'),
-                'proposed_worked_minutes' => $minutes->minutes,
+            ($this->outboxPublisher)('attendance.correction.requested.v1', $saved->id, [
+                'correction_id' => $saved->id,
+                'work_date' => $saved->workDate->format('Y-m-d'),
+                'proposed_worked_minutes' => $saved->workedMinutes->minutes,
             ], $ctx);
         }
 
         return new RequestTimeCorrectionOutput(
-            correctionId: $id,
-            workDate: $workDate->format('Y-m-d'),
-            proposedWorkedMinutes: $minutes->minutes,
+            correctionId: $saved->id,
+            workDate: $saved->workDate->format('Y-m-d'),
+            proposedWorkedMinutes: $saved->workedMinutes->minutes,
             status: 'requested',
         );
     }

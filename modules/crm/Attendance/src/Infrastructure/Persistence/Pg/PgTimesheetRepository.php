@@ -70,19 +70,31 @@ final readonly class PgTimesheetRepository implements TimesheetRepository
     {
         $this->conn()->statement(
             'INSERT INTO attendance.timesheet_rows (
-                id, company_id, period_id, employee_member_id, worked_minutes, absence_codes_json
+                id, company_id, period_id, employee_member_id,
+                employee_full_name, employee_position, personnel_number,
+                worked_minutes, worked_days, absence_codes_json
              ) VALUES (
-                ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?::jsonb
+                ?::uuid, ?::uuid, ?::uuid, ?::uuid,
+                ?, ?, ?,
+                ?, ?, ?::jsonb
              )
              ON CONFLICT (period_id, employee_member_id) DO UPDATE SET
+                employee_full_name = EXCLUDED.employee_full_name,
+                employee_position = EXCLUDED.employee_position,
+                personnel_number = EXCLUDED.personnel_number,
                 worked_minutes = EXCLUDED.worked_minutes,
+                worked_days = EXCLUDED.worked_days,
                 absence_codes_json = EXCLUDED.absence_codes_json',
             [
                 $row->id,
                 $row->companyId,
                 $row->periodId,
                 $row->employeeMemberId,
+                $row->employeeFullName,
+                $row->employeePosition,
+                $row->personnelNumber,
                 $row->workedMinutes->minutes,
+                $row->workedDays,
                 json_encode($row->absenceCodes, JSON_THROW_ON_ERROR),
             ],
         );

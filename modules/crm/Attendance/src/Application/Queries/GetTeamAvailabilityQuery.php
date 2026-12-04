@@ -117,8 +117,21 @@ final readonly class GetTeamAvailabilityQuery
         $rows = $this->timesheets->listRowsForPeriod($companyId, $period->id);
 
         $members = [];
+        $filterCode = $in->filterAbsenceCode !== null ? trim($in->filterAbsenceCode) : null;
         foreach ($rows as $row) {
             $masked = $this->deviationService->maskAbsenceCodesForFls($row->absenceCodes, $canViewMedical);
+            if ($filterCode !== null && $filterCode !== '') {
+                $matched = false;
+                foreach ($masked['codes'] as $entry) {
+                    if (trim((string) $entry['code']) === $filterCode) {
+                        $matched = true;
+                        break;
+                    }
+                }
+                if (! $matched) {
+                    continue;
+                }
+            }
             $members[] = new TeamAvailabilityMemberItem(
                 employeeId: $row->employeeMemberId,
                 employeeFullName: $row->employeeFullName,

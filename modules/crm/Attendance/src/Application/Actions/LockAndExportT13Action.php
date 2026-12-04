@@ -82,6 +82,7 @@ final readonly class LockAndExportT13Action
      * @param (Closure(): ?ConnectionInterface)|ConnectionInterface|null $db
      * @param (Closure(string, string, array<string, mixed>, OperationContext): void)|null $outboxPublisher
      * @param (Closure(OperationContext): bool)|null $seatVerifier
+     * @param (Closure(OperationContext): bool)|null $medicalCodeFlsResolver
      */
     public function __construct(
         private TimesheetRepository $timesheets,
@@ -94,6 +95,7 @@ final readonly class LockAndExportT13Action
         private mixed $db = null,
         private ?Closure $outboxPublisher = null,
         private ?Closure $seatVerifier = null,
+        private ?Closure $medicalCodeFlsResolver = null,
     ) {}
 
     #[\NoDiscard]
@@ -138,20 +140,24 @@ final readonly class LockAndExportT13Action
         $monthEnd = new DateTimeImmutable($monthStart->format('Y-m-t'), $utc);
         $calendarDays = $this->calendarReader->resolveRange($monthStart, $monthEnd, $ctx);
 
+        $canViewMedical = $this->medicalCodeFlsResolver !== null && ($this->medicalCodeFlsResolver)($ctx);
+
         // Tx1: Persist lock & compute T-13 columns 1..13 inside local PG transaction
         $conn = $this->resolveConnection();
-        $tx1Work = function () use ($companyId, $monthStart, $monthEnd, $in, $calendarDays): array {
+        $tx1Work = function () use ($companyId, $monthStart, $monthEnd, $in, $calendarDays, $canViewMedical): array {
             $period = $this->timesheets->findOrCreatePeriod($companyId, $monthStart, forUpdate: true);
             $lockedPeriod = $this->timesheets->lockPeriod($companyId, $period->id, new DateTimeImmutable('now', new DateTimeZone('UTC')));
             $tsRows = $this->timesheets->listRowsForPeriod($companyId, $lockedPeriod->id);
 
-            $t13Rows = [];
+            $t13RowsForPdf = [];
+            $t13RowsForOutput = [];
             $rowNum = 1;
             foreach ($tsRows as $tsRow) {
                 $empAbsences = $this->absences->listForEmployeeInRange($companyId, $tsRow->employeeMemberId, $monthStart, $monthEnd);
                 $empOverrides = $this->overrides->listForEmployeeInRange($companyId, $tsRow->employeeMemberId, $monthStart, $monthEnd);
-                $t13Rows[] = $this->deviationService->computeEmployeeT13Columns(
-                    rowNumber: $rowNum++,
+                $currentRowNum = $rowNum++;
+                $pdfRow = $this->deviationService->computeEmployeeT13Columns(
+                    rowNumber: $currentRowNum,
                     row: $tsRow,
                     periodMonth: $monthStart,
                     dailyStandardMinutes: $in->dailyStandardMinutes,
@@ -160,14 +166,27 @@ final readonly class LockAndExportT13Action
                     overrides: $empOverrides,
                     canViewMedicalCode: true,
                 );
+                $t13RowsForPdf[] = $pdfRow;
+                $t13RowsForOutput[] = $canViewMedical
+                    ? $pdfRow
+                    : $this->deviationService->computeEmployeeT13Columns(
+                        rowNumber: $currentRowNum,
+                        row: $tsRow,
+                        periodMonth: $monthStart,
+                        dailyStandardMinutes: $in->dailyStandardMinutes,
+                        calendarDays: $calendarDays,
+                        absences: $empAbsences,
+                        overrides: $empOverrides,
+                        canViewMedicalCode: false,
+                    );
             }
 
-            return [$lockedPeriod, $t13Rows];
+            return [$lockedPeriod, $t13RowsForPdf, $t13RowsForOutput];
         };
 
-        /** @var array{0: \FlexCrm\Modules\Attendance\Domain\Entities\TimesheetPeriod, 1: list<T13FormColumns>} $tx1Result */
+        /** @var array{0: \FlexCrm\Modules\Attendance\Domain\Entities\TimesheetPeriod, 1: list<T13FormColumns>, 2: list<T13FormColumns>} $tx1Result */
         $tx1Result = $conn !== null ? $conn->transaction($tx1Work) : $tx1Work();
-        [$lockedPeriod, $t13Rows] = $tx1Result;
+        [$lockedPeriod, $t13RowsForPdf, $t13RowsForOutput] = $tx1Result;
 
         // S04 barrier: confirm DB transaction is closed BEFORE calling apps/files Wire RPCs
         if ($conn !== null && TransactionState::isOpen($conn)) {
@@ -183,7 +202,7 @@ final readonly class LockAndExportT13Action
         $periodYmd = $lockedPeriod->periodMonth->format('Y-m-01');
         $rendered = $this->pdfRenderer->renderToFolder(
             periodMonthYmd: $periodYmd,
-            rows: $t13Rows,
+            rows: $t13RowsForPdf,
             targetFolderNodeId: $in->targetFolderNodeId,
             ctx: $ctx,
         );
@@ -228,7 +247,7 @@ final readonly class LockAndExportT13Action
             t13NodeId: $rendered['node_id'],
             legalHoldId: $hold['hold_id'],
             template: $rendered['template'],
-            rows: $t13Rows,
+            rows: $t13RowsForOutput,
         );
     }
 

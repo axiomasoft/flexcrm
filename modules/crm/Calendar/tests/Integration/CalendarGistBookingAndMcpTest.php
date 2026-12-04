@@ -230,6 +230,83 @@ final class CalendarGistBookingAndMcpTest extends TestCase
             self::assertSame('calendar.version_conflict', $problem->errorCode);
         }
 
+        // Valid OCC reschedule consumes ValarmWakeupBridgeService::scheduleAlarmsForEvent() NoDiscard return
+        $rescheduleRepo = new class($storedEvent) implements EventRepository {
+            public function __construct(private CalendarEvent $stored) {}
+
+            public function findById(string $companyId, string $eventId, bool $forUpdate = false): ?CalendarEvent
+            {
+                return $this->stored;
+            }
+
+            public function listByRange(string $companyId, ?string $calendarId, DateTimeImmutable $fromUtc, DateTimeImmutable $untilUtc): array
+            {
+                return [$this->stored];
+            }
+
+            public function listBusyForCalendars(string $companyId, array $calendarIds, DateTimeImmutable $fromUtc, DateTimeImmutable $untilUtc): array
+            {
+                return [$this->stored];
+            }
+
+            public function create(CalendarEvent $event): CalendarEvent
+            {
+                return $event;
+            }
+
+            public function updateWithOcc(CalendarEvent $event, int $expectedVersion): CalendarEvent
+            {
+                $this->stored = new CalendarEvent(
+                    id: $event->id,
+                    companyId: $event->companyId,
+                    calendarId: $event->calendarId,
+                    icalUid: $event->icalUid,
+                    title: $event->title,
+                    description: $event->description,
+                    startsAtUtc: $event->startsAtUtc,
+                    endsAtUtc: $event->endsAtUtc,
+                    timezone: $event->timezone,
+                    status: $event->status,
+                    transparency: $event->transparency,
+                    visibility: $event->visibility,
+                    rrule: $event->rrule,
+                    icalSequence: $event->icalSequence,
+                    originMutationHash: $event->originMutationHash,
+                    subjectRef: $event->subjectRef,
+                    attendees: $event->attendees,
+                    valarmOffsetMinutes: $event->valarmOffsetMinutes,
+                    version: $expectedVersion + 1,
+                );
+
+                return $this->stored;
+            }
+        };
+        $rescheduleOutboxEvents = [];
+        $rescheduleOutbox = new CalendarOutboxPublisher(
+            sink: static function (string $type, string $aggregateId, array $payload) use (&$rescheduleOutboxEvents): void {
+                $rescheduleOutboxEvents[] = ['type' => $type, 'aggregate_id' => $aggregateId, 'payload' => $payload];
+            },
+        );
+        $wakeupStub = new class implements WakeupScheduler {
+            public function scheduleReminder(string $companyId, string $eventId, string $dedupeKey, DateTimeImmutable $dueAtUtc, int $offsetMinutes): string
+            {
+                return KernelUuidV7::generate();
+            }
+
+            public function cancelRemindersForEvent(string $companyId, string $eventId): void {}
+        };
+        $rescheduled = (new RescheduleCalendarEventAction(
+            events: $rescheduleRepo,
+            meetingPair: $rescheduleOutbox,
+            valarms: new ValarmWakeupBridgeService($wakeupStub),
+            outbox: $rescheduleOutbox,
+        ))->execute(
+            new RescheduleCalendarEventInput($eventId, 3, '2026-07-02T11:00:00Z', '2026-07-02T12:00:00Z'),
+            $this->makeContext(),
+        );
+        self::assertSame(4, $rescheduled->version);
+        self::assertCount(1, $rescheduleOutboxEvents);
+
         // Manifest exposes strictly 13 valid calendar_* MCP tools
         $manifest = new CalendarModuleManifest();
         $mcpNames = [];

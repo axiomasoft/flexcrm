@@ -16,18 +16,11 @@ use FlexCrm\Sdk\Operations\OperationContext;
 final readonly class CalendarOutboxPublisher implements MeetingPair
 {
     /**
-     * @var list<array{event_type: string, aggregate_id: string, payload: array<string, mixed>}>
-     */
-    private array $recorded;
-
-    /**
      * @param (Closure(string, string, array<string, mixed>, OperationContext): void)|null $sink
      */
     public function __construct(
         private ?Closure $sink = null,
-    ) {
-        $this->recorded = [];
-    }
+    ) {}
 
     public function publishMeetingChanged(
         CalendarEvent $event,

@@ -93,7 +93,7 @@ final readonly class PauseWorkDayAction
 
         $workDate = new DateTimeImmutable($in->workDate, new DateTimeZone('UTC'));
         $id = UuidV7::generate();
-        $this->overrides->upsert(new DayOverride(
+        $saved = $this->overrides->upsert(new DayOverride(
             id: $id,
             companyId: $companyId,
             employeeMemberId: $ctx->actorUserId->value,
@@ -104,14 +104,15 @@ final readonly class PauseWorkDayAction
         ));
 
         if ($this->outboxPublisher !== null) {
-            ($this->outboxPublisher)('attendance.day_session.paused.v1', $id, [
-                'work_date' => $workDate->format('Y-m-d'),
+            ($this->outboxPublisher)('attendance.day_session.paused.v1', $saved->id, [
+                'override_id' => $saved->id,
+                'work_date' => $saved->workDate->format('Y-m-d'),
                 'pause_kind' => $in->pauseKind,
             ], $ctx);
         }
 
         return new PauseWorkDayOutput(
-            workDate: $workDate->format('Y-m-d'),
+            workDate: $saved->workDate->format('Y-m-d'),
             pauseKind: $in->pauseKind,
             paused: true,
         );

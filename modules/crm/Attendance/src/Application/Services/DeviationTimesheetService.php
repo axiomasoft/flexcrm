@@ -42,7 +42,7 @@ final readonly class DeviationTimesheetService
             return;
         }
 
-        if ($filterCode !== null && $this->isMedicalCode($filterCode)) {
+        if ($filterCode !== null && ($this->isMedicalCode($filterCode) || trim($filterCode) === self::MASKED_PLACEHOLDER)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'attendance.fls_filter_forbidden',
@@ -160,6 +160,11 @@ final readonly class DeviationTimesheetService
             if (isset($overrideByDate[$ymd])) {
                 $ov = $overrideByDate[$ymd];
                 $code = $ov->t13Code;
+                if (! $canViewMedicalCode && $this->isMedicalCode($code)) {
+                    $code = self::MASKED_PLACEHOLDER;
+                    $flsMasked['col4_col5_codes'] = true;
+                    $flsMasked['medical_code'] = true;
+                }
                 if ($ov->workedMinutes->minutes > 0) {
                     ++$workedDays;
                     $workedMinutesTotal = $workedMinutesTotal->add($ov->workedMinutes);

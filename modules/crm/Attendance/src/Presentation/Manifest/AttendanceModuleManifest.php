@@ -5,6 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Attendance\Presentation\Manifest;
 
 use Closure;
+use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireOutcome;
 use FlexCrm\Modules\Attendance\Application\Actions\ApproveAbsenceAction;
 use FlexCrm\Modules\Attendance\Application\Actions\ApproveTimeCorrectionAction;
 use FlexCrm\Modules\Attendance\Application\Actions\AssignWorkScheduleAction;
@@ -49,10 +60,12 @@ use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Sdk\Entity\RetentionProfile;
 use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
+use LogicException;
 
 /**
  * Declarative `Attendance` module manifest and composition root (`flexcrm/mod-attendance`,
@@ -77,21 +90,263 @@ final class AttendanceModuleManifest extends ServiceProvider implements ModuleMa
             ? $c->make(DatabaseManager::class)->connection('tenant')
             : null;
 
+        $outboxWriter = new OutboxWriter('integration', rejectFloats: true);
+        $outboxPublisher = static fn (Application $c): Closure => static function (
+            string $eventType,
+            string $aggregateId,
+            array $payload,
+            OperationContext $ctx,
+        ) use ($c, $nullableDb, $outboxWriter): void {
+            $conn = ($nullableDb($c))();
+            if ($conn === null) {
+                return;
+            }
+            $companyId = $ctx->activeCompanyId?->value ?? $ctx->accountId->value;
+            $envelope = $outboxWriter->buildEnvelope(
+                eventId: UuidV7::generate(),
+                eventType: $eventType,
+                producerCell: 'crm',
+                routingScope: 'intra_account',
+                accountId: $ctx->accountId->value,
+                scopeId: $ctx->activeCompanyId?->value,
+                originScopeType: $ctx->activeCompanyId !== null ? 'company' : 'account',
+                originScopeId: $companyId,
+                actorType: 'human',
+                actorId: $ctx->actorUserId->value,
+                activeRoleId: $ctx->activeRoleId?->value,
+                orderingKey: 'attendance:'.$aggregateId,
+                orderingSeq: 1,
+                revision: 1,
+                traceparent: $ctx->traceparent,
+                payload: $payload,
+            );
+            $write = static function () use ($conn, $outboxWriter, $envelope): void {
+                $receipt = $outboxWriter->write($conn, $envelope);
+                if ($receipt->eventId !== $envelope->eventId) {
+                    throw new LogicException('Outbox publish receipt mismatch for Attendance event.');
+                }
+            };
+            if ($conn->transactionLevel() > 0) {
+                $write();
+            } else {
+                $conn->transaction($write);
+            }
+        };
+
+        $medicalCodeFlsResolver = static fn (Application $c): Closure => static function (OperationContext $ctx) use ($c): bool {
+            $tokenClass = 'FlexCrm\\Modules\\Access\\Domain\\ValueObjects\\AuthzContextToken';
+            if ($c->bound($tokenClass)) {
+                $token = $c->make($tokenClass);
+                if (is_object($token) && method_exists($token, 'hasPermission')) {
+                    return (bool) $token->hasPermission(DeviationTimesheetService::MEDICAL_FLS_PERMISSION);
+                }
+            }
+
+            return false;
+        };
+
         $this->app->singleton(WorkScheduleRepository::class, static fn (Application $c): WorkScheduleRepository => new PgWorkScheduleRepository($dbResolver($c)));
         $this->app->singleton(ScheduleAssignmentRepository::class, static fn (Application $c): ScheduleAssignmentRepository => new PgScheduleAssignmentRepository($dbResolver($c)));
         $this->app->singleton(AbsenceRequestRepository::class, static fn (Application $c): AbsenceRequestRepository => new PgAbsenceRequestRepository($dbResolver($c)));
         $this->app->singleton(DayOverrideRepository::class, static fn (Application $c): DayOverrideRepository => new PgDayOverrideRepository($dbResolver($c)));
         $this->app->singleton(TimesheetRepository::class, static fn (Application $c): TimesheetRepository => new PgTimesheetRepository($dbResolver($c)));
         $this->app->singleton(WorkCalendarReader::class, CalendarModuleAdapter::class);
-        $this->app->singleton(WireT13VaulterExporter::class, static fn (Application $c): WireT13VaulterExporter => new WireT13VaulterExporter(db: $nullableDb($c)));
+        $this->app->singleton(WireT13VaulterExporter::class, static function (Application $c) use ($nullableDb): WireT13VaulterExporter {
+            $wireTransport = $c->bound(WireClient::class)
+                ? static function (string $operation, array $payload, OperationContext $ctx) use ($c): array {
+                    /** @var WireClient $wire */
+                    $wire = $c->make(WireClient::class);
+                    $headers = $c->bound(WireHeaderConfig::class)
+                        ? $c->make(WireHeaderConfig::class)
+                        : new WireHeaderConfig('X-Flex-Wire', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+                    $wireOp = match ($operation) {
+                        WireT13VaulterExporter::RENDER_WIRE_OPERATION => new WireOperation($operation, 'POST', '/internal/v1/files/templates/render-to-folder', true),
+                        WireT13VaulterExporter::LEGAL_HOLD_WIRE_OPERATION => new WireOperation($operation, 'POST', '/internal/v1/files/legal-holds/place', true),
+                        default => throw new DomainProblem(
+                            category: ProblemCategory::Internal,
+                            errorCode: 'attendance.unsupported_wire_operation',
+                            detail: sprintf('Unsupported Wire operation "%s".', $operation),
+                        ),
+                    };
+                    $scopeMode = match ($ctx->companyMode) {
+                        'holding_subtree' => ScopeMode::HoldingSubtree->value,
+                        'holding_all' => ScopeMode::HoldingAll->value,
+                        'system' => ScopeMode::System->value,
+                        default => ScopeMode::Scoped->value,
+                    };
+                    $wireCtx = $c->bound(WireContext::class)
+                        ? $c->make(WireContext::class)
+                        : WireContext::fromClaims([
+                            'account_id' => $ctx->accountId->value,
+                            'incarnation' => 'v1',
+                            $headers->scopeIdClaim => $ctx->activeCompanyId?->value,
+                            $headers->scopeModeClaim => $scopeMode,
+                            'actor_id' => $ctx->actorUserId->value,
+                            'active_role_id' => $ctx->activeRoleId?->value,
+                            'active_role_slug' => $ctx->activeRoleId !== null ? 'attendance_exporter' : null,
+                            'role_revision' => 1,
+                            'policy_epoch' => max(1, $ctx->policyEpoch),
+                            'access_epoch' => 1,
+                            'org_epoch' => 1,
+                            'issuer_cell' => 'crm',
+                            'audience_cell' => 'files',
+                            'issued_at_unix_ms' => (int) floor(microtime(true) * 1000),
+                            'nonce' => bin2hex(random_bytes(16)),
+                            'hop_count' => 0,
+                        ], $headers);
+                    $remainingMs = max(WireDeadlineBudget::CALLER_MIN_MS, min(WireDeadlineBudget::MAX_MS, $ctx->remainingBudgetMs((int) hrtime(true))));
+                    $receipt = $wire->call(
+                        operation: $wireOp,
+                        context: $wireCtx,
+                        operationId: $ctx->operationId->value,
+                        idempotencyKey: $ctx->idempotencyKey,
+                        json: json_encode($payload === [] ? (object) [] : $payload, JSON_THROW_ON_ERROR),
+                        traceparent: $ctx->traceparent,
+                        budget: WireDeadlineBudget::start($remainingMs),
+                    );
+                    if ($receipt->result->outcome !== WireOutcome::Applied) {
+                        throw new DomainProblem(
+                            category: ProblemCategory::Internal,
+                            errorCode: 'attendance.files_wire_failed',
+                            detail: sprintf('Wire call "%s" failed with status %d.', $operation, $receipt->result->status),
+                            httpStatusOverride: 502,
+                        );
+                    }
+
+                    return $receipt->result->data !== null
+                        ? (array) json_decode(json_encode($receipt->result->data, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR)
+                        : [];
+                }
+                : null;
+
+            return new WireT13VaulterExporter(
+                wireTransport: $wireTransport,
+                db: $nullableDb($c),
+            );
+        });
         $this->app->singleton(T13PdfRenderer::class, WireT13VaulterExporter::class);
         $this->app->singleton(LegalHoldGateway::class, WireT13VaulterExporter::class);
         $this->app->singleton(TkRfHolidayRuleService::class);
         $this->app->singleton(DeviationTimesheetService::class);
 
-        foreach ($this->operationClasses() as $operationClass) {
-            $this->app->singleton($operationClass);
-        }
+        $this->app->singleton(GetProductionCalendarQuery::class);
+        $this->app->singleton(ListWorkSchedulesQuery::class);
+        $this->app->singleton(GetMyTimesheetQuery::class);
+        $this->app->singleton(ListPendingDayConfirmationsQuery::class);
+
+        $this->app->singleton(
+            GetEmployeeTimesheetQuery::class,
+            static fn (Application $c): GetEmployeeTimesheetQuery => new GetEmployeeTimesheetQuery(
+                timesheets: $c->make(TimesheetRepository::class),
+                deviationService: $c->make(DeviationTimesheetService::class),
+                medicalCodeFlsResolver: $medicalCodeFlsResolver($c),
+            ),
+        );
+        $this->app->singleton(
+            GetTeamAvailabilityQuery::class,
+            static fn (Application $c): GetTeamAvailabilityQuery => new GetTeamAvailabilityQuery(
+                timesheets: $c->make(TimesheetRepository::class),
+                deviationService: $c->make(DeviationTimesheetService::class),
+                medicalCodeFlsResolver: $medicalCodeFlsResolver($c),
+            ),
+        );
+        $this->app->singleton(
+            PreviewT13SummaryQuery::class,
+            static fn (Application $c): PreviewT13SummaryQuery => new PreviewT13SummaryQuery(
+                timesheets: $c->make(TimesheetRepository::class),
+                absences: $c->make(AbsenceRequestRepository::class),
+                overrides: $c->make(DayOverrideRepository::class),
+                calendarReader: $c->make(WorkCalendarReader::class),
+                deviationService: $c->make(DeviationTimesheetService::class),
+                medicalCodeFlsResolver: $medicalCodeFlsResolver($c),
+            ),
+        );
+
+        $this->app->singleton(
+            StartWorkDayAction::class,
+            static fn (Application $c): StartWorkDayAction => new StartWorkDayAction(
+                overrides: $c->make(DayOverrideRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            PauseWorkDayAction::class,
+            static fn (Application $c): PauseWorkDayAction => new PauseWorkDayAction(
+                overrides: $c->make(DayOverrideRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            StopWorkDayAction::class,
+            static fn (Application $c): StopWorkDayAction => new StopWorkDayAction(
+                overrides: $c->make(DayOverrideRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            RequestAbsenceAction::class,
+            static fn (Application $c): RequestAbsenceAction => new RequestAbsenceAction(
+                absences: $c->make(AbsenceRequestRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            RequestTimeCorrectionAction::class,
+            static fn (Application $c): RequestTimeCorrectionAction => new RequestTimeCorrectionAction(
+                overrides: $c->make(DayOverrideRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            ConfirmDaySessionAction::class,
+            static fn (Application $c): ConfirmDaySessionAction => new ConfirmDaySessionAction(
+                overrides: $c->make(DayOverrideRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            ApproveAbsenceAction::class,
+            static fn (Application $c): ApproveAbsenceAction => new ApproveAbsenceAction(
+                absences: $c->make(AbsenceRequestRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            ApproveTimeCorrectionAction::class,
+            static fn (Application $c): ApproveTimeCorrectionAction => new ApproveTimeCorrectionAction(
+                overrides: $c->make(DayOverrideRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            AssignWorkScheduleAction::class,
+            static fn (Application $c): AssignWorkScheduleAction => new AssignWorkScheduleAction(
+                assignments: $c->make(ScheduleAssignmentRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            RecordDayOverrideAction::class,
+            static fn (Application $c): RecordDayOverrideAction => new RecordDayOverrideAction(
+                overrides: $c->make(DayOverrideRepository::class),
+                outboxPublisher: $outboxPublisher($c),
+            ),
+        );
+        $this->app->singleton(
+            LockAndExportT13Action::class,
+            static fn (Application $c): LockAndExportT13Action => new LockAndExportT13Action(
+                timesheets: $c->make(TimesheetRepository::class),
+                absences: $c->make(AbsenceRequestRepository::class),
+                overrides: $c->make(DayOverrideRepository::class),
+                calendarReader: $c->make(WorkCalendarReader::class),
+                pdfRenderer: $c->make(T13PdfRenderer::class),
+                legalHold: $c->make(LegalHoldGateway::class),
+                deviationService: $c->make(DeviationTimesheetService::class),
+                db: $nullableDb($c),
+                outboxPublisher: $outboxPublisher($c),
+                medicalCodeFlsResolver: $medicalCodeFlsResolver($c),
+            ),
+        );
     }
 
     public function moduleSlug(): string

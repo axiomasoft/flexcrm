@@ -11,6 +11,7 @@ return new class extends FlexTenantMigration
 {
     private const array COMPANY_SCOPED_TABLES = [
         'calendars',
+        'calendar_shares',
         'events',
         'resources',
         'resource_bookings',
@@ -48,6 +49,16 @@ return new class extends FlexTenantMigration
     {
         $db->unprepared(<<<'SQL'
             CREATE SCHEMA IF NOT EXISTS calendar AUTHORIZATION crm_core_owner;
+            CREATE SCHEMA IF NOT EXISTS ext;
+
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'btree_gist') THEN
+                    CREATE EXTENSION IF NOT EXISTS btree_gist SCHEMA ext;
+                END IF;
+            END $$;
+
+            SET LOCAL search_path = pg_catalog, calendar, ext, pg_temp;
 
             CREATE TABLE IF NOT EXISTS calendar.calendars (
                 id                  uuid        PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
@@ -63,6 +74,18 @@ return new class extends FlexTenantMigration
                 company_default_acl text        NOT NULL DEFAULT 'none' CHECK (company_default_acl IN ('none', 'view_busy', 'view', 'edit')),
                 created_at          timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
                 UNIQUE (company_id, caldav_uri)
+            );
+
+            CREATE TABLE IF NOT EXISTS calendar.calendar_shares (
+                id           uuid        PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
+                company_id   uuid        NOT NULL,
+                calendar_id  uuid        NOT NULL REFERENCES calendar.calendars(id) ON DELETE CASCADE,
+                grantee_type text        NOT NULL CHECK (grantee_type IN ('user', 'department', 'group')),
+                grantee_id   uuid        NOT NULL,
+                access_level text        NOT NULL CHECK (access_level IN ('view_busy', 'view', 'edit')),
+                access_rank  smallint    GENERATED ALWAYS AS ((CASE access_level WHEN 'view_busy' THEN 10 WHEN 'view' THEN 20 WHEN 'edit' THEN 30 END)::smallint) STORED,
+                created_at   timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+                UNIQUE (calendar_id, grantee_type, grantee_id)
             );
 
             CREATE TABLE IF NOT EXISTS calendar.events (
@@ -90,6 +113,50 @@ return new class extends FlexTenantMigration
                 CHECK (starts_at_utc < ends_at_utc),
                 UNIQUE (calendar_id, ical_uid)
             );
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS starts_at_utc timestamptz NULL;
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS ends_at_utc timestamptz NULL;
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS ical_sequence integer NOT NULL DEFAULT 0;
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS origin_mutation_hash varchar(96) NULL;
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS subject_ref text NULL;
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS attendees_json jsonb NOT NULL DEFAULT '[]'::jsonb;
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS valarm_offsets_json jsonb NOT NULL DEFAULT '[]'::jsonb;
+            ALTER TABLE calendar.events ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'calendar.events'::regclass AND attname = 'dtstart_utc' AND NOT attisdropped
+                ) THEN
+                    UPDATE calendar.events
+                    SET starts_at_utc = COALESCE(starts_at_utc, dtstart_utc),
+                        ends_at_utc = COALESCE(ends_at_utc, dtstart_utc + pg_catalog.make_interval(secs => COALESCE(duration_seconds, 1800)))
+                    WHERE starts_at_utc IS NULL OR ends_at_utc IS NULL;
+                END IF;
+                IF EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'calendar.events'::regclass AND attname = 'dtstart_local' AND attnotnull AND NOT attisdropped
+                ) THEN
+                    ALTER TABLE calendar.events ALTER COLUMN dtstart_local DROP NOT NULL;
+                END IF;
+                IF EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'calendar.events'::regclass AND attname = 'dtstart_utc' AND attnotnull AND NOT attisdropped
+                ) THEN
+                    ALTER TABLE calendar.events ALTER COLUMN dtstart_utc DROP NOT NULL;
+                END IF;
+                IF EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'calendar.events'::regclass AND attname = 'duration_seconds' AND attnotnull AND NOT attisdropped
+                ) THEN
+                    ALTER TABLE calendar.events ALTER COLUMN duration_seconds DROP NOT NULL;
+                END IF;
+                IF EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'calendar.events'::regclass AND attname = 'tzdata_version' AND attnotnull AND NOT attisdropped
+                ) THEN
+                    ALTER TABLE calendar.events ALTER COLUMN tzdata_version DROP NOT NULL;
+                END IF;
+            END $$;
             CREATE INDEX IF NOT EXISTS idx_calendar_events_range ON calendar.events (company_id, calendar_id, starts_at_utc, ends_at_utc);
 
             CREATE TABLE IF NOT EXISTS calendar.resources (
@@ -98,11 +165,12 @@ return new class extends FlexTenantMigration
                 calendar_id         uuid        NOT NULL REFERENCES calendar.calendars(id) ON DELETE RESTRICT,
                 kind                text        NOT NULL CHECK (kind IN ('meeting_room', 'equipment', 'vehicle')),
                 code                text        NOT NULL,
-                title               text        NOT NULL,
+                title               text        NOT NULL DEFAULT '',
                 capacity            integer     NOT NULL DEFAULT 1 CHECK (capacity > 0),
                 booking_window_days integer     NOT NULL DEFAULT 180 CHECK (booking_window_days BETWEEN 1 AND 365),
                 UNIQUE (company_id, code)
             );
+            ALTER TABLE calendar.resources ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT '';
 
             CREATE TABLE IF NOT EXISTS calendar.resource_bookings (
                 id                uuid        PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
@@ -114,9 +182,36 @@ return new class extends FlexTenantMigration
                 status            text        NOT NULL DEFAULT 'confirmed' CHECK (status IN ('tentative', 'confirmed', 'cancelled')),
                 created_at        timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
                 CONSTRAINT ex_calendar_resource_no_overlap
-                    EXCLUDE USING gist (company_id WITH =, resource_id WITH =, slot WITH &&)
+                    EXCLUDE USING gist (company_id ext.gist_uuid_ops WITH =, resource_id ext.gist_uuid_ops WITH =, slot WITH &&)
                     WHERE (status = 'confirmed')
             );
+            ALTER TABLE calendar.resource_bookings ADD COLUMN IF NOT EXISTS booked_by_user_id uuid NULL;
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'calendar.resource_bookings'::regclass AND attname = 'booked_by' AND NOT attisdropped
+                ) THEN
+                    UPDATE calendar.resource_bookings
+                    SET booked_by_user_id = COALESCE(booked_by_user_id, booked_by)
+                    WHERE booked_by_user_id IS NULL;
+                    ALTER TABLE calendar.resource_bookings ALTER COLUMN booked_by DROP NOT NULL;
+                END IF;
+                IF EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_attribute
+                    WHERE attrelid = 'calendar.resource_bookings'::regclass AND attname = 'idempotency_key' AND attnotnull AND NOT attisdropped
+                ) THEN
+                    ALTER TABLE calendar.resource_bookings ALTER COLUMN idempotency_key DROP NOT NULL;
+                END IF;
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = 'ex_calendar_resource_no_overlap'
+                ) THEN
+                    ALTER TABLE calendar.resource_bookings
+                        ADD CONSTRAINT ex_calendar_resource_no_overlap
+                        EXCLUDE USING gist (company_id ext.gist_uuid_ops WITH =, resource_id ext.gist_uuid_ops WITH =, slot WITH &&)
+                        WHERE (status = 'confirmed');
+                END IF;
+            END $$;
 
             CREATE TABLE IF NOT EXISTS calendar.sync_changelog (
                 id             uuid        PRIMARY KEY DEFAULT pg_catalog.uuidv7(),

@@ -1344,7 +1344,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "modules/crm/Calendar/src/Infrastructure/Migrations/2026_12_01_000704_polish_calendar_gist_and_ru_federal.php",
-            "checksum_sha256": "6637c6d2461ae9388bc172372e0af3eb173ded26c9a3574a549ab1846849ae38",
+            "checksum_sha256": "8d48cf6a435b8ed947117da8b423eead9c6d9bb45e67616c72d4887e33f59789",
             "target_schemas": [
                 "calendar"
             ],
@@ -1362,7 +1362,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "modules/crm/Attendance/src/Infrastructure/Migrations/2026_12_01_000705_polish_attendance_gist_and_t13_schema.php",
-            "checksum_sha256": "34540b9e59722d44cccc6a98f2a1b7efe67eef0eb46f6c6aafcac145667ae850",
+            "checksum_sha256": "74cce73b5474180cf968f09d99e59095666d4359b763cc413fc382caa77d3047",
             "target_schemas": [
                 "attendance"
             ],

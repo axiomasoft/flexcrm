@@ -102,7 +102,7 @@ final readonly class ApproveTimeCorrectionAction
         $workDate = new DateTimeImmutable($in->workDate, new DateTimeZone('UTC'));
         $employeeId = strtolower(trim($in->employeeId));
 
-        $this->overrides->upsert(new DayOverride(
+        $saved = $this->overrides->upsert(new DayOverride(
             id: UuidV7::generate(),
             companyId: $companyId,
             employeeMemberId: $employeeId,
@@ -115,15 +115,16 @@ final readonly class ApproveTimeCorrectionAction
         if ($this->outboxPublisher !== null) {
             ($this->outboxPublisher)('attendance.correction.approved.v1', $in->correctionId, [
                 'correction_id' => $in->correctionId,
-                'employee_id' => $employeeId,
-                'approved_worked_minutes' => $minutes->minutes,
+                'override_id' => $saved->id,
+                'employee_id' => $saved->employeeMemberId,
+                'approved_worked_minutes' => $saved->workedMinutes->minutes,
             ], $ctx);
         }
 
         return new ApproveTimeCorrectionOutput(
             correctionId: $in->correctionId,
-            employeeId: $employeeId,
-            approvedWorkedMinutes: $minutes->minutes,
+            employeeId: $saved->employeeMemberId,
+            approvedWorkedMinutes: $saved->workedMinutes->minutes,
             status: 'approved',
         );
     }

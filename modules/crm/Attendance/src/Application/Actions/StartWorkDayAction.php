@@ -89,7 +89,7 @@ final readonly class StartWorkDayAction
             : new DateTimeImmutable('today', $utc);
 
         $sessionId = UuidV7::generate();
-        $this->overrides->upsert(new DayOverride(
+        $saved = $this->overrides->upsert(new DayOverride(
             id: $sessionId,
             companyId: $companyId,
             employeeMemberId: $ctx->actorUserId->value,
@@ -100,15 +100,15 @@ final readonly class StartWorkDayAction
         ));
 
         if ($this->outboxPublisher !== null) {
-            ($this->outboxPublisher)('attendance.day_session.started.v1', $sessionId, [
-                'session_id' => $sessionId,
-                'work_date' => $workDate->format('Y-m-d'),
+            ($this->outboxPublisher)('attendance.day_session.started.v1', $saved->id, [
+                'session_id' => $saved->id,
+                'work_date' => $saved->workDate->format('Y-m-d'),
             ], $ctx);
         }
 
         return new StartWorkDayOutput(
-            sessionId: $sessionId,
-            workDate: $workDate->format('Y-m-d'),
+            sessionId: $saved->id,
+            workDate: $saved->workDate->format('Y-m-d'),
             status: 'open',
         );
     }
