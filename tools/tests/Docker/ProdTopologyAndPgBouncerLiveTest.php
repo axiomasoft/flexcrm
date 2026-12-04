@@ -94,20 +94,25 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
 
             $slimImg = getenv('FLEXCRM_SLIM_IMAGE') ?: $m1['image_ref'];
             $heavyImg = getenv('FLEXCRM_FILES_HEAVY_IMAGE') ?: $m2['image_ref'];
-            if ($this->ensureDockerImageAvailable($slimImg, $slimDest)) {
-                $slimCheck = $this->runCmd([
-                    'docker', 'run', '--rm', '--entrypoint', 'sh', $slimImg, '-ec',
-                    'for bin in node composer phpunit phpstan soffice typst; do if command -v "$bin" >/dev/null 2>&1; then echo "FORBIDDEN:$bin"; exit 1; fi; done',
-                ]);
-                self::assertSame(0, $slimCheck['code'], $slimCheck['stderr'].$slimCheck['stdout']);
-            }
-            if ($this->ensureDockerImageAvailable($heavyImg, $heavyDest)) {
-                $heavyCheck = $this->runCmd([
-                    'docker', 'run', '--rm', '--entrypoint', 'sh', $heavyImg, '-ec',
-                    'test "$(which -a soffice | wc -l)" -eq 1 && command -v typst >/dev/null 2>&1 && test "$(dpkg -l "libreoffice*" 2>/dev/null | grep -c "^ii" || true)" -eq 0',
-                ]);
-                self::assertSame(0, $heavyCheck['code'], $heavyCheck['stderr'].$heavyCheck['stdout']);
-            }
+            self::assertTrue(
+                $this->ensureDockerImageAvailable($slimImg, $slimDest),
+                "Slim image {$slimImg} is not available in Docker daemon for live binary verification.",
+            );
+            $slimCheck = $this->runCmd([
+                'docker', 'run', '--rm', '--entrypoint', 'sh', $slimImg, '-ec',
+                'for bin in node composer phpunit phpstan soffice typst; do if command -v "$bin" >/dev/null 2>&1; then echo "FORBIDDEN:$bin"; exit 1; fi; done',
+            ]);
+            self::assertSame(0, $slimCheck['code'], $slimCheck['stderr'].$slimCheck['stdout']);
+
+            self::assertTrue(
+                $this->ensureDockerImageAvailable($heavyImg, $heavyDest),
+                "Heavy image {$heavyImg} is not available in Docker daemon for live binary verification.",
+            );
+            $heavyCheck = $this->runCmd([
+                'docker', 'run', '--rm', '--entrypoint', 'sh', $heavyImg, '-ec',
+                'test "$(which -a soffice | wc -l)" -eq 1 && command -v typst >/dev/null 2>&1 && test "$(dpkg-query -W -f=\'${Package}\n\' 2>/dev/null | grep -c \'^libreoffice-\' || true)" -eq 0',
+            ]);
+            self::assertSame(0, $heavyCheck['code'], $heavyCheck['stderr'].$heavyCheck['stdout']);
         }
     }
 

@@ -62,36 +62,38 @@ COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker/scripts/init-storage.php /usr/local/bin/init-storage.php
 
-RUN set -eu; \
-    chmod 0755 /usr/local/bin/init-storage.php; \
-    printf '%s\n' \
-        '[global]' \
-        'pid = /run/php-fpm/php-fpm.pid' \
-        'error_log = /proc/self/fd/2' \
-        'daemonize = no' \
-        'process_control_timeout = 25s' \
-        'include=/run/php-fpm/*.conf' \
-        > /usr/local/etc/php-fpm.conf; \
-    rm -f /usr/local/etc/php-fpm.d/www.conf.default /usr/local/etc/php-fpm.d/zz-docker.conf; \
-    php -r '
-        $tmpl = (string) file_get_contents("/usr/local/etc/php-fpm.d/www.conf.tmpl");
-        $rendered = preg_replace_callback(
-            "/\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\\}/",
-            static function (array $m): string {
-                $val = getenv($m[1]);
-                return ($val !== false && $val !== "") ? $val : ($m[2] ?? "");
-            },
-            $tmpl
-        );
-        if (!is_string($rendered) || preg_match("/\\$\\{[A-Za-z_]/", $rendered) === 1) {
-            fwrite(STDERR, "Unexpanded variable in php-fpm pool config\n");
-            exit(1);
-        }
-        file_put_contents("/run/php-fpm/www.conf", $rendered);
-    '; \
-    cp /run/php-fpm/www.conf /usr/local/etc/php-fpm.d/www.conf; \
-    php-fpm -tt; \
-    rm -f /run/php-fpm/www.conf
+RUN <<'SH'
+set -eu
+chmod 0755 /usr/local/bin/init-storage.php
+printf '%s\n' \
+    '[global]' \
+    'pid = /run/php-fpm/php-fpm.pid' \
+    'error_log = /proc/self/fd/2' \
+    'daemonize = no' \
+    'process_control_timeout = 25s' \
+    'include=/run/php-fpm/*.conf' \
+    > /usr/local/etc/php-fpm.conf
+rm -f /usr/local/etc/php-fpm.d/www.conf.default /usr/local/etc/php-fpm.d/zz-docker.conf
+php -r '
+    $tmpl = (string) file_get_contents("/usr/local/etc/php-fpm.d/www.conf.tmpl");
+    $rendered = preg_replace_callback(
+        "/\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\\}/",
+        static function (array $m): string {
+            $val = getenv($m[1]);
+            return ($val !== false && $val !== "") ? $val : ($m[2] ?? "");
+        },
+        $tmpl
+    );
+    if (!is_string($rendered) || preg_match("/\\$\\{[A-Za-z_]/", $rendered) === 1) {
+        fwrite(STDERR, "Unexpanded variable in php-fpm pool config\n");
+        exit(1);
+    }
+    file_put_contents("/run/php-fpm/www.conf", $rendered);
+'
+cp /run/php-fpm/www.conf /usr/local/etc/php-fpm.d/www.conf
+php-fpm -tt
+rm -f /run/php-fpm/www.conf
+SH
 
 RUN <<'ENTRYPOINT'
 set -eu
