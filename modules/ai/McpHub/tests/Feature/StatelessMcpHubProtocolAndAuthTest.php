@@ -464,7 +464,9 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
                 rawBody: '{"jsonrpc":"2.0","id":25,"method":"tools/list"}',
             );
             self::assertSame(409, $staleResp->getStatusCode(), "Expected {$epochKey} bump to reject stale POST /mcp request.");
-            self::assertSame('mcp.scope_epoch_stale', json_decode((string) $staleResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
+            $staleBody = json_decode((string) $staleResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+            self::assertSame('mcp.scope_epoch_stale', $staleBody['error_code']);
+            self::assertArrayNotHasKey('live_epochs', $staleBody['error']['data'] ?? []);
         }
         $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
 
@@ -523,6 +525,90 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         self::assertSame('input_required', $hitlBody['result']['resultType']);
         self::assertSame('confirmation_gate', $hitlBody['result']['inputRequired']['kind']);
         self::assertStringStartsWith('at1:', (string) $hitlBody['result']['inputRequired']['payload_jcs_hash']);
+    }
+
+    #[Test]
+    public function rejectsForgedEpochHeadersWhenCredentialOmitsEpochClaimsAndNeverLeaksLiveEpochs(): void
+    {
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 2, 'seat' => 1];
+        /** @var ?array<string, mixed> $liveSnapshot */
+        $liveSnapshot = null;
+
+        $controller = $this->makeControllerWithHooks(
+            liveEpochsRef: $liveEpochs,
+            liveSnapshotRef: $liveSnapshot,
+        );
+
+        // 1. Credential omitting role_epoch when live rol=2 MUST be rejected even with forged FlexCrm-Role-Epoch: 2
+        $omittedRoleResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: false),
+                'FlexCrm-Role-Epoch' => '2',
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":30,"method":"tools/list"}',
+        );
+        self::assertSame(409, $omittedRoleResp->getStatusCode());
+        $omittedRoleBody = json_decode((string) $omittedRoleResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame('mcp.scope_epoch_stale', $omittedRoleBody['error_code']);
+        self::assertArrayNotHasKey('live_epochs', $omittedRoleBody['error']['data'] ?? []);
+        self::assertStringNotContainsString('live_epochs', (string) $omittedRoleResp->getContent());
+
+        // Same for OAuth 2.1 JWT omitting role_epoch when live rol=2 + forged FlexCrm-Role-Epoch: 2
+        $omittedRoleJwtResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'Authorization' => 'Bearer '.$this->makeOAuthJwt(aud: 'https://ai.flexcrm.ru/mcp', scope: 'mcp:tools', revEpoch: 1),
+                'FlexCrm-Role-Epoch' => '2',
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":31,"method":"tools/list"}',
+        );
+        self::assertSame(409, $omittedRoleJwtResp->getStatusCode());
+        $omittedRoleJwtBody = json_decode((string) $omittedRoleJwtResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame('mcp.scope_epoch_stale', $omittedRoleJwtBody['error_code']);
+        self::assertArrayNotHasKey('live_epochs', $omittedRoleJwtBody['error']['data'] ?? []);
+
+        // 2. Credential omitting rev_epoch MUST fail closed (401) even with forged FlexCrm-Revocation-Epoch: 999999
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+        $omittedRevResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true, includeRevEpoch: false),
+                'FlexCrm-Revocation-Epoch' => '999999',
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":32,"method":"tools/list"}',
+        );
+        self::assertSame(401, $omittedRevResp->getStatusCode());
+        $omittedRevBody = json_decode((string) $omittedRevResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame('mcp.credential_revoked', $omittedRevBody['error_code']);
+
+        // 3. Headers can ONLY tighten, never loosen: mismatched header against valid claim/live epochs is rejected
+        $tightenRoleResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+                'FlexCrm-Role-Epoch' => '2',
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":33,"method":"tools/list"}',
+        );
+        self::assertSame(409, $tightenRoleResp->getStatusCode());
+        self::assertSame('mcp.scope_epoch_stale', json_decode((string) $tightenRoleResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
+
+        $tightenRevResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+                'FlexCrm-Revocation-Epoch' => '999999',
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":34,"method":"tools/list"}',
+        );
+        self::assertSame(401, $tightenRevResp->getStatusCode());
+        self::assertSame('mcp.credential_revoked', json_decode((string) $tightenRevResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
     }
 
     /**
@@ -614,8 +700,11 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         return new McpStreamableHttpController($authenticator, $catalog, $executor);
     }
 
-    private function makeAssertion(bool $withFullEpochs = false, bool $includeAccountingClaims = false): string
-    {
+    private function makeAssertion(
+        bool $withFullEpochs = false,
+        bool $includeAccountingClaims = false,
+        bool $includeRevEpoch = true,
+    ): string {
         $slots = $includeAccountingClaims ? ['plan:base', 'app:accounting'] : ['plan:base'];
         $features = $includeAccountingClaims
             ? ['ai.mcp.enabled', 'ai.rag.enabled', 'office_ai.core.enabled', 'aifina.core.enabled', 'aifina.upd.enabled']
@@ -648,8 +737,10 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
             'account_tariff_features' => $features,
             'user_app_seats' => $seats,
             'active_role_capabilities' => $caps,
-            'rev_epoch' => 1,
         ];
+        if ($includeRevEpoch) {
+            $claims['rev_epoch'] = 1;
+        }
         if ($withFullEpochs) {
             $claims['policy_epoch'] = 1;
             $claims['role_epoch'] = 1;

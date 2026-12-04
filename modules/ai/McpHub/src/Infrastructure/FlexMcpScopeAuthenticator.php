@@ -531,18 +531,7 @@ final readonly class FlexMcpScopeAuthenticator
                 httpStatusOverride: 401,
             );
         }
-        if ($headerRev !== null && $rawClaimRev !== null && $headerRev !== $rawClaimRev) {
-            throw new DomainProblem(
-                category: ProblemCategory::Authentication,
-                errorCode: 'mcp.credential_revoked',
-                detail: 'FlexCrm-Revocation-Epoch header conflicts with credential rev_epoch.',
-                context: ['www_authenticate' => $this->buildWwwAuthenticateHeader('invalid_token')],
-                httpStatusOverride: 401,
-            );
-        }
-        $effectiveRev = $rawClaimRev ?? $headerRev;
-
-        if ($this->redisAuthzEpochReader !== null && ($effectiveRev === null || $liveRev > $effectiveRev)) {
+        if ($this->redisAuthzEpochReader !== null && ($rawClaimRev === null || $liveRev > $rawClaimRev)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authentication,
                 errorCode: 'mcp.credential_revoked',
@@ -553,32 +542,48 @@ final readonly class FlexMcpScopeAuthenticator
                 httpStatusOverride: 401,
             );
         }
+        if ($headerRev !== null && ($headerRev !== $rawClaimRev || $headerRev < $liveRev)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'mcp.credential_revoked',
+                detail: 'FlexCrm-Revocation-Epoch header conflicts with credential rev_epoch or live revocation epoch.',
+                context: ['www_authenticate' => $this->buildWwwAuthenticateHeader('invalid_token')],
+                httpStatusOverride: 401,
+            );
+        }
 
-        $effectivePol = self::resolveCredentialEpoch($claims, 'policy_epoch', $headerPol);
-        $effectiveRol = self::resolveCredentialEpoch($claims, 'role_epoch', $headerRol);
-        $effectiveSeat = self::resolveCredentialEpoch($claims, 'app_seat_epoch', $headerSeat);
+        $claimPol = self::extractCredentialEpoch($claims, 'policy_epoch');
+        $claimRol = self::extractCredentialEpoch($claims, 'role_epoch');
+        $claimSeat = self::extractCredentialEpoch($claims, 'app_seat_epoch');
 
-        if ($this->redisAuthzEpochReader !== null) {
-            $expectedPol = $effectivePol ?? 1;
-            $expectedRol = $effectiveRol ?? 1;
-            $expectedSeat = $effectiveSeat ?? 1;
-            if ($livePol !== $expectedPol || $liveRol !== $expectedRol || $liveSeat !== $expectedSeat) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Conflict,
-                    errorCode: 'mcp.scope_epoch_stale',
-                    detail: 'Credential/request authorization epochs (pol/rol/seat) are superseded by live {authz:<account_id>}.',
-                    context: [
-                        'live_epochs' => ['pol' => $livePol, 'rev' => $liveRev, 'rol' => $liveRol, 'seat' => $liveSeat],
-                        'provided_epochs' => ['pol' => $expectedPol, 'rev' => $effectiveRev, 'rol' => $expectedRol, 'seat' => $expectedSeat],
+        $expectedPol = $claimPol ?? 1;
+        $expectedRol = $claimRol ?? 1;
+        $expectedSeat = $claimSeat ?? 1;
+
+        if ($this->redisAuthzEpochReader === null) {
+            $livePol = $expectedPol;
+            $liveRev = $rawClaimRev ?? $liveRev;
+            $liveRol = $expectedRol;
+            $liveSeat = $expectedSeat;
+        }
+
+        if (self::hasEpochConflictOrStaleness($livePol, $expectedPol, $headerPol)
+            || self::hasEpochConflictOrStaleness($liveRol, $expectedRol, $headerRol)
+            || self::hasEpochConflictOrStaleness($liveSeat, $expectedSeat, $headerSeat)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'mcp.scope_epoch_stale',
+                detail: 'Credential/request authorization epochs (pol/rol/seat) are superseded or conflicted.',
+                context: [
+                    'provided_epochs' => [
+                        'pol' => $expectedPol,
+                        'rev' => $rawClaimRev,
+                        'rol' => $expectedRol,
+                        'seat' => $expectedSeat,
                     ],
-                    httpStatusOverride: 409,
-                );
-            }
-        } else {
-            $livePol = $effectivePol ?? $livePol;
-            $liveRev = $effectiveRev ?? $liveRev;
-            $liveRol = $effectiveRol ?? $liveRol;
-            $liveSeat = $effectiveSeat ?? $liveSeat;
+                ],
+                httpStatusOverride: 409,
+            );
         }
 
         // Read EntitlementSnapshot v2 from {ent:<accountId>} (< 0.3 ms); fail-closed (no claim fallback when snapshot present)
@@ -909,7 +914,7 @@ final readonly class FlexMcpScopeAuthenticator
     /**
      * @param array<string, mixed> $claims
      */
-    private static function resolveCredentialEpoch(array $claims, string $claimKey, ?int $headerEpoch): ?int
+    private static function extractCredentialEpoch(array $claims, string $claimKey): ?int
     {
         $rawClaim = $claims[$claimKey] ?? null;
         if ($rawClaim !== null && ! is_int($rawClaim)) {
@@ -920,16 +925,17 @@ final readonly class FlexMcpScopeAuthenticator
                 httpStatusOverride: 409,
             );
         }
-        if ($headerEpoch !== null && $rawClaim !== null && $headerEpoch !== $rawClaim) {
-            throw new DomainProblem(
-                category: ProblemCategory::Conflict,
-                errorCode: 'mcp.scope_epoch_stale',
-                detail: sprintf('Request header conflicts with credential claim "%s".', $claimKey),
-                httpStatusOverride: 409,
-            );
+
+        return $rawClaim;
+    }
+
+    private static function hasEpochConflictOrStaleness(int $liveEpoch, int $credentialEpoch, ?int $headerEpoch): bool
+    {
+        if ($liveEpoch !== $credentialEpoch) {
+            return true;
         }
 
-        return $rawClaim ?? $headerEpoch;
+        return $headerEpoch !== null && ($headerEpoch !== $credentialEpoch || $headerEpoch !== $liveEpoch);
     }
 
     /**
