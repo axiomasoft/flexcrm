@@ -55,7 +55,7 @@ final class SmartProcessRouterTest extends TestCase
         $this->app->instance('request', $request);
         $response = $this->app->make(Router::class)->dispatch($request);
         self::assertSame(402, $response->getStatusCode());
-        self::assertSame('quota_exceeded', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
+        self::assertSame('smart_process.quota_exceeded', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
     }
 
     public function testStageRouteUsesTheRecordController(): void
@@ -70,7 +70,7 @@ final class SmartProcessRouterTest extends TestCase
     public function testProviderResolvesVerticalBlueprintRegistry(): void
     {
         foreach ([ScopedDatabasePort::class, AccessPipeline::class, FieldPolicyEnforcer::class,
-            DynamicPermissionRegistrar::class, TariffGatePort::class] as $port) {
+            DynamicPermissionRegistrar::class, TariffGatePort::class, \FlexCrm\Modules\Workflows\Contracts\FieldPathReader::class] as $port) {
             $this->app->instance($port, $this->createStub($port));
         }
         self::assertInstanceOf(VerticalSmartProcessRegistry::class, $this->app->make(VerticalSmartProcessRegistry::class));

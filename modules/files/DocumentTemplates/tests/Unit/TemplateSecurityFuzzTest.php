@@ -13,6 +13,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
 
+if (!class_exists(\Vaulter\Support\CheckedStream::class)) {
+    final class CheckedStreamShim
+    {
+        public static function writeFile(string $path, string $bytes): int
+        {
+            return (int) file_put_contents($path, $bytes);
+        }
+    }
+    class_alias(CheckedStreamShim::class, \Vaulter\Support\CheckedStream::class);
+}
+
 final class TemplateSecurityFuzzTest extends TestCase
 {
     public static function unsafeTypst(): iterable

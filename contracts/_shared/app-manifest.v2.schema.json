@@ -501,5 +501,38 @@
         }
       }
     }
+  ],
+  "examples": [
+    {
+      "manifest_schema_version": "2.0",
+      "app_code": "flexcrm.example_pack",
+      "slug": "example_pack",
+      "version": "1.0.0",
+      "delivery_tier": "blueprint_pack",
+      "trust_tier": "first_party_native",
+      "tariff_slot": "plan:base",
+      "licensing": {
+        "mode": "included_in_tariff",
+        "min_seats": 0,
+        "grace_period_days": 14,
+        "owner_bypass_forbidden": true
+      },
+      "display": {
+        "title_i18n_key": "apps.example_pack.title",
+        "category": "services",
+        "icon": "briefcase"
+      },
+      "permissions": {
+        "requires_app_seat": false,
+        "catalog": [],
+        "role_presets": []
+      },
+      "entity_types": [],
+      "operations": {
+        "mcp_protocol_revision": "2026-03-26",
+        "mcp_tools": []
+      },
+      "blueprint_pack": {}
+    }
   ]
 }

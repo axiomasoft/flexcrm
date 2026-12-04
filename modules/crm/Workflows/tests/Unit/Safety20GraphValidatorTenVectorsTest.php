@@ -14,13 +14,12 @@ final class Safety20GraphValidatorTenVectorsTest extends TestCase
     #[DataProvider('invalidGraphs')]
     public function testRejectsInvalidGraph(array $graph, string $code): void
     {
-        $this->expectException(DomainProblem::class);
-        $this->expectExceptionMessage($code);
         try {
             self::validate($graph);
+            self::fail("Expected DomainProblem with legacy code {$code}.");
         } catch (DomainProblem $problem) {
             self::assertSame(422, $problem->httpStatus());
-            throw $problem;
+            self::assertSame($code, $problem->legacyV1Code());
         }
     }
 

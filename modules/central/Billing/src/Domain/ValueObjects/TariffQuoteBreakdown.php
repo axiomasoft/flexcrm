@@ -132,7 +132,7 @@ final readonly class TariffQuoteBreakdown
             'lines' => $canonicalLines,
             'previous_invoice_voided' => $this->previousInvoiceVoided,
             'proration_anchor_at' => $this->prorationAnchorAt?->format('Y-m-d\TH:i:s\Z'),
-            'proration_factor' => $this->prorationFactor?->simplified()->__toString(),
+            'proration_factor' => $this->prorationFactor?->__toString(),
             'proration_net_minor' => $this->prorationNet->toInt(),
             'seller_tax_regime' => $this->sellerTaxRegime->value,
             'subtotal_net_minor' => $this->subtotalNet->toInt(),

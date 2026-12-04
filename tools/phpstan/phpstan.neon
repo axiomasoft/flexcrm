@@ -8,6 +8,8 @@ includes:
 parameters:
     level: 8
     phpVersion: 80600
+    bootstrapFiles:
+        - bootstrap.php
     reportUnmatchedIgnoredErrors: true
     noImplicitQueryBuilderCall: true
     paths:

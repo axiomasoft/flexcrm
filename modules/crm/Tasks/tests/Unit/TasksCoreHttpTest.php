@@ -127,13 +127,13 @@ final class TasksCoreHttpTest extends TestCase
         $tasks->method('applyTransition')->willReturnCallback(fn (TaskSnapshot $task, TaskTransition $action): int =>
             $this->setTask($action->target(), $task->version + 1, $task->assigneeId)->version);
 
+        $this->app->instance(ScopedDatabasePort::class, $db);
         foreach ([
-            ScopedDatabasePort::class => $db,
             AccessPipeline::class => $access,
             FieldPolicyEnforcerApi::class => $fields,
             PlanningRepository::class => $this->createStub(PlanningRepository::class),
-            ProjectRecords::class => $this->app->make(ProjectRecordsAdapter::class),
             TaskRepository::class => $tasks,
+            \FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository::class => $this->createStub(\FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository::class),
             TaskStateMachineApi::class => new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks),
             TaskEventPublisher::class => $this->createStub(TaskEventPublisher::class),
             PerformanceRepository::class => $this->createStub(PerformanceRepository::class),
@@ -142,11 +142,88 @@ final class TasksCoreHttpTest extends TestCase
         ] as $contract => $instance) {
             $this->app->instance($contract, $instance);
         }
+        $this->app->bind(ProjectRecords::class, ProjectRecordsAdapter::class);
+        $this->app->bind(
+            \FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction::class,
+            static function (\Illuminate\Contracts\Foundation\Application $app): object {
+                $action = $app->make(\FlexCrm\Modules\Tasks\Application\Task\Actions\CreateTaskAction::class);
+
+                return new class($action) {
+                    public function __construct(
+                        private readonly \FlexCrm\Modules\Tasks\Application\Task\Actions\CreateTaskAction $action,
+                    ) {}
+
+                    public function execute(
+                        \FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskInput $in,
+                        \FlexCrm\Sdk\Operations\OperationContext $ctx,
+                    ): \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput {
+                        $fields = array_filter([
+                            'title' => $in->title,
+                            'assignee_id' => $in->assigneeId,
+                            'description' => $in->description,
+                            'project_id' => $in->projectId,
+                            'stage_id' => $in->stageId,
+                            'sprint_id' => $in->sprintId,
+                            'task_type_id' => $in->taskTypeId,
+                            'parent_task_id' => $in->parentTaskId,
+                            'department_id' => $in->departmentId,
+                            'requires_acceptance' => $in->requiresAcceptance,
+                            'due_at' => $in->dueAt,
+                            'custom_data' => $in->customData,
+                        ], static fn (mixed $v): bool => $v !== null);
+
+                        return new \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput($this->action->execute($fields));
+                    }
+                };
+            },
+        );
+
+        $this->app->bind(
+            \FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskAction::class,
+            static function (\Illuminate\Contracts\Foundation\Application $app): object {
+                $action = $app->make(\FlexCrm\Modules\Tasks\Application\Task\Actions\UpdateTaskAction::class);
+
+                return new class($action) {
+                    public function __construct(
+                        private readonly \FlexCrm\Modules\Tasks\Application\Task\Actions\UpdateTaskAction $action,
+                    ) {}
+
+                    public function execute(
+                        \FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskInput $in,
+                        \FlexCrm\Sdk\Operations\OperationContext $ctx,
+                    ): \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput {
+                        $map = [
+                            'title' => $in->title,
+                            'description' => $in->description,
+                            'project_id' => $in->projectId,
+                            'stage_id' => $in->stageId,
+                            'sprint_id' => $in->sprintId,
+                            'task_type_id' => $in->taskTypeId,
+                            'parent_task_id' => $in->parentTaskId,
+                            'department_id' => $in->departmentId,
+                            'requires_acceptance' => $in->requiresAcceptance,
+                            'due_at' => $in->dueAt,
+                            'custom_data' => $in->customData,
+                        ];
+                        $fields = [];
+                        foreach ($map as $key => $val) {
+                            if ($in->providedFields !== [] ? in_array($key, $in->providedFields, true) : $val !== null) {
+                                $fields[$key] = $val;
+                            }
+                        }
+
+                        return new \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput(
+                            $this->action->execute(strtolower($in->id), $in->version, $fields),
+                        );
+                    }
+                };
+            },
+        );
 
         $this->router()->middlewareGroup('api', []);
         $this->router()->aliasMiddleware('throttle', TasksTestThrottle::class);
         TasksEndpointCatalog::registerCore($this->router(), $this->app);
-        ProjectsEndpointCatalog::register($this->router(), $this->app);
+        $this->registerProjectsRoutes();
     }
 
     protected function tearDown(): void
@@ -289,6 +366,51 @@ final class TasksCoreHttpTest extends TestCase
     private function router(): Router
     {
         return $this->app->make('router');
+    }
+
+    private function registerProjectsRoutes(): void
+    {
+        $readSpecs = [
+            ['method' => 'GET', 'path' => 'projects', 'handler' => \FlexCrm\Modules\Projects\Application\Queries\ListTaskProjectsQuery::class, 'input' => \FlexCrm\Modules\Projects\Application\Dtos\ListProjectsInput::class, 'operation_id' => 'projects.project.list', 'envelope_key' => 'data'],
+            ['method' => 'GET', 'path' => 'projects/{id}', 'handler' => \FlexCrm\Modules\Projects\Application\Queries\GetTaskProjectQuery::class, 'input' => \FlexCrm\Modules\Projects\Application\Dtos\GetProjectInput::class, 'operation_id' => 'projects.project.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+        ];
+        $writeSpecs = [
+            ['method' => 'POST', 'path' => 'projects', 'handler' => \FlexCrm\Modules\Projects\Application\Actions\CreateProjectAction::class, 'input' => \FlexCrm\Modules\Projects\Application\Dtos\CreateProjectInput::class, 'operation_id' => 'projects.project.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'projects/{id}', 'handler' => \FlexCrm\Modules\Projects\Application\Actions\UpdateTaskProjectAction::class, 'input' => \FlexCrm\Modules\Projects\Application\Dtos\UpdateProjectInput::class, 'operation_id' => 'projects.project.update', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'projects/{id}', 'handler' => \FlexCrm\Modules\Projects\Application\Actions\DeleteProjectAction::class, 'input' => \FlexCrm\Modules\Projects\Application\Dtos\DeleteProjectInput::class, 'operation_id' => 'projects.project.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+        ];
+        $contextFactory = static function (Request $request): \FlexCrm\Sdk\Operations\OperationContext {
+            $key = $request->header('Idempotency-Key');
+            $zero = \FlexCrm\Sdk\ValueObjects\UuidV7::fromString('00000000-0000-7000-8000-000000000000');
+
+            return new \FlexCrm\Sdk\Operations\OperationContext(
+                accountId: $zero,
+                activeCompanyId: $zero,
+                companyMode: 'company',
+                visibleCompanyIds: [$zero->toString()],
+                actorUserId: $zero,
+                activeRoleId: null,
+                orgScopeLtree: null,
+                licensedAppSlots: [],
+                policyEpoch: 1,
+                operationId: $zero,
+                idempotencyKey: is_string($key) && $key !== '' ? $key : null,
+                traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
+                deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                channel: 'rest',
+            );
+        };
+        $app = $this->app;
+        $this->router()->prefix('api/v1/tasks')
+            ->middleware(['api', \FlexCrm\Modules\Projects\Infrastructure\Http\ProjectsHttpBoundary::class])
+            ->group(static function (Router $group) use ($app, $readSpecs, $writeSpecs, $contextFactory): void {
+                $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
+                    \FlexChassis\Runtime\Http\OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                });
+                $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
+                    \FlexChassis\Runtime\Http\OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                });
+            });
     }
 }
 

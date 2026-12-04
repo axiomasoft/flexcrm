@@ -52,8 +52,9 @@ final class CellProcessScopeTest extends TestCase
     {
         $app = new Application(sys_get_temp_dir());
         $app->instance('redis', $this->createStub(RedisFactory::class));
-        $app->instance(ConnectionHygiene::class, new ConnectionHygiene());
-        $app->instance(DatabaseManager::class, $this->createStub(DatabaseManager::class));
+        $db = $this->createStub(DatabaseManager::class);
+        $app->instance(ConnectionHygiene::class, new ConnectionHygiene($db));
+        $app->instance(DatabaseManager::class, $db);
 
         CellRuntimeBindings::register(
             $app,

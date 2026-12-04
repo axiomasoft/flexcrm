@@ -123,8 +123,7 @@ final readonly class MultiSellerOrderSplitterService
             if ($line->discountable) {
                 $rationalNetByKey[$lineKey] = $line->exactNetMinor
                     ->multipliedBy(10000 - $promoBps)
-                    ->dividedBy(10000)
-                    ->simplified();
+                    ->dividedBy(10000);
             } else {
                 $rationalNetByKey[$lineKey] = $line->exactNetMinor;
             }
@@ -139,8 +138,7 @@ final readonly class MultiSellerOrderSplitterService
             if ($ratePercent > 0) {
                 $vatRationalsByRate[$ratePercent][$lineKey] = BigRational::of($allocatedNet[$lineKey]->minor)
                     ->multipliedBy($ratePercent)
-                    ->dividedBy(100)
-                    ->simplified();
+                    ->dividedBy(100);
             }
         }
 

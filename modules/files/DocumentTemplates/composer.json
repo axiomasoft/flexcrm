@@ -9,7 +9,7 @@
         "ext-zip": "*",
         "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
         "symfony/process": "^8.1",
-        "flexcrm/mod-document-vault": "@dev"
+        "flexcrm/mod-document-vault": "*@dev"
     },
     "autoload": {
         "psr-4": {

@@ -328,12 +328,12 @@ final class WakeupEngineServiceTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 return [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from [];
             }
@@ -401,6 +401,11 @@ final class WakeupEngineServiceTest extends TestCase
             public function pretend(Closure $callback): array
             {
                 return [];
+            }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
             }
         };
     }

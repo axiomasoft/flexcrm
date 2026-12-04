@@ -2,15 +2,11 @@
 
 declare(strict_types=1);
 
-namespace DocumentVault\Infrastructure\Vaulter;
+namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\DrivePurgeUploadGuard;
 use Illuminate\Support\Str;
 use LogicException;
-use Vaulter\Drive\Contracts\Deletion\DriveContext;
-use Vaulter\Drive\Contracts\Deletion\NodeDeletionGuard;
-use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
 
 final readonly class FlexCrmNodeDeletionGuard implements NodeDeletionGuard
 {

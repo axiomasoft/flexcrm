@@ -8,7 +8,7 @@ use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantB
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
 use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\{WireContext, WireHeaderConfig};
+use FlexChassis\Wire\Signing\{InMemoryRingNonceStore, WireContext, WireHeaderConfig};
 use FlexChassis\Wire\Testing\{ContractDouble, DoubleServer};
 use FlexChassis\Wire\Tests\Support\WireFixture as F;
 use FlexChassis\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
@@ -37,6 +37,7 @@ final class CrossCellErasureWireTest extends TestCase
             new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
+            nonceStore: new InMemoryRingNonceStore(),
         );
         $identity = WireContext::fromClaims(
             array_replace(F::claims(), ['issuer_cell' => 'feed', 'audience_cell' => 'messenger']),
@@ -131,6 +132,7 @@ final class CrossCellErasureWireTest extends TestCase
             new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
+            nonceStore: new InMemoryRingNonceStore(),
         );
         $identity = WireContext::fromClaims(
             array_replace(F::claims(), ['issuer_cell' => 'feed', 'audience_cell' => 'messenger']),
@@ -215,6 +217,7 @@ final class CrossCellErasureWireTest extends TestCase
             new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $fixture,
             static fn (): int => F::NOW,
+            nonceStore: new InMemoryRingNonceStore(),
         );
         $identity = WireContext::fromClaims(
             array_replace(F::claims(), ['issuer_cell' => 'feed', 'audience_cell' => 'messenger']),

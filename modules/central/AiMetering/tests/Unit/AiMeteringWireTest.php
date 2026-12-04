@@ -140,7 +140,7 @@ final class AiMeteringWireTest extends TestCase
         $ledger->expects($this->never())->method('assertBinding');
         $credits = $this->createMock(CreditReservations::class);
         $credits->expects($this->never())->method('authorize');
-        $result = $this->send($this->controller($ledger, $credits), 'comms', 'authorize-dispatch',
+        $result = $this->send($this->controller($ledger, $credits), 'crm', 'authorize-dispatch',
             ['reservation_id' => self::RESERVATION, 'attempt_key' => 'attempt-1']);
 
         self::assertSame(403, $result->result->status);
@@ -197,7 +197,7 @@ final class AiMeteringWireTest extends TestCase
         $headers = new WireHeaderConfig('FlexCrm', $issuer, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $protocol = $this->protocol($issuer);
         $scope = WireContext::fromClaims([
-            'account_id' => self::ACCOUNT, 'incarnation' => 'incarnation-1', 'company_id' => self::COMPANY, 'company_mode' => 'scoped',
+            'account_id' => self::ACCOUNT, 'incarnation' => 'incarnation-1', 'scope_id' => self::COMPANY, 'scope_mode' => 'scoped',
             'actor_id' => self::COMPANY, 'active_role_id' => self::COMPANY, 'active_role_slug' => 'owner', 'role_revision' => 1,
             'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1, 'issuer_cell' => $issuer, 'audience_cell' => 'central',
             'issued_at_unix_ms' => 1, 'nonce' => str_repeat('1', 32), 'hop_count' => 0,

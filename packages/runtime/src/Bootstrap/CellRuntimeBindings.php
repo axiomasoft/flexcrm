@@ -137,7 +137,7 @@ final class CellRuntimeBindings
             WireClient::class,
             static fn (Application $container): WireClient => new WireClient(
                 new WireProtocol($headers, new MountedWireKeys($wireSecrets)),
-                new CurlWireTransport($peers, curl_init(...), curl_exec(...)),
+                new CurlWireTransport($peers),
                 $container->make(DatabaseManager::class)->getConnections(...),
             ),
         );

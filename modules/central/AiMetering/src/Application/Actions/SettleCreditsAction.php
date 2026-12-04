@@ -115,7 +115,8 @@ final readonly class SettleCreditsAction
      */
     private function measure(ProviderReceipt $receipt, array $plan): array
     {
-        $actual = $this->quotes->value($plan, $receipt)->amount;
+        $valuation = $this->quotes->value($plan, $receipt);
+        $actual = $valuation->amount;
         $held = $plan['wire']['reserved_credits_minor'];
         $overrun = BigInteger::of($actual->creditsMinor)->isGreaterThan($held)
             || $receipt->prompt > $plan['prompt_tokens']
@@ -125,6 +126,6 @@ final readonly class SettleCreditsAction
             || $receipt->audioOutput > $plan['wire']['max_audio_output_ms'];
 
         return ['credits' => (string) BigInteger::min($held, $actual->creditsMinor),
-            'cogs' => $actual->providerCostAmount, 'conservative' => $overrun];
+            'cogs' => $valuation->providerCostMicros, 'conservative' => $overrun];
     }
 }

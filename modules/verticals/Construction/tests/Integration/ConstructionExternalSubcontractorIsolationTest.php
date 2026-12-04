@@ -663,7 +663,7 @@ final class ExternalIsolationConnection implements ConnectionInterface
     public function selectOne($query, $bindings = [], $useReadPdo = true): mixed { return $this->select($query, $bindings, $useReadPdo)[0] ?? null; }
     public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
 
-    public function select($query, $bindings = [], $useReadPdo = true): array
+    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
     {
         $sql = (string) $query;
 
@@ -775,7 +775,7 @@ final class ExternalIsolationConnection implements ConnectionInterface
         return [];
     }
 
-    public function cursor($query, $bindings = [], $useReadPdo = true): \Generator { yield from []; }
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): \Generator { yield from []; }
     public function insert($query, $bindings = []): bool { return $this->statement($query, $bindings); }
     public function update($query, $bindings = []): int { $this->statement($query, $bindings); return 1; }
     public function delete($query, $bindings = []): int { return 0; }
@@ -903,14 +903,14 @@ final class ExternalIsolationPdoConnection implements ConnectionInterface
 
         return $stmt->fetchColumn();
     }
-    public function select($query, $bindings = [], $useReadPdo = true): array
+    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
     {
         $stmt = $this->pdo->prepare((string) $query);
         $stmt->execute($this->prepareBindings($bindings));
 
         return $stmt->fetchAll(PDO::FETCH_OBJ);
     }
-    public function cursor($query, $bindings = [], $useReadPdo = true): \Generator
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): \Generator
     {
         foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
             yield $row;

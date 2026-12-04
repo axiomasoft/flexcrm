@@ -15,6 +15,6 @@ return CellBootstrap::create(new CellBootstrapConfig(
     cellId: 'messenger',
     errorUrnPrefix: 'urn:flexcrm:error:',
     // Redis prefix isolated to the messenger cell.
-    configOverrides: ['database.redis.options.prefix' => 'messenger_'],
+    configOverrides: ['database.redis.options.prefix' => 'comms_'],
     testGuardPrefix: 'flexcrm',
 ));

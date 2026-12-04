@@ -11,6 +11,7 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\KeyRingInterface;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
 use FlexChassis\Wire\Testing\ContractDouble;
@@ -99,8 +100,8 @@ final class WireVaulterMediaAuthorityTest extends TestCase
         $keys->method('signingKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $keys->method('verificationKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
-        $comms = new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central');
-        $files = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', $cells, 'central'), $keys);
+        $comms = new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode');
+        $files = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', $cells, 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode'), $keys, nonceStore: new InMemoryRingNonceStore());
         $transport = new ContractDouble(new DoubleServer($files, $operation, $handler));
         $client = new WireClient(new WireProtocol($comms, $keys), $transport, static fn (): array => []);
         $voice = new S3VoiceReader('', 'us-east-1', new FileSecrets(''), new ConnectionHygiene($this->createStub(DatabaseManager::class)));

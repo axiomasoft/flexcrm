@@ -443,14 +443,14 @@ final class MessengerEntityBindingIntegrationTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $this->statements[] = (string) $query;
 
                 return [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from [];
             }

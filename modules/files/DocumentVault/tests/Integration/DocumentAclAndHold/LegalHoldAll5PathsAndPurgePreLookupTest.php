@@ -24,7 +24,7 @@ use Vaulter\Drive\Actions\Trash\PurgeNodeAction;
 use Vaulter\Drive\Actions\Trash\TrashNodeAction;
 use Vaulter\Drive\Data\Trash\PurgeNodeInput;
 use Vaulter\Drive\Data\Trash\TrashNodeInput;
-use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionBlockedException;
 use Vaulter\Drive\Models\Drive;
 use Vaulter\Drive\Models\Node;
 use Vaulter\Drive\Operations\DriveContext;

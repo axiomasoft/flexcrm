@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Approval\AbsenceLookup;
 use FlexCrm\Modules\Workflows\Application\Approval\ApproverDirectory;
 use FlexCrm\Modules\Workflows\Application\Approval\Services\ApproverResolver;
@@ -46,14 +47,16 @@ final class ApprovalRulesTest extends TestCase
 
     public function testDelegationCycleReturns422(): void
     {
-        $this->expectExceptionMessage('approval_delegation_cycle');
-        DelegationChain::extend(['B'], 'A', 'B', 'A');
+        $this->assertThrowsLegacyCode('approval_delegation_cycle', static function (): void {
+            DelegationChain::extend(['B'], 'A', 'B', 'A');
+        });
     }
 
     public function testDelegationDepthFourthHopFails(): void
     {
-        $this->expectExceptionMessage('approval_delegation_depth_exceeded');
-        DelegationChain::extend(['B', 'C', 'D'], 'A', 'D', 'E');
+        $this->assertThrowsLegacyCode('approval_delegation_depth_exceeded', static function (): void {
+            DelegationChain::extend(['B', 'C', 'D'], 'A', 'D', 'E');
+        });
     }
 
     public function testSoDUsesNextActiveHead(): void
@@ -73,10 +76,11 @@ final class ApprovalRulesTest extends TestCase
         $directory = $this->createStub(ApproverDirectory::class);
         $directory->method('candidates')->willReturn(['initiator']);
         $directory->method('isActive')->willReturn(true);
-        $this->expectExceptionMessage('NO_ELIGIBLE_APPROVER');
-        (new ApproverResolver($directory, $this->createStub(AbsenceLookup::class)))->local(
-            $this->createStub(ConnectionInterface::class), 'company', 'initiator', null,
-            ApprovalSpec::parse(['approvers' => [['type' => 'department_head']]], static fn (): bool => false));
+        $this->assertThrowsLegacyCode('NO_ELIGIBLE_APPROVER', function () use ($directory): void {
+            (new ApproverResolver($directory, $this->createStub(AbsenceLookup::class)))->local(
+                $this->createStub(ConnectionInterface::class), 'company', 'initiator', null,
+                ApprovalSpec::parse(['approvers' => [['type' => 'department_head']]], static fn (): bool => false));
+        });
     }
 
     public function testOutOfOfficeChainCycleFailsClosed(): void
@@ -87,9 +91,20 @@ final class ApprovalRulesTest extends TestCase
         $absence = $this->createStub(AbsenceLookup::class);
         $absence->method('active')->willReturnCallback(static fn ($company, $user): array => ['id' => $user, 'deputy_id' => $user === 'A' ? 'B' : 'A']);
         $db = $this->createStub(ConnectionInterface::class);
-        $this->expectExceptionMessage('OOO_CHAIN_CYCLE');
-        (new ApproverResolver($directory, $absence))->prepare(static fn ($read) => $read($db), 'company', 'initiator', null,
-            ApprovalSpec::parse(['approvers' => [['type' => 'department_head']]], static fn (): bool => false));
+        $this->assertThrowsLegacyCode('OOO_CHAIN_CYCLE', static function () use ($directory, $absence, $db): void {
+            (new ApproverResolver($directory, $absence))->prepare(static fn ($read) => $read($db), 'company', 'initiator', null,
+                ApprovalSpec::parse(['approvers' => [['type' => 'department_head']]], static fn (): bool => false));
+        });
+    }
+
+    private function assertThrowsLegacyCode(string $expectedCode, callable $fn): void
+    {
+        try {
+            $fn();
+            self::fail("Expected DomainProblem with legacy code {$expectedCode}.");
+        } catch (DomainProblem $problem) {
+            self::assertSame($expectedCode, $problem->legacyV1Code());
+        }
     }
 
     private static function spec(string $topology): ApprovalSpec

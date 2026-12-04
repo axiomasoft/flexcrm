@@ -48,6 +48,30 @@ final class TasksAdvancedRoutingTest extends TestCase
         $proof->method('allows')->willReturn(true);
         $proof->method('accountId')->willReturn('account');
         $proof->method('policyEpoch')->willReturn(1);
+        $db = $this->createStub(\FlexChassis\Kernel\Database\ScopedDatabasePort::class);
+        $db->method('run')->willReturnCallback(static fn (Closure $work) => $work());
+        $db->method('scope')->willReturn(new \FlexChassis\Kernel\Scope\ScopeContext(
+            'flexcrm', 'account', 'incarnation', '018f0000-0000-7000-8000-000000000010',
+            \FlexChassis\Kernel\Scope\ScopeMode::Scoped, ['018f0000-0000-7000-8000-000000000010'],
+            '018f0000-0000-7000-8000-000000000020', 'role', \FlexChassis\Kernel\Scope\SchemaSearchPath::from(['tasks']),
+            scopeGucNoun: 'company',
+        ));
+        $app->instance(\FlexChassis\Kernel\Database\ScopedDatabasePort::class, $db);
+        $access = $this->createStub(\FlexCrm\Modules\Access\Contracts\AccessPipeline::class);
+        $access->method('prepare')->willReturnCallback(static fn () => $tariff->requireFeature('account', 'tasks.recurrence_dependencies_kpi', true, 1));
+        $app->instance(\FlexCrm\Modules\Access\Contracts\AccessPipeline::class, $access);
+        $app->instance(\FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer::class, $this->createStub(\FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer::class));
+        $tasks = $this->createStub(\FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository::class);
+        $tasks->method('find')->willReturnCallback(static fn (string $company, string $id): \FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot => new \FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot(
+            $id, $company, '018f0000-0000-7000-8000-000000000020', '018f0000-0000-7000-8000-000000000020', 'open', false, 1,
+            projectId: '018f0000-0000-7000-8000-000000000030',
+        ));
+        $app->instance(\FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository::class, $tasks);
+        $app->instance(\FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher::class, $this->createStub(\FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher::class));
+        $app->instance(\FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository::class, $this->createStub(\FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository::class));
+        $app->instance(\FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceRepository::class, $this->createStub(\FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceRepository::class));
+        $app->instance(RecurrenceInstancePublisher::class, $this->createStub(RecurrenceInstancePublisher::class));
+        $app->instance(\FlexCrm\Modules\Tasks\Contracts\WakeupScheduler::class, $this->createStub(\FlexCrm\Modules\Tasks\Contracts\WakeupScheduler::class));
         Facade::clearResolvedInstance('router');
         Facade::setFacadeApplication($app);
         try {
@@ -58,12 +82,26 @@ final class TasksAdvancedRoutingTest extends TestCase
             $router = $app->make('router');
             $router->middlewareGroup('api', [EnsureFeatureLicensed::class]);
             $router->aliasMiddleware('throttle', AdvancedPassThroughThrottle::class);
-            foreach (['018f0000-0000-7000-8000-000000000001/dependencies', 'recurrence'] as $path) {
-                $request = Request::create('/api/v1/tasks/'.$path, 'POST', content: '{}');
+            $cases = [
+                '018f0000-0000-7000-8000-000000000001/dependencies' => json_encode([
+                    'successorTaskId' => '018f0000-0000-7000-8000-000000000002',
+                    'dependencyType' => 'FS',
+                ], JSON_THROW_ON_ERROR),
+                'recurrence' => json_encode([
+                    'title' => 'Daily standup',
+                    'rfc5545Rrule' => 'FREQ=DAILY;COUNT=3',
+                    'tzName' => 'UTC',
+                    'wallTime' => '09:00',
+                    'anchorLocalDate' => '2026-01-01',
+                    'catchupPolicy' => 'skip_missed',
+                ], JSON_THROW_ON_ERROR),
+            ];
+            foreach ($cases as $path => $body) {
+                $request = Request::create('/api/v1/tasks/'.$path, 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: $body);
                 $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $proof);
                 $app->instance('request', $request);
                 $response = $router->dispatch($request);
-                self::assertSame(403, $response->getStatusCode());
+                self::assertSame(403, $response->getStatusCode(), (string) $response->getContent());
                 self::assertSame('tariff_feature_disabled', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
             }
         } finally {

@@ -1066,7 +1066,7 @@ final class PdoPgHospitalityConnection implements HospitalityTestConnectionInter
         return $rows[0] ?? null;
     }
 
-    public function select(string $query, array $bindings = [], bool $useReadPdo = true): array
+    public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
         $stmt = $this->pdo->prepare($query);
         self::bindValues($stmt, $bindings);
@@ -1080,7 +1080,7 @@ final class PdoPgHospitalityConnection implements HospitalityTestConnectionInter
         return [];
     }
 
-    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true): Generator
+    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
     {
         foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
             yield $row;
@@ -1280,7 +1280,7 @@ final class InMemoryPgHospitalityConnection implements HospitalityTestConnection
         return $rows[0] ?? null;
     }
 
-    public function select(string $query, array $bindings = [], bool $useReadPdo = true): array
+    public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
         if (str_contains($query, 'AS binding_ok')) {
             return [(object) ['binding_ok' => true, 'backend_pid' => 4242]];
@@ -1579,7 +1579,7 @@ final class InMemoryPgHospitalityConnection implements HospitalityTestConnection
     public function table(Closure|\Illuminate\Contracts\Database\Query\Builder|string $table, ?string $as = null): Builder { throw new \LogicException('Unused'); }
     public function raw(mixed $value): Expression { return new Expression((string) $value); }
     public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true): array { return []; }
-    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true): Generator { yield from []; }
+    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
     public function insert(string $query, array $bindings = []): bool { return true; }
     public function update(string $query, array $bindings = []): int { return 0; }
     public function delete(string $query, array $bindings = []): int { return 0; }

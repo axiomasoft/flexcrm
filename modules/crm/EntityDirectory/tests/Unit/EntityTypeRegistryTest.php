@@ -295,7 +295,7 @@ final class EntityTypeRegistryTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $this->log[] = (string) $query;
                 $rows = ($this->handler)((string) $query, $bindings);
@@ -303,7 +303,7 @@ final class EntityTypeRegistryTest extends TestCase
                 return is_array($rows) ? $rows : [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from $this->select($query, $bindings, $useReadPdo);
             }

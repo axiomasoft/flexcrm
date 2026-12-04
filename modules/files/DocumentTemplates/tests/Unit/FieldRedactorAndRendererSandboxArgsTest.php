@@ -360,15 +360,20 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
     {
         $repoRoot = dirname(__DIR__, 5);
         $dockerfile = (string) file_get_contents($repoRoot.'/docker/app.Dockerfile');
+        $lock = json_decode((string) file_get_contents($repoRoot.'/docker/artifacts.lock'), true, flags: JSON_THROW_ON_ERROR);
+        $fetcher = (string) file_get_contents($repoRoot.'/docker/scripts/fetch-verified-artifact.sh');
 
-        self::assertStringContainsString('ARG TYPST_VERSION=0.13.1', $dockerfile);
-        self::assertStringContainsString('ARG LIBREOFFICE_VERSION=26.2.7.2', $dockerfile);
-        self::assertMatchesRegularExpression('/ARG LIBREOFFICE_SHA256_AMD64=[0-9a-f]{64}/', $dockerfile);
-        self::assertMatchesRegularExpression('/ARG LIBREOFFICE_SHA256_ARM64=[0-9a-f]{64}/', $dockerfile);
-        self::assertMatchesRegularExpression('/ARG NODE_SHA256_AMD64=[0-9a-f]{64}/', $dockerfile);
-        self::assertMatchesRegularExpression('/ARG NODE_SHA256_ARM64=[0-9a-f]{64}/', $dockerfile);
-        self::assertStringContainsString('downloadarchive.documentfoundation.org', $dockerfile);
-        self::assertStringContainsString('sha256sum --check --strict', $dockerfile);
+        self::assertStringContainsString('fetch-verified-artifact.sh', $dockerfile);
+        self::assertStringContainsString('docker/artifacts.lock', $dockerfile);
+        self::assertStringContainsString('sha256sum --strict --check', $fetcher);
+        self::assertSame('0.13.1', $lock['artifacts']['typst']['linux/amd64']['version'] ?? null);
+        self::assertSame('26.2.7.2', $lock['artifacts']['libreoffice']['linux/amd64']['version'] ?? null);
+        foreach (['typst', 'libreoffice', 'node'] as $artifact) {
+            foreach (['linux/amd64', 'linux/arm64'] as $arch) {
+                self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', (string) ($lock['artifacts'][$artifact][$arch]['sha256'] ?? ''));
+            }
+        }
+        self::assertStringContainsString('downloadarchive.documentfoundation.org', (string) ($lock['artifacts']['libreoffice']['linux/amd64']['url'] ?? ''));
         self::assertStringContainsString('bubblewrap', $dockerfile);
         self::assertStringNotContainsString('${LO_URL}.sha256', $dockerfile);
         self::assertStringNotContainsString('SHASUMS256.txt', $dockerfile);

@@ -73,7 +73,15 @@
             "type": "path",
             "url": "../../modules/central/*",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-ai-metering": "0.1.0",
+                    "flexcrm/mod-billing": "0.1.0",
+                    "flexcrm/mod-entitlements": "0.1.0",
+                    "flexcrm/mod-identity": "0.1.0",
+                    "flexcrm/mod-provisioning": "0.1.0"
+                }
             }
         },
         {

@@ -1,4 +1,5 @@
 {
+    "$schema": "../schemas/access-catalog.schema.json",
     "catalog_sha256": "a1cf9f412084bce383c8640c74f83989af646e91ddd9dfa85a7e46c89d1ae07c",
     "epoch_tag": "a1cf9f412084bce3",
     "legacy_aliases": {

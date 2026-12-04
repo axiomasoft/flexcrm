@@ -16,7 +16,7 @@ final class AiCreditsTarifflerPlugin implements ExtensionPlugin
     {
         return new PluginManifest(
             id: 'flexcrm.ai-metering',
-            requires: ['controllm.core', 'tariffler.quotas'],
+            requires: ['tariffler.quotas'],
             databases: ['pgsql'],
         );
     }

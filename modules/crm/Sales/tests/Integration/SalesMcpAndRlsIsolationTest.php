@@ -402,7 +402,7 @@ final class SalesFakePipelineConnection implements ConnectionInterface
     public function scalar($query, $bindings = [], $useReadPdo = true) { return null; }
     public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { return []; }
     public function selectFromWriteConnection($query, $bindings = []) { return []; }
-    public function cursor($query, $bindings = [], $useReadPdo = true) { return new \EmptyIterator(); }
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { return new \EmptyIterator(); }
     public function insert($query, $bindings = []) { return true; }
     public function update($query, $bindings = []) { return 0; }
     public function delete($query, $bindings = []) { return 0; }

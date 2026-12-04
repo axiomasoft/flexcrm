@@ -360,8 +360,8 @@ final class ManifestSchemaV2ValidationTest extends TestCase
                 'pii_policy' => 'certified_ru_processor_dpa',
                 'external_mcp' => [
                     'transport' => 'streamable_http',
-                    'endpoint_url' => 'https://'.$slug.'.internal.flex1.ru/mcp',
-                    'resource_indicator' => 'https://'.$slug.'.internal.flex1.ru',
+                    'endpoint_url' => 'https://'.str_replace('_', '-', $slug).'.internal.flex1.ru/mcp',
+                    'resource_indicator' => 'https://'.str_replace('_', '-', $slug).'.internal.flex1.ru',
                     'namespace_prefix' => $mcpNamespace,
                     'pinned_tools' => [
                         [

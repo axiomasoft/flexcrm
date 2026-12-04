@@ -4,7 +4,11 @@
     "type": "project",
     "license": "proprietary",
     "require": {
+        "axiomasoft/flex-kernel": "1.0.0",
+        "axiomasoft/flex-outbox": "1.0.0",
+        "axiomasoft/flex-runtime": "1.0.0",
         "axiomasoft/flex-sdk": "1.0.0",
+        "axiomasoft/flex-wire": "1.0.0",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",
@@ -51,14 +55,22 @@
             "type": "path",
             "url": "../../modules/feed/Feed",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-feed": "0.1.0"
+                }
             }
         },
         {
             "type": "path",
             "url": "../../modules/feed/Audit",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-audit": "0.1.0"
+                }
             }
         },
         {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
+use DateTimeImmutable;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldPlacement;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
@@ -40,5 +41,106 @@ final readonly class PublishCollaborationLegalHold implements LegalHoldRepositor
         }
 
         return $id;
+    }
+
+    #[\NoDiscard]
+    public function verifyAndConsumeConfirmation(
+        string $accountId,
+        string $actorUserId,
+        string $operationId,
+        string $payloadDigest,
+        string $confirmationToken,
+        DateTimeImmutable $now,
+    ): bool {
+        return $this->holds->verifyAndConsumeConfirmation(
+            $accountId,
+            $actorUserId,
+            $operationId,
+            $payloadDigest,
+            $confirmationToken,
+            $now,
+        );
+    }
+
+    #[\NoDiscard]
+    public function placeHold(
+        string $accountId,
+        string $companyId,
+        string $scopeType,
+        string $scopeId,
+        string $holdCategory,
+        string $legalBasisCode,
+        string $reason,
+        string $placedByUserId,
+        ?DateTimeImmutable $retainUntil = null,
+        ?string $externalRef = null,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
+        ?DateTimeImmutable $now = null,
+        ?string $activeRoleId = null,
+        ?string $traceparent = null,
+        ?string $confirmationToken = null,
+    ): array {
+        return $this->holds->placeHold(
+            $accountId,
+            $companyId,
+            $scopeType,
+            $scopeId,
+            $holdCategory,
+            $legalBasisCode,
+            $reason,
+            $placedByUserId,
+            $retainUntil,
+            $externalRef,
+            $idempotencyKey,
+            $jcsDigest,
+            $now,
+            $activeRoleId,
+            $traceparent,
+            $confirmationToken,
+        );
+    }
+
+    #[\NoDiscard]
+    public function evaluateBatch(string $accountId, string $companyId, array $targets): array
+    {
+        return $this->holds->evaluateBatch($accountId, $companyId, $targets);
+    }
+
+    #[\NoDiscard]
+    public function findHoldById(string $accountId, string $companyId, string $holdId): ?array
+    {
+        return $this->holds->findHoldById($accountId, $companyId, $holdId);
+    }
+
+    #[\NoDiscard]
+    public function releaseHold(
+        string $accountId,
+        string $companyId,
+        string $holdId,
+        string $releasedByUserId,
+        string $dualControlApproverId,
+        string $releaseReason,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
+        ?DateTimeImmutable $now = null,
+        ?string $activeRoleId = null,
+        ?string $traceparent = null,
+        ?string $confirmationToken = null,
+    ): array {
+        return $this->holds->releaseHold(
+            $accountId,
+            $companyId,
+            $holdId,
+            $releasedByUserId,
+            $dualControlApproverId,
+            $releaseReason,
+            $idempotencyKey,
+            $jcsDigest,
+            $now,
+            $activeRoleId,
+            $traceparent,
+            $confirmationToken,
+        );
     }
 }

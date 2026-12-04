@@ -317,7 +317,7 @@ final class ProblemProjectorAllChannelsTest extends TestCase
             if ($phase !== null) {
                 ProblemExceptionHandler::setWireExecutionPhase($request, $phase);
             }
-            $response = $handler->render($request, new RuntimeException('Post-commit projection failed'));
+            $response = $handler->render(new RuntimeException('Post-commit projection failed'), $request);
             self::assertSame(500, $response->getStatusCode());
             self::assertNull($response->headers->get('FlexCrm-Signature'));
             self::assertStringNotContainsString('not_applied', (string) $response->getContent());
@@ -334,8 +334,8 @@ final class ProblemProjectorAllChannelsTest extends TestCase
         $postCommitProblemReq = $makeRequest();
         ProblemExceptionHandler::setWireExecutionPhase($postCommitProblemReq, ProblemExceptionHandler::WIRE_PHASE_POST_COMMIT);
         $postCommitProblemResp = $handler->render(
-            $postCommitProblemReq,
             new DomainProblem(ProblemCategory::Internal, 'projection.failed', 'Projection failed.'),
+            $postCommitProblemReq,
         );
         self::assertNull($postCommitProblemResp->headers->get('FlexCrm-Signature'));
         self::assertSame(
@@ -357,7 +357,7 @@ final class ProblemProjectorAllChannelsTest extends TestCase
         ] as $uncommittedPhase) {
             $request = $makeRequest();
             ProblemExceptionHandler::setWireExecutionPhase($request, $uncommittedPhase);
-            $response = $handler->render($request, new RuntimeException('Pre-commit failure'));
+            $response = $handler->render(new RuntimeException('Pre-commit failure'), $request);
             $receipt = $caller->verifyResponse(
                 new WireRequest('POST', '/internal/v1/sales/deals/create', $wireHeaders, $wireBody),
                 'crm',
@@ -440,7 +440,7 @@ final class ProblemProjectorAllChannelsTest extends TestCase
             self::assertSame(WireOutcome::NotApplied->value, $signed['outcome']);
             self::assertNotSame('', $signed['headers']['FlexCrm-Signature'] ?? '');
             $wireEnvelope = json_decode($signed['body'], true, flags: JSON_THROW_ON_ERROR);
-            self::assertSame($expectedCode, $wireEnvelope['problem']['error_code']);
+            self::assertSame(str_replace('.', '_', $expectedCode), $wireEnvelope['problem']['error_code']);
             self::assertSame($signed['headers']['FlexCrm-Signature'], $wireEnvelope['signature_hmac_sha256']);
             $receipt = $caller->verifyResponse(
                 $wireRequest,

@@ -604,14 +604,15 @@ final class RecordingOutboxConnection implements ConnectionInterface
     public function table($table, $as = null): mixed { return null; }
     public function raw($value): mixed { return $value; }
     public function selectFromWriteConnection($query, $bindings = []): array { return []; }
-    public function select($query, $bindings = [], $useReadPdo = true): array { return []; }
+    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array { return []; }
     public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
-    public function cursor($query, $bindings = [], $useReadPdo = true): \Generator { yield from []; }
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): \Generator { yield from []; }
     public function insert($query, $bindings = []): bool { return true; }
     public function update($query, $bindings = []): int { return 0; }
     public function delete($query, $bindings = []): int { return 0; }
     public function affectingStatement($query, $bindings = []): int { return 0; }
     public function pretend(Closure $callback): array { return []; }
+    public function prepareBindings(array $bindings): array { return $bindings; }
     public function getDatabaseName(): string { return 'acc_test'; }
 }
 

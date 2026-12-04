@@ -61,9 +61,8 @@ final readonly class MoneyAmount implements Stringable
      */
     public static function roundHalfUp(BigRational $value): BigInteger
     {
-        $simplified = $value->simplified();
-        $numerator = $simplified->getNumerator();
-        $denominator = $simplified->getDenominator();
+        $numerator = $value->getNumerator();
+        $denominator = $value->getDenominator();
 
         if ($numerator->isZero()) {
             return BigInteger::zero();
@@ -127,25 +126,24 @@ final readonly class MoneyAmount implements Stringable
                 throw new InvalidArgumentException(sprintf('Value for lineKey "%s" must be a Brick\\Math\\BigRational.', $key));
             }
 
-            $x = $rational->simplified();
-            $exactSum = $exactSum->plus($x);
+            $exactSum = $exactSum->plus($rational);
 
-            $n = $x->getNumerator();
-            $d = $x->getDenominator();
+            $n = $rational->getNumerator();
+            $d = $rational->getDenominator();
             [$q, $r] = $n->quotientAndRemainder($d);
 
             if ($n->isNegative() && !$r->isZero()) {
                 $floor = $q->minus(1);
-                $rem = BigRational::ofFraction($r->plus($d), $d)->simplified();
+                $rem = BigRational::ofFraction($r->plus($d), $d);
             } else {
                 $floor = $q;
-                $rem = BigRational::ofFraction($r, $d)->simplified();
+                $rem = BigRational::ofFraction($r, $d);
             }
 
             $floorSum = $floorSum->plus($floor);
             $entries[] = [
                 'key' => $key,
-                'x_abs' => $x->abs(),
+                'x_abs' => $rational->abs(),
                 'floor' => $floor,
                 'rem' => $rem,
             ];

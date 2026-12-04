@@ -206,7 +206,7 @@ final class TasksEndpointCatalog
                 accountId: $zero,
                 activeCompanyId: $zero,
                 companyMode: 'company',
-                visibleCompanyIds: [],
+                visibleCompanyIds: [$zero->toString()],
                 actorUserId: $zero,
                 activeRoleId: null,
                 orgScopeLtree: null,

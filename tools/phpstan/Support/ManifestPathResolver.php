@@ -178,6 +178,9 @@ final class ManifestPathResolver
         }
 
         $rel = $this->toRelativePath($filePath);
+        if (preg_match('~\Amodules/('.implode('|', $this->cells).')/(src)/~', $rel, $m) === 1 && $m[2] === 'src') {
+            return ucfirst($m[1]);
+        }
         if (preg_match('~\Amodules/(?:verticals|'.implode('|', $this->cells).')/([A-Za-z0-9_]+)/~', $rel, $m) === 1) {
             return $m[1];
         }

@@ -58,7 +58,11 @@
             "type": "path",
             "url": "../../modules/messenger/Messenger",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-messenger": "0.1.0"
+                }
             }
         },
         {

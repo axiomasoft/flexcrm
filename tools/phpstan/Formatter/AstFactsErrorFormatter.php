@@ -79,7 +79,7 @@ final class AstFactsErrorFormatter implements ErrorFormatter
                 $files = [];
                 foreach ($analysisResult->getCollectedData() as $item) {
                     $collector = ExportAstFactsRule::COLLECTORS[$item->getCollectorType()] ?? null;
-                    $file = $item->getFilePath();
+                    $file = realpath($item->getFilePath()) ?: $item->getFilePath();
                     $relative = str_starts_with($file, $repo) ? substr($file, strlen($repo)) : '';
                     if ($collector === null || ! $belongs($relative)) {
                         continue;

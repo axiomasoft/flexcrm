@@ -8,6 +8,7 @@ use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Client\WireReceipt;
 use FlexChassis\Wire\Server\WireCall;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
@@ -45,7 +46,7 @@ final class WakeupWireAdmissionTest extends TestCase
         $request = $this->request($signed);
         self::assertSame(WireFixture::ACCOUNT, $controller->admit($request)->identity?->id);
         $response = $controller($request);
-        $receipt = $fixture->protocol('comms')->verifyResponse($signed, 'crm',
+        $receipt = $this->protocol($fixture, 'comms')->verifyResponse($signed, 'crm',
             new WireResponse($response->getStatusCode(), $response->headers->all(), $response->getContent()));
         self::assertInstanceOf(WireReceipt::class, $receipt);
         self::assertSame(WireFixture::OPERATION_ID, $receipt->result->data?->wakeup_id);
@@ -73,8 +74,7 @@ final class WakeupWireAdmissionTest extends TestCase
         ]);
         $cache = $this->createStub(Factory::class);
         $cache->method('store')->willReturn($projection);
-        $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
-            $fixture, static fn (): int => WireFixture::NOW, static fn (): int => 0);
+        $protocol = $this->protocol($fixture, 'crm');
 
         return new WakeupScheduleWireController($protocol,
             new WireClient($protocol, $this->createStub(WireTransportInterface::class), static fn (): array => []),
@@ -85,8 +85,27 @@ final class WakeupWireAdmissionTest extends TestCase
     {
         $operation = new WireOperation(WakeupScheduleWireController::OPERATION, 'POST', WakeupScheduleWireController::PATH);
 
-        return $fixture->protocol($issuer)->request($operation, $fixture->context(['issuer_cell' => $issuer]),
-            WireFixture::OPERATION_ID, WireFixture::IDEMPOTENCY_KEY, '{"dedupe_key":"test"}', 500, WireFixture::TRACE);
+        $protocol = $this->protocol($fixture, $issuer);
+
+        return $protocol->request(
+            $operation,
+            WireContext::fromClaims(array_replace(WireFixture::claims(), ['issuer_cell' => $issuer, 'audience_cell' => 'crm']), $protocol->headers),
+            WireFixture::OPERATION_ID,
+            WireFixture::IDEMPOTENCY_KEY,
+            '{"dedupe_key":"test"}',
+            500,
+            WireFixture::TRACE,
+        );
+    }
+
+    private function protocol(WireFixture $fixture, string $cell): WireProtocol
+    {
+        return new WireProtocol(
+            new WireHeaderConfig('FlexCrm', $cell, ['central', 'crm', 'files', 'messenger', 'comms', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
+            $fixture,
+            static fn (): int => WireFixture::NOW,
+            static fn (): int => 0,
+        );
     }
 
     private function request(WireRequest $signed): Request

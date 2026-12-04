@@ -10,6 +10,7 @@ use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use FlexCrm\Modules\Notifications\Domain\RealtimeRejected;
 use FlexCrm\Modules\Notifications\Domain\RealtimeUserKey;
+use FlexCrm\Modules\Notifications\Infrastructure\Realtime\ReverbCredentials;
 use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;

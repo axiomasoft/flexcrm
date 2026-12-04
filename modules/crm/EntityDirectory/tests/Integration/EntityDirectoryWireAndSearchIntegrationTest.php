@@ -442,14 +442,14 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $rows = $this->run((string) $query, $bindings, (bool) $useReadPdo);
 
                 return is_array($rows) ? $rows : [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from $this->select($query, $bindings, $useReadPdo);
             }

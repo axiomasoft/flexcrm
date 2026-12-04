@@ -57,8 +57,12 @@ final class EntityDiscussionsTest extends TestCase
         $capability->expects(self::never())->method('allows');
         $policy = new CrmEntityChannelPolicy($authority, $cache, $capability);
 
-        $this->expectExceptionMessage('entity_access_denied');
-        $policy->authorize(Fixture::access(), self::entity(), new EntityChannel(Fixture::CHANNEL, 5, 'active'), 'expired');
+        try {
+            $policy->authorize(Fixture::access(), self::entity(), new EntityChannel(Fixture::CHANNEL, 5, 'active'), 'expired');
+            self::fail('Expired decision was not denied.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('messenger.entity_access_denied', $problem->errorCode);
+        }
     }
 
     public function testSwitchingRolesCannotReuseThePreviousRoleDecision(): void

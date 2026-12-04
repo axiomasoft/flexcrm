@@ -103,14 +103,21 @@ final class EventsAuditRoutesTest extends ModuleTestCase
             'account_id' => Fixture::ACCOUNT, 'incarnation' => self::INCARNATION, 'policy_epoch' => 1,
             'base_plan' => 'holding_enterprise', 'subject_encryption_opt_in' => true,
         ]));
-        file_put_contents($this->directory.'/feed.json', json_encode([
+        $wireKey = json_encode([
             'active' => 'test', 'keys' => ['test' => base64_encode(random_bytes(32))],
-        ], JSON_THROW_ON_ERROR));
+        ], JSON_THROW_ON_ERROR);
+        file_put_contents($this->directory.'/feed.json', $wireKey);
+        file_put_contents($this->directory.'/messenger.json', $wireKey);
         $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
-        $headers = new WireHeaderConfig('FlexCrm', 'feed', $cells, 'central');
+        $headers = new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central');
         $protocol = new WireProtocol($headers, new MountedWireKeys(new FileSecrets($this->directory)));
         $operation = new WireOperation('feed.audit.events.record', 'POST', AppendAuditWireEndpoint::PATH);
-        $identity = WireContext::fromClaims($this->claims(), $headers);
+        $wireClaims = $this->claims();
+        unset($wireClaims['company_id'], $wireClaims['company_mode']);
+        $wireClaims['issuer_cell'] = 'messenger';
+        $wireClaims['scope_id'] = Fixture::COMPANY;
+        $wireClaims['scope_mode'] = 'scoped';
+        $identity = WireContext::fromClaims($wireClaims, $headers);
         $input = Fixture::input();
         unset($input['ip'], $input['user_agent']);
         $input += ['session_key' => 'test-session', 'channel' => 'web_session', 'pii_subject_id' => Fixture::ACTOR];
@@ -135,7 +142,7 @@ final class EventsAuditRoutesTest extends ModuleTestCase
         $missingSessionResponse = $router->dispatch($missingSessionRequest);
         self::assertSame(403, $missingSessionResponse->getStatusCode());
         $decodedError = json_decode((string) $missingSessionResponse->getContent(), true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame('audit_session_denied', $decodedError['error_code'] ?? null);
+        self::assertSame('audit_session_denied', $decodedError['problem']['error_code'] ?? $decodedError['error_code'] ?? null);
         self::assertSame(200, $send($input));
         self::assertCount(1, $this->inserted);
         self::assertSame('messenger.message.updated', $this->inserted[0][6]);
@@ -295,7 +302,17 @@ final class EventsAuditRoutesTest extends ModuleTestCase
 
             return true;
         });
+        $app->instance('config', new \Illuminate\Config\Repository([]));
+        $app->instance(\FlexChassis\Outbox\Contracts\DirtySetSignalInterface::class, $this->createStub(\FlexChassis\Outbox\Contracts\DirtySetSignalInterface::class));
         $app->instance('db.connection', $db);
+        $app->instance('db', new class($db) {
+            public function __construct(private ConnectionInterface $db) {}
+
+            public function connection(): ConnectionInterface
+            {
+                return $this->db;
+            }
+        });
         $app->instance(AuditSigner::class, $this->createStub(AuditSigner::class));
         (new EventsAuditServiceProvider($app))->register();
         $router = new Router(new Dispatcher($app), $app);

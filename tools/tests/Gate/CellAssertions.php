@@ -13,6 +13,10 @@ trait BootAssertions
     public function testBootIsIsolatedAndLoadsNoVendorMigrations(): void
     {
         $base = realpath(static::CELL_PATH);
+        $cacheDir = $base.'/bootstrap/cache';
+        if (!is_dir($cacheDir)) {
+            mkdir($cacheDir, 0775, true);
+        }
         $service = json_decode(file_get_contents($base.'/service.json'), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('1', getenv('CHASSIS_UNIT_TEST'));
         $app = require $base.'/bootstrap/app.php';
@@ -43,12 +47,30 @@ trait BootAssertions
         }
         $repo = dirname($base, 2);
         $modules = json_decode(file_get_contents($repo.'/architecture/manifests/modules.json'), true, 512, JSON_THROW_ON_ERROR);
+        $siblingProviders = [];
         foreach ($modules['modules'] as $module) {
             if ($module['cell'] === $service['id']) {
                 continue;
             }
-            $class = $module['namespace'].'\\'.$module['id'].'ServiceProvider';
-            self::assertFalse(class_exists($class), "Sibling module provider was autoloaded: $class");
+            $siblingProviders[] = $module['namespace'].'\\'.$module['id'].'ServiceProvider';
+        }
+        if ($siblingProviders !== []) {
+            $probe = proc_open(
+                array_merge(
+                    [PHP_BINARY, '-r', 'require $argv[1]; foreach (array_slice($argv, 2) as $c) { if (class_exists($c)) { fwrite(STDERR, $c); exit(1); } }', $base.'/vendor/autoload.php'],
+                    $siblingProviders,
+                ),
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                $base,
+            );
+            self::assertIsResource($probe);
+            fclose($pipes[0]);
+            stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            $err = stream_get_contents($pipes[2]);
+            fclose($pipes[2]);
+            self::assertSame(0, proc_close($probe), 'Sibling module provider was autoloaded in isolated cell: '.$err);
         }
         if (!in_array('Audit', $service['modules'] ?? [], true)) {
             self::assertFalse($app->providerIsLoaded(\FlexCrm\Modules\Audit\Infrastructure\EventsAuditServiceProvider::class));
@@ -59,18 +81,17 @@ trait BootAssertions
         if (!isset($service['processes']['realtime'])) {
             self::assertFalse($app->providerIsLoaded(\Laravel\Reverb\ReverbServiceProvider::class));
         }
-        foreach (\Composer\Autoload\ClassLoader::getRegisteredLoaders() as $loader) {
-            foreach ($loader->getPrefixesPsr4() as $namespace => $prefixPaths) {
-                if (!str_starts_with($namespace, 'FlexCrm\\')) {
-                    continue;
-                }
-                foreach ($prefixPaths as $path) {
-                    $resolved = realpath($path);
-                    foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $other) {
-                        if ($other !== $service['id'] && $resolved !== false) {
-                            self::assertStringNotContainsString('/apps/'.$other.'/', $resolved.'/');
-                            self::assertStringNotContainsString('/modules/'.$other.'/', $resolved.'/');
-                        }
+        $cellPsr4 = require $base.'/vendor/composer/autoload_psr4.php';
+        foreach ($cellPsr4 as $namespace => $prefixPaths) {
+            if (!str_starts_with($namespace, 'FlexCrm\\')) {
+                continue;
+            }
+            foreach ((array) $prefixPaths as $path) {
+                $resolved = realpath((string) $path);
+                foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $other) {
+                    if ($other !== $service['id'] && $resolved !== false) {
+                        self::assertStringNotContainsString('/apps/'.$other.'/', $resolved.'/');
+                        self::assertStringNotContainsString('/modules/'.$other.'/', $resolved.'/');
                     }
                 }
             }

@@ -102,11 +102,10 @@ final readonly class Ks3CumulativeCalculator
             $totalNet = $totalNet->plus($netMinor);
         }
 
-        $rate = BigRational::nd($vatRateBps, 10000);
-        $targetTotalVat = BigRational::of($totalNet)
-            ->multipliedBy($rate)
-            ->toBigDecimal(0, RoundingMode::HalfUp)
-            ->toBigInteger();
+        $rate = BigRational::of($vatRateBps)->dividedBy(10000);
+        $targetTotalVat = $rate->getNumerator()
+            ->multipliedBy($totalNet)
+            ->dividedBy($rate->getDenominator(), RoundingMode::HalfUp);
 
         $floors = [];
         $remainders = [];
@@ -114,7 +113,7 @@ final readonly class Ks3CumulativeCalculator
 
         foreach ($lineNetMinors as $idx => $netMinor) {
             $exact = BigRational::of($netMinor)->multipliedBy($rate);
-            $floor = $exact->quotient();
+            $floor = $exact->getNumerator()->dividedBy($exact->getDenominator(), RoundingMode::Floor);
             $remainder = $exact->minus($floor);
             $floors[$idx] = $floor;
             $remainders[] = ['idx' => $idx, 'remainder' => $remainder];

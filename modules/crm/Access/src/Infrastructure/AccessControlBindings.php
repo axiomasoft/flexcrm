@@ -59,6 +59,7 @@ final class AccessControlBindings
         $app->register(AzGuardServiceProvider::class)->booting(
             static fn () => FlexCrmAccessPanelProvider::compileExtensions($app),
         );
+        $app->booted(static fn () => FlexCrmAccessPanelProvider::freezePanelsWithoutTenantScope($app));
 
         $app->scoped(FlexCrmAccessContext::class);
         $app->scoped(AuthorityWriteRoot::class, AzGuardJointAuthorityWriteRoot::class);

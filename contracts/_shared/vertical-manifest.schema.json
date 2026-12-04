@@ -215,15 +215,15 @@
       "rest_prefix": "/api/v1/apps/construction",
       "event_prefix": "cns.",
       "feature_flags": [
-        "construction.core.enabled",
-        "construction.ks_acts.enabled",
-        "construction.smeta_ai.enabled",
-        "construction.subcontractor_portal.enabled",
-        "construction.external_submit.enabled"
+        "vert.construction.core.enabled",
+        "vert.construction.ks_acts.enabled",
+        "vert.construction.smeta_ai.enabled",
+        "vert.construction.subcontractor_portal.enabled",
+        "vert.construction.external_submit.enabled"
       ],
       "quota_metrics": [
-        "construction.objects.limit",
-        "construction.smeta_runs.limit"
+        "vert.construction.objects.limit",
+        "vert.construction.smeta_runs.limit"
       ],
       "permissions": [
         "construction.object.view",
@@ -246,23 +246,23 @@
         "construction.external.submit"
       ],
       "mcp_tools": [
-        "construction_list_objects",
-        "construction_get_object_budget",
-        "construction_list_work_orders",
-        "construction_get_validation_report",
-        "construction_get_overbilling_headroom",
-        "construction_search_normatives",
-        "construction_reconcile_submission",
-        "construction_create_request_draft",
-        "construction_create_work_order_draft",
-        "construction_log_work_progress",
-        "construction_assemble_ks2_draft",
-        "construction_validate_estimate_421pr",
-        "construction_propose_smeta_repair",
-        "construction_apply_smeta_repair",
-        "construction_approve_estimate",
-        "construction_submit_ks_act",
-        "construction_submit_external_package"
+        "construction.list_objects",
+        "construction.get_object_budget",
+        "construction.list_work_orders",
+        "construction.get_validation_report",
+        "construction.get_overbilling_headroom",
+        "construction.search_normatives",
+        "construction.reconcile_submission",
+        "construction.create_request_draft",
+        "construction.create_work_order_draft",
+        "construction.log_work_progress",
+        "construction.assemble_ks2_draft",
+        "construction.validate_estimate_421pr",
+        "construction.propose_smeta_repair",
+        "construction.apply_smeta_repair",
+        "construction.approve_estimate",
+        "construction.submit_ks_act",
+        "construction.submit_external_package"
       ],
       "drive_profiles": [
         {

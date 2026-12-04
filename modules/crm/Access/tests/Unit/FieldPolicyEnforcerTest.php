@@ -155,8 +155,8 @@ final class FieldPolicyEnforcerTest extends TestCase
 
         $summaryItem = new EntitySummaryItem(
             ref: new EntityRef(
-                EntityTypeKey::from('sales.deal'),
-                UuidV7::from('0194f3a0-0030-7000-8000-000000000009'),
+                EntityTypeKey::fromString('sales.deal'),
+                UuidV7::fromString('0194f3a0-0030-7000-8000-000000000009'),
             ),
             title: 'Deal Summary',
             subtitle: 'Confidential Margin 42%',

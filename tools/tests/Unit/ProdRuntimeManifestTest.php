@@ -336,7 +336,8 @@ final class ProdRuntimeManifestTest extends TestCase
             $kernelPath = $this->repoRoot."/apps/{$cell}/app/Console/Kernel.php";
             self::assertFileExists($kernelPath);
 
-            $probe = $this->buildKernelProbeScript($vendorAutoload, $shims, $kernelPath);
+            $cellAutoload = $this->repoRoot."/apps/{$cell}/vendor/autoload.php";
+            $probe = $this->buildKernelProbeScript($vendorAutoload, $shims, $kernelPath, is_file($cellAutoload) ? $cellAutoload : null);
             $res = $this->runCmd([PHP_BINARY, '-r', $probe]);
             self::assertSame(0, $res['code'], "Kernel probe failed for {$cell}: stdout={$res['stdout']} stderr={$res['stderr']}");
 
@@ -456,21 +457,23 @@ final class ProdRuntimeManifestTest extends TestCase
         }
     }
 
-    private function buildKernelProbeScript(string $vendorAutoload, ?string $shims, string $kernelPath): string
+    private function buildKernelProbeScript(string $vendorAutoload, ?string $shims, string $kernelPath, ?string $cellAutoload = null): string
     {
         $vendorDir = dirname($vendorAutoload);
         $shimLine = $shims !== null ? 'require '.var_export($shims, true).'; ' : '';
+        $cellLoader = $cellAutoload !== null ? 'require_once '.var_export($cellAutoload, true).'; ' : '';
         $loader = is_dir('/sova_vendor/composer')
             ? sprintf(
-                '$sovaPsr4 = require %s; $sovaMap = require %s; '
+                '%s$sovaPsr4 = require %s; $sovaMap = require %s; '
                 .'spl_autoload_register(static function (string $cls) use ($sovaPsr4, $sovaMap): void { '
                 .'if (isset($sovaMap[$cls]) && is_file($sovaMap[$cls])) { require_once $sovaMap[$cls]; return; } '
                 .'foreach ($sovaPsr4 as $p => $dirs) { if (str_starts_with($cls, $p)) { $rel = str_replace("\\\\", "/", substr($cls, strlen($p))).".php"; foreach ((array)$dirs as $d) { if (is_file($d."/".$rel)) { require_once $d."/".$rel; return; } } } } '
                 .'}); ',
+                $cellLoader,
                 var_export('/sova_vendor/composer/autoload_psr4.php', true),
                 var_export('/sova_vendor/composer/autoload_classmap.php', true),
             )
-            : 'require '.var_export($vendorAutoload, true).'; ';
+            : $cellLoader.'require_once '.var_export($vendorAutoload, true).'; ';
 
         $extraFiles = '';
         foreach ([

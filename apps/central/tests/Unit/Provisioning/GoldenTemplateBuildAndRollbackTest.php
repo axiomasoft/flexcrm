@@ -291,7 +291,7 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
 
         self::assertContains('CREATE DATABASE "template_flexcrm_v99" TEMPLATE template0 ENCODING \'UTF8\' STRATEGY WAL_LOG', $executedSql);
         self::assertContains('DROP DATABASE IF EXISTS "template_flexcrm_v99"', $executedSql);
-        self::assertNotContains('INSERT INTO provisioning.golden_templates', implode("\n", $executedSql));
+        self::assertStringNotContainsString('INSERT INTO provisioning.golden_templates', implode("\n", $executedSql));
     }
 
     /** @param array<string, mixed> $row */

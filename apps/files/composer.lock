@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2c0096b548347ae52becc4c0b0530a60",
+    "content-hash": "7954c23914ea5152db52d0c25c5cfe7f",
     "packages": [
         {
             "name": "agentools/sdk",
@@ -138,16 +138,16 @@
         },
         {
             "name": "aws/aws-sdk-php",
-            "version": "3.411.0",
+            "version": "3.411.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/aws/aws-sdk-php.git",
-                "reference": "7da2589f6e396740dd6528110f8bced4e6db4707"
+                "reference": "78e62e72b3863f6fde996d63a21c6c8aa3e405ba"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/aws/aws-sdk-php/zipball/7da2589f6e396740dd6528110f8bced4e6db4707",
-                "reference": "7da2589f6e396740dd6528110f8bced4e6db4707",
+                "url": "https://api.github.com/repos/aws/aws-sdk-php/zipball/78e62e72b3863f6fde996d63a21c6c8aa3e405ba",
+                "reference": "78e62e72b3863f6fde996d63a21c6c8aa3e405ba",
                 "shasum": ""
             },
             "require": {
@@ -229,9 +229,9 @@
             "support": {
                 "forum": "https://github.com/aws/aws-sdk-php/discussions",
                 "issues": "https://github.com/aws/aws-sdk-php/issues",
-                "source": "https://github.com/aws/aws-sdk-php/tree/3.411.0"
+                "source": "https://github.com/aws/aws-sdk-php/tree/3.411.1"
             },
-            "time": "2026-12-01T15:20:45+00:00"
+            "time": "2026-12-02T16:21:07+00:00"
         },
         {
             "name": "axiomasoft/azguard",
@@ -1518,7 +1518,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/documents",
-                "reference": "1908d2d4a76c1f2af7818e2a17957f25678601ee"
+                "reference": "512f2a4b0d6d874653191a1e4a9e2babd2ac84dd"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1539,7 +1539,7 @@
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",
                 "pestphp/pest-plugin-type-coverage": "^5.1",
-                "phpstan/phpstan": "^2.3",
+                "phpstan/phpstan": "^2.3.6",
                 "spatie/laravel-permission": "^8.0",
                 "symfony/yaml": "^8.0"
             },
@@ -1655,7 +1655,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/drive",
-                "reference": "48101311b924c11382ab6aa5367b26da07febd73"
+                "reference": "9504e5bd82c9403af5c84d6527dcbcbf6e03b91e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1675,7 +1675,7 @@
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",
                 "pestphp/pest-plugin-type-coverage": "^5.1",
-                "phpstan/phpstan": "^2.3",
+                "phpstan/phpstan": "^2.3.6",
                 "spatie/laravel-permission": "^8.0",
                 "symfony/yaml": "^8.0"
             },
@@ -1961,7 +1961,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/media",
-                "reference": "c00427a8de6e554c5e872bcaaa34ef134e36aaa5"
+                "reference": "b750baee989cf6a2166135dbe7bb2ef5b2a3bf3e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1978,7 +1978,7 @@
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",
                 "pestphp/pest-plugin-type-coverage": "^5.1",
-                "phpstan/phpstan": "^2.3"
+                "phpstan/phpstan": "^2.3.6"
             },
             "type": "library",
             "extra": {
@@ -2802,11 +2802,11 @@
         },
         {
             "name": "flexcrm/mod-collab",
-            "version": "dev-main",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Collab",
-                "reference": "88ff3d3f2649fa2f385bf4efa8220a6b780f5102"
+                "reference": "7742d41266a0f682f1b96e20c3816f87b928f726"
             },
             "require": {
                 "axiomasoft/vaulter-collaboration": "1.0.0",
@@ -2831,11 +2831,11 @@
         },
         {
             "name": "flexcrm/mod-document-templates",
-            "version": "dev-main",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/DocumentTemplates",
-                "reference": "cc27aa691ec1607b4781404fff2ca4145641edaf"
+                "reference": "671ffc512f7c4ac13aa561801477e6d691b2a99f"
             },
             "require": {
                 "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
@@ -2843,7 +2843,7 @@
                 "ext-sodium": "*",
                 "ext-xmlreader": "*",
                 "ext-zip": "*",
-                "flexcrm/mod-document-vault": "@dev",
+                "flexcrm/mod-document-vault": "*@dev",
                 "php": "^8.6",
                 "symfony/process": "^8.1"
             },
@@ -2860,11 +2860,11 @@
         },
         {
             "name": "flexcrm/mod-document-vault",
-            "version": "dev-main",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/DocumentVault",
-                "reference": "a003e14eed98f3302f1b4ddedab707e07462de8a"
+                "reference": "582a9cfe0ac5c828bd94674373b846c1a3a121ef"
             },
             "require": {
                 "aws/aws-sdk-php": "^3.322.9",
@@ -2889,11 +2889,11 @@
         },
         {
             "name": "flexcrm/mod-spreadsheets",
-            "version": "dev-main",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Spreadsheets",
-                "reference": "4b5bbb032654c03ee69da4762d5b39367b16c9bb"
+                "reference": "63dc070267d48fa9d4125011983474428d4fed07"
             },
             "require": {
                 "axiomasoft/vaulter-sheets": "1.0.0",
@@ -3049,16 +3049,16 @@
         },
         {
             "name": "guzzlehttp/guzzle",
-            "version": "8.6.1",
+            "version": "8.6.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/guzzle.git",
-                "reference": "5ce735a0c60d27cf1ad683d8c644119a228bcad7"
+                "reference": "d55f64afcb060d98a911f6c078e87059092f2aea"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/5ce735a0c60d27cf1ad683d8c644119a228bcad7",
-                "reference": "5ce735a0c60d27cf1ad683d8c644119a228bcad7",
+                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/d55f64afcb060d98a911f6c078e87059092f2aea",
+                "reference": "d55f64afcb060d98a911f6c078e87059092f2aea",
                 "shasum": ""
             },
             "require": {
@@ -3156,7 +3156,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/guzzle/issues",
-                "source": "https://github.com/guzzle/guzzle/tree/8.6.1"
+                "source": "https://github.com/guzzle/guzzle/tree/8.6.2"
             },
             "funding": [
                 {
@@ -3172,7 +3172,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-01T16:51:01+00:00"
+            "time": "2026-12-01T23:28:28+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -3467,16 +3467,16 @@
         },
         {
             "name": "laravel/framework",
-            "version": "v13.44.1",
+            "version": "v13.45.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/framework.git",
-                "reference": "8a8c4a84852869e13190d89f9da873cd9a70f14c"
+                "reference": "d511e1f6376ba37d2de4bd30cefc4acbd1b800ea"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/framework/zipball/8a8c4a84852869e13190d89f9da873cd9a70f14c",
-                "reference": "8a8c4a84852869e13190d89f9da873cd9a70f14c",
+                "url": "https://api.github.com/repos/laravel/framework/zipball/d511e1f6376ba37d2de4bd30cefc4acbd1b800ea",
+                "reference": "d511e1f6376ba37d2de4bd30cefc4acbd1b800ea",
                 "shasum": ""
             },
             "require": {
@@ -3696,7 +3696,7 @@
                 "issues": "https://github.com/laravel/framework/issues",
                 "source": "https://github.com/laravel/framework"
             },
-            "time": "2026-11-24T16:10:06+00:00"
+            "time": "2026-12-01T17:10:21+00:00"
         },
         {
             "name": "laravel/prompts",
@@ -3819,16 +3819,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.10.10",
+            "version": "2.10.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "3e956235b26ea34ea721a302e27eae9a32cb9ef0"
+                "reference": "6b3e51fc89ef73ae5f0178ebe4e426492c230c07"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/3e956235b26ea34ea721a302e27eae9a32cb9ef0",
-                "reference": "3e956235b26ea34ea721a302e27eae9a32cb9ef0",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6b3e51fc89ef73ae5f0178ebe4e426492c230c07",
+                "reference": "6b3e51fc89ef73ae5f0178ebe4e426492c230c07",
                 "shasum": ""
             },
             "require": {
@@ -3922,7 +3922,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-26T14:08:53+00:00"
+            "time": "2026-12-01T12:13:14+00:00"
         },
         {
             "name": "league/config",
@@ -4658,16 +4658,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.15.1",
+            "version": "3.15.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "ce0e5636fae7d1e99856eb70cae4c719a284aa08"
+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/ce0e5636fae7d1e99856eb70cae4c719a284aa08",
-                "reference": "ce0e5636fae7d1e99856eb70cae4c719a284aa08",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
                 "shasum": ""
             },
             "require": {
@@ -4686,13 +4686,13 @@
             "require-dev": {
                 "doctrine/dbal": "^3.6.3 || ^4.0",
                 "doctrine/orm": "^2.15.2 || ^3.0",
-                "friendsofphp/php-cs-fixer": "^v3.87.1",
-                "kylekatarnls/multi-tester": "^2.5.3",
-                "phpmd/phpmd": "^3.0@dev",
+                "friendsofphp/php-cs-fixer": "^3.95.32",
+                "kylekatarnls/multi-tester": "^2.6.1",
+                "phpmd/phpmd": "^3.0.0",
                 "phpstan/extension-installer": "^1.4.3",
-                "phpstan/phpstan": "^2.1.22",
-                "phpunit/phpunit": "^10.5.53",
-                "squizlabs/php_codesniffer": "^3.13.4 || ^4.0.0"
+                "phpstan/phpstan": "^2.3.7",
+                "phpunit/phpunit": "^10.5.67",
+                "squizlabs/php_codesniffer": "^4.0.4"
             },
             "bin": [
                 "bin/carbon"
@@ -4760,7 +4760,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-25T14:32:48+00:00"
+            "time": "2026-12-02T10:25:43+00:00"
         },
         {
             "name": "nette/schema",
@@ -5152,16 +5152,16 @@
         },
         {
             "name": "open-telemetry/context",
-            "version": "1.6.0",
+            "version": "1.7.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/opentelemetry-php/context.git",
-                "reference": "711e7291d9cf8a984c059c5afd926e45ab444b7f"
+                "reference": "7105441b23cfa89fed4c701465648db7a973d945"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/opentelemetry-php/context/zipball/711e7291d9cf8a984c059c5afd926e45ab444b7f",
-                "reference": "711e7291d9cf8a984c059c5afd926e45ab444b7f",
+                "url": "https://api.github.com/repos/opentelemetry-php/context/zipball/7105441b23cfa89fed4c701465648db7a973d945",
+                "reference": "7105441b23cfa89fed4c701465648db7a973d945",
                 "shasum": ""
             },
             "require": {
@@ -5173,7 +5173,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "1.6.x-dev"
+                    "dev-main": "1.7.x-dev"
                 }
             },
             "autoload": {
@@ -5206,20 +5206,20 @@
                 "issues": "https://github.com/open-telemetry/opentelemetry-php/issues",
                 "source": "https://github.com/open-telemetry/opentelemetry-php"
             },
-            "time": "2026-11-05T11:54:49+00:00"
+            "time": "2026-12-04T01:41:45+00:00"
         },
         {
             "name": "open-telemetry/sdk",
-            "version": "1.18.0",
+            "version": "1.19.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/opentelemetry-php/sdk.git",
-                "reference": "d6a4c614f217f8492ab2e15f6ec00021c9b026ea"
+                "reference": "39370f4fd2a5e567bd1742923bfeb408b29b0bc5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/opentelemetry-php/sdk/zipball/d6a4c614f217f8492ab2e15f6ec00021c9b026ea",
-                "reference": "d6a4c614f217f8492ab2e15f6ec00021c9b026ea",
+                "url": "https://api.github.com/repos/opentelemetry-php/sdk/zipball/39370f4fd2a5e567bd1742923bfeb408b29b0bc5",
+                "reference": "39370f4fd2a5e567bd1742923bfeb408b29b0bc5",
                 "shasum": ""
             },
             "require": {
@@ -5267,7 +5267,7 @@
                     ]
                 },
                 "branch-alias": {
-                    "dev-main": "1.18.x-dev"
+                    "dev-main": "1.19.x-dev"
                 }
             },
             "autoload": {
@@ -5307,7 +5307,7 @@
                 "issues": "https://github.com/open-telemetry/opentelemetry-php/issues",
                 "source": "https://github.com/open-telemetry/opentelemetry-php"
             },
-            "time": "2026-11-26T01:07:02+00:00"
+            "time": "2026-12-04T01:41:45+00:00"
         },
         {
             "name": "open-telemetry/sem-conv",
@@ -9659,5 +9659,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.6.0"
 }

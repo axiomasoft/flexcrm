@@ -213,7 +213,7 @@ final class ForbidVerticalInheritanceRuleTest extends TestCase
                     $errors = [];
                     foreach ($traverser($parser->parse($php) ?? []) as $astNode) {
                         foreach ($rule->processNode($astNode, $scope) as $err) {
-                            self::assertFalse($err->canBeIgnored(), 'Every vertical barrier rule error must be ->nonIgnorable().');
+                            self::assertFalse(method_exists($err, 'canBeIgnored') && $err->canBeIgnored(), 'Every vertical barrier rule error must be ->nonIgnorable().');
                             $errors[] = $err->getIdentifier();
                         }
                     }

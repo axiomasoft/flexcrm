@@ -268,7 +268,9 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         $targetsEnrolled = false;
         $txLevel = 0;
         $conn = $this->createMock(Connection::class);
-        $conn->method('transactionLevel')->willReturnCallback(static fn (): int => $txLevel);
+        $conn->method('transactionLevel')->willReturnCallback(static function () use (&$txLevel): int {
+            return $txLevel;
+        });
         $conn->method('beginTransaction')->willReturnCallback(static function () use (&$txLevel): void {
             ++$txLevel;
         });

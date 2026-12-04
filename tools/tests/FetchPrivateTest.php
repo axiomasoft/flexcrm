@@ -334,7 +334,10 @@ final class FetchPrivateTest extends TestCase
             }
 
             $bootstrapApp = (string) file_get_contents($cellDir . '/bootstrap/app.php');
-            $this->assertStringContainsString('Service::configure', $bootstrapApp);
+            $this->assertTrue(
+                str_contains($bootstrapApp, 'Service::configure') || str_contains($bootstrapApp, 'CellBootstrap::create'),
+                "Bootstrap in {$cell} must use Service::configure or CellBootstrap::create",
+            );
             $runtimeService = (string) file_get_contents($this->repoRoot . '/packages/runtime/src/Service.php');
             $this->assertStringContainsString('withEvents(discover: false)', $runtimeService);
 
@@ -421,7 +424,7 @@ final class FetchPrivateTest extends TestCase
 
         // 4. Validate all contracts/_shared/*.schema.json examples against their own schemas
         $sharedContracts = glob($this->repoRoot . '/contracts/_shared/*.schema.json') ?: [];
-        $this->assertCount(7, $sharedContracts);
+        $this->assertCount(9, $sharedContracts);
         foreach ($sharedContracts as $contractPath) {
             $schema = json_decode((string) file_get_contents($contractPath), false, 512, JSON_THROW_ON_ERROR);
             $this->assertNotEmpty($schema->examples ?? [], "Expected examples in {$contractPath}");

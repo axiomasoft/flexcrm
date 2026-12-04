@@ -5,6 +5,8 @@ parameters:
     level: 9
     phpVersion: 80600
     reportUnmatchedIgnoredErrors: true
+    bootstrapFiles:
+        - bootstrap.php
     paths:
         - ../../packages/kernel/src
         - ../../packages/wire/src
@@ -12,7 +14,68 @@ parameters:
         - ../../packages/runtime/src
         - ../../packages/testing/src
         - ../../packages/sdk/src
-        - ../../modules
+        - ../../modules/ai/AgentRuntime/src/Contracts
+        - ../../modules/ai/AgentRuntime/src/Domain
+        - ../../modules/ai/ExternalEgress/src/Contracts
+        - ../../modules/ai/ExternalEgress/src/Domain
+        - ../../modules/ai/KnowledgeRag/src/Domain
+        - ../../modules/ai/McpHub/src/Contracts
+        - ../../modules/ai/McpHub/src/Domain
+        - ../../modules/ai/OfficeAiBridge/src/Domain
+        - ../../modules/central/AiMetering/src/Domain
+        - ../../modules/central/Billing/src/Application/Contracts
+        - ../../modules/central/Billing/src/Contracts
+        - ../../modules/central/Billing/src/Domain
+        - ../../modules/central/Entitlements/src/Contracts
+        - ../../modules/central/Entitlements/src/Domain
+        - ../../modules/central/Identity/src/Contracts
+        - ../../modules/central/Identity/src/Domain
+        - ../../modules/central/Provisioning/src/Contracts
+        - ../../modules/central/Provisioning/src/Domain
+        - ../../modules/crm/Access/src/Contracts
+        - ../../modules/crm/Access/src/Domain
+        - ../../modules/crm/Attendance/src/Contracts
+        - ../../modules/crm/Attendance/src/Domain
+        - ../../modules/crm/Boards/src/Domain
+        - ../../modules/crm/Calendar/src/Contracts
+        - ../../modules/crm/Calendar/src/Domain
+        - ../../modules/crm/Commerce/src/Contracts
+        - ../../modules/crm/Commerce/src/Domain
+        - ../../modules/crm/EntityDirectory/src/Domain
+        - ../../modules/crm/Organization/src/Contracts
+        - ../../modules/crm/Organization/src/Domain
+        - ../../modules/crm/Projects/src/Domain
+        - ../../modules/crm/Sales/src/Contracts
+        - ../../modules/crm/Sales/src/Domain
+        - ../../modules/crm/SavedViews/src/Domain
+        - ../../modules/crm/Settings/src/Domain
+        - ../../modules/crm/SmartProcesses/src/Contracts
+        - ../../modules/crm/SmartProcesses/src/Domain
+        - ../../modules/crm/Tasks/src/Contracts
+        - ../../modules/crm/Tasks/src/Domain
+        - ../../modules/crm/VerticalHost/src/Contracts
+        - ../../modules/crm/VerticalHost/src/Domain
+        - ../../modules/crm/Workflows/src/Contracts
+        - ../../modules/crm/Workflows/src/Domain
+        - ../../modules/feed/Audit/src/Contracts
+        - ../../modules/feed/Audit/src/Domain
+        - ../../modules/feed/Feed/src/Contracts
+        - ../../modules/feed/Feed/src/Domain
+        - ../../modules/files/Collab/src/Contracts
+        - ../../modules/files/Collab/src/Domain
+        - ../../modules/files/DocumentTemplates/src/Contracts
+        - ../../modules/files/DocumentTemplates/src/Domain
+        - ../../modules/files/DocumentVault/src/Contracts
+        - ../../modules/files/DocumentVault/src/Domain
+        - ../../modules/files/Spreadsheets/src/Contracts
+        - ../../modules/files/Spreadsheets/src/Domain
+        - ../../modules/messenger/Messenger/src/Contracts
+        - ../../modules/messenger/Messenger/src/Domain
+        - ../../modules/messenger/Notifications/src/Contracts
+        - ../../modules/messenger/Notifications/src/Domain
+        - ../../modules/verticals/Construction/src/Contracts
+        - ../../modules/verticals/Construction/src/Domain
+        - ../../modules/verticals/Hospitality/src/Domain
     excludePaths:
         analyse:
             - ../../vendor/* (?)

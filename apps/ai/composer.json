@@ -80,7 +80,11 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "flexcrm/mod-mcp-hub": "1.0.0"
+                    "flexcrm/mod-agent-runtime": "0.1.0",
+                    "flexcrm/mod-external-egress": "0.1.0",
+                    "flexcrm/mod-knowledge-rag": "0.1.0",
+                    "flexcrm/mod-mcp-hub": "0.1.0",
+                    "flexcrm/mod-office-ai-bridge": "0.1.0"
                 }
             }
         },

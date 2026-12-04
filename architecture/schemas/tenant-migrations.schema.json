@@ -142,7 +142,7 @@
         },
         "path": {
           "type": "string",
-          "pattern": "^(?:apps/(?:crm|files|messenger|feed|ai)|modules/verticals/[A-Za-z0-9_]+|packages/outbox)/database/migrations/[A-Za-z0-9_]+\\.php$"
+          "pattern": "^(?:apps/(?:crm|files|messenger|feed|ai)/database/migrations|apps/crm/database/migrations/(?:mod|integration)|modules/crm/[A-Za-z0-9_]+/src/Infrastructure/Migrations|modules/verticals/[A-Za-z0-9_]+/database/migrations|modules/verticals/[A-Za-z0-9_]+/migrations/vert-[a-z0-9_-]+|packages/outbox/database/migrations)/[A-Za-z0-9_]+\\.php$"
         },
         "checksum_sha256": {
           "type": "string",

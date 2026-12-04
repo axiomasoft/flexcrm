@@ -65,7 +65,7 @@ final class EventsAuditServiceProvider extends ServiceProvider
         $this->app->when(PgAuditArchiveCopy::class)->needs(Connection::class)->give(fn () => $this->app->make('db')->connection());
         $this->app->bindIf(CellProcessScope::class, static fn (): CellProcessScope => new CellProcessScope(
             gucPrefix: 'flexcrm',
-            searchPath: ['feed', 'feed', 'audit', 'integration', 'ext', 'pg_temp'],
+            searchPath: ['feed', 'audit', 'integration', 'ext', 'pg_temp'],
             scopeGucNoun: 'company',
             envPrefix: 'AUDIT_',
             deniedErrorCode: 'audit_scope_denied',

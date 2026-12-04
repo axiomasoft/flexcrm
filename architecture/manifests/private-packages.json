@@ -230,7 +230,7 @@
       "local_path": "~/projects/packages/azguard",
       "url": "https://github.com/axiomasoft/azguard.git",
       "base_sha": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
-      "commit": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
+      "commit": "72c7174ed2ef72e697d148e1983a3bc0ed22c257",
       "token_env": "AZGUARD_TOKEN",
       "consumers": [
         "crm",
@@ -272,7 +272,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "7e5b96884e960a9a04ac38196863eea3baa036c5",
+      "tree_sha256": "459dc4b1660d223db35605ec97987444fb6fa035",
       "branch": "main",
       "worktree_clean": true
     },
@@ -595,7 +595,7 @@
       "local_path": "~/projects/packages/vaulter",
       "url": "https://github.com/axiomasoft/vaulter.git",
       "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
-      "commit": "0b065ea0981b5e3812f0b7894b443702ad816ecb",
+      "commit": "30ebf5d0136a37c67370ef82365c60464c095d72",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -653,8 +653,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "bda5467751db266b434171eea88fd897158986ea",
-      "branch": "chore/php86-s21-hygiene",
+      "tree_sha256": "ae62ba1207786cddd27013c63e71eef15e5433bf",
+      "branch": "main",
       "worktree_clean": true
     },
     {

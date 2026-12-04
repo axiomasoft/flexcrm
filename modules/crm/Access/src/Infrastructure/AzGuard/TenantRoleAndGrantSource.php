@@ -8,7 +8,6 @@ use AzGuard\Attributes\AsSource;
 use AzGuard\Contracts\Authorization\EvaluationContext;
 use AzGuard\Contracts\Sources\AssignmentScopeSelection;
 use AzGuard\Contracts\Sources\DescribesSchema;
-use AzGuard\Contracts\Sources\DynamicRoleSource;
 use AzGuard\Contracts\Sources\FiltersQueries;
 use AzGuard\Contracts\Sources\ProvidesGrants;
 use AzGuard\Contracts\Sources\ProvidesRoleGrants;
@@ -31,12 +30,12 @@ use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
 
 /**
- * Live `AzGuard\Contracts\Sources\DynamicRoleSource` backed by `access.acc_roles`,
+ * Live `AzGuard\Contracts\Sources\ProvidesGrants` + `ProvidesRoleGrants` + `FiltersQueries` backed by `access.acc_roles`,
  * `access.acc_role_permissions`, `access.acc_role_assignments`, `access.acc_active_role_sessions`,
  * and `access.acc_entity_shares` (`ADR-N18`, `S05 §2.1`).
  */
 #[AsSource('flexcrm.dynamic_roles')]
-final readonly class TenantRoleAndGrantSource implements DynamicRoleSource, ProvidesRoleGrants, DescribesSchema
+final readonly class TenantRoleAndGrantSource implements ProvidesGrants, ProvidesRoleGrants, FiltersQueries, DescribesSchema
 {
     public const string SOURCE_ID = 'flexcrm.dynamic_roles';
 
@@ -63,7 +62,6 @@ final readonly class TenantRoleAndGrantSource implements DynamicRoleSource, Prov
             id: $this->id(),
             class: self::class,
             capabilities: [
-                DynamicRoleSource::class,
                 ProvidesGrants::class,
                 ProvidesRoleGrants::class,
                 FiltersQueries::class,

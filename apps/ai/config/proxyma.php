@@ -11,9 +11,6 @@ return [
     // Dedicated tenant DB connection with `search_path = ai_pxm, ext, pg_temp` (same `acc_<hex>` DB for joint claims).
     'connection' => 'tenant_ai_pxm',
 
-    // Upstream PR-PX1 (`P0.8`): explicit target PG 19 schema alongside connection `search_path` (`0` objects in `public`).
-    'schema' => 'ai_pxm',
-
     'table_prefix' => 'pxm_',
 
     // Runtime requests ALWAYS bind explicit `<account_id>:<company_id>` tenant keys; `TenantKey::SYSTEM` is fallback sentinel only.
@@ -94,13 +91,6 @@ return [
             'diadoc-api.kontur.ru', 'online.sbis.ru', 'zakupki.gov.ru',
         ], $russianCa),
         'proxy_bundles' => ['gost-egress-gateway.internal' => $gostSecrets.'/proxy-ca.pem'],
-        'proxy_client_certs' => [
-            'gost-egress-gateway.internal' => [
-                'cert_path' => $gostSecrets.'/client.crt',
-                'key_path' => $gostSecrets.'/client.key',
-            ],
-        ],
-        'origin_client_certs' => [],
     ],
 
     'extensions' => [
