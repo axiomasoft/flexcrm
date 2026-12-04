@@ -9,6 +9,7 @@ use FlexCrm\Tools\ProvisionSim\PresetProjectionGenerator;
 use FlexCrm\Tools\ProvisionSim\PresetRegistry;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimRunner;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimTeardown;
+use FlexCrm\Tools\ProvisionSim\ProvisionSimulator;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimVerifier;
 
 $root = dirname(__DIR__, 2);
@@ -19,11 +20,22 @@ if (is_file($toolsAutoload)) {
 
 spl_autoload_register(static function (string $class) use ($root): void {
     $prefixes = [
+        'FlexChassis\\Kernel\\' => '/packages/kernel/src/',
+        'FlexChassis\\Outbox\\' => '/packages/outbox/src/',
+        'FlexChassis\\Runtime\\' => '/packages/runtime/src/',
+        'FlexChassis\\Testing\\' => '/packages/testing/src/',
+        'FlexChassis\\Wire\\' => '/packages/wire/src/',
+        'FlexCrm\\Sdk\\' => '/packages/sdk/src/',
         'FlexCrm\\Tools\\ProvisionSim\\' => '/tools/provision-sim/src/',
         'FlexCrm\\DbVerify\\' => '/tools/db-verify/src/',
         'FlexCrm\\Modules\\Provisioning\\' => '/modules/central/Provisioning/src/',
-        'FlexCrm\Modules\Identity\\' => '/modules/central/Identity/src/',
-        'FlexCrm\Modules\Organization\\' => '/modules/crm/Organization/src/',
+        'FlexCrm\\Modules\\Identity\\' => '/modules/central/Identity/src/',
+        'FlexCrm\\Modules\\Entitlements\\' => '/modules/central/Entitlements/src/',
+        'FlexCrm\\Modules\\Billing\\' => '/modules/central/Billing/src/',
+        'FlexCrm\\Modules\\Organization\\' => '/modules/crm/Organization/src/',
+        'FlexCrm\\Modules\\Access\\' => '/modules/crm/Access/src/',
+        'FlexCrm\\Modules\\VerticalHost\\' => '/modules/crm/VerticalHost/src/',
+        'FlexCrm\\Modules\\McpHub\\' => '/modules/ai/McpHub/src/',
     ];
     foreach ($prefixes as $prefix => $dir) {
         if (str_starts_with($class, $prefix)) {
@@ -38,14 +50,17 @@ spl_autoload_register(static function (string $class) use ($root): void {
 });
 
 $argvList = array_slice($argv, 1);
-$command = $argvList[0] ?? '';
-$rest = array_slice($argvList, 1);
+$firstArg = $argvList[0] ?? '';
+$command = str_starts_with($firstArg, '--') ? '' : $firstArg;
+$rest = $command === '' ? $argvList : array_slice($argvList, 1);
 
 $jsonMode = in_array('--json', $rest, true);
 $exportFlag = in_array('--export', $rest, true);
 $checkFlag = in_array('--check', $rest, true);
 $profileOpt = null;
 $confirmDb = null;
+$presetOpt = null;
+$receiptOut = null;
 $positional = [];
 
 foreach ($rest as $arg) {
@@ -53,12 +68,30 @@ foreach ($rest as $arg) {
         $profileOpt = substr($arg, 10);
     } elseif (str_starts_with($arg, '--confirm-db=')) {
         $confirmDb = substr($arg, 13);
+    } elseif (str_starts_with($arg, '--preset=')) {
+        $presetOpt = substr($arg, 9);
+    } elseif (str_starts_with($arg, '--receipt-out=')) {
+        $receiptOut = substr($arg, 14);
     } elseif (!str_starts_with($arg, '--')) {
         $positional[] = $arg;
     }
 }
 
-$emit = static function (array $payload, int $exitCode) use ($jsonMode): never {
+$emit = static function (array $payload, int $exitCode) use ($jsonMode, $receiptOut): never {
+    if (is_string($receiptOut) && $receiptOut !== '') {
+        $dir = dirname($receiptOut);
+        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+            fwrite(STDERR, sprintf("Failed to create receipt directory '%s'.\n", $dir));
+            exit(1);
+        }
+        $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n";
+        $tmp = $receiptOut.'.tmp.'.bin2hex(random_bytes(4));
+        if (file_put_contents($tmp, $encoded, LOCK_EX) === false || !rename($tmp, $receiptOut)) {
+            @unlink($tmp);
+            fwrite(STDERR, sprintf("Failed writing receipt to '%s'.\n", $receiptOut));
+            exit(1);
+        }
+    }
     if ($jsonMode) {
         fwrite(STDOUT, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
     } else {
@@ -79,6 +112,12 @@ try {
         }
         $result = $exportFlag ? $generator->export($profileOpt) : $generator->check($profileOpt);
         $emit($result, ($result['ok'] ?? false) === true ? 0 : 1);
+    }
+
+    if ($presetOpt !== null && ($command === '' || $command === 'simulate')) {
+        $simulator = new ProvisionSimulator($root, $registry);
+        $result = $simulator->simulate($presetOpt, $profileOpt);
+        $emit($result, ($result['passed'] ?? false) === true ? 0 : 1);
     }
 
     $bootstrap = $root.'/packages/runtime/src/bootstrap.php';
@@ -116,7 +155,7 @@ try {
 
     $emit([
         'ok' => false,
-        'error' => 'Usage: provision-sim <presets --export|--check | run <preset> | verify <account_id> | teardown <account_id> --confirm-db=<db>> [--json]',
+        'error' => 'Usage: provision-sim <presets --export|--check | --preset=<name|all> [--receipt-out=<path>] | run <preset> | verify <account_id> | teardown <account_id> --confirm-db=<db>> [--json]',
     ], 2);
 } catch (UnsafeDatabaseTargetException $guardFailure) {
     if ($jsonMode) {

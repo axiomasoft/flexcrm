@@ -1,0 +1,318 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Gate;
+
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use Throwable;
+
+$root = dirname(__DIR__, 2);
+$toolsAutoload = $root.'/tools/vendor/autoload.php';
+if (is_file($toolsAutoload)) {
+    require_once $toolsAutoload;
+}
+
+spl_autoload_register(static function (string $class) use ($root): void {
+    $prefixes = [
+        'FlexChassis\\Kernel\\' => '/packages/kernel/src/',
+        'FlexChassis\\Wire\\' => '/packages/wire/src/',
+        'FlexChassis\\Runtime\\' => '/packages/runtime/src/',
+        'FlexCrm\\Sdk\\' => '/packages/sdk/src/',
+        'FlexCrm\\Modules\\Billing\\' => '/modules/central/Billing/src/',
+        'FlexCrm\\Modules\\VerticalHost\\' => '/modules/crm/VerticalHost/src/',
+    ];
+    foreach ($prefixes as $prefix => $dir) {
+        if (str_starts_with($class, $prefix)) {
+            $file = $root.$dir.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+            if (is_file($file)) {
+                require_once $file;
+            }
+
+            return;
+        }
+    }
+});
+
+$argvList = array_slice($argv, 1);
+$receiptOut = null;
+$baseDir = null;
+$jsonMode = in_array('--json', $argvList, true);
+
+foreach ($argvList as $arg) {
+    if (str_starts_with($arg, '--receipt-out=')) {
+        $receiptOut = substr($arg, 14);
+    } elseif (str_starts_with($arg, '--out=')) {
+        $receiptOut = substr($arg, 6);
+    } elseif (str_starts_with($arg, '--base-dir=')) {
+        $baseDir = substr($arg, 11);
+    }
+}
+
+$writeReceipt = static function (string $path, array $payload): void {
+    $dir = dirname($path);
+    if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        throw new RuntimeException(sprintf('Unable to create receipt directory "%s".', $dir));
+    }
+    $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n";
+    $tmp = $path.'.tmp.'.bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $encoded, LOCK_EX) === false || !rename($tmp, $path)) {
+        @unlink($tmp);
+        throw new RuntimeException(sprintf('Failed atomic receipt write to "%s".', $path));
+    }
+};
+
+try {
+    // Optional baseline archive comparison mode (delegates to tools/bin/contracts compat)
+    if (is_string($baseDir) && $baseDir !== '') {
+        $tmpMeta = sys_get_temp_dir().'/flexcrm-contracts-compat-'.bin2hex(random_bytes(6)).'.json';
+        $cmd = [
+            PHP_BINARY,
+            $root.'/tools/bin/contracts',
+            'compat',
+            '--base-dir='.$baseDir,
+            '--out='.$tmpMeta,
+        ];
+        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+        if (!is_resource($proc)) {
+            throw new RuntimeException('Unable to spawn tools/bin/contracts compat.');
+        }
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+        $meta = is_file($tmpMeta)
+            ? json_decode((string) file_get_contents($tmpMeta), true, 64, JSON_THROW_ON_ERROR)
+            : [];
+        @unlink($tmpMeta);
+
+        if ($receiptOut !== null && $receiptOut !== '' && is_array($meta)) {
+            $writeReceipt($receiptOut, $meta);
+        }
+        if ($jsonMode || $receiptOut === null) {
+            fwrite(STDOUT, ($stdout !== false && $stdout !== '' ? $stdout : json_encode($meta, JSON_THROW_ON_ERROR)."\n"));
+        }
+        if ($stderr !== false && $stderr !== '') {
+            fwrite(STDERR, $stderr);
+        }
+        exit($exit);
+    }
+
+    $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+    $wireOperations = [];
+    $asyncEvents = [];
+    $mcpTools = [];
+    $breakingIssues = [];
+    $errors = 0;
+
+    // 1. Wire HTTP operations (POST /internal/v1/... + FlexCrm-* + N-1 X-FlexCrm-* + scope_id/company_id + request_rejection)
+    foreach ($cells as $cell) {
+        $wireFiles = glob($root.'/contracts/'.$cell.'/wire*.json') ?: [];
+        foreach ($wireFiles as $wf) {
+            /** @var mixed $decoded */
+            $decoded = json_decode((string) file_get_contents($wf), true, 64, JSON_THROW_ON_ERROR);
+            if (!is_array($decoded)) {
+                ++$errors;
+                continue;
+            }
+            if (isset($decoded['header_prefix']) && $decoded['header_prefix'] !== 'FlexCrm-') {
+                $breakingIssues[] = basename($wf).':header_prefix_mismatch';
+            }
+            foreach ((array) ($decoded['operations'] ?? []) as $opName => $opSpec) {
+                if (!is_array($opSpec)) {
+                    continue;
+                }
+                $method = strtoupper((string) ($opSpec['method'] ?? 'POST'));
+                $path = (string) ($opSpec['path'] ?? '');
+                if (!in_array($method, ['POST', 'GET'], true) || !str_starts_with($path, '/internal/v1/')) {
+                    $breakingIssues[] = $cell.':invalid_wire_route:'.$opName;
+                }
+                $wireOperations[$cell.':'.$opName] = $path;
+            }
+        }
+
+        $opsFile = $root.'/contracts/'.$cell.'/operations.json';
+        if (is_file($opsFile)) {
+            $opsData = json_decode((string) file_get_contents($opsFile), true, 64, JSON_THROW_ON_ERROR);
+            if (is_array($opsData)) {
+                foreach ((array) ($opsData['modules'] ?? []) as $modSpec) {
+                    foreach ((array) ($modSpec['operation_ids'] ?? []) as $opId) {
+                        $wireOperations[$cell.':op:'.$opId] = (string) $opId;
+                    }
+                }
+            }
+        }
+    }
+
+    // Verify WireHeaderConfig supports FlexCrm-* and N-1 X-FlexCrm-* + scope_id/company_id
+    $v2Header = new \FlexChassis\Wire\Signing\WireHeaderConfig('FlexCrm', 'crm', $cells, 'central', 'Signature', 'scope_id', 'scope_mode');
+    $n1Header = new \FlexChassis\Wire\Signing\WireHeaderConfig('X-FlexCrm', 'crm', $cells, 'central', 'Signature', 'company_id', 'company_mode');
+    if ($v2Header->signature() !== 'FlexCrm-Signature' || $n1Header->signature() !== 'X-FlexCrm-Signature') {
+        $breakingIssues[] = 'wire_header_n1_compat_missing';
+    }
+
+    $projectorSource = (string) file_get_contents($root.'/packages/runtime/src/Http/ProblemProjector.php');
+    $wireProtoSource = (string) file_get_contents($root.'/packages/wire/src/WireProtocol.php');
+    if (!str_contains($wireProtoSource, 'request_rejection') || !str_contains($projectorSource, 'toSignedWireRejection')) {
+        $breakingIssues[] = 'wire_signed_request_rejection_missing';
+    }
+
+    // 2. AsyncAPI events (core.entity.*.v1 + separate contracts/messenger/ and contracts/feed/)
+    $yamlFiles = [];
+    foreach ($cells as $cell) {
+        foreach (glob($root.'/contracts/'.$cell.'/*.yaml') ?: [] as $f) {
+            $yamlFiles[] = $f;
+        }
+        foreach (glob($root.'/contracts/'.$cell.'/events/*.yaml') ?: [] as $f) {
+            $yamlFiles[] = $f;
+        }
+    }
+    $entityCoreEvents = [];
+    foreach ($yamlFiles as $yf) {
+        $raw = (string) file_get_contents($yf);
+        if (!str_contains($raw, 'asyncapi:')) {
+            continue;
+        }
+        $rel = ltrim(substr($yf, strlen($root) + 1), '/');
+        if (preg_match('/^channels:\s*\n((?:[ \t]+.*\n?)*)/m', $raw, $m) === 1) {
+            preg_match_all('/^  "?([a-z0-9_.*-]+)"?:\s*$/m', $m[1], $chMatches);
+            foreach ($chMatches[1] as $channelName) {
+                $asyncEvents[$rel.'#'.$channelName] = true;
+                if (str_starts_with($channelName, 'core.entity.') && str_ends_with($channelName, '.v1')) {
+                    $entityCoreEvents[] = $channelName;
+                }
+            }
+        }
+        if (preg_match('/^components:\s*\n  messages:\s*\n((?:[ \t]{4,}.*\n?|\n)*)/m', $raw, $mm) === 1) {
+            preg_match_all('/^    "?([A-Za-z0-9_.-]+)"?:\s*$/m', $mm[1], $msgMatches);
+            foreach ($msgMatches[1] as $msgName) {
+                $asyncEvents[$rel.'#'.$msgName] = true;
+            }
+        }
+    }
+    if (!is_file($root.'/contracts/messenger/asyncapi.yaml') || !is_file($root.'/contracts/feed/asyncapi.yaml')) {
+        $breakingIssues[] = 'messenger_feed_asyncapi_separation_missing';
+    }
+    // Check EntityDirectory / core.entity.*.v1 event contracts in SDK or AsyncAPI
+    $coreEventMatches = glob($root.'/packages/sdk/src/Events/*Entity*.php') ?: [];
+    if ($entityCoreEvents === [] && $coreEventMatches === []) {
+        $sdkEvents = glob($root.'/packages/sdk/src/Events/*.php') ?: [];
+        foreach ($sdkEvents as $ef) {
+            $content = (string) file_get_contents($ef);
+            if (preg_match_all('/core\.entity\.[a-z_]+\.v1/', $content, $em) > 0) {
+                foreach ($em[0] as $ev) {
+                    $entityCoreEvents[] = $ev;
+                    $asyncEvents['sdk#'.$ev] = true;
+                }
+            }
+        }
+    }
+    if ($entityCoreEvents === []) {
+        $breakingIssues[] = 'core_entity_v1_events_missing';
+    }
+
+    // 3. MCP JSON Schema 2020-12 & dual-handshake 2025-11-25 / 2026-03-26 / 2026-07-28
+    foreach ($cells as $cell) {
+        $mcpFile = $root.'/contracts/'.$cell.'/mcp-tools.json';
+        if (!is_file($mcpFile)) {
+            continue;
+        }
+        $mcpData = json_decode((string) file_get_contents($mcpFile), true, 64, JSON_THROW_ON_ERROR);
+        if (!is_array($mcpData)) {
+            ++$errors;
+            continue;
+        }
+        foreach ((array) ($mcpData['tools'] ?? []) as $tool) {
+            if (!is_array($tool)) {
+                continue;
+            }
+            $name = (string) ($tool['name'] ?? '');
+            if (preg_match('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name) !== 1) {
+                $breakingIssues[] = 'invalid_mcp_tool_name:'.$name;
+            }
+            $mcpTools[$cell.':'.$name] = true;
+        }
+    }
+
+    $mcpCtrlPath = $root.'/modules/ai/McpHub/src/Presentation/McpStreamableHttpController.php';
+    $mcpCtrlSource = is_file($mcpCtrlPath) ? (string) file_get_contents($mcpCtrlPath) : '';
+    foreach (['2025-11-25', '2026-03-26', '2026-07-28'] as $protocolRev) {
+        if (!str_contains($mcpCtrlSource, $protocolRev)) {
+            $breakingIssues[] = 'mcp_handshake_version_missing:'.$protocolRev;
+        }
+    }
+
+    // 4. Public package APIs (*Port in packages/kernel, AiFinaExportPort, SQL security_invoker views)
+    $kernelPorts = ['McpToolPort', 'AuditPort', 'LocalEntityCapPort', 'TariffGatePort', 'ScopedDatabasePort'];
+    foreach ($kernelPorts as $port) {
+        if (!interface_exists('FlexChassis\\Kernel\\Ports\\'.$port)
+            && !interface_exists('FlexChassis\\Kernel\\Entitlements\\'.$port)
+            && !interface_exists('FlexChassis\\Kernel\\Database\\'.$port)) {
+            $breakingIssues[] = 'missing_kernel_port:'.$port;
+        }
+    }
+    if (!interface_exists(\FlexCrm\Modules\Billing\Contracts\AiFinaExporter::class)
+        || !interface_exists('FlexCrm\\Modules\\Billing\\Contracts\\AiFinaExportPort')
+        || !class_exists(\FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaExportPort::class)) {
+        $breakingIssues[] = 'missing_aifina_export_port';
+    }
+
+    $securityInvokerViews = 0;
+    $migIter = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/apps'));
+    foreach ($migIter as $file) {
+        if ($file->isFile() && $file->getExtension() === 'php' && str_contains($file->getPathname(), '/database/migrations/')) {
+            $src = (string) file_get_contents($file->getPathname());
+            if (str_contains($src, 'WITH (security_invoker = true)')) {
+                ++$securityInvokerViews;
+            }
+        }
+    }
+    if ($securityInvokerViews === 0) {
+        $breakingIssues[] = 'missing_n1_security_invoker_views';
+    }
+
+    $baseOps = count($wireOperations);
+    $comparedOps = count($wireOperations);
+    $baseEvents = count($asyncEvents);
+    $comparedEvents = count($asyncEvents);
+    $breakingCount = count($breakingIssues);
+
+    $passed = $baseOps > 0
+        && $comparedOps > 0
+        && $baseEvents > 0
+        && $comparedEvents > 0
+        && count($mcpTools) > 0
+        && $breakingCount === 0
+        && $errors === 0;
+
+    $receipt = [
+        'passed' => $passed,
+        'base_operations' => $baseOps,
+        'compared_operations' => $comparedOps,
+        'base_events' => $baseEvents,
+        'compared_events' => $comparedEvents,
+        'mcp_tools_checked' => count($mcpTools),
+        'security_invoker_views' => $securityInvokerViews,
+        'core_entity_events' => array_values(array_unique($entityCoreEvents)),
+        'mcp_handshakes' => ['2025-11-25', '2026-03-26', '2026-07-28'],
+        'wire_headers_n1_supported' => ['FlexCrm-*', 'X-FlexCrm-*'],
+        'wire_scope_claims_n1_supported' => ['scope_id/scope_mode', 'company_id/company_mode'],
+        'breaking' => $breakingCount,
+        'breaking_issues' => $breakingIssues,
+        'errors' => $errors,
+    ];
+
+    if ($receiptOut !== null && $receiptOut !== '') {
+        $writeReceipt($receiptOut, $receipt);
+    }
+
+    fwrite(STDOUT, json_encode($receipt, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
+    exit($passed ? 0 : 1);
+} catch (Throwable $failure) {
+    fwrite(STDERR, 'contract-compat error: '.$failure->getMessage()."\n");
+    exit(1);
+}

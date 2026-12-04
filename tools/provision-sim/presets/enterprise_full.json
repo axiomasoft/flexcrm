@@ -1,0 +1,251 @@
+{
+    "preset": {
+        "accounts": [
+            {
+                "account_key": "enterprise",
+                "cloned_roles": {
+                    "cns_project_director": "department_head",
+                    "cns_safety_officer": "employee"
+                },
+                "departments": [
+                    {
+                        "code": "ent_board",
+                        "company_code": "ent_hq",
+                        "name": "Executive Board",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "ent_audit",
+                        "company_code": "ent_hq",
+                        "name": "Internal Audit",
+                        "parent_code": "ent_board",
+                        "sort_order": 2
+                    },
+                    {
+                        "code": "east_ops",
+                        "company_code": "ent_east",
+                        "name": "East Operations",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "east_site",
+                        "company_code": "ent_east",
+                        "name": "East Site Alpha",
+                        "parent_code": "east_ops",
+                        "sort_order": 2
+                    },
+                    {
+                        "code": "west_ops",
+                        "company_code": "ent_west",
+                        "name": "West Operations",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "west_fin",
+                        "company_code": "ent_west",
+                        "name": "West Finance",
+                        "parent_code": "west_ops",
+                        "sort_order": 2
+                    }
+                ],
+                "display_name": "Apex Enterprise Holding",
+                "initial_companies": [
+                    {
+                        "code": "ent_hq",
+                        "inn": "7705000101",
+                        "is_primary": true,
+                        "kind": "holding_root",
+                        "kpp": "770501001",
+                        "name": "Apex Holding JSC",
+                        "ogrn": "1027705000101",
+                        "parent_code": null
+                    },
+                    {
+                        "code": "ent_east",
+                        "inn": "7705000202",
+                        "is_primary": false,
+                        "kind": "legal_entity",
+                        "kpp": "770501002",
+                        "name": "Apex East LLC",
+                        "ogrn": "1027705000202",
+                        "parent_code": "ent_hq"
+                    },
+                    {
+                        "code": "ent_west",
+                        "inn": "7705000303",
+                        "is_primary": false,
+                        "kind": "legal_entity",
+                        "kpp": "770501003",
+                        "name": "Apex West LLC",
+                        "ogrn": "1027705000303",
+                        "parent_code": "ent_hq"
+                    }
+                ],
+                "members": [
+                    {
+                        "additional_roles": [
+                            "accountant",
+                            "cns_project_director"
+                        ],
+                        "company_code": "ent_hq",
+                        "company_role": "company_admin",
+                        "department_code": "ent_audit",
+                        "dept_role": "head",
+                        "email": "admin.ent@sim.flexcrm.test",
+                        "extra_companies": [
+                            "ent_east",
+                            "ent_west"
+                        ],
+                        "full_name": "Svetlana Petrova",
+                        "key": "ent_admin"
+                    },
+                    {
+                        "company_code": "ent_east",
+                        "company_role": "cns_project_director",
+                        "department_code": "east_ops",
+                        "dept_role": "head",
+                        "email": "eastdir.ent@sim.flexcrm.test",
+                        "full_name": "Artem Belov",
+                        "key": "east_dir"
+                    },
+                    {
+                        "company_code": "ent_east",
+                        "company_role": "department_head",
+                        "department_code": "east_site",
+                        "dept_role": "head",
+                        "email": "easteng.ent@sim.flexcrm.test",
+                        "full_name": "Kirill Orlov",
+                        "key": "east_eng"
+                    },
+                    {
+                        "company_code": "ent_west",
+                        "company_role": "department_head",
+                        "department_code": "west_ops",
+                        "dept_role": "head",
+                        "email": "westdir.ent@sim.flexcrm.test",
+                        "full_name": "Nikita Sokolov",
+                        "key": "west_dir"
+                    },
+                    {
+                        "company_code": "ent_west",
+                        "company_role": "accountant",
+                        "department_code": "west_fin",
+                        "dept_role": "head",
+                        "email": "westacct.ent@sim.flexcrm.test",
+                        "full_name": "Elena Morozova",
+                        "key": "west_acct"
+                    },
+                    {
+                        "company_code": "ent_east",
+                        "company_role": "sales_manager",
+                        "department_code": "east_ops",
+                        "dept_role": "member",
+                        "email": "sales.ent@sim.flexcrm.test",
+                        "full_name": "Maxim Kozlov",
+                        "key": "ent_sales"
+                    },
+                    {
+                        "company_code": "ent_hq",
+                        "company_role": "cns_safety_officer",
+                        "department_code": "ent_board",
+                        "dept_role": "member",
+                        "email": "safety.ent@sim.flexcrm.test",
+                        "full_name": "Roman Titov",
+                        "key": "ent_safety"
+                    }
+                ],
+                "org_mode": "holding",
+                "owner": {
+                    "email": "owner.ent@sim.flexcrm.test",
+                    "full_name": "Konstantin Volkov",
+                    "identity_id": null,
+                    "locale": "ru-RU",
+                    "phone": "+79997000001",
+                    "timezone": "Europe/Moscow"
+                },
+                "owner_role": "system.account_owner",
+                "role_switch_actor": "ent_admin",
+                "slug_prefix": "sim-ent",
+                "tariff_slots": {
+                    "app:attendance": "app.attendance_enterprise@1",
+                    "app:construction": "app.construction_enterprise@1",
+                    "app:hospitality": "app.hospitality_enterprise@1",
+                    "app:tenant_commerce": "app.tenant_commerce_enterprise@1",
+                    "plan": "enterprise@1"
+                },
+                "vertical_metadata": []
+            }
+        ],
+        "addon_slots": [
+            "addon:collab",
+            "addon:sheets"
+        ],
+        "base_plan_version": "enterprise@1",
+        "billing_cycle": "annual",
+        "db_count": 1,
+        "expected_features": {
+            "attendance.enabled": true,
+            "commerce.enabled": true,
+            "hospitality.pms_chessboard.enabled": true,
+            "org.holding_mode": true,
+            "vaulter.collab": true,
+            "vaulter.sheets": true,
+            "vert.construction.enabled": true
+        },
+        "funding_mode": "pre_billing_stub",
+        "name": "enterprise_full",
+        "org_mode": "holding",
+        "quota_overrides": {
+            "crm.deals.max": null,
+            "org.companies.max": "25",
+            "org.seats.max": "500",
+            "storage.active_bytes": "1099511627776"
+        },
+        "security_posture": {
+            "cluster_roles_count": 33,
+            "fls_contours": [
+                "read",
+                "write",
+                "query_anti_oracle",
+                "export_mcp_rag"
+            ],
+            "golden_template_digest_check": true,
+            "guc_prefix": "flexcrm.",
+            "verify_gates": [
+                "V1",
+                "V2",
+                "V3",
+                "V4",
+                "V5",
+                "V6",
+                "V7",
+                "V8"
+            ]
+        },
+        "shared_actors": [],
+        "system_roles": [
+            "system.account_owner",
+            "system.company_admin",
+            "system.department_head",
+            "system.employee",
+            "system.external_collaborator"
+        ],
+        "title": "Enterprise Full (3 companies, ltree departments, custom roles, 4-contour FLS, 33 PG 19 roles, Golden Template)",
+        "topology_summary": {
+            "companies": 3,
+            "departments": 6,
+            "users": 8
+        },
+        "vertical_slots": [
+            "app:construction",
+            "app:hospitality",
+            "app:tenant_commerce",
+            "app:attendance"
+        ]
+    },
+    "profile": "m1-mvp",
+    "schema_version": "1.0.0"
+}

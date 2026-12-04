@@ -33,6 +33,13 @@ final class PresetRegistry
         'cross_account_accountant',
     ];
 
+    /** @var list<string> */
+    public const array PRODUCTION_PRESET_NAMES = [
+        'base_per_seat',
+        'aifina_federated',
+        'enterprise_full',
+    ];
+
     /** @return list<string> */
     public static function systemRoles(): array
     {
@@ -78,6 +85,18 @@ final class PresetRegistry
         return $presets;
     }
 
+    /** @return array<string, array<string, mixed>> */
+    public function productionPresets(?string $profile = null): array
+    {
+        $resolvedProfile = $this->profile($profile);
+        $presets = [];
+        foreach (self::PRODUCTION_PRESET_NAMES as $name) {
+            $presets[$name] = $this->get($name, $resolvedProfile);
+        }
+
+        return $presets;
+    }
+
     /** @return array<string, mixed> */
     public function get(string $name, ?string $profile = null): array
     {
@@ -87,10 +106,13 @@ final class PresetRegistry
             'smb_pro' => $this->smbPro($funding),
             'holding_construction_ent' => $this->holdingConstructionEnt($funding),
             'cross_account_accountant' => $this->crossAccountAccountant($funding),
+            'base_per_seat' => $this->basePerSeat($funding),
+            'aifina_federated' => $this->aifinaFederated($funding),
+            'enterprise_full' => $this->enterpriseFull($funding),
             default => throw new InvalidArgumentException(sprintf(
                 'Unknown provision-sim preset "%s"; expected one of: %s.',
                 $name,
-                implode(', ', self::PRESET_NAMES),
+                implode(', ', array_merge(self::PRESET_NAMES, self::PRODUCTION_PRESET_NAMES)),
             )),
         };
 
@@ -102,7 +124,7 @@ final class PresetRegistry
                 $slots[$slot] = str_replace(':', '.', $slot).'_enterprise@1';
             }
             $account['tariff_slots'] = $slots;
-            $account['owner_role'] = SystemRoleCode::CompanyOwner->value;
+            $account['owner_role'] = SystemRoleCode::AccountOwner->value;
         }
         unset($account);
         $this->assertNoFloats($definition, $name);
@@ -347,6 +369,323 @@ final class PresetRegistry
                         'company_role' => 'account_admin', 'access_role' => 'company_admin', 'delivery_email' => 'accounting.invites@sim.flexcrm.test'],
                 ],
             ]],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function basePerSeat(string $funding): array
+    {
+        return [
+            'name' => 'base_per_seat',
+            'title' => 'Base Per-Seat Modular Tariff (EntitlementSnapshot v2, 10/10 transferAppSeat, 14d grace -> read_only_excess)',
+            'db_count' => 1,
+            'org_mode' => 'holding',
+            'base_plan_version' => 'base@2',
+            'billing_cycle' => 'monthly',
+            'funding_mode' => $funding,
+            'vertical_slots' => ['app:construction', 'app:construction_external', 'app:hospitality'],
+            'addon_slots' => ['addon:ai_pro'],
+            'quota_overrides' => [
+                'org.companies.max' => '5',
+                'org.seats.max' => '10',
+                'storage.active_bytes' => '107374182400',
+                'crm.deals.max' => '100000',
+            ],
+            'expected_features' => [
+                'crm.core.enabled' => true,
+                'construction.ks2_ks3.enabled' => true,
+                'hospitality.pms_chessboard.enabled' => true,
+                'ai.pro.enabled' => true,
+            ],
+            'seat_storage' => [
+                'tenant_assignments_table' => 'access.acc_app_seat_assignments',
+                'tenant_pool_caps_table' => 'access.acc_seat_pool_caps',
+                'tenant_outbox_table' => 'access.acc_seat_mutation_outbox',
+                'cp_pools_table' => 'entitlements.cp_account_seat_pools',
+                'cp_allocations_table' => 'entitlements.cp_seat_allocations',
+            ],
+            'seat_pools' => [
+                'plan:base' => [
+                    'purchased_seats' => 10,
+                    'licensing_mode' => 'per_seat_subset',
+                    'seat_dependency' => 'requires_base_seat',
+                    'unit_price_minor' => 149000,
+                    'tax_code' => 'vat_exempt_149_2_26',
+                ],
+                'app:construction' => [
+                    'purchased_seats' => 3,
+                    'licensing_mode' => 'per_seat_subset',
+                    'seat_dependency' => 'requires_base_seat',
+                    'unit_price_minor' => 299000,
+                    'tax_code' => 'vat_exempt_149_2_26',
+                ],
+                'app:construction_external' => [
+                    'purchased_seats' => 5,
+                    'licensing_mode' => 'per_seat_standalone',
+                    'seat_dependency' => 'standalone_external_allowed',
+                    'unit_price_minor' => 99000,
+                    'tax_code' => 'vat_exempt_149_2_26',
+                ],
+                'app:hospitality' => [
+                    'purchased_seats' => 2,
+                    'licensing_mode' => 'per_seat_subset',
+                    'seat_dependency' => 'requires_base_seat',
+                    'unit_price_minor' => 249000,
+                    'tax_code' => 'vat_exempt_149_2_26',
+                ],
+                'addon:ai_pro' => [
+                    'purchased_seats' => 10,
+                    'licensing_mode' => 'account_flat',
+                    'seat_dependency' => 'none',
+                    'unit_price_minor' => 490000,
+                    'tax_code' => 'vat_exempt_149_2_26',
+                ],
+            ],
+            'entitlement_snapshot_v2' => [
+                'schema_version' => 2,
+                'signing_alg' => 'Ed25519',
+                'canonicalization' => 'RFC8785-JCS',
+                'max_bytes' => 16384,
+                'ttl_seconds' => 300,
+                'stale_until_seconds' => 900,
+                'zero_user_lists' => true,
+            ],
+            'simulation_scenarios' => [
+                'fill_and_transfer' => [
+                    'slot_key' => 'plan:base',
+                    'capacity' => 10,
+                    'fill_to' => 10,
+                    'operation' => 'transferAppSeat',
+                    'oversell_rejected_status' => 402,
+                    'oversell_error_code' => 'entitlements.seat_pool_exhausted',
+                ],
+                'no_owner_bypass' => [
+                    'actor_role' => 'company_owner',
+                    'missing_slot' => 'app:construction',
+                    'expected_status' => 403,
+                    'expected_error_code' => 'access.app_seat_required',
+                ],
+                'downgrade_grace_to_excess_readonly' => [
+                    'slot_key' => 'app:construction',
+                    'purchased_before' => 3,
+                    'purchased_after' => 1,
+                    'grace_days' => 14,
+                    'initial_state' => 'grace_over_quota',
+                    'enforced_state' => 'blocked_over_quota',
+                    'excess_seat_status' => 'read_only_excess',
+                    'priority_order' => 'is_pinned DESC, seat_ordinal ASC',
+                    'excess_count' => 2,
+                    'retained_active_count' => 1,
+                    'deleted_records_count' => 0,
+                    'base_data_preserved' => true,
+                ],
+            ],
+            'topology_summary' => ['companies' => 2, 'departments' => 4, 'users' => 10],
+            'accounts' => [[
+                'account_key' => 'per_seat',
+                'slug_prefix' => 'sim-per-seat',
+                'display_name' => 'Modular Per-Seat Holding LLC',
+                'org_mode' => 'holding',
+                'owner' => $this->owner('owner.perseat@sim.flexcrm.test', '+79995000001', 'Anton Sidorov'),
+                'initial_companies' => [
+                    $this->company('seat_hq', null, 'Modular Per-Seat HQ', 'holding_root', '7703000101', '770301001', '1027703000101', true),
+                    $this->company('seat_branch', 'seat_hq', 'Modular Construction Branch', 'legal_entity', '7703000202', '770301002', '1027703000202', false),
+                ],
+                'departments' => [
+                    $this->dept('hq_exec', 'seat_hq', null, 'HQ Executive', 1),
+                    $this->dept('hq_sales', 'seat_hq', 'hq_exec', 'Sales Desk', 2),
+                    $this->dept('branch_build', 'seat_branch', null, 'Construction Ops', 1),
+                    $this->dept('branch_hotel', 'seat_branch', null, 'Hospitality Ops', 2),
+                ],
+                'members' => [
+                    $this->member('seat_u2', 'u2.perseat@sim.flexcrm.test', 'User Two', 'seat_hq', 'hq_exec', 'head', 'company_admin'),
+                    $this->member('seat_u3', 'u3.perseat@sim.flexcrm.test', 'User Three', 'seat_hq', 'hq_sales', 'head', 'sales_manager'),
+                    $this->member('seat_u4', 'u4.perseat@sim.flexcrm.test', 'User Four', 'seat_branch', 'branch_build', 'head', 'cns_project_director'),
+                    $this->member('seat_u5', 'u5.perseat@sim.flexcrm.test', 'User Five', 'seat_branch', 'branch_build', 'member', 'department_head'),
+                    $this->member('seat_u6', 'u6.perseat@sim.flexcrm.test', 'User Six', 'seat_branch', 'branch_build', 'member', 'employee'),
+                    $this->member('seat_u7', 'u7.perseat@sim.flexcrm.test', 'User Seven', 'seat_branch', 'branch_hotel', 'head', 'department_head'),
+                    $this->member('seat_u8', 'u8.perseat@sim.flexcrm.test', 'User Eight', 'seat_branch', 'branch_hotel', 'member', 'employee'),
+                    $this->member('seat_u9', 'u9.perseat@sim.flexcrm.test', 'User Nine', 'seat_hq', 'hq_sales', 'member', 'sales_manager'),
+                    $this->member('seat_u10', 'u10.perseat@sim.flexcrm.test', 'User Ten', 'seat_hq', 'hq_sales', 'member', 'accountant'),
+                ],
+                'vertical_metadata' => [],
+            ]],
+            'shared_actors' => [],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function aifinaFederated(string $funding): array
+    {
+        $manifestPath = dirname(__DIR__, 3).'/modules/crm/VerticalHost/manifests/aifina/app-manifest.v2.json';
+        $manifest = is_file($manifestPath)
+            ? json_decode((string) file_get_contents($manifestPath), true, 64, JSON_THROW_ON_ERROR)
+            : [];
+
+        return [
+            'name' => 'aifina_federated',
+            'title' => 'iFina Federated First-Party Sibling Seam (app:accounting, AiFinaExportPort, MCP aifina_* per-seat gate)',
+            'db_count' => 1,
+            'org_mode' => 'holding',
+            'base_plan_version' => 'enterprise@1',
+            'billing_cycle' => 'annual',
+            'funding_mode' => $funding,
+            'vertical_slots' => ['app:accounting'],
+            'addon_slots' => [],
+            'quota_overrides' => [
+                'org.companies.max' => '10',
+                'org.seats.max' => '50',
+                'storage.active_bytes' => '214748364800',
+            ],
+            'expected_features' => [
+                'accounting.aifina_federation.enabled' => true,
+                'ai.mcp.enabled' => true,
+            ],
+            'federation' => [
+                'slug' => 'aifina',
+                'brand' => 'iFina',
+                'trust_tier' => 'first_party_sibling',
+                'delivery_tier' => 'external_app',
+                'slot_key' => 'app:accounting',
+                'licensing_mode' => 'hybrid_base_plus_seats',
+                'external_db_isolation' => true,
+                'direct_db_connections' => 0,
+                'contract_interface' => 'FlexCrm\\Sdk\\FederatedModuleContract',
+                'placements_contract' => 'AppPlacements',
+                'surface_mode' => 'federated_shell_mfe',
+                'sso_delegation' => 'SiblingSsoDelegation',
+                'n1_export_port' => 'AiFinaExportPort',
+                'outbox_reconciliation_tables' => [
+                    'integration.aifina_sync_intents',
+                    'integration.aifina_export_cursors',
+                    'integration.aifina_entity_links',
+                    'integration.aifina_reconciliation_runs',
+                ],
+                'mcp_tools' => [
+                    'aifina_get_counterparty_balance',
+                    'aifina_list_ledger_entries',
+                    'aifina_reconcile_invoice_status',
+                    'aifina_create_payment_order_draft',
+                    'aifina_list_journal_entries',
+                    'aifina_get_invoice_reconciliation',
+                    'aifina_list_bank_statements',
+                    'aifina_get_tax_calendar',
+                    'aifina_create_payment_draft',
+                    'aifina_post_primary_document',
+                    'aifina_issue_upd_document',
+                ],
+                'mcp_seat_gate' => [
+                    'required_slot' => 'app:accounting',
+                    'requires_personal_seat' => true,
+                    'legacy_global_ban_removed' => true,
+                    'unlicensed_status' => 403,
+                    'unlicensed_error_code' => 'access.app_seat_required',
+                ],
+            ],
+            'app_manifest_v2' => $manifest,
+            'topology_summary' => ['companies' => 2, 'departments' => 3, 'users' => 4],
+            'accounts' => [[
+                'account_key' => 'aifina_host',
+                'slug_prefix' => 'sim-aifina',
+                'display_name' => 'iFina Sibling Host LLC',
+                'org_mode' => 'holding',
+                'owner' => $this->owner('owner.aifina@sim.flexcrm.test', '+79996000001', 'Dmitry Voronov'),
+                'initial_companies' => [
+                    $this->company('aifina_hq', null, 'iFina Host Group JSC', 'holding_root', '7704000101', '770401001', '1027704000101', true),
+                    $this->company('aifina_trade', 'aifina_hq', 'iFina Trading LLC', 'legal_entity', '7704000202', '770401002', '1027704000202', false),
+                ],
+                'departments' => [
+                    $this->dept('fin_board', 'aifina_hq', null, 'Finance Board', 1),
+                    $this->dept('fin_accounting', 'aifina_hq', 'fin_board', 'Chief Accounting', 2),
+                    $this->dept('trade_sales', 'aifina_trade', null, 'Commercial Accounting', 1),
+                ],
+                'members' => [
+                    $this->member('chief_accountant', 'chief.aifina@sim.flexcrm.test', 'Irina Kuznetsova', 'aifina_hq', 'fin_accounting', 'head', 'accountant')
+                        + ['assigned_app_slots' => ['plan:base', 'app:accounting']],
+                    $this->member('staff_accountant', 'staff.aifina@sim.flexcrm.test', 'Maria Pavlova', 'aifina_trade', 'trade_sales', 'member', 'accountant')
+                        + ['assigned_app_slots' => ['plan:base', 'app:accounting']],
+                    $this->member('sales_lead', 'sales.aifina@sim.flexcrm.test', 'Oleg Smirnov', 'aifina_trade', 'trade_sales', 'head', 'sales_manager')
+                        + ['assigned_app_slots' => ['plan:base']],
+                ],
+                'vertical_metadata' => [],
+            ]],
+            'shared_actors' => [],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function enterpriseFull(string $funding): array
+    {
+        return [
+            'name' => 'enterprise_full',
+            'title' => 'Enterprise Full (3 companies, ltree departments, custom roles, 4-contour FLS, 33 PG 19 roles, Golden Template)',
+            'db_count' => 1,
+            'org_mode' => 'holding',
+            'base_plan_version' => 'enterprise@1',
+            'billing_cycle' => 'annual',
+            'funding_mode' => $funding,
+            'vertical_slots' => ['app:construction', 'app:hospitality', 'app:tenant_commerce', 'app:attendance'],
+            'addon_slots' => ['addon:collab', 'addon:sheets'],
+            'quota_overrides' => [
+                'org.companies.max' => '25',
+                'org.seats.max' => '500',
+                'storage.active_bytes' => '1099511627776',
+                'crm.deals.max' => null,
+            ],
+            'expected_features' => [
+                'org.holding_mode' => true,
+                'vert.construction.enabled' => true,
+                'hospitality.pms_chessboard.enabled' => true,
+                'commerce.enabled' => true,
+                'attendance.enabled' => true,
+                'vaulter.collab' => true,
+                'vaulter.sheets' => true,
+            ],
+            'security_posture' => [
+                'cluster_roles_count' => 33,
+                'guc_prefix' => 'flexcrm.',
+                'fls_contours' => ['read', 'write', 'query_anti_oracle', 'export_mcp_rag'],
+                'verify_gates' => ['V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7', 'V8'],
+                'golden_template_digest_check' => true,
+            ],
+            'topology_summary' => ['companies' => 3, 'departments' => 6, 'users' => 8],
+            'accounts' => [[
+                'account_key' => 'enterprise',
+                'slug_prefix' => 'sim-ent',
+                'display_name' => 'Apex Enterprise Holding',
+                'org_mode' => 'holding',
+                'owner' => $this->owner('owner.ent@sim.flexcrm.test', '+79997000001', 'Konstantin Volkov'),
+                'initial_companies' => [
+                    $this->company('ent_hq', null, 'Apex Holding JSC', 'holding_root', '7705000101', '770501001', '1027705000101', true),
+                    $this->company('ent_east', 'ent_hq', 'Apex East LLC', 'legal_entity', '7705000202', '770501002', '1027705000202', false),
+                    $this->company('ent_west', 'ent_hq', 'Apex West LLC', 'legal_entity', '7705000303', '770501003', '1027705000303', false),
+                ],
+                'departments' => [
+                    $this->dept('ent_board', 'ent_hq', null, 'Executive Board', 1),
+                    $this->dept('ent_audit', 'ent_hq', 'ent_board', 'Internal Audit', 2),
+                    $this->dept('east_ops', 'ent_east', null, 'East Operations', 1),
+                    $this->dept('east_site', 'ent_east', 'east_ops', 'East Site Alpha', 2),
+                    $this->dept('west_ops', 'ent_west', null, 'West Operations', 1),
+                    $this->dept('west_fin', 'ent_west', 'west_ops', 'West Finance', 2),
+                ],
+                'members' => [
+                    $this->member('ent_admin', 'admin.ent@sim.flexcrm.test', 'Svetlana Petrova', 'ent_hq', 'ent_audit', 'head', 'company_admin', ['ent_east', 'ent_west'])
+                        + ['additional_roles' => ['accountant', 'cns_project_director']],
+                    $this->member('east_dir', 'eastdir.ent@sim.flexcrm.test', 'Artem Belov', 'ent_east', 'east_ops', 'head', 'cns_project_director'),
+                    $this->member('east_eng', 'easteng.ent@sim.flexcrm.test', 'Kirill Orlov', 'ent_east', 'east_site', 'head', 'department_head'),
+                    $this->member('west_dir', 'westdir.ent@sim.flexcrm.test', 'Nikita Sokolov', 'ent_west', 'west_ops', 'head', 'department_head'),
+                    $this->member('west_acct', 'westacct.ent@sim.flexcrm.test', 'Elena Morozova', 'ent_west', 'west_fin', 'head', 'accountant'),
+                    $this->member('ent_sales', 'sales.ent@sim.flexcrm.test', 'Maxim Kozlov', 'ent_east', 'east_ops', 'member', 'sales_manager'),
+                    $this->member('ent_safety', 'safety.ent@sim.flexcrm.test', 'Roman Titov', 'ent_hq', 'ent_board', 'member', 'cns_safety_officer'),
+                ],
+                'role_switch_actor' => 'ent_admin',
+                'cloned_roles' => [
+                    'cns_project_director' => 'department_head',
+                    'cns_safety_officer' => 'employee',
+                ],
+                'vertical_metadata' => [],
+            ]],
+            'shared_actors' => [],
         ];
     }
 

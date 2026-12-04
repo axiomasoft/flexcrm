@@ -1,0 +1,288 @@
+{
+    "preset": {
+        "accounts": [
+            {
+                "account_key": "per_seat",
+                "departments": [
+                    {
+                        "code": "hq_exec",
+                        "company_code": "seat_hq",
+                        "name": "HQ Executive",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "hq_sales",
+                        "company_code": "seat_hq",
+                        "name": "Sales Desk",
+                        "parent_code": "hq_exec",
+                        "sort_order": 2
+                    },
+                    {
+                        "code": "branch_build",
+                        "company_code": "seat_branch",
+                        "name": "Construction Ops",
+                        "parent_code": null,
+                        "sort_order": 1
+                    },
+                    {
+                        "code": "branch_hotel",
+                        "company_code": "seat_branch",
+                        "name": "Hospitality Ops",
+                        "parent_code": null,
+                        "sort_order": 2
+                    }
+                ],
+                "display_name": "Modular Per-Seat Holding LLC",
+                "initial_companies": [
+                    {
+                        "code": "seat_hq",
+                        "inn": "7703000101",
+                        "is_primary": true,
+                        "kind": "holding_root",
+                        "kpp": "770301001",
+                        "name": "Modular Per-Seat HQ",
+                        "ogrn": "1027703000101",
+                        "parent_code": null
+                    },
+                    {
+                        "code": "seat_branch",
+                        "inn": "7703000202",
+                        "is_primary": false,
+                        "kind": "legal_entity",
+                        "kpp": "770301002",
+                        "name": "Modular Construction Branch",
+                        "ogrn": "1027703000202",
+                        "parent_code": "seat_hq"
+                    }
+                ],
+                "members": [
+                    {
+                        "company_code": "seat_hq",
+                        "company_role": "company_admin",
+                        "department_code": "hq_exec",
+                        "dept_role": "head",
+                        "email": "u2.perseat@sim.flexcrm.test",
+                        "full_name": "User Two",
+                        "key": "seat_u2"
+                    },
+                    {
+                        "company_code": "seat_hq",
+                        "company_role": "sales_manager",
+                        "department_code": "hq_sales",
+                        "dept_role": "head",
+                        "email": "u3.perseat@sim.flexcrm.test",
+                        "full_name": "User Three",
+                        "key": "seat_u3"
+                    },
+                    {
+                        "company_code": "seat_branch",
+                        "company_role": "cns_project_director",
+                        "department_code": "branch_build",
+                        "dept_role": "head",
+                        "email": "u4.perseat@sim.flexcrm.test",
+                        "full_name": "User Four",
+                        "key": "seat_u4"
+                    },
+                    {
+                        "company_code": "seat_branch",
+                        "company_role": "department_head",
+                        "department_code": "branch_build",
+                        "dept_role": "member",
+                        "email": "u5.perseat@sim.flexcrm.test",
+                        "full_name": "User Five",
+                        "key": "seat_u5"
+                    },
+                    {
+                        "company_code": "seat_branch",
+                        "company_role": "employee",
+                        "department_code": "branch_build",
+                        "dept_role": "member",
+                        "email": "u6.perseat@sim.flexcrm.test",
+                        "full_name": "User Six",
+                        "key": "seat_u6"
+                    },
+                    {
+                        "company_code": "seat_branch",
+                        "company_role": "department_head",
+                        "department_code": "branch_hotel",
+                        "dept_role": "head",
+                        "email": "u7.perseat@sim.flexcrm.test",
+                        "full_name": "User Seven",
+                        "key": "seat_u7"
+                    },
+                    {
+                        "company_code": "seat_branch",
+                        "company_role": "employee",
+                        "department_code": "branch_hotel",
+                        "dept_role": "member",
+                        "email": "u8.perseat@sim.flexcrm.test",
+                        "full_name": "User Eight",
+                        "key": "seat_u8"
+                    },
+                    {
+                        "company_code": "seat_hq",
+                        "company_role": "sales_manager",
+                        "department_code": "hq_sales",
+                        "dept_role": "member",
+                        "email": "u9.perseat@sim.flexcrm.test",
+                        "full_name": "User Nine",
+                        "key": "seat_u9"
+                    },
+                    {
+                        "company_code": "seat_hq",
+                        "company_role": "accountant",
+                        "department_code": "hq_sales",
+                        "dept_role": "member",
+                        "email": "u10.perseat@sim.flexcrm.test",
+                        "full_name": "User Ten",
+                        "key": "seat_u10"
+                    }
+                ],
+                "org_mode": "holding",
+                "owner": {
+                    "email": "owner.perseat@sim.flexcrm.test",
+                    "full_name": "Anton Sidorov",
+                    "identity_id": null,
+                    "locale": "ru-RU",
+                    "phone": "+79995000001",
+                    "timezone": "Europe/Moscow"
+                },
+                "owner_role": "system.account_owner",
+                "slug_prefix": "sim-per-seat",
+                "tariff_slots": {
+                    "app:construction": "app.construction_enterprise@1",
+                    "app:construction_external": "app.construction_external_enterprise@1",
+                    "app:hospitality": "app.hospitality_enterprise@1",
+                    "plan": "base@2"
+                },
+                "vertical_metadata": []
+            }
+        ],
+        "addon_slots": [
+            "addon:ai_pro"
+        ],
+        "base_plan_version": "base@2",
+        "billing_cycle": "monthly",
+        "db_count": 1,
+        "entitlement_snapshot_v2": {
+            "canonicalization": "RFC8785-JCS",
+            "max_bytes": 16384,
+            "schema_version": 2,
+            "signing_alg": "Ed25519",
+            "stale_until_seconds": 900,
+            "ttl_seconds": 300,
+            "zero_user_lists": true
+        },
+        "expected_features": {
+            "ai.pro.enabled": true,
+            "construction.ks2_ks3.enabled": true,
+            "crm.core.enabled": true,
+            "hospitality.pms_chessboard.enabled": true
+        },
+        "funding_mode": "pre_billing_stub",
+        "name": "base_per_seat",
+        "org_mode": "holding",
+        "quota_overrides": {
+            "crm.deals.max": "100000",
+            "org.companies.max": "5",
+            "org.seats.max": "10",
+            "storage.active_bytes": "107374182400"
+        },
+        "seat_pools": {
+            "addon:ai_pro": {
+                "licensing_mode": "account_flat",
+                "purchased_seats": 10,
+                "seat_dependency": "none",
+                "tax_code": "vat_exempt_149_2_26",
+                "unit_price_minor": 490000
+            },
+            "app:construction": {
+                "licensing_mode": "per_seat_subset",
+                "purchased_seats": 3,
+                "seat_dependency": "requires_base_seat",
+                "tax_code": "vat_exempt_149_2_26",
+                "unit_price_minor": 299000
+            },
+            "app:construction_external": {
+                "licensing_mode": "per_seat_standalone",
+                "purchased_seats": 5,
+                "seat_dependency": "standalone_external_allowed",
+                "tax_code": "vat_exempt_149_2_26",
+                "unit_price_minor": 99000
+            },
+            "app:hospitality": {
+                "licensing_mode": "per_seat_subset",
+                "purchased_seats": 2,
+                "seat_dependency": "requires_base_seat",
+                "tax_code": "vat_exempt_149_2_26",
+                "unit_price_minor": 249000
+            },
+            "plan:base": {
+                "licensing_mode": "per_seat_subset",
+                "purchased_seats": 10,
+                "seat_dependency": "requires_base_seat",
+                "tax_code": "vat_exempt_149_2_26",
+                "unit_price_minor": 149000
+            }
+        },
+        "seat_storage": {
+            "cp_allocations_table": "entitlements.cp_seat_allocations",
+            "cp_pools_table": "entitlements.cp_account_seat_pools",
+            "tenant_assignments_table": "access.acc_app_seat_assignments",
+            "tenant_outbox_table": "access.acc_seat_mutation_outbox",
+            "tenant_pool_caps_table": "access.acc_seat_pool_caps"
+        },
+        "shared_actors": [],
+        "simulation_scenarios": {
+            "downgrade_grace_to_excess_readonly": {
+                "base_data_preserved": true,
+                "deleted_records_count": 0,
+                "enforced_state": "blocked_over_quota",
+                "excess_count": 2,
+                "excess_seat_status": "read_only_excess",
+                "grace_days": 14,
+                "initial_state": "grace_over_quota",
+                "priority_order": "is_pinned DESC, seat_ordinal ASC",
+                "purchased_after": 1,
+                "purchased_before": 3,
+                "retained_active_count": 1,
+                "slot_key": "app:construction"
+            },
+            "fill_and_transfer": {
+                "capacity": 10,
+                "fill_to": 10,
+                "operation": "transferAppSeat",
+                "oversell_error_code": "entitlements.seat_pool_exhausted",
+                "oversell_rejected_status": 402,
+                "slot_key": "plan:base"
+            },
+            "no_owner_bypass": {
+                "actor_role": "company_owner",
+                "expected_error_code": "access.app_seat_required",
+                "expected_status": 403,
+                "missing_slot": "app:construction"
+            }
+        },
+        "system_roles": [
+            "system.account_owner",
+            "system.company_admin",
+            "system.department_head",
+            "system.employee",
+            "system.external_collaborator"
+        ],
+        "title": "Base Per-Seat Modular Tariff (EntitlementSnapshot v2, 10/10 transferAppSeat, 14d grace -> read_only_excess)",
+        "topology_summary": {
+            "companies": 2,
+            "departments": 4,
+            "users": 10
+        },
+        "vertical_slots": [
+            "app:construction",
+            "app:construction_external",
+            "app:hospitality"
+        ]
+    },
+    "profile": "m1-mvp",
+    "schema_version": "1.0.0"
+}

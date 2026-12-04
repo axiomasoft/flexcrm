@@ -59,31 +59,59 @@ function dbConnect(string $target, ?string $login = null): PDO
         $templateRef = $target === 'template' ? 'template:'.$database : null;
         $legacyTemplateRef = $target === 'template' ? CatalogVerifier::templateBindingReference($database) : null;
         $resource = $resource === '' ? $templateRef : $resource;
+        $uuidV7Regex = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
         requireThat(is_string($resource) && ($target === 'template'
-            ? (preg_match('/\Atemplate:template_flexcrm_v[0-9]+\z/', $resource) === 1 || ($legacyTemplateRef !== null && $resource === $legacyTemplateRef))
-            : preg_match('/\Aaccount:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $resource) === 1),
+            ? (preg_match('/\Atemplate:template_flexcrm_v[1-9][0-9]*\z/', $resource) === 1 || ($legacyTemplateRef !== null && $resource === $legacyTemplateRef))
+            : preg_match('/\Aaccount:'.$uuidV7Regex.'\z/', $resource) === 1),
             'Explicit trusted tenant binding reference required');
-        $rows = dbRows($pdo, 'SELECT binding_id, plane_kind, account_id, resource_ref, incarnation, recovery_generation, template_version, schema_digest FROM public.tenant_binding');
-        $row = $rows[0] ?? [];
-        $expectedPlane = $target === 'template' ? 'tenant_template' : 'tenant_data';
-        $validAccountId = $target === 'template'
-            ? ($row['account_id'] ?? null) === null
-            : (is_string($row['account_id'] ?? null) && $resource === 'account:'.$row['account_id']);
-        $incarnation = $row['incarnation'] ?? null;
-        $recoveryGen = $row['recovery_generation'] ?? null;
-        $validIncarnation = (is_int($incarnation) || (is_string($incarnation) && ctype_digit($incarnation))) && (int) $incarnation >= 1;
-        $validRecoveryGen = (is_int($recoveryGen) || (is_string($recoveryGen) && ctype_digit($recoveryGen))) && (int) $recoveryGen >= 0;
-        requireThat(count($rows) === 1
-            && (int) ($row['binding_id'] ?? 0) === 1
-            && ($row['plane_kind'] ?? null) === $expectedPlane
-            && $validAccountId
-            && ($row['resource_ref'] ?? null) === $resource
-            && $validIncarnation
-            && $validRecoveryGen
-            && (int) ($row['template_version'] ?? 0) >= 1
-            && is_string($row['schema_digest'] ?? null)
-            && preg_match('/\A[a-f0-9]{64}\z/', $row['schema_digest']) === 1,
-            'Tenant binding does not match target');
+        $bindingCols = $pdo->query(
+            "SELECT a.attname FROM pg_catalog.pg_attribute a WHERE a.attrelid = pg_catalog.to_regclass('public.tenant_binding') AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        if (in_array('singleton', $bindingCols, true) && in_array('protocol', $bindingCols, true)) {
+            $rows = dbRows($pdo, 'SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding');
+            $row = $rows[0] ?? [];
+            $singleton = $row['singleton'] ?? false;
+            $validSingleton = $singleton === true || $singleton === 't' || $singleton === 1 || $singleton === '1';
+            $protocol = $row['protocol'] ?? null;
+            $validProtocol = $target === 'template'
+                ? in_array($protocol, ['tenant-postgres/v1', 'tenant.binding/1'], true)
+                : $protocol === 'tenant.binding/1';
+            $incarnation = (string) ($row['incarnation'] ?? '');
+            $recoveryGen = (string) ($row['recovery_generation'] ?? '');
+            requireThat(count($rows) === 1
+                && $validSingleton
+                && $validProtocol
+                && ($row['owner_id'] ?? null) === 'tenant-postgres'
+                && ($row['resource_ref'] ?? null) === $resource
+                && $incarnation !== ''
+                && preg_match('/\A(?:'.$uuidV7Regex.'|[1-9][0-9]*)\z/', $incarnation) === 1
+                && preg_match('/\A(?:[0-9a-f]{32}|0|[1-9][0-9]*)\z/', $recoveryGen) === 1,
+                'Tenant binding does not match target');
+        } else {
+            $rows = dbRows($pdo, 'SELECT binding_id, plane_kind, account_id, resource_ref, incarnation, recovery_generation, template_version, schema_digest FROM public.tenant_binding');
+            $row = $rows[0] ?? [];
+            $expectedPlane = $target === 'template' ? 'tenant_template' : 'tenant_data';
+            $validAccountId = $target === 'template'
+                ? ($row['account_id'] ?? null) === null
+                : (is_string($row['account_id'] ?? null)
+                    && preg_match('/\A'.$uuidV7Regex.'\z/', $row['account_id']) === 1
+                    && $resource === 'account:'.$row['account_id']);
+            $incarnation = $row['incarnation'] ?? null;
+            $recoveryGen = $row['recovery_generation'] ?? null;
+            $validIncarnation = (is_int($incarnation) || (is_string($incarnation) && ctype_digit($incarnation))) && (int) $incarnation >= 1;
+            $validRecoveryGen = (is_int($recoveryGen) || (is_string($recoveryGen) && ctype_digit($recoveryGen))) && (int) $recoveryGen >= 0;
+            requireThat(count($rows) === 1
+                && (int) ($row['binding_id'] ?? 0) === 1
+                && ($row['plane_kind'] ?? null) === $expectedPlane
+                && $validAccountId
+                && ($row['resource_ref'] ?? null) === $resource
+                && $validIncarnation
+                && $validRecoveryGen
+                && (int) ($row['template_version'] ?? 0) >= 1
+                && is_string($row['schema_digest'] ?? null)
+                && preg_match('/\A[a-f0-9]{64}\z/', $row['schema_digest']) === 1,
+                'Tenant binding does not match target');
+        }
         foreach (['incarnation', 'recovery_generation'] as $key) {
             $expected = dbEnv($target, strtoupper($key), false);
             requireThat(($target !== 'account' && $expected === '') || ($expected !== '' && (string) $row[$key] === $expected), 'Tenant binding generation mismatch');
