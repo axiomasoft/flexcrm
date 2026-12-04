@@ -4,7 +4,7 @@ info:
   version: "1.0.0"
   x-cell: "crm"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:8793cee3dc078d2e809f733e278bfcbe92af045f4b2d752b42c33e043bf187c2"
+  x-manifest-hash: "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36"
 paths:
   "/api/v1/access/assignments":
     get:
@@ -2582,6 +2582,705 @@ paths:
                 required:
                   - "calendarCode"
                   - "upsertedCount"
+                type: "object"
+  "/api/v1/commerce/catalog":
+    get:
+      operationId: "commerce.catalog.search"
+      summary: "Search Commerce catalog products and sellable variants via CommerzCatalogGateway."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:7b02949537340c510da211dcf480b84e5c9e6c53f433cfb34b27497bea0b6823"
+      parameters:
+        - name: "after"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "categoryCode"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "query"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/CatalogVariantOutput"
+                    type: "array"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/commerce/invoices/{invoiceId}/generate-pdf":
+    post:
+      operationId: "commerce.invoices.generate_pdf"
+      summary: "Generate an invoice Typst PDF in apps/files outside PG TX and emit core.finance.document_ready.v1."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:b13b8e2b56a780e0182a4383d8f07b4f70f0478d982c210393606aaedc1564ac"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                invoiceId:
+                  type: "string"
+              required:
+                - "invoiceId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  invoiceId:
+                    type: "string"
+                  invoiceNumber:
+                    type: "string"
+                  orderId:
+                    type: "string"
+                  pdfFileNodeId:
+                    type:
+                      - "string"
+                      - "null"
+                  renderedSynchronously:
+                    type: "boolean"
+                  status:
+                    type: "string"
+                required:
+                  - "invoiceId"
+                  - "orderId"
+                  - "invoiceNumber"
+                  - "status"
+                  - "renderedSynchronously"
+                type: "object"
+  "/api/v1/commerce/orders":
+    get:
+      operationId: "commerce.orders.list"
+      summary: "List commercial orders scoped to the active company."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:5b52deed26f90d980bef9b2dec19ba7604419c282651448bc3728926a4e4f064"
+      parameters:
+        - name: "after"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "dealId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                  orders:
+                    items:
+                      "$ref": "#/components/schemas/OrderSummaryOutput"
+                    type: "array"
+                required:
+                  - "orders"
+                type: "object"
+  "/api/v1/commerce/orders/from-quote":
+    post:
+      operationId: "commerce.orders.issue_from_quote"
+      summary: "Issue a commercial order and invoice from an approved quote (AlwaysTwoPhase HITL at1:)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:1a4ccca7331b5cebcf18ce534a5fca7072f89352dfeb0d862cb61086ce84217a"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: "integer"
+                quoteId:
+                  type: "string"
+                shipmentTaxDate:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "quoteId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  currency:
+                    type: "string"
+                  invoiceId:
+                    type: "string"
+                  invoiceNumber:
+                    type: "string"
+                  orderId:
+                    type: "string"
+                  orderNumber:
+                    type: "string"
+                  quoteId:
+                    type: "string"
+                  shipmentTaxDate:
+                    type: "string"
+                  status:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                required:
+                  - "orderId"
+                  - "invoiceId"
+                  - "quoteId"
+                  - "orderNumber"
+                  - "invoiceNumber"
+                  - "status"
+                  - "shipmentTaxDate"
+                  - "currency"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                type: "object"
+  "/api/v1/commerce/prices/resolve":
+    post:
+      operationId: "commerce.prices.resolve"
+      summary: "Resolve unit/line price and RF 2026 rational VAT via Brick\\Math\\BigDecimal with zero floats."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:494d7fd03c35d9282020dcebbc371ffb5c1ca05125c5c72b8d864926542a1fa5"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                currency:
+                  type: "string"
+                customerRef:
+                  type:
+                    - "string"
+                    - "null"
+                priceListId:
+                  type:
+                    - "string"
+                    - "null"
+                qtyFixed6:
+                  type: "string"
+                shipmentTaxDate:
+                  type: "string"
+                taxMode:
+                  type: "string"
+                variantId:
+                  type: "string"
+                vatIncluded:
+                  type: "boolean"
+              required:
+                - "variantId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  currency:
+                    type: "string"
+                  discountMinor:
+                    type: "integer"
+                  grossMinor:
+                    type: "integer"
+                  netMinor:
+                    type: "integer"
+                  qtyFixed6:
+                    type: "string"
+                  shipmentTaxDate:
+                    type: "string"
+                  taxCode:
+                    type: "string"
+                  unitMinor:
+                    type: "integer"
+                  variantId:
+                    type: "string"
+                  vatMinor:
+                    type: "integer"
+                  vatRateDen:
+                    type: "integer"
+                  vatRateNum:
+                    type: "integer"
+                required:
+                  - "variantId"
+                  - "qtyFixed6"
+                  - "unitMinor"
+                  - "discountMinor"
+                  - "currency"
+                  - "shipmentTaxDate"
+                  - "vatRateNum"
+                  - "vatRateDen"
+                  - "taxCode"
+                  - "netMinor"
+                  - "vatMinor"
+                  - "grossMinor"
+                type: "object"
+  "/api/v1/commerce/quotes/from-deal":
+    post:
+      operationId: "commerce.quotes.create_from_deal"
+      summary: "Create a B2B commercial quote linked to a Sales deal and emit commerce.quote.synced.v1."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:5529ae5a266fd60053da8938309962a6bf66b35fcbd63bd9fc046115673f7fa0"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                currency:
+                  type: "string"
+                dealId:
+                  type: "string"
+                documentDiscountMinor:
+                  type: "integer"
+                lines:
+                  items:
+                    "$ref": "#/components/schemas/QuoteLineInput"
+                  type: "array"
+                quoteNumber:
+                  type:
+                    - "string"
+                    - "null"
+                shipmentTaxDate:
+                  type: "string"
+                taxMode:
+                  type: "string"
+                vatIncluded:
+                  type: "boolean"
+              required:
+                - "dealId"
+                - "shipmentTaxDate"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  currency:
+                    type: "string"
+                  dealId:
+                    type: "string"
+                  quoteId:
+                    type: "string"
+                  quoteNumber:
+                    type: "string"
+                  shipmentTaxDate:
+                    type: "string"
+                  status:
+                    type: "string"
+                  syncedToDeal:
+                    type: "boolean"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                  version:
+                    type: "integer"
+                required:
+                  - "quoteId"
+                  - "dealId"
+                  - "quoteNumber"
+                  - "status"
+                  - "shipmentTaxDate"
+                  - "currency"
+                  - "version"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "syncedToDeal"
+                type: "object"
+  "/api/v1/commerce/quotes/{quoteId}":
+    get:
+      operationId: "commerce.quotes.get"
+      summary: "Fetch a B2B commercial quote with locked rational VAT lines."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:7bca4cd2ee8bedd7ceb727b59001b3b227fca3e985b8962309eb5ec69a9a30f6"
+      parameters:
+        - name: "quoteId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  currency:
+                    type: "string"
+                  dealId:
+                    type:
+                      - "string"
+                      - "null"
+                  lines:
+                    items:
+                      "$ref": "#/components/schemas/QuoteLineItemOutput"
+                    type: "array"
+                  quoteId:
+                    type: "string"
+                  quoteNumber:
+                    type: "string"
+                  shipmentTaxDate:
+                    type: "string"
+                  status:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                  version:
+                    type: "integer"
+                required:
+                  - "quoteId"
+                  - "quoteNumber"
+                  - "status"
+                  - "shipmentTaxDate"
+                  - "currency"
+                  - "version"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "lines"
+                type: "object"
+  "/api/v1/commerce/quotes/{quoteId}/submit-approval":
+    post:
+      operationId: "commerce.quotes.submit_for_approval"
+      summary: "Submit a commercial B2B quote for approval under HITL ConfirmationGate (<=300s)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:d8659aee41b8a3651df083000f16852667e23648421f42f6dd63750080bbb414"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                comment:
+                  type:
+                    - "string"
+                    - "null"
+                expectedVersion:
+                  type: "integer"
+                quoteId:
+                  type: "string"
+              required:
+                - "quoteId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  emittedEventType:
+                    type: "string"
+                  newVersion:
+                    type: "integer"
+                  quoteId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "quoteId"
+                  - "status"
+                  - "newVersion"
+                  - "emittedEventType"
+                type: "object"
+  "/api/v1/commerce/quotes/{quoteId}/sync-deal-items":
+    post:
+      operationId: "commerce.quotes.sync_deal_items"
+      summary: "Recalculate quote items with BigDecimal/Hamilton math and emit commerce.quote.synced.v1."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:b6d343bdf5230c37d3967b17b8f4e76de45690cf3db4ba6147f23271c4081760"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                dealId:
+                  type: "string"
+                documentDiscountMinor:
+                  type: "integer"
+                expectedVersion:
+                  type: "integer"
+                lines:
+                  items:
+                    "$ref": "#/components/schemas/SyncQuoteLineInput"
+                  type: "array"
+                preserveHistoricalRates:
+                  type: "boolean"
+                quoteId:
+                  type: "string"
+                shipmentTaxDate:
+                  type:
+                    - "string"
+                    - "null"
+                taxMode:
+                  type: "string"
+                vatIncluded:
+                  type: "boolean"
+              required:
+                - "quoteId"
+                - "dealId"
+                - "expectedVersion"
+                - "lines"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  currency:
+                    type: "string"
+                  dealId:
+                    type: "string"
+                  emittedEventType:
+                    type: "string"
+                  newVersion:
+                    type: "integer"
+                  quoteId:
+                    type: "string"
+                  shipmentTaxDate:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                required:
+                  - "quoteId"
+                  - "dealId"
+                  - "newVersion"
+                  - "shipmentTaxDate"
+                  - "currency"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "emittedEventType"
+                type: "object"
+  "/api/v1/commerce/stock":
+    get:
+      operationId: "commerce.stock.check"
+      summary: "Check available and reserved warehouse stock via CommerzStockGateway."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:46229c274e36b7b17e0e71637df09e3621beff05eb67808de98713d9ef34d588"
+      parameters:
+        - name: "variantId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "warehouseId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  availableQtyFixed6:
+                    type: "string"
+                  inStock:
+                    type: "boolean"
+                  reservedQtyFixed6:
+                    type: "string"
+                  variantId:
+                    type: "string"
+                  warehouseId:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "variantId"
+                  - "availableQtyFixed6"
+                  - "reservedQtyFixed6"
+                  - "inStock"
+                type: "object"
+  "/api/v1/commerce/subscriptions/{subscriptionId}":
+    patch:
+      operationId: "commerce.subscriptions.update"
+      summary: "Update, pause, resume, or cancel a customer B2B subscription (AlwaysTwoPhase HITL at1:)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:5e5c65e4380c3738acd4a174660efd7bd2424750addf061ab7d59e12ac97bdf5"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                billingCycle:
+                  type:
+                    - "string"
+                    - "null"
+                expectedVersion:
+                  type: "integer"
+                operation:
+                  type: "string"
+                planCode:
+                  type:
+                    - "string"
+                    - "null"
+                subscriptionId:
+                  type: "string"
+              required:
+                - "subscriptionId"
+                - "operation"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  amountMinor:
+                    type: "integer"
+                  billingCycle:
+                    type: "string"
+                  currency:
+                    type: "string"
+                  newVersion:
+                    type: "integer"
+                  planCode:
+                    type: "string"
+                  status:
+                    type: "string"
+                  subscriptionId:
+                    type: "string"
+                required:
+                  - "subscriptionId"
+                  - "status"
+                  - "planCode"
+                  - "billingCycle"
+                  - "amountMinor"
+                  - "currency"
+                  - "newVersion"
                 type: "object"
   "/api/v1/constructors/blueprints":
     post:
@@ -7705,6 +8404,32 @@ components:
         - "ctag"
         - "isDefault"
       type: "object"
+    CatalogVariantOutput:
+      additionalProperties: false
+      properties:
+        currency:
+          type: "string"
+        productId:
+          type: "string"
+        sku:
+          type: "string"
+        status:
+          type: "string"
+        title:
+          type: "string"
+        unitMinor:
+          type: "integer"
+        variantId:
+          type: "string"
+      required:
+        - "productId"
+        - "variantId"
+        - "sku"
+        - "title"
+        - "currency"
+        - "unitMinor"
+        - "status"
+      type: "object"
     ChecklistItemOutput:
       additionalProperties: false
       properties:
@@ -8026,6 +8751,43 @@ components:
         - "estimatedAmountMinor"
         - "currency"
       type: "object"
+    OrderSummaryOutput:
+      additionalProperties: false
+      properties:
+        currency:
+          type: "string"
+        dealId:
+          type:
+            - "string"
+            - "null"
+        orderId:
+          type: "string"
+        orderNumber:
+          type: "string"
+        quoteId:
+          type:
+            - "string"
+            - "null"
+        shipmentTaxDate:
+          type: "string"
+        status:
+          type: "string"
+        totalGrossMinor:
+          type: "integer"
+        totalNetMinor:
+          type: "integer"
+        totalVatMinor:
+          type: "integer"
+      required:
+        - "orderId"
+        - "orderNumber"
+        - "status"
+        - "shipmentTaxDate"
+        - "currency"
+        - "totalNetMinor"
+        - "totalVatMinor"
+        - "totalGrossMinor"
+      type: "object"
     PendingDayConfirmationItem:
       additionalProperties: false
       properties:
@@ -8142,6 +8904,90 @@ components:
         - "dateYmd"
         - "kind"
         - "workMinutes"
+      type: "object"
+    QuoteLineInput:
+      additionalProperties: false
+      properties:
+        lineDiscountMinor:
+          type: "integer"
+        productRef:
+          type: "string"
+        qtyFixed6:
+          type: "string"
+        sku:
+          type:
+            - "string"
+            - "null"
+        taxMode:
+          type:
+            - "string"
+            - "null"
+        title:
+          type: "string"
+        unitMinor:
+          type: "integer"
+        vatIncluded:
+          type:
+            - "boolean"
+            - "null"
+        vatRateDen:
+          type:
+            - "integer"
+            - "null"
+        vatRateNum:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "productRef"
+        - "title"
+        - "qtyFixed6"
+        - "unitMinor"
+      type: "object"
+    QuoteLineItemOutput:
+      additionalProperties: false
+      properties:
+        grossMinor:
+          type: "integer"
+        lineDiscountMinor:
+          type: "integer"
+        lineId:
+          type: "string"
+        lineNo:
+          type: "integer"
+        netMinor:
+          type: "integer"
+        productRef:
+          type: "string"
+        qtyFixed6:
+          type: "string"
+        sku:
+          type:
+            - "string"
+            - "null"
+        title:
+          type: "string"
+        unitMinor:
+          type: "integer"
+        vatMinor:
+          type: "integer"
+        vatRateDen:
+          type: "integer"
+        vatRateNum:
+          type: "integer"
+      required:
+        - "lineId"
+        - "lineNo"
+        - "productRef"
+        - "title"
+        - "qtyFixed6"
+        - "unitMinor"
+        - "lineDiscountMinor"
+        - "vatRateNum"
+        - "vatRateDen"
+        - "netMinor"
+        - "vatMinor"
+        - "grossMinor"
       type: "object"
     ResolvedUiPlacementItem:
       additionalProperties: false
@@ -8323,6 +9169,45 @@ components:
         - "dealCount"
         - "totalAmountMinor"
         - "currency"
+      type: "object"
+    SyncQuoteLineInput:
+      additionalProperties: false
+      properties:
+        lineDiscountMinor:
+          type: "integer"
+        productRef:
+          type: "string"
+        qtyFixed6:
+          type: "string"
+        sku:
+          type:
+            - "string"
+            - "null"
+        taxMode:
+          type:
+            - "string"
+            - "null"
+        title:
+          type: "string"
+        unitMinor:
+          type: "integer"
+        vatIncluded:
+          type:
+            - "boolean"
+            - "null"
+        vatRateDen:
+          type:
+            - "integer"
+            - "null"
+        vatRateNum:
+          type:
+            - "integer"
+            - "null"
+      required:
+        - "productRef"
+        - "title"
+        - "qtyFixed6"
+        - "unitMinor"
       type: "object"
     T13FormColumns:
       additionalProperties: false

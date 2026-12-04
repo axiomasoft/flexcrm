@@ -1,7 +1,7 @@
 {
     "cell": "crm",
     "protocol_version": "2026-03-26",
-    "manifest_hash": "jcs-sha256-v1:8793cee3dc078d2e809f733e278bfcbe92af045f4b2d752b42c33e043bf187c2",
+    "manifest_hash": "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36",
     "tools": [
         {
             "name": "access_assign_role",
@@ -4399,6 +4399,1319 @@
                 }
             ],
             "contract_hash": "jcs-sha256-v1:c26df0c9470455310b1aa2c8d22cb1fba097517f23d764d27ddf7862067958f8"
+        },
+        {
+            "name": "commerce_check_stock",
+            "operation_id": "commerce.stock.check",
+            "description": "Check sellable variant stock availability across warehouses.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "warehouseId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "variantId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "availableQtyFixed6": {
+                        "type": "string"
+                    },
+                    "inStock": {
+                        "type": "boolean"
+                    },
+                    "reservedQtyFixed6": {
+                        "type": "string"
+                    },
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "warehouseId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "variantId",
+                    "availableQtyFixed6",
+                    "reservedQtyFixed6",
+                    "inStock"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "commerce.stock.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:46229c274e36b7b17e0e71637df09e3621beff05eb67808de98713d9ef34d588"
+        },
+        {
+            "name": "commerce_create_quote_from_deal",
+            "operation_id": "commerce.quotes.create_from_deal",
+            "description": "Create a B2B commercial quote linked to a Sales deal with RF 2026 VAT math.",
+            "inputSchema": {
+                "$defs": {
+                    "QuoteLineInput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "lineDiscountMinor": {
+                                "type": "integer"
+                            },
+                            "productRef": {
+                                "type": "string"
+                            },
+                            "qtyFixed6": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "taxMode": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "vatIncluded": {
+                                "type": [
+                                    "boolean",
+                                    "null"
+                                ]
+                            },
+                            "vatRateDen": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "vatRateNum": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "productRef",
+                            "title",
+                            "qtyFixed6",
+                            "unitMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "documentDiscountMinor": {
+                        "type": "integer"
+                    },
+                    "lines": {
+                        "items": {
+                            "$ref": "#/$defs/QuoteLineInput"
+                        },
+                        "type": "array"
+                    },
+                    "quoteNumber": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "taxMode": {
+                        "type": "string"
+                    },
+                    "vatIncluded": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "dealId",
+                    "shipmentTaxDate"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "quoteNumber": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "syncedToDeal": {
+                        "type": "boolean"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "dealId",
+                    "quoteNumber",
+                    "status",
+                    "shipmentTaxDate",
+                    "currency",
+                    "version",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "syncedToDeal"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "commerce.quote.create"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:5529ae5a266fd60053da8938309962a6bf66b35fcbd63bd9fc046115673f7fa0"
+        },
+        {
+            "name": "commerce_generate_invoice_pdf",
+            "operation_id": "commerce.invoices.generate_pdf",
+            "description": "Render invoice Typst PDF in apps/files outside PG TX (requires HITL ConfirmationGate <=300s).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoiceId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "invoiceId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "invoiceNumber": {
+                        "type": "string"
+                    },
+                    "orderId": {
+                        "type": "string"
+                    },
+                    "pdfFileNodeId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "renderedSynchronously": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "orderId",
+                    "invoiceNumber",
+                    "status",
+                    "renderedSynchronously"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "commerce.invoice.issue"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:b13b8e2b56a780e0182a4383d8f07b4f70f0478d982c210393606aaedc1564ac"
+        },
+        {
+            "name": "commerce_get_quote",
+            "operation_id": "commerce.quotes.get",
+            "description": "Read a B2B commercial quote with locked rational VAT rates and line totals.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "quoteId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "quoteId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "QuoteLineItemOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "grossMinor": {
+                                "type": "integer"
+                            },
+                            "lineDiscountMinor": {
+                                "type": "integer"
+                            },
+                            "lineId": {
+                                "type": "string"
+                            },
+                            "lineNo": {
+                                "type": "integer"
+                            },
+                            "netMinor": {
+                                "type": "integer"
+                            },
+                            "productRef": {
+                                "type": "string"
+                            },
+                            "qtyFixed6": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "vatMinor": {
+                                "type": "integer"
+                            },
+                            "vatRateDen": {
+                                "type": "integer"
+                            },
+                            "vatRateNum": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "lineId",
+                            "lineNo",
+                            "productRef",
+                            "title",
+                            "qtyFixed6",
+                            "unitMinor",
+                            "lineDiscountMinor",
+                            "vatRateNum",
+                            "vatRateDen",
+                            "netMinor",
+                            "vatMinor",
+                            "grossMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "lines": {
+                        "items": {
+                            "$ref": "#/$defs/QuoteLineItemOutput"
+                        },
+                        "type": "array"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "quoteNumber": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "quoteNumber",
+                    "status",
+                    "shipmentTaxDate",
+                    "currency",
+                    "version",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "commerce.quote.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:7bca4cd2ee8bedd7ceb727b59001b3b227fca3e985b8962309eb5ec69a9a30f6"
+        },
+        {
+            "name": "commerce_issue_order_from_quote",
+            "operation_id": "commerce.orders.issue_from_quote",
+            "description": "Issue a commercial order and invoice from a B2B quote (AlwaysTwoPhase HITL at1:).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "invoiceNumber": {
+                        "type": "string"
+                    },
+                    "orderId": {
+                        "type": "string"
+                    },
+                    "orderNumber": {
+                        "type": "string"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "orderId",
+                    "invoiceId",
+                    "quoteId",
+                    "orderNumber",
+                    "invoiceNumber",
+                    "status",
+                    "shipmentTaxDate",
+                    "currency",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "commerce.quote.convert"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:1a4ccca7331b5cebcf18ce534a5fca7072f89352dfeb0d862cb61086ce84217a"
+        },
+        {
+            "name": "commerce_list_orders",
+            "operation_id": "commerce.orders.list",
+            "description": "List commercial orders with status, shipment_tax_date, and exact minor totals.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dealId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "OrderSummaryOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "currency": {
+                                "type": "string"
+                            },
+                            "dealId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "orderId": {
+                                "type": "string"
+                            },
+                            "orderNumber": {
+                                "type": "string"
+                            },
+                            "quoteId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "shipmentTaxDate": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "totalGrossMinor": {
+                                "type": "integer"
+                            },
+                            "totalNetMinor": {
+                                "type": "integer"
+                            },
+                            "totalVatMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "orderId",
+                            "orderNumber",
+                            "status",
+                            "shipmentTaxDate",
+                            "currency",
+                            "totalNetMinor",
+                            "totalVatMinor",
+                            "totalGrossMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "orders": {
+                        "items": {
+                            "$ref": "#/$defs/OrderSummaryOutput"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "orders"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "commerce.order.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:5b52deed26f90d980bef9b2dec19ba7604419c282651448bc3728926a4e4f064"
+        },
+        {
+            "name": "commerce_manage_subscription",
+            "operation_id": "commerce.subscriptions.update",
+            "description": "Update, pause, resume, or cancel a customer B2B subscription (AlwaysTwoPhase HITL at1:).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "billingCycle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "operation": {
+                        "type": "string"
+                    },
+                    "planCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "subscriptionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "subscriptionId",
+                    "operation",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountMinor": {
+                        "type": "integer"
+                    },
+                    "billingCycle": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "newVersion": {
+                        "type": "integer"
+                    },
+                    "planCode": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "subscriptionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "subscriptionId",
+                    "status",
+                    "planCode",
+                    "billingCycle",
+                    "amountMinor",
+                    "currency",
+                    "newVersion"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "commerce.subscription.manage"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.subscriptions.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:5e5c65e4380c3738acd4a174660efd7bd2424750addf061ab7d59e12ac97bdf5"
+        },
+        {
+            "name": "commerce_resolve_price",
+            "operation_id": "commerce.prices.resolve",
+            "description": "Resolve exact product price and RF 2026 VAT totals on shipment_tax_date using BigDecimal.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "customerRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "priceListId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "qtyFixed6": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "taxMode": {
+                        "type": "string"
+                    },
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "vatIncluded": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "variantId"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "discountMinor": {
+                        "type": "integer"
+                    },
+                    "grossMinor": {
+                        "type": "integer"
+                    },
+                    "netMinor": {
+                        "type": "integer"
+                    },
+                    "qtyFixed6": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "taxCode": {
+                        "type": "string"
+                    },
+                    "unitMinor": {
+                        "type": "integer"
+                    },
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "vatMinor": {
+                        "type": "integer"
+                    },
+                    "vatRateDen": {
+                        "type": "integer"
+                    },
+                    "vatRateNum": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "variantId",
+                    "qtyFixed6",
+                    "unitMinor",
+                    "discountMinor",
+                    "currency",
+                    "shipmentTaxDate",
+                    "vatRateNum",
+                    "vatRateDen",
+                    "taxCode",
+                    "netMinor",
+                    "vatMinor",
+                    "grossMinor"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "commerce.catalog.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:494d7fd03c35d9282020dcebbc371ffb5c1ca05125c5c72b8d864926542a1fa5"
+        },
+        {
+            "name": "commerce_search_catalog",
+            "operation_id": "commerce.catalog.search",
+            "description": "Search B2B Commerce catalog products and sellable variants.",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "categoryCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "CatalogVariantOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "currency": {
+                                "type": "string"
+                            },
+                            "productId": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "variantId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "productId",
+                            "variantId",
+                            "sku",
+                            "title",
+                            "currency",
+                            "unitMinor",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/CatalogVariantOutput"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "none",
+            "idempotency_policy": "none",
+            "permissions": [
+                "commerce.catalog.view"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:7b02949537340c510da211dcf480b84e5c9e6c53f433cfb34b27497bea0b6823"
+        },
+        {
+            "name": "commerce_submit_quote_for_approval",
+            "operation_id": "commerce.quotes.submit_for_approval",
+            "description": "Submit a B2B commercial quote for approval (requires HITL ConfirmationGate).",
+            "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "comment": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "emittedEventType": {
+                        "type": "string"
+                    },
+                    "newVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "status",
+                    "newVersion",
+                    "emittedEventType"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "required_confirmation_gate",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "commerce.quote.submit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:d8659aee41b8a3651df083000f16852667e23648421f42f6dd63750080bbb414"
+        },
+        {
+            "name": "commerce_sync_deal_items",
+            "operation_id": "commerce.quotes.sync_deal_items",
+            "description": "Recalculate commercial quote line items with BigDecimal math and sync to Sales deal.",
+            "inputSchema": {
+                "$defs": {
+                    "SyncQuoteLineInput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "lineDiscountMinor": {
+                                "type": "integer"
+                            },
+                            "productRef": {
+                                "type": "string"
+                            },
+                            "qtyFixed6": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "taxMode": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "vatIncluded": {
+                                "type": [
+                                    "boolean",
+                                    "null"
+                                ]
+                            },
+                            "vatRateDen": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "vatRateNum": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "productRef",
+                            "title",
+                            "qtyFixed6",
+                            "unitMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "documentDiscountMinor": {
+                        "type": "integer"
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "lines": {
+                        "items": {
+                            "$ref": "#/$defs/SyncQuoteLineInput"
+                        },
+                        "type": "array"
+                    },
+                    "preserveHistoricalRates": {
+                        "type": "boolean"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "taxMode": {
+                        "type": "string"
+                    },
+                    "vatIncluded": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "dealId",
+                    "expectedVersion",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "emittedEventType": {
+                        "type": "string"
+                    },
+                    "newVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "dealId",
+                    "newVersion",
+                    "shipmentTaxDate",
+                    "currency",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "emittedEventType"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "pinned_discovery": false,
+            "hitl_policy": "optional_elicitation",
+            "idempotency_policy": "required_jcs_24h",
+            "permissions": [
+                "commerce.quote.edit"
+            ],
+            "entitlements": [
+                {
+                    "appSlot": "app:commerce",
+                    "featureKey": "commerce.core.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": true
+                }
+            ],
+            "contract_hash": "jcs-sha256-v1:b6d343bdf5230c37d3967b17b8f4e76de45690cf3db4ba6147f23271c4081760"
         },
         {
             "name": "constructors_create_task_template",

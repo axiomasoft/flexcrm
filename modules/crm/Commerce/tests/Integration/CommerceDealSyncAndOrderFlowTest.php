@@ -6,21 +6,42 @@ namespace FlexCrm\Modules\Commerce\Tests\Integration;
 
 use Closure;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Runtime\Operations\CompiledOperationSpec;
+use FlexChassis\Runtime\Operations\OperationChannel;
+use FlexChassis\Runtime\Operations\OperationPipeline;
+use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
+use FlexChassis\Runtime\Operations\PipelineHooks;
 use FlexCrm\Modules\Commerce\Application\Actions\AutoIssueOrderOnDealWonAction;
 use FlexCrm\Modules\Commerce\Application\Actions\AutoIssueOrderOnDealWonInput;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealAction;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealInput;
 use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfAction;
 use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfInput;
+use FlexCrm\Modules\Commerce\Application\Actions\IssueOrderFromQuoteAction;
 use FlexCrm\Modules\Commerce\Application\Actions\QuoteLineInput;
+use FlexCrm\Modules\Commerce\Application\Actions\SubmitQuoteForApprovalAction;
 use FlexCrm\Modules\Commerce\Application\Actions\SyncDealQuoteItemsAction;
 use FlexCrm\Modules\Commerce\Application\Actions\SyncDealQuoteItemsInput;
 use FlexCrm\Modules\Commerce\Application\Actions\SyncQuoteLineInput;
+use FlexCrm\Modules\Commerce\Application\Actions\UpdateCustomerSubscriptionAction;
+use FlexCrm\Modules\Commerce\Application\Queries\CheckWarehouseStockQuery;
+use FlexCrm\Modules\Commerce\Application\Queries\GetQuoteQuery;
+use FlexCrm\Modules\Commerce\Application\Queries\ListOrdersQuery;
+use FlexCrm\Modules\Commerce\Application\Queries\ResolveProductPriceQuery;
+use FlexCrm\Modules\Commerce\Application\Queries\SearchCommerceCatalogQuery;
 use FlexCrm\Modules\Commerce\Application\Services\DealQuoteSnapshotSyncService;
 use FlexCrm\Modules\Commerce\Application\Services\TaxRateResolverService;
+use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzCatalogGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzOrderBillingGateway;
+use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzPricingGateway;
+use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzStockGateway;
+use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzSubscriptionGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\InvoiceDocumentExporter;
 use FlexCrm\Modules\Commerce\Domain\Contracts\OrderRepository;
 use FlexCrm\Modules\Commerce\Domain\Contracts\QuoteRepository;
@@ -33,11 +54,13 @@ use FlexCrm\Modules\Commerce\Domain\Events\CommercialQuoteSyncedEvent;
 use FlexCrm\Modules\Commerce\Infrastructure\Files\WireInvoiceTypstExporter;
 use FlexCrm\Modules\Commerce\Infrastructure\Outbox\CommerceOutboxPublisher;
 use FlexCrm\Modules\Commerce\Infrastructure\Persistence\Pg\PgQuoteRepository;
+use FlexCrm\Modules\Commerce\Presentation\Manifest\CommerceModuleManifest;
 use FlexCrm\Modules\Sales\Application\Actions\SyncDealQuoteSnapshotAction;
 use FlexCrm\Modules\Sales\Application\Actions\SyncDealQuoteSnapshotInput;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use PDOException;
@@ -47,6 +70,7 @@ use RuntimeException;
 
 $root = dirname(__DIR__, 5);
 require_once $root.'/packages/testing/tests/bootstrap.php';
+require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
 foreach ([
     '/modules/crm/Commerce/src/Domain/Problems/CommerceProblems.php',
     '/modules/crm/Commerce/src/Domain/ValueObjects/MoneyLineTotals.php',
@@ -58,6 +82,10 @@ foreach ([
     '/modules/crm/Commerce/src/Domain/Entities/ClientSubscription.php',
     '/modules/crm/Commerce/src/Domain/Events/CommercialQuoteSyncedEvent.php',
     '/modules/crm/Commerce/src/Domain/Events/CommercialDocumentPostedEvent.php',
+    '/modules/crm/Commerce/src/Domain/Contracts/CommerzCatalogGateway.php',
+    '/modules/crm/Commerce/src/Domain/Contracts/CommerzPricingGateway.php',
+    '/modules/crm/Commerce/src/Domain/Contracts/CommerzStockGateway.php',
+    '/modules/crm/Commerce/src/Domain/Contracts/CommerzSubscriptionGateway.php',
     '/modules/crm/Commerce/src/Domain/Contracts/QuoteRepository.php',
     '/modules/crm/Commerce/src/Domain/Contracts/OrderRepository.php',
     '/modules/crm/Commerce/src/Domain/Contracts/CommerzOrderBillingGateway.php',
@@ -67,10 +95,19 @@ foreach ([
     '/modules/crm/Commerce/src/Infrastructure/Persistence/Pg/PgQuoteRepository.php',
     '/modules/crm/Commerce/src/Application/Services/TaxRateResolverService.php',
     '/modules/crm/Commerce/src/Application/Services/DealQuoteSnapshotSyncService.php',
+    '/modules/crm/Commerce/src/Application/Queries/SearchCommerceCatalogQuery.php',
+    '/modules/crm/Commerce/src/Application/Queries/ResolveProductPriceQuery.php',
+    '/modules/crm/Commerce/src/Application/Queries/CheckWarehouseStockQuery.php',
+    '/modules/crm/Commerce/src/Application/Queries/GetQuoteQuery.php',
+    '/modules/crm/Commerce/src/Application/Queries/ListOrdersQuery.php',
     '/modules/crm/Commerce/src/Application/Actions/CreateQuoteFromDealAction.php',
     '/modules/crm/Commerce/src/Application/Actions/SyncDealQuoteItemsAction.php',
+    '/modules/crm/Commerce/src/Application/Actions/SubmitQuoteForApprovalAction.php',
+    '/modules/crm/Commerce/src/Application/Actions/IssueOrderFromQuoteAction.php',
     '/modules/crm/Commerce/src/Application/Actions/GenerateInvoicePdfAction.php',
+    '/modules/crm/Commerce/src/Application/Actions/UpdateCustomerSubscriptionAction.php',
     '/modules/crm/Commerce/src/Application/Actions/AutoIssueOrderOnDealWonAction.php',
+    '/modules/crm/Commerce/src/Presentation/Manifest/CommerceModuleManifest.php',
     '/modules/crm/Sales/src/Domain/Contracts/DealRepository.php',
     '/modules/crm/Sales/src/Domain/Entities/DealQuoteSnapshot.php',
     '/modules/crm/Sales/src/Application/Actions/SyncDealQuoteSnapshotAction.php',
@@ -222,7 +259,7 @@ final class CommerceDealSyncAndOrderFlowTest extends TestCase
         self::assertCount(1, $db->publishedEvents);
     }
 
-    public function testGenerateInvoicePdfDefersInsideOpenTxAndRendersOutsideTxWithNonNullPdfNodeId(): void
+    public function testGenerateInvoicePdfRunsOutsidePgTxViaOperationPipelineAndCommitsPdfNodeId(): void
     {
         $ctx = $this->makeContext();
         $companyId = (string) $ctx->activeCompanyId?->value;
@@ -283,42 +320,113 @@ final class CommerceDealSyncAndOrderFlowTest extends TestCase
             connection: $db,
         );
 
-        // Inside OperationPipeline Tx1: defer Typst render, withhold core.finance.document_ready.v1 until pdf_file_node_id exists
-        $db->beginTransaction();
-        $deferred = $action->execute(new GenerateInvoicePdfInput($invoice->id), $ctx);
-        $db->commit();
+        $moduleSpec = (new SdkManifestBridge())->bridgeModuleManifest(new CommerceModuleManifest());
+        $generatePdfSpec = null;
+        foreach ($moduleSpec->operations as $op) {
+            if ($op->operationId === 'commerce.invoices.generate_pdf') {
+                $generatePdfSpec = $op;
+                break;
+            }
+        }
+        self::assertInstanceOf(CompiledOperationSpec::class, $generatePdfSpec);
+        self::assertFalse($generatePdfSpec->transactional, 'commerce.invoices.generate_pdf MUST be transactional: false so S04 Wire export runs outside PG TX.');
 
-        self::assertSame(0, $exportCalls);
-        self::assertFalse($deferred->renderedSynchronously);
-        self::assertNull($deferred->pdfFileNodeId);
-        self::assertCount(1, $db->publishedEvents);
-        self::assertSame(GenerateInvoicePdfAction::EVENT_PDF_RENDER_REQUESTED, $db->publishedEvents[0]['event_type']);
+        $pipeline = new OperationPipeline(
+            hooks: new PipelineHooks(
+                schemaValidatorFn: static function (array $decoded, array $schema): void {},
+                scopeResolverFn: static fn (OperationRequestEnvelope $env, CompiledOperationSpec $spec): ScopeContext => new ScopeContext(
+                    gucPrefix: 'flexcrm',
+                    accountId: $ctx->accountId->value,
+                    incarnation: 'inc-1',
+                    scopeId: $companyId,
+                    scopeMode: ScopeMode::Scoped,
+                    visibleScopeIds: [$companyId],
+                    actorId: $ctx->actorUserId->value,
+                    activeRoleId: $ctx->activeRoleId->value,
+                    searchPath: SchemaSearchPath::from('commerce,ext'),
+                ),
+                tariffGateFn: static function (ScopeContext $scope, CompiledOperationSpec $spec): void {},
+                permissionGateFn: static function (ScopeContext $scope, CompiledOperationSpec $spec, array $decoded): void {},
+                flsWriteGuardFn: static function (ScopeContext $scope, CompiledOperationSpec $spec, array $decoded): void {},
+                confirmationGateFn: static function (ScopeContext $scope, CompiledOperationSpec $spec, array $decoded, ?string $ticket): void {},
+                rateLimiterFn: static function (ScopeContext $scope, CompiledOperationSpec $spec): void {},
+                epochFenceVerifierFn: static function (ConnectionInterface $tx, ScopeContext $scope): void {},
+                idempotencyFenceFn: static fn (ConnectionInterface $tx, ScopeContext $scope, CompiledOperationSpec $spec, string $key, string $digest): null => null,
+                idempotencyStoreFn: static function (ConnectionInterface $tx, ScopeContext $scope, CompiledOperationSpec $spec, string $key, string $digest, mixed $res): void {},
+                inputHydratorFn: static fn (string $class, array $input): object => new GenerateInvoicePdfInput((string) $input['invoiceId']),
+                handlerResolverFn: static fn (string $class): object => $action,
+                flsReadProjectorFn: static fn (ScopeContext $scope, CompiledOperationSpec $spec, array $raw): array => $raw,
+                dirtySetSignalerFn: static function (ScopeContext $scope, CompiledOperationSpec $spec): void {},
+                contextFactoryFn: static fn (ScopeContext $scope, OperationRequestEnvelope $env, CompiledOperationSpec $spec): object => $ctx,
+            ),
+            connection: $db,
+        );
 
-        // Outbox consumer / outside PG TX: renders Typst outside TX and emits document_ready with non-null pdf_file_node_id
-        $rendered = $action->execute(new GenerateInvoicePdfInput($invoice->id), $ctx);
+        // OperationPipeline invokes execute() outside PG TX (transactional: false); action exports PDF outside TX,
+        // then commits pdf_file_node_id + commerce.invoice.issued.v1 + core.finance.document_ready.v1 in local $db->transaction().
+        $envelope = new OperationRequestEnvelope(
+            channel: OperationChannel::REST,
+            rawJsonBody: '{}',
+            routeParams: ['invoiceId' => $invoice->id],
+            queryParams: [],
+            headers: [],
+            traceId: '0af7651916cd43dd8448eb211c80319c',
+            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            idempotencyKey: null,
+            approvalTicket: 'at1:approved',
+        );
+        $result = $pipeline->execute($generatePdfSpec, $envelope);
 
+        self::assertSame(200, $result->httpStatus);
         self::assertSame(1, $exportCalls);
         self::assertFalse($txStateDuringExport, 'WireInvoiceTypstExporter MUST run outside open PG TX (TransactionState::isOpen === false).');
-        self::assertTrue($rendered->renderedSynchronously);
-        self::assertNotNull($rendered->pdfFileNodeId);
-        self::assertNotSame('', $rendered->pdfFileNodeId);
+        self::assertSame(0, $db->transactionLevel());
+        self::assertTrue($result->payload['renderedSynchronously']);
+        self::assertNotNull($result->payload['pdfFileNodeId']);
+        self::assertNotSame('', $result->payload['pdfFileNodeId']);
 
         $persisted = $orderRepo->findInvoiceById($companyId, $invoice->id);
         self::assertNotNull($persisted);
-        self::assertSame($rendered->pdfFileNodeId, $persisted->pdfFileNodeId);
+        self::assertSame($result->payload['pdfFileNodeId'], $persisted->pdfFileNodeId);
 
-        self::assertCount(3, $db->publishedEvents);
-        self::assertSame('commerce.invoice.issued.v1', $db->publishedEvents[1]['event_type']);
-        self::assertSame(CommercialDocumentPostedEvent::EVENT_TYPE, $db->publishedEvents[2]['event_type']);
+        self::assertCount(2, $db->publishedEvents);
+        self::assertSame('commerce.invoice.issued.v1', $db->publishedEvents[0]['event_type']);
+        self::assertSame(CommercialDocumentPostedEvent::EVENT_TYPE, $db->publishedEvents[1]['event_type']);
 
-        $readyPayload = json_decode((string) $db->publishedEvents[2]['payload_json'], true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame($rendered->pdfFileNodeId, $readyPayload['pdf_file_node_id']);
+        $readyPayload = json_decode((string) $db->publishedEvents[1]['payload_json'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($result->payload['pdfFileNodeId'], $readyPayload['pdf_file_node_id']);
 
         // Idempotent replay when pdf_file_node_id is already stored
         $replay = $action->execute(new GenerateInvoicePdfInput($invoice->id), $ctx);
         self::assertSame(1, $exportCalls);
         self::assertFalse($replay->renderedSynchronously);
-        self::assertSame($rendered->pdfFileNodeId, $replay->pdfFileNodeId);
+        self::assertSame($result->payload['pdfFileNodeId'], $replay->pdfFileNodeId);
+        self::assertCount(2, $db->publishedEvents);
+
+        // S04 fail-closed guard: calling execute() directly inside an open PG transaction must abort before Typst export
+        $freshInvoice = new CommercialInvoice(
+            id: UuidV7::generate(),
+            companyId: $companyId,
+            orderId: $order->id,
+            invoiceNumber: 'INV-PDF-2',
+            status: 'draft',
+            shipmentTaxDate: '2026-07-10',
+            currency: 'RUB',
+            totals: $totals,
+            pdfFileNodeId: null,
+        );
+        $orderRepo->saveInvoice($freshInvoice);
+
+        $db->beginTransaction();
+        try {
+            $_ignored = $action->execute(new GenerateInvoicePdfInput($freshInvoice->id), $ctx);
+            self::fail('Expected S04 RuntimeException when GenerateInvoicePdfAction runs inside open PG transaction.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('S04 violation', $e->getMessage());
+        } finally {
+            $db->rollBack();
+        }
+        self::assertSame(1, $exportCalls);
     }
 
     public function testWireInvoiceTypstExporterBlocksCallInsideOpenPgTransaction(): void
@@ -670,10 +778,10 @@ final class RecordingSalesDealRepo implements DealRepository
     public function findForUpdate(string $companyId, string $dealId): ?array { return null; }
     public function create(array $attributes, OperationContext $ctx): array { return $attributes; }
     public function saveWithVersion(string $companyId, string $dealId, int $expectedVersion, array $changes): array { return $changes; }
-    public function saveStageTransition(string $companyId, string $dealId, int $expectedVersion, string $targetStageId, string $status, ?string $lostReasonCode = null, ?string $pendingGateStageId = null, ?string $closedAt = null): array { return []; }
-    public function search(string $companyId, ?string $pipelineId = null, ?string $stageId = null, ?string $query = null, int $limit = 25, ?string $after = null): array { return []; }
-    public function countForAnalytics(string $companyId, ?string $pipelineId = null): array { return []; }
-    public function reassignOpenDealsCompany(string $companyId, string $contactId, string $newClientCompanyId): int { return 0; }
+    public function saveStageTransition(string $companyId, string $dealId, int $expectedVersion, array $changes): array { return []; }
+    public function publishEvent(DomainEvent $event, OperationContext $ctx): void {}
+    public function search(string $companyId, ?string $query = null, ?string $pipelineId = null, ?string $stageId = null, int $limit = 25, ?string $after = null): array { return []; }
+    public function pipelineAnalytics(string $companyId, ?string $pipelineId = null): array { return []; }
     public function saveQuoteSnapshot(array $snapshot): array
     {
         $this->snapshots[] = $snapshot;

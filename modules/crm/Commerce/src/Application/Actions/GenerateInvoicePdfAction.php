@@ -6,11 +6,12 @@ namespace FlexCrm\Modules\Commerce\Application\Actions;
 
 use Closure;
 use FlexChassis\Kernel\Database\ExternalIoGuard;
-use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Domain\Contracts\InvoiceDocumentExporter;
 use FlexCrm\Modules\Commerce\Domain\Contracts\OrderRepository;
+use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
+use FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder;
 use FlexCrm\Modules\Commerce\Domain\Events\CommercialDocumentPostedEvent;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\Outbox\CommerceOutboxPublisher;
@@ -52,7 +53,7 @@ final readonly class GenerateInvoicePdfOutput
     mutation: true,
     idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
     hitl: HitlPolicy::REQUIRED_CONFIRMATION_GATE,
-    transactional: true,
+    transactional: false,
     defaultTimeoutMs: 5000,
     summary: 'Generate an invoice Typst PDF in apps/files outside PG TX and emit core.finance.document_ready.v1.',
 )]
@@ -69,8 +70,6 @@ final readonly class GenerateInvoicePdfOutput
 #[RequiresEntitlement(featureKey: 'commerce.core.enabled', appSlot: 'app:commerce', requiresUserSeat: true)]
 final readonly class GenerateInvoicePdfAction
 {
-    public const string EVENT_PDF_RENDER_REQUESTED = 'commerce.invoice.pdf_render_requested.v1';
-
     /** @var (Closure(): ConnectionInterface)|null */
     private ?Closure $connection;
 
@@ -117,33 +116,23 @@ final readonly class GenerateInvoicePdfAction
         }
 
         $db = $this->connection !== null ? ($this->connection)() : null;
-        $inOpenTx = $db !== null && TransactionState::isOpen($db);
-        $renderedSynchronously = false;
-        $savedInvoice = $invoice;
-
-        if (! $inOpenTx) {
-            if ($db !== null) {
-                ExternalIoGuard::assertOutsideTransaction($db, 'apps.files.typst_render_invoice');
-            }
-            $exported = $this->exporter->exportInvoicePdf($invoice, $order, $ctx->operationId->value);
-            $updated = $invoice->withPdfNode($exported['file_node_id'], gmdate('Y-m-d\TH:i:s\Z'));
-
-            $persistAndPublish = function () use ($updated, $order, $companyId, $ctx): \FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice {
-                $persisted = $this->orders->saveInvoice($updated);
-                $this->publishInvoiceEvents($persisted, $order, $companyId, $ctx);
-
-                return $persisted;
-            };
-
-            $savedInvoice = $db !== null
-                ? $db->transaction($persistAndPublish)
-                : $persistAndPublish();
-            $renderedSynchronously = true;
-        } else {
-            // Inside OperationPipeline Tx1: defer remote Wire Typst rendering strictly to outbox worker (S04),
-            // withholding `commerce.invoice.issued.v1` and `core.finance.document_ready.v1` until `pdf_file_node_id` is stored.
-            $this->publishPdfRenderRequest($invoice, $order, $companyId, $ctx);
+        if ($db !== null) {
+            ExternalIoGuard::assertOutsideTransaction($db, 'apps.files.typst_render_invoice');
         }
+
+        $exported = $this->exporter->exportInvoicePdf($invoice, $order, $ctx->operationId->value);
+        $updated = $invoice->withPdfNode($exported['file_node_id'], gmdate('Y-m-d\TH:i:s\Z'));
+
+        $persistAndPublish = function () use ($updated, $order, $companyId, $ctx): CommercialInvoice {
+            $persisted = $this->orders->saveInvoice($updated);
+            $this->publishInvoiceEvents($persisted, $order, $companyId, $ctx);
+
+            return $persisted;
+        };
+
+        $savedInvoice = $db !== null
+            ? $db->transaction($persistAndPublish)
+            : $persistAndPublish();
 
         return new GenerateInvoicePdfOutput(
             invoiceId: $savedInvoice->id,
@@ -151,13 +140,13 @@ final readonly class GenerateInvoicePdfAction
             invoiceNumber: $savedInvoice->invoiceNumber,
             status: $savedInvoice->status,
             pdfFileNodeId: $savedInvoice->pdfFileNodeId,
-            renderedSynchronously: $renderedSynchronously,
+            renderedSynchronously: true,
         );
     }
 
     private function publishInvoiceEvents(
-        \FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice $invoice,
-        \FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder $order,
+        CommercialInvoice $invoice,
+        CommercialOrder $order,
         string $companyId,
         OperationContext $ctx,
     ): void {
@@ -184,35 +173,5 @@ final readonly class GenerateInvoicePdfAction
 
         $_r1 = $this->outbox->publishDomainEvent($event, $ctx, 'commerce.invoice.issued.v1', revision: 1);
         $_r2 = $this->outbox->publishDomainEvent($event, $ctx, CommercialDocumentPostedEvent::EVENT_TYPE, revision: 1);
-    }
-
-    private function publishPdfRenderRequest(
-        \FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice $invoice,
-        \FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder $order,
-        string $companyId,
-        OperationContext $ctx,
-    ): void {
-        if ($this->outbox === null) {
-            return;
-        }
-
-        $event = new CommercialDocumentPostedEvent(
-            accountId: $ctx->accountId->value,
-            companyId: $companyId,
-            documentKind: 'invoice',
-            documentId: $invoice->id,
-            documentNumber: $invoice->invoiceNumber,
-            orderId: $order->id,
-            quoteId: $order->quoteId,
-            dealId: $order->dealId,
-            shipmentTaxDate: $invoice->shipmentTaxDate,
-            totalNetMinor: $invoice->totals->netMinor,
-            totalVatMinor: $invoice->totals->vatMinor,
-            totalGrossMinor: $invoice->totals->grossMinor,
-            currency: $invoice->currency,
-            pdfFileNodeId: null,
-        );
-
-        $_queued = $this->outbox->publishDomainEvent($event, $ctx, self::EVENT_PDF_RENDER_REQUESTED, revision: 1);
     }
 }

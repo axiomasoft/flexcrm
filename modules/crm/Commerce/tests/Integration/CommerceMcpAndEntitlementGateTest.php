@@ -87,9 +87,8 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
         self::assertSame('crm', $spec->cellId);
         self::assertSame(['commerce'], $spec->ownedSchemas);
         self::assertCount(11, $spec->operations);
-        self::assertCount(2, $spec->eventConsumers);
+        self::assertCount(1, $spec->eventConsumers);
         self::assertSame('sales.deal.won.v1', $spec->eventConsumers[0]['eventType']);
-        self::assertSame('commerce.invoice.pdf_render_requested.v1', $spec->eventConsumers[1]['eventType']);
 
         $expectedMcpTools = [
             'commerce_search_catalog',
@@ -149,7 +148,7 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
                 operationId: $op->operationId,
                 rawJsonBody: '{}',
                 deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
-                idempotencyKey: $op->mutation ? 'at1:'.UuidV7::generate() : null,
+                idempotencyKey: ($op->mutation && $op->transactional) ? 'at1:'.UuidV7::generate() : null,
                 approvalTicket: $op->hitlPolicy === 'required_confirmation_gate' ? 'at1:approved' : null,
             );
 

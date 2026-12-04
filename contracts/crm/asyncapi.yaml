@@ -3,7 +3,7 @@ info:
   title: "Cell crm Event Contracts"
   version: "1.0.0"
   x-cell: "crm"
-  x-manifest-hash: "jcs-sha256-v1:8793cee3dc078d2e809f733e278bfcbe92af045f4b2d752b42c33e043bf187c2"
+  x-manifest-hash: "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36"
 channels:
   "commerce.quote.synced.v1":
     subscribe:
@@ -18,6 +18,11 @@ channels:
     subscribe:
       operationId: "consume_sales_deal_won_v1"
       x-consumers:
+        - consumer_name: "commerce.deal_won_auto_issue"
+          module_slug: "commerce"
+          handler_class: "FlexCrm\\Modules\\Commerce\\Application\\Actions\\AutoIssueOrderOnDealWonAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
         - consumer_name: "tasks.deal_won_spawner"
           module_slug: "tasks"
           handler_class: "FlexCrm\\Modules\\Tasks\\Application\\Actions\\SpawnTasksFromEventAction"

@@ -2,7 +2,7 @@
     "cell": "crm",
     "version": 1,
     "header_prefix": "FlexCrm-",
-    "manifest_hash": "jcs-sha256-v1:8793cee3dc078d2e809f733e278bfcbe92af045f4b2d752b42c33e043bf187c2",
+    "manifest_hash": "jcs-sha256-v1:916c5d86b04b62a6f5bba74f52924fbcc15f9ef03aa7bcbf177afceec352cc36",
     "operations": {
         "access.decisions.evaluate_batch": {
             "method": "POST",
@@ -3247,6 +3247,1165 @@
                 "type": "object"
             },
             "contract_hash": "jcs-sha256-v1:8d7de3757d9a75a2345a1d21d57c8fb57eb4a539fb5ada425a44552850ab8309"
+        },
+        "commerce.catalog.search": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/catalog/search",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "categoryCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "CatalogVariantOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "currency": {
+                                "type": "string"
+                            },
+                            "productId": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "variantId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "productId",
+                            "variantId",
+                            "sku",
+                            "title",
+                            "currency",
+                            "unitMinor",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/CatalogVariantOutput"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7b02949537340c510da211dcf480b84e5c9e6c53f433cfb34b27497bea0b6823"
+        },
+        "commerce.invoices.generate_pdf": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/invoices/generate-pdf",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoiceId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "invoiceId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "invoiceNumber": {
+                        "type": "string"
+                    },
+                    "orderId": {
+                        "type": "string"
+                    },
+                    "pdfFileNodeId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "renderedSynchronously": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "orderId",
+                    "invoiceNumber",
+                    "status",
+                    "renderedSynchronously"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:b13b8e2b56a780e0182a4383d8f07b4f70f0478d982c210393606aaedc1564ac"
+        },
+        "commerce.orders.issue_from_quote": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/orders/issue-from-quote",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "invoiceId": {
+                        "type": "string"
+                    },
+                    "invoiceNumber": {
+                        "type": "string"
+                    },
+                    "orderId": {
+                        "type": "string"
+                    },
+                    "orderNumber": {
+                        "type": "string"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "orderId",
+                    "invoiceId",
+                    "quoteId",
+                    "orderNumber",
+                    "invoiceNumber",
+                    "status",
+                    "shipmentTaxDate",
+                    "currency",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:1a4ccca7331b5cebcf18ce534a5fca7072f89352dfeb0d862cb61086ce84217a"
+        },
+        "commerce.orders.list": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/orders/list",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dealId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "OrderSummaryOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "currency": {
+                                "type": "string"
+                            },
+                            "dealId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "orderId": {
+                                "type": "string"
+                            },
+                            "orderNumber": {
+                                "type": "string"
+                            },
+                            "quoteId": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "shipmentTaxDate": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            },
+                            "totalGrossMinor": {
+                                "type": "integer"
+                            },
+                            "totalNetMinor": {
+                                "type": "integer"
+                            },
+                            "totalVatMinor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "orderId",
+                            "orderNumber",
+                            "status",
+                            "shipmentTaxDate",
+                            "currency",
+                            "totalNetMinor",
+                            "totalVatMinor",
+                            "totalGrossMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "orders": {
+                        "items": {
+                            "$ref": "#/$defs/OrderSummaryOutput"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "orders"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:5b52deed26f90d980bef9b2dec19ba7604419c282651448bc3728926a4e4f064"
+        },
+        "commerce.prices.resolve": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/prices/resolve",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "customerRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "priceListId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "qtyFixed6": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "taxMode": {
+                        "type": "string"
+                    },
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "vatIncluded": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "variantId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "discountMinor": {
+                        "type": "integer"
+                    },
+                    "grossMinor": {
+                        "type": "integer"
+                    },
+                    "netMinor": {
+                        "type": "integer"
+                    },
+                    "qtyFixed6": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "taxCode": {
+                        "type": "string"
+                    },
+                    "unitMinor": {
+                        "type": "integer"
+                    },
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "vatMinor": {
+                        "type": "integer"
+                    },
+                    "vatRateDen": {
+                        "type": "integer"
+                    },
+                    "vatRateNum": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "variantId",
+                    "qtyFixed6",
+                    "unitMinor",
+                    "discountMinor",
+                    "currency",
+                    "shipmentTaxDate",
+                    "vatRateNum",
+                    "vatRateDen",
+                    "taxCode",
+                    "netMinor",
+                    "vatMinor",
+                    "grossMinor"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:494d7fd03c35d9282020dcebbc371ffb5c1ca05125c5c72b8d864926542a1fa5"
+        },
+        "commerce.quotes.create_from_deal": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/quotes/create-from-deal",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$defs": {
+                    "QuoteLineInput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "lineDiscountMinor": {
+                                "type": "integer"
+                            },
+                            "productRef": {
+                                "type": "string"
+                            },
+                            "qtyFixed6": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "taxMode": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "vatIncluded": {
+                                "type": [
+                                    "boolean",
+                                    "null"
+                                ]
+                            },
+                            "vatRateDen": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "vatRateNum": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "productRef",
+                            "title",
+                            "qtyFixed6",
+                            "unitMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "documentDiscountMinor": {
+                        "type": "integer"
+                    },
+                    "lines": {
+                        "items": {
+                            "$ref": "#/$defs/QuoteLineInput"
+                        },
+                        "type": "array"
+                    },
+                    "quoteNumber": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "taxMode": {
+                        "type": "string"
+                    },
+                    "vatIncluded": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "dealId",
+                    "shipmentTaxDate"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "quoteNumber": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "syncedToDeal": {
+                        "type": "boolean"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "dealId",
+                    "quoteNumber",
+                    "status",
+                    "shipmentTaxDate",
+                    "currency",
+                    "version",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "syncedToDeal"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:5529ae5a266fd60053da8938309962a6bf66b35fcbd63bd9fc046115673f7fa0"
+        },
+        "commerce.quotes.get": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/quotes/get",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "quoteId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "quoteId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "QuoteLineItemOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "grossMinor": {
+                                "type": "integer"
+                            },
+                            "lineDiscountMinor": {
+                                "type": "integer"
+                            },
+                            "lineId": {
+                                "type": "string"
+                            },
+                            "lineNo": {
+                                "type": "integer"
+                            },
+                            "netMinor": {
+                                "type": "integer"
+                            },
+                            "productRef": {
+                                "type": "string"
+                            },
+                            "qtyFixed6": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "vatMinor": {
+                                "type": "integer"
+                            },
+                            "vatRateDen": {
+                                "type": "integer"
+                            },
+                            "vatRateNum": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "lineId",
+                            "lineNo",
+                            "productRef",
+                            "title",
+                            "qtyFixed6",
+                            "unitMinor",
+                            "lineDiscountMinor",
+                            "vatRateNum",
+                            "vatRateDen",
+                            "netMinor",
+                            "vatMinor",
+                            "grossMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "lines": {
+                        "items": {
+                            "$ref": "#/$defs/QuoteLineItemOutput"
+                        },
+                        "type": "array"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "quoteNumber": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "quoteNumber",
+                    "status",
+                    "shipmentTaxDate",
+                    "currency",
+                    "version",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7bca4cd2ee8bedd7ceb727b59001b3b227fca3e985b8962309eb5ec69a9a30f6"
+        },
+        "commerce.quotes.submit_for_approval": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/quotes/submit-for-approval",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "comment": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "emittedEventType": {
+                        "type": "string"
+                    },
+                    "newVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "status",
+                    "newVersion",
+                    "emittedEventType"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:d8659aee41b8a3651df083000f16852667e23648421f42f6dd63750080bbb414"
+        },
+        "commerce.quotes.sync_deal_items": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/quotes/sync-deal-items",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$defs": {
+                    "SyncQuoteLineInput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "lineDiscountMinor": {
+                                "type": "integer"
+                            },
+                            "productRef": {
+                                "type": "string"
+                            },
+                            "qtyFixed6": {
+                                "type": "string"
+                            },
+                            "sku": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "taxMode": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "unitMinor": {
+                                "type": "integer"
+                            },
+                            "vatIncluded": {
+                                "type": [
+                                    "boolean",
+                                    "null"
+                                ]
+                            },
+                            "vatRateDen": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "vatRateNum": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "productRef",
+                            "title",
+                            "qtyFixed6",
+                            "unitMinor"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "documentDiscountMinor": {
+                        "type": "integer"
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "lines": {
+                        "items": {
+                            "$ref": "#/$defs/SyncQuoteLineInput"
+                        },
+                        "type": "array"
+                    },
+                    "preserveHistoricalRates": {
+                        "type": "boolean"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "taxMode": {
+                        "type": "string"
+                    },
+                    "vatIncluded": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "dealId",
+                    "expectedVersion",
+                    "lines"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "dealId": {
+                        "type": "string"
+                    },
+                    "emittedEventType": {
+                        "type": "string"
+                    },
+                    "newVersion": {
+                        "type": "integer"
+                    },
+                    "quoteId": {
+                        "type": "string"
+                    },
+                    "shipmentTaxDate": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quoteId",
+                    "dealId",
+                    "newVersion",
+                    "shipmentTaxDate",
+                    "currency",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "emittedEventType"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:b6d343bdf5230c37d3967b17b8f4e76de45690cf3db4ba6147f23271c4081760"
+        },
+        "commerce.stock.check": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/stock/check",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "warehouseId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "variantId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "availableQtyFixed6": {
+                        "type": "string"
+                    },
+                    "inStock": {
+                        "type": "boolean"
+                    },
+                    "reservedQtyFixed6": {
+                        "type": "string"
+                    },
+                    "variantId": {
+                        "type": "string"
+                    },
+                    "warehouseId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "variantId",
+                    "availableQtyFixed6",
+                    "reservedQtyFixed6",
+                    "inStock"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:46229c274e36b7b17e0e71637df09e3621beff05eb67808de98713d9ef34d588"
+        },
+        "commerce.subscriptions.update": {
+            "method": "POST",
+            "path": "/internal/v1/commerce/subscriptions/update",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "billingCycle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expectedVersion": {
+                        "type": "integer"
+                    },
+                    "operation": {
+                        "type": "string"
+                    },
+                    "planCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "subscriptionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "subscriptionId",
+                    "operation",
+                    "expectedVersion"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "amountMinor": {
+                        "type": "integer"
+                    },
+                    "billingCycle": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "newVersion": {
+                        "type": "integer"
+                    },
+                    "planCode": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "subscriptionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "subscriptionId",
+                    "status",
+                    "planCode",
+                    "billingCycle",
+                    "amountMinor",
+                    "currency",
+                    "newVersion"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:5e5c65e4380c3738acd4a174660efd7bd2424750addf061ab7d59e12ac97bdf5"
         },
         "constructors.blueprints.create": {
             "method": "POST",

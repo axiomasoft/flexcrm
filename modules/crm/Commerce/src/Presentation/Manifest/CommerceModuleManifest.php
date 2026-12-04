@@ -51,13 +51,6 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
                 maxBatchSize: 50,
                 orderedByAggregate: true,
             ),
-            new ConsumerRegistration(
-                consumerName: 'commerce.invoice_pdf_render',
-                eventType: GenerateInvoicePdfAction::EVENT_PDF_RENDER_REQUESTED,
-                handlerClass: GenerateInvoicePdfAction::class,
-                maxBatchSize: 50,
-                orderedByAggregate: true,
-            ),
         ];
     }
 
