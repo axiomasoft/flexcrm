@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
+use Closure;
 use DateTimeImmutable;
+use DateTimeZone;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
@@ -50,7 +52,7 @@ final readonly class PlaceLegalHoldAction
 {
     public const int MIN_REASON_LENGTH = 15;
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
-    private const string AT1_PATTERN = '/\Aat1:[A-Za-z0-9_.-]{4,124}\z/';
+    private const string AT1_PATTERN = '/\Aat1:[A-Za-z0-9_.-]{8,256}\z/';
 
     /** @var list<string> */
     public const array SCOPE_TYPES = ['node', 'folder_subtree', 'entity_drive'];
@@ -63,9 +65,13 @@ final readonly class PlaceLegalHoldAction
         'regulatory_investigation',
     ];
 
+    /**
+     * @param ?Closure(OperationContext, string, string, string): bool $confirmationVerifier
+     */
     public function __construct(
         private LegalHoldRepository $holds,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+        private ?Closure $confirmationVerifier = null,
     ) {}
 
     #[\NoDiscard]
@@ -74,16 +80,8 @@ final readonly class PlaceLegalHoldAction
         OperationContext $ctx,
         ?DateTimeImmutable $now = null,
     ): PlaceLegalHoldOutput {
-        if (! $input->hasComplianceCapability) {
-            throw DocumentVaultProblems::fromCode(
-                'insufficient_capability',
-                403,
-                detail: 'Compliance legal_hold capability is required.',
-            );
-        }
-
-        if ($ctx->licensedAppSlots !== []
-            && ! $ctx->hasLicensedAppSlot('app:compliance')
+        // S11 fail-closed: capability/AppSeat comes strictly from verified OperationContext, never input payload
+        if (! $ctx->hasLicensedAppSlot('app:compliance')
             && ! $ctx->hasLicensedAppSlot('addon:compliance_archive')
             && ! $ctx->hasLicensedAppSlot('plan:base')) {
             throw DocumentVaultProblems::fromCode(
@@ -93,11 +91,12 @@ final readonly class PlaceLegalHoldAction
             );
         }
 
-        if ($ctx->channel !== 'in_process' && ! self::hasValidConfirmation($ctx, $input->confirmationToken)) {
+        if ($ctx->channel !== 'in_process'
+            && ($input->confirmationToken === null || preg_match(self::AT1_PATTERN, $input->confirmationToken) !== 1)) {
             throw DocumentVaultProblems::fromCode(
                 'confirmation_required',
                 428,
-                detail: 'AlwaysTwoPhase human confirmation gate (at1: ticket) is required to place a legal hold.',
+                detail: 'AlwaysTwoPhase human confirmation gate (explicit at1: ticket) is required to place a legal hold.',
             );
         }
 
@@ -126,18 +125,48 @@ final readonly class PlaceLegalHoldAction
             );
         }
 
-        $referenceNow = $now ?? new DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $referenceNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
         $retainUntil = $this->resolveAndValidateRetention($input, $referenceNow);
 
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
 
-        $jcsDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
+        $semanticKeyDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
             'account_id' => strtolower($ctx->accountId->value),
             'scope_type' => $input->scopeType,
             'scope_id' => strtolower($input->scopeId),
             'hold_category' => $input->holdCategory,
             'external_ref' => $input->externalRef,
         ]))->value;
+
+        $jcsDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
+            'account_id' => strtolower($ctx->accountId->value),
+            'company_id' => strtolower($companyId),
+            'scope_type' => $input->scopeType,
+            'scope_id' => strtolower($input->scopeId),
+            'hold_category' => $input->holdCategory,
+            'legal_basis_code' => trim($input->legalBasisCode),
+            'reason' => $reason,
+            'retain_until' => $retainUntil?->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM),
+            'external_ref' => $input->externalRef,
+        ]))->value;
+
+        $repoConfirmationToken = null;
+        if ($ctx->channel !== 'in_process') {
+            $token = (string) $input->confirmationToken;
+            if ($this->confirmationVerifier !== null) {
+                if (($this->confirmationVerifier)($ctx, 'files.legal_hold.place', $jcsDigest, $token) !== true) {
+                    throw DocumentVaultProblems::fromCode(
+                        'confirmation_required',
+                        428,
+                        detail: 'Confirmation ticket signature verification failed.',
+                    );
+                }
+            } else {
+                $repoConfirmationToken = $token;
+            }
+        }
+
+        $idempotencyKey = $ctx->idempotencyKey ?? 'jcs7d:'.$semanticKeyDigest;
 
         $placed = $this->holds->placeHold(
             accountId: $ctx->accountId->value,
@@ -150,6 +179,12 @@ final readonly class PlaceLegalHoldAction
             placedByUserId: $ctx->actorUserId->value,
             retainUntil: $retainUntil,
             externalRef: $input->externalRef,
+            idempotencyKey: $idempotencyKey,
+            jcsDigest: $jcsDigest,
+            now: $referenceNow,
+            activeRoleId: $ctx->activeRoleId?->value,
+            traceparent: $ctx->traceparent,
+            confirmationToken: $repoConfirmationToken,
         );
 
         return new PlaceLegalHoldOutput(
@@ -199,15 +234,6 @@ final readonly class PlaceLegalHoldAction
 
         return $retainUntil;
     }
-
-    private static function hasValidConfirmation(OperationContext $ctx, ?string $token): bool
-    {
-        if ($ctx->idempotencyKey !== null && preg_match(self::AT1_PATTERN, $ctx->idempotencyKey) === 1) {
-            return true;
-        }
-
-        return $token !== null && preg_match(self::AT1_PATTERN, $token) === 1;
-    }
 }
 
 final readonly class PlaceLegalHoldInput
@@ -223,7 +249,6 @@ final readonly class PlaceLegalHoldInput
         public bool $isPledgeContract = false,
         public ?string $externalRef = null,
         public ?string $confirmationToken = null,
-        public bool $hasComplianceCapability = true,
     ) {}
 }
 

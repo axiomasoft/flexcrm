@@ -25,32 +25,60 @@ use Illuminate\Database\ConnectionInterface;
  */
 final readonly class CryptoShreddingAndPitrPurgeService
 {
+    private Rkn179ActGenerator $rknGenerator;
+
     public function __construct(
         private ErasureJobRepository $erasureJobs,
         private LegalHoldRepository $holds,
         private BlobObjectDeletion $s3Deletion,
-        private Rkn179ActGenerator $rknGenerator = new Rkn179ActGenerator(),
+        ?Rkn179ActGenerator $rknGenerator = null,
         private ?ConnectionInterface $db = null,
-    ) {}
+    ) {
+        $this->rknGenerator = $rknGenerator ?? new Rkn179ActGenerator(
+            actNodeWriter: fn (string $accountId, array $signedAct, array $logExtract): string
+                => $this->erasureJobs->persistRkn179Act($accountId, $signedAct, $logExtract),
+        );
+    }
 
     #[\NoDiscard]
     public function processPendingPurges(
         DateTimeImmutable $now,
         string $pitrOldestRecoverableLsn,
         int $limit = 100,
+        ?string $accountId = null,
     ): PitrPurgeRunResult {
         IdleTxGuard::assertZeroTransactions($this->db);
 
-        $candidates = $this->erasureJobs->claimPitrReadyItems($now, $pitrOldestRecoverableLsn, $limit);
+        $candidates = $this->erasureJobs->claimPitrReadyItems($now, $pitrOldestRecoverableLsn, $limit, $accountId);
         $purgedCount = 0;
         $skippedByS12Barrier = 0;
         $touchedJobs = [];
         $emittedOutboxEvents = [];
 
+        /** @var array<string, array{account_id: string, job_id: string, item_id: string, lease: ?string, purged_blobs: int, failed: bool}> $itemStates */
+        $itemStates = [];
+
         foreach ($candidates as $item) {
             IdleTxGuard::assertZeroTransactions($this->db);
 
+            $itemAccountId = (string) $item['account_id'];
+            $itemId = (string) $item['item_id'];
+            $jobId = (string) $item['erasure_job_id'];
+            $leaseToken = isset($item['claim_lease_token']) && is_string($item['claim_lease_token'])
+                ? $item['claim_lease_token']
+                : null;
+            $itemKey = $itemAccountId.'|'.$itemId;
+            $itemStates[$itemKey] ??= [
+                'account_id' => $itemAccountId,
+                'job_id' => $jobId,
+                'item_id' => $itemId,
+                'lease' => $leaseToken,
+                'purged_blobs' => 0,
+                'failed' => false,
+            ];
+
             if (! $this->passesS12HardBarrier($item, $now, $pitrOldestRecoverableLsn)) {
+                $itemStates[$itemKey]['failed'] = true;
                 ++$skippedByS12Barrier;
 
                 continue;
@@ -66,22 +94,30 @@ final readonly class CryptoShreddingAndPitrPurgeService
             // S04: S3 DeleteObject + HeadObject=404 strictly outside any PG transaction
             $this->s3Deletion->delete($blob);
             if ($this->s3Deletion->exists($blob)) {
+                $itemStates[$itemKey]['failed'] = true;
                 ++$skippedByS12Barrier;
 
                 continue;
             }
 
-            $accountId = (string) $item['account_id'];
-            $jobId = (string) $item['erasure_job_id'];
-            $this->erasureJobs->markItemS3Purged($accountId, (string) $item['item_id'], $now);
-            ++$purgedCount;
+            ++$itemStates[$itemKey]['purged_blobs'];
+        }
 
-            $touchedJobs[$accountId.'|'.$jobId] = [$accountId, $jobId];
+        foreach ($itemStates as $state) {
+            if ($state['failed'] || $state['purged_blobs'] === 0) {
+                $this->erasureJobs->releaseItemClaimLease($state['account_id'], $state['item_id'], $state['lease']);
+
+                continue;
+            }
+
+            $this->erasureJobs->markItemS3Purged($state['account_id'], $state['item_id'], $now, $state['lease']);
+            ++$purgedCount;
+            $touchedJobs[$state['account_id'].'|'.$state['job_id']] = [$state['account_id'], $state['job_id']];
         }
 
         $completedJobs = [];
-        foreach ($touchedJobs as [$accountId, $jobId]) {
-            $job = $this->erasureJobs->findById($accountId, $jobId);
+        foreach ($touchedJobs as [$jobAccountId, $jobId]) {
+            $job = $this->erasureJobs->findById($jobAccountId, $jobId);
             if ($job === null) {
                 continue;
             }
@@ -108,7 +144,7 @@ final readonly class CryptoShreddingAndPitrPurgeService
 
             $artifacts = $this->rknGenerator->generate($job, $purgedItems, $blockedItems, $now);
             $completed = $this->erasureJobs->completeJobWithRkn179(
-                accountId: $accountId,
+                accountId: $jobAccountId,
                 erasureJobId: $jobId,
                 logExtractJsonb: $artifacts->logExtractJsonb,
                 actNodeId: $artifacts->actNodeId,
@@ -134,14 +170,19 @@ final readonly class CryptoShreddingAndPitrPurgeService
         DateTimeImmutable $now,
         string $pitrOldestRecoverableLsn,
     ): bool {
-        // Proof 1: custody verified + matching s3_version_id + object key
-        if (($item['custody_verified_at'] ?? null) === null
-            || empty($item['s3_version_id'])
-            || empty($item['s3_object_key'])) {
-            return false;
-        }
-        if (isset($item['custody_receipt_version_id'])
-            && ! hash_equals((string) $item['custody_receipt_version_id'], (string) $item['s3_version_id'])) {
+        // Proof 1 (fail-closed): custody verified + non-empty s3_version_id + matching custody_receipt_version_id + object key
+        $custodyVerifiedAt = $item['custody_verified_at'] ?? null;
+        $s3VersionId = isset($item['s3_version_id']) && is_string($item['s3_version_id']) ? $item['s3_version_id'] : '';
+        $custodyReceiptVersionId = isset($item['custody_receipt_version_id']) && is_string($item['custody_receipt_version_id'])
+            ? $item['custody_receipt_version_id']
+            : '';
+        $s3ObjectKey = isset($item['s3_object_key']) && is_string($item['s3_object_key']) ? $item['s3_object_key'] : '';
+
+        if (! is_string($custodyVerifiedAt) || trim($custodyVerifiedAt) === ''
+            || $s3VersionId === ''
+            || $custodyReceiptVersionId === ''
+            || $s3ObjectKey === ''
+            || ! hash_equals($custodyReceiptVersionId, $s3VersionId)) {
             return false;
         }
 
@@ -166,7 +207,7 @@ final readonly class CryptoShreddingAndPitrPurgeService
             return false;
         }
 
-        // Proof 3: live LegalHold re-check immediately before S3 DeleteObject
+        // Proof 3: live LegalHold re-check immediately before S3 DeleteObject across target, blob_pointer, and linked node_id
         $accountId = (string) ($item['account_id'] ?? '');
         $companyId = (string) ($item['company_id'] ?? '');
         $targetType = (string) ($item['target_type'] ?? 'blob_pointer');
@@ -176,12 +217,31 @@ final readonly class CryptoShreddingAndPitrPurgeService
             return false;
         }
 
-        $eval = $this->holds->evaluateBatch($accountId, $companyId, [
+        $evalTargets = [
             ['target_type' => $targetType, 'target_id' => $targetId],
-        ]);
-        $entry = $eval[$targetType.':'.$targetId] ?? null;
+        ];
+        $blobPointerId = isset($item['blob_pointer_id']) && is_string($item['blob_pointer_id'])
+            ? strtolower($item['blob_pointer_id'])
+            : null;
+        if ($blobPointerId !== null && $blobPointerId !== '' && $blobPointerId !== $targetId) {
+            $evalTargets[] = ['target_type' => 'blob_pointer', 'target_id' => $blobPointerId];
+        }
+        $nodeId = isset($item['node_id']) && is_string($item['node_id'])
+            ? strtolower($item['node_id'])
+            : null;
+        if ($nodeId !== null && $nodeId !== '' && $nodeId !== $targetId) {
+            $evalTargets[] = ['target_type' => 'node', 'target_id' => $nodeId];
+        }
 
-        return ! (($entry['held'] ?? false) === true);
+        $eval = $this->holds->evaluateBatch($accountId, $companyId, $evalTargets);
+        foreach ($evalTargets as $check) {
+            $entry = $eval[$check['target_type'].':'.$check['target_id']] ?? null;
+            if (($entry['held'] ?? false) === true) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

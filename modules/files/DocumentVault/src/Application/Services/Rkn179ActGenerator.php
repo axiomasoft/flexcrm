@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest;
+use LogicException;
 
 /**
  * Generates the 2 mandatory Roskomnadzor Order No. 179 (28.10.2022) PDn destruction
@@ -20,7 +21,7 @@ final readonly class Rkn179ActGenerator
     public const int RETENTION_YEARS = 3;
 
     /**
-     * @param ?Closure(string, array<string, mixed>): string $actNodeWriter
+     * @param ?Closure(string, array<string, mixed>, array<string, mixed>): string $actNodeWriter
      */
     public function __construct(
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
@@ -104,39 +105,22 @@ final readonly class Rkn179ActGenerator
             ],
         ];
 
-        $actNodeId = $this->actNodeWriter !== null
-            ? ($this->actNodeWriter)($accountId, $signedAct)
-            : self::uuidV7();
+        if ($this->actNodeWriter === null) {
+            throw new LogicException(
+                'Rkn179ActGenerator requires a persistent actNodeWriter; unpersisted phantom act_node_id generation is prohibited.',
+            );
+        }
+
+        $actNodeId = ($this->actNodeWriter)($accountId, $signedAct, $logExtract);
+        if (! is_string($actNodeId) || trim($actNodeId) === '') {
+            throw new LogicException('Persistent RKN No. 179 actNodeWriter must return a non-empty persisted node ID.');
+        }
 
         return new Rkn179Artifacts(
             logExtractJsonb: $logExtract,
             actNodeId: $actNodeId,
             signedActDocument: $signedAct,
             retainUntilIso: $retainUntil->format(DATE_ATOM),
-        );
-    }
-
-    private static function uuidV7(): string
-    {
-        $ms = (int) floor(microtime(true) * 1000.0);
-        $bytes = random_bytes(16);
-        $bytes[0] = chr(($ms >> 40) & 0xff);
-        $bytes[1] = chr(($ms >> 32) & 0xff);
-        $bytes[2] = chr(($ms >> 24) & 0xff);
-        $bytes[3] = chr(($ms >> 16) & 0xff);
-        $bytes[4] = chr(($ms >> 8) & 0xff);
-        $bytes[5] = chr($ms & 0xff);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x70);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        $hex = bin2hex($bytes);
-
-        return sprintf(
-            '%s-%s-%s-%s-%s',
-            substr($hex, 0, 8),
-            substr($hex, 8, 4),
-            substr($hex, 12, 4),
-            substr($hex, 16, 4),
-            substr($hex, 20, 12),
         );
     }
 }

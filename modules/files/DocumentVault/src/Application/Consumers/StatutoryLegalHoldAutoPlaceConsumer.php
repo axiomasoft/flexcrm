@@ -77,6 +77,10 @@ final readonly class StatutoryLegalHoldAutoPlaceConsumer implements ConsumerHand
             $documentKind,
         );
 
+        $externalRef = isset($payload['source_entity_ref']) && is_string($payload['source_entity_ref'])
+            ? $payload['source_entity_ref']
+            : $documentKind.':'.$scopeId;
+
         $_ = $this->holds->placeHold(
             accountId: $envelope->accountId,
             companyId: $companyId,
@@ -87,9 +91,11 @@ final readonly class StatutoryLegalHoldAutoPlaceConsumer implements ConsumerHand
             reason: $reason,
             placedByUserId: $actorId,
             retainUntil: $retainUntil,
-            externalRef: isset($payload['source_entity_ref']) && is_string($payload['source_entity_ref'])
-                ? $payload['source_entity_ref']
-                : $documentKind.':'.$scopeId,
+            externalRef: $externalRef,
+            idempotencyKey: 'auto402fz:'.$envelope->eventId,
+            now: $envelope->occurredAt->setTimezone(new DateTimeZone('UTC')),
+            activeRoleId: $envelope->activeRoleId,
+            traceparent: $envelope->traceparent,
         );
     }
 

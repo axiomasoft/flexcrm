@@ -99,144 +99,44 @@ final readonly class RequestNodesErasureAction
         $deadlineAt = $this->parseDateTime($input->statutoryDeadlineAt);
         $accountId = $ctx->accountId->value;
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $referenceNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
+        $pitrHorizonHours = max(1, $input->pitrHorizonHours ?? self::DEFAULT_PITR_HORIZON_HOURS);
+
+        $normalizedNodeIds = array_values(array_unique(array_map(strtolower(...), $input->nodeIds)));
+        sort($normalizedNodeIds, SORT_STRING);
 
         $jcsDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
             'account_id' => strtolower($accountId),
             'orchestrator_run_id' => strtolower($input->orchestratorRunId),
             'subject_person_id' => $input->subjectPersonId !== null ? strtolower($input->subjectPersonId) : null,
+            'legal_basis' => trim($input->legalBasis),
+            'statutory_deadline_at' => $deadlineAt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM),
+            'node_ids' => $normalizedNodeIds,
+            'pitr_horizon_hours' => $pitrHorizonHours,
         ]))->value;
 
-        // 30d JCS idempotency replay check by orchestrator_run_id
-        $existing = $this->erasureJobs->findByOrchestratorRunId($accountId, strtolower($input->orchestratorRunId));
-        if ($existing !== null) {
-            return $this->outputFromExisting($existing, $jcsDigest);
-        }
-
-        if ($input->subjectPersonId !== null
-            && $this->erasureJobs->hasActiveJobForSubject($accountId, strtolower($input->subjectPersonId))) {
-            throw DocumentVaultProblems::fromCode(
-                'erasure_already_in_progress',
-                409,
-                detail: 'An active erasure job is already in progress for this data subject.',
-            );
-        }
-
-        $targets = [];
-        $seenKeys = [];
-        if ($input->subjectPersonId !== null) {
-            foreach ($this->subjectEnumerator->enumerateDataSubjectTargets($accountId, strtolower($input->subjectPersonId)) as $target) {
-                $key = $target['target_type'].':'.strtolower($target['target_id']);
-                if (! isset($seenKeys[$key])) {
-                    $seenKeys[$key] = true;
-                    $targets[] = [
-                        'target_type' => $target['target_type'],
-                        'target_id' => strtolower($target['target_id']),
-                        'node_id' => isset($target['node_id']) ? strtolower((string) $target['node_id']) : null,
-                    ];
-                }
-            }
-        }
-        foreach ($input->nodeIds as $nodeId) {
-            $normalizedNodeId = strtolower($nodeId);
-            $key = 'node:'.$normalizedNodeId;
-            if (! isset($seenKeys[$key])) {
-                $seenKeys[$key] = true;
-                $targets[] = ['target_type' => 'node', 'target_id' => $normalizedNodeId, 'node_id' => $normalizedNodeId];
-            }
-        }
-
-        $referenceNow = $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        $jobItems = array_map(
-            static fn (array $t): array => ['target_type' => $t['target_type'], 'target_id' => $t['target_id']],
-            $targets,
-        );
-
-        $job = $this->erasureJobs->createJobWithItems([
-            'account_id' => $accountId,
-            'orchestrator_run_id' => strtolower($input->orchestratorRunId),
-            'subject_person_id' => $input->subjectPersonId !== null ? strtolower($input->subjectPersonId) : null,
-            'legal_basis' => trim($input->legalBasis),
-            'statutory_deadline_at' => $deadlineAt->format('Y-m-d H:i:s.uP'),
-            'state' => $targets === [] ? 'nothing_matched' : 'awaiting_pitr_horizon',
-        ], $jobItems);
-
-        if ($targets === []) {
-            return new RequestNodesErasureOutput(
-                erasureJobId: (string) $job['id'],
-                state: 'nothing_matched',
-                shreddedTargetIds: [],
-                blockedTargetIds: [],
-                dekShredLsn: null,
-                pitrSafeAfterIso: null,
-                jcsDigest: $jcsDigest,
-            );
-        }
-
-        // Evaluate LegalHolds in 1 Read CTE (`<= 8 ms`) including any linked node_id for blob_pointers
-        $evalTargets = [];
-        foreach ($targets as $target) {
-            $evalTargets[] = ['target_type' => $target['target_type'], 'target_id' => $target['target_id']];
-            if ($target['node_id'] !== null && $target['node_id'] !== $target['target_id']) {
-                $evalTargets[] = ['target_type' => 'node', 'target_id' => $target['node_id']];
-            }
-        }
-        $holdResults = $this->holds->evaluateBatch($accountId, $companyId, $evalTargets);
-
-        $shredTargets = [];
-        $blockedItems = [];
-        $shreddedIds = [];
-        $blockedIds = [];
-
-        foreach ($targets as $target) {
-            $primaryKey = $target['target_type'].':'.$target['target_id'];
-            $primaryEval = $holdResults[$primaryKey] ?? ['held' => false, 'hold_ids' => []];
-            $nodeEval = ($target['node_id'] !== null && $target['node_id'] !== $target['target_id'])
-                ? ($holdResults['node:'.$target['node_id']] ?? ['held' => false, 'hold_ids' => []])
-                : ['held' => false, 'hold_ids' => []];
-
-            $blockingHoldIds = array_values(array_unique([
-                ...$primaryEval['hold_ids'],
-                ...$nodeEval['hold_ids'],
-            ]));
-
-            if ($primaryEval['held'] || $nodeEval['held'] || $blockingHoldIds !== []) {
-                $blockedItems[] = [
-                    'target_type' => $target['target_type'],
-                    'target_id' => $target['target_id'],
-                    'blocking_hold_ids' => $blockingHoldIds,
-                ];
-                $blockedIds[] = $target['target_id'];
-            } else {
-                $shredTargets[] = [
-                    'target_type' => $target['target_type'],
-                    'target_id' => $target['target_id'],
-                ];
-                $shreddedIds[] = $target['target_id'];
-            }
-        }
-
-        $pitrHorizonHours = max(1, $input->pitrHorizonHours ?? self::DEFAULT_PITR_HORIZON_HOURS);
-        $pitrSafeAfter = $shredTargets !== []
-            ? $referenceNow->modify(sprintf('+%d hours', $pitrHorizonHours))
-            : null;
-
-        $updatedJob = $this->erasureJobs->shredPhase1InTransaction(
+        // 1 atomic PG TX (<= 10 ms): JCS 30d idempotency check, target enumeration,
+        // per-company LegalHold evaluation, job creation, and Phase 1 DEK crypto-shredding.
+        $updatedJob = $this->erasureJobs->executePhase1Atomically(
             accountId: $accountId,
-            erasureJobId: (string) $job['id'],
-            shredTargets: $shredTargets,
-            blockedItems: $blockedItems,
-            pitrSafeAfter: $pitrSafeAfter,
+            defaultCompanyId: $companyId,
+            actorUserId: $ctx->actorUserId->value,
+            orchestratorRunId: strtolower($input->orchestratorRunId),
+            subjectPersonId: $input->subjectPersonId !== null ? strtolower($input->subjectPersonId) : null,
+            explicitNodeIds: $normalizedNodeIds,
+            legalBasis: trim($input->legalBasis),
+            statutoryDeadlineAt: $deadlineAt,
+            pitrHorizonHours: $pitrHorizonHours,
+            jcsDigest: $jcsDigest,
+            idempotencyKey: $ctx->idempotencyKey,
+            now: $referenceNow,
+            enumerateSubjectTargets: fn (string $accId, string $subjId): array
+                => $this->subjectEnumerator->enumerateDataSubjectTargets($accId, $subjId),
+            evaluateCompanyHolds: fn (string $accId, string $targetCompanyId, array $companyEvalTargets): array
+                => $this->holds->evaluateBatch($accId, $targetCompanyId, $companyEvalTargets),
         );
 
-        return new RequestNodesErasureOutput(
-            erasureJobId: (string) $updatedJob['id'],
-            state: (string) $updatedJob['state'],
-            shreddedTargetIds: $shreddedIds,
-            blockedTargetIds: $blockedIds,
-            dekShredLsn: isset($updatedJob['dek_shred_lsn']) ? (string) $updatedJob['dek_shred_lsn'] : null,
-            pitrSafeAfterIso: $pitrSafeAfter?->format(DATE_ATOM),
-            jcsDigest: $jcsDigest,
-        );
+        return $this->outputFromJob($updatedJob, $jcsDigest);
     }
 
     private function parseDateTime(string $raw): DateTimeImmutable
@@ -253,31 +153,41 @@ final readonly class RequestNodesErasureAction
     }
 
     /**
-     * @param array<string, mixed> $existing
+     * @param array<string, mixed> $job
      */
-    private function outputFromExisting(array $existing, string $jcsDigest): RequestNodesErasureOutput
+    private function outputFromJob(array $job, string $jcsDigest): RequestNodesErasureOutput
     {
         $shreddedIds = [];
         $blockedIds = [];
-        $lsn = null;
-        foreach ($existing['items'] ?? [] as $item) {
+        $lsn = isset($job['dek_shred_lsn']) && is_string($job['dek_shred_lsn']) ? $job['dek_shred_lsn'] : null;
+        foreach ($job['items'] ?? [] as $item) {
             $state = (string) ($item['state'] ?? '');
             $targetId = (string) ($item['target_id'] ?? '');
             if ($state === 'blocked_by_legal_hold') {
                 $blockedIds[] = $targetId;
-            } elseif (in_array($state, ['dek_shredded', 's3_purged'], true)) {
+            } elseif (in_array($state, ['dek_shredded', 's3_purging', 's3_purged'], true)) {
                 $shreddedIds[] = $targetId;
                 $lsn ??= isset($item['dek_shred_lsn']) ? (string) $item['dek_shred_lsn'] : null;
             }
         }
 
+        $pitrSafeAfter = $job['pitr_safe_after'] ?? null;
+        $pitrSafeAfterIso = null;
+        if (is_string($pitrSafeAfter) && $pitrSafeAfter !== '') {
+            try {
+                $pitrSafeAfterIso = (new DateTimeImmutable($pitrSafeAfter))->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+            } catch (Throwable) {
+                $pitrSafeAfterIso = $pitrSafeAfter;
+            }
+        }
+
         return new RequestNodesErasureOutput(
-            erasureJobId: (string) $existing['id'],
-            state: (string) $existing['state'],
+            erasureJobId: (string) $job['id'],
+            state: (string) $job['state'],
             shreddedTargetIds: $shreddedIds,
             blockedTargetIds: $blockedIds,
             dekShredLsn: $lsn,
-            pitrSafeAfterIso: isset($existing['pitr_safe_after']) ? (string) $existing['pitr_safe_after'] : null,
+            pitrSafeAfterIso: $pitrSafeAfterIso,
             jcsDigest: $jcsDigest,
         );
     }

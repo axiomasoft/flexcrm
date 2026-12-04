@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
@@ -49,21 +52,39 @@ final readonly class ReleaseLegalHoldAction
 {
     public const int MIN_REASON_LENGTH = 20;
     private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
-    private const string AT1_PATTERN = '/\Aat1:[A-Za-z0-9_.-]{4,124}\z/';
+    private const string AT1_PATTERN = '/\Aat1:[A-Za-z0-9_.-]{8,256}\z/';
 
+    /**
+     * @param ?Closure(OperationContext, string, string, string): bool $confirmationVerifier
+     */
     public function __construct(
         private LegalHoldRepository $holds,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+        private ?Closure $confirmationVerifier = null,
     ) {}
 
     #[\NoDiscard]
-    public function execute(ReleaseLegalHoldInput $input, OperationContext $ctx): ReleaseLegalHoldOutput
-    {
-        if (! self::hasValidConfirmation($ctx, $input->confirmationToken)) {
+    public function execute(
+        ReleaseLegalHoldInput $input,
+        OperationContext $ctx,
+        ?DateTimeImmutable $now = null,
+    ): ReleaseLegalHoldOutput {
+        // S11 fail-closed: capability/AppSeat comes strictly from verified OperationContext
+        if (! $ctx->hasLicensedAppSlot('app:compliance')
+            && ! $ctx->hasLicensedAppSlot('addon:compliance_archive')
+            && ! $ctx->hasLicensedAppSlot('plan:base')) {
+            throw DocumentVaultProblems::fromCode(
+                'insufficient_capability',
+                403,
+                detail: 'Compliance AppSeat or base legal_hold slot is required.',
+            );
+        }
+
+        if ($input->confirmationToken === null || preg_match(self::AT1_PATTERN, $input->confirmationToken) !== 1) {
             throw DocumentVaultProblems::fromCode(
                 'confirmation_required',
                 428,
-                detail: 'AlwaysTwoPhase human confirmation gate (at1: ticket) is required to release a legal hold.',
+                detail: 'AlwaysTwoPhase human confirmation gate (explicit at1: ticket) is required to release a legal hold.',
             );
         }
 
@@ -90,18 +111,7 @@ final readonly class ReleaseLegalHoldAction
         }
 
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
-        $existing = $this->holds->findHoldById($ctx->accountId->value, $companyId, $input->holdId);
-        if ($existing === null) {
-            throw DocumentVaultProblems::fromCode('legal_hold_not_found', 404, detail: 'Legal hold not found.');
-        }
-
-        if (strcasecmp((string) $existing['placed_by_user_id'], $ctx->actorUserId->value) === 0) {
-            throw DocumentVaultProblems::fromCode(
-                'sod_violation',
-                403,
-                detail: '4-eyes SoD violation: actor cannot release a legal hold they placed.',
-            );
-        }
+        $referenceNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
 
         $jcsDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
             'account_id' => strtolower($ctx->accountId->value),
@@ -110,6 +120,21 @@ final readonly class ReleaseLegalHoldAction
             'release_reason' => $reason,
         ]))->value;
 
+        $repoConfirmationToken = null;
+        if ($this->confirmationVerifier !== null) {
+            if (($this->confirmationVerifier)($ctx, 'files.legal_hold.release', $jcsDigest, $input->confirmationToken) !== true) {
+                throw DocumentVaultProblems::fromCode(
+                    'confirmation_required',
+                    428,
+                    detail: 'Confirmation ticket signature verification failed.',
+                );
+            }
+        } else {
+            $repoConfirmationToken = $input->confirmationToken;
+        }
+
+        $idempotencyKey = $ctx->idempotencyKey ?? 'jcs24h:'.$jcsDigest;
+
         $released = $this->holds->releaseHold(
             accountId: $ctx->accountId->value,
             companyId: $companyId,
@@ -117,24 +142,21 @@ final readonly class ReleaseLegalHoldAction
             releasedByUserId: $ctx->actorUserId->value,
             dualControlApproverId: strtolower($input->dualControlApproverId),
             releaseReason: $reason,
+            idempotencyKey: $idempotencyKey,
+            jcsDigest: $jcsDigest,
+            now: $referenceNow,
+            activeRoleId: $ctx->activeRoleId?->value,
+            traceparent: $ctx->traceparent,
+            confirmationToken: $repoConfirmationToken,
         );
 
         return new ReleaseLegalHoldOutput(
             legalHoldId: (string) $released['id'],
             status: (string) ($released['status'] ?? 'released'),
-            releasedAtIso: isset($released['released_at']) ? (string) $released['released_at'] : gmdate(DATE_ATOM),
+            releasedAtIso: isset($released['released_at']) ? (string) $released['released_at'] : $referenceNow->format(DATE_ATOM),
             jcsDigest: $jcsDigest,
             outboxEvent: 'files.legal_hold.released.v1',
         );
-    }
-
-    private static function hasValidConfirmation(OperationContext $ctx, ?string $token): bool
-    {
-        if ($ctx->idempotencyKey !== null && preg_match(self::AT1_PATTERN, $ctx->idempotencyKey) === 1) {
-            return true;
-        }
-
-        return $token !== null && preg_match(self::AT1_PATTERN, $token) === 1;
     }
 }
 

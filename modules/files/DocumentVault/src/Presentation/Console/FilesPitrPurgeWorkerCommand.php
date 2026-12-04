@@ -20,7 +20,8 @@ final class FilesPitrPurgeWorkerCommand extends Command
 {
     protected $signature = 'files:pitr-purge
         {--batch=100 : Maximum number of PITR-ready items to purge per run}
-        {--pitr-lsn= : Verified cluster pitr_oldest_recoverable_lsn}';
+        {--pitr-lsn= : Verified cluster pitr_oldest_recoverable_lsn}
+        {--account= : Optional account UUID to scope PITR purge claim}';
 
     protected $description = 'Purge crypto-shredded S3 objects once PITR horizon and S12 proofs are satisfied.';
 
@@ -44,9 +45,11 @@ final class FilesPitrPurgeWorkerCommand extends Command
             }
 
             $batch = max(1, min(1000, (int) $this->option('batch')));
+            $accountOption = $this->option('account');
+            $accountId = is_string($accountOption) && trim($accountOption) !== '' ? trim($accountOption) : null;
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
-            $result = $purgeService->processPendingPurges($now, $pitrOldestLsn, $batch);
+            $result = $purgeService->processPendingPurges($now, $pitrOldestLsn, $batch, $accountId);
 
             $this->line(json_encode([
                 'purged_count' => $result->purgedCount,

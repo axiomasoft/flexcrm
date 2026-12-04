@@ -15,7 +15,22 @@ interface LegalHoldRepository
     public function place(ScopeContext $scope, LegalHoldPlacement $hold): string;
 
     /**
-     * Places a 402-FZ / litigation / audit hold into `files.legal_holds` (`files.legal_hold.place`).
+     * Atomically verifies and consumes a single-use HITL confirmation ticket (`at1:`)
+     * bound to account, actor, operation, JCS payload digest, and expiry.
+     */
+    #[\NoDiscard]
+    public function verifyAndConsumeConfirmation(
+        string $accountId,
+        string $actorUserId,
+        string $operationId,
+        string $payloadDigest,
+        string $confirmationToken,
+        DateTimeImmutable $now,
+    ): bool;
+
+    /**
+     * Places a 402-FZ / litigation / audit hold into `files.legal_holds` (`files.legal_hold.place`)
+     * with 7d JCS idempotency and transactional outbox (`files.legal_hold.placed.v1`).
      *
      * @return array<string, mixed>
      */
@@ -31,6 +46,12 @@ interface LegalHoldRepository
         string $placedByUserId,
         ?DateTimeImmutable $retainUntil = null,
         ?string $externalRef = null,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
+        ?DateTimeImmutable $now = null,
+        ?string $activeRoleId = null,
+        ?string $traceparent = null,
+        ?string $confirmationToken = null,
     ): array;
 
     /**
@@ -50,7 +71,8 @@ interface LegalHoldRepository
 
     /**
      * Releases an active hold enforcing 4-eyes SoD (`released_by_user_id <> placed_by_user_id`
-     * and `dual_control_approver_id <> released_by_user_id`).
+     * and `dual_control_approver_id <> released_by_user_id`), 24h JCS idempotency,
+     * and transactional outbox (`files.legal_hold.released.v1`).
      *
      * @return array<string, mixed>
      */
@@ -62,5 +84,11 @@ interface LegalHoldRepository
         string $releasedByUserId,
         string $dualControlApproverId,
         string $releaseReason,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
+        ?DateTimeImmutable $now = null,
+        ?string $activeRoleId = null,
+        ?string $traceparent = null,
+        ?string $confirmationToken = null,
     ): array;
 }
