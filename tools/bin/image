@@ -16,6 +16,7 @@ if ($args === [] || $args[0] === '--help' || $args[0] === '-h') {
     fwrite(STDOUT, "Usage:\n"
         ."  image --verify-lock [PATH]\n"
         ."  image inventory [--json]\n"
+        ."  image metrics --oci=PATH [--platform=PLAT] [--json]\n"
         ."  image build --cell=<name> [--role=http|worker|worker-heavy] [--target=cell-slim|cell-files-heavy] [--output=oci|registry] [--dest=PATH] [--tag=TAG] [--platform=PLAT] [--record-metrics=PATH] [--push] [--dry-run]\n");
     exit(0);
 }
@@ -51,8 +52,47 @@ if ($subcommand === 'inventory') {
     exit(0);
 }
 
+if ($subcommand === 'metrics') {
+    $ociPath = null;
+    $metricsPlatform = null;
+    $jsonOut = false;
+    foreach ($args as $arg) {
+        if (str_starts_with($arg, '--oci=')) {
+            $ociPath = substr($arg, strlen('--oci='));
+        } elseif (str_starts_with($arg, '--platform=')) {
+            $metricsPlatform = substr($arg, strlen('--platform='));
+        } elseif ($arg === '--json') {
+            $jsonOut = true;
+        } else {
+            fwrite(STDERR, "[image] ERROR: Unknown argument '{$arg}' for metrics.\n");
+            exit(2);
+        }
+    }
+    if (!is_string($ociPath) || $ociPath === '') {
+        fwrite(STDERR, "[image] ERROR: --oci=<path> is required for metrics.\n");
+        exit(2);
+    }
+    try {
+        $stats = measureOciArchive($ociPath, $metricsPlatform);
+    } catch (Throwable $e) {
+        fwrite(STDERR, "[image] ERROR: {$e->getMessage()}\n");
+        exit(1);
+    }
+    if ($jsonOut) {
+        fwrite(STDOUT, json_encode($stats, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    } else {
+        fwrite(STDOUT, sprintf(
+            "compressed_bytes=%d uncompressed_bytes=%d layer_count=%d\n",
+            $stats['compressed_bytes'],
+            $stats['uncompressed_bytes'],
+            $stats['layer_count'],
+        ));
+    }
+    exit(0);
+}
+
 if ($subcommand !== 'build') {
-    fwrite(STDERR, "[image] ERROR: Unsupported subcommand '{$subcommand}'. Expected 'build', 'inventory', or '--verify-lock'.\n");
+    fwrite(STDERR, "[image] ERROR: Unsupported subcommand '{$subcommand}'. Expected 'build', 'inventory', 'metrics', or '--verify-lock'.\n");
     exit(2);
 }
 
@@ -236,15 +276,18 @@ if (!is_resource($proc)) {
 }
 $exitCode = proc_close($proc);
 if ($exitCode === 0 && is_string($recordMetrics) && $recordMetrics !== '') {
-    $compressedBytes = is_string($dest) && is_file($dest) ? (int) filesize($dest) : 0;
+    $ociStats = is_string($dest) && is_file($dest)
+        ? measureOciArchive($dest, $platform)
+        : ['compressed_bytes' => 0, 'uncompressed_bytes' => 0, 'layer_count' => 0];
     $metrics = [
         'image_ref' => $effectiveTag,
         'cell' => $cell,
         'target' => $target,
         'platform' => $platform ?? (php_uname('m') === 'aarch64' ? 'linux/arm64' : 'linux/amd64'),
         'oci_archive_path' => $dest,
-        'compressed_bytes' => $compressedBytes,
-        'uncompressed_bytes' => $compressedBytes,
+        'compressed_bytes' => $ociStats['compressed_bytes'],
+        'uncompressed_bytes' => $ociStats['uncompressed_bytes'],
+        'layer_count' => $ociStats['layer_count'],
         'recorded_at' => gmdate('c'),
     ];
     $metricsDir = dirname($recordMetrics);
@@ -322,4 +365,254 @@ function canonicalInventory(): array
             ['name' => 'edge-proxy', 'target' => 'external-pinned', 'cell' => 'infra'],
         ],
     ];
+}
+
+/**
+ * Parses an OCI image layout `.tar` archive (`index.json` -> manifest blob -> `layers[]`)
+ * and returns the summed compressed and decompressed layer byte sizes.
+ *
+ * @return array{compressed_bytes: int, uncompressed_bytes: int, layer_count: int}
+ */
+function measureOciArchive(string $tarPath, ?string $platform = null): array
+{
+    if (!is_file($tarPath)) {
+        throw new RuntimeException("OCI archive does not exist: {$tarPath}");
+    }
+    $fh = fopen($tarPath, 'rb');
+    if ($fh === false) {
+        throw new RuntimeException("Unable to open OCI archive: {$tarPath}");
+    }
+    try {
+        $entries = indexTarEntries($fh);
+        if (!isset($entries['index.json'])) {
+            throw new RuntimeException("OCI archive missing index.json: {$tarPath}");
+        }
+        $indexRaw = readTarSlice($fh, $entries['index.json']['offset'], $entries['index.json']['size']);
+        /** @var array<string, mixed> $index */
+        $index = json_decode($indexRaw, true, 512, JSON_THROW_ON_ERROR);
+        $manifests = is_array($index['manifests'] ?? null) ? $index['manifests'] : [];
+        if ($manifests === []) {
+            throw new RuntimeException("OCI archive index.json has no manifests: {$tarPath}");
+        }
+
+        $layersByDigest = [];
+        collectOciManifestLayers($fh, $entries, $manifests, $platform, $layersByDigest);
+        if ($layersByDigest === []) {
+            throw new RuntimeException("OCI archive resolved zero image layers: {$tarPath}");
+        }
+
+        $compressedBytes = 0;
+        $uncompressedBytes = 0;
+        foreach ($layersByDigest as $digest => $layer) {
+            $blobPath = 'blobs/'.str_replace(':', '/', $digest);
+            if (!isset($entries[$blobPath])) {
+                throw new RuntimeException("OCI archive missing layer blob {$blobPath}");
+            }
+            $blobEntry = $entries[$blobPath];
+            $compressedBytes += $blobEntry['size'];
+            $uncompressedBytes += measureLayerUncompressedBytes(
+                $fh,
+                $blobEntry['offset'],
+                $blobEntry['size'],
+                (string) ($layer['mediaType'] ?? ''),
+            );
+        }
+
+        return [
+            'compressed_bytes' => $compressedBytes,
+            'uncompressed_bytes' => $uncompressedBytes,
+            'layer_count' => count($layersByDigest),
+        ];
+    } finally {
+        fclose($fh);
+    }
+}
+
+/**
+ * @param resource $fh
+ * @return array<string, array{offset: int, size: int}>
+ */
+function indexTarEntries($fh): array
+{
+    $entries = [];
+    $longName = null;
+    $paxPath = null;
+    while (!feof($fh)) {
+        $hdr = fread($fh, 512);
+        if ($hdr === false || strlen($hdr) < 512) {
+            break;
+        }
+        if ($hdr === str_repeat("\0", 512)) {
+            break;
+        }
+        $typeflag = $hdr[156];
+        $size = parseTarSize(substr($hdr, 124, 12));
+        $name = rtrim(substr($hdr, 0, 100), "\0");
+        $prefix = rtrim(substr($hdr, 345, 155), "\0");
+        $fullPath = $prefix !== '' ? $prefix.'/'.$name : $name;
+        $dataOffset = (int) ftell($fh);
+
+        if ($typeflag === 'L') {
+            $longName = rtrim(readTarSlice($fh, $dataOffset, $size), "\0");
+        } elseif ($typeflag === 'x') {
+            $paxData = readTarSlice($fh, $dataOffset, $size);
+            if (preg_match('/\d+ path=([^\n]+)\n/', $paxData, $pm) === 1) {
+                $paxPath = $pm[1];
+            }
+        } else {
+            $resolved = $paxPath ?? $longName ?? $fullPath;
+            $longName = null;
+            $paxPath = null;
+            $normalized = ltrim(str_replace('\\', '/', $resolved), './');
+            if ($normalized !== '' && ($typeflag === '0' || $typeflag === "\0")) {
+                $entries[$normalized] = ['offset' => $dataOffset, 'size' => $size];
+            }
+        }
+
+        $padded = (($size + 511) >> 9) << 9;
+        if ($padded > 0 && fseek($fh, $dataOffset + $padded, SEEK_SET) !== 0) {
+            break;
+        }
+    }
+
+    return $entries;
+}
+
+function parseTarSize(string $raw): int
+{
+    if ($raw !== '' && (ord($raw[0]) & 0x80) !== 0) {
+        $val = ord($raw[0]) & 0x7F;
+        for ($i = 1, $len = strlen($raw); $i < $len; $i++) {
+            $val = ($val << 8) | ord($raw[$i]);
+        }
+        return $val;
+    }
+    $trimmed = trim($raw, " \0");
+    return $trimmed === '' ? 0 : (int) octdec($trimmed);
+}
+
+/** @param resource $fh */
+function readTarSlice($fh, int $offset, int $size): string
+{
+    if ($size <= 0) {
+        return '';
+    }
+    fseek($fh, $offset, SEEK_SET);
+    $buf = '';
+    $remaining = $size;
+    while ($remaining > 0) {
+        $chunk = fread($fh, $remaining);
+        if ($chunk === false || $chunk === '') {
+            break;
+        }
+        $buf .= $chunk;
+        $remaining -= strlen($chunk);
+    }
+    return $buf;
+}
+
+/**
+ * @param resource $fh
+ * @param array<string, array{offset: int, size: int}> $entries
+ * @param list<array<string, mixed>> $descriptors
+ * @param array<string, array<string, mixed>> $layersByDigest
+ */
+function collectOciManifestLayers($fh, array $entries, array $descriptors, ?string $platform, array &$layersByDigest): void
+{
+    [$wantOs, $wantArch] = $platform !== null && str_contains($platform, '/')
+        ? explode('/', $platform, 2)
+        : [null, null];
+
+    foreach ($descriptors as $desc) {
+        if (!is_array($desc)) {
+            continue;
+        }
+        $annotations = is_array($desc['annotations'] ?? null) ? $desc['annotations'] : [];
+        if (($annotations['vnd.docker.reference.type'] ?? null) === 'attestation-manifest') {
+            continue;
+        }
+        $descPlat = is_array($desc['platform'] ?? null) ? $desc['platform'] : [];
+        if (($descPlat['architecture'] ?? null) === 'unknown') {
+            continue;
+        }
+        if ($wantOs !== null && $wantArch !== null && isset($descPlat['os'], $descPlat['architecture'])) {
+            if ($descPlat['os'] !== $wantOs || $descPlat['architecture'] !== $wantArch) {
+                continue;
+            }
+        }
+        $digest = (string) ($desc['digest'] ?? '');
+        if (!str_contains($digest, ':')) {
+            continue;
+        }
+        $blobPath = 'blobs/'.str_replace(':', '/', $digest);
+        if (!isset($entries[$blobPath])) {
+            throw new RuntimeException("OCI archive missing manifest blob {$blobPath}");
+        }
+        /** @var array<string, mixed> $doc */
+        $doc = json_decode(readTarSlice($fh, $entries[$blobPath]['offset'], $entries[$blobPath]['size']), true, 512, JSON_THROW_ON_ERROR);
+        if (is_array($doc['manifests'] ?? null)) {
+            collectOciManifestLayers($fh, $entries, $doc['manifests'], $platform, $layersByDigest);
+            continue;
+        }
+        foreach ($doc['layers'] ?? [] as $layer) {
+            if (is_array($layer) && is_string($layer['digest'] ?? null)) {
+                $layersByDigest[$layer['digest']] = $layer;
+            }
+        }
+    }
+}
+
+/** @param resource $fh */
+function measureLayerUncompressedBytes($fh, int $offset, int $size, string $mediaType): int
+{
+    if ($size <= 0) {
+        return 0;
+    }
+    fseek($fh, $offset, SEEK_SET);
+    $magic = $size >= 2 ? (fread($fh, min(4, $size)) ?: '') : '';
+    fseek($fh, $offset, SEEK_SET);
+
+    $isGzip = str_starts_with($magic, "\x1f\x8b") || str_contains($mediaType, '+gzip');
+    if (!$isGzip) {
+        return $size;
+    }
+
+    $total = 0;
+    $memberOffset = $offset;
+    $endOffset = $offset + $size;
+    while ($memberOffset < $endOffset) {
+        $ctx = inflate_init(ZLIB_ENCODING_GZIP);
+        if ($ctx === false) {
+            throw new RuntimeException('Failed to initialize zlib gzip inflate context.');
+        }
+        fseek($fh, $memberOffset, SEEK_SET);
+        $remaining = $endOffset - $memberOffset;
+        $finished = false;
+        while ($remaining > 0) {
+            $chunk = fread($fh, min(65536, $remaining));
+            if ($chunk === false || $chunk === '') {
+                throw new RuntimeException('Unexpected EOF while reading compressed OCI layer.');
+            }
+            $remaining -= strlen($chunk);
+            $out = inflate_add($ctx, $chunk, $remaining === 0 ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+            if ($out === false) {
+                throw new RuntimeException('Failed to inflate gzipped OCI layer.');
+            }
+            $total += strlen($out);
+            if (inflate_get_status($ctx) === ZLIB_STREAM_END) {
+                $readLen = inflate_get_read_len($ctx);
+                if ($readLen <= 0) {
+                    throw new RuntimeException('Invalid gzip stream length in OCI layer.');
+                }
+                $memberOffset += $readLen;
+                $finished = true;
+                break;
+            }
+        }
+        if (!$finished) {
+            throw new RuntimeException('Truncated gzipped OCI layer.');
+        }
+    }
+
+    return $total;
 }

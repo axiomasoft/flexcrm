@@ -48,42 +48,66 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
         $syntax = $this->runCmd(['bash', '-n', $fetcher]);
         self::assertSame(0, $syntax['code'], $syntax['stderr']);
 
-        if (is_file('/usr/bin/jq') || $this->hasCommand('jq')) {
-            $payload = "verified-composer-phar-bytes\n";
-            $sha = hash('sha256', $payload);
-            $lock = [
-                'schema_version' => 1,
-                'artifacts' => [
-                    'composer' => [
-                        'linux/amd64' => ['url' => 'https://example.invalid/composer.phar', 'sha256' => $sha],
-                        'linux/arm64' => ['url' => 'https://example.invalid/composer.phar', 'sha256' => $sha],
-                    ],
+        $payload = "verified-composer-phar-bytes\n";
+        $sha = hash('sha256', $payload);
+        $lock = [
+            'schema_version' => 1,
+            'artifacts' => [
+                'composer' => [
+                    'linux/amd64' => ['url' => 'https://example.invalid/composer.phar', 'sha256' => $sha],
+                    'linux/arm64' => ['url' => 'https://example.invalid/composer.phar', 'sha256' => $sha],
                 ],
-            ];
-            $lockFile = $this->tmpDir.'/artifacts.lock';
-            file_put_contents($lockFile, json_encode($lock, JSON_THROW_ON_ERROR));
+            ],
+        ];
+        $lockFile = $this->tmpDir.'/artifacts.lock';
+        file_put_contents($lockFile, json_encode($lock, JSON_THROW_ON_ERROR));
 
-            $mockBin = $this->tmpDir.'/bin';
-            mkdir($mockBin, 0755, true);
-            $this->installMockCurl($mockBin, $payload);
-            $outFile = $this->tmpDir.'/out/composer.phar';
+        $mockBin = $this->tmpDir.'/bin';
+        mkdir($mockBin, 0755, true);
+        $this->installMockCurl($mockBin, $payload);
+        $outFile = $this->tmpDir.'/out/composer.phar';
 
-            $ok = $this->runCmd(
-                ['bash', $fetcher, 'composer', 'amd64', $outFile],
-                ['PATH' => $mockBin.':'.(getenv('PATH') ?: '/usr/bin:/bin'), 'FLEXCRM_ARTIFACTS_LOCK' => $lockFile],
-            );
-            self::assertSame(0, $ok['code'], $ok['stderr'].$ok['stdout']);
-            self::assertFileExists($outFile);
-            self::assertSame($payload, file_get_contents($outFile));
-        }
+        $ok = $this->runCmd(
+            ['bash', $fetcher, 'composer', 'amd64', $outFile],
+            ['PATH' => $mockBin.':'.(getenv('PATH') ?: '/usr/bin:/bin'), 'FLEXCRM_ARTIFACTS_LOCK' => $lockFile],
+        );
+        self::assertSame(0, $ok['code'], $ok['stderr'].$ok['stdout']);
+        self::assertFileExists($outFile);
+        self::assertSame($payload, file_get_contents($outFile));
 
         if (getenv('FLEXCRM_DOCKER_LIVE') === '1' && $this->hasCommand('docker')) {
+            $slimDest = $this->tmpDir.'/crm-slim.tar';
+            $heavyDest = $this->tmpDir.'/files-heavy.tar';
             $slimMetrics = $this->tmpDir.'/crm-slim.json';
             $heavyMetrics = $this->tmpDir.'/files-heavy.json';
-            $b1 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/image', 'build', '--target=cell-slim', '--cell=crm', '--record-metrics='.$slimMetrics]);
+            $b1 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/image', 'build', '--target=cell-slim', '--cell=crm', '--dest='.$slimDest, '--record-metrics='.$slimMetrics]);
             self::assertSame(0, $b1['code'], $b1['stderr']);
-            $b2 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/image', 'build', '--target=cell-files-heavy', '--cell=files', '--record-metrics='.$heavyMetrics]);
+            $b2 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/image', 'build', '--target=cell-files-heavy', '--cell=files', '--dest='.$heavyDest, '--record-metrics='.$heavyMetrics]);
             self::assertSame(0, $b2['code'], $b2['stderr']);
+
+            $m1 = json_decode((string) file_get_contents($slimMetrics), true, 512, JSON_THROW_ON_ERROR);
+            $m2 = json_decode((string) file_get_contents($heavyMetrics), true, 512, JSON_THROW_ON_ERROR);
+            self::assertGreaterThan(0, $m1['compressed_bytes']);
+            self::assertGreaterThan($m1['compressed_bytes'], $m1['uncompressed_bytes']);
+            self::assertGreaterThan(0, $m2['compressed_bytes']);
+            self::assertGreaterThan($m2['compressed_bytes'], $m2['uncompressed_bytes']);
+
+            $slimImg = getenv('FLEXCRM_SLIM_IMAGE') ?: $m1['image_ref'];
+            $heavyImg = getenv('FLEXCRM_FILES_HEAVY_IMAGE') ?: $m2['image_ref'];
+            if ($this->ensureDockerImageAvailable($slimImg, $slimDest)) {
+                $slimCheck = $this->runCmd([
+                    'docker', 'run', '--rm', '--entrypoint', 'sh', $slimImg, '-ec',
+                    'for bin in node composer phpunit phpstan soffice typst; do if command -v "$bin" >/dev/null 2>&1; then echo "FORBIDDEN:$bin"; exit 1; fi; done',
+                ]);
+                self::assertSame(0, $slimCheck['code'], $slimCheck['stderr'].$slimCheck['stdout']);
+            }
+            if ($this->ensureDockerImageAvailable($heavyImg, $heavyDest)) {
+                $heavyCheck = $this->runCmd([
+                    'docker', 'run', '--rm', '--entrypoint', 'sh', $heavyImg, '-ec',
+                    'test "$(which -a soffice | wc -l)" -eq 1 && command -v typst >/dev/null 2>&1 && test "$(dpkg -l "libreoffice*" 2>/dev/null | grep -c "^ii" || true)" -eq 0',
+                ]);
+                self::assertSame(0, $heavyCheck['code'], $heavyCheck['stderr'].$heavyCheck['stdout']);
+            }
         }
     }
 
@@ -99,27 +123,25 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
         $this->installMockCurl($mockBin, $payload);
         $envBase = ['PATH' => $mockBin.':'.(getenv('PATH') ?: '/usr/bin:/bin')];
 
-        if ($this->hasCommand('jq')) {
-            // 1. One hex character flipped in SHA-256
-            $tamperedLock = $this->tmpDir.'/tampered.lock';
-            file_put_contents($tamperedLock, json_encode([
-                'artifacts' => ['typst' => ['linux/amd64' => ['url' => 'https://example.invalid/typst.tar.xz', 'sha256' => $tamperedSha]]],
-            ], JSON_THROW_ON_ERROR));
-            $out1 = $this->tmpDir.'/should-not-exist-1.tar.xz';
-            $r1 = $this->runCmd(['bash', $fetcher, 'typst', 'amd64', $out1], $envBase + ['FLEXCRM_ARTIFACTS_LOCK' => $tamperedLock]);
-            self::assertNotSame(0, $r1['code'], '1-char SHA-256 tamper must fail.');
-            self::assertFileDoesNotExist($out1);
+        // 1. One hex character flipped in SHA-256
+        $tamperedLock = $this->tmpDir.'/tampered.lock';
+        file_put_contents($tamperedLock, json_encode([
+            'artifacts' => ['typst' => ['linux/amd64' => ['url' => 'https://example.invalid/typst.tar.xz', 'sha256' => $tamperedSha]]],
+        ], JSON_THROW_ON_ERROR));
+        $out1 = $this->tmpDir.'/should-not-exist-1.tar.xz';
+        $r1 = $this->runCmd(['bash', $fetcher, 'typst', 'amd64', $out1], $envBase + ['FLEXCRM_ARTIFACTS_LOCK' => $tamperedLock]);
+        self::assertNotSame(0, $r1['code'], '1-char SHA-256 tamper must fail.');
+        self::assertFileDoesNotExist($out1);
 
-            // 2. Empty SHA-256
-            $emptyLock = $this->tmpDir.'/empty.lock';
-            file_put_contents($emptyLock, json_encode([
-                'artifacts' => ['typst' => ['linux/amd64' => ['url' => 'https://example.invalid/typst.tar.xz', 'sha256' => '']]],
-            ], JSON_THROW_ON_ERROR));
-            $out2 = $this->tmpDir.'/should-not-exist-2.tar.xz';
-            $r2 = $this->runCmd(['bash', $fetcher, 'typst', 'amd64', $out2], $envBase + ['FLEXCRM_ARTIFACTS_LOCK' => $emptyLock]);
-            self::assertNotSame(0, $r2['code'], 'Empty SHA-256 must fail.');
-            self::assertFileDoesNotExist($out2);
-        }
+        // 2. Empty SHA-256
+        $emptyLock = $this->tmpDir.'/empty.lock';
+        file_put_contents($emptyLock, json_encode([
+            'artifacts' => ['typst' => ['linux/amd64' => ['url' => 'https://example.invalid/typst.tar.xz', 'sha256' => '']]],
+        ], JSON_THROW_ON_ERROR));
+        $out2 = $this->tmpDir.'/should-not-exist-2.tar.xz';
+        $r2 = $this->runCmd(['bash', $fetcher, 'typst', 'amd64', $out2], $envBase + ['FLEXCRM_ARTIFACTS_LOCK' => $emptyLock]);
+        self::assertNotSame(0, $r2['code'], 'Empty SHA-256 must fail.');
+        self::assertFileDoesNotExist($out2);
 
         // 3. Unsupported architecture fails immediately before any download or file creation
         $out3 = $this->tmpDir.'/should-not-exist-3.tar.xz';
@@ -138,24 +160,31 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
 
     public function testNegativeDevToolsOrPublishedInternalPortsFailProdDoctorStrictCompose(): void
     {
-        $composeRaw = (string) file_get_contents($this->repoRoot.'/compose.prod.yaml');
+        $baseConfig = $this->buildResolvedComposeConfig($this->repoRoot.'/compose.prod.yaml');
+        $baseJson = $this->tmpDir.'/compose.base.json';
+        file_put_contents($baseJson, json_encode($baseConfig, JSON_THROW_ON_ERROR));
 
-        $badDevTools = $this->tmpDir.'/compose.devtools.yaml';
-        file_put_contents($badDevTools, str_replace('target: cell-slim', 'target: dev-tools', $composeRaw)."\n# dev-tools\n");
-        $r1 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/prod-doctor', '--strict-compose', '--file='.$badDevTools]);
+        $ok = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/prod-doctor', '--strict-compose', '--config-json='.$baseJson]);
+        self::assertSame(0, $ok['code'], $ok['stderr'].$ok['stdout']);
+
+        $devToolsConfig = $baseConfig;
+        $devToolsConfig['services']['crm-http']['build'] = ['context' => '.', 'target' => 'dev-tools'];
+        $badDevToolsJson = $this->tmpDir.'/compose.devtools.json';
+        file_put_contents($badDevToolsJson, json_encode($devToolsConfig, JSON_THROW_ON_ERROR));
+        $r1 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/prod-doctor', '--strict-compose', '--config-json='.$badDevToolsJson]);
         self::assertNotSame(0, $r1['code']);
+        self::assertStringContainsString('dev-tools', $r1['stdout'].$r1['stderr']);
 
-        $badPorts = $this->tmpDir.'/compose.ports.yaml';
-        $mutatedPorts = preg_replace(
-            '/^(  postgres:\n)/m',
-            "$1    ports:\n      - \"5432:5432\"\n",
-            $composeRaw,
-            1,
-        );
-        self::assertIsString($mutatedPorts);
-        file_put_contents($badPorts, $mutatedPorts);
-        $r2 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/prod-doctor', '--strict-compose', '--file='.$badPorts]);
+        $portsConfig = $baseConfig;
+        $portsConfig['services']['postgres']['ports'] = [
+            ['mode' => 'ingress', 'target' => 5432, 'published' => '5432', 'protocol' => 'tcp'],
+        ];
+        $badPortsJson = $this->tmpDir.'/compose.ports.json';
+        file_put_contents($badPortsJson, json_encode($portsConfig, JSON_THROW_ON_ERROR));
+        $r2 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/prod-doctor', '--strict-compose', '--config-json='.$badPortsJson]);
         self::assertNotSame(0, $r2['code']);
+        self::assertStringContainsString('published', $r2['stdout'].$r2['stderr']);
+        self::assertStringContainsString('5432', $r2['stdout'].$r2['stderr']);
     }
 
     public function testPgBouncerTransactionPoolAndTenantSetLocalAlternationWithOptionalLivePg(): void
@@ -201,6 +230,37 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
             $gucB = $pdo->query("SELECT current_setting('flexcrm.account_id', true)")->fetchColumn();
             $pdo->commit();
             self::assertSame('tenant-b', $gucB);
+
+            // Negative PgBouncer probes: non-TLS (sslmode=disable), unknown database, unknown role
+            $nonTlsDsn = str_contains($pgDsn, 'sslmode=')
+                ? (string) preg_replace('/sslmode=[^;]+/', 'sslmode=disable', $pgDsn)
+                : rtrim($pgDsn, ';').';sslmode=disable';
+            $nonTlsRejected = false;
+            try {
+                new PDO($nonTlsDsn, $user, $pass, DatabaseConfigFactory::pdoOptions());
+            } catch (\PDOException) {
+                $nonTlsRejected = true;
+            }
+            self::assertTrue($nonTlsRejected, 'PgBouncer must reject sslmode=disable connections.');
+
+            $unknownDbDsn = str_contains($pgDsn, 'dbname=')
+                ? (string) preg_replace('/dbname=[^;]+/', 'dbname=flexcrm_unknown_db_probe', $pgDsn)
+                : rtrim($pgDsn, ';').';dbname=flexcrm_unknown_db_probe';
+            $unknownDbRejected = false;
+            try {
+                new PDO($unknownDbDsn, $user, $pass, DatabaseConfigFactory::pdoOptions());
+            } catch (\PDOException) {
+                $unknownDbRejected = true;
+            }
+            self::assertTrue($unknownDbRejected, 'PgBouncer must reject unknown database.');
+
+            $unknownRoleRejected = false;
+            try {
+                new PDO($pgDsn, 'flexcrm_unknown_role_probe', 'wrong-password', DatabaseConfigFactory::pdoOptions());
+            } catch (\PDOException) {
+                $unknownRoleRejected = true;
+            }
+            self::assertTrue($unknownRoleRejected, 'PgBouncer must reject unknown role.');
         }
 
         $pgbAdminDsn = getenv('FLEXCRM_PGBOUNCER_ADMIN_DSN');
@@ -239,9 +299,13 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
                 new PDO($directRuntimeDsn, 'crm_core_runtime', 'wrong-or-any');
             } catch (\PDOException $e) {
                 $rejected = true;
-                self::assertStringContainsString('pg_hba.conf', $e->getMessage());
+                $msg = $e->getMessage();
+                self::assertTrue(
+                    str_contains($msg, 'pg_hba.conf') || stripos($msg, 'client certificate') !== false,
+                    "Unexpected direct runtime rejection message: {$msg}",
+                );
             }
-            self::assertTrue($rejected, 'Direct runtime connection to postgres:5432 must be rejected by pg_hba.conf.');
+            self::assertTrue($rejected, 'Direct runtime connection to postgres:5432 must be rejected by pg_hba.conf or client certificate requirement.');
         }
     }
 
@@ -388,6 +452,76 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
         } finally {
             Container::setInstance($previousContainer);
         }
+    }
+
+    private function ensureDockerImageAvailable(string $imageRef, string $ociTar): bool
+    {
+        $inspect = $this->runCmd(['docker', 'image', 'inspect', $imageRef]);
+        if ($inspect['code'] === 0) {
+            return true;
+        }
+        if ($this->hasCommand('skopeo') && is_file($ociTar)) {
+            $copy = $this->runCmd(['skopeo', 'copy', 'oci-archive:'.$ociTar, 'docker-daemon:'.$imageRef]);
+            return $copy['code'] === 0;
+        }
+        return false;
+    }
+
+    /** @return array<string, mixed> */
+    private function buildResolvedComposeConfig(string $composePath): array
+    {
+        /** @var array<string, mixed> $parsed */
+        $parsed = Yaml::parseFile($composePath);
+        $expand = static function (mixed $value) use (&$expand): mixed {
+            if (is_string($value)) {
+                return preg_replace_callback(
+                    '/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/',
+                    static fn (array $m): string => $m[2] ?? '',
+                    $value,
+                );
+            }
+            if (is_array($value)) {
+                $out = [];
+                foreach ($value as $k => $v) {
+                    $out[$k] = $expand($v);
+                }
+                return $out;
+            }
+            return $value;
+        };
+
+        /** @var array<string, mixed> $resolved */
+        $resolved = $expand($parsed);
+        foreach ($resolved['services'] ?? [] as $name => $svc) {
+            if (!is_array($svc)) {
+                continue;
+            }
+            if (is_array($svc['networks'] ?? null) && array_is_list($svc['networks'])) {
+                $netMap = [];
+                foreach ($svc['networks'] as $netName) {
+                    $netMap[(string) $netName] = null;
+                }
+                $svc['networks'] = $netMap;
+            }
+            if (is_array($svc['ports'] ?? null)) {
+                $normPorts = [];
+                foreach ($svc['ports'] as $p) {
+                    if (is_string($p) && preg_match('/^(?:[^:]+:)?(\d+):(\d+)(?:\/(\w+))?$/', $p, $pm) === 1) {
+                        $normPorts[] = [
+                            'mode' => 'ingress',
+                            'target' => (int) $pm[2],
+                            'published' => $pm[1],
+                            'protocol' => $pm[3] ?? 'tcp',
+                        ];
+                    } else {
+                        $normPorts[] = $p;
+                    }
+                }
+                $svc['ports'] = $normPorts;
+            }
+            $resolved['services'][$name] = $svc;
+        }
+        return $resolved;
     }
 
     private function installMockCurl(string $binDir, string $responseBody): void

@@ -10,7 +10,6 @@ use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
-use Illuminate\Support\Facades\Schedule as ScheduleFacade;
 
 final class Kernel extends ConsoleKernel
 {

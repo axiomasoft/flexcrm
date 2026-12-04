@@ -13,7 +13,7 @@
                 {
                     "name": "ai:confirmations:expire",
                     "kind": "callback",
-                    "target": "FlexCrm\\Modules\\AgentRuntime\\Application\\Ports\\ConfirmationStore",
+                    "target": "FlexCrm\\Modules\\AgentRuntime\\Application\\Services\\ConfirmationGate::markExpired",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -21,7 +21,7 @@
                 {
                     "name": "ai:dispatch-guards:reconcile",
                     "kind": "callback",
-                    "target": "FlexCrm\\Modules\\AgentRuntime\\Application\\Ports\\RunStateStore",
+                    "target": "FlexCrm\\Modules\\AgentRuntime\\Application\\Actions\\ReconcileMeteredDispatchAction::execute",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -125,7 +125,7 @@
                 {
                     "name": "crm:tasks:wakeups-dispatch",
                     "kind": "callback",
-                    "target": "FlexCrm\\Modules\\Tasks\\Application\\Wakeup\\Services\\WakeupDispatcher",
+                    "target": "FlexCrm\\Modules\\Tasks\\Application\\Wakeup\\Services\\WakeupDispatcher::dispatch",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -133,7 +133,7 @@
                 {
                     "name": "crm:partitions:ensure",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\Schema\\PartitionMaintainer",
+                    "target": "FlexChassis\\Outbox\\Schema\\PartitionMaintainer::ensureDailyPartitions",
                     "cron": "0 0 * * *",
                     "without_overlapping_minutes": 60,
                     "on_one_server": true
@@ -187,9 +187,25 @@
                     "on_one_server": true
                 },
                 {
+                    "name": "audit:erasure:receipts",
+                    "kind": "command",
+                    "target": "audit:erasure:receipts",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
                     "name": "audit:erasure:advance",
                     "kind": "command",
                     "target": "audit:erasure:advance",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "audit:webhooks:consume",
+                    "kind": "command",
+                    "target": "audit:webhooks:consume",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -205,7 +221,7 @@
                 {
                     "name": "feed:events:consume",
                     "kind": "callback",
-                    "target": "FlexCrm\\Modules\\Feed\\Presentation\\Console\\ConsumeFeedEventsCommand",
+                    "target": "FlexCrm\\Modules\\Feed\\Infrastructure\\Outbox\\FeedWorker::consume",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true

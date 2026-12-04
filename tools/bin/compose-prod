@@ -254,7 +254,7 @@ foreach ($services as $name => $svc) {
         $targetPort = is_array($portSpec) ? (int) ($portSpec['target'] ?? 0) : 0;
         $pubPort = is_array($portSpec) ? (int) ($portSpec['published'] ?? 0) : 0;
         if (in_array($targetPort, [5432, 6379, 9000, 8081, 6432], true) || in_array($pubPort, [5432, 6379, 9000, 8081, 6432], true)) {
-            $errors[] = "Service '{$name}' publishes forbidden internal port (5432/6379/9000/8081/6432).";
+            $errors[] = "Service '{$name}' published forbidden internal port (5432/6379/9000/8081/6432).";
         }
     }
 

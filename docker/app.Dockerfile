@@ -17,7 +17,6 @@ RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         ca-certificates \
-        gettext-base \
         libfreetype6 \
         libicu72 \
         libjpeg62-turbo \
@@ -74,53 +73,80 @@ RUN set -eu; \
         'include=/run/php-fpm/*.conf' \
         > /usr/local/etc/php-fpm.conf; \
     rm -f /usr/local/etc/php-fpm.d/www.conf.default /usr/local/etc/php-fpm.d/zz-docker.conf; \
-    FPM_MAX_CHILDREN="${FPM_MAX_CHILDREN:-16}" \
-    FPM_START_SERVERS="${FPM_START_SERVERS:-4}" \
-    FPM_MIN_SPARE_SERVERS="${FPM_MIN_SPARE_SERVERS:-2}" \
-    FPM_MAX_SPARE_SERVERS="${FPM_MAX_SPARE_SERVERS:-8}" \
-    FPM_EFFECTIVE_MAX_REQUESTS="${FPM_EFFECTIVE_MAX_REQUESTS:-1}" \
-    envsubst '${FPM_MAX_CHILDREN} ${FPM_START_SERVERS} ${FPM_MIN_SPARE_SERVERS} ${FPM_MAX_SPARE_SERVERS} ${FPM_EFFECTIVE_MAX_REQUESTS}' \
-        < /usr/local/etc/php-fpm.d/www.conf.tmpl > /run/php-fpm/www.conf; \
+    php -r '
+        $tmpl = (string) file_get_contents("/usr/local/etc/php-fpm.d/www.conf.tmpl");
+        $rendered = preg_replace_callback(
+            "/\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\\}/",
+            static function (array $m): string {
+                $val = getenv($m[1]);
+                return ($val !== false && $val !== "") ? $val : ($m[2] ?? "");
+            },
+            $tmpl
+        );
+        if (!is_string($rendered) || preg_match("/\\$\\{[A-Za-z_]/", $rendered) === 1) {
+            fwrite(STDERR, "Unexpanded variable in php-fpm pool config\n");
+            exit(1);
+        }
+        file_put_contents("/run/php-fpm/www.conf", $rendered);
+    '; \
     cp /run/php-fpm/www.conf /usr/local/etc/php-fpm.d/www.conf; \
     php-fpm -tt; \
     rm -f /run/php-fpm/www.conf
 
-RUN printf '%s\n' \
-    '#!/usr/bin/env bash' \
-    'set -euo pipefail' \
-    'mkdir -p /run/php-fpm /run/nginx /tmp/nginx/client_body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi' \
-    'export FPM_MAX_CHILDREN="${FPM_MAX_CHILDREN:-${FLEXCRM_FPM_MAX_CHILDREN:-16}}"' \
-    'export FPM_START_SERVERS="${FPM_START_SERVERS:-4}"' \
-    'export FPM_MIN_SPARE_SERVERS="${FPM_MIN_SPARE_SERVERS:-2}"' \
-    'export FPM_MAX_SPARE_SERVERS="${FPM_MAX_SPARE_SERVERS:-8}"' \
-    'export FPM_EFFECTIVE_MAX_REQUESTS="${FPM_EFFECTIVE_MAX_REQUESTS:-1}"' \
-    'envsubst '\''${FPM_MAX_CHILDREN} ${FPM_START_SERVERS} ${FPM_MIN_SPARE_SERVERS} ${FPM_MAX_SPARE_SERVERS} ${FPM_EFFECTIVE_MAX_REQUESTS}'\'' < /usr/local/etc/php-fpm.d/www.conf.tmpl > /run/php-fpm/www.conf' \
-    'php-fpm -tt' \
-    'php-fpm -F &' \
-    'FPM_PID=$!' \
-    'nginx -g "daemon off;" &' \
-    'NGX_PID=$!' \
-    'graceful_quit() {' \
-    '  kill -QUIT "$NGX_PID" 2>/dev/null || true' \
-    '  kill -QUIT "$FPM_PID" 2>/dev/null || true' \
-    '  wait "$NGX_PID" 2>/dev/null || true' \
-    '  wait "$FPM_PID" 2>/dev/null || true' \
-    '  exit 0' \
-    '}' \
-    'trap graceful_quit SIGQUIT SIGTERM' \
-    'wait -n "$FPM_PID" "$NGX_PID"' \
-    'graceful_quit' \
-    > /usr/local/bin/flexcrm-http-entrypoint \
-    && chmod 0755 /usr/local/bin/flexcrm-http-entrypoint \
-    && printf '%s\n' \
-    '#!/usr/bin/env sh' \
-    'set -eu' \
-    'REVERB_APP_SECRET="$(cat "${REVERB_APP_SECRET_FILE:?Missing Reverb secret file}")"' \
-    ': "${REVERB_APP_SECRET:?Empty Reverb secret file}"' \
-    'export REVERB_APP_SECRET' \
-    'exec php /app/artisan "$@"' \
-    > /usr/local/bin/flexcrm-reverb \
-    && chmod 0755 /usr/local/bin/flexcrm-reverb
+RUN <<'ENTRYPOINT'
+set -eu
+cat >/usr/local/bin/flexcrm-http-entrypoint <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p /run/php-fpm /run/nginx /tmp/nginx/client_body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi
+export FPM_MAX_CHILDREN="${FPM_MAX_CHILDREN:-${FLEXCRM_FPM_MAX_CHILDREN:-16}}"
+export FPM_START_SERVERS="${FPM_START_SERVERS:-4}"
+export FPM_MIN_SPARE_SERVERS="${FPM_MIN_SPARE_SERVERS:-2}"
+export FPM_MAX_SPARE_SERVERS="${FPM_MAX_SPARE_SERVERS:-8}"
+export FPM_EFFECTIVE_MAX_REQUESTS="${FPM_EFFECTIVE_MAX_REQUESTS:-1}"
+php -r '
+    $tmpl = (string) file_get_contents("/usr/local/etc/php-fpm.d/www.conf.tmpl");
+    $rendered = preg_replace_callback(
+        "/\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\\}/",
+        static function (array $m): string {
+            $val = getenv($m[1]);
+            return ($val !== false && $val !== "") ? $val : ($m[2] ?? "");
+        },
+        $tmpl
+    );
+    if (!is_string($rendered) || preg_match("/\\$\\{[A-Za-z_]/", $rendered) === 1) {
+        fwrite(STDERR, "Unexpanded variable in php-fpm pool config\n");
+        exit(1);
+    }
+    file_put_contents("/run/php-fpm/www.conf", $rendered);
+'
+php-fpm -tt
+php-fpm -F &
+FPM_PID=$!
+nginx -g "daemon off;" &
+NGX_PID=$!
+graceful_quit() {
+  kill -QUIT "$NGX_PID" 2>/dev/null || true
+  kill -QUIT "$FPM_PID" 2>/dev/null || true
+  wait "$NGX_PID" 2>/dev/null || true
+  wait "$FPM_PID" 2>/dev/null || true
+  exit 0
+}
+trap graceful_quit SIGQUIT SIGTERM
+wait -n "$FPM_PID" "$NGX_PID"
+graceful_quit
+SH
+chmod 0755 /usr/local/bin/flexcrm-http-entrypoint
+cat >/usr/local/bin/flexcrm-reverb <<'SH'
+#!/usr/bin/env sh
+set -eu
+REVERB_APP_SECRET="$(cat "${REVERB_APP_SECRET_FILE:?Missing Reverb secret file}")"
+: "${REVERB_APP_SECRET:?Empty Reverb secret file}"
+export REVERB_APP_SECRET
+exec php /app/artisan "$@"
+SH
+chmod 0755 /usr/local/bin/flexcrm-reverb
+ENTRYPOINT
 
 # ── 2. artifact-fetcher (SHA-256 verified against docker/artifacts.lock BEFORE unpack) ─
 FROM php@sha256:ca011d23187931fef48cac15c66a298cf16ee0bc3b83830ccaa5f0daa699dab3 AS artifact-fetcher
@@ -412,6 +438,7 @@ env -i HOME="$profile" TMPDIR="$profile" PATH=/usr/local/bin:/usr/bin:/bin LANG=
     "-env:UserInstallation=file://$profile" "$@"
 SH
 chmod 0755 /usr/local/bin/flexcrm-soffice
+ln -sf /usr/local/bin/flexcrm-soffice /usr/local/bin/soffice
 cd /opt/flexcrm/.private-vendor/vaulter-editor-pro
 npm ci --ignore-scripts --workspace @vaulter/editor-pro-docx --include-workspace-root=false
 npm run build --workspace @vaulter/editor-pro-docx

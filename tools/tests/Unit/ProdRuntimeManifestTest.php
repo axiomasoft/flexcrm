@@ -85,7 +85,9 @@ final class ProdRuntimeManifestTest extends TestCase
             '! command -v node',
             '! command -v composer',
             '! command -v libreoffice',
+            '! command -v soffice',
             '! command -v typst',
+            'ln -sf /usr/local/bin/flexcrm-soffice /usr/local/bin/soffice',
             'MacroSecurityLevel',
             'BlockUntrustedRefererLinks',
             'PR_SET_SECCOMP',
@@ -95,6 +97,7 @@ final class ProdRuntimeManifestTest extends TestCase
         ] as $needle) {
             self::assertStringContainsString($needle, $dockerfile);
         }
+        self::assertStringNotContainsString('envsubst', $dockerfile);
 
         $runtimeIni = (string) file_get_contents($this->repoRoot.'/docker/php/runtime.ini');
         foreach ([
@@ -116,6 +119,126 @@ final class ProdRuntimeManifestTest extends TestCase
         self::assertStringContainsString('php_admin_value[serialize_precision] = -1', $fpmPool);
         self::assertStringContainsString('php_admin_value[session.upload_progress.enabled] = 0', $fpmPool);
         self::assertStringContainsString('php_admin_flag[zend.exception_ignore_args] = on', $fpmPool);
+
+        $renderedPool = preg_replace_callback(
+            '/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/',
+            static fn (array $m): string => $m[2] ?? '',
+            $fpmPool,
+        );
+        self::assertIsString($renderedPool);
+        self::assertDoesNotMatchRegularExpression('/\$\{[A-Za-z_]/', $renderedPool);
+        if (is_executable('/usr/local/sbin/php-fpm')) {
+            $tmpFpmConf = sys_get_temp_dir().'/flexcrm-fpm-pool-test-'.bin2hex(random_bytes(4)).'.conf';
+            file_put_contents($tmpFpmConf, $renderedPool);
+            try {
+                $fpmCheck = $this->runCmd(['/usr/local/sbin/php-fpm', '-y', $tmpFpmConf, '-tt']);
+                self::assertSame(0, $fpmCheck['code'], $fpmCheck['stderr'].$fpmCheck['stdout']);
+            } finally {
+                @unlink($tmpFpmConf);
+            }
+        }
+    }
+
+    public function testImageMetricsCalculatesCompressedAndUncompressedOciLayerBytes(): void
+    {
+        $tmpDir = sys_get_temp_dir().'/flexcrm-oci-metrics-'.bin2hex(random_bytes(6));
+        mkdir($tmpDir.'/blobs/sha256', 0775, true);
+        $tarPath = $tmpDir.'/image.tar';
+
+        try {
+            $layer1Raw = str_repeat("flexcrm-oci-layer-1-payload\n", 512);
+            $layer2Raw = str_repeat("flexcrm-oci-layer-2-payload\n", 256);
+            $layer1Gz = gzencode($layer1Raw, 9);
+            $layer2Gz = gzencode($layer2Raw, 9);
+            self::assertIsString($layer1Gz);
+            self::assertIsString($layer2Gz);
+            self::assertLessThan(strlen($layer1Raw), strlen($layer1Gz));
+
+            $l1Hex = hash('sha256', $layer1Gz);
+            $l2Hex = hash('sha256', $layer2Gz);
+            $manifestJson = json_encode([
+                'schemaVersion' => 2,
+                'mediaType' => 'application/vnd.oci.image.manifest.v1+json',
+                'layers' => [
+                    ['mediaType' => 'application/vnd.oci.image.layer.v1.tar+gzip', 'digest' => 'sha256:'.$l1Hex, 'size' => strlen($layer1Gz)],
+                    ['mediaType' => 'application/vnd.oci.image.layer.v1.tar+gzip', 'digest' => 'sha256:'.$l2Hex, 'size' => strlen($layer2Gz)],
+                ],
+            ], JSON_THROW_ON_ERROR);
+            $manifestHex = hash('sha256', $manifestJson);
+
+            $attestJson = json_encode(['schemaVersion' => 2, 'layers' => []], JSON_THROW_ON_ERROR);
+            $attestHex = hash('sha256', $attestJson);
+
+            $indexBlobJson = json_encode([
+                'schemaVersion' => 2,
+                'mediaType' => 'application/vnd.oci.image.index.v1+json',
+                'manifests' => [
+                    [
+                        'mediaType' => 'application/vnd.oci.image.manifest.v1+json',
+                        'digest' => 'sha256:'.$manifestHex,
+                        'size' => strlen($manifestJson),
+                        'platform' => ['os' => 'linux', 'architecture' => 'amd64'],
+                    ],
+                    [
+                        'mediaType' => 'application/vnd.oci.image.manifest.v1+json',
+                        'digest' => 'sha256:'.$attestHex,
+                        'size' => strlen($attestJson),
+                        'platform' => ['os' => 'unknown', 'architecture' => 'unknown'],
+                        'annotations' => ['vnd.docker.reference.type' => 'attestation-manifest'],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR);
+            $indexBlobHex = hash('sha256', $indexBlobJson);
+
+            $topIndexJson = json_encode([
+                'schemaVersion' => 2,
+                'manifests' => [
+                    [
+                        'mediaType' => 'application/vnd.oci.image.index.v1+json',
+                        'digest' => 'sha256:'.$indexBlobHex,
+                        'size' => strlen($indexBlobJson),
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR);
+
+            $this->writeUstarArchive($tarPath, [
+                'index.json' => $topIndexJson,
+                'oci-layout' => '{"imageLayoutVersion":"1.0.0"}',
+                'blobs/sha256/'.$indexBlobHex => $indexBlobJson,
+                'blobs/sha256/'.$manifestHex => $manifestJson,
+                'blobs/sha256/'.$attestHex => $attestJson,
+                'blobs/sha256/'.$l1Hex => $layer1Gz,
+                'blobs/sha256/'.$l2Hex => $layer2Gz,
+            ]);
+
+            $res = $this->runCmd([
+                PHP_BINARY,
+                $this->repoRoot.'/tools/bin/image',
+                'metrics',
+                '--oci='.$tarPath,
+                '--platform=linux/amd64',
+                '--json',
+            ]);
+            self::assertSame(0, $res['code'], $res['stderr'].$res['stdout']);
+            /** @var array{compressed_bytes: int, uncompressed_bytes: int, layer_count: int} $metrics */
+            $metrics = json_decode($res['stdout'], true, 512, JSON_THROW_ON_ERROR);
+
+            $expectedCompressed = strlen($layer1Gz) + strlen($layer2Gz);
+            $expectedUncompressed = strlen($layer1Raw) + strlen($layer2Raw);
+            self::assertSame(2, $metrics['layer_count']);
+            self::assertSame($expectedCompressed, $metrics['compressed_bytes']);
+            self::assertSame($expectedUncompressed, $metrics['uncompressed_bytes']);
+            self::assertGreaterThan($metrics['compressed_bytes'], $metrics['uncompressed_bytes']);
+            self::assertNotSame(filesize($tarPath), $metrics['compressed_bytes']);
+        } finally {
+            foreach (glob($tmpDir.'/blobs/sha256/*') ?: [] as $f) {
+                @unlink($f);
+            }
+            @rmdir($tmpDir.'/blobs/sha256');
+            @rmdir($tmpDir.'/blobs');
+            @unlink($tarPath);
+            @rmdir($tmpDir);
+        }
     }
 
     public function testComposeProdEnforcesFourNetZeroTrustSixSchedulersPgBouncerAndReverb(): void
@@ -457,5 +580,50 @@ final class ProdRuntimeManifestTest extends TestCase
         fclose($pipes[1]);
         fclose($pipes[2]);
         return ['code' => proc_close($proc), 'stdout' => $stdout, 'stderr' => $stderr];
+    }
+
+    /** @param array<string, string> $files */
+    private function writeUstarArchive(string $tarPath, array $files): void
+    {
+        $fh = fopen($tarPath, 'wb');
+        self::assertIsResource($fh);
+        try {
+            foreach ($files as $name => $content) {
+                $size = strlen($content);
+                $header = str_pad($name, 100, "\0")
+                    .str_pad('0000644', 8, "\0")
+                    .str_pad('0000000', 8, "\0")
+                    .str_pad('0000000', 8, "\0")
+                    .str_pad(sprintf('%011o', $size), 12, "\0")
+                    .str_pad(sprintf('%011o', 1700000000), 12, "\0")
+                    .'        '
+                    .'0'
+                    .str_repeat("\0", 100)
+                    ."ustar\0"
+                    .'00'
+                    .str_repeat("\0", 32)
+                    .str_repeat("\0", 32)
+                    .str_repeat("\0", 8)
+                    .str_repeat("\0", 8)
+                    .str_repeat("\0", 155)
+                    .str_repeat("\0", 12);
+                $sum = 0;
+                for ($i = 0; $i < 512; $i++) {
+                    $sum += ord($header[$i]);
+                }
+                $header = substr_replace($header, sprintf("%06o\0 ", $sum), 148, 8);
+                fwrite($fh, $header);
+                if ($size > 0) {
+                    fwrite($fh, $content);
+                    $rem = $size % 512;
+                    if ($rem !== 0) {
+                        fwrite($fh, str_repeat("\0", 512 - $rem));
+                    }
+                }
+            }
+            fwrite($fh, str_repeat("\0", 1024));
+        } finally {
+            fclose($fh);
+        }
     }
 }

@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace App\Console;
 
 use FlexChassis\Outbox\DirtySet\ReconciliationSweeper;
-use FlexCrm\Modules\Feed\Presentation\Console\ConsumeFeedEventsCommand;
+use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedWorker;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
-use Illuminate\Support\Facades\Schedule as ScheduleFacade;
 
 final class Kernel extends ConsoleKernel
 {
@@ -51,8 +50,20 @@ final class Kernel extends ConsoleKernel
             ->onOneServer()
             ->withoutOverlapping(5);
 
+        $schedule->command('audit:erasure:receipts')
+            ->name('audit:erasure:receipts')
+            ->everyMinute()
+            ->onOneServer()
+            ->withoutOverlapping(5);
+
         $schedule->command('audit:erasure:advance')
             ->name('audit:erasure:advance')
+            ->everyMinute()
+            ->onOneServer()
+            ->withoutOverlapping(5);
+
+        $schedule->command('audit:webhooks:consume')
+            ->name('audit:webhooks:consume')
             ->everyMinute()
             ->onOneServer()
             ->withoutOverlapping(5);
@@ -64,8 +75,8 @@ final class Kernel extends ConsoleKernel
             ->withoutOverlapping(5);
 
         $schedule->call(static function () use ($container): void {
-            if ($container !== null && $container->bound(ConsumeFeedEventsCommand::class)) {
-                $container->make(ConsumeFeedEventsCommand::class);
+            if ($container !== null && $container->bound(FeedWorker::class)) {
+                $_ = $container->make(FeedWorker::class)->consume((string) gethostname());
             }
         })->name('feed:events:consume')->everyMinute()->onOneServer()->withoutOverlapping(5);
 

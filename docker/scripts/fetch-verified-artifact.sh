@@ -25,8 +25,35 @@ if [[ ! -f "$lock_file" ]]; then
   exit 1
 fi
 
-locked_url="$(jq -er --arg n "$artifact_name" --arg a "$target_arch" '.artifacts[$n][$a].url' "$lock_file")"
-expected_sha256="$(jq -er --arg n "$artifact_name" --arg a "$target_arch" '.artifacts[$n][$a].sha256' "$lock_file")"
+read_lock_field() {
+  local field="$1"
+  if command -v jq >/dev/null 2>&1; then
+    jq -er --arg n "$artifact_name" --arg a "$target_arch" --arg f "$field" '.artifacts[$n][$a][$f]' "$lock_file"
+  elif command -v php >/dev/null 2>&1; then
+    php -r '
+      $d = json_decode((string) file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
+      $v = $d["artifacts"][$argv[2]][$argv[3]][$argv[4]] ?? null;
+      if (!is_string($v)) { exit(1); }
+      echo $v;
+    ' "$lock_file" "$artifact_name" "$target_arch" "$field"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    d = json.load(fh)
+v = d.get("artifacts", {}).get(sys.argv[2], {}).get(sys.argv[3], {}).get(sys.argv[4])
+if not isinstance(v, str):
+    sys.exit(1)
+sys.stdout.write(v)
+' "$lock_file" "$artifact_name" "$target_arch" "$field"
+  else
+    echo "Neither jq, php, nor python3 is available to parse ${lock_file}" >&2
+    exit 1
+  fi
+}
+
+locked_url="$(read_lock_field url)"
+expected_sha256="$(read_lock_field sha256)"
 
 if [[ "$locked_url" != https://* ]]; then
   echo "Refusing non-HTTPS artifact URL for ${artifact_name} (${target_arch}): ${locked_url}" >&2
