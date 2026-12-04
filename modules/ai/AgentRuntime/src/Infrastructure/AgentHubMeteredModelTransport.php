@@ -15,6 +15,7 @@ use FlexCrm\Modules\AgentRuntime\Domain\DispatchReplayDetectedException;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
 use FlexCrm\Sdk\Attributes\Operation;
 use PDO;
+use PDOException;
 use stdClass;
 use Throwable;
 
@@ -142,21 +143,19 @@ final readonly class AgentHubMeteredModelTransport
     public static function pdoPiiVaultPorts(PDO $pdo): array
     {
         $runInAutonomousTx = static function (Closure $callback) use ($pdo): mixed {
-            $startedTx = false;
-            if (! $pdo->inTransaction()) {
-                $pdo->beginTransaction();
-                $startedTx = true;
+            if ($pdo->inTransaction()) {
+                throw new TransactionBoundaryViolationException('tenant', 1);
             }
+
+            $pdo->beginTransaction();
 
             try {
                 $result = $callback();
-                if ($startedTx) {
-                    $pdo->commit();
-                }
+                $pdo->commit();
 
                 return $result;
             } catch (Throwable $exception) {
-                if ($startedTx && $pdo->inTransaction()) {
+                if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
 
@@ -165,36 +164,54 @@ final readonly class AgentHubMeteredModelTransport
         };
 
         $upsertPiiMapping = static function (array $row) use ($pdo): array {
-            $stmt = $pdo->prepare(<<<'SQL'
-                INSERT INTO ai.ai_pii_map (
-                    id, company_id, token_short_id, pii_category,
-                    hmac_blind_index, encrypted_payload, dek_version,
-                    subject_entity_type, subject_entity_id, created_by_actor_id,
-                    created_at, expires_at
-                ) VALUES (
-                    :id, :company_id, :token_short_id, :pii_category,
-                    decode(:hmac_blind_hex, 'hex'), decode(:encrypted_payload_hex, 'hex'), :dek_version,
-                    :subject_entity_type, :subject_entity_id, :created_by_actor_id,
-                    pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '90 days'
-                )
-                ON CONFLICT (company_id, hmac_blind_index)
-                DO UPDATE SET expires_at = GREATEST(ai.ai_pii_map.expires_at, EXCLUDED.expires_at)
-                RETURNING id, token_short_id
-                SQL);
-            $stmt->execute([
-                ':id' => (string) $row['id'],
-                ':company_id' => (string) $row['company_id'],
-                ':token_short_id' => (string) $row['token_short_id'],
-                ':pii_category' => (string) $row['pii_category'],
-                ':hmac_blind_hex' => bin2hex((string) $row['hmac_blind_index']),
-                ':encrypted_payload_hex' => bin2hex((string) $row['encrypted_payload']),
-                ':dek_version' => (int) ($row['dek_version'] ?? 1),
-                ':subject_entity_type' => is_string($row['subject_entity_type'] ?? null) ? $row['subject_entity_type'] : null,
-                ':subject_entity_id' => is_string($row['subject_entity_id'] ?? null) ? $row['subject_entity_id'] : null,
-                ':created_by_actor_id' => (string) $row['created_by_actor_id'],
-            ]);
+            $useSavepoint = $pdo->inTransaction();
+            if ($useSavepoint) {
+                $pdo->exec('SAVEPOINT ai_pii_map_upsert_sp');
+            }
 
-            $persisted = $stmt->fetch(PDO::FETCH_ASSOC);
+            try {
+                $stmt = $pdo->prepare(<<<'SQL'
+                    INSERT INTO ai.ai_pii_map (
+                        id, company_id, token_short_id, pii_category,
+                        hmac_blind_index, encrypted_payload, dek_version,
+                        subject_entity_type, subject_entity_id, created_by_actor_id,
+                        created_at, expires_at
+                    ) VALUES (
+                        :id, :company_id, :token_short_id, :pii_category,
+                        decode(:hmac_blind_hex, 'hex'), decode(:encrypted_payload_hex, 'hex'), :dek_version,
+                        :subject_entity_type, :subject_entity_id, :created_by_actor_id,
+                        pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '90 days'
+                    )
+                    ON CONFLICT (company_id, hmac_blind_index)
+                    DO UPDATE SET expires_at = GREATEST(ai.ai_pii_map.expires_at, EXCLUDED.expires_at)
+                    RETURNING id, token_short_id
+                    SQL);
+                $stmt->execute([
+                    ':id' => (string) $row['id'],
+                    ':company_id' => (string) $row['company_id'],
+                    ':token_short_id' => (string) $row['token_short_id'],
+                    ':pii_category' => (string) $row['pii_category'],
+                    ':hmac_blind_hex' => bin2hex((string) $row['hmac_blind_index']),
+                    ':encrypted_payload_hex' => bin2hex((string) $row['encrypted_payload']),
+                    ':dek_version' => (int) ($row['dek_version'] ?? 1),
+                    ':subject_entity_type' => is_string($row['subject_entity_type'] ?? null) ? $row['subject_entity_type'] : null,
+                    ':subject_entity_id' => is_string($row['subject_entity_id'] ?? null) ? $row['subject_entity_id'] : null,
+                    ':created_by_actor_id' => (string) $row['created_by_actor_id'],
+                ]);
+
+                $persisted = $stmt->fetch(PDO::FETCH_ASSOC);
+                if ($useSavepoint) {
+                    $pdo->exec('RELEASE SAVEPOINT ai_pii_map_upsert_sp');
+                }
+            } catch (Throwable $exception) {
+                if ($useSavepoint && $pdo->inTransaction()) {
+                    $pdo->exec('ROLLBACK TO SAVEPOINT ai_pii_map_upsert_sp');
+                    $pdo->exec('RELEASE SAVEPOINT ai_pii_map_upsert_sp');
+                }
+
+                throw $exception;
+            }
+
             if (! is_array($persisted)) {
                 throw new DomainProblem(
                     category: ProblemCategory::Internal,

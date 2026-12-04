@@ -1490,7 +1490,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables.php",
-            "checksum_sha256": "f1ecfce635e774f7ce6ca2c77a53ebc7763d309d58048fe9a8ff46637bcfc707",
+            "checksum_sha256": "2a2b56d4e860497a356aff6d017b70c3b8a6544bd3338d128bf56342f009edc9",
             "target_schemas": [
                 "ai"
             ],

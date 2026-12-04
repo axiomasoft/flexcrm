@@ -12,6 +12,8 @@ use FlexCrm\Modules\AgentRuntime\Domain\Contracts\PiiMasker;
 use FlexCrm\Modules\AgentRuntime\Domain\PiiCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
 use JsonException;
+use PDOException;
+use Throwable;
 
 /**
  * Two-pass 152-FZ Personal Data Tokenization Gateway over `acc_<hex>.ai.ai_pii_map` (`03 §4.2`, `S04`, `S11`, `S12`).
@@ -140,6 +142,8 @@ final readonly class PiiVaultGateway implements PiiMasker
 
         /** @var array<string, array<string, mixed>> $pendingRowsByBlindHex */
         $pendingRowsByBlindHex = [];
+        /** @var array<string, array{category: PiiCategory, raw: string, canonical: string, inflections: array<string, string>}> $pendingPlaintextMeta */
+        $pendingPlaintextMeta = [];
         /** @var array<string, true> $usedShortIds */
         $usedShortIds = [];
         $tokenCount = 0;
@@ -154,6 +158,7 @@ final readonly class PiiVaultGateway implements PiiMasker
             hmacKey: $hmacKey,
             pass1Index: $pass1Index,
             pendingRowsByBlindHex: $pendingRowsByBlindHex,
+            pendingPlaintextMeta: $pendingPlaintextMeta,
             usedShortIds: $usedShortIds,
             tokenCount: $tokenCount,
         );
@@ -165,21 +170,71 @@ final readonly class PiiVaultGateway implements PiiMasker
         // Short autonomous TX + COMMIT strictly for ai.ai_pii_map persistence (`S04`)
         if ($pendingRowsByBlindHex !== []) {
             ($this->runInAutonomousTx)(function () use (
+                $accountId,
+                $companyId,
+                $dek,
                 $pendingRowsByBlindHex,
+                $pendingPlaintextMeta,
+                &$usedShortIds,
                 &$firstPiiMapId,
                 &$tokenRemap,
             ): void {
-                foreach ($pendingRowsByBlindHex as $row) {
-                    $persisted = ($this->upsertPiiMapping)($row);
+                foreach ($pendingRowsByBlindHex as $blindHex => $row) {
+                    $originalTentativeShortId = (string) $row['token_short_id'];
+                    $category = (string) $row['pii_category'];
+                    $meta = $pendingPlaintextMeta[$blindHex];
+                    $persisted = null;
+
+                    for ($attempt = 0; $attempt < 16; ++$attempt) {
+                        try {
+                            $persisted = ($this->upsertPiiMapping)($row);
+                            break;
+                        } catch (Throwable $exception) {
+                            if (! self::isTokenShortIdCollision($exception) || $attempt === 15) {
+                                throw $exception;
+                            }
+
+                            $usedShortIds[$category.'|'.(string) $row['token_short_id']] = true;
+                            $newShortId = $this->deriveDeterministicShortId(
+                                category: $meta['category'],
+                                blindIndex: (string) $row['hmac_blind_index'],
+                                usedShortIds: $usedShortIds,
+                            );
+                            $usedShortIds[$category.'|'.$newShortId] = true;
+
+                            $row['token_short_id'] = $newShortId;
+                            $row['encrypted_payload'] = $this->encryptPayload(
+                                accountId: $accountId,
+                                companyId: $companyId,
+                                category: $meta['category'],
+                                tokenShortId: $newShortId,
+                                raw: $meta['raw'],
+                                canonical: $meta['canonical'],
+                                inflections: $meta['inflections'],
+                                dekOverride: $dek,
+                                dekVersion: $this->activeDekVersion,
+                            );
+                        }
+                    }
+
+                    if ($persisted === null) {
+                        throw new DomainProblem(
+                            category: ProblemCategory::Internal,
+                            errorCode: 'ai.pii_map_upsert_failed',
+                            detail: 'Failed to persist 152-FZ mapping row in ai.ai_pii_map.',
+                            httpStatusOverride: 500,
+                        );
+                    }
+
                     if ($firstPiiMapId === null) {
                         $firstPiiMapId = $persisted['id'];
                     }
-                    $tentativeShortId = (string) $row['token_short_id'];
                     $persistedShortId = $persisted['token_short_id'];
-                    if ($persistedShortId !== $tentativeShortId) {
-                        $category = (string) $row['pii_category'];
-                        $tokenRemap[sprintf('[[PII:%s:%s', $category, $tentativeShortId)]
-                            = sprintf('[[PII:%s:%s', $category, $persistedShortId);
+                    if ($persistedShortId !== $originalTentativeShortId) {
+                        $tokenRemap[sprintf('[[PII:%s:%s]]', $category, $originalTentativeShortId)]
+                            = sprintf('[[PII:%s:%s]]', $category, $persistedShortId);
+                        $tokenRemap[sprintf('[[PII:%s:%s:', $category, $originalTentativeShortId)]
+                            = sprintf('[[PII:%s:%s:', $category, $persistedShortId);
                     }
                 }
             });
@@ -674,6 +729,7 @@ final readonly class PiiVaultGateway implements PiiMasker
      *   entity_id: ?string
      * }> $pass1Index
      * @param array<string, array<string, mixed>> $pendingRowsByBlindHex
+     * @param array<string, array{category: PiiCategory, raw: string, canonical: string, inflections: array<string, string>}> $pendingPlaintextMeta
      * @param array<string, true> $usedShortIds
      */
     private function walkAndMask(
@@ -685,6 +741,7 @@ final readonly class PiiVaultGateway implements PiiMasker
         #[\SensitiveParameter] string $hmacKey,
         array $pass1Index,
         array &$pendingRowsByBlindHex,
+        array &$pendingPlaintextMeta,
         array &$usedShortIds,
         int &$tokenCount,
     ): mixed {
@@ -698,6 +755,7 @@ final readonly class PiiVaultGateway implements PiiMasker
                 hmacKey: $hmacKey,
                 pass1Index: $pass1Index,
                 pendingRowsByBlindHex: $pendingRowsByBlindHex,
+                pendingPlaintextMeta: $pendingPlaintextMeta,
                 usedShortIds: $usedShortIds,
                 tokenCount: $tokenCount,
             );
@@ -715,6 +773,7 @@ final readonly class PiiVaultGateway implements PiiMasker
                     hmacKey: $hmacKey,
                     pass1Index: $pass1Index,
                     pendingRowsByBlindHex: $pendingRowsByBlindHex,
+                    pendingPlaintextMeta: $pendingPlaintextMeta,
                     usedShortIds: $usedShortIds,
                     tokenCount: $tokenCount,
                 );
@@ -739,6 +798,7 @@ final readonly class PiiVaultGateway implements PiiMasker
                         hmacKey: $hmacKey,
                         pass1Index: $pass1Index,
                         pendingRowsByBlindHex: $pendingRowsByBlindHex,
+                        pendingPlaintextMeta: $pendingPlaintextMeta,
                         usedShortIds: $usedShortIds,
                         tokenCount: $tokenCount,
                     )
@@ -760,6 +820,7 @@ final readonly class PiiVaultGateway implements PiiMasker
                     hmacKey: $hmacKey,
                     pass1Index: $pass1Index,
                     pendingRowsByBlindHex: $pendingRowsByBlindHex,
+                    pendingPlaintextMeta: $pendingPlaintextMeta,
                     usedShortIds: $usedShortIds,
                     tokenCount: $tokenCount,
                 );
@@ -782,6 +843,7 @@ final readonly class PiiVaultGateway implements PiiMasker
      *   entity_id: ?string
      * }> $pass1Index
      * @param array<string, array<string, mixed>> $pendingRowsByBlindHex
+     * @param array<string, array{category: PiiCategory, raw: string, canonical: string, inflections: array<string, string>}> $pendingPlaintextMeta
      * @param array<string, true> $usedShortIds
      */
     private function maskText(
@@ -793,6 +855,7 @@ final readonly class PiiVaultGateway implements PiiMasker
         #[\SensitiveParameter] string $hmacKey,
         array $pass1Index,
         array &$pendingRowsByBlindHex,
+        array &$pendingPlaintextMeta,
         array &$usedShortIds,
         int &$tokenCount,
     ): string {
@@ -893,6 +956,7 @@ final readonly class PiiVaultGateway implements PiiMasker
                 entityType: $hit['entity_type'],
                 entityId: $hit['entity_id'],
                 pendingRowsByBlindHex: $pendingRowsByBlindHex,
+                pendingPlaintextMeta: $pendingPlaintextMeta,
                 usedShortIds: $usedShortIds,
             );
 
@@ -1093,6 +1157,7 @@ final readonly class PiiVaultGateway implements PiiMasker
     /**
      * @param array<string, string> $inflections
      * @param array<string, array<string, mixed>> $pendingRowsByBlindHex
+     * @param array<string, array{category: PiiCategory, raw: string, canonical: string, inflections: array<string, string>}> $pendingPlaintextMeta
      * @param array<string, true> $usedShortIds
      */
     private function registerAndFormatToken(
@@ -1110,6 +1175,7 @@ final readonly class PiiVaultGateway implements PiiMasker
         ?string $entityType,
         ?string $entityId,
         array &$pendingRowsByBlindHex,
+        array &$pendingPlaintextMeta,
         array &$usedShortIds,
     ): string {
         $blindIndex = self::computeBlindIndex($companyId, $category, $normalized, $hmacKey);
@@ -1145,6 +1211,12 @@ final readonly class PiiVaultGateway implements PiiMasker
                 'created_by_actor_id' => $actorId,
                 'ttl_days' => self::DEFAULT_TTL_DAYS,
             ];
+            $pendingPlaintextMeta[$blindHex] = [
+                'category' => $category,
+                'raw' => $raw,
+                'canonical' => $canonical,
+                'inflections' => $inflections,
+            ];
         }
 
         if ($grammaticalCase !== null && $category->supportsGrammaticalCase()) {
@@ -1155,22 +1227,45 @@ final readonly class PiiVaultGateway implements PiiMasker
     }
 
     /**
+     * Derives a 12-hex-char deterministic short ID (`<= 13 chars`, within `varchar(20)` and max token `<= 48B`).
+     *
      * @param array<string, true> $usedShortIds
      */
     private function deriveDeterministicShortId(PiiCategory $category, string $blindIndex, array $usedShortIds): string
     {
-        $unpacked = unpack('Nval', substr($blindIndex, 0, 4));
-        $rawInt = is_array($unpacked) && is_int($unpacked['val'] ?? null) ? $unpacked['val'] : 0;
-        $number = abs($rawInt) % 1_000_000;
+        $prefix = $category->shortIdPrefix();
+        $primary = $prefix.substr(bin2hex($blindIndex), 0, 12);
+        if (! isset($usedShortIds[$category->value.'|'.$primary])) {
+            return $primary;
+        }
 
-        for ($attempt = 0; $attempt < 64; ++$attempt) {
-            $candidate = sprintf('%s%06d', $category->shortIdPrefix(), ($number + $attempt) % 1_000_000);
+        for ($attempt = 1; $attempt <= 64; ++$attempt) {
+            $derived = hash('sha256', $blindIndex.'|attempt:'.$attempt);
+            $candidate = $prefix.substr($derived, 0, 12);
             if (! isset($usedShortIds[$category->value.'|'.$candidate])) {
                 return $candidate;
             }
         }
 
-        return sprintf('%s%s', $category->shortIdPrefix(), substr(bin2hex($blindIndex), 0, 12));
+        return $prefix.bin2hex(random_bytes(6));
+    }
+
+    private static function isTokenShortIdCollision(Throwable $exception): bool
+    {
+        if ($exception instanceof DomainProblem && $exception->errorCode === 'ai.pii_token_collision') {
+            return true;
+        }
+
+        if ($exception instanceof PDOException) {
+            $sqlState = (string) $exception->getCode();
+            $errorInfoState = is_array($exception->errorInfo ?? null) ? (string) ($exception->errorInfo[0] ?? '') : '';
+            if (($sqlState === '23505' || $errorInfoState === '23505')
+                && ! str_contains($exception->getMessage(), 'ai_pii_map_company_blind_uk')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

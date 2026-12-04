@@ -136,6 +136,52 @@ return new class extends FlexTenantMigration
                 IF NOT EXISTS (
                     SELECT 1 FROM pg_catalog.pg_constraint
                     WHERE conrelid = 'ai.ai_pii_map'::regclass
+                      AND conname = 'ai_pii_map_e103_required_cols_chk'
+                ) THEN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = 'ai'
+                          AND table_name = 'ai_pii_map'
+                          AND column_name = 'placeholder_key'
+                    ) AND EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = 'ai'
+                          AND table_name = 'ai_pii_map'
+                          AND column_name = 'ciphertext'
+                    ) THEN
+                        ALTER TABLE ai.ai_pii_map
+                            ADD CONSTRAINT ai_pii_map_e103_required_cols_chk
+                            CHECK (
+                                (
+                                    token_short_id IS NOT NULL
+                                    AND pii_category IS NOT NULL
+                                    AND hmac_blind_index IS NOT NULL
+                                    AND encrypted_payload IS NOT NULL
+                                    AND created_by_actor_id IS NOT NULL
+                                )
+                                OR (
+                                    placeholder_key IS NOT NULL
+                                    AND ciphertext IS NOT NULL
+                                )
+                            );
+                    ELSE
+                        ALTER TABLE ai.ai_pii_map
+                            ADD CONSTRAINT ai_pii_map_e103_required_cols_chk
+                            CHECK (
+                                token_short_id IS NOT NULL
+                                AND pii_category IS NOT NULL
+                                AND hmac_blind_index IS NOT NULL
+                                AND encrypted_payload IS NOT NULL
+                                AND created_by_actor_id IS NOT NULL
+                            );
+                    END IF;
+                END IF;
+
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_constraint
+                    WHERE conrelid = 'ai.ai_pii_map'::regclass
                       AND conname = 'ai_pii_map_company_token_uk'
                 ) THEN
                     ALTER TABLE ai.ai_pii_map

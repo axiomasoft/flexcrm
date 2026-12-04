@@ -9,6 +9,7 @@ use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\TaintLevel;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\MarkdownExfiltrationSanitizer;
 use FlexCrm\Sdk\Attributes\Operation;
 
 /**
@@ -44,6 +45,7 @@ final readonly class AgentRunLoopService
      *        } $contextSpotlighter
      * @param ?Closure(string, string, string, string, array<string, mixed>, string): array<string, mixed> $quarantinedIngressExtractor
      * @param ?Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
+     * @param ?Closure(list<array<string, mixed>>): array{blocks: list<array<string, mixed>>, removed_count: int, blocked_urls: list<string>} $chatomAstBlockSanitizer
      */
     public function __construct(
         private Closure $killSwitchReader,
@@ -58,6 +60,7 @@ final readonly class AgentRunLoopService
         private ?Closure $quarantinedIngressExtractor = null,
         private ?Closure $markdownOutputSanitizer = null,
         private TaintPolicyEvaluator $taintPolicyEvaluator = new TaintPolicyEvaluator(),
+        private ?Closure $chatomAstBlockSanitizer = null,
     ) {}
 
     /**
@@ -79,6 +82,7 @@ final readonly class AgentRunLoopService
      *        } $contextSpotlighter
      * @param Closure(string, string, string, string, array<string, mixed>, string): array<string, mixed> $quarantinedIngressExtractor
      * @param Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
+     * @param ?Closure(list<array<string, mixed>>): array{blocks: list<array<string, mixed>>, removed_count: int, blocked_urls: list<string>} $chatomAstBlockSanitizer
      */
     #[\NoDiscard]
     public static function createWithTaintDefense(
@@ -94,7 +98,10 @@ final readonly class AgentRunLoopService
         Closure $markdownOutputSanitizer,
         ?JcsCanonicalizer $jcs = null,
         ?TaintPolicyEvaluator $taintPolicyEvaluator = null,
+        ?Closure $chatomAstBlockSanitizer = null,
     ): self {
+        $defaultAstSanitizer = static fn (array $blocks): array => (new MarkdownExfiltrationSanitizer())->sanitizeChatomAstBlocks($blocks);
+
         return new self(
             killSwitchReader: $killSwitchReader,
             modelTurnInvoker: $modelTurnInvoker,
@@ -108,6 +115,7 @@ final readonly class AgentRunLoopService
             quarantinedIngressExtractor: $quarantinedIngressExtractor,
             markdownOutputSanitizer: $markdownOutputSanitizer,
             taintPolicyEvaluator: $taintPolicyEvaluator ?? new TaintPolicyEvaluator(),
+            chatomAstBlockSanitizer: $chatomAstBlockSanitizer ?? $defaultAstSanitizer,
         );
     }
 
@@ -322,15 +330,21 @@ final readonly class AgentRunLoopService
                 if (isset($turn['ast_blocks']) && is_array($turn['ast_blocks']) && $turn['ast_blocks'] !== []) {
                     /** @var list<array<string, mixed>> $blocks */
                     $blocks = array_values($turn['ast_blocks']);
-                    $deliveredBlocks = ($this->chatomBlockDeliverer)(
-                        $runContext,
-                        $runId,
-                        $threadId,
-                        $messageId,
-                        $blocks,
-                        $deadlineMonotonicNs,
-                        ($this->monotonicClockNs)(),
-                    );
+                    $sanitizedAst = $this->chatomAstBlockSanitizer !== null
+                        ? ($this->chatomAstBlockSanitizer)($blocks)
+                        : (new MarkdownExfiltrationSanitizer())->sanitizeChatomAstBlocks($blocks);
+                    $blocks = $sanitizedAst['blocks'];
+                    if ($blocks !== []) {
+                        $deliveredBlocks = ($this->chatomBlockDeliverer)(
+                            $runContext,
+                            $runId,
+                            $threadId,
+                            $messageId,
+                            $blocks,
+                            $deadlineMonotonicNs,
+                            ($this->monotonicClockNs)(),
+                        );
+                    }
                 }
 
                 ($this->runStatusUpdater)($accountId, $companyId, $runId, 'completed', $stepsExecuted, 'completed');

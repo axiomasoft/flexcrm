@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Tests\Feature;
 
+use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\AgentRuntime\Application\Services\PiiVaultGateway;
 use FlexCrm\Modules\AgentRuntime\Domain\PiiCategory;
+use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentHubMeteredModelTransport;
+use Illuminate\Container\Container;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\PostgresConnection;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\Test;
@@ -143,6 +147,7 @@ final class PiiVaultMapRlsAndAadIsolationTest extends TestCase
         self::assertStringContainsString("interval '90 days'", $sql);
         self::assertStringContainsString('CONSTRAINT ai_pii_map_company_token_uk UNIQUE (company_id, pii_category, token_short_id)', $sql);
         self::assertStringContainsString('CONSTRAINT ai_pii_map_company_blind_uk UNIQUE (company_id, hmac_blind_index)', $sql);
+        self::assertStringContainsString('ai_pii_map_e103_required_cols_chk', $sql);
         self::assertStringContainsString('ai_pii_map_subject_idx', $sql);
         self::assertStringContainsString('ai_pii_map_expires_at_idx', $sql);
         self::assertStringContainsString('CREATE POLICY ai_pii_map_company_sel_rls ON ai.ai_pii_map AS RESTRICTIVE FOR SELECT TO ai_gateway_runtime, ai_gateway_worker', $sql);
@@ -262,6 +267,18 @@ final class PiiVaultMapRlsAndAadIsolationTest extends TestCase
         self::assertSame('01950000-0000-7000-8000-000000009998', $erasureRowId);
         self::assertStringContainsString('INSERT INTO ai.ai_pii_erasure_journal', $preparedSql[1]);
 
+        // S04: pdoPiiVaultPorts()['runInAutonomousTx'] MUST throw TransactionBoundaryViolationException('tenant', 1) when already inTransaction
+        $openTxPdo = $this->createStub(PDO::class);
+        $openTxPdo->method('inTransaction')->willReturn(true);
+        $openTxPorts = AgentHubMeteredModelTransport::pdoPiiVaultPorts($openTxPdo);
+        try {
+            ($openTxPorts['runInAutonomousTx'])(static fn (): bool => true);
+            self::fail('Expected TransactionBoundaryViolationException when PDO is already inside a transaction.');
+        } catch (TransactionBoundaryViolationException $exception) {
+            self::assertSame('tenant', $exception->connectionName);
+            self::assertSame(1, $exception->transactionLevel);
+        }
+
         $dsn = getenv('FLEXCRM_TEST_PG_DSN');
         if (! is_string($dsn) || $dsn === '') {
             return;
@@ -280,13 +297,6 @@ final class PiiVaultMapRlsAndAadIsolationTest extends TestCase
         $versionNum = (int) $pdo->query("SELECT pg_catalog.current_setting('server_version_num')::int")->fetchColumn();
         self::assertGreaterThanOrEqual(190000, $versionNum);
 
-        // Check if ai.ai_pii_map & ai.ai_pii_erasure_journal are provisioned in this PG 19 test DB
-        $hasMap = (bool) $pdo->query("SELECT to_regclass('ai.ai_pii_map') IS NOT NULL")->fetchColumn();
-        $hasJournal = (bool) $pdo->query("SELECT to_regclass('ai.ai_pii_erasure_journal') IS NOT NULL")->fetchColumn();
-        if (! $hasMap || ! $hasJournal) {
-            return;
-        }
-
         $ports = AgentHubMeteredModelTransport::pdoPiiVaultPorts($pdo);
         $dek = hash('sha256', 'live-pg19-dek', true);
         $hmac = hash('sha256', 'live-pg19-hmac', true);
@@ -303,6 +313,43 @@ final class PiiVaultMapRlsAndAadIsolationTest extends TestCase
 
         $pdo->beginTransaction();
         try {
+            // If E10.3 schema/journal is absent, apply 2026_12_11_000100 inside the test transaction (zero silent skips!)
+            $hasJournal = (bool) $pdo->query("SELECT to_regclass('ai.ai_pii_erasure_journal') IS NOT NULL")->fetchColumn();
+            $hasE103Cols = (bool) $pdo->query(<<<'SQL'
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = 'ai'
+                      AND table_name = 'ai_pii_map'
+                      AND column_name = 'token_short_id'
+                )
+                SQL)->fetchColumn();
+
+            if (! $hasJournal || ! $hasE103Cols) {
+                $dbName = (string) $pdo->query('SELECT pg_catalog.current_database()')->fetchColumn();
+                $pgConnection = new PostgresConnection($pdo, $dbName);
+                $prevContainer = Container::getInstance();
+                $container = new Container();
+                $container->instance('db', new class($pgConnection) {
+                    public function __construct(private readonly ConnectionInterface $connection) {}
+
+                    public function connection(?string $name = null): ConnectionInterface
+                    {
+                        $_ = $name;
+
+                        return $this->connection;
+                    }
+                });
+                Container::setInstance($container);
+                try {
+                    /** @var FlexTenantMigration $migration */
+                    $migration = require dirname(__DIR__, 5).'/apps/ai/database/migrations/2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables.php';
+                    $migration->up();
+                } finally {
+                    Container::setInstance($prevContainer);
+                }
+            }
+
             $pdo->exec('SET LOCAL ROLE ai_gateway_runtime');
             $pdo->exec("SELECT pg_catalog.set_config('flexcrm.active_company_id', '".self::COMPANY_A."', true)");
 

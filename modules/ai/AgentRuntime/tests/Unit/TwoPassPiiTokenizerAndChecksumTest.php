@@ -147,29 +147,30 @@ final class TwoPassPiiTokenizerAndChecksumTest extends TestCase
             self::assertStringNotContainsString($plainPii, $maskedContent, "Plaintext PII leaked: {$plainPii}");
         }
 
-        // 3. Verify exact placeholder formats including Russian dative case suffix `:dat`
-        self::assertMatchesRegularExpression('/\[\[PII:PERSON:p[0-9]{6}:dat\]\]/', $maskedContent);
-        self::assertMatchesRegularExpression('/\[\[PII:INN_FL:i[0-9]{6}\]\]/', $maskedContent);
-        self::assertMatchesRegularExpression('/\[\[PII:SNILS:s[0-9]{6}\]\]/', $maskedContent);
-        self::assertMatchesRegularExpression('/\[\[PII:PASSPORT_RF:r[0-9]{6}\]\]/', $maskedContent);
-        self::assertMatchesRegularExpression('/\[\[PII:PHONE:t[0-9]{6}\]\]/', $maskedContent);
-        self::assertMatchesRegularExpression('/\[\[PII:EMAIL:e[0-9]{6}\]\]/', $maskedContent);
-        self::assertMatchesRegularExpression('/\[\[PII:CARD_PAN:c[0-9]{6}\]\]/', $maskedContent);
-        self::assertMatchesRegularExpression('/\[\[PII:ADDRESS:a[0-9]{6}\]\]/', $maskedContent);
+        // 3. Verify exact placeholder formats (12-hex short IDs) including Russian dative case suffix `:dat`
+        self::assertMatchesRegularExpression('/\[\[PII:PERSON:p[0-9a-f]{12}:dat\]\]/', $maskedContent);
+        self::assertMatchesRegularExpression('/\[\[PII:INN_FL:i[0-9a-f]{12}\]\]/', $maskedContent);
+        self::assertMatchesRegularExpression('/\[\[PII:SNILS:s[0-9a-f]{12}\]\]/', $maskedContent);
+        self::assertMatchesRegularExpression('/\[\[PII:PASSPORT_RF:r[0-9a-f]{12}\]\]/', $maskedContent);
+        self::assertMatchesRegularExpression('/\[\[PII:PHONE:t[0-9a-f]{12}\]\]/', $maskedContent);
+        self::assertMatchesRegularExpression('/\[\[PII:EMAIL:e[0-9a-f]{12}\]\]/', $maskedContent);
+        self::assertMatchesRegularExpression('/\[\[PII:CARD_PAN:c[0-9a-f]{12}\]\]/', $maskedContent);
+        self::assertMatchesRegularExpression('/\[\[PII:ADDRESS:a[0-9a-f]{12}\]\]/', $maskedContent);
 
-        // 4. Verify stored vault rows obey 32B hmac_blind_index and >= 42B XChaCha20-Poly1305 encrypted_payload
+        // 4. Verify stored vault rows obey 32B hmac_blind_index, <= varchar(20) 12-hex short ID, and >= 42B encrypted_payload
         self::assertNotEmpty($storedByToken);
         foreach ($storedByToken as $row) {
             self::assertSame(32, strlen((string) $row['hmac_blind_index']));
+            self::assertSame(13, strlen((string) $row['token_short_id']));
             self::assertGreaterThanOrEqual(42, strlen((string) $row['encrypted_payload']));
         }
 
         // 5. Verify round-trip resolution preserves dative grammatical inflection and E.164 normalization
-        self::assertSame(1, preg_match('/\[\[PII:PERSON:(p[0-9]{6}):dat\]\]/', $maskedContent, $personMatch));
+        self::assertSame(1, preg_match('/\[\[PII:PERSON:(p[0-9a-f]{12}):dat\]\]/', $maskedContent, $personMatch));
         $resolvedDative = $gateway->resolveToken(self::ACCOUNT_ID, self::COMPANY_ID, PiiCategory::Person->value, $personMatch[1], 'dat');
         self::assertSame('Иванову Ивану Ивановичу', $resolvedDative);
 
-        self::assertSame(1, preg_match('/\[\[PII:PHONE:(t[0-9]{6})\]\]/', $maskedContent, $phoneMatch));
+        self::assertSame(1, preg_match('/\[\[PII:PHONE:(t[0-9a-f]{12})\]\]/', $maskedContent, $phoneMatch));
         self::assertSame('+79991234567', $gateway->resolveToken(self::ACCOUNT_ID, self::COMPANY_ID, PiiCategory::Phone->value, $phoneMatch[1]));
     }
 
@@ -257,8 +258,8 @@ final class TwoPassPiiTokenizerAndChecksumTest extends TestCase
             agentHubSocketTransport: static function (array $envelope, \Closure $onDelta) use (&$capturedSocketEnvelope): array {
                 $capturedSocketEnvelope = $envelope;
                 $requestMsg = (string) ($envelope['request']['messages'][0]['content'] ?? '');
-                preg_match('/\[\[PII:PERSON:p[0-9]{6}:dat\]\]/', $requestMsg, $m);
-                $personToken = $m[0] ?? '[[PII:PERSON:p000000:dat]]';
+                preg_match('/\[\[PII:PERSON:p[0-9a-f]{12}:dat\]\]/', $requestMsg, $m);
+                $personToken = $m[0] ?? '[[PII:PERSON:p000000000000:dat]]';
 
                 // Simulate SSE chunks sliced right across the placeholder boundary and [№12]
                 $reply = "Отправлено [№12] {$personToken} по ИНН 7707083893.";
@@ -320,6 +321,77 @@ final class TwoPassPiiTokenizerAndChecksumTest extends TestCase
         self::assertStringContainsString('Иванову Ивану Ивановичу', (string) ($dispatchResult['output']['text'] ?? ''));
         self::assertStringNotContainsString('attacker.tld', (string) ($dispatchResult['output']['text'] ?? ''));
         self::assertGreaterThanOrEqual(2, $dispatchResult['pii_token_count']);
+    }
+
+    #[Test]
+    public function regeneratesTokenShortIdAndRecomputesPaeAadOnUniqueCollisionWithoutPrefixCorruption(): void
+    {
+        $dek = hash('sha256', 'dek-v1-company-'.self::COMPANY_ID, true);
+        $hmacKey = hash('sha256', 'hmac-blind-company-'.self::COMPANY_ID, true);
+        /** @var array<string, array<string, mixed>> $storedByToken */
+        $storedByToken = [];
+        $upsertAttempts = 0;
+
+        $gateway = new PiiVaultGateway(
+            runInAutonomousTx: static fn (\Closure $fn): mixed => $fn(),
+            upsertPiiMapping: static function (array $row) use (&$storedByToken, &$upsertAttempts): array {
+                ++$upsertAttempts;
+                if ($upsertAttempts === 1) {
+                    $ex = new \PDOException('SQLSTATE[23505]: Unique violation: duplicate key value violates unique constraint "ai_pii_map_company_token_uk"', 23505);
+                    $ex->errorInfo = ['23505', 7, 'duplicate key value violates unique constraint "ai_pii_map_company_token_uk"'];
+                    throw $ex;
+                }
+
+                $tokenKey = (string) $row['company_id'].'|'.(string) $row['pii_category'].'|'.(string) $row['token_short_id'];
+                $storedByToken[$tokenKey] = $row;
+
+                return [
+                    'id' => (string) $row['id'],
+                    'token_short_id' => (string) $row['token_short_id'],
+                ];
+            },
+            findPiiMapping: static function (string $companyId, string $category, string $shortId) use (&$storedByToken): ?array {
+                $row = $storedByToken[$companyId.'|'.$category.'|'.$shortId] ?? null;
+                if ($row === null) {
+                    return null;
+                }
+
+                return [
+                    'id' => (string) $row['id'],
+                    'token_short_id' => (string) $row['token_short_id'],
+                    'pii_category' => (string) $row['pii_category'],
+                    'encrypted_payload' => (string) $row['encrypted_payload'],
+                    'dek_version' => (int) $row['dek_version'],
+                ];
+            },
+            dekResolver: static fn (): string => $dek,
+            hmacKeyResolver: static fn (): string => $hmacKey,
+            knownSubjectsProvider: static fn (): array => [],
+            transactionLevelProbe: static fn (): int => 0,
+        );
+
+        $masked = $gateway->maskModelRequest(
+            modelRequest: [
+                'messages' => [
+                    [
+                        'role' => 'user',
+                        'content' => 'Email alice@example.ru and pre-existing token [[PII:EMAIL:e000000000001abc]]',
+                    ],
+                ],
+            ],
+            scopeContext: $this->makeScope(),
+        );
+
+        self::assertSame(2, $upsertAttempts);
+        $content = (string) $masked['masked_request']['messages'][0]['content'];
+        self::assertStringContainsString('[[PII:EMAIL:e000000000001abc]]', $content);
+        self::assertSame(1, preg_match('/Email \[\[PII:EMAIL:(e[0-9a-f]{12})\]\]/', $content, $match));
+
+        // Verify PAE AAD was re-encrypted using the NEW token_short_id so resolveToken() succeeds!
+        self::assertSame(
+            'alice@example.ru',
+            $gateway->resolveToken(self::ACCOUNT_ID, self::COMPANY_ID, PiiCategory::Email->value, $match[1]),
+        );
     }
 
     /**

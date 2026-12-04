@@ -279,7 +279,8 @@ final readonly class MarkdownExfiltrationSanitizer
             } elseif (is_array($value)) {
                 $childType = is_string($value['type'] ?? null) ? strtolower($value['type']) : '';
                 if ($childType === 'image' || $childType === 'markdown.image' || $childType === 'chatom.image') {
-                    $url = (string) ($value['url'] ?? $value['src'] ?? '');
+                    $nestedData = is_array($value['data'] ?? null) ? $value['data'] : [];
+                    $url = (string) ($value['url'] ?? $value['src'] ?? ($nestedData['url'] ?? $nestedData['src'] ?? ''));
                     if ($url === '' || self::isForbiddenImageUrl($url)) {
                         ++$removedCount;
                         if ($url !== '') {

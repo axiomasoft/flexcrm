@@ -243,10 +243,17 @@ final readonly class QuarantinedIngressExtractor
      */
     private function decodeAndExtractPayload(array $response): array
     {
+        $rawJson = null;
         if (isset($response['raw_json']) && is_string($response['raw_json'])) {
+            $rawJson = $response['raw_json'];
+        } elseif (is_array($response['output'] ?? null) && is_string($response['output']['text'] ?? null)) {
+            $rawJson = $response['output']['text'];
+        }
+
+        if ($rawJson !== null) {
             try {
-                $_ = StreamingJsonLexer::scan($response['raw_json'], zeroFloat: true);
-                $decoded = json_decode($response['raw_json'], true, 32, JSON_THROW_ON_ERROR);
+                $_ = StreamingJsonLexer::scan($rawJson, zeroFloat: true);
+                $decoded = json_decode($rawJson, true, 32, JSON_THROW_ON_ERROR);
             } catch (DuplicateJsonKeyException|JsonException $exception) {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,

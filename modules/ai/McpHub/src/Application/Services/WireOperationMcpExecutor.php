@@ -72,6 +72,7 @@ final readonly class WireOperationMcpExecutor
      * @param ?Closure(string, string, string): array{taint_escalated: bool, requires_confirmation_gate: bool, requires_explicit_taint_ack: bool} $taintPolicyEvaluator
      * @param ?Closure(array<string, mixed>, array<string, mixed>): array{masked_request: array<string, mixed>, token_count: int, pii_map_id: ?string} $piiMasker
      * @param ?Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
+     * @param ?Closure(FlexMcpScopeContext, string, string, ?string): ?string $piiTokenResolver
      */
     public function __construct(
         private DynamicToolsetCatalog $catalog,
@@ -94,6 +95,7 @@ final readonly class WireOperationMcpExecutor
         private ?Closure $taintPolicyEvaluator = null,
         private ?Closure $piiMasker = null,
         private ?Closure $markdownOutputSanitizer = null,
+        private ?Closure $piiTokenResolver = null,
     ) {}
 
     /**
@@ -103,7 +105,7 @@ final readonly class WireOperationMcpExecutor
      * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $wireCellInvoker
      * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $dryRunCellInvoker
      * @param Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int, ?array<string, mixed>, array<string, mixed>): array<string, mixed> $confirmationGateCreator
-     * @param Closure(FlexMcpScopeContext, string, string): bool $confirmationGateVerifier
+     * @param Closure(FlexMcpScopeContext, string, array<string, mixed>, string): bool $confirmationGateVerifier
      * @param Closure(): int $transactionLevelProbe
      * @param Closure(string, string, string): array{taint_escalated: bool, requires_confirmation_gate: bool, requires_explicit_taint_ack: bool} $taintPolicyEvaluator
      * @param Closure(array<string, mixed>, array<string, mixed>): array{masked_request: array<string, mixed>, token_count: int, pii_map_id: ?string} $piiMasker
@@ -111,6 +113,7 @@ final readonly class WireOperationMcpExecutor
      * @param ?Closure(array<string, mixed>): array<string, mixed> $proxymaAifinaInvoker
      * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
      * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
+     * @param ?Closure(FlexMcpScopeContext, string, string, ?string): ?string $piiTokenResolver
      */
     #[\NoDiscard]
     public static function createStrictWithSecurityGates(
@@ -128,6 +131,7 @@ final readonly class WireOperationMcpExecutor
         ?Closure $rfc8707AudienceTokenIssuer = null,
         ?Closure $liveAifinaSchemaProvider = null,
         ?JcsCanonicalizer $jcs = null,
+        ?Closure $piiTokenResolver = null,
     ): self {
         return new self(
             catalog: $catalog,
@@ -146,6 +150,7 @@ final readonly class WireOperationMcpExecutor
             taintPolicyEvaluator: $taintPolicyEvaluator,
             piiMasker: $piiMasker,
             markdownOutputSanitizer: $markdownOutputSanitizer,
+            piiTokenResolver: $piiTokenResolver,
         );
     }
 
@@ -357,26 +362,15 @@ final readonly class WireOperationMcpExecutor
 
         $outboundArguments = $rawArguments;
         $isFederated = ($descriptor['owner_cell'] ?? '') === 'federated' || str_starts_with($toolName, 'aifina_');
-        $isExternalEgress = $isFederated || in_array($taintCategory, ['external_egress', 'send_external_message', 'url_preview_fetch'], true);
-
-        if ($this->piiMasker !== null && $isExternalEgress) {
-            $maskedPayload = ($this->piiMasker)($outboundArguments, [
-                'account_id' => $scope->accountId,
-                'company_id' => $scope->companyId,
-                'actor_id' => $scope->actorId,
-            ]);
-            if ($this->transactionLevelProbe !== null && ($this->transactionLevelProbe)() > 0) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Internal,
-                    errorCode: 'mcp.tx0_boundary_violation',
-                    detail: 'S04 Violation: PiiMasker left an open tenant transaction before external MCP egress.',
-                    httpStatusOverride: 500,
-                );
-            }
-            $outboundArguments = $maskedPayload['masked_request'];
-        }
 
         if ($isFederated) {
+            // Mask outbound arguments ONLY for external federated egress outside FlexCRM's 152-FZ boundary
+            $outboundArguments = $this->maskWithTx0Check(
+                $scope,
+                $outboundArguments,
+                'S04 Violation: PiiMasker left an open tenant transaction before external federated MCP egress.',
+            );
+
             return $this->executeAifinaProxy(
                 $scope,
                 $descriptor,
@@ -384,6 +378,12 @@ final readonly class WireOperationMcpExecutor
                 $remainingBudgetMs,
                 $requiresHitl ? $at1Key : null,
             );
+        }
+
+        // For internal native Wire operations, preserve unmasked args (matching at1: JCS gate)
+        // and resolve any [[PII:...]] tokens originating from a masked LLM turn before Wire invocation.
+        if ($this->piiTokenResolver !== null) {
+            $outboundArguments = $this->resolvePiiTokensRecursive($scope, $outboundArguments);
         }
 
         return $this->executeNativeWireOperation(
@@ -623,12 +623,19 @@ final readonly class WireOperationMcpExecutor
             ? $remoteResponse['structuredContent']
             : (is_array($remoteResponse['result'] ?? null) ? $remoteResponse['result'] : $remoteResponse);
 
+        $structuredContent = $this->sanitizeOutboundPayload($this->stripBoundaryKeysRecursive($structured));
+        $structuredContent = $this->maskWithTx0Check(
+            $scope,
+            $structuredContent,
+            'S04 Violation: PiiMasker left an open tenant transaction when masking outbound federated MCP structuredContent.',
+        );
+
         return [
             'resultType' => 'complete',
             'isError' => false,
             'ttlMs' => 0,
             'cacheScope' => 'principal',
-            'structuredContent' => $this->sanitizeOutboundPayload($this->stripBoundaryKeysRecursive($structured)),
+            'structuredContent' => $structuredContent,
         ];
     }
 
@@ -677,12 +684,19 @@ final readonly class WireOperationMcpExecutor
             $remainingBudgetMs,
         );
 
+        $structuredContent = $this->sanitizeOutboundPayload($this->stripBoundaryKeysRecursive($result));
+        $structuredContent = $this->maskWithTx0Check(
+            $scope,
+            $structuredContent,
+            'S04 Violation: PiiMasker left an open tenant transaction when masking outbound MCP structuredContent.',
+        );
+
         return [
             'resultType' => 'complete',
             'isError' => false,
             'ttlMs' => ($descriptor['risk_mode'] ?? 'read') === 'read' ? 30_000 : 0,
             'cacheScope' => (string) ($descriptor['cache_scope'] ?? 'principal'),
-            'structuredContent' => $this->sanitizeOutboundPayload($this->stripBoundaryKeysRecursive($result)),
+            'structuredContent' => $structuredContent,
         ];
     }
 
@@ -1191,5 +1205,101 @@ final readonly class WireOperationMcpExecutor
         }
 
         return $isList ? array_values($clean) : $clean;
+    }
+
+    /**
+     * Masks a payload via the bound 152-FZ `PiiMasker` and enforces `S04` `Tx0` afterwards.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function maskWithTx0Check(FlexMcpScopeContext $scope, array $payload, string $txViolationDetail): array
+    {
+        if ($this->piiMasker === null || $payload === []) {
+            return $payload;
+        }
+
+        $maskedPayload = ($this->piiMasker)($payload, [
+            'account_id' => $scope->accountId,
+            'company_id' => $scope->companyId,
+            'actor_id' => $scope->actorId,
+        ]);
+
+        if ($this->transactionLevelProbe !== null && ($this->transactionLevelProbe)() > 0) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'mcp.tx0_boundary_violation',
+                detail: $txViolationDetail,
+                httpStatusOverride: 500,
+            );
+        }
+
+        return $maskedPayload['masked_request'];
+    }
+
+    /**
+     * Resolves `[[PII:<CATEGORY>:<shortId>[:<case>]]]` tokens in native Wire arguments prior to internal dispatch.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function resolvePiiTokensRecursive(FlexMcpScopeContext $scope, array $arguments): array
+    {
+        if ($this->piiTokenResolver === null) {
+            return $arguments;
+        }
+
+        $resolver = $this->piiTokenResolver;
+        $resolveString = static function (string $value) use ($scope, $resolver): string {
+            if (! str_contains($value, '[[PII:')) {
+                return $value;
+            }
+
+            $resolved = preg_replace_callback(
+                '/\[\[PII:(PERSON|PHONE|EMAIL|INN_FL|SNILS|PASSPORT_RF|CARD_PAN|ADDRESS):([a-z][a-z0-9_-]{1,19})(?::(nom|gen|dat|acc|ins|pre))?\]\]/',
+                static function (array $match) use ($scope, $resolver): string {
+                    $category = $match[1];
+                    $shortId = $match[2];
+                    $grammaticalCase = isset($match[3]) && $match[3] !== '' ? $match[3] : null;
+                    $plaintext = $resolver($scope, $category, $shortId, $grammaticalCase);
+                    if ($plaintext === null) {
+                        throw new DomainProblem(
+                            category: ProblemCategory::Authorization,
+                            errorCode: 'ai.pii_token_unresolvable',
+                            detail: sprintf('Cannot resolve 152-FZ PII token "%s" in active company scope.', $match[0]),
+                            httpStatusOverride: 403,
+                        );
+                    }
+
+                    return $plaintext;
+                },
+                $value,
+            );
+
+            return is_string($resolved) ? $resolved : $value;
+        };
+
+        $walk = static function (array $node) use (&$walk, $resolveString): array {
+            $out = [];
+            $isList = array_is_list($node);
+            foreach ($node as $key => $val) {
+                if (is_string($val)) {
+                    $out[$key] = $resolveString($val);
+                } elseif (is_array($val)) {
+                    /** @var array<string, mixed> $nested */
+                    $nested = $val;
+                    $out[$key] = $walk($nested);
+                } else {
+                    $out[$key] = $val;
+                }
+            }
+
+            return $isList ? array_values($out) : $out;
+        };
+
+        /** @var array<string, mixed> $resolvedArgs */
+        $resolvedArgs = $walk($arguments);
+
+        return $resolvedArgs;
     }
 }
