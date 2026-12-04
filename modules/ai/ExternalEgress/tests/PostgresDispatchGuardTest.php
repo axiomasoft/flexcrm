@@ -57,7 +57,7 @@ final class PostgresDispatchGuardTest extends ServiceComponentTestCase
             'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1,
             'issuer_cell' => 'ai', 'audience_cell' => 'central', 'issued_at_unix_ms' => time() * 1000,
             'nonce' => bin2hex(random_bytes(16)), 'hop_count' => 0,
-        ], new WireHeaderConfig('FlexCrm', 'ai'));
+        ], new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'));
     }
 
     public function test_replay_aborts_an_authorized_guard_and_prevents_later_acquisition(): void

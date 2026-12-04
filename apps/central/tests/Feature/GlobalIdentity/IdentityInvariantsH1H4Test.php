@@ -333,7 +333,7 @@ final class IdentityFeatureHarness
     {
         $path = '/internal/v1/identity/'.$operation;
         $route = new WireOperation('cp.identity.'.str_replace('-', '_', $operation), 'POST', $path, $key !== null, true);
-        $headers = new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig');
+        $headers = new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
         $context = WireContext::fromClaims([
             'account_id' => $account['account'], 'incarnation' => $account['incarnation'], 'company_id' => $account['company'],
             'company_mode' => ScopeMode::Scoped->value, 'actor_id' => $actor, 'active_role_id' => $role, 'active_role_slug' => 'owner',

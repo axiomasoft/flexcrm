@@ -30,7 +30,7 @@ final class AccessInternalWireLatencyTest extends OrgHttpPostgresTestCase
     {
         parent::setUp();
         $this->keys = new WireFixture();
-        $this->app->instance(WireProtocol::class, new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'), $this->keys));
+        $this->app->instance(WireProtocol::class, new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $this->keys));
         $kernel = $this->app->make(Kernel::class);
         $kernel->setGlobalMiddleware(array_values(array_diff($kernel->getGlobalMiddleware(), [ContextRequestBoundaryMiddleware::class])));
     }
@@ -170,7 +170,7 @@ final class AccessInternalWireLatencyTest extends OrgHttpPostgresTestCase
         $context = $this->keys->context(['active_role_slug' => 'auditor', 'role_revision' => $revision,
             'policy_epoch' => 1, 'access_epoch' => $access, 'org_epoch' => $org]);
         $operation = new WireOperation('crm.access.'.AccessInternalWireController::ROUTES[$slug], 'POST', '/internal/v1/access/'.$slug, mutation: false);
-        $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $this->keys);
+        $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $this->keys);
         $signed = $protocol->request($operation, $context, WireFixture::OPERATION_ID, null, json_encode($body, JSON_THROW_ON_ERROR),
             500, WireFixture::TRACE);
         $request = Request::create($signed->path, $signed->method, content: $signed->body);

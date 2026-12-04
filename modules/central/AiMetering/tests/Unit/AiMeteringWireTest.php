@@ -194,7 +194,7 @@ final class AiMeteringWireTest extends TestCase
     private function send(AiMeteringWireController $controller, string $issuer, string $route, array $input): WireReceipt
     {
         $path = AiMeteringWireController::PREFIX.$route;
-        $headers = new WireHeaderConfig('FlexCrm', $issuer);
+        $headers = new WireHeaderConfig('FlexCrm', $issuer, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $protocol = $this->protocol($issuer);
         $scope = WireContext::fromClaims([
             'account_id' => self::ACCOUNT, 'incarnation' => 'incarnation-1', 'company_id' => self::COMPANY, 'company_mode' => 'scoped',
@@ -215,7 +215,7 @@ final class AiMeteringWireTest extends TestCase
 
     private function protocol(string $cell): WireProtocol
     {
-        return new WireProtocol(new WireHeaderConfig('FlexCrm', $cell), new class implements KeyRingInterface {
+        return new WireProtocol(new WireHeaderConfig('FlexCrm', $cell, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'), new class implements KeyRingInterface {
             public function signingKey(string $issuerCell): WireKey
             {
                 return new WireKey('test-'.$issuerCell, hash('sha256', 'test-'.$issuerCell, true));

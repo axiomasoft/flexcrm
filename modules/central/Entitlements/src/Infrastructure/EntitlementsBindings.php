@@ -161,7 +161,7 @@ final class EntitlementsBindings
     private static function bindWireAndCatalog(Application $app): void
     {
         $app->bindIf(WireProtocol::class, static fn (): WireProtocol => new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'central', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
             new MountedWireKeys(new FileSecrets((string) config('auth_idp.wire_key_directory', '/run/secrets/central/wire'))),
         ));
         $app->singleton(TariffCatalog::class, static function (Application $c): TariffCatalog {

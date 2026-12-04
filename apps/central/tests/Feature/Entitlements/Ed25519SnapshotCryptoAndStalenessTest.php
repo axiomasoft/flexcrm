@@ -340,7 +340,7 @@ final class SnapshotTestKeys
             }
         };
 
-        return new WireProtocol(new WireHeaderConfig('FlexCrm', $cell, signatureSuffix: 'Context-Sig'), $keys);
+        return new WireProtocol(new WireHeaderConfig('FlexCrm', $cell, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $keys);
     }
 
     public static function context(string $account): WireContext
@@ -355,7 +355,7 @@ final class SnapshotTestKeys
 
     private static function headers(): WireHeaderConfig
     {
-        return new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig');
+        return new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
     }
 }
 

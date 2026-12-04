@@ -82,7 +82,7 @@ final class OfficeCollabBindings
         EpochFenceReaderInterface $fence,
     ): WireKernel {
         return new WireKernel(
-            new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'),
+            new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
                 new MountedWireKeys(new FileSecrets('/run/secrets/files/wire'))),
             $app->make(DatabaseManager::class)->connection('pgsql'),
             new WireCommandStore('files', 'files_wire_commands', false),

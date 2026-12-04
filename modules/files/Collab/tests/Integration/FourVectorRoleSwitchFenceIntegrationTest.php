@@ -77,8 +77,8 @@ final class FourVectorRoleSwitchFenceIntegrationTest extends ServiceComponentTes
     private function switchRoleOverWire(Connection $db, ScopeContext $scope): void
     {
         $keys = new WireFixture();
-        $sender = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'), $keys);
-        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $keys);
+        $sender = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $keys);
+        $receiver = new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $keys);
         $authorizer = $this->createStub(AuthorizerInterface::class);
         $authorizer->method('authorize')->willReturn(new AuthzSnapshot(42, 3, 17, 5));
         $this->app->instance(WireKernel::class, new WireKernel(

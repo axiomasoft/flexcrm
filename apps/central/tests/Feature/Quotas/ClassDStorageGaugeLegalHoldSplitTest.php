@@ -420,7 +420,7 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
             'role_revision' => 0, 'policy_epoch' => 1, 'access_epoch' => 0, 'org_epoch' => 0,
             'issuer_cell' => 'files', 'audience_cell' => 'central',
             'issued_at_unix_ms' => 0, 'nonce' => str_repeat('0', 32), 'hop_count' => 0,
-        ], new WireHeaderConfig('FlexCrm', 'central'), accountLevel: true);
+        ], new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'), accountLevel: true);
         $canonical = (new JcsCanonicalizer())->canonicalize(json_encode($body, JSON_THROW_ON_ERROR), zeroFloat: true);
 
         return new WireCall(

@@ -89,7 +89,7 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
         $otherSession = $this->runtimePdo();
         $otherSession->beginTransaction();
         try {
-            $context = WireContext::fromClaims(WireFixture::claims(), new WireHeaderConfig('FlexCrm', 'crm'));
+            $context = WireContext::fromClaims(WireFixture::claims(), new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'));
             $call = new WireCall(new WireOperation('org.departments.store', 'POST', '/internal/v1/org/rest-command'),
                 UuidV7::generate(), hash('sha256', 'spa:'.self::ACTOR.':'.self::ACTOR.':busy'), $context,
                 JcsDigest::ofCanonical('{}'), 2000, WireDeadlineBudget::start(2000), '', '', '{}');

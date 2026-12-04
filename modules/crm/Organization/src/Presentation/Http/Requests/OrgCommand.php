@@ -210,7 +210,7 @@ final readonly class OrgCommand
             'policy_epoch' => $proof->policyEpoch(), 'org_epoch' => $proof->orgEpoch(), 'access_epoch' => $proof->accessEpoch(),
             'issuer_cell' => 'crm', 'audience_cell' => 'crm', 'issued_at_unix_ms' => 0,
             'nonce' => str_repeat('0', 32), 'hop_count' => 0,
-        ], new WireHeaderConfig('FlexCrm', 'crm'));
+        ], new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'));
         $digest = JcsDigest::ofCanonical(
             (new \FlexChassis\Wire\Jcs\JcsCanonicalizer())->canonicalize(json_encode([
                 'path' => $request->getPathInfo(), 'if_match' => $request->header('If-Match'),

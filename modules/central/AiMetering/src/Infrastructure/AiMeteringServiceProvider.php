@@ -45,7 +45,7 @@ final class AiMeteringServiceProvider extends ServiceProvider
         $this->app->bind(WireNonceStore::class, RedisWireNonceStore::class);
         // Other Central Wire surfaces use a different signature header.
         $this->app->when(AiMeteringWireController::class)->needs(WireProtocol::class)->give(
-            static fn () => new WireProtocol(new WireHeaderConfig('FlexCrm', 'central'),
+            static fn () => new WireProtocol(new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
                 new MountedWireKeys(new FileSecrets((string) config('controllm.wire_key_directory')))),
         );
     }

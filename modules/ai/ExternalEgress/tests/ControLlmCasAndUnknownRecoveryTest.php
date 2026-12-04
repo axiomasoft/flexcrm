@@ -165,6 +165,6 @@ final class ControLlmCasAndUnknownRecoveryTest extends TestCase
             'role_revision' => 1, 'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1,
             'issuer_cell' => 'ai', 'audience_cell' => 'central', 'issued_at_unix_ms' => time() * 1000,
             'nonce' => str_repeat('a', 32), 'hop_count' => 0,
-        ], new WireHeaderConfig('FlexCrm', 'ai'));
+        ], new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'));
     }
 }

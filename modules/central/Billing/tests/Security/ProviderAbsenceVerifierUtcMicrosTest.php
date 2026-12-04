@@ -134,7 +134,7 @@ final class ProviderAbsenceVerifierUtcMicrosTest extends TestCase
         $http->preventStrayRequests();
         $transport = $this->createMock(WireTransportInterface::class);
         $transport->expects(self::never())->method('send');
-        $wire = new WireClient(new WireProtocol(new WireHeaderConfig('FlexCrm', 'central'),
+        $wire = new WireClient(new WireProtocol(new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             $this->createStub(KeyRingInterface::class)), $transport, static fn (): array => []);
         $files = new VaulterBillingDocumentStoreAdapter($db, $callers, $clock, $wire,
             static fn () => throw new \LogicException('Denied calls must not construct a Wire request.'));

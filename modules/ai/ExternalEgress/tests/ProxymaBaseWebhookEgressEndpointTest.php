@@ -80,7 +80,7 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
             $prefix.'receipt_key_directory' => $keys,
         ]);
         $company = (string) Str::uuid7();
-        $headers = new WireHeaderConfig('FlexCrm', 'comms');
+        $headers = new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $this->sender = new WireProtocol($headers, new MountedWireKeys(new FileSecrets($keys)));
         $this->context = WireContext::fromClaims([
             'account_id' => $account, 'incarnation' => $binding->incarnation,

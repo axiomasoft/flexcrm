@@ -35,7 +35,7 @@ final readonly class ControLlmWireMeteringAdapter implements AiMeteringGateway
     private function context(array|WireContext $context): WireContext
     {
         return $context instanceof WireContext ? $context
-            : WireContext::fromClaims($context, new WireHeaderConfig('FlexCrm', 'ai'));
+            : WireContext::fromClaims($context, new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'));
     }
 
     private function request(WireContext $context, string $operation, string $key, array $payload): array

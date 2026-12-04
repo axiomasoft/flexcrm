@@ -85,10 +85,10 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
         $key = new WireKey('test', str_repeat('k', 32));
         $keys->method('signingKey')->willReturn($key);
         $keys->method('verificationKey')->willReturn($key);
-        $header = new WireHeaderConfig('FlexCrm', 'central', signatureSuffix: 'Context-Sig');
+        $header = new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
         $pdf = '%PDF-test-fixture';
         $digest = 'sha256:'.hash('sha256', $pdf);
-        $server = new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $keys),
+        $server = new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $keys),
             new WireOperation('files.billing.store', 'POST', '/internal/v1/files/billing/store'),
             static function (WireCall $call) use ($pdf, $digest): WireResult {
                 $input = $call->payload();
@@ -128,10 +128,10 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
         $key = new WireKey('test', str_repeat('k', 32));
         $keys->method('signingKey')->willReturn($key);
         $keys->method('verificationKey')->willReturn($key);
-        $header = new WireHeaderConfig('FlexCrm', 'central', signatureSuffix: 'Context-Sig');
+        $header = new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
         $pdf = '%PDF-render-fixture';
         $digest = 'sha256:'.hash('sha256', $pdf);
-        $server = new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'), $keys),
+        $server = new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $keys),
             new WireOperation('files.billing.render', 'POST', '/internal/v1/files/billing/render'),
             static function (WireCall $call) use ($pdf, $digest): WireResult {
                 $input = $call->payload();

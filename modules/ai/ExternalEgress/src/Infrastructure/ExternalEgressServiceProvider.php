@@ -30,7 +30,7 @@ final class ExternalEgressServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(WireProtocol::class, static fn () => new WireProtocol(new WireHeaderConfig('FlexCrm', 'ai'),
+        $this->app->bind(WireProtocol::class, static fn () => new WireProtocol(new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
             new MountedWireKeys(new FileSecrets((string) config('proxyma.policy.project_defaults.wire_key_directory')))));
         $this->app->bind(WebhookEgress::class, WebhookProxymaTransport::class);
         $this->app->bind(GovernedEgress::class, FlexCrmEgressExtensionProvider::class);

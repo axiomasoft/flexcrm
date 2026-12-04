@@ -73,7 +73,7 @@ final class WakeupWireAdmissionTest extends TestCase
         ]);
         $cache = $this->createStub(Factory::class);
         $cache->method('store')->willReturn($projection);
-        $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'),
+        $protocol = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
             $fixture, static fn (): int => WireFixture::NOW, static fn (): int => 0);
 
         return new WakeupScheduleWireController($protocol,

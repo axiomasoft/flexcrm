@@ -46,7 +46,7 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
     public static function fromApplication(Application $app): self
     {
         $db = $app->make(DatabaseManager::class);
-        $headers = new WireHeaderConfig('FlexCrm', 'central', signatureSuffix: 'Context-Sig');
+        $headers = new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
         $wire = new WireClient(new WireProtocol($headers, new MountedWireKeys(new FileSecrets('/run/secrets/central/wire'))),
             new CurlWireTransport(['files' => (string) $app['config']->get('saas_billing.files_origin', env('BILLING_FILES_WIRE_ORIGIN', ''))],
                 curl_init(...), curl_exec(...)), $db->getConnections(...));

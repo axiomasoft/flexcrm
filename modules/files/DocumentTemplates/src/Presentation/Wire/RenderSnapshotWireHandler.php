@@ -40,7 +40,7 @@ final readonly class RenderSnapshotWireHandler
         $authorizer = $this->container->make(PrepareRenderWireCommand::class);
         $kernel = new WireKernel(
             new WireProtocol(
-                new WireHeaderConfig('FlexCrm', 'files', signatureSuffix: 'Context-Sig'),
+                new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
                 new MountedWireKeys(new FileSecrets('/run/secrets/files/wire')),
             ),
             $this->database->connection('pgsql'),

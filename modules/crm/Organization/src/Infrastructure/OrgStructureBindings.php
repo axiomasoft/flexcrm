@@ -181,7 +181,7 @@ final class OrgStructureBindings
     private static function registerWireAndEntitlements(Application $app): void
     {
         $app->singleton(WireProtocol::class, static fn (): WireProtocol => new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'),
+            new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
             new MountedProfileWireKeys(new FileSecrets((string) config('org_structure.wire_key_directory', '/run/secrets/crm/wire'))),
         ));
         $app->singleton(WireClient::class, static function (Application $c): WireClient {

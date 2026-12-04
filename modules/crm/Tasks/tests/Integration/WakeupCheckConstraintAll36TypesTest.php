@@ -68,7 +68,7 @@ final class WakeupCheckConstraintAll36TypesTest extends WakeupAndSavedViewsPostg
     {
         $fixture = new WireFixture();
         $sender = $fixture->protocol('comms');
-        $recipient = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', signatureSuffix: 'Context-Sig'),
+        $recipient = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
             $fixture, static fn (): int => WireFixture::NOW, static fn (): int => 0);
         $cache = $this->createStub(Factory::class);
         $projection = $this->createStub(Repository::class);
