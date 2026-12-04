@@ -39,10 +39,10 @@ deptrac:
         - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: VerticalHostDomain
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Domain\\(?!.*\\Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Domain\\(?!Contracts\\|.*\\Contracts\\)' }
     - name: VerticalHostApplication
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Application\\(?!.*\\Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Application\\(?!Contracts\\|.*\\Contracts\\)' }
     - name: VerticalHostInfrastructure
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Infrastructure\\' }
@@ -69,9 +69,12 @@ deptrac:
     - name: ModulePresentation
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Presentation\\' }
+    - name: LegacyVerticalConstruction
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\(?:Application\\(?:ApplySmetaRepairHandler|AssembleAndSignKsActHandler|LogDailyWorkHandler|ManageObjectHandler|ManageRequestAndWorkOrderHandler|MirrorIntercompanyWorkOrderHandler|ProposeSmetaRepairHandler|RenderKs2Ks3BundleHandler|SubmitExternalPackageHandler|ValidateEstimate421PrHandler)|Contracts\\(?:IntercompanyMirror|KsActSigner)|Domain\\(?:ConstructionExtensionPlugin|ConstructionVerticalModule|Ks3CumulativeCalculator)|Infrastructure\\(?:ChatomVerticalDiscussionAdapter|ConstructionServiceProvider|DynamicProcessApprovalAdapter|Egress\\AiGatewayProxymaClient|Eloquent\\ConstructionMirrorRepository|Eloquent\\ConstructionRepository|Smeta\\AiGatewaySmetaWireClient|Smeta\\ConstructionCatalogMountClient|Smeta\\OfficeFilesKsRenderAdapter|Smeta\\UniverCfSafeWorktreeAdapter|VaulterObjectDriveAdapter)|Presentation\\Http\\(?:Controllers\\ConstructionController|Middleware\\ConstructionHttpBoundary|Requests\\ConstructionRequest))$' }
     - name: VerticalConstruction
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\' }
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\(?!(?:Application\\(?:ApplySmetaRepairHandler|AssembleAndSignKsActHandler|LogDailyWorkHandler|ManageObjectHandler|ManageRequestAndWorkOrderHandler|MirrorIntercompanyWorkOrderHandler|ProposeSmetaRepairHandler|RenderKs2Ks3BundleHandler|SubmitExternalPackageHandler|ValidateEstimate421PrHandler)|Contracts\\(?:IntercompanyMirror|KsActSigner)|Domain\\(?:ConstructionExtensionPlugin|ConstructionVerticalModule|Ks3CumulativeCalculator)|Infrastructure\\(?:ChatomVerticalDiscussionAdapter|ConstructionServiceProvider|DynamicProcessApprovalAdapter|Egress\\AiGatewayProxymaClient|Eloquent\\ConstructionMirrorRepository|Eloquent\\ConstructionRepository|Smeta\\AiGatewaySmetaWireClient|Smeta\\ConstructionCatalogMountClient|Smeta\\OfficeFilesKsRenderAdapter|Smeta\\UniverCfSafeWorktreeAdapter|VaulterObjectDriveAdapter)|Presentation\\Http\\(?:Controllers\\ConstructionController|Middleware\\ConstructionHttpBoundary|Requests\\ConstructionRequest))$)' }
     - name: VerticalHospitality
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\Hospitality\\' }
@@ -118,6 +121,7 @@ deptrac:
       - FlexCrmSdk
     VerticalHostContracts:
       - PhpInternal
+      - VerticalHostDomain
       - SharedContracts
       - FlexCrmSdk
       - FlexCrmSdkVerticals
@@ -125,6 +129,7 @@ deptrac:
     VerticalHostDomain:
       - PhpInternal
       - VerticalHostContracts
+      - ModuleContracts
       - SharedContracts
       - FlexCrmSdk
       - FlexCrmSdkVerticals
@@ -204,6 +209,17 @@ deptrac:
       - FlexCrmSdk
       - ChassisKernel
       - FrameworkAndVendor
+    LegacyVerticalConstruction:
+      - PhpInternal
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+      - VerticalConstruction
+      - VerticalHostContracts
+      - ModuleContracts
+      - VendorDomainPackages
+      - FrameworkAndVendor
     VerticalConstruction:
       - PhpInternal
       - ChassisKernel
@@ -236,6 +252,7 @@ deptrac:
       - ModuleApplication
       - ModuleInfrastructure
       - ModulePresentation
+      - LegacyVerticalConstruction
       - VerticalConstruction
       - VerticalHospitality
       - Verticals

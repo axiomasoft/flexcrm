@@ -69,6 +69,37 @@ abstract class VerticalComplianceSuite extends TestCase
     }
 
     /**
+     * Built-in PHP base classes permitted as `extends` targets in vertical source files.
+     *
+     * @return list<string>
+     */
+    protected function allowedExternalParentClasses(): array
+    {
+        return [
+            'stdClass',
+            'Exception',
+            'RuntimeException',
+            'LogicException',
+            'InvalidArgumentException',
+            'DomainException',
+            'OverflowException',
+            'UnderflowException',
+            'OutOfBoundsException',
+            'UnexpectedValueException',
+        ];
+    }
+
+    /**
+     * Optional additional forbidden parent namespace prefixes for subclass customization.
+     *
+     * @return list<string>
+     */
+    protected function forbiddenParentNamespacePrefixes(): array
+    {
+        return [];
+    }
+
+    /**
      * Optional live PostgreSQL 19 PDO handle when running in integration mode.
      */
     protected function activePdo(): ?PDO
@@ -291,9 +322,9 @@ abstract class VerticalComplianceSuite extends TestCase
         }
 
         $permMatches = [];
-        preg_match_all('/CREATE\s+POLICY\s+[^\n;]+?\bAS\s+PERMISSIVE\b[^\n;]+?\(\s*SELECT\b/is', $combined, $permMatches);
+        preg_match_all('/CREATE\s+POLICY\s+[^;]+?\bAS\s+PERMISSIVE\b[^;]+?\(\s*SELECT\b/is', $combined, $permMatches);
         $restMatches = [];
-        preg_match_all('/CREATE\s+POLICY\s+[^\n;]+?\bAS\s+RESTRICTIVE\b[^\n;]+?\(\s*SELECT\b/is', $combined, $restMatches);
+        preg_match_all('/CREATE\s+POLICY\s+[^;]+?\bAS\s+RESTRICTIVE\b[^;]+?\(\s*SELECT\b/is', $combined, $restMatches);
 
         $tableCount = count($tables);
         self::assertGreaterThanOrEqual(
@@ -422,16 +453,16 @@ abstract class VerticalComplianceSuite extends TestCase
                         $cleanImport = ltrim($imported, '\\');
                         $useAliases[$alias] = $cleanImport;
 
-                        if (str_starts_with($cleanImport, 'FlexCrm\\Sdk\\Verticals\\')) {
+                        if (str_contains($cleanImport, '\\Sdk\\Verticals\\')) {
                             continue;
                         }
 
                         self::assertFalse(
-                            str_starts_with($cleanImport, 'FlexCrm\\Modules\\') || $cleanImport === 'FlexCrm\\Modules',
+                            str_contains($cleanImport, '\\Modules\\') || str_ends_with($cleanImport, '\\Modules'),
                             sprintf('Vertical file "%s" must not import core module class "%s".', $file, $cleanImport),
                         );
 
-                        if (preg_match('/\AFlexCrm\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $cleanImport, $m) === 1) {
+                        if (preg_match('/\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $cleanImport, $m) === 1) {
                             self::assertSame(
                                 $expectedSlug,
                                 strtolower(str_replace('_', '', $m[1])),
@@ -446,22 +477,33 @@ abstract class VerticalComplianceSuite extends TestCase
                 if ($tok[0] === T_EXTENDS) {
                     [$parents, $nextIdx] = $this->readExtendsTargets($tokens, $i + 1);
                     $i = $nextIdx;
+                    $allowedExternal = $this->allowedExternalParentClasses();
+                    $forbiddenPrefixes = $this->forbiddenParentNamespacePrefixes();
                     foreach ($parents as $rawParent) {
                         $resolved = $this->resolveFqcn($rawParent, $namespace, $useAliases);
                         self::assertFalse(
-                            str_starts_with($resolved, 'Packman\\') || $resolved === 'Packman',
-                            sprintf('Vertical file "%s" must not extend Packman class "%s".', $file, $resolved),
-                        );
-                        self::assertFalse(
-                            str_starts_with($resolved, 'FlexCrm\\Modules\\') || $resolved === 'FlexCrm\\Modules',
+                            str_contains($resolved, '\\Modules\\') || str_ends_with($resolved, '\\Modules'),
                             sprintf('Vertical file "%s" must not extend host module class "%s".', $file, $resolved),
                         );
-                        if (preg_match('/\AFlexCrm\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $resolved, $m) === 1) {
+                        foreach ($forbiddenPrefixes as $prefix) {
+                            $cleanPrefix = ltrim($prefix, '\\');
+                            self::assertFalse(
+                                str_starts_with($resolved, $cleanPrefix),
+                                sprintf('Vertical file "%s" must not extend forbidden parent "%s".', $file, $resolved),
+                            );
+                        }
+                        if (preg_match('/\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $resolved, $m) === 1) {
                             self::assertSame(
                                 $expectedSlug,
                                 strtolower(str_replace('_', '', $m[1])),
                                 sprintf('Vertical file "%s" must not extend cross-vertical class "%s".', $file, $resolved),
                             );
+                        } elseif (! in_array($resolved, $allowedExternal, true)) {
+                            self::fail(sprintf(
+                                'Vertical file "%s" must use pure composition and cannot extend external/vendor class "%s".',
+                                $file,
+                                $resolved,
+                            ));
                         }
                     }
 
@@ -470,14 +512,14 @@ abstract class VerticalComplianceSuite extends TestCase
 
                 if ($tok[0] === T_NAME_FULLY_QUALIFIED) {
                     $fqcn = ltrim($tok[1], '\\');
-                    if (str_starts_with($fqcn, 'FlexCrm\\Sdk\\Verticals\\')) {
+                    if (str_contains($fqcn, '\\Sdk\\Verticals\\')) {
                         continue;
                     }
                     self::assertFalse(
-                        str_starts_with($fqcn, 'FlexCrm\\Modules\\'),
+                        str_contains($fqcn, '\\Modules\\') || str_ends_with($fqcn, '\\Modules'),
                         sprintf('Vertical file "%s" must not reference core module class "%s".', $file, $fqcn),
                     );
-                    if (preg_match('/\AFlexCrm\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $fqcn, $m) === 1) {
+                    if (preg_match('/\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $fqcn, $m) === 1) {
                         self::assertSame(
                             $expectedSlug,
                             strtolower(str_replace('_', '', $m[1])),

@@ -75,9 +75,7 @@ final readonly class FlexCrmTenantSqlTransaction
             );
         }
 
-        $preResolvedEntitlements = $activeContext === null
-            ? $this->resolveVerticalEntitlementsInTx0($context->identity->id, $scope)
-            : [];
+        $preResolvedEntitlements = $this->resolveVerticalEntitlementsInTx0($context->identity->id, $scope);
 
         return TenantSqlTransaction::run(
             $connection,

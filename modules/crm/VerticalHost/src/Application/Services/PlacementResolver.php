@@ -8,11 +8,11 @@ use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\ResolvedPlacement;
-use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;
 
 /**
  * Evaluates the 5-factor `AppPlacements` visibility intersection in `Tx0`:
@@ -25,17 +25,18 @@ use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;
  * - Caches resolved placements in Redis Cluster hash-tagged key
  *   `{ui:<acc>}:placements:<user>:<company>:<role_epoch>:<seat_epoch>:<slot_or_entity>`
  *   which automatically invalidates when `role_epoch` or `app_seat_epoch` increments.
- * - Sanitizes and projects all declarative SDUI payloads unconditionally through `SduiPayloadSanitizer::sanitize()`.
+ * - Sanitizes and projects all declarative SDUI payloads unconditionally through the injected SDUI sanitizer closure.
  */
 final readonly class PlacementResolver
 {
     /**
+     * @param Closure(array<string, mixed>|string, ?ResolvedFieldPolicy): string $sduiSanitizer
      * @param ?Closure(string): ?string $cacheReader `(string $key): ?string` in Tx0
      * @param ?Closure(string, string, int): void $cacheWriter `(string $key, string $json, int $ttlSeconds): void` in Tx0
      */
     public function __construct(
         private InstalledAppRepository $installedApps,
-        private SduiPayloadSanitizer $sduiSanitizer,
+        private Closure $sduiSanitizer,
         private ?Closure $cacheReader = null,
         private ?Closure $cacheWriter = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
@@ -314,6 +315,15 @@ final readonly class PlacementResolver
         /** @var array<string, mixed>|string $typedRaw */
         $typedRaw = $raw;
 
-        return $this->sduiSanitizer->sanitize($typedRaw, $ctx->fieldPolicy);
+        $sanitized = ($this->sduiSanitizer)($typedRaw, $ctx->fieldPolicy);
+        if (! is_string($sanitized) || $sanitized === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'vertical_host.sdui_sanitization_failed',
+                detail: 'SDUI payload sanitizer returned an empty or non-string payload.',
+            );
+        }
+
+        return $sanitized;
     }
 }

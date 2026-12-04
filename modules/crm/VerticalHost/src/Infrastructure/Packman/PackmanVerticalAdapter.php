@@ -19,15 +19,28 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\ResolvedPlacement;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 use FlexCrm\Sdk\Verticals\VerticalModule;
+use Packman\Context\Contracts\ContextScopeInterface;
 use Packman\Modules\Contracts\Definition\ModuleRegistrar;
+use Packman\Modules\Contracts\Entities\EntityRegistry;
 use Packman\Modules\Contracts\Entities\EntityRegistryHook;
 use Packman\Modules\Contracts\Lifecycle\DisableHook;
 use Packman\Modules\Contracts\Lifecycle\EnableHook;
 use Packman\Modules\Contracts\Lifecycle\ModuleActivationGate;
 use Packman\Modules\Contracts\Lifecycle\PurgeHook;
+use Packman\Modules\Contracts\Lifecycle\RecordsRegistrar;
 use Packman\Modules\Contracts\Lifecycle\UpgradeHook;
+use Packman\Modules\Data\Entities\EntityDefinition;
+use Packman\Modules\Data\Lifecycle\ModuleRuntimeContext;
+use Packman\Modules\Enums\Entities\Capability;
+use Packman\Modules\Exceptions\Entities\EntityNotFound;
+use Packman\Panels\Builder\Panel;
+use Packman\Panels\Builder\PanelBuilder;
 use Packman\Panels\Contracts\Admission\PanelAdmissionGate;
 use Packman\Panels\Contracts\Registry\PanelPlugin;
+use Packman\Panels\Data\Panel\PanelPluginContext;
+use Packman\Panels\Data\Panel\PanelSettings;
+use Packman\Panels\Enums\Panel\Reads;
+use Packman\Panels\Enums\Panel\StateRefresh;
 
 /**
  * Pure composition adapter (`0 extends`) bridging Ring 1 `FlexCrm\Sdk\Verticals\VerticalModule`
@@ -115,31 +128,63 @@ final readonly class PackmanVerticalAdapter
     public function registerCompiledModules(): array
     {
         $registered = [];
+        /** @var list<class-string> $providersToRegister */
+        $providersToRegister = [];
+
         foreach ($this->verticalRegistry->allManifests() as $slug => $manifest) {
             if (($manifest['delivery_tier'] ?? null) !== 'native_vertical') {
                 continue;
             }
+
+            $entrypoints = is_array($manifest['php_entrypoints'] ?? null) ? $manifest['php_entrypoints'] : [];
+            $moduleClass = is_string($entrypoints['module_class'] ?? null) && $entrypoints['module_class'] !== ''
+                ? $entrypoints['module_class']
+                : null;
+            if ($moduleClass !== null && (class_exists($moduleClass) || interface_exists($moduleClass))) {
+                $providersToRegister[] = $moduleClass;
+            }
+
             $descriptor = [
                 'slug' => $slug,
                 'app_code' => $manifest['app_code'] ?? '',
                 'version' => $manifest['version'] ?? '1.0.0',
                 'tariff_slot' => $manifest['tariff_slot'] ?? ('app:'.$slug),
                 'schema_name' => is_array($manifest['database'] ?? null) ? ($manifest['database']['schema_name'] ?? '') : '',
+                'module_class' => $moduleClass,
                 'zero_runtime_ddl' => true,
             ];
             $registered[$slug] = $descriptor;
+        }
+
+        $packmanRegistered = [];
+        if ($this->moduleRegistrar !== null) {
+            if ($providersToRegister !== []) {
+                $this->moduleRegistrar->register(...$providersToRegister);
+            }
+            $packmanRegistered = $this->moduleRegistrar->registered();
+        }
+
+        foreach ($registered as $slug => $descriptor) {
+            $moduleClass = $descriptor['module_class'];
+            $registered[$slug]['packman_registered'] = is_string($moduleClass)
+                && in_array($moduleClass, $packmanRegistered, true);
         }
 
         return $registered;
     }
 
     /**
-     * `ModuleActivationGate` composition bridge: fails closed unless `TariffGate` and
-     * `mod.installed_apps` permit activation.
+     * `ModuleActivationGate` composition bridge: fails closed unless `TariffGate`,
+     * `mod.installed_apps`, and the composed `ModuleActivationGate` permit activation.
      */
     #[\NoDiscard]
-    public function assertActivationAllowed(string $accountId, string $slug, int $policyEpoch = 1): bool
-    {
+    public function assertActivationAllowed(
+        string $accountId,
+        string $slug,
+        int $policyEpoch = 1,
+        ?ContextScopeInterface $packmanContext = null,
+        string $edition = 'default',
+    ): bool {
         $manifest = $this->verticalRegistry->findManifestBySlug($slug);
         if ($manifest === null) {
             throw new DomainProblem(
@@ -168,12 +213,30 @@ final readonly class PackmanVerticalAdapter
             );
         }
 
+        if ($this->moduleActivationGate !== null) {
+            $scope = $packmanContext ?? $this->contextScopeForAccount($accountId);
+            $decision = $this->moduleActivationGate->check($scope, $slug, $edition);
+            if (! $decision->allowed) {
+                throw new DomainProblem(
+                    category: ProblemCategory::EntitlementRequired,
+                    errorCode: 'entitlements.tariff_slot_required',
+                    detail: $decision->reason ?? sprintf('Module activation gate denied "%s" for edition "%s".', $slug, $edition),
+                    context: array_filter([
+                        'slug' => $slug,
+                        'edition' => $edition,
+                        'upgrade_hint' => $decision->upgradeHint,
+                    ], static fn (mixed $v): bool => $v !== null),
+                    httpStatusOverride: 403,
+                );
+            }
+        }
+
         return true;
     }
 
     /**
      * `EnableHook` composition bridge: delegates to `VerticalLifecycleHook::seedDefaults()` via
-     * `ThreeWaySeedSynchronizer` (strictly DML, zero DDL).
+     * `ThreeWaySeedSynchronizer` (strictly DML, zero DDL) and invokes the composed `EnableHook`.
      *
      * @return array{seed_checksum_sha256: string, created_keys: list<string>}
      */
@@ -184,21 +247,38 @@ final readonly class PackmanVerticalAdapter
         string $installedAppId,
         string $version,
         ?DateTimeImmutable $now = null,
+        ?ModuleRuntimeContext $runtimeContext = null,
     ): array {
         $seeds = $module->lifecycle()->seedDefaults($accountId, $version);
 
-        return $this->seedSynchronizer->synchronizeOnInstall(
+        $synced = $this->seedSynchronizer->synchronizeOnInstall(
             accountId: $accountId,
             installedAppId: $installedAppId,
             vendorVersion: $version,
             seedSpecs: $seeds,
             now: $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')),
         );
+
+        if ($this->enableHook !== null) {
+            $ctx = $runtimeContext ?? $this->runtimeContextFor($module->slug(), $accountId);
+            foreach ($synced['created_keys'] as $createdKey) {
+                $ctx->records->claim(
+                    $module->slug(),
+                    'seed_artifact',
+                    $createdKey,
+                    ['installed_app_id' => $installedAppId, 'version' => $version],
+                );
+            }
+            ($this->enableHook)($ctx);
+        }
+
+        return $synced;
     }
 
     /**
      * `UpgradeHook` composition bridge: delegates to `VerticalLifecycleHook::upgradeSeeded()` via
-     * `ThreeWaySeedSynchronizer` (preserves user customizations, blocks silent critical grants).
+     * `ThreeWaySeedSynchronizer` (preserves user customizations, blocks silent critical grants)
+     * and invokes the composed `UpgradeHook`.
      *
      * @param array<string, string> $permissionRiskClasses
      * @return array<string, mixed>
@@ -212,10 +292,11 @@ final readonly class PackmanVerticalAdapter
         string $toVersion,
         array $permissionRiskClasses = [],
         ?DateTimeImmutable $now = null,
+        ?ModuleRuntimeContext $runtimeContext = null,
     ): array {
         $upgradeSpecs = $module->lifecycle()->upgradeSeeded($accountId, $fromVersion, $toVersion);
 
-        return $this->seedSynchronizer->synchronizeOnUpgrade(
+        $synced = $this->seedSynchronizer->synchronizeOnUpgrade(
             accountId: $accountId,
             installedAppId: $installedAppId,
             toVendorVersion: $toVersion,
@@ -223,14 +304,26 @@ final readonly class PackmanVerticalAdapter
             permissionRiskClasses: $permissionRiskClasses,
             now: $now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')),
         );
+
+        if ($this->upgradeHook !== null) {
+            $ctx = $runtimeContext ?? $this->runtimeContextFor($module->slug(), $accountId);
+            ($this->upgradeHook)($ctx);
+        }
+
+        return $synced;
     }
 
     /**
-     * `DisableHook` composition bridge: transitions to `suspended_readonly` with zero data loss.
+     * `DisableHook` composition bridge: transitions to `suspended_readonly` with zero data loss
+     * and invokes the composed `DisableHook`.
      */
     #[\NoDiscard]
-    public function onDisable(string $accountId, string $slug, ?DateTimeImmutable $now = null): AppLifecycleState
-    {
+    public function onDisable(
+        string $accountId,
+        string $slug,
+        ?DateTimeImmutable $now = null,
+        ?ModuleRuntimeContext $runtimeContext = null,
+    ): AppLifecycleState {
         $installed = $this->installedApps->findBySlug($accountId, $slug);
         if ($installed === null) {
             throw new DomainProblem(
@@ -246,18 +339,27 @@ final readonly class PackmanVerticalAdapter
         );
         $this->installedApps->save($suspended);
 
+        if ($this->disableHook !== null) {
+            $ctx = $runtimeContext ?? $this->runtimeContextFor($slug, $accountId);
+            ($this->disableHook)($ctx);
+        }
+
         return $suspended->lifecycleState;
     }
 
     /**
      * `PurgeHook` composition bridge: fails closed if any statutory retention or custody blocker
-     * is reported by `VerticalLifecycleHook::inspectPurgeBlockers()` (S12).
+     * is reported by `VerticalLifecycleHook::inspectPurgeBlockers()` (S12), otherwise invokes the
+     * composed `PurgeHook`.
      *
      * @return list<PurgeBlocker>
      */
     #[\NoDiscard]
-    public function assertPurgePermitted(VerticalModule $module, string $accountId): array
-    {
+    public function assertPurgePermitted(
+        VerticalModule $module,
+        string $accountId,
+        ?ModuleRuntimeContext $runtimeContext = null,
+    ): array {
         $blockers = $module->lifecycle()->inspectPurgeBlockers($accountId);
         if ($blockers !== []) {
             throw new DomainProblem(
@@ -272,32 +374,236 @@ final readonly class PackmanVerticalAdapter
             );
         }
 
+        if ($this->purgeHook !== null) {
+            $ctx = $runtimeContext ?? $this->runtimeContextFor($module->slug(), $accountId);
+            ($this->purgeHook)($ctx);
+        }
+
         return [];
     }
 
     /**
-     * `EntityRegistryHook` composition bridge: wires `VerticalEntityTypeContributor` into all 10 core contours.
+     * `EntityRegistryHook` composition bridge: wires `VerticalEntityTypeContributor` into all 10 core contours
+     * and invokes the composed `EntityRegistryHook`.
      *
      * @return array<string, array<string, array<string, mixed>>>
      */
     #[\NoDiscard]
-    public function registerEntityTypes(VerticalModule $module): array
+    public function registerEntityTypes(VerticalModule $module, ?EntityRegistry $entityRegistry = null): array
     {
-        return $this->wiringOrchestrator->wireContributor($module->entityTypes());
+        $wired = $this->wiringOrchestrator->wireContributor($module->entityTypes());
+
+        if ($this->entityRegistryHook !== null) {
+            $registry = $entityRegistry ?? $this->buildEntityRegistryFromModule($module);
+            $this->entityRegistryHook->wire($registry);
+        }
+
+        return $wired;
     }
 
     /**
-     * `PanelPlugin` + `PanelAdmissionGate` composition bridge: resolves `native_packman_panel`
-     * placements strictly for actors holding a personal `AppSeat`.
+     * `PanelPlugin` + `PanelAdmissionGate` composition bridge: registers panel additions via
+     * `PanelPlugin`, enforces `PanelAdmissionGate`, and resolves `native_packman_panel` placements
+     * strictly for actors holding a personal `AppSeat`.
      *
      * @return list<ResolvedPlacement>
      */
     #[\NoDiscard]
-    public function resolveAdmittedPanels(PlacementMatchContext $ctx): array
-    {
+    public function resolveAdmittedPanels(
+        PlacementMatchContext $ctx,
+        ?Panel $panel = null,
+        ?object $subject = null,
+        ?ContextScopeInterface $tenant = null,
+        ?string $scopeType = null,
+        ?string $scopeId = null,
+        ?PanelBuilder $panelBuilder = null,
+        ?PanelPluginContext $panelPluginContext = null,
+    ): array {
+        $pluginId = null;
+        if ($this->panelPlugin !== null) {
+            $pluginId = $this->panelPlugin->id();
+            if ($panelBuilder !== null) {
+                $pluginContext = $panelPluginContext ?? new PanelPluginContext(
+                    panelId: $panel?->id() ?? 'vertical-host',
+                    pluginId: $pluginId,
+                    buildId: sprintf('e%d-s%d', $ctx->roleEpoch, $ctx->appSeatEpoch),
+                );
+                $this->panelPlugin->register($panelBuilder, $pluginContext);
+            }
+        }
+
+        if ($this->panelAdmissionGate !== null) {
+            $effectivePanel = $panel ?? $this->defaultPanelForContext($ctx, $pluginId);
+            $actorSubject = $subject ?? (object) [
+                'user_id' => $ctx->actorUserId,
+                'account_id' => $ctx->accountId,
+                'is_account_owner' => $ctx->isAccountOwner,
+            ];
+            $tenantScope = $tenant ?? $this->contextScopeForAccount($ctx->accountId);
+
+            $isMember = $this->panelAdmissionGate->isMember($effectivePanel, $actorSubject, $tenantScope, $scopeType, $scopeId);
+            $hasRole = $this->panelAdmissionGate->hasRole($effectivePanel, $actorSubject, $tenantScope, $scopeType, $scopeId);
+            $allowsEntry = $this->panelAdmissionGate->allowsEntry($effectivePanel, $actorSubject, $tenantScope, $ctx->slot, $scopeType, $scopeId);
+            if ($scopeType !== null && $scopeType !== '') {
+                $_childScopes = $this->panelAdmissionGate->childScopesWithRole($effectivePanel, $actorSubject, $tenantScope, $scopeType);
+            }
+
+            if (! $isMember || ! $hasRole || ! $allowsEntry) {
+                return [];
+            }
+        }
+
         return array_values(array_filter(
             $this->placementResolver->resolve($ctx),
             static fn (ResolvedPlacement $p): bool => $p->renderMode === 'native_packman_panel',
         ));
+    }
+
+    private function contextScopeForAccount(string $accountId): ContextScopeInterface
+    {
+        return new readonly class($accountId) implements ContextScopeInterface
+        {
+            public function __construct(private string $accountId) {}
+
+            public function id(): string
+            {
+                return $this->accountId;
+            }
+        };
+    }
+
+    private function runtimeContextFor(string $moduleSlug, string $accountId): ModuleRuntimeContext
+    {
+        $records = new class implements RecordsRegistrar
+        {
+            /** @var array<string, array<string, mixed>> */
+            public array $claimed = [];
+
+            public function claim(string $module, string $recordType, string $reference, array $meta = []): void
+            {
+                $this->claimed[$module.':'.$recordType.':'.$reference] = $meta;
+            }
+
+            public function release(string $module, string $recordType, string $reference): void
+            {
+                unset($this->claimed[$module.':'.$recordType.':'.$reference]);
+            }
+        };
+
+        return new ModuleRuntimeContext(
+            module: $moduleSlug,
+            tenant: $this->contextScopeForAccount($accountId),
+            records: $records,
+        );
+    }
+
+    private function buildEntityRegistryFromModule(VerticalModule $module): EntityRegistry
+    {
+        $contributor = $module->entityTypes();
+        $slug = $contributor->verticalSlug();
+        /** @var array<string, EntityDefinition> $byHandle */
+        $byHandle = [];
+
+        foreach ($contributor->entityTypes() as $descriptor) {
+            $capabilities = [Capability::Auditable];
+            if ($descriptor->driveProfile->enabled) {
+                $capabilities[] = Capability::Documentable;
+            }
+            if ($descriptor->discussionProfile->enabled) {
+                $capabilities[] = Capability::Commentable;
+            }
+            if ($descriptor->supportsBoards) {
+                $capabilities[] = Capability::Workflowable;
+            }
+            if ($descriptor->supportsSavedViews) {
+                $capabilities[] = Capability::Searchable;
+            }
+
+            $handle = $descriptor->typeKey->value;
+            $byHandle[$handle] = new EntityDefinition(
+                handle: $handle,
+                model: $descriptor::class,
+                table: $descriptor->qualifiedTable,
+                module: $slug,
+                labelSingular: $descriptor->displayName,
+                labelPlural: $descriptor->displayName,
+                capabilities: $capabilities,
+                fields: [],
+                titleAttribute: null,
+            );
+        }
+
+        return new readonly class($byHandle) implements EntityRegistry
+        {
+            /** @param array<string, EntityDefinition> $definitions */
+            public function __construct(private array $definitions) {}
+
+            public function get(string $handle): EntityDefinition
+            {
+                return $this->definitions[$handle] ?? throw new EntityNotFound($handle);
+            }
+
+            public function has(string $handle): bool
+            {
+                return array_key_exists($handle, $this->definitions);
+            }
+
+            public function all(?ContextScopeInterface $ctx = null): array
+            {
+                return array_values($this->definitions);
+            }
+
+            public function byCapability(Capability $cap, ?ContextScopeInterface $ctx = null): array
+            {
+                return array_values(array_filter(
+                    $this->definitions,
+                    static fn (EntityDefinition $def): bool => in_array($cap, $def->capabilities, true),
+                ));
+            }
+
+            public function forModel(string $modelClass): ?EntityDefinition
+            {
+                foreach ($this->definitions as $def) {
+                    if ($def->model === $modelClass) {
+                        return $def;
+                    }
+                }
+
+                return null;
+            }
+        };
+    }
+
+    private function defaultPanelForContext(PlacementMatchContext $ctx, ?string $pluginId): Panel
+    {
+        $settings = new PanelSettings(
+            resourcePrefix: 'verticals',
+            cacheStore: null,
+            cacheTtl: 300,
+            cacheGeneration: 1,
+            reads: Reads::Primary,
+            stateRefresh: StateRefresh::Request,
+            traceDecisions: false,
+            origins: [
+                PanelSettings::RESOURCE_PREFIX => 'default',
+                PanelSettings::CACHE_STORE => 'default',
+                PanelSettings::CACHE_TTL => 'default',
+                PanelSettings::CACHE_GENERATION => 'default',
+                PanelSettings::READS => 'default',
+                PanelSettings::STATE_REFRESH => 'default',
+                PanelSettings::TRACE_DECISIONS => 'default',
+            ],
+        );
+
+        return new Panel(
+            id: 'vertical-host',
+            label: 'Vertical Host',
+            description: null,
+            default: true,
+            settings: $settings,
+            subjectModels: [],
+            pluginIds: $pluginId !== null ? [$pluginId] : [],
+            requiredCapabilities: $ctx->activeCapabilities,
+        );
     }
 }
