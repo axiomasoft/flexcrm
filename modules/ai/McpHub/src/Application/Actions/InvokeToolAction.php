@@ -48,7 +48,7 @@ final readonly class InvokeToolAction
         $terms = preg_split('/[\s_]+/u', mb_strtolower(trim($arguments->query)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $matches = [];
         foreach ($authorized as $tool) {
-            $module = explode('.', $tool->name, 2)[0];
+            $module = str_contains($tool->name, '.') ? explode('.', $tool->name, 2)[0] : explode('_', $tool->name, 2)[0];
             if (isset($arguments->module) && $module !== $arguments->module) {
                 continue;
             }
@@ -79,7 +79,7 @@ final readonly class InvokeToolAction
     private function invokeDeferred(McpCallContext $context, array $authorized, stdClass $arguments): ToolResult
     {
         $target = $authorized[$arguments->wire_name] ?? null;
-        if ($target === null || str_starts_with($target->name, 'flex.')) {
+        if ($target === null || str_starts_with($target->name, 'flex.') || str_starts_with($target->name, 'flex_')) {
             return ToolResult::error('tool_unavailable');
         }
         if (!hash_equals($target->contractHash, $arguments->contract_hash)) {

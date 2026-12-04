@@ -26,7 +26,7 @@ final class ProgressiveToolContributor implements McpToolContributor
         ], ['wire_name']);
         yield $this->tool(self::INVOKE, 'flex.invoke_deferred', 'Invoke an available hydrated tool with its current contract hash.', [
             'wire_name' => $wireName,
-            'contract_hash' => ['type' => 'string', 'pattern' => '^sha-256:[a-f0-9]{64}$'],
+            'contract_hash' => ['type' => 'string', 'pattern' => '^(?:jcs-sha256-v1|sha-256):[a-f0-9]{64}$'],
             'arguments' => [
                 'type' => 'string', 'maxLength' => 65536,
                 'description' => 'JSON object encoded as text, validated against the hydrated input schema.',

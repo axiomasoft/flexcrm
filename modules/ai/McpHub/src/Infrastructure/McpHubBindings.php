@@ -19,30 +19,32 @@ use FlexCrm\Modules\McpHub\Infrastructure\KnowKit\KnowKitServerFactory;
 use FlexCrm\Modules\McpHub\Infrastructure\Repositories\PublishedToolCatalog;
 use FlexCrm\Modules\McpHub\Infrastructure\Wire\McpWireClient;
 use FlexCrm\Modules\McpHub\Infrastructure\Wire\WireOperationInvoker;
+use FlexCrm\Modules\McpHub\Presentation\McpProtocolRequest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
-use KnowKit\Bridge\Mcp\Server\McpToolSlot;
 use KnowKit\Bridge\Mcp\Server\StatelessMcpServer;
 use LogicException;
 
 final class McpHubBindings
 {
+    public const string TOOL_SLOT = 'knowkit.mcp.tools';
+
     public static function registerContributors(Application $app): void
     {
-        $app->tag(ProgressiveToolContributor::class, McpToolSlot::SLOT_NAME);
+        $app->tag(ProgressiveToolContributor::class, self::TOOL_SLOT);
         foreach (['crm', 'files', 'messenger', 'feed'] as $cell) {
             $id = PublishedToolCatalog::class.'.'.$cell;
             $app->bind($id, static fn (Application $app) => new PublishedToolCatalog(
                 $app->basePath('../../contracts/'.$cell.'/mcp-tools.json'), $app->make(JcsCanonicalizer::class),
             ));
-            $app->tag($id, McpToolSlot::SLOT_NAME);
+            $app->tag($id, self::TOOL_SLOT);
         }
     }
 
     /** @return iterable<\stdClass> */
     public static function descriptors(Application $app): iterable
     {
-        foreach ($app->tagged(McpToolSlot::SLOT_NAME) as $contributor) {
+        foreach ($app->tagged(self::TOOL_SLOT) as $contributor) {
             if (!$contributor instanceof McpToolContributor) {
                 throw new LogicException('Invalid MCP slot contributor.');
             }
@@ -77,8 +79,9 @@ final class McpHubBindings
     public static function server(Application $app): KnowKitServerFactory
     {
         $config = $app['config']->get('knowkit.mcp_bridge');
-        if ([$config['protocol_version'], $config['legacy_shim']] !== StatelessMcpServer::SUPPORTED_PROTOCOL_VERSIONS
-            || $config['verify_routing_headers'] !== true || $config['cache_scopes'] !== StatelessMcpServer::ALLOWED_CACHE_SCOPES) {
+        if ([$config['protocol_version'], $config['legacy_shim']] !== McpProtocolRequest::SUPPORTED_PROTOCOL_VERSIONS
+            || $config['verify_routing_headers'] !== true
+            || $config['cache_scopes'] !== ['global', 'tenant', 'principal', 'none']) {
             throw new LogicException('Invalid MCP transport configuration.');
         }
 
@@ -100,27 +103,38 @@ final class McpHubBindings
 
     public static function operationInvoker(Application $app): WireOperationInvoker
     {
-        $path = $app->basePath('../../contracts/crm/wire-operations.json');
-        $raw = is_readable($path) ? file_get_contents($path) : false;
-        if ($raw === false) {
+        $wirePath = $app->basePath('../../contracts/crm/wire.json');
+        $toolsPath = $app->basePath('../../contracts/crm/mcp-tools.json');
+        $rawWire = is_readable($wirePath) ? file_get_contents($wirePath) : false;
+        $rawTools = is_readable($toolsPath) ? file_get_contents($toolsPath) : false;
+        if ($rawWire === false || $rawTools === false) {
             throw new LogicException('Published CRM Wire operations are unavailable.');
         }
         $jcs = $app->make(JcsCanonicalizer::class);
-        $contract = json_decode($jcs->canonicalize($raw, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
+        $wireContract = json_decode($jcs->canonicalize($rawWire, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
+        $toolsCatalog = json_decode($jcs->canonicalize($rawTools, zeroFloat: true), flags: JSON_THROW_ON_ERROR);
+        $toolByOperation = [];
+        foreach ($toolsCatalog->tools ?? [] as $descriptor) {
+            $opId = $descriptor->operation_id ?? null;
+            $name = $descriptor->name ?? null;
+            if (is_string($opId) && is_string($name)) {
+                $toolByOperation[$opId] = $name;
+            }
+        }
         $operations = [];
-        foreach ($contract->operations as $name => $operation) {
-            if (!str_starts_with($name, 'crm.') || !in_array('ai', $operation->callers, true)
+        foreach ($wireContract->operations ?? [] as $operationId => $operation) {
+            if (!is_string($operationId) || !in_array('ai', $operation->callers ?? [], true)
                 || !is_bool($operation->mutation ?? null)
-                || ($operation->mutation && ($operation->idempotency ?? null) !== 'jcs-sha256-v1')) {
+                || ($operation->mutation && !in_array($operation->idempotency_policy ?? null, ['required_jcs_24h', 'optional'], true))) {
                 continue;
             }
-            $toolName = match ($name) {
-                'crm.crm.append_timeline_entry' => 'crm.append_timeline_note',
-                default => substr($name, 4),
-            };
+            $toolName = $toolByOperation[$operationId] ?? null;
+            if ($toolName === null) {
+                continue;
+            }
             $operations[$toolName] = [
                 'cell' => 'crm',
-                'operation' => new WireOperation($name, $operation->method, $operation->path, $operation->mutation),
+                'operation' => new WireOperation($operationId, $operation->method, $operation->path, $operation->mutation),
                 'schema' => $jcs->canonicalize(json_encode($operation->request, JSON_THROW_ON_ERROR), zeroFloat: true),
             ];
         }

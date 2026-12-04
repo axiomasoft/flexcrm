@@ -106,7 +106,7 @@ final class McpProtocolResponse
         $payload = json_decode($result['content'][0]['text'], flags: JSON_THROW_ON_ERROR);
 
         return self::toolResult(new ToolResult(
-            $payload->toolContent, $payload->toolError, $result['resultType'] === 'input_required',
+            $payload->toolContent, $payload->toolError, ($result['resultType'] ?? $payload->resultType ?? null) === 'input_required',
         ));
     }
 

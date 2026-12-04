@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\McpHub\Tests;
 
 use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\KeyRingInterface;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
@@ -20,6 +21,7 @@ use FlexCrm\Modules\McpHub\Contracts\OperationInvoker;
 use FlexCrm\Modules\McpHub\Contracts\PrincipalAuthority;
 use FlexCrm\Modules\McpHub\Contracts\ToolDescriptor;
 use FlexCrm\Modules\McpHub\Contracts\ToolResult;
+use FlexCrm\Modules\McpHub\Infrastructure\McpHubBindings;
 use FlexCrm\Modules\McpHub\Infrastructure\McpHubServiceProvider;
 use FlexCrm\Modules\McpHub\Infrastructure\McpScopeAuthenticator;
 use FlexCrm\Modules\McpHub\Infrastructure\Wire\McpWireClient;
@@ -33,7 +35,6 @@ use Illuminate\Redis\RedisManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Str;
-use KnowKit\Bridge\Mcp\Server\McpToolSlot;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -127,7 +128,7 @@ final class McpHubProtocolTest extends TestCase
                 ];
             }
         });
-        $this->app->tag('test.catalog', McpToolSlot::SLOT_NAME);
+        $this->app->tag('test.catalog', McpHubBindings::TOOL_SLOT);
     }
 
     protected function tearDown(): void
@@ -209,7 +210,7 @@ final class McpHubProtocolTest extends TestCase
         $this->app->forgetInstance(McpQuotaRepository::class);
         $quota = $this->app->make(McpQuotaRepository::class);
         $transport = $this->useProductionWire(new WireOperation(
-            'sales.entities.get_card', 'POST', '/internal/v1/crm/get-entity-summary', mutation: false,
+            'sales.entities.get_card', 'POST', '/internal/v1/sales/entities/get-card', mutation: false,
         ));
 
         $account = (string) Str::uuid7();
@@ -343,7 +344,7 @@ final class McpHubProtocolTest extends TestCase
         $toolset = $this->post('tools/list', path: '/mcp/v1/toolset/kb');
         self::assertSame(['kb_search_chunks'], array_column($this->json($toolset)['result']['tools'], 'name'));
 
-        $arguments = ['dealId' => self::ID, 'targetStageId' => self::ID, 'expectedVersion' => 1];
+        $arguments = ['dealId' => self::ID, 'expectedVersion' => 1, 'targetStageId' => self::ID];
         $denied = $this->call('sales_move_deal_stage', $arguments);
         $unknown = $this->call('sales_invented_tool', $arguments);
         self::assertSame($denied->getContent(), $unknown->getContent());
@@ -398,7 +399,7 @@ final class McpHubProtocolTest extends TestCase
                 }
             }
         });
-        $this->app->tag('test.more-schemas', McpToolSlot::SLOT_NAME);
+        $this->app->tag('test.more-schemas', McpHubBindings::TOOL_SLOT);
         $result = $this->json($this->post('tools/list', path: '/mcp/v1/toolset/kb', claims: ['tool_allowlist' => $names]))['result'];
         self::assertCount(25, $result['tools']);
         self::assertSame('principal', $result['cacheScope']);
@@ -407,7 +408,7 @@ final class McpHubProtocolTest extends TestCase
     public function testDeferredWriteUsesProductionBindingsAndRequiresSignedConfirmation(): void
     {
         $transport = $this->useProductionWire(new WireOperation(
-            'crm.crm.move_deal_stage', 'POST', '/internal/v1/crm/move-deal-stage',
+            'sales.deal.move_stage', 'POST', '/internal/v1/sales/deals/move-stage',
         ));
         $claims = ['tariff_features' => ['ai.mcp.enabled', 'sales.core.enabled', 'sales.analytics.enabled', 'sales.pipelines.enabled']];
         $list = $this->json($this->post('tools/list', path: '/mcp/v1?mode=full_deferred', claims: $claims));
@@ -417,7 +418,7 @@ final class McpHubProtocolTest extends TestCase
         $search = $this->json($this->call('flex_discover_tools', ['query' => 'move deal'], $claims));
         self::assertSame(['sales_move_deal_stage'], array_column($search['result']['structuredContent']['tools'], 'name'));
 
-        $arguments = ['dealId' => self::ID, 'targetStageId' => self::ID, 'expectedVersion' => 1];
+        $arguments = ['dealId' => self::ID, 'expectedVersion' => 1, 'targetStageId' => self::ID];
         $input = [
             'wire_name' => 'sales_move_deal_stage',
             'contract_hash' => $tool['_meta']['ru.axioma.flexcrm/contractHash'],
@@ -448,7 +449,7 @@ final class McpHubProtocolTest extends TestCase
         self::assertSame($arguments, $confirmed['structuredContent']);
         self::assertCount(1, $transport->calls);
         self::assertSame('crm', $transport->calls[0]['cell']);
-        self::assertSame('at1:test-approval', $transport->calls[0]['request']->header('Idempotency-Key'));
+        self::assertSame('at1:test-approval', $transport->calls[0]['request']->header('FlexCrm-Idempotency-Key'));
     }
 
     private function useProductionWire(WireOperation $operation): ContractDouble
@@ -464,8 +465,13 @@ final class McpHubProtocolTest extends TestCase
                 return $kid === 'test' ? $this->signingKey($issuerCell) : null;
             }
         };
-        $headers = new WireHeaderConfig('FlexCrm', 'ai');
-        $transport = new ContractDouble(new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm'), $keys), $operation));
+        $headers = new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+        $serverProtocol = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
+            $keys,
+            nonceStore: new InMemoryRingNonceStore(),
+        );
+        $transport = new ContractDouble(new DoubleServer($serverProtocol, $operation));
         $client = new WireClient(new WireProtocol($headers, $keys), $transport, static fn (): array => []);
         $this->app->instance(McpWireClient::class, new McpWireClient($client, $headers));
         $this->app->forgetInstance(OperationInvoker::class);

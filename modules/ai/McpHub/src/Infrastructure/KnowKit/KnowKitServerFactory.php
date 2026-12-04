@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\McpHub\Infrastructure\KnowKit;
 
 use FlexCrm\Modules\McpHub\Contracts\McpPrincipal;
+use FlexCrm\Modules\McpHub\Infrastructure\McpHubBindings;
 use KnowKit\Bridge\Mcp\Server\AuthenticatedMcpContext;
 use KnowKit\Bridge\Mcp\Server\CanonicalToolRegistry;
 use KnowKit\Bridge\Mcp\Server\DirectivePromptHandler;
 use KnowKit\Bridge\Mcp\Server\McpScopeAuthenticator;
-use KnowKit\Bridge\Mcp\Server\McpToolSlot;
 use KnowKit\Bridge\Mcp\Server\ResourceTemplateHandler;
 use KnowKit\Bridge\Mcp\Server\StatelessMcpServer;
 use KnowKit\Domain\ActorId;
@@ -38,12 +38,27 @@ final readonly class KnowKitServerFactory
      */
     public function handle(McpPrincipal $principal, ToolSlotRequest $tools, array $envelope, array $headers): array
     {
-        return $this->make($principal, $tools)->handleHttp($envelope, $headers);
+        if (($envelope['method'] ?? null) === 'initialize') {
+            $envelope['method'] = 'server/discover';
+        }
+        $body = $this->make($principal, $tools)->handle($envelope, $headers);
+        $status = 200;
+        if (isset($body['error']) && is_array($body['error'])) {
+            $httpStatus = $body['error']['data']['httpStatus'] ?? null;
+            $status = is_int($httpStatus) ? $httpStatus : match ($body['error']['code'] ?? -32603) {
+                -32001 => 401,
+                -32003 => 403,
+                -32601 => 404,
+                default => 400,
+            };
+        }
+
+        return ['status' => $status, 'headers' => [], 'body' => $body];
     }
 
     private function make(McpPrincipal $principal, ToolSlotRequest $tools): StatelessMcpServer
     {
-        if ($this->serverClass !== StatelessMcpServer::class || $this->slot !== McpToolSlot::SLOT_NAME) {
+        if ($this->serverClass !== StatelessMcpServer::class || $this->slot !== McpHubBindings::TOOL_SLOT) {
             throw new LogicException('Invalid upstream MCP server or slot binding.');
         }
         $identity = $principal->identity;
@@ -68,8 +83,7 @@ final readonly class KnowKitServerFactory
                 return $this->verified;
             }
         };
-        $registry = new CanonicalToolRegistry();
-        $registry->registerSlot($tools);
+        $registry = new CanonicalToolRegistry($tools->tools());
 
         return new ($this->serverClass)(
             $authenticator,
@@ -77,7 +91,7 @@ final readonly class KnowKitServerFactory
             new ResourceTemplateHandler(new UnavailableMcpResources()),
             new DirectivePromptHandler(),
             $this->ttlMs,
-            $this->cacheScope,
+            $this->cacheScope === 'catalog' ? 'catalog' : 'tenant',
         );
     }
 

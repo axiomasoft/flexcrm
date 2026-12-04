@@ -45,9 +45,148 @@ final class ToolSchemaValidator
     public function validate(stdClass $arguments, stdClass $schema): void
     {
         $this->assertSafeTree($arguments);
-        if (!(new Validator())->validate($arguments, $schema)->isValid()) {
+        if (class_exists(Validator::class)) {
+            if (!(new Validator())->validate($arguments, $schema)->isValid()) {
+                throw new McpFailure('invalid_tool_arguments');
+            }
+
+            return;
+        }
+        if (!$this->matchesSchema($arguments, $schema, $schema)) {
             throw new McpFailure('invalid_tool_arguments');
         }
+    }
+
+    private function matchesSchema(mixed $value, stdClass|bool $node, stdClass $root): bool
+    {
+        if (is_bool($node)) {
+            return $node;
+        }
+        if (isset($node->{'$ref'}) && is_string($node->{'$ref'})
+            && preg_match('/\A#\/\\$defs\/([a-zA-Z0-9_]+)\z/', $node->{'$ref'}, $match) === 1
+            && isset($root->{'$defs'}->{$match[1]})) {
+            return $this->matchesSchema($value, $root->{'$defs'}->{$match[1]}, $root);
+        }
+        if (property_exists($node, 'const') && $value !== $node->const) {
+            return false;
+        }
+        if (isset($node->enum) && is_array($node->enum) && !in_array($value, $node->enum, true)) {
+            return false;
+        }
+        if (isset($node->type) && !$this->matchesType($value, $node->type)) {
+            return false;
+        }
+        if (isset($node->allOf) && is_array($node->allOf)) {
+            foreach ($node->allOf as $sub) {
+                if (!$this->matchesSchema($value, $sub, $root)) {
+                    return false;
+                }
+            }
+        }
+        if (isset($node->anyOf) && is_array($node->anyOf)) {
+            $ok = false;
+            foreach ($node->anyOf as $sub) {
+                if ($this->matchesSchema($value, $sub, $root)) {
+                    $ok = true;
+                    break;
+                }
+            }
+            if (!$ok) {
+                return false;
+            }
+        }
+        if (isset($node->oneOf) && is_array($node->oneOf)) {
+            $matches = 0;
+            foreach ($node->oneOf as $sub) {
+                if ($this->matchesSchema($value, $sub, $root)) {
+                    ++$matches;
+                }
+            }
+            if ($matches !== 1) {
+                return false;
+            }
+        }
+        if (property_exists($node, 'not') && $this->matchesSchema($value, $node->not, $root)) {
+            return false;
+        }
+        if (is_string($value)) {
+            $len = mb_strlen($value, 'UTF-8');
+            if ((isset($node->minLength) && $len < $node->minLength) || (isset($node->maxLength) && $len > $node->maxLength)) {
+                return false;
+            }
+            if (isset($node->pattern) && is_string($node->pattern) && preg_match('~'.str_replace('~', '\~', $node->pattern).'~u', $value) !== 1) {
+                return false;
+            }
+        } elseif (is_int($value)) {
+            if ((isset($node->minimum) && $value < $node->minimum) || (isset($node->maximum) && $value > $node->maximum)) {
+                return false;
+            }
+        } elseif (is_array($value)) {
+            if ((isset($node->minItems) && count($value) < $node->minItems) || (isset($node->maxItems) && count($value) > $node->maxItems)) {
+                return false;
+            }
+            if (property_exists($node, 'items')) {
+                foreach ($value as $item) {
+                    if (!$this->matchesSchema($item, $node->items, $root)) {
+                        return false;
+                    }
+                }
+            }
+        } elseif ($value instanceof stdClass) {
+            $vars = get_object_vars($value);
+            if (isset($node->minProperties) && count($vars) < $node->minProperties) {
+                return false;
+            }
+            foreach ($node->required ?? [] as $req) {
+                if (!array_key_exists($req, $vars)) {
+                    return false;
+                }
+            }
+            if (isset($node->dependentRequired) && $node->dependentRequired instanceof stdClass) {
+                foreach (get_object_vars($node->dependentRequired) as $prop => $deps) {
+                    if (array_key_exists($prop, $vars)) {
+                        foreach ($deps as $dep) {
+                            if (!array_key_exists($dep, $vars)) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+            $props = isset($node->properties) && $node->properties instanceof stdClass ? get_object_vars($node->properties) : [];
+            $additional = $node->additionalProperties ?? true;
+            foreach ($vars as $k => $v) {
+                if (array_key_exists($k, $props)) {
+                    if (!$this->matchesSchema($v, $props[$k], $root)) {
+                        return false;
+                    }
+                } elseif (!$this->matchesSchema($v, $additional, $root)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private function matchesType(mixed $value, string|array $type): bool
+    {
+        foreach ((array) $type as $t) {
+            $ok = match ($t) {
+                'string' => is_string($value),
+                'integer' => is_int($value),
+                'boolean' => is_bool($value),
+                'object' => $value instanceof stdClass,
+                'array' => is_array($value) && array_is_list($value),
+                'null' => $value === null,
+                default => false,
+            };
+            if ($ok) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function assertDescription(string $description): void

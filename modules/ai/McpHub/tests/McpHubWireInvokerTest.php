@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\McpHub\Tests;
 
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Server\WireCall;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\KeyRingInterface;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
@@ -33,7 +34,7 @@ final class McpHubWireInvokerTest extends TestCase
 
     public function testPublishedCatalogBindsMatchingAiCallableOperations(): void
     {
-        $summary = new WireOperation('crm.crm.get_entity_summary', 'POST', '/internal/v1/crm/get-entity-summary', mutation: false);
+        $summary = new WireOperation('sales.entities.get_card', 'POST', '/internal/v1/sales/entities/get-card', mutation: false);
         [$wire, $transport] = $this->wire($summary);
         $app = new Application(dirname(__DIR__, 4).'/apps/ai');
         (new McpHubServiceProvider($app))->register();
@@ -42,17 +43,30 @@ final class McpHubWireInvokerTest extends TestCase
         $catalog = $app->make(CanonicalToolRegistry::class)->tools();
         $invoker = $app->make(OperationInvoker::class);
         $bound = array_filter($catalog, $invoker->supports(...));
+        self::assertCount(127, $bound);
+        $salesAndTasks = array_values(array_filter(
+            array_keys($bound),
+            static fn (string $name): bool => str_starts_with($name, 'sales_') || str_starts_with($name, 'tasks_'),
+        ));
         self::assertSame([
-            'sales_append_timeline_note', 'sales_attach_quote_items', 'sales_claim_conversation', 'sales_convert_lead',
-            'sales_convert_request', 'sales_create_activity', 'sales_create_request', 'sales_find_duplicates',
-            'sales_get_entity_card', 'sales_get_pipeline_analytics', 'sales_list_timeline', 'sales_merge_entities',
-            'sales_move_deal_stage', 'sales_search_deals', 'sales_update_deal_items', 'tasks_create_from_template',
-        ], array_keys($bound));
+            'sales_convert_lead', 'sales_create_deal', 'sales_create_lead', 'sales_create_request',
+            'sales_find_duplicates', 'sales_get_entity_card', 'sales_get_pipeline_analytics', 'sales_link_entities',
+            'sales_list_pipelines', 'sales_list_timeline', 'sales_log_activity', 'sales_merge_entities',
+            'sales_move_deal_stage', 'sales_qualify_request', 'sales_record_marketing_consent',
+            'sales_search_counterparties', 'sales_search_deals', 'sales_search_leads', 'sales_search_requests',
+            'sales_update_deal', 'sales_upsert_company', 'sales_upsert_contact', 'tasks_configure_recurrence',
+            'tasks_create_task', 'tasks_create_task_template', 'tasks_delete_task', 'tasks_get_dependency_graph',
+            'tasks_get_member_kpi', 'tasks_get_task_card', 'tasks_instantiate_template', 'tasks_link_dependency',
+            'tasks_log_time_entry', 'tasks_manage_checklist', 'tasks_search_tasks', 'tasks_transition_task_status',
+            'tasks_update_task',
+        ], $salesAndTasks);
+        self::assertArrayNotHasKey('flex_discover_tools', $bound);
+        self::assertArrayNotHasKey('access_assign_role', $bound);
         $result = $invoker->invoke($this->context(), $catalog['sales_get_entity_card'], (object) [
             'entityType' => 'deal', 'entityId' => self::ID,
         ]);
         self::assertFalse($result->isError);
-        self::assertSame(self::ID, $result->content->entity_id);
+        self::assertSame(self::ID, $result->content->entityId);
         self::assertCount(1, $transport->calls);
         self::assertSame('crm', $transport->calls[0]['cell']);
         self::assertSame(self::TRACE, $transport->calls[0]['request']->header('traceparent'));
@@ -93,8 +107,13 @@ final class McpHubWireInvokerTest extends TestCase
                 return $kid === 'test' ? $this->signingKey($issuerCell) : null;
             }
         };
-        $headers = new WireHeaderConfig('FlexCrm', 'ai', ['ai', 'crm', 'central'], 'central');
-        $transport = new ContractDouble(new DoubleServer(new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', ['ai', 'crm', 'central'], 'central'), $keys), $operation, $handler));
+        $headers = new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+        $serverProtocol = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
+            $keys,
+            nonceStore: new InMemoryRingNonceStore(),
+        );
+        $transport = new ContractDouble(new DoubleServer($serverProtocol, $operation, $handler));
 
         return [new McpWireClient(new WireClient(new WireProtocol($headers, $keys), $transport, static fn (): array => []), $headers), $transport];
     }

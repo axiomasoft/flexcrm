@@ -14,6 +14,7 @@ use FlexCrm\Modules\McpHub\Contracts\OperationInvoker;
 use FlexCrm\Modules\McpHub\Contracts\ToolDescriptor;
 use FlexCrm\Modules\McpHub\Contracts\ToolResult;
 use FlexCrm\Modules\McpHub\Contracts\ToolRiskClass;
+use Illuminate\Support\Str;
 use stdClass;
 
 final readonly class WireOperationInvoker implements OperationInvoker
@@ -28,10 +29,17 @@ final readonly class WireOperationInvoker implements OperationInvoker
             return false;
         }
 
-        return $binding['operation']->mutation
-            ? in_array($tool->risk, [ToolRiskClass::MutateReversible, ToolRiskClass::MutateIrreversible], true)
-                && $tool->requiresConfirmation && $tool->requiresIdempotency && $tool->confirmationTtlSeconds !== null
-            : $tool->risk === ToolRiskClass::Read && !$tool->requiresConfirmation && !$tool->requiresIdempotency;
+        if (!$binding['operation']->mutation) {
+            return $tool->risk === ToolRiskClass::Read && !$tool->requiresConfirmation && !$tool->requiresIdempotency;
+        }
+
+        if ($tool->requiresConfirmation) {
+            return in_array($tool->risk, [ToolRiskClass::MutateReversible, ToolRiskClass::MutateIrreversible], true)
+                && $tool->requiresIdempotency
+                && $tool->confirmationTtlSeconds !== null;
+        }
+
+        return $tool->risk === ToolRiskClass::MutateReversible && !$tool->requiresIdempotency;
     }
 
     public function invoke(McpCallContext $context, ToolDescriptor $tool, stdClass $arguments): ToolResult
@@ -42,22 +50,26 @@ final readonly class WireOperationInvoker implements OperationInvoker
         ['cell' => $cell, 'operation' => $operation] = $this->operations[$tool->name];
         $idempotencyKey = null;
         if ($operation->mutation) {
-            $canonical = $this->jcs->canonicalize(json_encode($arguments, JSON_THROW_ON_ERROR), zeroFloat: true);
-            $fingerprint = 'sha-256:'.hash('sha256', $canonical);
-            $proof = $context->principal->confirmation;
-            if ($proof === null) {
-                return new ToolResult((object) [
-                    'code' => 'confirmation_required',
-                    'arguments_fingerprint' => $fingerprint,
-                    'confirmation_ttl_seconds' => $tool->confirmationTtlSeconds,
-                ], inputRequired: true);
+            if ($tool->requiresConfirmation) {
+                $canonical = $this->jcs->canonicalize(json_encode($arguments, JSON_THROW_ON_ERROR), zeroFloat: true);
+                $fingerprint = 'sha-256:'.hash('sha256', $canonical);
+                $proof = $context->principal->confirmation;
+                if ($proof === null) {
+                    return new ToolResult((object) [
+                        'code' => 'confirmation_required',
+                        'arguments_fingerprint' => $fingerprint,
+                        'confirmation_ttl_seconds' => $tool->confirmationTtlSeconds,
+                    ], inputRequired: true);
+                }
+                if ($proof->toolName !== $tool->name || !hash_equals($tool->contractHash, $proof->contractHash)
+                    || !hash_equals($fingerprint, $proof->argumentsFingerprint) || $proof->expiresAt <= time()
+                    || $proof->expiresAt - $proof->issuedAt > $tool->confirmationTtlSeconds) {
+                    return ToolResult::error('invalid_confirmation');
+                }
+                $idempotencyKey = $proof->idempotencyKey;
+            } else {
+                $idempotencyKey = 'auto:'.(string) Str::uuid7();
             }
-            if ($proof->toolName !== $tool->name || !hash_equals($tool->contractHash, $proof->contractHash)
-                || !hash_equals($fingerprint, $proof->argumentsFingerprint) || $proof->expiresAt <= time()
-                || $proof->expiresAt - $proof->issuedAt > $tool->confirmationTtlSeconds) {
-                return ToolResult::error('invalid_confirmation');
-            }
-            $idempotencyKey = $proof->idempotencyKey;
         }
         try {
             $result = $this->wire->call($context, $cell, $operation, $arguments, $idempotencyKey);

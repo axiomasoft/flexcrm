@@ -30,8 +30,8 @@ final readonly class McpWireClient
         $claims = [
             'account_id' => $identity->accountId,
             'incarnation' => $identity->incarnation,
-            'company_id' => $identity->companyId,
-            'company_mode' => $identity->companyMode,
+            $this->headers->scopeIdClaim => $identity->companyId,
+            $this->headers->scopeModeClaim => $identity->companyMode,
             'actor_id' => $identity->actorId,
             'active_role_id' => $identity->activeRoleId,
             'active_role_slug' => $identity->activeRoleSlug,

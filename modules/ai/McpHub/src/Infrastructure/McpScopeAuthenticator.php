@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Infrastructure;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
@@ -78,10 +79,11 @@ final readonly class McpScopeAuthenticator
             throw self::unauthorized();
         }
 
+        $headers = new WireHeaderConfig('FlexCrm', 'ai', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
         $context = WireContext::fromClaims([
             'account_id' => $claims->account_id ?? null,
-            'company_id' => $claims->company_id ?? null,
-            'company_mode' => $claims->company_mode ?? null,
+            $headers->scopeIdClaim => $claims->company_id ?? $claims->scope_id ?? null,
+            $headers->scopeModeClaim => $claims->company_mode ?? $claims->scope_mode ?? null,
             'incarnation' => $claims->incarnation ?? null,
             'actor_id' => $sub,
             'active_role_id' => $claims->active_role_id ?? null,
@@ -95,14 +97,14 @@ final readonly class McpScopeAuthenticator
             'issued_at_unix_ms' => $now * 1000,
             'nonce' => bin2hex(random_bytes(16)),
             'hop_count' => 0,
-        ], new WireHeaderConfig('FlexCrm', 'ai'));
-        if ($context->companyMode->isSystem() || min($context->roleRevision, $context->accessEpoch, $context->orgEpoch) < 1) {
+        ], $headers);
+        if ($context->scopeMode->isSystem() || min($context->roleRevision, $context->accessEpoch, $context->orgEpoch) < 1) {
             throw self::unauthorized();
         }
 
         return new McpPrincipal(
             new McpIdentity(
-                $context->accountId, $context->incarnation, (string) $context->companyId, $context->companyMode->value,
+                $context->accountId, $context->incarnation, (string) $context->scopeId, $context->scopeMode->value,
                 $context->actorId, (string) $context->activeRoleId, (string) $context->activeRoleSlug,
                 $context->roleRevision, $context->policyEpoch, $context->accessEpoch, $context->orgEpoch,
             ),
@@ -124,9 +126,10 @@ final readonly class McpScopeAuthenticator
         $proof = $claims->tool_confirmation;
         if ($delegated || $claims->exp - $claims->iat > 300 || !$proof instanceof stdClass
             || !is_string($proof->tool_name ?? null)
-            || preg_match('/\A[a-z][a-z0-9]{1,15}\.[a-z][a-z0-9_]{2,47}\z/', $proof->tool_name) !== 1
-            || !is_string($proof->contract_hash ?? null) || preg_match('/\Asha-256:[a-f0-9]{64}\z/', $proof->contract_hash) !== 1
-            || !is_string($proof->arguments_fingerprint ?? null) || preg_match('/\Asha-256:[a-f0-9]{64}\z/', $proof->arguments_fingerprint) !== 1
+            || (preg_match('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $proof->tool_name) !== 1
+                && preg_match('/\A[a-z][a-z0-9]{1,15}\.[a-z][a-z0-9_]{2,47}\z/', $proof->tool_name) !== 1)
+            || !is_string($proof->contract_hash ?? null) || preg_match('/\A(?:jcs-sha256-v1|sha-256):[a-f0-9]{64}\z/', $proof->contract_hash) !== 1
+            || !is_string($proof->arguments_fingerprint ?? null) || preg_match('/\A(?:jcs-sha256-v1|sha-256):[a-f0-9]{64}\z/', $proof->arguments_fingerprint) !== 1
             || !is_string($proof->idempotency_key ?? null) || preg_match('/\Aat1:[A-Za-z0-9_-]{8,124}\z/', $proof->idempotency_key) !== 1) {
             throw self::unauthorized();
         }
@@ -175,7 +178,7 @@ final readonly class McpScopeAuthenticator
 
     private function uuid(mixed $value): bool
     {
-        return is_string($value) && preg_match(WireContext::UUID_V7, $value) === 1;
+        return is_string($value) && UuidV7::isValid($value);
     }
 
     private static function unauthorized(): McpFailure
