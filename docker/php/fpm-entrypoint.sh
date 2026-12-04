@@ -74,6 +74,10 @@ case "$profile" in
           fwrite(STDERR, "Stage B effective_pm_max_requests out of [950..1050] in {$receiptPath}\n");
           exit(78);
       }
+      if (($doc["effective_pm_max_requests"] ?? null) !== $stageBMaxReq) {
+          fwrite(STDERR, "Top-level effective_pm_max_requests mismatch against stage_b.effective_pm_max_requests in {$receiptPath}\n");
+          exit(78);
+      }
       foreach (["platform", "image_digest", "axiomasoft_tenant_ref", "pool_template_sha256", "host_primitive"] as $field) {
           if (!is_string($doc[$field] ?? null) || trim($doc[$field]) === "") {
               fwrite(STDERR, "Missing binding field {$field} in {$receiptPath}\n");
@@ -102,16 +106,55 @@ case "$profile" in
           fwrite(STDERR, "platform mismatch: expected {$platformToCheck}, receipt has {$doc["platform"]}\n");
           exit(78);
       }
-      foreach ([
-          "FPM_EXPECTED_IMAGE_DIGEST" => "image_digest",
-          "FPM_EXPECTED_TENANT_REF" => "axiomasoft_tenant_ref",
-          "FPM_EXPECTED_HOST_PRIMITIVE" => "host_primitive",
-      ] as $envKey => $field) {
-          $expected = getenv($envKey);
-          if (is_string($expected) && $expected !== "" && !hash_equals($expected, $doc[$field])) {
-              fwrite(STDERR, "{$field} mismatch against {$envKey}\n");
+      $expectedPrimitive = getenv("FPM_EXPECTED_HOST_PRIMITIVE");
+      $primitiveToCheck = (is_string($expectedPrimitive) && $expectedPrimitive !== "")
+          ? $expectedPrimitive
+          : "fpm-fcgi:posix_kill(SIGKILL)";
+      if (!hash_equals($primitiveToCheck, $doc["host_primitive"])) {
+          fwrite(STDERR, "host_primitive mismatch: expected {$primitiveToCheck}, receipt has {$doc["host_primitive"]}\n");
+          exit(78);
+      }
+      $expectedTenantRef = getenv("FPM_EXPECTED_TENANT_REF");
+      $tenantRefToCheck = (is_string($expectedTenantRef) && $expectedTenantRef !== "") ? $expectedTenantRef : "";
+      $lockOverride = getenv("FPM_COMPOSER_LOCK_PATH");
+      $composerLockPath = (is_string($lockOverride) && $lockOverride !== "") ? $lockOverride : "/app/composer.lock";
+      if ($tenantRefToCheck === "" && is_file($composerLockPath)) {
+          $lockDecoded = json_decode((string) file_get_contents($composerLockPath), true);
+          if (!is_array($lockDecoded) || !is_array($lockDecoded["packages"] ?? null)) {
+              fwrite(STDERR, "Malformed composer.lock at {$composerLockPath}\n");
               exit(78);
           }
+          $coreRef = null;
+          $laravelRef = null;
+          foreach ($lockDecoded["packages"] as $pkg) {
+              if (!is_array($pkg)) {
+                  continue;
+              }
+              $pkgName = $pkg["name"] ?? null;
+              $pkgVer = is_string($pkg["version"] ?? null) ? $pkg["version"] : "";
+              $pkgRef = is_string($pkg["dist"]["reference"] ?? null)
+                  ? $pkg["dist"]["reference"]
+                  : (is_string($pkg["source"]["reference"] ?? null) ? $pkg["source"]["reference"] : "");
+              if ($pkgName === "axiomasoft/tenant") {
+                  $coreRef = "axiomasoft/tenant@{$pkgVer}:{$pkgRef}";
+              } elseif ($pkgName === "axiomasoft/tenant-laravel") {
+                  $laravelRef = "tenant-laravel@{$pkgVer}:{$pkgRef}";
+              }
+          }
+          if ($coreRef === null || $laravelRef === null) {
+              fwrite(STDERR, "Missing axiomasoft/tenant packages in {$composerLockPath}\n");
+              exit(78);
+          }
+          $tenantRefToCheck = $coreRef . "+" . $laravelRef;
+      }
+      if ($tenantRefToCheck !== "" && !hash_equals($tenantRefToCheck, $doc["axiomasoft_tenant_ref"])) {
+          fwrite(STDERR, "axiomasoft_tenant_ref mismatch: expected {$tenantRefToCheck}, receipt has {$doc["axiomasoft_tenant_ref"]}\n");
+          exit(78);
+      }
+      $expectedDigest = getenv("FPM_EXPECTED_IMAGE_DIGEST");
+      if (is_string($expectedDigest) && $expectedDigest !== "" && !hash_equals($expectedDigest, $doc["image_digest"])) {
+          fwrite(STDERR, "image_digest mismatch against FPM_EXPECTED_IMAGE_DIGEST\n");
+          exit(78);
       }
     ' "$receipt" "$template"
     export FPM_EFFECTIVE_MAX_REQUESTS="$(php -r 'echo random_int(950, 1050);')"

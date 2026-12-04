@@ -33,6 +33,7 @@ use Tenant\Data\Verification\BindingExpectation;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 use Tenant\Runtime\SafeTenantRuntime;
+use Throwable;
 
 /**
  * Qualification-only HTTP/FastCGI probe controller mounted EXCLUSIVELY in
@@ -62,6 +63,8 @@ final class QualificationFaultState
 final class PoisonQualificationController
 {
     public const string ROUTE_PATH = '/__qual/fpm-probe';
+
+    private static bool $pgSchemaBootstrapped = false;
 
     /**
      * @var array<string, array{
@@ -493,6 +496,81 @@ final class PoisonQualificationController
     }
 
     /**
+     * Idempotently bootstraps qualification tables, distinct NOLOGIN per-tenant roles
+     * (`crm_core_runtime_a` / `crm_core_runtime_b`) granted to the active PG user,
+     * table privileges, and tenant A/B seed rows inside a short transactional lock.
+     */
+    public static function bootstrapPostgresSchema(PDO $pdo, bool $truncatePostPoisonEffects = false): void
+    {
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec('SELECT pg_advisory_xact_lock(7112001)');
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS qual_tenants ('
+                .'tenant_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, tenant_marker TEXT NOT NULL, '
+                .'sentinel_id TEXT NOT NULL, sentinel_secret TEXT NOT NULL)',
+            );
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS qual_post_poison_effects ('
+                .'id BIGSERIAL PRIMARY KEY, event TEXT NOT NULL, child_pid INTEGER NOT NULL, proc_start_time BIGINT NOT NULL)',
+            );
+            $pdo->exec(<<<'SQL'
+                DO $qual_init$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_runtime_a') THEN
+                        BEGIN
+                            CREATE ROLE crm_core_runtime_a NOLOGIN;
+                        EXCEPTION WHEN duplicate_object THEN
+                            NULL;
+                        END;
+                    END IF;
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_runtime_b') THEN
+                        BEGIN
+                            CREATE ROLE crm_core_runtime_b NOLOGIN;
+                        EXCEPTION WHEN duplicate_object THEN
+                            NULL;
+                        END;
+                    END IF;
+                    EXECUTE format('GRANT crm_core_runtime_a TO %I', current_user);
+                    EXECUTE format('GRANT crm_core_runtime_b TO %I', current_user);
+                END
+                $qual_init$;
+                SQL);
+            $pdo->exec('GRANT USAGE ON SCHEMA public TO crm_core_runtime_a, crm_core_runtime_b');
+            $pdo->exec('GRANT SELECT ON TABLE qual_tenants TO crm_core_runtime_a, crm_core_runtime_b');
+            $pdo->exec('GRANT INSERT, SELECT ON TABLE qual_post_poison_effects TO crm_core_runtime_a, crm_core_runtime_b');
+            $pdo->exec('GRANT USAGE, SELECT ON SEQUENCE qual_post_poison_effects_id_seq TO crm_core_runtime_a, crm_core_runtime_b');
+
+            if ($truncatePostPoisonEffects) {
+                $pdo->exec('TRUNCATE TABLE qual_post_poison_effects');
+            }
+
+            $stmt = $pdo->prepare(
+                'INSERT INTO qual_tenants(tenant_id, account_id, tenant_marker, sentinel_id, sentinel_secret) '
+                .'VALUES (:tid, :acc, :m, :sid, :sec) '
+                .'ON CONFLICT (tenant_id) DO UPDATE SET account_id = EXCLUDED.account_id, '
+                .'tenant_marker = EXCLUDED.tenant_marker, sentinel_id = EXCLUDED.sentinel_id, sentinel_secret = EXCLUDED.sentinel_secret',
+            );
+            foreach (self::TENANTS as $spec) {
+                $stmt->execute([
+                    ':tid' => $spec['tenant_id'],
+                    ':acc' => $spec['account_id'],
+                    ':m' => $spec['tenant_marker'],
+                    ':sid' => $spec['sentinel']['id'],
+                    ':sec' => $spec['sentinel']['secret'],
+                ]);
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * @return array{
      *   tenant_id: string,
      *   account_id: string,
@@ -522,13 +600,39 @@ final class PoisonQualificationController
             );
             $faultBox->livePdo = $pdo;
 
-            $stmt = $pdo->prepare(
-                'SELECT tenant_id, account_id, tenant_marker, sentinel_id, sentinel_secret, current_user AS db_role '
-                .'FROM qual_tenants WHERE tenant_id = :tid',
-            );
-            $stmt->execute([':tid' => $spec['tenant_id']]);
-            /** @var array<string, mixed>|false $row */
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!self::$pgSchemaBootstrapped) {
+                self::bootstrapPostgresSchema($pdo, truncatePostPoisonEffects: false);
+                self::$pgSchemaBootstrapped = true;
+            }
+
+            $role = $spec['db_role'];
+            if (!in_array($role, ['crm_core_runtime_a', 'crm_core_runtime_b'], true)) {
+                throw new ContextDenied();
+            }
+
+            $pdo->beginTransaction();
+            try {
+                // Bind distinct per-tenant PG role and transactional LOCAL account GUC,
+                // then commit so inTransaction() returns to false for clean requests.
+                $pdo->exec('SET LOCAL ROLE '.$role);
+                $gucStmt = $pdo->prepare("SELECT set_config('flexcrm.account_id', :acc, true)");
+                $gucStmt->execute([':acc' => $spec['account_id']]);
+
+                $stmt = $pdo->prepare(
+                    'SELECT tenant_id, account_id, tenant_marker, sentinel_id, sentinel_secret, current_user AS db_role '
+                    .'FROM qual_tenants WHERE tenant_id = :tid AND account_id = current_setting(\'flexcrm.account_id\', true)',
+                );
+                $stmt->execute([':tid' => $spec['tenant_id']]);
+                /** @var array<string, mixed>|false $row */
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            }
+
             if (!is_array($row)) {
                 throw new ContextDenied();
             }

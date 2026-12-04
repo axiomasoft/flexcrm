@@ -162,6 +162,57 @@ final class OtelPiiRedactorTest extends TestCase
         self::assertSame('[REDACTED:secret]', $strictResult['custom_vault_pin']);
     }
 
+    public function testStackTraceParenthesesAndPiiUnderPreservedCorrelationKeysAreRedacted(): void
+    {
+        $redactor = new OtelPiiRedactor();
+        $jwt = 'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1MSJ9.c2lnbmF0dXJlMTIz';
+        $prefixedUuid = 'deliv_0194f3a0-0001-7000-8000-000000000099';
+        $traceparent = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+
+        $trace = "#0 /app/src/Auth.php(42): AuthService->verify('+7 (999) 123-45-67', 'p@ss)word!', 'secret2')\r\n"
+            ."#1 /app/src/Login.php(88): LoginController->authenticate('user@example.ru', 'foo)bar(baz)')\n"
+            .'#2 {main}';
+
+        $sanitized = $redactor->sanitizeAttributes([
+            'exception.stacktrace' => $trace,
+            'idempotency_key' => '112-233-445-95',
+            'request_id' => '8-999-123-45-67',
+            'correlation_id' => $jwt,
+            'nested' => [
+                'idempotency_key' => $jwt,
+                'request_id' => '112-233-445-95',
+                'delivery_id' => $prefixedUuid,
+                'traceparent' => $traceparent,
+            ],
+            'free_text' => sprintf('Tracking %s for 112-233-445-95 phone 8-999-123-45-67', $prefixedUuid),
+        ]);
+
+        self::assertIsString($sanitized['exception.stacktrace']);
+        self::assertStringContainsString('AuthService->verify([REDACTED:trace_args])', $sanitized['exception.stacktrace']);
+        self::assertStringContainsString('LoginController->authenticate([REDACTED:trace_args])', $sanitized['exception.stacktrace']);
+        self::assertStringContainsString('#2 {main}', $sanitized['exception.stacktrace']);
+        self::assertStringNotContainsString('123-45-67', $sanitized['exception.stacktrace']);
+        self::assertStringNotContainsString('word!', $sanitized['exception.stacktrace']);
+        self::assertStringNotContainsString('secret2', $sanitized['exception.stacktrace']);
+        self::assertStringNotContainsString('foo)bar', $sanitized['exception.stacktrace']);
+
+        // Hyphenated SNILS, hyphenated phone, and JWT under preserved correlation keys must be redacted.
+        self::assertSame('[REDACTED:snils]', $sanitized['idempotency_key']);
+        self::assertSame('[REDACTED:phone]', $sanitized['request_id']);
+        self::assertSame('[REDACTED:secret]', $sanitized['correlation_id']);
+        self::assertIsArray($sanitized['nested']);
+        self::assertSame('[REDACTED:secret]', $sanitized['nested']['idempotency_key']);
+        self::assertSame('[REDACTED:snils]', $sanitized['nested']['request_id']);
+        self::assertSame($prefixedUuid, $sanitized['nested']['delivery_id']);
+        self::assertSame($traceparent, $sanitized['nested']['traceparent']);
+
+        // Prefixed UUID remains shielded in free-text while surrounding PII is redacted.
+        self::assertIsString($sanitized['free_text']);
+        self::assertStringContainsString($prefixedUuid, $sanitized['free_text']);
+        self::assertStringContainsString('[REDACTED:snils]', $sanitized['free_text']);
+        self::assertStringContainsString('[REDACTED:phone]', $sanitized['free_text']);
+    }
+
     public function testNeutralChassisFilesContainZeroS17ProductLiterals(): void
     {
         $forbiddenPattern = '/(?<![A-Za-z0-9_])(?:flexcrm|company_id|vaulter|comms|cns|aifina|tariffler|billium|commerz|azguard|edufy|school_id)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?:crm_|msg_|feed_)|FlexCrm\\\\/i';

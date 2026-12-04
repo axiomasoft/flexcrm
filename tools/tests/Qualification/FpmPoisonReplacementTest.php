@@ -179,6 +179,7 @@ final class FpmPoisonReplacementTest extends TestCase
                 'FPM_POOL_PROFILE' => 'qualified-reuse',
                 'FPM_QUALIFICATION_RECEIPT' => $receiptPath,
                 'FPM_POOL_TEMPLATE' => $this->repoRoot.'/docker/php/fpm-pool.conf.tmpl',
+                'FPM_COMPOSER_LOCK_PATH' => $this->repoRoot.'/apps/crm/composer.lock',
                 'FPM_EFFECTIVE_CONF' => $entryConf,
                 'FPM_PID_FILE' => $this->tmpDir.'/entry.pid',
                 'FPM_ERROR_LOG' => $this->tmpDir.'/entry.log',
@@ -328,7 +329,7 @@ final class FpmPoisonReplacementTest extends TestCase
         $r4 = $this->runCmd([PHP_BINARY, $this->repoRoot.'/tools/bin/prod-doctor', '--fpm-max-requests=1000']);
         self::assertNotSame(0, $r4['code'], 'pm.max_requests=1000 without receipt must be rejected.');
 
-        // 4. Out-of-range values 0 and 500 must fail admission even with a valid receipt
+        // 4. Out-of-range values 0 and 500 must fail admission even with a valid receipt (CLI flag AND env var)
         $validPath = $this->tmpDir.'/valid-receipt.json';
         file_put_contents($validPath, json_encode($baseReceipt, JSON_THROW_ON_ERROR));
         foreach (['0', '500', '949', '1051'] as $badVal) {
@@ -340,6 +341,33 @@ final class FpmPoisonReplacementTest extends TestCase
             ]);
             self::assertNotSame(0, $rBad['code'], "pm.max_requests={$badVal} must be rejected.");
         }
+        foreach (['0', '500', '949', '1051', 'not-a-number'] as $badEnvVal) {
+            $rBadEnv = $this->runCmd(
+                [
+                    PHP_BINARY,
+                    $this->repoRoot.'/tools/bin/prod-doctor',
+                    '--verify-fpm-qualification='.$validPath,
+                ],
+                ['FPM_EFFECTIVE_MAX_REQUESTS' => $badEnvVal],
+            );
+            self::assertNotSame(
+                0,
+                $rBadEnv['code'],
+                "FPM_EFFECTIVE_MAX_REQUESTS={$badEnvVal} must fail prod-doctor even with a valid receipt.",
+            );
+        }
+
+        // 4b. Top-level effective_pm_max_requests mismatch against stage_b must fail receipt validation
+        $badTopMax = $baseReceipt;
+        $badTopMax['effective_pm_max_requests'] = 500;
+        $badTopMaxPath = $this->tmpDir.'/bad-top-max.json';
+        file_put_contents($badTopMaxPath, json_encode($badTopMax, JSON_THROW_ON_ERROR));
+        $rBadTopMax = $this->runCmd([
+            PHP_BINARY,
+            $this->repoRoot.'/tools/bin/prod-doctor',
+            '--verify-fpm-qualification='.$badTopMaxPath,
+        ]);
+        self::assertNotSame(0, $rBadTopMax['code'], 'Mismatched top-level effective_pm_max_requests must be rejected.');
 
         // 5. fpm-entrypoint.sh fail-closed exit codes (78 on missing/tampered receipt, 64 on unsupported profile)
         $missingEntry = $this->runCmd(
@@ -365,6 +393,41 @@ final class FpmPoisonReplacementTest extends TestCase
             ],
         );
         self::assertSame(78, $tamperedEntry['code']);
+
+        // Default host_primitive check (FPM_EXPECTED_HOST_PRIMITIVE unset) must reject wrong primitive
+        $badPrimReceipt = $baseReceipt;
+        $badPrimReceipt['host_primitive'] = 'cli:exit(0)';
+        $badPrimPath = $this->tmpDir.'/bad-prim.json';
+        file_put_contents($badPrimPath, json_encode($badPrimReceipt, JSON_THROW_ON_ERROR));
+        $badPrimEntry = $this->runCmd(
+            ['bash', $this->repoRoot.'/docker/php/fpm-entrypoint.sh'],
+            [
+                'FPM_POOL_PROFILE' => 'qualified-reuse',
+                'FPM_QUALIFICATION_RECEIPT' => $badPrimPath,
+                'FPM_POOL_TEMPLATE' => $this->repoRoot.'/docker/php/fpm-pool.conf.tmpl',
+                'FPM_EFFECTIVE_CONF' => $this->tmpDir.'/bad-prim.conf',
+                'FPM_ENTRYPOINT_RENDER_ONLY' => '1',
+            ],
+        );
+        self::assertSame(78, $badPrimEntry['code'], 'Wrong host_primitive must be rejected by default without env var.');
+
+        // Default composer.lock axiomasoft_tenant_ref check (FPM_EXPECTED_TENANT_REF unset) must reject stale ref
+        $badRefReceipt = $baseReceipt;
+        $badRefReceipt['axiomasoft_tenant_ref'] = 'axiomasoft/tenant@0.0.1:deadbeef+tenant-laravel@0.0.1:deadbeef';
+        $badRefPath = $this->tmpDir.'/bad-ref.json';
+        file_put_contents($badRefPath, json_encode($badRefReceipt, JSON_THROW_ON_ERROR));
+        $badRefEntry = $this->runCmd(
+            ['bash', $this->repoRoot.'/docker/php/fpm-entrypoint.sh'],
+            [
+                'FPM_POOL_PROFILE' => 'qualified-reuse',
+                'FPM_QUALIFICATION_RECEIPT' => $badRefPath,
+                'FPM_POOL_TEMPLATE' => $this->repoRoot.'/docker/php/fpm-pool.conf.tmpl',
+                'FPM_COMPOSER_LOCK_PATH' => $this->repoRoot.'/apps/crm/composer.lock',
+                'FPM_EFFECTIVE_CONF' => $this->tmpDir.'/bad-ref.conf',
+                'FPM_ENTRYPOINT_RENDER_ONLY' => '1',
+            ],
+        );
+        self::assertSame(78, $badRefEntry['code'], 'Stale axiomasoft_tenant_ref must be rejected against composer.lock.');
 
         $badProfile = $this->runCmd(
             ['bash', $this->repoRoot.'/docker/php/fpm-entrypoint.sh'],
@@ -426,6 +489,7 @@ final class FpmPoisonReplacementTest extends TestCase
         self::assertSame(200, $r1['status'], $r1['stderr'].$r1['body']);
         $j1 = json_decode($r1['body'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('tenant-a', $j1['tenant_id']);
+        self::assertSame('crm_core_runtime_a', $j1['db_role']);
         self::assertSame('marker-tenant-a-inc-1', $j1['tenant_marker']);
         self::assertSame('canary-alpha-isolated-a', $j1['sentinel']['secret']);
         self::assertSame(1, $j1['request_seq']);
@@ -437,10 +501,13 @@ final class FpmPoisonReplacementTest extends TestCase
         self::assertSame(200, $r2['status'], $r2['stderr'].$r2['body']);
         $j2 = json_decode($r2['body'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('tenant-b', $j2['tenant_id']);
+        self::assertSame('crm_core_runtime_b', $j2['db_role']);
+        self::assertNotSame($j1['db_role'], $j2['db_role']);
         self::assertSame('marker-tenant-b-inc-1', $j2['tenant_marker']);
         self::assertSame('canary-beta-isolated-b', $j2['sentinel']['secret']);
         self::assertStringNotContainsString('canary-alpha', $r2['body']);
         self::assertStringNotContainsString('tenant-a', $r2['body']);
+        self::assertStringNotContainsString('crm_core_runtime_a', $r2['body']);
         self::assertSame(1, $j2['request_seq']);
         self::assertSame($masterPid, $j2['master_pid']);
         self::assertNotSame(
@@ -479,6 +546,7 @@ final class FpmPoisonReplacementTest extends TestCase
         $sChunk1 = json_decode($streamLines[0], true, 512, JSON_THROW_ON_ERROR);
         $sChunk2 = json_decode($streamLines[1], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('tenant-a', $sChunk1['tenant_id']);
+        self::assertSame('crm_core_runtime_a', $sChunk1['db_role']);
         self::assertSame('canary-alpha-isolated-a', $sChunk2['sentinel']['secret']);
         self::assertSame($masterPid, $sChunk1['master_pid']);
         self::assertNotSame([$errChildPid, $errChildStart], [$sChunk1['child_pid'], $sChunk1['proc_start_time']]);
@@ -489,8 +557,10 @@ final class FpmPoisonReplacementTest extends TestCase
         self::assertSame(200, $r5['status'], $r5['stderr'].$r5['body']);
         self::assertStringContainsString('attachment', $r5['headers']['content-disposition'] ?? '');
         self::assertStringContainsString('tenant-b', $r5['body']);
+        self::assertStringContainsString('role=crm_core_runtime_b', $r5['body']);
         self::assertStringContainsString('canary-beta-isolated-b', $r5['body']);
         self::assertStringNotContainsString('canary-alpha', $r5['body']);
+        self::assertStringNotContainsString('crm_core_runtime_a', $r5['body']);
         $dlChildPid = (int) ($r5['headers']['x-qual-child-pid'] ?? 0);
         $dlChildStart = (int) ($r5['headers']['x-qual-proc-start-time'] ?? 0);
         self::assertSame($masterPid, (int) ($r5['headers']['x-qual-master-pid'] ?? 0));
@@ -511,7 +581,9 @@ final class FpmPoisonReplacementTest extends TestCase
         self::assertSame(200, $r6['status'], $r6['stderr'].$r6['body']);
         $j6 = json_decode($r6['body'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('tenant-b', $j6['tenant_id']);
+        self::assertSame('crm_core_runtime_b', $j6['db_role']);
         self::assertStringNotContainsString('canary-alpha', $r6['body']);
+        self::assertStringNotContainsString('crm_core_runtime_a', $r6['body']);
         self::assertSame($masterPid, $j6['master_pid']);
         self::assertNotSame([$dlChildPid, $dlChildStart], [$j6['child_pid'], $j6['proc_start_time']]);
         $identities[] = self::extractIdentity('b_ok_2', 'tenant-b', 'ok', 200, $j6);
@@ -560,20 +632,25 @@ final class FpmPoisonReplacementTest extends TestCase
         self::assertSame(200, $h1['status'], $h1['stderr'].$h1['body']);
         $jh1 = json_decode($h1['body'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('tenant-a', $jh1['tenant_id']);
+        self::assertSame('crm_core_runtime_a', $jh1['db_role']);
         self::assertSame(1, $jh1['request_seq']);
 
         $h2 = $this->fastCgiGet($pool['socket'], $pool['front'], PoisonQualificationController::ROUTE_PATH, 'tenant=b&mode=ok');
         self::assertSame(200, $h2['status'], $h2['stderr'].$h2['body']);
         $jh2 = json_decode($h2['body'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('tenant-b', $jh2['tenant_id']);
+        self::assertSame('crm_core_runtime_b', $jh2['db_role']);
+        self::assertNotSame($jh1['db_role'], $jh2['db_role']);
         self::assertSame('canary-beta-isolated-b', $jh2['sentinel']['secret']);
         self::assertStringNotContainsString('canary-alpha', $h2['body']);
+        self::assertStringNotContainsString('crm_core_runtime_a', $h2['body']);
         self::assertSame(2, $jh2['request_seq']);
 
         $h3 = $this->fastCgiGet($pool['socket'], $pool['front'], PoisonQualificationController::ROUTE_PATH, 'tenant=a&mode=ok');
         self::assertSame(200, $h3['status'], $h3['stderr'].$h3['body']);
         $jh3 = json_decode($h3['body'], true, 512, JSON_THROW_ON_ERROR);
         self::assertSame('tenant-a', $jh3['tenant_id']);
+        self::assertSame('crm_core_runtime_a', $jh3['db_role']);
         self::assertSame(3, $jh3['request_seq']);
 
         $child1Pid = (int) $jh1['child_pid'];
@@ -622,10 +699,13 @@ final class FpmPoisonReplacementTest extends TestCase
         );
         self::assertSame(1, $jAfter1['request_seq'], 'Replacement child 2 must start at request_seq=1.');
         self::assertSame('tenant-b', $jAfter1['tenant_id']);
+        self::assertSame('crm_core_runtime_b', $jAfter1['db_role']);
+        self::assertNotSame($jh1['db_role'], $jAfter1['db_role']);
         self::assertSame('marker-tenant-b-inc-1', $jAfter1['tenant_marker']);
         self::assertSame('canary-beta-isolated-b', $jAfter1['sentinel']['secret']);
         self::assertStringNotContainsString('canary-alpha', $after1['body']);
         self::assertStringNotContainsString('tenant-a', $after1['body']);
+        self::assertStringNotContainsString('crm_core_runtime_a', $after1['body']);
         $identities[] = self::extractIdentity('post_poison_before_headers_b', 'tenant-b', 'ok', 200, $jAfter1);
         $observedStatuses['post_poison_tenant_b_1'] = 200;
 
@@ -673,10 +753,13 @@ final class FpmPoisonReplacementTest extends TestCase
         self::assertNotSame([$child1Pid, $child1Start], [$child3Pid, $child3Start]);
         self::assertSame(1, $jAfter2['request_seq'], 'Replacement child 3 must start at request_seq=1.');
         self::assertSame('tenant-b', $jAfter2['tenant_id']);
+        self::assertSame('crm_core_runtime_b', $jAfter2['db_role']);
+        self::assertNotSame($jh1['db_role'], $jAfter2['db_role']);
         self::assertSame('marker-tenant-b-inc-1', $jAfter2['tenant_marker']);
         self::assertSame('canary-beta-isolated-b', $jAfter2['sentinel']['secret']);
         self::assertStringNotContainsString('canary-alpha', $after2['body']);
         self::assertStringNotContainsString('tenant-a', $after2['body']);
+        self::assertStringNotContainsString('crm_core_runtime_a', $after2['body']);
         $identities[] = self::extractIdentity('post_poison_after_stream_b', 'tenant-b', 'ok', 200, $jAfter2);
         $observedStatuses['post_poison_tenant_b_2'] = 200;
 
@@ -967,36 +1050,7 @@ final class FpmPoisonReplacementTest extends TestCase
                     PDO::ATTR_PERSISTENT => false,
                 ],
             );
-            $pdo->exec(
-                'CREATE TABLE IF NOT EXISTS qual_tenants ('
-                .'tenant_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, tenant_marker TEXT NOT NULL, '
-                .'sentinel_id TEXT NOT NULL, sentinel_secret TEXT NOT NULL)',
-            );
-            $pdo->exec(
-                'CREATE TABLE IF NOT EXISTS qual_post_poison_effects ('
-                .'id BIGSERIAL PRIMARY KEY, event TEXT NOT NULL, child_pid INTEGER NOT NULL, proc_start_time BIGINT NOT NULL)',
-            );
-            $pdo->exec('TRUNCATE TABLE qual_post_poison_effects');
-            $stmt = $pdo->prepare(
-                'INSERT INTO qual_tenants(tenant_id, account_id, tenant_marker, sentinel_id, sentinel_secret) '
-                .'VALUES (:tid, :acc, :m, :sid, :sec) '
-                .'ON CONFLICT (tenant_id) DO UPDATE SET account_id = EXCLUDED.account_id, '
-                .'tenant_marker = EXCLUDED.tenant_marker, sentinel_id = EXCLUDED.sentinel_id, sentinel_secret = EXCLUDED.sentinel_secret',
-            );
-            $stmt->execute([
-                ':tid' => 'tenant-a',
-                ':acc' => '0194f3a0-aaaa-7000-8000-00000000000a',
-                ':m' => 'marker-tenant-a-inc-1',
-                ':sid' => 'sentinel-a',
-                ':sec' => 'canary-alpha-isolated-a',
-            ]);
-            $stmt->execute([
-                ':tid' => 'tenant-b',
-                ':acc' => '0194f3a0-bbbb-7000-8000-00000000000b',
-                ':m' => 'marker-tenant-b-inc-1',
-                ':sid' => 'sentinel-b',
-                ':sec' => 'canary-beta-isolated-b',
-            ]);
+            PoisonQualificationController::bootstrapPostgresSchema($pdo, truncatePostPoisonEffects: true);
 
             return;
         }
@@ -1353,13 +1407,14 @@ PHP,
 
     /**
      * @param array<string, mixed> $body
-     * @return array{step: string, tenant: string, mode: string, master_pid: int, child_pid: int, proc_start_time: int, request_seq: int, status: int}
+     * @return array{step: string, tenant: string, db_role: string, mode: string, master_pid: int, child_pid: int, proc_start_time: int, request_seq: int, status: int}
      */
     private static function extractIdentity(string $step, string $tenant, string $mode, int $status, array $body): array
     {
         return [
             'step' => $step,
             'tenant' => $tenant,
+            'db_role' => (string) ($body['db_role'] ?? ''),
             'mode' => $mode,
             'master_pid' => (int) $body['master_pid'],
             'child_pid' => (int) $body['child_pid'],

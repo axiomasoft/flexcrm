@@ -173,6 +173,14 @@ final readonly class ContextRequestBoundaryMiddleware
             // Must execute BEFORE TenantFailure and general Throwable handling: physically kills FPM child.
             ($this->poisonTerminator)($failure);
         } catch (RuntimePoisoned|FrameLeak|ContextRestoreFailed $failure) {
+            $app = $this->extractBoundaryContainer();
+            if ($app instanceof Container) {
+                try {
+                    $this->hygieneGuard->resetFrameworkState($app);
+                } catch (Throwable) {
+                    // Best-effort framework cleanup while fatal runtime poison is already propagating.
+                }
+            }
             $this->hygieneGuard->cleanupRequestArtifactsOnly();
             throw $failure;
         } catch (TenantFailure $failure) {
@@ -227,60 +235,80 @@ final readonly class ContextRequestBoundaryMiddleware
      */
     private function assertChildHygieneClean(): void
     {
+        $app = $this->extractBoundaryContainer();
+
         if ($this->hygieneSnapshotProvider !== null) {
             $snapshot = ($this->hygieneSnapshotProvider)();
-            $this->hygieneGuard->assertCleanExit(
-                $snapshot['connections'],
-                $snapshot['redis'],
-                $snapshot['hasUnscopedCache'],
-            );
+            $connections = $snapshot['connections'];
+            $redisClients = $snapshot['redis'];
+            $hasUnscopedCache = $snapshot['hasUnscopedCache'];
+        } else {
+            /** @var array<int|string, object> $connections */
+            $connections = [];
+            /** @var array<int|string, object|array<string, mixed>> $redisClients */
+            $redisClients = [];
 
-            return;
-        }
+            if ($app instanceof Container) {
+                if ($app->resolved(DatabaseManager::class)) {
+                    $connections = $app->make(DatabaseManager::class)->getConnections();
+                } elseif ($app->resolved('db')) {
+                    $db = $app->make('db');
+                    if (is_object($db) && method_exists($db, 'getConnections')) {
+                        $resolved = $db->getConnections();
+                        if (is_array($resolved)) {
+                            foreach ($resolved as $k => $v) {
+                                if (is_object($v)) {
+                                    $connections[$k] = $v;
+                                }
+                            }
+                        }
+                    }
+                }
 
-        /** @var array<int|string, object> $connections */
-        $connections = [];
-        /** @var array<int|string, object|array<string, mixed>> $redisClients */
-        $redisClients = [];
-
-        $app = $this->extractBoundaryContainer();
-        if ($app instanceof Container) {
-            if ($app->bound(DatabaseManager::class)) {
-                $connections = $app->make(DatabaseManager::class)->getConnections();
-            } elseif ($app->bound('db')) {
-                $db = $app->make('db');
-                if (is_object($db) && method_exists($db, 'getConnections')) {
-                    $resolved = $db->getConnections();
-                    if (is_array($resolved)) {
-                        foreach ($resolved as $k => $v) {
-                            if (is_object($v)) {
-                                $connections[$k] = $v;
+                if ($app->resolved('redis')) {
+                    $redis = $app->make('redis');
+                    if (is_object($redis) && method_exists($redis, 'connections')) {
+                        $resolvedRedis = $redis->connections();
+                        if (is_array($resolvedRedis)) {
+                            foreach ($resolvedRedis as $k => $v) {
+                                if (is_object($v) || is_array($v)) {
+                                    $redisClients[$k] = $v;
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if ($app->bound('redis')) {
-                $redis = $app->make('redis');
-                if (is_object($redis) && method_exists($redis, 'connections')) {
-                    $resolvedRedis = $redis->connections();
-                    if (is_array($resolvedRedis)) {
-                        foreach ($resolvedRedis as $k => $v) {
-                            if (is_object($v) || is_array($v)) {
-                                $redisClients[$k] = $v;
-                            }
-                        }
-                    }
-                }
+            $hasUnscopedCache = static fn (): bool => FpmChildHygieneGuard::detectUnscopedApcuEntries();
+        }
+
+        $frameworkResetError = null;
+        if ($app instanceof Container) {
+            try {
+                $this->hygieneGuard->resetFrameworkState($app);
+            } catch (Throwable $resetError) {
+                $frameworkResetError = $resetError;
             }
         }
 
         $this->hygieneGuard->assertCleanExit(
             $connections,
             $redisClients,
-            static fn (): bool => FpmChildHygieneGuard::detectUnscopedApcuEntries(),
+            $hasUnscopedCache,
         );
+
+        if ($frameworkResetError !== null) {
+            if ($frameworkResetError instanceof ChildHygienePoisonException) {
+                throw $frameworkResetError;
+            }
+
+            throw new ChildHygienePoisonException(
+                'FPM child hygiene framework state reset failed: '.$frameworkResetError->getMessage(),
+                ['Framework state reset failed: '.$frameworkResetError->getMessage()],
+                $frameworkResetError,
+            );
+        }
     }
 
     private function extractBoundaryContainer(): ?Container

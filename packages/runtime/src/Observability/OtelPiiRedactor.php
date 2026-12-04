@@ -74,7 +74,7 @@ final readonly class OtelPiiRedactor
         '/\Aexception\.stacktrace\z/',
     ];
 
-    private const string UUID_PATTERN = '/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i';
+    private const string UUID_PATTERN = '/(?<![0-9a-fA-F-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-fA-F-])/i';
 
     private const string TRACEPARENT_PATTERN = '/\b[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}\b/i';
 
@@ -254,8 +254,9 @@ final readonly class OtelPiiRedactor
     private function sanitizeStackTrace(string $trace): string
     {
         // Strip call arguments from PHP stack trace frames like: #0 /app/foo.php(42): Bar->baz('pii', 123)
+        // Match greedily to the frame's closing parenthesis at end-of-line so nested ')' in arguments never leak.
         return (string) preg_replace(
-            '/(#\d+\s+[^\r\n]+?:\s+[^\r\n(]+)\([^)\r\n]*\)/',
+            '/(#\d+\s+[^\r\n]+?:\s+[^\r\n(]+)\([^\r\n]*\)(?=\r?$)/m',
             '$1([REDACTED:trace_args])',
             $trace,
         );
@@ -407,13 +408,10 @@ final readonly class OtelPiiRedactor
             return true;
         }
 
-        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $value) === 1) {
-            return true;
-        }
-
-        return preg_match('/\A[A-Za-z0-9_.:-]{1,128}\z/', $value) === 1
-            && !str_contains($value, '@')
-            && preg_match('/\A\d{11,19}\z/', $value) !== 1;
+        return preg_match(
+            '/\A(?:[A-Za-z][A-Za-z0-9_.:-]{0,31}[:_-])?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i',
+            $value,
+        ) === 1;
     }
 
     /**

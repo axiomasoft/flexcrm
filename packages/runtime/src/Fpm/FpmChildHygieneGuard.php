@@ -6,7 +6,7 @@ namespace FlexChassis\Runtime\Fpm;
 
 use FilesystemIterator;
 use Illuminate\Auth\AuthManager;
-use Illuminate\Container\Container;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Session\SessionManager;
 use PDO;
 use PDOException;
@@ -106,29 +106,63 @@ final class FpmChildHygieneGuard
     }
 
     /**
-     * Clears framework-resident request state (auth guards, session stores, scoped container instances).
+     * Clears framework-resident request state (auth guards, session stores, scoped container instances)
+     * without eagerly instantiating unresolved managers on stateless requests.
      */
     public function resetFrameworkState(Container $container): void
     {
-        if ($container->bound('auth')) {
+        if ($container->resolved('auth')) {
             $auth = $container->make('auth');
             if ($auth instanceof AuthManager) {
+                $auth->forgetGuards();
+            } elseif (is_object($auth) && method_exists($auth, 'forgetGuards')) {
                 $auth->forgetGuards();
             }
         }
 
-        if ($container->bound('session')) {
+        if ($container->resolved('session')) {
             $session = $container->make('session');
             if ($session instanceof SessionManager) {
                 foreach ($session->getDrivers() as $driver) {
-                    $driver->flush();
-                    $driver->setId(null);
-                    $driver->setExists(false);
+                    if (is_object($driver)) {
+                        if (method_exists($driver, 'flush')) {
+                            $driver->flush();
+                        }
+                        if (method_exists($driver, 'setId')) {
+                            $driver->setId(null);
+                        }
+                        if (method_exists($driver, 'setExists')) {
+                            $driver->setExists(false);
+                        }
+                    }
+                }
+                $session->forgetDrivers();
+            } elseif (is_object($session) && method_exists($session, 'getDrivers')) {
+                $drivers = $session->getDrivers();
+                if (is_iterable($drivers)) {
+                    foreach ($drivers as $driver) {
+                        if (is_object($driver)) {
+                            if (method_exists($driver, 'flush')) {
+                                $driver->flush();
+                            }
+                            if (method_exists($driver, 'setId')) {
+                                $driver->setId(null);
+                            }
+                            if (method_exists($driver, 'setExists')) {
+                                $driver->setExists(false);
+                            }
+                        }
+                    }
+                }
+                if (method_exists($session, 'forgetDrivers')) {
+                    $session->forgetDrivers();
                 }
             }
         }
 
-        $container->forgetScopedInstances();
+        if (method_exists($container, 'forgetScopedInstances')) {
+            $container->forgetScopedInstances();
+        }
     }
 
     /**

@@ -66,7 +66,7 @@ final class RuntimeServiceProvider extends ServiceProvider
         });
         $this->app->singleton(QueueRegistry::class, static fn (Application $app) =>
             new QueueRegistry($app->make(FileSecrets::class), $app->make(ConnectionHygiene::class)));
-        $this->app->scoped(FpmChildHygieneGuard::class, static function (Application $app): FpmChildHygieneGuard {
+        $this->app->singleton(FpmChildHygieneGuard::class, static function (Application $app): FpmChildHygieneGuard {
             $tmpDir = $app->bound(ConfigRepository::class)
                 ? $app->make(ConfigRepository::class)->get('runtime.fpm_request_tmp_dir')
                 : null;

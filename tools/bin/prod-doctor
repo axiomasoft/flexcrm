@@ -610,7 +610,10 @@ function evaluateFpmMaxRequestsAdmission(
         }
     }
 
-    // 2. Determine real pm.max_requests from php-fpm -tt, explicit override, receipt, or rendered pool template
+    // 2. Determine real pm.max_requests from php-fpm -tt, explicit CLI override, env var, receipt, or rendered pool template
+    $envMax = getenv('FPM_EFFECTIVE_MAX_REQUESTS');
+    $hasEnvMax = is_string($envMax) && $envMax !== '';
+
     if ($fpmConfOverride !== null) {
         if (!is_file($fpmConfOverride)) {
             $errors[] = "FPM config file not found: {$fpmConfOverride}";
@@ -633,6 +636,19 @@ function evaluateFpmMaxRequestsAdmission(
                 $errors[] = 'php-fpm -tt rejected rendered FPM pool config: '.trim($renderedCheck['output']);
             }
         }
+    } elseif ($hasEnvMax) {
+        if (preg_match('/\A\d+\z/', trim($envMax)) !== 1) {
+            $errors[] = "Invalid FPM_EFFECTIVE_MAX_REQUESTS value: {$envMax}";
+        } else {
+            $effectiveMaxRequests = (int) trim($envMax);
+            $renderedCheck = verifyRenderedTemplateWithFpmTt($repoRoot, $effectiveMaxRequests);
+            $fpmTtVerified = $renderedCheck['verified'];
+            if ($renderedCheck['ran'] && !$renderedCheck['verified']) {
+                $errors[] = 'php-fpm -tt rejected rendered FPM pool config: '.trim($renderedCheck['output']);
+            } elseif ($renderedCheck['pm_max_requests'] !== null) {
+                $effectiveMaxRequests = $renderedCheck['pm_max_requests'];
+            }
+        }
     } elseif ($receiptPath !== null && $receiptResult !== null && $receiptResult['effective_pm_max_requests'] !== null) {
         $effectiveMaxRequests = $receiptResult['effective_pm_max_requests'];
         $renderedCheck = verifyRenderedTemplateWithFpmTt($repoRoot, $effectiveMaxRequests);
@@ -643,10 +659,7 @@ function evaluateFpmMaxRequestsAdmission(
     } else {
         $templatePath = $repoRoot.'/docker/php/fpm-pool.conf.tmpl';
         $templateRaw = is_file($templatePath) ? (string) file_get_contents($templatePath) : '';
-        $envMax = getenv('FPM_EFFECTIVE_MAX_REQUESTS');
-        if (is_string($envMax) && $envMax !== '' && preg_match('/\A\d+\z/', trim($envMax)) === 1) {
-            $effectiveMaxRequests = (int) trim($envMax);
-        } elseif (preg_match('/pm\.max_requests\s*=\s*(?:\$\{FPM_EFFECTIVE_MAX_REQUESTS:-(\d+)\}|(\d+))/', $templateRaw, $m) === 1) {
+        if (preg_match('/pm\.max_requests\s*=\s*(?:\$\{FPM_EFFECTIVE_MAX_REQUESTS:-(\d+)\}|(\d+))/', $templateRaw, $m) === 1) {
             $effectiveMaxRequests = (int) ($m[1] !== '' ? $m[1] : $m[2]);
         }
 
@@ -753,6 +766,14 @@ function validateFpmQualificationReceipt(string $receiptPath, array $expectedTup
         } else {
             $effectiveMax = $stageBMax;
         }
+    }
+
+    if ($effectiveMax !== null && ($doc['effective_pm_max_requests'] ?? null) !== $effectiveMax) {
+        $errors[] = sprintf(
+            'Qualification receipt effective_pm_max_requests (%s) must equal stage_b.effective_pm_max_requests (%d).',
+            var_export($doc['effective_pm_max_requests'] ?? null, true),
+            $effectiveMax,
+        );
     }
 
     $bench = $doc['benchmarks'] ?? null;

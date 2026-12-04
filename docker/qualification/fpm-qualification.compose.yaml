@@ -11,10 +11,56 @@ services:
       POSTGRES_DB: flexcrm_qual
       POSTGRES_USER: qual_runtime
       POSTGRES_PASSWORD: qual_local_only_password
+    entrypoint:
+      - bash
+      - -euo
+      - pipefail
+      - -c
+      - |
+        cat <<'SQL' > /docker-entrypoint-initdb.d/01-qual-init.sql
+        CREATE TABLE IF NOT EXISTS qual_tenants (
+          tenant_id TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL,
+          tenant_marker TEXT NOT NULL,
+          sentinel_id TEXT NOT NULL,
+          sentinel_secret TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS qual_post_poison_effects (
+          id BIGSERIAL PRIMARY KEY,
+          event TEXT NOT NULL,
+          child_pid INTEGER NOT NULL,
+          proc_start_time BIGINT NOT NULL
+        );
+        DO '
+        BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ''crm_core_runtime_a'') THEN
+            CREATE ROLE crm_core_runtime_a NOLOGIN;
+          END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ''crm_core_runtime_b'') THEN
+            CREATE ROLE crm_core_runtime_b NOLOGIN;
+          END IF;
+        END
+        ';
+        GRANT crm_core_runtime_a TO qual_runtime;
+        GRANT crm_core_runtime_b TO qual_runtime;
+        GRANT USAGE ON SCHEMA public TO crm_core_runtime_a, crm_core_runtime_b;
+        GRANT SELECT ON TABLE qual_tenants TO crm_core_runtime_a, crm_core_runtime_b;
+        GRANT INSERT, SELECT ON TABLE qual_post_poison_effects TO crm_core_runtime_a, crm_core_runtime_b;
+        GRANT USAGE, SELECT ON SEQUENCE qual_post_poison_effects_id_seq TO crm_core_runtime_a, crm_core_runtime_b;
+        INSERT INTO qual_tenants (tenant_id, account_id, tenant_marker, sentinel_id, sentinel_secret) VALUES
+          ('tenant-a', '0194f3a0-aaaa-7000-8000-00000000000a', 'marker-tenant-a-inc-1', 'sentinel-a', 'canary-alpha-isolated-a'),
+          ('tenant-b', '0194f3a0-bbbb-7000-8000-00000000000b', 'marker-tenant-b-inc-1', 'sentinel-b', 'canary-beta-isolated-b')
+        ON CONFLICT (tenant_id) DO UPDATE SET
+          account_id = EXCLUDED.account_id,
+          tenant_marker = EXCLUDED.tenant_marker,
+          sentinel_id = EXCLUDED.sentinel_id,
+          sentinel_secret = EXCLUDED.sentinel_secret;
+        SQL
+        exec docker-entrypoint.sh postgres
     tmpfs:
       - /var/lib/postgresql/data:rw,size=256m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U qual_runtime -d flexcrm_qual"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U qual_runtime -d flexcrm_qual"]
       interval: 2s
       timeout: 3s
       retries: 15
