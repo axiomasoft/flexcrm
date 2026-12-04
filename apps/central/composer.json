@@ -19,6 +19,7 @@
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/proxyma-core": "0.1.0",
         "axiomasoft/tariffler": "0.1.0",
         "axiomasoft/tariffler-quotas": "0.1.0",
         "axiomasoft/tariffler-sponsorship": "0.1.0",
@@ -257,6 +258,17 @@
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman-schema": "0.1.2"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/proxyma/packages/core",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/proxyma-core": "0.1.0"
                 }
             }
         },

@@ -1249,9 +1249,10 @@
       "local_path": "~/projects/packages/proxyma",
       "url": "https://github.com/axiomasoft/proxyma.git",
       "base_sha": "0e845e04800c2cb132fbe70eaed567e679f6405f",
-      "commit": "163e6d84421370192457751f5c826af6a1de7546",
+      "commit": "b62d5e2c0b2d1247f6c19066207b71fa45ac7a40",
       "token_env": "PROXYMA_TOKEN",
       "consumers": [
+        "central",
         "ai"
       ],
       "options": {
@@ -1266,12 +1267,13 @@
           "subdir": "packages/core",
           "version": "0.1.0",
           "consumers": [
+            "central",
             "ai"
           ]
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "c834b21c9329ad9dc25f6d67ecd6ae2186ad9517",
+      "tree_sha256": "b5132a0a0a8cfe73d72453b9298b6dffc70560bc",
       "branch": "fix/mtls-schema-compatibility",
       "worktree_clean": true
     },
