@@ -154,6 +154,7 @@ final readonly class PgTaskRepository implements TaskRepository
                  planned_start_at = ?::timestamptz,
                  due_at = ?::timestamptz,
                  estimated_seconds = ?,
+                 completed_at = ?::timestamptz,
                  custom_data = ?::jsonb,
                  updated_at = pg_catalog.clock_timestamp(),
                  version = version + 1
@@ -173,6 +174,7 @@ final readonly class PgTaskRepository implements TaskRepository
                 $task->plannedStartAt?->format(DateTimeImmutable::ATOM),
                 $task->dueAt?->format(DateTimeImmutable::ATOM),
                 $task->estimatedSeconds->seconds,
+                $task->completedAt?->format(DateTimeImmutable::ATOM),
                 $customJson,
                 $task->companyId,
                 $task->id,
@@ -186,6 +188,41 @@ final readonly class PgTaskRepository implements TaskRepository
                 category: ProblemCategory::Conflict,
                 errorCode: 'tasks.version_conflict',
                 detail: sprintf('Task "%s" version conflict (expected v%d).', $task->id, $expectedVersion),
+                context: ['task_id' => $task->id, 'expected_version' => $expectedVersion],
+            );
+        }
+
+        return $this->hydrate($row);
+    }
+
+    public function transitionStatus(Task $task, int $expectedVersion): Task
+    {
+        $row = $this->connection()->selectOne(
+            'UPDATE tasks.tsk_tasks
+             SET status = ?,
+                 completed_at = ?::timestamptz,
+                 updated_at = pg_catalog.clock_timestamp(),
+                 version = version + 1
+             WHERE company_id = ?::uuid
+               AND id = ?::uuid
+               AND version = ?
+               AND deleted_at IS NULL
+             RETURNING *',
+            [
+                $task->status->value,
+                $task->completedAt?->format(DateTimeImmutable::ATOM),
+                $task->companyId,
+                $task->id,
+                $expectedVersion,
+            ],
+            false,
+        );
+
+        if ($row === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'tasks.version_conflict',
+                detail: sprintf('Task "%s" status transition version conflict (expected v%d).', $task->id, $expectedVersion),
                 context: ['task_id' => $task->id, 'expected_version' => $expectedVersion],
             );
         }
@@ -251,10 +288,39 @@ final readonly class PgTaskRepository implements TaskRepository
 
     public function spawnFromEventIdempotent(string $companyId, string $eventId, array $tasksToCreate): array
     {
-        $plannedIds = array_map(
-            static fn (Task $t): string => $t->id !== '' ? $t->id : UuidV7::generate(),
-            $tasksToCreate,
-        );
+        $preparedTasks = [];
+        $plannedIds = [];
+        foreach ($tasksToCreate as $task) {
+            $taskId = $task->id !== '' ? $task->id : UuidV7::generate();
+            $plannedIds[] = $taskId;
+            $preparedTasks[] = $task->id !== '' ? $task : new Task(
+                id: $taskId,
+                companyId: $task->companyId,
+                creatorUserId: $task->creatorUserId,
+                title: $task->title,
+                status: $task->status,
+                priority: $task->priority,
+                projectId: $task->projectId,
+                sprintId: $task->sprintId,
+                parentTaskId: $task->parentTaskId,
+                stageId: $task->stageId,
+                taskTypeId: $task->taskTypeId,
+                assigneeUserId: $task->assigneeUserId,
+                deptPath: $task->deptPath,
+                description: $task->description,
+                requiresAcceptance: $task->requiresAcceptance,
+                plannedStartAt: $task->plannedStartAt,
+                dueAt: $task->dueAt,
+                completedAt: $task->completedAt,
+                estimatedSeconds: $task->estimatedSeconds,
+                loggedSeconds: $task->loggedSeconds,
+                customFields: $task->customFields,
+                version: $task->version,
+                reworkCount: $task->reworkCount,
+                createdAt: $task->createdAt,
+                updatedAt: $task->updatedAt,
+            );
+        }
         $plannedJson = json_encode($plannedIds, JSON_THROW_ON_ERROR);
 
         $conn = $this->connection();
@@ -262,8 +328,8 @@ final readonly class PgTaskRepository implements TaskRepository
             'INSERT INTO tasks.tsk_spawn_receipts (company_id, event_id, spawned_task_ids)
              VALUES (?::uuid, ?::uuid, ?::jsonb)
              ON CONFLICT (company_id, event_id)
-             DO UPDATE SET event_id = EXCLUDED.event_id
-             RETURNING spawned_task_ids, (xmax = 0) AS inserted',
+             DO SELECT FOR UPDATE
+             RETURNING spawned_task_ids, (OLD.event_id IS NULL) AS inserted',
             [$companyId, $eventId, $plannedJson],
             false,
         );
@@ -279,7 +345,7 @@ final readonly class PgTaskRepository implements TaskRepository
         }
 
         $createdIds = [];
-        foreach ($tasksToCreate as $task) {
+        foreach ($preparedTasks as $task) {
             $created = $this->create($task);
             $createdIds[] = $created->id;
         }

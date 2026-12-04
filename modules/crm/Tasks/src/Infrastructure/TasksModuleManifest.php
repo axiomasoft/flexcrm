@@ -7,6 +7,8 @@ namespace FlexCrm\Modules\Tasks\Infrastructure;
 use Closure;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
@@ -66,7 +68,6 @@ use FlexCrm\Sdk\Entity\RetentionProfile;
 use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
 use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -76,10 +77,18 @@ use stdClass;
 /**
  * Declarative `Tasks` module manifest and composition root (`flexcrm/mod-tasks`, schema `tasks.*`,
  * 15 canonical operations / 14 MCP tools, `Calendar` workday math, `rlanvin/php-rrule`, `WakeupDriver`).
+ *
+ * Note: Registered in `apps/crm/bootstrap/providers.php` under `FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest`.
+ * Wire `tasks.templates.instantiate` declares `allowedCallers: ['crm', 'ai']` because `workflows` is a module
+ * hosted within macro-cell `crm` and `ExposeWire::ALLOWED_CALLER_CELLS` only permits canonical macro-cells.
  */
 final class TasksModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor, EntityTypeContributor
 {
     public const string WAKEUP_HANDLERS_TAG = WakeupAndViewsServiceProvider::HANDLERS;
+
+    public const string CALENDAR_EXCEPTIONS_BINDING = 'flexcrm.calendar.work_calendar_exceptions';
+
+    public const string CALENDAR_RANGE_QUERY_CLASS = 'FlexCrm\\Modules\\Calendar\\Application\\Queries\\ResolveProductionCalendarRangeQuery';
 
     public function __construct(mixed $app = null)
     {
@@ -107,281 +116,67 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
         $this->app->singleton(DependencyGraphRepository::class, static fn (Application $c): DependencyGraphRepository => new PgDependencyGraphRepository($dbResolver($c)));
         $this->app->singleton(TimeEntryRepository::class, static fn (Application $c): TimeEntryRepository => new PgTimeEntryRepository($dbResolver($c)));
         $this->app->singleton(KpiCalculator::class, static fn (Application $c): KpiCalculator => new PgKpiCalculator($dbResolver($c)));
-        $this->app->singleton(WorkCalendarReader::class, static fn (Application $c): WorkCalendarReader => new CalendarModuleWorkReader($nullableDb($c)));
+        $this->app->singleton(WorkCalendarReader::class, static function (Application $c): WorkCalendarReader {
+            $rangeQuery = $c->bound(self::CALENDAR_RANGE_QUERY_CLASS) ? $c->make(self::CALENDAR_RANGE_QUERY_CLASS) : null;
+            $exceptions = $c->bound(self::CALENDAR_EXCEPTIONS_BINDING) ? $c->make(self::CALENDAR_EXCEPTIONS_BINDING) : null;
 
-        $this->app->singleton(ChecklistRepository::class, static function (Application $c) use ($dbResolver): ChecklistRepository {
-            $resolveDb = $dbResolver($c);
-
-            return new class($resolveDb) implements ChecklistRepository {
-                /** @param Closure(): ConnectionInterface $db */
-                public function __construct(private readonly Closure $db) {}
-
-                public function findByTask(string $companyId, string $taskId): Checklist
-                {
-                    $rows = ($this->db)()->select(
-                        'SELECT * FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid ORDER BY sort_order ASC, id ASC',
-                        [$companyId, $taskId],
-                    );
-                    $items = [];
-                    foreach ($rows as $row) {
-                        $d = $row instanceof stdClass ? (array) $row : (array) $row;
-                        $items[] = new ChecklistItem(
-                            id: (string) ($d['id'] ?? ''),
-                            companyId: (string) ($d['company_id'] ?? $companyId),
-                            taskId: (string) ($d['task_id'] ?? $taskId),
-                            title: (string) ($d['title'] ?? ''),
-                            isCompleted: (bool) ($d['is_completed'] ?? false),
-                            isMandatory: (bool) ($d['is_mandatory'] ?? true),
-                            completedByUserId: isset($d['completed_by_user_id']) && is_string($d['completed_by_user_id']) ? $d['completed_by_user_id'] : null,
-                            completedAt: isset($d['completed_at']) && is_string($d['completed_at']) ? new DateTimeImmutable($d['completed_at']) : null,
-                            sortOrder: (int) ($d['sort_order'] ?? 0),
-                        );
-                    }
-
-                    return new Checklist($taskId, $companyId, $items);
-                }
-
-                public function saveItems(string $companyId, string $taskId, array $items): Checklist
-                {
-                    $conn = ($this->db)();
-                    $conn->statement('DELETE FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid', [$companyId, $taskId]);
-                    foreach ($items as $item) {
-                        $conn->statement(
-                            'INSERT INTO tasks.tsk_checklist_items (id, company_id, task_id, title, is_completed, is_mandatory, completed_by_user_id, completed_at, sort_order)
-                             VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?::uuid, ?::timestamptz, ?)',
-                            [$item->id, $companyId, $taskId, $item->title, $item->isCompleted, $item->isMandatory, $item->completedByUserId, $item->completedAt?->format(DateTimeImmutable::ATOM), $item->sortOrder],
-                        );
-                    }
-
-                    return new Checklist($taskId, $companyId, $items);
-                }
-            };
+            return new CalendarModuleWorkReader(
+                exceptionMinutesResolver: $exceptions instanceof Closure ? $exceptions : null,
+                calendarRangeQuery: is_object($rangeQuery) || $rangeQuery instanceof Closure ? $rangeQuery : null,
+            );
         });
 
-        $this->app->singleton(SprintRepository::class, static function (Application $c) use ($dbResolver): SprintRepository {
-            $resolveDb = $dbResolver($c);
-
-            return new class($resolveDb) implements SprintRepository {
-                /** @param Closure(): ConnectionInterface $db */
-                public function __construct(private readonly Closure $db) {}
-
-                public function findById(string $companyId, string $sprintId): ?Sprint
-                {
-                    $row = ($this->db)()->selectOne('SELECT * FROM tasks.tsk_sprints WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1', [$companyId, $sprintId]);
-
-                    return $row !== null ? self::hydrate($row) : null;
-                }
-
-                public function findActiveByProject(string $companyId, string $projectId): ?Sprint
-                {
-                    $row = ($this->db)()->selectOne("SELECT * FROM tasks.tsk_sprints WHERE company_id = ?::uuid AND project_id = ?::uuid AND status = 'active' LIMIT 1", [$companyId, $projectId]);
-
-                    return $row !== null ? self::hydrate($row) : null;
-                }
-
-                private static function hydrate(mixed $row): Sprint
-                {
-                    $d = $row instanceof stdClass ? (array) $row : (array) $row;
-
-                    return new Sprint(
-                        id: (string) ($d['id'] ?? ''),
-                        companyId: (string) ($d['company_id'] ?? ''),
-                        projectId: (string) ($d['project_id'] ?? ''),
-                        name: (string) ($d['name'] ?? ''),
-                        status: (string) ($d['status'] ?? 'planned'),
-                        startsAt: new DateTimeImmutable((string) ($d['starts_at'] ?? 'now')),
-                        endsAt: new DateTimeImmutable((string) ($d['ends_at'] ?? 'now')),
-                        goal: isset($d['goal']) && is_string($d['goal']) ? $d['goal'] : null,
-                    );
-                }
-            };
-        });
-
-        $this->app->singleton(TaskTemplateRepository::class, static function (Application $c) use ($dbResolver): TaskTemplateRepository {
-            $resolveDb = $dbResolver($c);
-
-            return new class($resolveDb) implements TaskTemplateRepository {
-                /** @param Closure(): ConnectionInterface $db */
-                public function __construct(private readonly Closure $db) {}
-
-                public function findById(string $companyId, string $templateId): ?TaskTemplate
-                {
-                    $conn = ($this->db)();
-                    $row = $conn->selectOne('SELECT * FROM tasks.tsk_templates WHERE company_id = ?::uuid AND id = ?::uuid AND archived_at IS NULL LIMIT 1', [$companyId, $templateId]);
-                    if ($row === null) {
-                        return null;
-                    }
-                    $d = $row instanceof stdClass ? (array) $row : (array) $row;
-                    $childRows = $conn->select('SELECT * FROM tasks.tsk_template_children WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
-                    $nodes = [];
-                    foreach ($childRows as $cRow) {
-                        $cd = $cRow instanceof stdClass ? (array) $cRow : (array) $cRow;
-                        $nodes[] = [
-                            'node_key' => (string) ($cd['node_key'] ?? ''),
-                            'title' => (string) ($cd['title'] ?? ''),
-                            'parent_node_key' => isset($cd['parent_node_key']) && is_string($cd['parent_node_key']) ? $cd['parent_node_key'] : null,
-                            'relative_offset_workdays' => (int) ($cd['relative_start_offset_min'] ?? 0),
-                        ];
-                    }
-
-                    /** @var array<string, string> $bindings */
-                    $bindings = json_decode((string) ($d['role_bindings_json'] ?? '{}'), true) ?: [];
-                    /** @var list<array{from: string, to: string, dependency_type?: string, lag_work_minutes?: int}> $edges */
-                    $edges = json_decode((string) ($d['dag_edges_json'] ?? '[]'), true) ?: [];
-
-                    return new TaskTemplate(
-                        id: (string) ($d['id'] ?? $templateId),
-                        companyId: (string) ($d['company_id'] ?? $companyId),
-                        title: (string) ($d['title'] ?? ''),
-                        authorUserId: (string) ($d['author_id'] ?? ''),
-                        nodes: $nodes,
-                        roleBindings: $bindings,
-                        dagEdges: $edges,
-                        recurrenceRrule: isset($d['recurrence_rrule']) && is_string($d['recurrence_rrule']) ? $d['recurrence_rrule'] : null,
-                        version: (int) ($d['version'] ?? 1),
-                    );
-                }
-
-                public function save(TaskTemplate $template): TaskTemplate
-                {
-                    $conn = ($this->db)();
-                    $conn->statement(
-                        'INSERT INTO tasks.tsk_templates (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
-                         VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?::jsonb, ?::jsonb, ?, ?)',
-                        [
-                            $template->id,
-                            $template->companyId,
-                            $template->title,
-                            $template->authorUserId,
-                            json_encode($template->roleBindings === [] ? (object) [] : $template->roleBindings, JSON_THROW_ON_ERROR),
-                            json_encode($template->dagEdges, JSON_THROW_ON_ERROR),
-                            $template->recurrenceRrule,
-                            $template->version,
-                        ],
-                    );
-
-                    return $template;
-                }
-            };
-        });
-
-        $this->app->singleton(RecurrenceRepository::class, static function (Application $c) use ($dbResolver): RecurrenceRepository {
-            $resolveDb = $dbResolver($c);
-
-            return new class($resolveDb) implements RecurrenceRepository {
-                /** @param Closure(): ConnectionInterface $db */
-                public function __construct(private readonly Closure $db) {}
-
-                public function findById(string $companyId, string $ruleId): ?RecurrenceRule
-                {
-                    $row = ($this->db)()->selectOne('SELECT * FROM tasks.tsk_recurrence_rules WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1', [$companyId, $ruleId]);
-
-                    return $row !== null ? self::hydrate($row) : null;
-                }
-
-                public function findByTaskId(string $companyId, string $taskId): ?RecurrenceRule
-                {
-                    $row = ($this->db)()->selectOne('SELECT r.* FROM tasks.tsk_recurrence_rules r JOIN tasks.tsk_tasks t ON t.company_id = r.company_id AND t.recurrence_rule_id = r.id WHERE r.company_id = ?::uuid AND t.id = ?::uuid LIMIT 1', [$companyId, $taskId]);
-
-                    return $row !== null ? self::hydrate($row) : null;
-                }
-
-                public function upsertRule(RecurrenceRule $rule): RecurrenceRule
-                {
-                    ($this->db)()->statement(
-                        'INSERT INTO tasks.tsk_recurrence_rules (id, company_id, project_id, task_type_id, template_id, author_id, title, description, rfc5545_rrule, tz_name, wall_time, anchor_local_date, until_local_date, catchup_policy, status, rule_version)
-                         VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, ?::time, ?::date, ?::date, ?, ?, ?)
-                         ON CONFLICT (company_id, id) DO UPDATE SET rfc5545_rrule = EXCLUDED.rfc5545_rrule, tz_name = EXCLUDED.tz_name, wall_time = EXCLUDED.wall_time, anchor_local_date = EXCLUDED.anchor_local_date, until_local_date = EXCLUDED.until_local_date, catchup_policy = EXCLUDED.catchup_policy, status = EXCLUDED.status, rule_version = tasks.tsk_recurrence_rules.rule_version + 1',
-                        [$rule->id, $rule->companyId, $rule->projectId, $rule->taskTypeId, $rule->templateId, $rule->authorUserId, $rule->title, $rule->description, $rule->rrule, $rule->creatorTimezone, $rule->wallTime, $rule->anchorLocalDate, $rule->untilLocalDate, $rule->catchupPolicy, $rule->status, $rule->version],
-                    );
-
-                    return $rule;
-                }
-
-                private static function hydrate(mixed $row): RecurrenceRule
-                {
-                    $d = $row instanceof stdClass ? (array) $row : (array) $row;
-
-                    return new RecurrenceRule(
-                        id: (string) ($d['id'] ?? ''),
-                        companyId: (string) ($d['company_id'] ?? ''),
-                        authorUserId: (string) ($d['author_id'] ?? ''),
-                        title: (string) ($d['title'] ?? ''),
-                        rrule: (string) ($d['rfc5545_rrule'] ?? ''),
-                        creatorTimezone: (string) ($d['tz_name'] ?? 'UTC'),
-                        wallTime: (string) ($d['wall_time'] ?? '09:00:00'),
-                        anchorLocalDate: (string) ($d['anchor_local_date'] ?? ''),
-                        projectId: isset($d['project_id']) && is_string($d['project_id']) ? $d['project_id'] : null,
-                        taskTypeId: isset($d['task_type_id']) && is_string($d['task_type_id']) ? $d['task_type_id'] : null,
-                        templateId: isset($d['template_id']) && is_string($d['template_id']) ? $d['template_id'] : null,
-                        description: isset($d['description']) && is_string($d['description']) ? $d['description'] : null,
-                        untilLocalDate: isset($d['until_local_date']) && is_string($d['until_local_date']) ? $d['until_local_date'] : null,
-                        materializedUntil: isset($d['materialized_until']) && is_string($d['materialized_until']) ? $d['materialized_until'] : null,
-                        catchupPolicy: (string) ($d['catchup_policy'] ?? 'skip_missed'),
-                        status: (string) ($d['status'] ?? 'active'),
-                        version: (int) ($d['rule_version'] ?? 1),
-                    );
-                }
-            };
-        });
-
+        $this->app->singleton(ChecklistRepository::class, static fn (Application $c): ChecklistRepository => self::buildChecklistRepo($dbResolver($c)));
+        $this->app->singleton(SprintRepository::class, static fn (Application $c): SprintRepository => self::buildSprintRepo($dbResolver($c)));
+        $this->app->singleton(TaskTemplateRepository::class, static fn (Application $c): TaskTemplateRepository => self::buildTemplateRepo($dbResolver($c)));
+        $this->app->singleton(RecurrenceRepository::class, static fn (Application $c): RecurrenceRepository => self::buildRecurrenceRepo($dbResolver($c)));
         $this->app->singleton(WakeupScheduler::class, static function (Application $c): WakeupScheduler {
             $dispatcher = $c->bound(WakeupDispatcher::class) ? $c->make(WakeupDispatcher::class) : null;
+            $ctxResolver = static fn (): ?OperationContext => $c->bound(OperationContext::class)
+                ? ($c->make(OperationContext::class) instanceof OperationContext ? $c->make(OperationContext::class) : null)
+                : null;
 
-            return new class($dispatcher instanceof WakeupDispatcher ? $dispatcher : null) implements WakeupScheduler {
-                public function __construct(private readonly ?WakeupDispatcher $dispatcher) {}
-
-                public function schedule(string $companyId, string $entityType, string $entityId, string $wakeupType, string $dedupeKey, DateTimeImmutable $dueAtUtc, array $payload = [], ?string $correlationId = null): string
-                {
-                    if ($this->dispatcher === null) {
-                        return UuidV7::generate();
-                    }
-                    $zero = SdkUuidV7::fromString('00000000-0000-7000-8000-000000000000');
-                    $companyUuid = SdkUuidV7::fromString($companyId);
-                    $ctx = new OperationContext(
-                        accountId: $companyUuid,
-                        activeCompanyId: $companyUuid,
-                        companyMode: 'company',
-                        visibleCompanyIds: [$companyUuid->value],
-                        actorUserId: $zero,
-                        activeRoleId: null,
-                        orgScopeLtree: null,
-                        licensedAppSlots: ['plan:base'],
-                        policyEpoch: 1,
-                        operationId: SdkUuidV7::fromString(UuidV7::generate()),
-                        idempotencyKey: null,
-                        traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-                        deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
-                        channel: 'in_process',
-                    );
-
-                    return $this->dispatcher->dispatch(
-                        new WakeupIntent(
-                            entity: new EntityRef(EntityTypeKey::fromString($entityType), $entityId),
-                            wakeupType: $wakeupType,
-                            dedupeKey: $dedupeKey,
-                            dueAt: $dueAtUtc,
-                            payload: $payload,
-                            correlationId: $correlationId,
-                        ),
-                        $ctx,
-                    );
-                }
-
-                public function cancel(string $companyId, string $wakeupType, string $dedupeKey): ?string
-                {
-                    return null;
-                }
-            };
+            return self::buildWakeupScheduler(
+                $dispatcher instanceof WakeupDispatcher ? $dispatcher : null,
+                $nullableDb($c),
+                $ctxResolver,
+            );
         });
 
         $this->app->singleton(RlanvinRruleEvaluator::class);
         $this->app->singleton(TaskDagCycleGuardService::class);
         $this->app->singleton(WorkdayScheduleMathService::class);
-        $this->app->singleton(RecurrenceMaterializerService::class);
+        $this->app->singleton(RecurrenceMaterializerService::class, static function (Application $c): RecurrenceMaterializerService {
+            $eval = $c->make(RlanvinRruleEvaluator::class);
+
+            return new RecurrenceMaterializerService(
+                wakeupScheduler: $c->make(WakeupScheduler::class),
+                rruleValidator: static fn (string $rrule, string $tz): mixed => $eval->assertValidRrule($rrule, $tz),
+                nextOccurrenceResolver: static fn (
+                    string $rrule,
+                    string $tz,
+                    string $anchorDate,
+                    string $wallTime,
+                    DateTimeImmutable $notBeforeUtc,
+                    ?string $untilDate,
+                ): ?DateTimeImmutable => $eval->nextOccurrenceUtc($rrule, $tz, $anchorDate, $wallTime, $notBeforeUtc, $untilDate),
+            );
+        });
+        $this->app->singleton(CreateTaskTemplateAction::class, static function (Application $c): CreateTaskTemplateAction {
+            $eval = $c->make(RlanvinRruleEvaluator::class);
+
+            return new CreateTaskTemplateAction(
+                templates: $c->make(TaskTemplateRepository::class),
+                cycleGuard: $c->make(TaskDagCycleGuardService::class),
+                rruleValidator: static fn (string $rrule, string $tz): mixed => $eval->assertValidRrule($rrule, $tz),
+            );
+        });
         $this->app->singleton(SpawnTasksFromEventAction::class);
 
         foreach ($this->operationClasses() as $operationClass) {
+            if ($operationClass === CreateTaskTemplateAction::class) {
+                continue;
+            }
             $this->app->singleton($operationClass);
         }
     }
@@ -524,5 +319,451 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
                 supportsSavedViews: true,
             ),
         ];
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    private static function buildChecklistRepo(Closure $resolveDb): ChecklistRepository
+    {
+        return new class($resolveDb) implements ChecklistRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findByTask(string $companyId, string $taskId): Checklist
+            {
+                $rows = ($this->db)()->select(
+                    'SELECT * FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid ORDER BY sort_order ASC, id ASC',
+                    [$companyId, $taskId],
+                );
+                $items = [];
+                foreach ($rows as $row) {
+                    $d = $row instanceof stdClass ? (array) $row : (array) $row;
+                    $items[] = new ChecklistItem(
+                        id: (string) ($d['id'] ?? ''),
+                        companyId: (string) ($d['company_id'] ?? $companyId),
+                        taskId: (string) ($d['task_id'] ?? $taskId),
+                        title: (string) ($d['title'] ?? ''),
+                        isCompleted: (bool) ($d['is_completed'] ?? false),
+                        isMandatory: (bool) ($d['is_mandatory'] ?? true),
+                        completedByUserId: isset($d['completed_by_user_id']) && is_string($d['completed_by_user_id']) ? $d['completed_by_user_id'] : null,
+                        completedAt: isset($d['completed_at']) && is_string($d['completed_at']) ? new DateTimeImmutable($d['completed_at']) : null,
+                        sortOrder: (int) ($d['sort_order'] ?? 0),
+                    );
+                }
+
+                return new Checklist($taskId, $companyId, $items);
+            }
+
+            public function saveItems(string $companyId, string $taskId, array $items): Checklist
+            {
+                $conn = ($this->db)();
+                $conn->statement('DELETE FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid', [$companyId, $taskId]);
+                foreach ($items as $item) {
+                    $conn->statement(
+                        'INSERT INTO tasks.tsk_checklist_items (id, company_id, task_id, title, is_completed, is_mandatory, completed_by_user_id, completed_at, sort_order)
+                         VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?::uuid, ?::timestamptz, ?)',
+                        [$item->id, $companyId, $taskId, $item->title, $item->isCompleted, $item->isMandatory, $item->completedByUserId, $item->completedAt?->format(DateTimeImmutable::ATOM), $item->sortOrder],
+                    );
+                }
+
+                return new Checklist($taskId, $companyId, $items);
+            }
+        };
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    private static function buildSprintRepo(Closure $resolveDb): SprintRepository
+    {
+        return new class($resolveDb) implements SprintRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findById(string $companyId, string $sprintId): ?Sprint
+            {
+                $row = ($this->db)()->selectOne('SELECT * FROM tasks.tsk_sprints WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1', [$companyId, $sprintId]);
+
+                return $row !== null ? self::hydrate($row) : null;
+            }
+
+            public function findActiveByProject(string $companyId, string $projectId): ?Sprint
+            {
+                $row = ($this->db)()->selectOne("SELECT * FROM tasks.tsk_sprints WHERE company_id = ?::uuid AND project_id = ?::uuid AND status = 'active' LIMIT 1", [$companyId, $projectId]);
+
+                return $row !== null ? self::hydrate($row) : null;
+            }
+
+            private static function hydrate(mixed $row): Sprint
+            {
+                $d = $row instanceof stdClass ? (array) $row : (array) $row;
+
+                return new Sprint(
+                    id: (string) ($d['id'] ?? ''),
+                    companyId: (string) ($d['company_id'] ?? ''),
+                    projectId: (string) ($d['project_id'] ?? ''),
+                    name: (string) ($d['name'] ?? ''),
+                    status: (string) ($d['status'] ?? 'planned'),
+                    startsAt: new DateTimeImmutable((string) ($d['starts_at'] ?? 'now')),
+                    endsAt: new DateTimeImmutable((string) ($d['ends_at'] ?? 'now')),
+                    goal: isset($d['goal']) && is_string($d['goal']) ? $d['goal'] : null,
+                );
+            }
+        };
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    private static function buildTemplateRepo(Closure $resolveDb): TaskTemplateRepository
+    {
+        return new class($resolveDb) implements TaskTemplateRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findById(string $companyId, string $templateId): ?TaskTemplate
+            {
+                $conn = ($this->db)();
+                $row = $conn->selectOne('SELECT * FROM tasks.tsk_templates WHERE company_id = ?::uuid AND id = ?::uuid AND archived_at IS NULL LIMIT 1', [$companyId, $templateId]);
+                if ($row === null) {
+                    return null;
+                }
+                $d = $row instanceof stdClass ? (array) $row : (array) $row;
+                $childRows = $conn->select('SELECT * FROM tasks.tsk_template_children WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
+                $nodes = [];
+                foreach ($childRows as $cRow) {
+                    $cd = $cRow instanceof stdClass ? (array) $cRow : (array) $cRow;
+                    $intra = json_decode((string) ($cd['intra_dependencies_json'] ?? '[]'), true) ?: [];
+                    $meta = [];
+                    if (is_array($intra)) {
+                        foreach ($intra as $entry) {
+                            if (is_array($entry) && ($entry['kind'] ?? null) === 'node_meta') {
+                                $meta = $entry;
+                                break;
+                            }
+                        }
+                    }
+                    $startMin = (int) ($cd['relative_start_offset_min'] ?? 0);
+                    $nodes[] = [
+                        'node_key' => (string) ($cd['node_key'] ?? ''),
+                        'title' => (string) ($cd['title'] ?? ''),
+                        'parent_node_key' => isset($cd['parent_node_key']) && is_string($cd['parent_node_key']) ? $cd['parent_node_key'] : null,
+                        'role_slot' => isset($meta['role_slot']) && is_string($meta['role_slot']) ? $meta['role_slot'] : null,
+                        'relative_offset_workdays' => isset($meta['relative_offset_workdays'])
+                            ? max(0, (int) $meta['relative_offset_workdays'])
+                            : max(0, intdiv($startMin, CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES)),
+                        'estimated_seconds' => max(0, (int) ($meta['estimated_seconds'] ?? 0)),
+                        'requires_acceptance' => (bool) ($meta['requires_acceptance'] ?? false),
+                    ];
+                }
+
+                /** @var array<string, string> $bindings */
+                $bindings = json_decode((string) ($d['role_bindings_json'] ?? '{}'), true) ?: [];
+                /** @var list<array{from: string, to: string, dependency_type?: string, lag_work_minutes?: int}> $edges */
+                $edges = json_decode((string) ($d['dag_edges_json'] ?? '[]'), true) ?: [];
+
+                return new TaskTemplate(
+                    id: (string) ($d['id'] ?? $templateId),
+                    companyId: (string) ($d['company_id'] ?? $companyId),
+                    title: (string) ($d['title'] ?? ''),
+                    authorUserId: (string) ($d['author_id'] ?? ''),
+                    nodes: $nodes,
+                    roleBindings: $bindings,
+                    dagEdges: $edges,
+                    recurrenceRrule: isset($d['recurrence_rrule']) && is_string($d['recurrence_rrule']) ? $d['recurrence_rrule'] : null,
+                    version: (int) ($d['version'] ?? 1),
+                );
+            }
+
+            public function save(TaskTemplate $template): TaskTemplate
+            {
+                $conn = ($this->db)();
+                $conn->statement(
+                    'INSERT INTO tasks.tsk_templates (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
+                     VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?::jsonb, ?::jsonb, ?, ?)',
+                    [
+                        $template->id,
+                        $template->companyId,
+                        $template->title,
+                        $template->authorUserId,
+                        json_encode($template->roleBindings === [] ? (object) [] : $template->roleBindings, JSON_THROW_ON_ERROR),
+                        json_encode($template->dagEdges, JSON_THROW_ON_ERROR),
+                        $template->recurrenceRrule,
+                        $template->version,
+                    ],
+                );
+
+                foreach (self::orderNodesParentFirst($template->nodes) as $node) {
+                    $workdays = max(0, (int) ($node['relative_offset_workdays'] ?? 0));
+                    $startMin = (int) ($node['relative_start_offset_min'] ?? ($workdays * CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES));
+                    $dueMin = max($startMin, (int) ($node['relative_due_offset_min'] ?? $startMin));
+                    $metaJson = json_encode([[
+                        'kind' => 'node_meta',
+                        'role_slot' => $node['role_slot'] ?? null,
+                        'relative_offset_workdays' => $workdays,
+                        'estimated_seconds' => max(0, (int) ($node['estimated_seconds'] ?? 0)),
+                        'requires_acceptance' => (bool) ($node['requires_acceptance'] ?? false),
+                    ]], JSON_THROW_ON_ERROR);
+
+                    $conn->statement(
+                        'INSERT INTO tasks.tsk_template_children (
+                            company_id, template_id, node_key, parent_node_key, title,
+                            relative_start_offset_min, relative_due_offset_min, calendar_mode, intra_dependencies_json
+                         ) VALUES (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?::jsonb)',
+                        [
+                            $template->companyId,
+                            $template->id,
+                            (string) $node['node_key'],
+                            $node['parent_node_key'] ?? null,
+                            (string) $node['title'],
+                            $startMin,
+                            $dueMin,
+                            'business',
+                            $metaJson,
+                        ],
+                    );
+                }
+
+                return $template;
+            }
+
+            /**
+             * @param list<array<string, mixed>> $nodes
+             * @return list<array<string, mixed>>
+             */
+            private static function orderNodesParentFirst(array $nodes): array
+            {
+                $remaining = [];
+                foreach ($nodes as $node) {
+                    $remaining[(string) ($node['node_key'] ?? '')] = $node;
+                }
+                $ordered = [];
+                $inserted = [];
+                while ($remaining !== []) {
+                    $progressed = false;
+                    foreach ($remaining as $key => $node) {
+                        $parent = isset($node['parent_node_key']) && is_string($node['parent_node_key']) ? $node['parent_node_key'] : null;
+                        if ($parent === null || isset($inserted[$parent]) || ! isset($remaining[$parent])) {
+                            $ordered[] = $node;
+                            $inserted[$key] = true;
+                            unset($remaining[$key]);
+                            $progressed = true;
+                        }
+                    }
+                    if (! $progressed) {
+                        array_push($ordered, ...array_values($remaining));
+                        break;
+                    }
+                }
+
+                return $ordered;
+            }
+        };
+    }
+
+    /**
+     * @param Closure(): ConnectionInterface $resolveDb
+     */
+    private static function buildRecurrenceRepo(Closure $resolveDb): RecurrenceRepository
+    {
+        return new class($resolveDb) implements RecurrenceRepository {
+            /** @param Closure(): ConnectionInterface $db */
+            public function __construct(private readonly Closure $db) {}
+
+            public function findById(string $companyId, string $ruleId): ?RecurrenceRule
+            {
+                $row = ($this->db)()->selectOne('SELECT * FROM tasks.tsk_recurrence_rules WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1', [$companyId, $ruleId]);
+
+                return $row !== null ? self::hydrate($row) : null;
+            }
+
+            public function findByTaskId(string $companyId, string $taskId): ?RecurrenceRule
+            {
+                $row = ($this->db)()->selectOne('SELECT r.* FROM tasks.tsk_recurrence_rules r JOIN tasks.tsk_tasks t ON t.company_id = r.company_id AND t.recurrence_rule_id = r.id WHERE r.company_id = ?::uuid AND t.id = ?::uuid LIMIT 1', [$companyId, $taskId]);
+
+                return $row !== null ? self::hydrate($row, $taskId) : null;
+            }
+
+            public function upsertRule(RecurrenceRule $rule): RecurrenceRule
+            {
+                $conn = ($this->db)();
+                $row = $conn->selectOne(
+                    'INSERT INTO tasks.tsk_recurrence_rules (id, company_id, project_id, task_type_id, template_id, author_id, title, description, rfc5545_rrule, tz_name, wall_time, anchor_local_date, until_local_date, catchup_policy, status, rule_version)
+                     VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, ?::time, ?::date, ?::date, ?, ?, ?)
+                     ON CONFLICT (company_id, id) DO UPDATE SET
+                        rfc5545_rrule = EXCLUDED.rfc5545_rrule,
+                        tz_name = EXCLUDED.tz_name,
+                        wall_time = EXCLUDED.wall_time,
+                        anchor_local_date = EXCLUDED.anchor_local_date,
+                        until_local_date = EXCLUDED.until_local_date,
+                        catchup_policy = EXCLUDED.catchup_policy,
+                        status = EXCLUDED.status,
+                        rule_version = tasks.tsk_recurrence_rules.rule_version + 1
+                     RETURNING *',
+                    [$rule->id, $rule->companyId, $rule->projectId, $rule->taskTypeId, $rule->templateId, $rule->authorUserId, $rule->title, $rule->description, $rule->rrule, $rule->creatorTimezone, $rule->wallTime, $rule->anchorLocalDate, $rule->untilLocalDate, $rule->catchupPolicy, $rule->status, $rule->version],
+                    false,
+                );
+
+                if ($rule->taskId !== null && $rule->taskId !== '') {
+                    $conn->statement(
+                        'UPDATE tasks.tsk_tasks SET recurrence_rule_id = ?::uuid, updated_at = pg_catalog.clock_timestamp()
+                         WHERE company_id = ?::uuid AND id = ?::uuid AND deleted_at IS NULL',
+                        [$rule->id, $rule->companyId, $rule->taskId],
+                    );
+                }
+
+                return $row !== null ? self::hydrate($row, $rule->taskId) : $rule;
+            }
+
+            private static function hydrate(mixed $row, ?string $taskId = null): RecurrenceRule
+            {
+                $d = $row instanceof stdClass ? (array) $row : (array) $row;
+
+                return new RecurrenceRule(
+                    id: (string) ($d['id'] ?? ''),
+                    companyId: (string) ($d['company_id'] ?? ''),
+                    authorUserId: (string) ($d['author_id'] ?? ''),
+                    title: (string) ($d['title'] ?? ''),
+                    rrule: (string) ($d['rfc5545_rrule'] ?? ''),
+                    creatorTimezone: (string) ($d['tz_name'] ?? 'UTC'),
+                    wallTime: (string) ($d['wall_time'] ?? '09:00:00'),
+                    anchorLocalDate: (string) ($d['anchor_local_date'] ?? ''),
+                    taskId: $taskId,
+                    projectId: isset($d['project_id']) && is_string($d['project_id']) ? $d['project_id'] : null,
+                    taskTypeId: isset($d['task_type_id']) && is_string($d['task_type_id']) ? $d['task_type_id'] : null,
+                    templateId: isset($d['template_id']) && is_string($d['template_id']) ? $d['template_id'] : null,
+                    description: isset($d['description']) && is_string($d['description']) ? $d['description'] : null,
+                    untilLocalDate: isset($d['until_local_date']) && is_string($d['until_local_date']) ? $d['until_local_date'] : null,
+                    materializedUntil: isset($d['materialized_until']) && is_string($d['materialized_until']) ? $d['materialized_until'] : null,
+                    catchupPolicy: (string) ($d['catchup_policy'] ?? 'skip_missed'),
+                    status: (string) ($d['status'] ?? 'active'),
+                    version: (int) ($d['rule_version'] ?? 1),
+                );
+            }
+        };
+    }
+
+    /**
+     * @param Closure(): ?ConnectionInterface $nullableDb
+     * @param Closure(): ?OperationContext $contextResolver
+     */
+    private static function buildWakeupScheduler(?WakeupDispatcher $dispatcher, Closure $nullableDb, Closure $contextResolver): WakeupScheduler
+    {
+        return new class($dispatcher, $nullableDb, $contextResolver) implements WakeupScheduler {
+            /**
+             * @param Closure(): ?ConnectionInterface $nullableDb
+             * @param Closure(): ?OperationContext $contextResolver
+             */
+            public function __construct(
+                private readonly ?WakeupDispatcher $dispatcher,
+                private readonly Closure $nullableDb,
+                private readonly Closure $contextResolver,
+            ) {}
+
+            public function schedule(
+                string $companyId,
+                string $entityType,
+                string $entityId,
+                string $wakeupType,
+                string $dedupeKey,
+                DateTimeImmutable $dueAtUtc,
+                array $payload = [],
+                ?string $correlationId = null,
+                ?OperationContext $context = null,
+            ): string {
+                if ($this->dispatcher === null) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Unavailable,
+                        errorCode: 'tasks.wakeup_dispatcher_unavailable',
+                        detail: 'WakeupDispatcher is not registered; refusing to fabricate a wakeup ID.',
+                    );
+                }
+
+                $effectiveCtx = $context ?? ($this->contextResolver)();
+                if (! $effectiveCtx instanceof OperationContext) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'tasks.operation_context_required',
+                        detail: 'Scheduling a wakeup requires an active OperationContext with accountId.',
+                    );
+                }
+
+                return $this->dispatcher->dispatch(
+                    new WakeupIntent(
+                        entity: new EntityRef(EntityTypeKey::fromString($entityType), $entityId),
+                        wakeupType: $wakeupType,
+                        dedupeKey: $dedupeKey,
+                        dueAt: $dueAtUtc,
+                        payload: $payload,
+                        correlationId: $correlationId,
+                    ),
+                    $effectiveCtx,
+                );
+            }
+
+            public function cancel(
+                string $companyId,
+                string $wakeupType,
+                string $dedupeKey,
+                ?OperationContext $context = null,
+            ): ?string {
+                $db = ($this->nullableDb)();
+                if ($db instanceof ConnectionInterface) {
+                    $row = $db->selectOne(
+                        "UPDATE tasks.sys_wakeups
+                         SET status = 'cancelled',
+                             completed_at = pg_catalog.clock_timestamp(),
+                             lease_owner = NULL,
+                             lease_token = NULL,
+                             lease_expires_at = NULL
+                         WHERE company_id = ?::uuid
+                           AND wakeup_type = ?
+                           AND dedupe_key = ?
+                           AND status IN ('pending', 'leased')
+                         RETURNING id",
+                        [$companyId, $wakeupType, $dedupeKey],
+                        false,
+                    );
+
+                    if ($row === null) {
+                        return null;
+                    }
+
+                    $data = $row instanceof stdClass ? (array) $row : (array) $row;
+
+                    return isset($data['id']) && is_string($data['id']) ? $data['id'] : null;
+                }
+
+                if ($this->dispatcher === null) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Unavailable,
+                        errorCode: 'tasks.wakeup_dispatcher_unavailable',
+                        detail: 'Neither tenant DB nor WakeupDispatcher is available to cancel wakeups.',
+                    );
+                }
+
+                $effectiveCtx = $context ?? ($this->contextResolver)();
+                if (! $effectiveCtx instanceof OperationContext) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'tasks.operation_context_required',
+                        detail: 'Cancelling a wakeup requires an active OperationContext.',
+                    );
+                }
+
+                return $this->dispatcher->dispatch(
+                    new WakeupIntent(
+                        entity: new EntityRef(EntityTypeKey::fromString('tasks.wakeup'), UuidV7::generate()),
+                        wakeupType: $wakeupType.'.cancelled',
+                        dedupeKey: $dedupeKey.':cancel',
+                        dueAt: new DateTimeImmutable('now'),
+                        payload: ['cancelled_wakeup_type' => $wakeupType, 'dedupe_key' => $dedupeKey],
+                        correlationId: $effectiveCtx->operationId->value,
+                    ),
+                    $effectiveCtx,
+                );
+            }
+        };
     }
 }

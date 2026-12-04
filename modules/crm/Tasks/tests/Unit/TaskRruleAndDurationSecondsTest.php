@@ -65,29 +65,53 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
 
     public function test_rrule_with_creator_timezone_asia_vladivostok_schedules_exact_utc_wakeup(): void
     {
+        $timeline = [];
         $task = new Task(self::TASK_ID, self::COMPANY_ID, self::ACTOR_ID, 'Weekly sync', TaskStatus::Open, 2, self::PROJECT_ID);
         $tasks = $this->createTaskRepo([self::TASK_ID => $task]);
-        $recurrenceRepo = new class implements RecurrenceRepository {
+        $recurrenceRepo = new class($timeline) implements RecurrenceRepository {
             public ?RecurrenceRule $saved = null;
+            /** @param list<string> $timeline */
+            public function __construct(private array &$timeline) {}
             public function findById(string $companyId, string $ruleId): ?RecurrenceRule { return $this->saved; }
             public function findByTaskId(string $companyId, string $taskId): ?RecurrenceRule { return $this->saved; }
-            public function upsertRule(RecurrenceRule $rule): RecurrenceRule { return $this->saved = $rule; }
+            public function upsertRule(RecurrenceRule $rule): RecurrenceRule
+            {
+                $this->timeline[] = 'upsertRule';
+
+                return $this->saved = $rule;
+            }
         };
 
         $recordedWakeups = [];
-        $scheduler = new class($recordedWakeups) implements WakeupScheduler {
-            /** @param list<array{wakeupType: string, dueAtUtc: DateTimeImmutable, payload: array<mixed>}> $recorded */
-            public function __construct(private array &$recorded) {}
-            public function schedule(string $companyId, string $entityType, string $entityId, string $wakeupType, string $dedupeKey, DateTimeImmutable $dueAtUtc, array $payload = [], ?string $correlationId = null): string
+        $scheduler = new class($recordedWakeups, $timeline) implements WakeupScheduler {
+            /**
+             * @param list<array{wakeupType: string, dueAtUtc: DateTimeImmutable, payload: array<mixed>, context: ?OperationContext}> $recorded
+             * @param list<string> $timeline
+             */
+            public function __construct(private array &$recorded, private array &$timeline) {}
+            public function schedule(string $companyId, string $entityType, string $entityId, string $wakeupType, string $dedupeKey, DateTimeImmutable $dueAtUtc, array $payload = [], ?string $correlationId = null, ?OperationContext $context = null): string
             {
-                $this->recorded[] = ['wakeupType' => $wakeupType, 'dueAtUtc' => $dueAtUtc, 'payload' => $payload];
+                $this->timeline[] = 'schedule';
+                $this->recorded[] = ['wakeupType' => $wakeupType, 'dueAtUtc' => $dueAtUtc, 'payload' => $payload, 'context' => $context];
 
                 return '0194f3a0-9999-7000-8000-000000000001';
             }
-            public function cancel(string $companyId, string $wakeupType, string $dedupeKey): ?string { return null; }
+            public function cancel(string $companyId, string $wakeupType, string $dedupeKey, ?OperationContext $context = null): ?string { return null; }
         };
 
-        $materializer = new RecurrenceMaterializerService(new RlanvinRruleEvaluator(), $scheduler);
+        $evaluator = new RlanvinRruleEvaluator();
+        $materializer = new RecurrenceMaterializerService(
+            wakeupScheduler: $scheduler,
+            rruleValidator: static fn (string $rrule, string $tz): mixed => $evaluator->assertValidRrule($rrule, $tz),
+            nextOccurrenceResolver: static fn (
+                string $rrule,
+                string $tz,
+                string $anchorDate,
+                string $wallTime,
+                DateTimeImmutable $notBeforeUtc,
+                ?string $untilDate,
+            ): ?DateTimeImmutable => $evaluator->nextOccurrenceUtc($rrule, $tz, $anchorDate, $wallTime, $notBeforeUtc, $untilDate),
+        );
         $action = new ConfigureTaskRecurrenceAction($tasks, $recurrenceRepo, $materializer);
         $ctx = $this->makeContext();
 
@@ -102,23 +126,27 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
             nowUtcIso8601: '2026-12-07T00:00:00+00:00',
         ), $ctx);
 
+        self::assertSame(['upsertRule', 'schedule'], $timeline, 'S05: recurrence intent must be persisted before scheduling wakeup.');
         self::assertSame('Asia/Vladivostok', $out->creatorTimezone);
         self::assertSame('2026-12-08T23:00:00Z', $out->nextOccurrenceUtcIso8601);
         self::assertCount(1, $recordedWakeups);
         self::assertSame('2026-12-08T23:00:00+00:00', $recordedWakeups[0]['dueAtUtc']->format(DateTimeImmutable::ATOM));
         self::assertSame('tasks.recurrence_materialize', $recordedWakeups[0]['wakeupType']);
+        self::assertSame($ctx, $recordedWakeups[0]['context']);
 
         // Also test ScheduleWakeupAction (Wire-only)
         $wireAction = new ScheduleWakeupAction($scheduler);
+        $wireCtx = $this->makeContext(channel: 'wire', callerCell: 'crm');
         $wireOut = $wireAction->execute(new ScheduleWakeupInput(
             wakeupType: 'tasks.due_reminder',
             dedupeKey: 'due:'.self::TASK_ID,
             entityType: 'tasks.task',
             entityId: self::TASK_ID,
             dueAtIso8601: '2026-12-08T23:00:00Z',
-        ), $this->makeContext(channel: 'wire', callerCell: 'crm'));
+        ), $wireCtx);
         self::assertSame('schedule', $wireOut->action);
         self::assertCount(2, $recordedWakeups);
+        self::assertSame($wireCtx, $recordedWakeups[1]['context']);
     }
 
     public function test_template_instantiation_and_idempotent_event_spawn(): void
@@ -299,6 +327,7 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
             public function search(string $companyId, array $filters, int $limit = 50, ?string $afterId = null): array { return array_values($this->store); }
             public function create(Task $task): Task { $this->store[strtolower($task->id)] = $task; return $task; }
             public function updateWithOcc(Task $task, int $expectedVersion): Task { $this->store[strtolower($task->id)] = $task; return $task; }
+            public function transitionStatus(Task $task, int $expectedVersion): Task { $this->store[strtolower($task->id)] = $task; return $task; }
             public function softDelete(string $companyId, string $taskId, int $expectedVersion): int { return $expectedVersion + 1; }
             public function findBoardPositions(string $companyId, string $taskId): array { return []; }
             public function spawnFromEventIdempotent(string $companyId, string $eventId, array $tasksToCreate): array

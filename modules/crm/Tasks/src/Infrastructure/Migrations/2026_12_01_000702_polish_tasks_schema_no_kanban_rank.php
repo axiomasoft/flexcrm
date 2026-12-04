@@ -83,8 +83,26 @@ return new class extends FlexTenantMigration
                 PRIMARY KEY (company_id, event_id)
             );
 
-            GRANT UPDATE (estimated_seconds, logged_seconds, updated_at)
+            GRANT UPDATE (assignee_id, status, completed_at, estimated_seconds, logged_seconds, updated_at)
                 ON tasks.tsk_tasks TO crm_core_runtime;
+
+            CREATE OR REPLACE FUNCTION tasks.guard_task_status() RETURNS trigger
+            LANGUAGE plpgsql SET search_path = pg_catalog, tasks, pg_temp AS $$
+            BEGIN
+                IF TG_OP = 'UPDATE' AND NEW.status IS NOT DISTINCT FROM OLD.status THEN
+                    RETURN NEW;
+                END IF;
+                IF (TG_OP = 'INSERT' AND NEW.status <> 'open')
+                    OR (
+                        TG_OP = 'UPDATE'
+                        AND current_user <> 'crm_core_owner'
+                        AND COALESCE(pg_catalog.current_setting('flexcrm.fsm_guard_token', true), '') !~ '\A[0-9a-f]{32}\z'
+                    ) THEN
+                    RAISE EXCEPTION 'tsk_state_machine_required' USING ERRCODE = '42501';
+                END IF;
+                RETURN NEW;
+            END;
+            $$;
             SQL);
 
         foreach (self::COMPANY_SCOPED_TABLES as $table) {
@@ -107,7 +125,7 @@ return new class extends FlexTenantMigration
                 );
 
             if ($table === 'tsk_tasks') {
-                // Preserve column-level UPDATE protection (excluding `status` protected by trigger + StateMachineSqlGuard)
+                // Preserve column-level UPDATE protection while permitting guarded StateMachine transitions
                 foreach ($builder->buildTableStatements() as $stmt) {
                     if (str_starts_with($stmt, 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tasks"."tsk_tasks" TO')) {
                         continue;
@@ -115,7 +133,10 @@ return new class extends FlexTenantMigration
                     $db->statement($stmt);
                 }
                 $db->statement('GRANT SELECT, INSERT, DELETE ON TABLE "tasks"."tsk_tasks" TO "crm_core_runtime"');
+                $db->statement('GRANT UPDATE (project_id, stage_id, sprint_id, parent_task_id, task_type_id, proc_instance_id, recurrence_rule_id, occurrence_key, recurrence_detached, title, description, status, priority, requires_acceptance, assignee_id, department_id, custom_data, planned_start_at, due_at, completed_at, estimated_minutes, estimated_seconds, logged_seconds, needs_reassignment, version, event_sequence, updated_at, deleted_at) ON TABLE "tasks"."tsk_tasks" TO "crm_core_runtime"');
                 $db->statement('GRANT SELECT ON TABLE "tasks"."tsk_tasks" TO "crm_core_worker"');
+                $db->statement('GRANT UPDATE (overdue_at, event_sequence) ON TABLE "tasks"."tsk_tasks" TO "crm_core_worker"');
+                $db->statement('GRANT INSERT (company_id, project_id, task_type_id, recurrence_rule_id, occurrence_key, title, description, author_id, assignee_id, planned_start_at, due_at, requires_acceptance) ON TABLE "tasks"."tsk_tasks" TO "crm_core_worker"');
             } else {
                 $builder->applyToTable();
             }

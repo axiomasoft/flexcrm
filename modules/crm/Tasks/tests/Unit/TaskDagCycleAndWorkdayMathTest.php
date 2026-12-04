@@ -217,6 +217,13 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
                 return $task;
             }
 
+            public function transitionStatus(Task $task, int $expectedVersion): Task
+            {
+                $this->store[strtolower($task->id)] = $task;
+
+                return $task;
+            }
+
             public function softDelete(string $companyId, string $taskId, int $expectedVersion): int
             {
                 return $expectedVersion + 1;

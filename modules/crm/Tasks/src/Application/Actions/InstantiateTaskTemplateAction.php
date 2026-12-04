@@ -78,6 +78,14 @@ final readonly class InstantiateTaskTemplateOutput
     ) {}
 }
 
+/**
+ * Instantiates a task DAG from a template.
+ *
+ * Note on Wire callers: `workflows` is a first-party module hosted inside macro-cell `crm`,
+ * and `ExposeWire::ALLOWED_CALLER_CELLS` only permits canonical macro-cell identifiers
+ * (`central`, `crm`, `files`, `messenger`, `feed`, `ai`), so `allowedCallers: ['crm', 'ai']`
+ * covers both `crm`/`workflows` and `ai` callers without failing `OperationDescriptor` validation.
+ */
 #[Operation(
     id: 'tasks.templates.instantiate',
     mutation: true,

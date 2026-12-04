@@ -140,13 +140,16 @@ final readonly class ConfigureTaskRecurrenceAction
             ? new DateTimeImmutable($in->nowUtcIso8601, new DateTimeZone('UTC'))
             : new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
+        // S05: Validate rule first, persist recurrence intent BEFORE dispatching wakeup side effects.
+        $this->materializer->validateRule($rule);
+        $saved = $this->recurrences->upsertRule($rule);
+
         $scheduled = $this->materializer->scheduleNextWakeup(
-            rule: $rule,
+            rule: $saved,
             nowUtc: $nowUtc,
             correlationId: $ctx->operationId->value,
+            ctx: $ctx,
         );
-
-        $saved = $this->recurrences->upsertRule($rule);
 
         return new ConfigureTaskRecurrenceOutput(
             ruleId: $saved->id,

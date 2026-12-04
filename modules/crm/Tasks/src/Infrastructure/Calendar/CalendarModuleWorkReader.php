@@ -7,12 +7,11 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Calendar;
 use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
-use Illuminate\Database\ConnectionInterface;
-use stdClass;
 
 /**
- * Production calendar reader consuming `Calendar`-owned `calendar.work_calendars`
- * and `calendar.work_calendar_exceptions` (Depth 3 -> Depth 4, zero `Attendance` coupling).
+ * Production calendar reader consuming `Calendar` module's `ResolveProductionCalendarRangeQuery`
+ * (or container-bound exception resolver) without direct cross-schema SQL or `Attendance` coupling
+ * (`ADR-N15`, `CF-18`, Depth 3 -> Depth 4).
  */
 final readonly class CalendarModuleWorkReader implements WorkCalendarReader
 {
@@ -21,44 +20,30 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
     public const int PREHOLIDAY_WORKDAY_MINUTES = 420;
 
     /**
-     * @param (Closure(): ?ConnectionInterface)|ConnectionInterface|null $db
      * @param (Closure(string, string): ?int)|null $exceptionMinutesResolver `fn(string $companyId, string $ymd): ?int`
+     * @param (Closure(string, DateTimeImmutable, DateTimeImmutable): array<string, int>)|object|null $calendarRangeQuery
+     *     Optional `Calendar` `ResolveProductionCalendarRangeQuery` instance or callable returning `[ymd => workMinutes]`
      */
     public function __construct(
-        private mixed $db = null,
         private ?Closure $exceptionMinutesResolver = null,
+        private mixed $calendarRangeQuery = null,
     ) {}
 
     public function workMinutesOnDate(string $companyId, DateTimeImmutable $date): int
     {
         $ymd = $date->format('Y-m-d');
 
+        if ($this->calendarRangeQuery !== null) {
+            $minutesFromCalendar = $this->resolveFromCalendarQuery($companyId, $date, $ymd);
+            if ($minutesFromCalendar !== null) {
+                return max(0, $minutesFromCalendar);
+            }
+        }
+
         if ($this->exceptionMinutesResolver !== null) {
             $override = ($this->exceptionMinutesResolver)($companyId, $ymd);
             if (is_int($override)) {
                 return max(0, $override);
-            }
-        }
-
-        $conn = $this->resolveConnection();
-        if ($conn !== null) {
-            $row = $conn->selectOne(
-                'SELECT e.work_minutes
-                 FROM calendar.work_calendar_exceptions e
-                 JOIN calendar.work_calendars c ON c.id = e.calendar_id AND c.company_id = e.company_id
-                 WHERE e.company_id = ?::uuid AND e.exception_on = ?::date
-                 ORDER BY c.calendar_code ASC
-                 LIMIT 1',
-                [$companyId, $ymd],
-            );
-
-            $minutes = match (true) {
-                is_array($row) => $row['work_minutes'] ?? null,
-                $row instanceof stdClass => $row->work_minutes ?? null,
-                default => null,
-            };
-            if (is_int($minutes) || is_numeric($minutes)) {
-                return max(0, (int) $minutes);
             }
         }
 
@@ -74,16 +59,31 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
         return $this->workMinutesOnDate($companyId, $date) > 0;
     }
 
-    private function resolveConnection(): ?ConnectionInterface
+    private function resolveFromCalendarQuery(string $companyId, DateTimeImmutable $date, string $ymd): ?int
     {
-        if ($this->db instanceof ConnectionInterface) {
-            return $this->db;
+        if ($this->calendarRangeQuery instanceof Closure) {
+            $range = ($this->calendarRangeQuery)($companyId, $date, $date);
+            if (is_array($range) && isset($range[$ymd]) && (is_int($range[$ymd]) || is_numeric($range[$ymd]))) {
+                return (int) $range[$ymd];
+            }
+
+            return null;
         }
 
-        if ($this->db instanceof Closure) {
-            $resolved = ($this->db)();
+        if (is_object($this->calendarRangeQuery)) {
+            if (method_exists($this->calendarRangeQuery, 'workMinutesOnDate')) {
+                $val = $this->calendarRangeQuery->workMinutesOnDate($companyId, $date);
+                if (is_int($val) || is_numeric($val)) {
+                    return (int) $val;
+                }
+            }
 
-            return $resolved instanceof ConnectionInterface ? $resolved : null;
+            if (method_exists($this->calendarRangeQuery, 'resolveRange')) {
+                $range = $this->calendarRangeQuery->resolveRange($companyId, $date, $date);
+                if (is_array($range) && isset($range[$ymd]) && (is_int($range[$ymd]) || is_numeric($range[$ymd]))) {
+                    return (int) $range[$ymd];
+                }
+            }
         }
 
         return null;

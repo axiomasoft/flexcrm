@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
+use Closure;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
@@ -14,7 +15,6 @@ use FlexCrm\Modules\Tasks\Domain\Entities\TaskTemplate;
 use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;
-use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RlanvinRruleEvaluator;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
@@ -104,10 +104,13 @@ final readonly class CreateTaskTemplateOutput
 #[RequiresPermission('tasks.template.create')]
 final readonly class CreateTaskTemplateAction
 {
+    /**
+     * @param (Closure(string, string): mixed)|null $rruleValidator
+     */
     public function __construct(
         private TaskTemplateRepository $templates,
         private TaskDagCycleGuardService $cycleGuard = new TaskDagCycleGuardService(),
-        private RlanvinRruleEvaluator $rruleEvaluator = new RlanvinRruleEvaluator(),
+        private ?Closure $rruleValidator = null,
     ) {}
 
     #[\NoDiscard]
@@ -129,7 +132,7 @@ final readonly class CreateTaskTemplateAction
         }
 
         if ($in->recurrenceRrule !== null && trim($in->recurrenceRrule) !== '') {
-            $this->rruleEvaluator->assertValidRrule($in->recurrenceRrule, 'UTC');
+            self::validateRrule($in->recurrenceRrule, $this->rruleValidator);
         }
 
         $nodeKeys = [];
@@ -226,5 +229,31 @@ final readonly class CreateTaskTemplateAction
             edgeCount: count($saved->dagEdges),
             version: $saved->version,
         );
+    }
+
+    /**
+     * @param (Closure(string, string): mixed)|null $rruleValidator
+     */
+    private static function validateRrule(string $rrule, ?Closure $rruleValidator): void
+    {
+        if ($rruleValidator !== null) {
+            $rruleValidator($rrule, 'UTC');
+
+            return;
+        }
+
+        $trimmed = trim($rrule);
+        if (
+            $trimmed === ''
+            || strlen($trimmed) > 2048
+            || preg_match('/(?:Z|TZID)/i', $trimmed) === 1
+            || preg_match('/(?:^|;)FREQ=(?:YEARLY|MONTHLY|WEEKLY|DAILY|HOURLY|MINUTELY|SECONDLY)(?:;|$)/i', $trimmed) !== 1
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'tasks.invalid_rrule',
+                detail: 'RRULE must be a valid RFC 5545 floating rule (1..2048 chars, without embedded Z or TZID).',
+            );
+        }
     }
 }

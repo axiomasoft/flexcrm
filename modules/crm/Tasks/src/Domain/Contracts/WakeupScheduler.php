@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Domain\Contracts;
 
 use DateTimeImmutable;
+use FlexCrm\Sdk\Operations\OperationContext;
 
 /**
  * Pure role contract for scheduling delayed wakeups via `WakeupDriver` (zero cron polling).
@@ -24,6 +25,7 @@ interface WakeupScheduler
         DateTimeImmutable $dueAtUtc,
         array $payload = [],
         ?string $correlationId = null,
+        ?OperationContext $context = null,
     ): string;
 
     #[\NoDiscard]
@@ -31,5 +33,6 @@ interface WakeupScheduler
         string $companyId,
         string $wakeupType,
         string $dedupeKey,
+        ?OperationContext $context = null,
     ): ?string;
 }

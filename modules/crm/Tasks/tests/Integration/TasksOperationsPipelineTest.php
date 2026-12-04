@@ -255,11 +255,28 @@ final class TasksOperationsPipelineTest extends TestCase
                     return (object) ['version' => $row['version']];
                 }
 
+                if (str_contains($query, 'UPDATE tasks.tsk_tasks') && str_contains($query, 'SET status = ?')) {
+                    ++$taskMutations;
+                    $companyId = (string) $bindings[2];
+                    $taskId = (string) $bindings[3];
+                    $expectedVersion = (int) $bindings[4];
+                    $row = $tasksTable[$taskId] ?? null;
+                    if ($row === null || $row['company_id'] !== $companyId || $row['version'] !== $expectedVersion || $row['deleted_at'] !== null) {
+                        return null;
+                    }
+                    $row['status'] = (string) $bindings[0];
+                    $row['completed_at'] = $bindings[1];
+                    $row['version'] = $expectedVersion + 1;
+                    $tasksTable[$taskId] = $row;
+
+                    return (object) $row;
+                }
+
                 if (str_contains($query, 'UPDATE tasks.tsk_tasks')) {
                     ++$taskMutations;
-                    $companyId = (string) $bindings[11];
-                    $taskId = (string) $bindings[12];
-                    $expectedVersion = (int) $bindings[13];
+                    $companyId = (string) $bindings[12];
+                    $taskId = (string) $bindings[13];
+                    $expectedVersion = (int) $bindings[14];
                     $row = $tasksTable[$taskId] ?? null;
                     if ($row === null || $row['company_id'] !== $companyId || $row['version'] !== $expectedVersion || $row['deleted_at'] !== null) {
                         return null;
@@ -274,7 +291,8 @@ final class TasksOperationsPipelineTest extends TestCase
                     $row['planned_start_at'] = $bindings[7];
                     $row['due_at'] = $bindings[8];
                     $row['estimated_seconds'] = (int) $bindings[9];
-                    $row['custom_data'] = (string) $bindings[10];
+                    $row['completed_at'] = $bindings[10];
+                    $row['custom_data'] = (string) $bindings[11];
                     $row['version'] = $expectedVersion + 1;
                     $tasksTable[$taskId] = $row;
 

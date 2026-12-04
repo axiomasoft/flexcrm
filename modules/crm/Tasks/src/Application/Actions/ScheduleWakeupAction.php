@@ -79,6 +79,7 @@ final readonly class ScheduleWakeupAction
                 companyId: $companyId,
                 wakeupType: $in->wakeupType,
                 dedupeKey: $in->dedupeKey,
+                context: $ctx,
             );
 
             return new ScheduleWakeupOutput(
@@ -137,6 +138,7 @@ final readonly class ScheduleWakeupAction
             dueAtUtc: $dueAtUtc,
             payload: $payload,
             correlationId: $ctx->operationId->value,
+            context: $ctx,
         );
 
         return new ScheduleWakeupOutput(

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Services;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Entities\RecurrenceRule;
-use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RlanvinRruleEvaluator;
+use FlexCrm\Sdk\Operations\OperationContext;
 
 /**
  * Evaluates RRULE occurrences in `creator_timezone` and schedules delayed
@@ -18,10 +19,20 @@ final readonly class RecurrenceMaterializerService
 {
     public const string WAKEUP_TYPE = 'tasks.recurrence_materialize';
 
+    /**
+     * @param Closure(string, string): mixed $rruleValidator `fn(string $rrule, string $creatorTimezone): mixed`
+     * @param Closure(string, string, string, string, DateTimeImmutable, ?string): ?DateTimeImmutable $nextOccurrenceResolver
+     */
     public function __construct(
-        private RlanvinRruleEvaluator $evaluator,
         private WakeupScheduler $wakeupScheduler,
+        private Closure $rruleValidator,
+        private Closure $nextOccurrenceResolver,
     ) {}
+
+    public function validateRule(RecurrenceRule $rule): void
+    {
+        ($this->rruleValidator)($rule->rrule, $rule->creatorTimezone);
+    }
 
     /**
      * Validates the RRULE + timezone, computes the next UTC trigger timestamp,
@@ -34,8 +45,9 @@ final readonly class RecurrenceMaterializerService
         RecurrenceRule $rule,
         DateTimeImmutable $nowUtc,
         ?string $correlationId = null,
+        ?OperationContext $ctx = null,
     ): array {
-        $this->evaluator->assertValidRrule($rule->rrule, $rule->creatorTimezone);
+        $this->validateRule($rule);
 
         if ($rule->status !== 'active') {
             return [
@@ -44,13 +56,13 @@ final readonly class RecurrenceMaterializerService
             ];
         }
 
-        $nextUtc = $this->evaluator->nextOccurrenceUtc(
-            rrule: $rule->rrule,
-            creatorTimezone: $rule->creatorTimezone,
-            anchorLocalDate: $rule->anchorLocalDate,
-            wallTime: $rule->wallTime,
-            notBeforeUtc: $nowUtc->setTimezone(new DateTimeZone('UTC')),
-            untilLocalDate: $rule->untilLocalDate,
+        $nextUtc = ($this->nextOccurrenceResolver)(
+            $rule->rrule,
+            $rule->creatorTimezone,
+            $rule->anchorLocalDate,
+            $rule->wallTime,
+            $nowUtc->setTimezone(new DateTimeZone('UTC')),
+            $rule->untilLocalDate,
         );
 
         if ($nextUtc === null) {
@@ -78,6 +90,7 @@ final readonly class RecurrenceMaterializerService
                 'occurrence_utc' => $occurrenceKey,
             ],
             correlationId: $correlationId,
+            context: $ctx,
         );
 
         return [

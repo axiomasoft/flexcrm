@@ -144,7 +144,7 @@ final readonly class TransitionTaskStatusAction
                         $in->targetStatus === TaskStatus::Done ? new DateTimeImmutable('now', new DateTimeZone('UTC')) : null,
                     );
 
-                    return $this->tasks->updateWithOcc($updated, $in->expectedVersion);
+                    return $this->tasks->transitionStatus($updated, $in->expectedVersion);
                 },
             );
         } catch (InvalidTransitionException) {
