@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexChassis\Outbox\Tests\Unit;
 
+use FlexChassis\Outbox\Consumer\WorkerLeaseLostException;
 use FlexChassis\Outbox\DirtySet\DirtySetClaim;
+use FlexChassis\Outbox\DirtySet\DirtySetRedisInterface;
 use FlexChassis\Outbox\DirtySet\FaultIsolatedWorkerLoop;
 use FlexChassis\Outbox\DirtySet\RedisDirtySetCoordinator;
 use FlexChassis\Outbox\DirtySet\TenantQuarantinePolicy;
@@ -14,6 +16,7 @@ use FlexChassis\Outbox\Tests\Support\InMemoryDirtySetRedis;
 use Illuminate\Database\Connection;
 use LogicException;
 use PDO;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use stdClass;
@@ -28,6 +31,102 @@ use Throwable;
  */
 final class WorkerLoopRedisSettlementAndDetachTimeoutTest extends TestCase
 {
+    public function test_redis_failure_before_claim_stops_worker_without_an_account(): void
+    {
+        $redis = $this->createMock(DirtySetRedisInterface::class);
+        $redis->expects(self::once())->method('evalLua')->willThrowException(new RuntimeException('Redis unavailable'));
+        $exitCode = null;
+        $loop = new FaultIsolatedWorkerLoop(
+            coordinator: new RedisDirtySetCoordinator($redis),
+            quarantine: new TenantQuarantinePolicy($redis),
+            exitHandler: static function (int $code) use (&$exitCode): void {
+                $exitCode = $code;
+            },
+        );
+
+        $steps = $loop->runSlices(static fn () => self::fail('Account processing requires a claim.'), 2);
+
+        self::assertCount(1, $steps);
+        self::assertNull($steps[0]->accountId);
+        self::assertFalse($steps[0]->idle);
+        self::assertFalse($steps[0]->quarantined);
+        self::assertSame(0, $steps[0]->processedCount);
+        self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $steps[0]->exitCode);
+        self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $exitCode);
+    }
+
+    #[TestWith([false], 'complete')]
+    #[TestWith([true], 'requeue')]
+    public function test_worker_stops_when_its_claim_has_been_reassigned(bool $hasMoreWork): void
+    {
+        $redis = new InMemoryDirtySetRedis();
+        $coordinator = new RedisDirtySetCoordinator($redis, shardCount: 1, inflightTtlMs: 30);
+        $quarantine = new TenantQuarantinePolicy($redis, shardCount: 1);
+        $coordinator->signal('acc_slow', 1_000);
+
+        $exitCode = null;
+        $error = null;
+        $loop = new FaultIsolatedWorkerLoop(
+            coordinator: $coordinator,
+            quarantine: $quarantine,
+            exitHandler: static function (int $code) use (&$exitCode): void {
+                $exitCode = $code;
+            },
+            onSettlementError: static function (DirtySetClaim $claim, Throwable $e) use (&$error): void {
+                $error = $e;
+            },
+        );
+
+        $replacement = null;
+        $steps = $loop->runSlices(static function () use ($coordinator, &$replacement, $hasMoreWork): TenantSliceResult {
+            $replacement = $coordinator->claimNext(0, 1_030);
+
+            return new TenantSliceResult(3, $hasMoreWork);
+        }, 2, 1_000);
+
+        self::assertCount(1, $steps);
+        self::assertTrue($steps[0]->settlementFailed);
+        self::assertFalse($steps[0]->requeuedTail);
+        self::assertSame(3, $steps[0]->processedCount);
+        self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $exitCode);
+        self::assertInstanceOf(WorkerLeaseLostException::class, $error);
+        self::assertFalse($quarantine->isQuarantined('acc_slow', 1_031));
+        self::assertNotNull($replacement);
+        self::assertTrue($coordinator->complete($replacement, 1_031));
+    }
+
+    #[TestWith([true], 'Redis unavailable')]
+    #[TestWith([false], 'claim reassigned')]
+    public function test_worker_reports_a_tenant_quarantine_only_after_redis_records_it(bool $redisUnavailable): void
+    {
+        $redis = new InMemoryDirtySetRedis();
+        $redis->failOnQuarantine = $redisUnavailable;
+        $coordinator = new RedisDirtySetCoordinator($redis, shardCount: 1, inflightTtlMs: 30);
+        $quarantine = new TenantQuarantinePolicy($redis, shardCount: 1);
+        $coordinator->signal('acc_failed', 1_000);
+        $exitCode = null;
+        $loop = new FaultIsolatedWorkerLoop($coordinator, $quarantine,
+            exitHandler: static function (int $code) use (&$exitCode): void {
+                $exitCode = $code;
+            },
+        );
+
+        $steps = $loop->runSlices(static function () use ($coordinator, $redisUnavailable): never {
+            if (! $redisUnavailable) {
+                $coordinator->claimNext(0, 1_030);
+            }
+            throw new RuntimeException('Tenant slice failed.');
+        }, 2, 1_000);
+
+        self::assertCount(1, $steps);
+        self::assertSame('acc_failed', $steps[0]->accountId);
+        self::assertFalse($steps[0]->quarantined);
+        self::assertFalse($quarantine->isQuarantined('acc_failed', 1_031));
+        self::assertNotNull($coordinator->inflightScore('acc_failed'));
+        self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $steps[0]->exitCode);
+        self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $exitCode);
+    }
+
     public function test_redis_failure_on_complete_does_not_quarantine_healthy_tenant_and_exits_tempfail(): void
     {
         $redis = new InMemoryDirtySetRedis();

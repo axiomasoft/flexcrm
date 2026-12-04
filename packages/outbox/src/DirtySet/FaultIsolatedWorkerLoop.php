@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexChassis\Outbox\DirtySet;
 
 use Closure;
+use FlexChassis\Outbox\Consumer\WorkerLeaseLostException;
 use InvalidArgumentException;
 use Throwable;
 
@@ -56,7 +57,13 @@ final class FaultIsolatedWorkerLoop
      */
     public function runOnce(Closure $processAccount, ?int $nowMs = null): WorkerStepResult
     {
-        $claim = $this->coordinator->claimAcrossShards($this->nextShardCursor, $nowMs);
+        try {
+            $claim = $this->coordinator->claimAcrossShards($this->nextShardCursor, $nowMs);
+        } catch (Throwable) {
+            ($this->exitHandler)(self::EX_TEMPFAIL);
+
+            return WorkerStepResult::infrastructureFailure(null, self::EX_TEMPFAIL);
+        }
         if ($claim === null) {
             return WorkerStepResult::idle();
         }
@@ -74,28 +81,29 @@ final class FaultIsolatedWorkerLoop
             }
         } catch (Throwable) {
             try {
-                $this->quarantine->quarantine($claim, $nowMs);
+                $quarantinedUntil = $this->quarantine->quarantine($claim, $nowMs);
             } catch (Throwable) {
                 // If Redis is down, the inflight entry is recovered on lease expiry.
-            } finally {
-                ($this->exitHandler)(self::EX_TEMPFAIL);
+                $quarantinedUntil = null;
             }
+            ($this->exitHandler)(self::EX_TEMPFAIL);
 
-            return WorkerStepResult::quarantined($claim->accountId, self::EX_TEMPFAIL);
+            return $quarantinedUntil === null
+                ? WorkerStepResult::infrastructureFailure($claim->accountId, self::EX_TEMPFAIL)
+                : WorkerStepResult::quarantined($claim->accountId, self::EX_TEMPFAIL);
         }
 
         $needsRequeue = $slice->hasMoreWork || $slice->processedCount >= $this->maxBatch || hrtime(true) >= $deadlineNs;
 
         try {
-            if ($needsRequeue) {
-                $requeued = $this->coordinator->requeueTail($claim, $this->tailDelayMs, $nowMs) !== null;
-
-                return WorkerStepResult::processed($claim->accountId, $slice->processedCount, $requeued);
+            $settled = $needsRequeue
+                ? $this->coordinator->requeueTail($claim, $this->tailDelayMs, $nowMs) !== null
+                : $this->coordinator->complete($claim, $nowMs);
+            if (! $settled) {
+                throw new WorkerLeaseLostException('The dirty-set claim expired or belongs to another worker.');
             }
 
-            $this->coordinator->complete($claim, $nowMs);
-
-            return WorkerStepResult::processed($claim->accountId, $slice->processedCount, false);
+            return WorkerStepResult::processed($claim->accountId, $slice->processedCount, $needsRequeue);
         } catch (Throwable $redisError) {
             // Tenant DB work succeeded — DO NOT quarantine the healthy tenant!
             // Inflight lease expires naturally after inflightTtlMs (30s) and sweeper guarantees recovery.
@@ -112,7 +120,7 @@ final class FaultIsolatedWorkerLoop
     }
 
     /**
-     * Executes up to $maxSlices slices, stopping on idle, quarantine, or settlement failure exit.
+     * Executes up to $maxSlices slices, stopping on idle or a worker exit.
      *
      * @param  Closure(string, int, int): TenantSliceResult  $processAccount Receives the account, batch limit, and absolute hrtime() deadline in nanoseconds.
      * @return list<WorkerStepResult>
@@ -123,7 +131,7 @@ final class FaultIsolatedWorkerLoop
         for ($i = 0; $i < $maxSlices; $i++) {
             $step = $this->runOnce($processAccount, $nowMs);
             $results[] = $step;
-            if ($step->idle || $step->quarantined || $step->settlementFailed) {
+            if ($step->idle || $step->exitCode !== null) {
                 break;
             }
         }

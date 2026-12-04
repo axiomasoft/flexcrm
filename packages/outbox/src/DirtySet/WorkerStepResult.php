@@ -34,6 +34,11 @@ final readonly class WorkerStepResult
         return new self(false, $accountId, 0, false, true, $exitCode, false);
     }
 
+    public static function infrastructureFailure(?string $accountId, int $exitCode): self
+    {
+        return new self(false, $accountId, 0, false, false, $exitCode);
+    }
+
     public static function settlementFailure(string $accountId, int $processedCount, bool $requeuedTail, int $exitCode): self
     {
         return new self(false, $accountId, $processedCount, $requeuedTail, false, $exitCode, true);
