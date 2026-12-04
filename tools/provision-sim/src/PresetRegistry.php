@@ -55,7 +55,8 @@ final class PresetRegistry
      */
     public function profile(?string $explicit = null): string
     {
-        $raw = $explicit ?? (getenv('FLEXCRM_PROFILE') ?: ($_ENV['FLEXCRM_PROFILE'] ?? self::PROFILE_M1_MVP));
+        $envProfile = getenv('FLEXCRM_PROFILE');
+        $raw = $explicit ?? (is_string($envProfile) && $envProfile !== '' ? $envProfile : ($_ENV['FLEXCRM_PROFILE'] ?? self::PROFILE_M1_MVP));
         $profile = is_string($raw) ? trim($raw) : '';
         if (!array_key_exists($profile, self::FUNDING_MODE_BY_PROFILE)) {
             throw new InvalidArgumentException(sprintf(

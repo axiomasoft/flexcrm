@@ -5,9 +5,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Gate;
 
+use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
+use stdClass;
 use Throwable;
 
 $root = dirname(__DIR__, 2);
@@ -24,6 +26,7 @@ spl_autoload_register(static function (string $class) use ($root): void {
         'FlexCrm\\Sdk\\' => '/packages/sdk/src/',
         'FlexCrm\\Modules\\Billing\\' => '/modules/central/Billing/src/',
         'FlexCrm\\Modules\\VerticalHost\\' => '/modules/crm/VerticalHost/src/',
+        'FlexCrm\\Modules\\McpHub\\' => '/modules/ai/McpHub/src/',
     ];
     foreach ($prefixes as $prefix => $dir) {
         if (str_starts_with($class, $prefix)) {
@@ -37,7 +40,8 @@ spl_autoload_register(static function (string $class) use ($root): void {
     }
 });
 
-$argvList = array_slice($argv, 1);
+$argvRaw = $_SERVER['argv'] ?? [];
+$argvList = is_array($argvRaw) ? array_slice(array_values($argvRaw), 1) : [];
 $receiptOut = null;
 $baseDir = null;
 $jsonMode = in_array('--json', $argvList, true);
@@ -65,90 +69,397 @@ $writeReceipt = static function (string $path, array $payload): void {
     }
 };
 
-try {
-    // Optional baseline archive comparison mode (delegates to tools/bin/contracts compat)
-    if (is_string($baseDir) && $baseDir !== '') {
-        $tmpMeta = sys_get_temp_dir().'/flexcrm-contracts-compat-'.bin2hex(random_bytes(6)).'.json';
-        $cmd = [
-            PHP_BINARY,
-            $root.'/tools/bin/contracts',
-            'compat',
-            '--base-dir='.$baseDir,
-            '--out='.$tmpMeta,
-        ];
-        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
-        if (!is_resource($proc)) {
-            throw new RuntimeException('Unable to spawn tools/bin/contracts compat.');
-        }
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($proc);
-        $meta = is_file($tmpMeta)
-            ? json_decode((string) file_get_contents($tmpMeta), true, 64, JSON_THROW_ON_ERROR)
-            : [];
-        @unlink($tmpMeta);
-
-        if ($receiptOut !== null && $receiptOut !== '' && is_array($meta)) {
-            $writeReceipt($receiptOut, $meta);
-        }
-        if ($jsonMode || $receiptOut === null) {
-            fwrite(STDOUT, ($stdout !== false && $stdout !== '' ? $stdout : json_encode($meta, JSON_THROW_ON_ERROR)."\n"));
-        }
-        if ($stderr !== false && $stderr !== '') {
-            fwrite(STDERR, $stderr);
-        }
-        exit($exit);
+$deleteDirRecursive = static function (string $dir) use (&$deleteDirRecursive): void {
+    if (!is_dir($dir)) {
+        return;
     }
+    $items = scandir($dir);
+    if ($items === false) {
+        return;
+    }
+    foreach ($items as $item) {
+        if ($item === '.' || $item === '..') {
+            continue;
+        }
+        $target = $dir.'/'.$item;
+        if (is_dir($target) && !is_link($target)) {
+            $deleteDirRecursive($target);
+        } else {
+            @unlink($target);
+        }
+    }
+    @rmdir($dir);
+};
 
+$globFiles = static function (string $pattern): array {
+    $matched = glob($pattern);
+
+    return is_array($matched) ? $matched : [];
+};
+
+$extractInventory = static function (string $contractsRoot, array &$breakingIssues, int &$errors, bool $isCandidate) use ($globFiles): array {
     $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
-    $wireOperations = [];
-    $asyncEvents = [];
+    $operations = [];
+    $events = [];
+    $coreEntityEvents = [];
     $mcpTools = [];
-    $breakingIssues = [];
-    $errors = 0;
+    $hasYaml = false;
 
-    // 1. Wire HTTP operations (POST /internal/v1/... + FlexCrm-* + N-1 X-FlexCrm-* + scope_id/company_id + request_rejection)
     foreach ($cells as $cell) {
-        $wireFiles = glob($root.'/contracts/'.$cell.'/wire*.json') ?: [];
+        $wireFiles = $globFiles($contractsRoot.'/'.$cell.'/wire*.json');
         foreach ($wireFiles as $wf) {
             /** @var mixed $decoded */
             $decoded = json_decode((string) file_get_contents($wf), true, 64, JSON_THROW_ON_ERROR);
             if (!is_array($decoded)) {
-                ++$errors;
+                if ($isCandidate) {
+                    ++$errors;
+                }
                 continue;
             }
-            if (isset($decoded['header_prefix']) && $decoded['header_prefix'] !== 'FlexCrm-') {
+            if ($isCandidate && isset($decoded['header_prefix']) && $decoded['header_prefix'] !== 'FlexCrm-') {
                 $breakingIssues[] = basename($wf).':header_prefix_mismatch';
             }
-            foreach ((array) ($decoded['operations'] ?? []) as $opName => $opSpec) {
-                if (!is_array($opSpec)) {
-                    continue;
+            $opMaps = [
+                (array) ($decoded['operations'] ?? []),
+                (array) ($decoded['x-operations'] ?? []),
+            ];
+            foreach ($opMaps as $opMap) {
+                foreach ($opMap as $opName => $opSpec) {
+                    if (!is_array($opSpec)) {
+                        continue;
+                    }
+                    $method = strtoupper((string) ($opSpec['method'] ?? 'POST'));
+                    $path = (string) ($opSpec['path'] ?? '');
+                    if ($isCandidate && (!in_array($method, ['POST', 'GET'], true) || !str_starts_with($path, '/internal/v1/'))) {
+                        $breakingIssues[] = $cell.':invalid_wire_route:'.$opName;
+                    }
+                    $operations['wire:'.$cell.':'.basename($wf).':'.$opName] = $method.' '.$path;
                 }
-                $method = strtoupper((string) ($opSpec['method'] ?? 'POST'));
-                $path = (string) ($opSpec['path'] ?? '');
-                if (!in_array($method, ['POST', 'GET'], true) || !str_starts_with($path, '/internal/v1/')) {
-                    $breakingIssues[] = $cell.':invalid_wire_route:'.$opName;
-                }
-                $wireOperations[$cell.':'.$opName] = $path;
             }
         }
 
-        $opsFile = $root.'/contracts/'.$cell.'/operations.json';
+        $opsFile = $contractsRoot.'/'.$cell.'/operations.json';
         if (is_file($opsFile)) {
+            /** @var mixed $opsData */
             $opsData = json_decode((string) file_get_contents($opsFile), true, 64, JSON_THROW_ON_ERROR);
             if (is_array($opsData)) {
                 foreach ((array) ($opsData['modules'] ?? []) as $modSpec) {
+                    if (!is_array($modSpec)) {
+                        continue;
+                    }
                     foreach ((array) ($modSpec['operation_ids'] ?? []) as $opId) {
-                        $wireOperations[$cell.':op:'.$opId] = (string) $opId;
+                        $operations['ops:'.$cell.':'.$opId] = (string) $opId;
+                    }
+                }
+            }
+        }
+
+        $openApiFiles = array_merge(
+            $globFiles($contractsRoot.'/'.$cell.'/*openapi*.yaml'),
+            $globFiles($contractsRoot.'/'.$cell.'/*openapi*.json'),
+        );
+        foreach ($openApiFiles as $af) {
+            $rel = ltrim(substr($af, strlen($contractsRoot) + 1), '/');
+            if (str_ends_with($af, '.json')) {
+                $doc = json_decode((string) file_get_contents($af), true, 64, JSON_THROW_ON_ERROR);
+                if (is_array($doc) && is_array($doc['paths'] ?? null)) {
+                    foreach ($doc['paths'] as $route => $methods) {
+                        if (!is_array($methods)) {
+                            continue;
+                        }
+                        foreach (array_intersect(array_keys($methods), ['get', 'post', 'put', 'patch', 'delete']) as $m) {
+                            $operations['openapi:'.$rel.':'.$m.' '.$route] = strtoupper($m).' '.$route;
+                        }
+                    }
+                }
+            } else {
+                $hasYaml = true;
+                $raw = (string) file_get_contents($af);
+                if (preg_match('/^paths:\s*\n((?:[ \t]+.*\n?|\n)*)/m', $raw, $pm) === 1) {
+                    $lines = explode("\n", $pm[1]);
+                    $currentRoute = null;
+                    foreach ($lines as $line) {
+                        if (preg_match('/^  (\/[^:\s]+):\s*$/', $line, $rm) === 1) {
+                            $currentRoute = $rm[1];
+                        } elseif ($currentRoute !== null && preg_match('/^    (get|post|put|patch|delete):\s*$/', $line, $mm) === 1) {
+                            $operations['openapi:'.$rel.':'.$mm[1].' '.$currentRoute] = strtoupper($mm[1]).' '.$currentRoute;
+                        }
+                    }
+                }
+            }
+        }
+
+        $yamlFiles = array_merge(
+            $globFiles($contractsRoot.'/'.$cell.'/*.yaml'),
+            $globFiles($contractsRoot.'/'.$cell.'/events/*.yaml'),
+        );
+        foreach ($yamlFiles as $yf) {
+            $hasYaml = true;
+            $raw = (string) file_get_contents($yf);
+            if (!str_contains($raw, 'asyncapi:')) {
+                continue;
+            }
+            $rel = ltrim(substr($yf, strlen($contractsRoot) + 1), '/');
+            if (preg_match('/^channels:\s*\n((?:[ \t]+.*\n?)*)/m', $raw, $m) === 1) {
+                preg_match_all('/^  "?([a-z0-9_.*-]+)"?:\s*$/m', $m[1], $chMatches);
+                foreach ($chMatches[1] as $channelName) {
+                    $events[$rel.'#ch:'.$channelName] = $channelName;
+                    if (str_starts_with($channelName, 'core.entity.') && str_ends_with($channelName, '.v1')) {
+                        $coreEntityEvents[] = $channelName;
+                    }
+                }
+            }
+            if (preg_match('/^components:\s*\n  messages:\s*\n((?:[ \t]{4,}.*\n?|\n)*)/m', $raw, $mm) === 1) {
+                preg_match_all('/^    "?([A-Za-z0-9_.-]+)"?:\s*$/m', $mm[1], $msgMatches);
+                foreach ($msgMatches[1] as $msgName) {
+                    $events[$rel.'#msg:'.$msgName] = $msgName;
+                }
+            }
+        }
+
+        $mcpFile = $contractsRoot.'/'.$cell.'/mcp-tools.json';
+        if (is_file($mcpFile)) {
+            $mcpData = json_decode((string) file_get_contents($mcpFile), true, 64, JSON_THROW_ON_ERROR);
+            if (!is_array($mcpData)) {
+                if ($isCandidate) {
+                    ++$errors;
+                }
+            } else {
+                foreach ((array) ($mcpData['tools'] ?? []) as $tool) {
+                    if (!is_array($tool)) {
+                        continue;
+                    }
+                    $name = (string) ($tool['name'] ?? '');
+                    if ($name !== '') {
+                        $mcpTools[$cell.':'.$name] = $tool;
                     }
                 }
             }
         }
     }
 
-    // Verify WireHeaderConfig supports FlexCrm-* and N-1 X-FlexCrm-* + scope_id/company_id
+    foreach ($globFiles($contractsRoot.'/api/v1/crm/*.openapi.yaml') as $af) {
+        $hasYaml = true;
+        $rel = ltrim(substr($af, strlen($contractsRoot) + 1), '/');
+        $raw = (string) file_get_contents($af);
+        if (preg_match('/^paths:\s*\n((?:[ \t]+.*\n?|\n)*)/m', $raw, $pm) === 1) {
+            $currentRoute = null;
+            foreach (explode("\n", $pm[1]) as $line) {
+                if (preg_match('/^  (\/[^:\s]+):\s*$/', $line, $rm) === 1) {
+                    $currentRoute = $rm[1];
+                } elseif ($currentRoute !== null && preg_match('/^    (get|post|put|patch|delete):\s*$/', $line, $mm) === 1) {
+                    $operations['openapi:'.$rel.':'.$mm[1].' '.$currentRoute] = strtoupper($mm[1]).' '.$currentRoute;
+                }
+            }
+        }
+    }
+
+    return [
+        'operations' => $operations,
+        'events' => $events,
+        'core_entity_events' => $coreEntityEvents,
+        'mcp_tools' => $mcpTools,
+        'has_yaml' => $hasYaml,
+    ];
+};
+
+$validateJsonSchema202012 = static function (array $tool, string $cell, array $descriptorMeta, ?object $opisValidator, ToolSchemaValidator $mcpLint, array &$breakingIssues): int {
+    $name = (string) ($tool['name'] ?? '');
+    if (preg_match('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name) !== 1) {
+        $breakingIssues[] = 'invalid_mcp_tool_name:'.$name;
+    }
+
+    $requiredKeys = (array) ($descriptorMeta['required'] ?? []);
+    foreach ($requiredKeys as $reqKey) {
+        if (!array_key_exists((string) $reqKey, $tool)) {
+            $breakingIssues[] = 'mcp_descriptor_missing_field:'.$cell.':'.$name.':'.$reqKey;
+        }
+    }
+
+    $schemasValidated = 0;
+    $assertNoFloatOrNumberSchema = static function (mixed $node, bool $isRoot = false) use (&$assertNoFloatOrNumberSchema): void {
+        if (is_float($node)) {
+            throw new RuntimeException('non_integer_number');
+        }
+        if ($node instanceof stdClass) {
+            if ($isRoot && ($node->type ?? null) !== 'object') {
+                throw new RuntimeException('root_schema_must_be_object');
+            }
+            if (property_exists($node, '$schema') && $node->{'$schema'} !== 'https://json-schema.org/draft/2020-12/schema') {
+                throw new RuntimeException('invalid_json_schema_2020_12_dialect');
+            }
+            if (property_exists($node, 'type')) {
+                $types = (array) $node->type;
+                if (in_array('number', $types, true)) {
+                    throw new RuntimeException('banned_json_schema_number_type');
+                }
+                foreach ($types as $t) {
+                    if (!in_array($t, ['string', 'integer', 'boolean', 'object', 'array', 'null'], true)) {
+                        throw new RuntimeException('unknown_json_schema_type');
+                    }
+                }
+            }
+            foreach (get_object_vars($node) as $child) {
+                $assertNoFloatOrNumberSchema($child, false);
+            }
+        } elseif (is_array($node)) {
+            foreach ($node as $child) {
+                $assertNoFloatOrNumberSchema($child, false);
+            }
+        }
+    };
+
+    foreach (['input_schema', 'output_schema'] as $schemaField) {
+        $rawSchema = $tool[$schemaField] ?? null;
+        if (!is_array($rawSchema)) {
+            $breakingIssues[] = 'mcp_missing_schema:'.$cell.':'.$name.':'.$schemaField;
+            continue;
+        }
+        if (isset($rawSchema['$schema']) && $rawSchema['$schema'] !== 'https://json-schema.org/draft/2020-12/schema') {
+            $breakingIssues[] = 'mcp_invalid_json_schema_2020_12_dialect:'.$cell.':'.$name.':'.$schemaField;
+        }
+
+        $schemaObj = json_decode(json_encode($rawSchema, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
+        if (!$schemaObj instanceof stdClass) {
+            $breakingIssues[] = 'mcp_schema_not_object:'.$cell.':'.$name.':'.$schemaField;
+            continue;
+        }
+
+        try {
+            if ($schemaField === 'input_schema') {
+                $mcpLint->lint($schemaObj);
+            } else {
+                $assertNoFloatOrNumberSchema($schemaObj, true);
+            }
+        } catch (Throwable $e) {
+            $breakingIssues[] = 'mcp_schema_lint_failed:'.$cell.':'.$name.':'.$schemaField.':'.$e->getMessage();
+        }
+
+        if ($opisValidator !== null) {
+            try {
+                $loaded = $opisValidator->loader()->loadObjectSchema($schemaObj);
+                if ($loaded === null) {
+                    $breakingIssues[] = 'mcp_opis_schema_load_failed:'.$cell.':'.$name.':'.$schemaField;
+                }
+            } catch (Throwable $e) {
+                $breakingIssues[] = 'mcp_opis_schema_invalid:'.$cell.':'.$name.':'.$schemaField.':'.$e->getMessage();
+            }
+        }
+        ++$schemasValidated;
+    }
+
+    if ($opisValidator !== null && ($descriptorMeta['$id'] ?? null) !== null) {
+        try {
+            $toolObj = json_decode(json_encode($tool, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
+            $descriptorObj = json_decode(json_encode($descriptorMeta, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
+            $res = $opisValidator->validate($toolObj, $descriptorObj);
+            if (!$res->isValid()) {
+                $breakingIssues[] = 'mcp_descriptor_schema_2020_12_invalid:'.$cell.':'.$name;
+            }
+        } catch (Throwable $e) {
+            $breakingIssues[] = 'mcp_descriptor_validation_error:'.$cell.':'.$name.':'.$e->getMessage();
+        }
+    }
+
+    return $schemasValidated;
+};
+
+$extractedTmpDir = null;
+
+try {
+    $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+    $breakingIssues = [];
+    $errors = 0;
+
+    // 0. Resolve approved N-1 baseline (NEVER self-compare candidate against itself!)
+    $candidateContractsRoot = realpath($root.'/contracts');
+    if ($candidateContractsRoot === false || !is_dir($candidateContractsRoot)) {
+        throw new RuntimeException('Candidate contracts/ directory not found.');
+    }
+
+    $baselineSource = 'base_dir';
+    $resolvedBaseRoot = null;
+    if (is_string($baseDir) && $baseDir !== '') {
+        $realBase = realpath($baseDir);
+        if ($realBase === false || !is_dir($realBase)) {
+            throw new RuntimeException(sprintf('Specified --base-dir="%s" does not exist.', $baseDir));
+        }
+        if ($realBase === $candidateContractsRoot || $realBase === realpath($root)) {
+            throw new RuntimeException('Refusing self-comparison: --base-dir must point to an approved N-1 baseline outside candidate contracts/.');
+        }
+        $resolvedBaseRoot = is_dir($realBase.'/contracts') ? $realBase.'/contracts' : $realBase;
+    } else {
+        $stateDir = getenv('FLEXCRM_SUPERVISOR_STATE_DIR');
+        $resolvedStateDir = is_string($stateDir) && trim($stateDir) !== ''
+            ? rtrim(trim($stateDir), '/')
+            : '/var/lib/flexcrm-supervisor';
+        $baselineMetaPath = $resolvedStateDir.'/preflight-baseline.json';
+        if (!is_file($baselineMetaPath)) {
+            throw new RuntimeException(sprintf(
+                'Approved N-1 contracts baseline is required (--base-dir or %s).',
+                $baselineMetaPath,
+            ));
+        }
+
+        $extractedTmpDir = sys_get_temp_dir().'/flexcrm-compat-base-'.bin2hex(random_bytes(8));
+        $extractCmd = [
+            PHP_BINARY,
+            $root.'/tools/bin/extract-contracts-baseline',
+            '--baseline='.$baselineMetaPath,
+            '--out='.$extractedTmpDir,
+        ];
+        $proc = proc_open($extractCmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+        if (!is_resource($proc)) {
+            throw new RuntimeException('Unable to spawn tools/bin/extract-contracts-baseline.');
+        }
+        $extOut = stream_get_contents($pipes[1]);
+        $extErr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $extExit = proc_close($proc);
+        if ($extExit !== 0) {
+            throw new RuntimeException('tools/bin/extract-contracts-baseline failed: '.trim((string) $extErr.' '.(string) $extOut));
+        }
+        $baselineSource = 'extract_contracts_baseline';
+        $resolvedBaseRoot = is_dir($extractedTmpDir.'/contracts') ? $extractedTmpDir.'/contracts' : $extractedTmpDir;
+    }
+
+    $baseInv = $extractInventory($resolvedBaseRoot, $breakingIssues, $errors, false);
+    $candInv = $extractInventory($candidateContractsRoot, $breakingIssues, $errors, true);
+
+    // Optional strict `tools/bin/contracts compat` delegation when JSON-only + oasdiff + .baseline.json are present
+    $baseDirRoot = dirname($resolvedBaseRoot);
+    $hasBaselineMarker = is_file($resolvedBaseRoot.'/.baseline.json') || is_file($baseDirRoot.'/.baseline.json');
+    $oasdiffVer = getenv('FLEXCRM_OASDIFF_VERSION');
+    if ($hasBaselineMarker && is_string($oasdiffVer) && $oasdiffVer !== '' && !$candInv['has_yaml'] && !$baseInv['has_yaml']) {
+        $contractsBaseArg = is_file($resolvedBaseRoot.'/.baseline.json') ? $resolvedBaseRoot : $baseDirRoot;
+        $tmpMeta = sys_get_temp_dir().'/flexcrm-contracts-compat-'.bin2hex(random_bytes(6)).'.json';
+        $cmd = [PHP_BINARY, $root.'/tools/bin/contracts', 'compat', '--base-dir='.$contractsBaseArg, '--out='.$tmpMeta];
+        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+        if (is_resource($proc)) {
+            $_o = stream_get_contents($pipes[1]);
+            $cErr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $cExit = proc_close($proc);
+            if ($cExit !== 0) {
+                $breakingIssues[] = 'contracts_compat_failed:'.trim((string) $cErr);
+            }
+            @unlink($tmpMeta);
+        }
+    }
+
+    // 1. Compare Wire & OpenAPI operations against N-1 baseline
+    $baseOperations = $baseInv['operations'];
+    $candOperations = $candInv['operations'];
+    foreach ($baseOperations as $opKey => $baseSignature) {
+        if (!isset($candOperations[$opKey])) {
+            $breakingIssues[] = 'removed_operation:'.$opKey;
+        } elseif ($candOperations[$opKey] !== $baseSignature) {
+            $breakingIssues[] = 'changed_operation:'.$opKey;
+        }
+    }
+
     $v2Header = new \FlexChassis\Wire\Signing\WireHeaderConfig('FlexCrm', 'crm', $cells, 'central', 'Signature', 'scope_id', 'scope_mode');
     $n1Header = new \FlexChassis\Wire\Signing\WireHeaderConfig('X-FlexCrm', 'crm', $cells, 'central', 'Signature', 'company_id', 'company_mode');
     if ($v2Header->signature() !== 'FlexCrm-Signature' || $n1Header->signature() !== 'X-FlexCrm-Signature') {
@@ -161,52 +472,24 @@ try {
         $breakingIssues[] = 'wire_signed_request_rejection_missing';
     }
 
-    // 2. AsyncAPI events (core.entity.*.v1 + separate contracts/messenger/ and contracts/feed/)
-    $yamlFiles = [];
-    foreach ($cells as $cell) {
-        foreach (glob($root.'/contracts/'.$cell.'/*.yaml') ?: [] as $f) {
-            $yamlFiles[] = $f;
-        }
-        foreach (glob($root.'/contracts/'.$cell.'/events/*.yaml') ?: [] as $f) {
-            $yamlFiles[] = $f;
-        }
-    }
-    $entityCoreEvents = [];
-    foreach ($yamlFiles as $yf) {
-        $raw = (string) file_get_contents($yf);
-        if (!str_contains($raw, 'asyncapi:')) {
-            continue;
-        }
-        $rel = ltrim(substr($yf, strlen($root) + 1), '/');
-        if (preg_match('/^channels:\s*\n((?:[ \t]+.*\n?)*)/m', $raw, $m) === 1) {
-            preg_match_all('/^  "?([a-z0-9_.*-]+)"?:\s*$/m', $m[1], $chMatches);
-            foreach ($chMatches[1] as $channelName) {
-                $asyncEvents[$rel.'#'.$channelName] = true;
-                if (str_starts_with($channelName, 'core.entity.') && str_ends_with($channelName, '.v1')) {
-                    $entityCoreEvents[] = $channelName;
-                }
-            }
-        }
-        if (preg_match('/^components:\s*\n  messages:\s*\n((?:[ \t]{4,}.*\n?|\n)*)/m', $raw, $mm) === 1) {
-            preg_match_all('/^    "?([A-Za-z0-9_.-]+)"?:\s*$/m', $mm[1], $msgMatches);
-            foreach ($msgMatches[1] as $msgName) {
-                $asyncEvents[$rel.'#'.$msgName] = true;
-            }
-        }
-    }
-    if (!is_file($root.'/contracts/messenger/asyncapi.yaml') || !is_file($root.'/contracts/feed/asyncapi.yaml')) {
+    // 2. Compare AsyncAPI & SDK events against N-1 baseline
+    $baseEventsMap = $baseInv['events'];
+    $candEventsMap = $candInv['events'];
+    $entityCoreEvents = $candInv['core_entity_events'];
+
+    if (!is_file($candidateContractsRoot.'/messenger/asyncapi.yaml') || !is_file($candidateContractsRoot.'/feed/asyncapi.yaml')) {
         $breakingIssues[] = 'messenger_feed_asyncapi_separation_missing';
     }
-    // Check EntityDirectory / core.entity.*.v1 event contracts in SDK or AsyncAPI
-    $coreEventMatches = glob($root.'/packages/sdk/src/Events/*Entity*.php') ?: [];
-    if ($entityCoreEvents === [] && $coreEventMatches === []) {
-        $sdkEvents = glob($root.'/packages/sdk/src/Events/*.php') ?: [];
-        foreach ($sdkEvents as $ef) {
-            $content = (string) file_get_contents($ef);
-            if (preg_match_all('/core\.entity\.[a-z_]+\.v1/', $content, $em) > 0) {
-                foreach ($em[0] as $ev) {
-                    $entityCoreEvents[] = $ev;
-                    $asyncEvents['sdk#'.$ev] = true;
+
+    $sdkEvents = $globFiles($root.'/packages/sdk/src/Events/*.php');
+    foreach ($sdkEvents as $ef) {
+        $content = (string) file_get_contents($ef);
+        if (preg_match_all('/core\.entity\.[a-z_]+\.v1/', $content, $em) > 0) {
+            foreach ($em[0] as $ev) {
+                $entityCoreEvents[] = $ev;
+                $candEventsMap['sdk#'.$ev] = $ev;
+                if (!isset($baseEventsMap['sdk#'.$ev]) && $baselineSource === 'base_dir') {
+                    // Baseline may come from contracts/-only archive; do not synthesize base SDK count unless in base.
                 }
             }
         }
@@ -214,27 +497,36 @@ try {
     if ($entityCoreEvents === []) {
         $breakingIssues[] = 'core_entity_v1_events_missing';
     }
+    foreach ($baseEventsMap as $evKey => $baseEv) {
+        if (!isset($candEventsMap[$evKey])) {
+            $breakingIssues[] = 'removed_event:'.$evKey;
+        } elseif ($candEventsMap[$evKey] !== $baseEv) {
+            $breakingIssues[] = 'changed_event:'.$evKey;
+        }
+    }
 
     // 3. MCP JSON Schema 2020-12 & dual-handshake 2025-11-25 / 2026-03-26 / 2026-07-28
-    foreach ($cells as $cell) {
-        $mcpFile = $root.'/contracts/'.$cell.'/mcp-tools.json';
-        if (!is_file($mcpFile)) {
-            continue;
-        }
-        $mcpData = json_decode((string) file_get_contents($mcpFile), true, 64, JSON_THROW_ON_ERROR);
-        if (!is_array($mcpData)) {
-            ++$errors;
-            continue;
-        }
-        foreach ((array) ($mcpData['tools'] ?? []) as $tool) {
-            if (!is_array($tool)) {
-                continue;
-            }
-            $name = (string) ($tool['name'] ?? '');
-            if (preg_match('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name) !== 1) {
-                $breakingIssues[] = 'invalid_mcp_tool_name:'.$name;
-            }
-            $mcpTools[$cell.':'.$name] = true;
+    $descriptorSchemaPath = $candidateContractsRoot.'/_shared/mcp-tool-descriptor.v2.schema.json';
+    if (!is_file($descriptorSchemaPath)) {
+        throw new RuntimeException('Missing contracts/_shared/mcp-tool-descriptor.v2.schema.json.');
+    }
+    /** @var array<string, mixed> $descriptorMeta */
+    $descriptorMeta = json_decode((string) file_get_contents($descriptorSchemaPath), true, 64, JSON_THROW_ON_ERROR);
+    if (($descriptorMeta['$schema'] ?? null) !== 'https://json-schema.org/draft/2020-12/schema') {
+        $breakingIssues[] = 'mcp_descriptor_meta_schema_not_2020_12';
+    }
+
+    $opisValidator = class_exists(\Opis\JsonSchema\Validator::class) ? new \Opis\JsonSchema\Validator() : null;
+    $mcpLint = new ToolSchemaValidator();
+    $mcpSchemasValidated = 0;
+
+    foreach ($candInv['mcp_tools'] as $key => $tool) {
+        [$cell] = explode(':', $key, 2);
+        $mcpSchemasValidated += $validateJsonSchema202012($tool, $cell, $descriptorMeta, $opisValidator, $mcpLint, $breakingIssues);
+    }
+    foreach ($baseInv['mcp_tools'] as $baseToolKey => $baseTool) {
+        if (!isset($candInv['mcp_tools'][$baseToolKey])) {
+            $breakingIssues[] = 'removed_mcp_tool:'.$baseToolKey;
         }
     }
 
@@ -275,27 +567,32 @@ try {
         $breakingIssues[] = 'missing_n1_security_invoker_views';
     }
 
-    $baseOps = count($wireOperations);
-    $comparedOps = count($wireOperations);
-    $baseEvents = count($asyncEvents);
-    $comparedEvents = count($asyncEvents);
+    $baseOps = count($baseOperations);
+    $comparedOps = count(array_intersect_key($baseOperations, $candOperations));
+    $baseEvents = count($baseEventsMap);
+    $comparedEvents = count(array_intersect_key($baseEventsMap, $candEventsMap));
+    $breakingIssues = array_values(array_unique($breakingIssues));
     $breakingCount = count($breakingIssues);
 
     $passed = $baseOps > 0
         && $comparedOps > 0
         && $baseEvents > 0
         && $comparedEvents > 0
-        && count($mcpTools) > 0
+        && count($candInv['mcp_tools']) > 0
+        && $mcpSchemasValidated > 0
         && $breakingCount === 0
         && $errors === 0;
 
     $receipt = [
         'passed' => $passed,
+        'baseline_source' => $baselineSource,
         'base_operations' => $baseOps,
         'compared_operations' => $comparedOps,
         'base_events' => $baseEvents,
         'compared_events' => $comparedEvents,
-        'mcp_tools_checked' => count($mcpTools),
+        'mcp_tools_checked' => count($candInv['mcp_tools']),
+        'mcp_schemas_validated' => $mcpSchemasValidated,
+        'json_schema_dialect' => 'https://json-schema.org/draft/2020-12/schema',
         'security_invoker_views' => $securityInvokerViews,
         'core_entity_events' => array_values(array_unique($entityCoreEvents)),
         'mcp_handshakes' => ['2025-11-25', '2026-03-26', '2026-07-28'],
@@ -313,6 +610,26 @@ try {
     fwrite(STDOUT, json_encode($receipt, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n");
     exit($passed ? 0 : 1);
 } catch (Throwable $failure) {
+    $errorReceipt = [
+        'passed' => false,
+        'base_operations' => 0,
+        'compared_operations' => 0,
+        'base_events' => 0,
+        'compared_events' => 0,
+        'breaking' => 1,
+        'errors' => 1,
+        'error' => $failure->getMessage(),
+    ];
+    if ($receiptOut !== null && $receiptOut !== '') {
+        try {
+            $writeReceipt($receiptOut, $errorReceipt);
+        } catch (Throwable) {
+        }
+    }
     fwrite(STDERR, 'contract-compat error: '.$failure->getMessage()."\n");
     exit(1);
+} finally {
+    if (is_string($extractedTmpDir)) {
+        $deleteDirRecursive($extractedTmpDir);
+    }
 }

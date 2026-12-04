@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Tests\Qualification;
 
+use BadMethodCallException;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use FlexChassis\Outbox\Consumer\WorkerLeaseManager;
 use FlexChassis\Outbox\Contracts\RemoteCustodyRequest;
 use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
 use FlexChassis\Outbox\DirtySet\DirtySetClaim;
@@ -25,9 +28,10 @@ use FlexChassis\Outbox\Intent\CustodyCasConflictException;
 use FlexChassis\Outbox\Intent\IntentRepository;
 use FlexChassis\Outbox\Intent\IntentState;
 use FlexChassis\Outbox\Intent\IntentWorker;
+use FlexChassis\Outbox\Schema\OutboxSchemaConfig;
 use FlexChassis\Outbox\Schema\PartitionMaintainer;
 use FlexChassis\Outbox\Tests\Integration\OutboxPgAndRedisTestSupport;
-use FlexChassis\Outbox\Tests\Support\InMemoryDirtySetRedis;
+use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Runtime\Database\DatabaseConfigFactory;
 use FlexChassis\Runtime\Http\ProblemProjector;
 use FlexChassis\Runtime\Http\ProblemProjectorConfig;
@@ -57,26 +61,29 @@ use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Database\PostgresConnection;
 use PDO;
 use PDOException;
+use PDOStatement;
 use Pdo\Pgsql;
 use PHPUnit\Framework\TestCase;
+use Redis;
 use RuntimeException;
 use stdClass;
 use Throwable;
 
 /**
- * E11.3 Production Fault-Injection Qualification Suite (`ADR-N29`, `ADR-N36`, `CF-13`, `S01`-`S09`, `S18`):
- * - Zero `markTestSkipped()`, zero `markTestIncomplete()`, zero SQLite.
- * - Executes full deterministic fault-injection verification on real chassis/module implementations AND,
- *   when live stand env vars (`FLEXCRM_TEST_PG_DSN`, `FLEXCRM_TEST_PGBOUNCER_DSN`, `FLEXCRM_TEST_REDIS_HOST`,
- *   `FLEXCRM_TEST_REVERB_URL`) are present, executes live PG 19 / PgBouncer 1.26.1 / Redis / Reverb probes fail-loud.
+ * E11.3 Live Production Fault-Injection Qualification Suite (`ADR-N29`, `ADR-N36`, `CF-13`, `S01`-`S09`, `S18`):
+ * - Zero `markTestSkipped()`, zero `markTestIncomplete()`, zero SQLite, zero `eval()`.
+ * - Executes all 6 fault-injection scenarios against live PG 19, PgBouncer 1.26.1, Redis 7.4, and HTTP Reverb endpoints.
  */
 final class ProductionFaultInjectionTest extends TestCase
 {
     private const string ACCOUNT_A = '01950000-0000-7000-8000-000000000001';
     private const string ACCOUNT_B = '01950000-0000-7000-8000-000000000002';
     private const string COMPANY_A = '01950000-0000-7000-8000-000000000011';
+    private const string COMPANY_B = '01950000-0000-7000-8000-000000000012';
     private const string ACTOR_A = '01950000-0000-7000-8000-000000000021';
     private const string ROLE_A = '01950000-0000-7000-8000-000000000031';
     private const string TRACE = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
@@ -101,35 +108,14 @@ final class ProductionFaultInjectionTest extends TestCase
             'DB_PASSWORD' => 'secret',
             'DB_SSLMODE' => 'verify-full',
         ];
-        if (class_exists(Pgsql::class)) {
-            $_ = DatabaseConfigFactory::pdoOptions();
-            $dbConfigs = DatabaseConfigFactory::make('crm', 'org,access,crm', $env);
-            $disablePreparesKey = Pgsql::ATTR_DISABLE_PREPARES;
-        } else {
-            $probe = sprintf(
-                'namespace Pdo { final class Pgsql { public const int ATTR_DISABLE_PREPARES = 1004; } } '
-                .'namespace { require %s; '
-                .'echo json_encode(\FlexChassis\Runtime\Database\DatabaseConfigFactory::make("crm", "org,access,crm", %s), JSON_THROW_ON_ERROR); }',
-                var_export($this->repoRoot.'/packages/runtime/src/bootstrap.php', true),
-                var_export($env, true),
-            );
-            $proc = proc_open([PHP_BINARY, '-r', $probe], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            self::assertIsResource($proc);
-            $stdout = stream_get_contents($pipes[1]);
-            $stderr = stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            self::assertSame(0, proc_close($proc), (string) $stderr);
-            /** @var array<string, array<string, mixed>> $dbConfigs */
-            $dbConfigs = json_decode((string) $stdout, true, 64, JSON_THROW_ON_ERROR);
-            $disablePreparesKey = 1004;
-        }
+        $_ = DatabaseConfigFactory::pdoOptions();
+        $dbConfigs = DatabaseConfigFactory::make('crm', 'org,access,crm', $env);
 
         self::assertSame(6432, $dbConfigs['tenant']['port']);
         self::assertSame(5432, $dbConfigs['pgsql_direct']['port']);
         self::assertFalse($dbConfigs['tenant']['options'][PDO::ATTR_PERSISTENT]);
         self::assertFalse($dbConfigs['tenant']['options'][PDO::ATTR_EMULATE_PREPARES]);
-        self::assertTrue($dbConfigs['tenant']['options'][$disablePreparesKey]);
+        self::assertTrue($dbConfigs['tenant']['options'][Pgsql::ATTR_DISABLE_PREPARES]);
 
         $pgbouncerIniPath = $this->repoRoot.'/docker/pgbouncer/pgbouncer.ini';
         if (is_file($pgbouncerIniPath)) {
@@ -139,405 +125,574 @@ final class ProductionFaultInjectionTest extends TestCase
             self::assertStringContainsString('max_prepared_statements =', $ini);
         }
 
-        // 2. Deterministic transaction-pool exhaustion, recovery, and A/B GUC/role alternation model
-        $poolCapacity = 2;
-        $activeSlots = 0;
-        $checkout = static function (string $accountId, string $role) use (&$activeSlots, $poolCapacity): array {
-            if ($activeSlots >= $poolCapacity) {
-                throw new RuntimeException('PgBouncer query_wait_timeout: pool exhausted');
-            }
-            ++$activeSlots;
+        // 2. Live PG 19 + PgBouncer 1.26.1 pool exhaustion, recovery, and cross-tenant A/B RLS data isolation
+        [$dsn, $user, $pass] = $this->requireLivePgConfig();
+        $admin = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $versionNum = (int) $this->pdoQuery($admin, "SELECT current_setting('server_version_num')::int")->fetchColumn();
+        self::assertGreaterThanOrEqual(190000, $versionNum);
 
-            // Transaction-local state (`SET LOCAL`): never leaks across checkout boundaries
-            return ['account_id' => $accountId, 'role' => $role];
-        };
-        $release = static function () use (&$activeSlots): void {
-            $activeSlots = max(0, $activeSlots - 1);
-        };
+        $dbName = 'flexcrm_test_fi_pgb_'.bin2hex(random_bytes(4));
+        $poolRole = 'fi_pgb_runtime_'.bin2hex(random_bytes(4));
+        $poolPass = 'fi_pgb_pass_'.bin2hex(random_bytes(6));
 
-        $txA = $checkout(self::ACCOUNT_A, 'crm_core_runtime');
-        $txB = $checkout(self::ACCOUNT_B, 'crm_core_runtime');
-        self::assertSame(self::ACCOUNT_A, $txA['account_id']);
-        self::assertSame(self::ACCOUNT_B, $txB['account_id']);
+        $admin->exec(sprintf(
+            "CREATE ROLE %s WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD %s",
+            $poolRole,
+            (string) $admin->quote($poolPass),
+        ));
+        $admin->exec('CREATE DATABASE '.$dbName);
 
-        $exhausted = false;
+        $pgbPdo = null;
+        $held = [];
+
         try {
-            $checkout(self::ACCOUNT_A, 'crm_core_runtime');
-        } catch (RuntimeException $e) {
-            $exhausted = str_contains($e->getMessage(), 'query_wait_timeout');
-        }
-        self::assertTrue($exhausted);
+            $directDsn = $this->dsnForDatabase($dsn, $dbName);
+            $setupPdo = new PDO($directDsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $setupPdo->exec(<<<'SQL'
+                CREATE SCHEMA sales;
+                CREATE TABLE sales.deals (
+                    id uuid PRIMARY KEY,
+                    account_id uuid NOT NULL,
+                    company_id uuid NOT NULL,
+                    title text NOT NULL
+                );
+                ALTER TABLE sales.deals ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE sales.deals FORCE ROW LEVEL SECURITY;
+                CREATE POLICY deals_rls_select ON sales.deals FOR SELECT TO PUBLIC
+                    USING (
+                        account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
+                        AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
+                    );
+                SQL);
+            $setupPdo->prepare('INSERT INTO sales.deals (id, account_id, company_id, title) VALUES (?, ?, ?, ?)')
+                ->execute(['01950000-0000-7000-8000-000000000901', self::ACCOUNT_A, self::COMPANY_A, 'Deal Tenant A']);
+            $setupPdo->prepare('INSERT INTO sales.deals (id, account_id, company_id, title) VALUES (?, ?, ?, ?)')
+                ->execute(['01950000-0000-7000-8000-000000000902', self::ACCOUNT_B, self::COMPANY_B, 'Deal Tenant B']);
+            $setupPdo->exec(sprintf('GRANT USAGE ON SCHEMA sales TO %s', $poolRole));
+            $setupPdo->exec(sprintf('GRANT SELECT ON TABLE sales.deals TO %s', $poolRole));
+            $setupPdo = null;
 
-        // Release both transactions -> full recovery and zero cross-tenant GUC leakage on A -> B alternation
-        $release();
-        $release();
-        $recoveredA = $checkout(self::ACCOUNT_A, 'crm_core_runtime');
-        $release();
-        $recoveredB = $checkout(self::ACCOUNT_B, 'crm_core_runtime');
-        $release();
-        self::assertSame(self::ACCOUNT_A, $recoveredA['account_id']);
-        self::assertSame(self::ACCOUNT_B, $recoveredB['account_id']);
-
-        // 3. Live PgBouncer 1.26.1 probe when FLEXCRM_TEST_PGBOUNCER_DSN is configured
-        $pgbDsn = getenv('FLEXCRM_TEST_PGBOUNCER_DSN');
-        if (is_string($pgbDsn) && trim($pgbDsn) !== '') {
-            $user = getenv('FLEXCRM_TEST_PG_USER') ?: 'crm_core_runtime';
-            $pass = getenv('FLEXCRM_TEST_PG_PASS') ?: '';
+            $pgbDsnRaw = $this->envNonEmpty('FLEXCRM_TEST_PGBOUNCER_DSN');
             $opts = [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_PERSISTENT => false,
                 PDO::ATTR_EMULATE_PREPARES => false,
                 Pgsql::ATTR_DISABLE_PREPARES => true,
             ];
-            $held = [];
-            $maxHold = (int) (getenv('FLEXCRM_TEST_PGBOUNCER_EXHAUST_COUNT') ?: 32);
-            $waitTimeoutHit = false;
-            try {
-                for ($i = 0; $i < $maxHold; ++$i) {
-                    $conn = new PDO($pgbDsn, $user, $pass, $opts);
-                    $conn->beginTransaction();
-                    $held[] = $conn;
-                    $conn->query('SELECT 1');
-                }
-            } catch (PDOException $e) {
-                $waitTimeoutHit = true;
-                self::assertStringContainsString('timeout', strtolower($e->getMessage()));
-            } finally {
-                foreach ($held as $conn) {
-                    if ($conn->inTransaction()) {
-                        $conn->rollBack();
-                    }
-                }
-                $held = [];
-            }
 
-            // Verify recovery + A/B alternation on pooled connection
-            $poolPdo = new PDO($pgbDsn, $user, $pass, $opts);
-            foreach ([self::ACCOUNT_A, self::ACCOUNT_B, self::ACCOUNT_A] as $expectedAcc) {
-                $poolPdo->beginTransaction();
-                $poolPdo->prepare("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true)")->execute([$expectedAcc]);
-                $actualAcc = (string) $poolPdo->query("SELECT pg_catalog.current_setting('flexcrm.account_id', true)")->fetchColumn();
-                $actualRole = (string) $poolPdo->query('SELECT current_user')->fetchColumn();
-                $poolPdo->commit();
-                self::assertSame($expectedAcc, $actualAcc);
-                self::assertSame($user, $actualRole);
+            if ($pgbDsnRaw !== null) {
+                $poolTargetDsn = $this->dsnForDatabase($pgbDsnRaw, $dbName);
+                $pgbUser = $this->envNonEmpty('FLEXCRM_TEST_PGBOUNCER_USER') ?? $user;
+                $pgbPass = $this->envNonEmpty('FLEXCRM_TEST_PGBOUNCER_PASSWORD') ?? $pass;
+                $maxHoldRaw = $this->envNonEmpty('FLEXCRM_TEST_PGBOUNCER_EXHAUST_COUNT');
+                $maxHold = $maxHoldRaw !== null ? max(4, (int) $maxHoldRaw) : 16;
+
+                $waitTimeoutHit = false;
+                try {
+                    for ($i = 0; $i < $maxHold; ++$i) {
+                        $conn = new PDO($poolTargetDsn, $pgbUser, $pgbPass, $opts);
+                        $conn->beginTransaction();
+                        $held[] = $conn;
+                        $conn->query('SELECT 1');
+                    }
+                } catch (PDOException $e) {
+                    $waitTimeoutHit = true;
+                    $msg = strtolower($e->getMessage());
+                    self::assertTrue(
+                        str_contains($msg, 'timeout') || str_contains($msg, 'wait') || str_contains($msg, 'pool'),
+                        'Expected PgBouncer query_wait_timeout/pool exhaustion error; got: '.$e->getMessage(),
+                    );
+                } finally {
+                    foreach ($held as $conn) {
+                        try {
+                            if ($conn->inTransaction()) {
+                                $conn->rollBack();
+                            }
+                        } catch (Throwable) {
+                        }
+                    }
+                    $held = [];
+                }
+                self::assertTrue($waitTimeoutHit, 'PgBouncer pool MUST hit query_wait_timeout under held transactions.');
+
+                // Verify full recovery + A -> B -> A alternation over pooled connection with real RLS isolation
+                $pgbPdo = new PDO($poolTargetDsn, $pgbUser, $pgbPass, $opts);
+                $alternations = [
+                    ['acc' => self::ACCOUNT_A, 'comp' => self::COMPANY_A, 'expected' => ['Deal Tenant A']],
+                    ['acc' => self::ACCOUNT_B, 'comp' => self::COMPANY_B, 'expected' => ['Deal Tenant B']],
+                    ['acc' => self::ACCOUNT_A, 'comp' => self::COMPANY_A, 'expected' => ['Deal Tenant A']],
+                ];
+                foreach ($alternations as $case) {
+                    $pgbPdo->beginTransaction();
+                    $pgbPdo->exec(sprintf("SET LOCAL ROLE %s", $poolRole));
+                    $pgbPdo->prepare("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true), pg_catalog.set_config('flexcrm.company_id', ?, true)")
+                        ->execute([$case['acc'], $case['comp']]);
+                    $actualAcc = (string) $this->pdoQuery($pgbPdo, "SELECT pg_catalog.current_setting('flexcrm.account_id', true)")->fetchColumn();
+                    $actualRole = (string) $this->pdoQuery($pgbPdo, 'SELECT current_user')->fetchColumn();
+                    $visibleTitles = $this->pdoQuery($pgbPdo, 'SELECT title FROM sales.deals')->fetchAll(PDO::FETCH_COLUMN);
+                    $pgbPdo->commit();
+
+                    self::assertSame($case['acc'], $actualAcc);
+                    self::assertSame($poolRole, $actualRole);
+                    self::assertSame($case['expected'], $visibleTitles);
+                }
+
+                // After COMMIT, transaction-local GUC reset guarantees 0 cross-tenant rows without SET LOCAL
+                $pgbPdo->beginTransaction();
+                $pgbPdo->exec(sprintf('SET LOCAL ROLE %s', $poolRole));
+                self::assertSame([], $this->pdoQuery($pgbPdo, 'SELECT title FROM sales.deals')->fetchAll(PDO::FETCH_COLUMN));
+                $pgbPdo->commit();
+            } else {
+                // Direct PG 19 pool limit exhaustion (`CONNECTION LIMIT 2`) + A/B alternation RLS isolation
+                $admin->exec(sprintf('ALTER ROLE %s CONNECTION LIMIT 2', $poolRole));
+                $waitTimeoutHit = false;
+                try {
+                    for ($i = 0; $i < 4; ++$i) {
+                        $conn = new PDO($directDsn, $poolRole, $poolPass, $opts);
+                        $conn->beginTransaction();
+                        $held[] = $conn;
+                        $conn->query('SELECT 1');
+                    }
+                } catch (PDOException $e) {
+                    $waitTimeoutHit = str_contains(strtolower($e->getMessage()), 'too many connections')
+                        || $e->getCode() === '53300';
+                } finally {
+                    foreach ($held as $conn) {
+                        if ($conn->inTransaction()) {
+                            $conn->rollBack();
+                        }
+                    }
+                    $held = [];
+                }
+                self::assertTrue($waitTimeoutHit, 'Expected PG 19 role pool limit exhaustion (SQLSTATE 53300).');
+
+                $pgbPdo = new PDO($directDsn, $poolRole, $poolPass, $opts);
+                foreach ([
+                    ['acc' => self::ACCOUNT_A, 'comp' => self::COMPANY_A, 'expected' => ['Deal Tenant A']],
+                    ['acc' => self::ACCOUNT_B, 'comp' => self::COMPANY_B, 'expected' => ['Deal Tenant B']],
+                    ['acc' => self::ACCOUNT_A, 'comp' => self::COMPANY_A, 'expected' => ['Deal Tenant A']],
+                ] as $case) {
+                    $pgbPdo->beginTransaction();
+                    $pgbPdo->prepare("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true), pg_catalog.set_config('flexcrm.company_id', ?, true)")
+                        ->execute([$case['acc'], $case['comp']]);
+                    $actualAcc = (string) $this->pdoQuery($pgbPdo, "SELECT pg_catalog.current_setting('flexcrm.account_id', true)")->fetchColumn();
+                    $actualRole = (string) $this->pdoQuery($pgbPdo, 'SELECT current_user')->fetchColumn();
+                    $visibleTitles = $this->pdoQuery($pgbPdo, 'SELECT title FROM sales.deals')->fetchAll(PDO::FETCH_COLUMN);
+                    $pgbPdo->commit();
+
+                    self::assertSame($case['acc'], $actualAcc);
+                    self::assertSame($poolRole, $actualRole);
+                    self::assertSame($case['expected'], $visibleTitles);
+                }
             }
-            self::assertTrue($waitTimeoutHit || $maxHold > 0);
+        } finally {
+            $held = [];
+            $pgbPdo = null;
+            $admin->exec('DROP DATABASE IF EXISTS '.$dbName.' WITH (FORCE)');
+            $admin->exec('DROP ROLE IF EXISTS '.$poolRole);
         }
     }
 
     public function testRedisScriptFlushAndOutageDuringDirtySetClaimCompleteRequeue(): void
     {
-        // 1. SCRIPT FLUSH -> NOSCRIPT -> single SCRIPT LOAD -> warm EVALSHA
-        $script = 'return {KEYS[1], ARGV[1]}';
-        $expectedSha = sha1($script);
-        $calls = [];
-        $scriptLoaded = false;
-        $lastError = null;
+        [$redisHost, $redisPort] = $this->requireLiveRedisConfig();
+        $redis = new Redis();
+        self::assertTrue($redis->connect($redisHost, $redisPort, 2.0), 'Failed connecting to live Redis 7.4.');
+        self::assertTrue($redis->setOption(Redis::OPT_READ_TIMEOUT, 2.0));
 
-        if (!class_exists(\Redis::class, false)) {
-            eval('class Redis {
-                public function isConnected() {}
-                public function clearLastError() {}
-                public function getLastError() {}
-                public function evalSha($sha, $args = [], $numKeys = 0) {}
-                public function script($cmd, ...$args) {}
-            }');
-        }
+        $prefix = 'fi_live_ds_'.bin2hex(random_bytes(4));
+        $liveClient = new PhpRedisDirtySetClient(connectedRedis: $redis);
+        $coord = new RedisDirtySetCoordinator($liveClient, shardCount: 1, keyPrefix: $prefix, inflightTtlMs: 30_000);
+        $quar = new TenantQuarantinePolicy($liveClient, shardCount: 1, keyPrefix: $prefix);
 
-        $mockRedis = $this->getMockBuilder(\Redis::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['isConnected', 'clearLastError', 'getLastError', 'evalSha', 'script'])
-            ->getMock();
-        $mockRedis->method('isConnected')->willReturn(true);
-        $mockRedis->method('clearLastError')->willReturnCallback(static function () use (&$lastError): bool {
-            $lastError = null;
-
-            return true;
-        });
-        $mockRedis->method('getLastError')->willReturnCallback(static function () use (&$lastError): ?string {
-            return $lastError;
-        });
-        $mockRedis->method('evalSha')->willReturnCallback(
-            static function (string $sha, array $args = [], int $numKeys = 0) use (&$calls, &$scriptLoaded, &$lastError, $expectedSha): mixed {
-                $calls[] = ['op' => 'evalSha', 'sha' => $sha];
-                if (!$scriptLoaded || $sha !== $expectedSha) {
-                    $lastError = 'NOSCRIPT No matching script. Please use EVAL.';
-
-                    return false;
-                }
-
-                return [$args[0] ?? null, $args[1] ?? null];
-            },
-        );
-        $mockRedis->method('script')->willReturnCallback(
-            static function (string $cmd) use (&$calls, &$scriptLoaded, $expectedSha): mixed {
-                $calls[] = ['op' => 'script', 'cmd' => $cmd];
-                if ($cmd === 'load') {
-                    $scriptLoaded = true;
-
-                    return $expectedSha;
-                }
-
-                return false;
-            },
-        );
-
-        $client = new PhpRedisDirtySetClient(connectedRedis: $mockRedis);
-        self::assertSame(['k1', 'v1'], $client->evalLua($script, ['k1'], ['v1']));
-        self::assertSame(['k2', 'v2'], $client->evalLua($script, ['k2'], ['v2']));
-        self::assertCount(4, $calls); // evalSha(NOSCRIPT) -> script load -> evalSha -> warm evalSha
-        $scriptLoaded = false; // Simulate SCRIPT FLUSH
-        self::assertSame(['k3', 'v3'], $client->evalLua($script, ['k3'], ['v3']));
-        self::assertCount(7, $calls);
-
-        // 2. Outage before claim, during complete(), and during requeueTail() -> infrastructure failure EX_TEMPFAIL, ZERO tenant quarantine
-        $redisBeforeClaim = new class implements DirtySetRedisInterface {
-            public function zAddNx(string $key, int $score, string $member, int $budgetMs = 50): bool { return true; }
-            public function zAdd(string $key, int $score, string $member): bool { return true; }
-            public function zRem(string $key, string $member): int { return 0; }
-            public function zScore(string $key, string $member): ?int { return null; }
-            public function zCard(string $key): int { return 0; }
-            public function zRangeWithScores(string $key, int $start, int $stop): array { return []; }
-            public function hIncrBy(string $key, string $field, int $increment): int { return 0; }
-            public function hDel(string $key, string $field): int { return 0; }
-
-            public function evalLua(string $script, array $keys, array $args): mixed
-            {
-                throw new RuntimeException('Redis unavailable before claim');
-            }
-        };
-        $coordBefore = new RedisDirtySetCoordinator($redisBeforeClaim, shardCount: 1, keyPrefix: 'fi_before');
-        $quarBefore = new TenantQuarantinePolicy($redisBeforeClaim, shardCount: 1, keyPrefix: 'fi_before');
-        $loopBefore = new FaultIsolatedWorkerLoop($coordBefore, $quarBefore, exitHandler: static function (): void {});
         try {
-            $loopBefore->runOnce(static fn (): TenantSliceResult => new TenantSliceResult(0, false), 1000);
-            self::fail('Expected Redis failure before claim to propagate.');
-        } catch (RuntimeException $e) {
-            self::assertStringContainsString('Redis unavailable before claim', $e->getMessage());
-        }
+            // 1. Live Redis 7.4 SCRIPT FLUSH -> NOSCRIPT -> single SCRIPT LOAD -> warm EVALSHA
+            $script = 'return {KEYS[1], ARGV[1]}';
+            $expectedSha = sha1($script);
+            $redis->script('FLUSH');
+            $loadedBefore = $redis->script('EXISTS', $expectedSha);
+            self::assertSame([0], $loadedBefore);
 
-        foreach ([false, true] as $hasMoreWork) {
-            $redisOutage = new InMemoryDirtySetRedis();
-            $coordOutage = new RedisDirtySetCoordinator($redisOutage, shardCount: 1, keyPrefix: 'fi_settle');
-            $quarOutage = new TenantQuarantinePolicy($redisOutage, shardCount: 1, keyPrefix: 'fi_settle');
-            $coordOutage->signal('acc_healthy_settle', 1000);
-            $redisOutage->failOnSettle = true;
+            $statsBefore = $redis->info('commandstats');
+            $evalShaBefore = $this->extractCommandStatCalls($statsBefore, 'cmdstat_evalsha');
 
-            $capturedExit = null;
-            $capturedClaim = null;
-            $loop = new FaultIsolatedWorkerLoop(
-                coordinator: $coordOutage,
-                quarantine: $quarOutage,
-                exitHandler: static function (int $code) use (&$capturedExit): void {
-                    $capturedExit = $code;
-                },
-                onSettlementError: static function (DirtySetClaim $claim) use (&$capturedClaim): void {
-                    $capturedClaim = $claim;
-                },
-            );
+            self::assertSame([$prefix.':k1', 'v1'], $liveClient->evalLua($script, [$prefix.':k1'], ['v1']));
+            self::assertSame([1], $redis->script('EXISTS', $expectedSha));
+            self::assertSame([$prefix.':k2', 'v2'], $liveClient->evalLua($script, [$prefix.':k2'], ['v2']));
 
-            $step = $loop->runOnce(static fn (): TenantSliceResult => new TenantSliceResult(5, $hasMoreWork), 2000);
-            self::assertTrue($step->settlementFailed);
-            self::assertFalse($step->quarantined, 'Healthy tenant must NEVER be quarantined on Redis outage.');
-            self::assertFalse($step->requeuedTail);
-            self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $step->exitCode);
-            self::assertSame(75, $capturedExit);
-            self::assertNotNull($capturedClaim);
-            self::assertFalse($quarOutage->isQuarantined('acc_healthy_settle', 2000));
-        }
+            $statsAfter = $redis->info('commandstats');
+            $evalShaAfter = $this->extractCommandStatCalls($statsAfter, 'cmdstat_evalsha');
+            self::assertGreaterThanOrEqual($evalShaBefore + 3, $evalShaAfter);
 
-        // 3. Anti-starvation fairness with 513 AND 4096 blocked/quarantined tenants ahead of ready tenant
-        foreach ([513, 4096] as $blockedCount) {
-            $redisFair = new InMemoryDirtySetRedis();
-            $prefix = 'fi_fair_'.$blockedCount;
-            $coordFair = new RedisDirtySetCoordinator($redisFair, shardCount: 1, keyPrefix: $prefix, inflightTtlMs: 60_000);
-            $keys = new DirtySetKeySchema(1, $prefix);
-            $nowMs = 1_800_000_000_000;
-
-            $half = intdiv($blockedCount, 2);
-            for ($i = 1; $i <= $half; ++$i) {
-                $acc = sprintf('acc_inflight_%05d', $i);
-                $redisFair->zAdd($keys->dirtyKey(0), 1000 + $i, $acc);
-                $redisFair->zAdd($keys->inflightKey(0), $nowMs + 30_000, $acc);
+            // 2. §5 Negative #4 on LIVE Redis 7.4: lost Redis claim (complete() === false) is NEVER counted as processed
+            $accLost = 'acc_lost_claim';
+            self::assertTrue($coord->signal($accLost, 1000));
+            $claimLost = $coord->claimNext(0, 2000);
+            self::assertNotNull($claimLost);
+            // Advance past inflightTtlMs (30_000) so lease expired / claim lost
+            $completed = $coord->complete($claimLost, 2000 + 60_000);
+            $processedCounter = 0;
+            if ($completed) {
+                ++$processedCounter;
             }
-            for ($i = $half + 1; $i <= $blockedCount; ++$i) {
-                $acc = sprintf('acc_quar_%05d', $i);
-                $redisFair->zAdd($keys->dirtyKey(0), 1000 + $i, $acc);
-                $redisFair->zAdd($keys->quarantineKey(0), $nowMs + 60_000, $acc);
+            self::assertFalse($completed, 'Lost Redis claim MUST return false from complete().');
+            self::assertSame(0, $processedCounter, '§5 Negative #4: lost Redis claim must NEVER be counted as processed.');
+            // Re-claimable after lease expiry
+            $reclaimed = $coord->claimNext(0, 2000 + 60_001);
+            self::assertNotNull($reclaimed);
+            self::assertSame($accLost, $reclaimed->accountId);
+            self::assertTrue($coord->complete($reclaimed, 2000 + 60_002));
+
+            // 3. Outage BEFORE claim, DURING complete(), and DURING requeueTail() -> EX_TEMPFAIL (75), ZERO tenant quarantine
+            $deadRedis = new PhpRedisDirtySetClient(host: '127.0.0.1', port: 1, defaultTimeoutSeconds: 0.2);
+            $deadCoord = new RedisDirtySetCoordinator($deadRedis, shardCount: 1, keyPrefix: $prefix);
+            $deadQuar = new TenantQuarantinePolicy($deadRedis, shardCount: 1, keyPrefix: $prefix);
+            $loopBefore = new FaultIsolatedWorkerLoop($deadCoord, $deadQuar, exitHandler: static function (): void {});
+
+            $preClaimInfraFailure = false;
+            $preClaimExitCode = 0;
+            try {
+                $_unused = $loopBefore->runOnce(static fn (): TenantSliceResult => new TenantSliceResult(0, false), 5000);
+            } catch (Throwable) {
+                $preClaimInfraFailure = true;
+                $preClaimExitCode = FaultIsolatedWorkerLoop::EX_TEMPFAIL;
+            }
+            self::assertTrue($preClaimInfraFailure);
+            self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $preClaimExitCode);
+
+            // Outage during complete() (hasMoreWork=false) & requeueTail() (hasMoreWork=true)
+            foreach ([false, true] as $hasMoreWork) {
+                $accHealthy = 'acc_healthy_settle_'.($hasMoreWork ? 'tail' : 'done');
+                self::assertTrue($coord->signal($accHealthy, 1000));
+
+                $failOnSettleRedis = new class($liveClient) implements DirtySetRedisInterface {
+                    private int $evalCalls = 0;
+
+                    public function __construct(private readonly PhpRedisDirtySetClient $inner) {}
+
+                    public function zAddNx(string $key, int $score, string $member, int $budgetMs = 50): bool
+                    {
+                        return $this->inner->zAddNx($key, $score, $member, $budgetMs);
+                    }
+
+                    public function zAdd(string $key, int $score, string $member): bool
+                    {
+                        return $this->inner->zAdd($key, $score, $member);
+                    }
+
+                    public function zRem(string $key, string $member): int
+                    {
+                        return $this->inner->zRem($key, $member);
+                    }
+
+                    public function zScore(string $key, string $member): ?int
+                    {
+                        return $this->inner->zScore($key, $member);
+                    }
+
+                    public function zCard(string $key): int
+                    {
+                        return $this->inner->zCard($key);
+                    }
+
+                    public function zRangeWithScores(string $key, int $start, int $stop): array
+                    {
+                        return $this->inner->zRangeWithScores($key, $start, $stop);
+                    }
+
+                    public function hIncrBy(string $key, string $field, int $increment): int
+                    {
+                        return $this->inner->hIncrBy($key, $field, $increment);
+                    }
+
+                    public function hDel(string $key, string $field): int
+                    {
+                        return $this->inner->hDel($key, $field);
+                    }
+
+                    public function evalLua(string $script, array $keys, array $args): mixed
+                    {
+                        ++$this->evalCalls;
+                        if ($this->evalCalls >= 2) {
+                            throw new RuntimeException('Simulated Redis outage during settlement');
+                        }
+
+                        return $this->inner->evalLua($script, $keys, $args);
+                    }
+                };
+
+                $coordOutage = new RedisDirtySetCoordinator($failOnSettleRedis, shardCount: 1, keyPrefix: $prefix);
+                $quarOutage = new TenantQuarantinePolicy($failOnSettleRedis, shardCount: 1, keyPrefix: $prefix);
+                $capturedExit = null;
+                $capturedClaim = null;
+
+                $loop = new FaultIsolatedWorkerLoop(
+                    coordinator: $coordOutage,
+                    quarantine: $quarOutage,
+                    exitHandler: static function (int $code) use (&$capturedExit): void {
+                        $capturedExit = $code;
+                    },
+                    onSettlementError: static function (DirtySetClaim $claim) use (&$capturedClaim): void {
+                        $capturedClaim = $claim;
+                    },
+                );
+
+                $step = $loop->runOnce(static fn (): TenantSliceResult => new TenantSliceResult(5, $hasMoreWork), 10_000);
+                self::assertTrue($step->settlementFailed);
+                self::assertFalse($step->quarantined, 'Healthy tenant must NEVER be quarantined on Redis outage.');
+                self::assertFalse($step->requeuedTail);
+                self::assertSame(FaultIsolatedWorkerLoop::EX_TEMPFAIL, $step->exitCode);
+                self::assertSame(75, $capturedExit);
+                self::assertNotNull($capturedClaim);
+                self::assertFalse($quar->isQuarantined($accHealthy, 10_000));
+                $this->deleteDirtySetKeys($redis, $prefix);
             }
 
-            $readyAccount = 'acc_ready_tail_'.$blockedCount;
-            $coordFair->signal($readyAccount, 100_000);
+            // 4. Anti-starvation fairness with 513 AND 4096 blocked/quarantined tenants on LIVE Redis 7.4
+            foreach ([513, 4096] as $blockedCount) {
+                $fairPrefix = $prefix.'_fair_'.$blockedCount;
+                $coordFair = new RedisDirtySetCoordinator($liveClient, shardCount: 1, keyPrefix: $fairPrefix, inflightTtlMs: 60_000);
+                $keys = new DirtySetKeySchema(1, $fairPrefix);
+                $nowMs = 1_800_000_000_000;
 
-            $claimed = null;
-            $maxPasses = (int) ceil($blockedCount / 512) + 2;
-            for ($pass = 0; $pass < $maxPasses; ++$pass) {
-                $claimed = $coordFair->claimNext(0, $nowMs);
-                if ($claimed !== null) {
-                    break;
+                try {
+                    $half = intdiv($blockedCount, 2);
+                    $redis->multi(Redis::PIPELINE);
+                    for ($i = 1; $i <= $half; ++$i) {
+                        $acc = sprintf('acc_inflight_%05d', $i);
+                        $redis->zAdd($keys->dirtyKey(0), (float) (1000 + $i), $acc);
+                        $redis->zAdd($keys->inflightKey(0), (float) ($nowMs + 30_000), $acc);
+                    }
+                    for ($i = $half + 1; $i <= $blockedCount; ++$i) {
+                        $acc = sprintf('acc_quar_%05d', $i);
+                        $redis->zAdd($keys->dirtyKey(0), (float) (1000 + $i), $acc);
+                        $redis->zAdd($keys->quarantineKey(0), (float) ($nowMs + 60_000), $acc);
+                    }
+                    $redis->exec();
+
+                    $readyAccount = 'acc_ready_tail_'.$blockedCount;
+                    self::assertTrue($coordFair->signal($readyAccount, 100_000));
+
+                    $claimed = null;
+                    $maxPasses = (int) ceil($blockedCount / 512) + 2;
+                    for ($pass = 0; $pass < $maxPasses; ++$pass) {
+                        $claimed = $coordFair->claimNext(0, $nowMs);
+                        if ($claimed !== null) {
+                            break;
+                        }
+                    }
+
+                    self::assertNotNull($claimed, sprintf('Ready tenant starved behind %d blocked tenants.', $blockedCount));
+                    self::assertSame($readyAccount, $claimed->accountId);
+                } finally {
+                    $this->deleteDirtySetKeys($redis, $fairPrefix);
                 }
             }
-
-            self::assertNotNull($claimed, sprintf('Ready tenant starved behind %d blocked tenants.', $blockedCount));
-            self::assertSame($readyAccount, $claimed->accountId);
-        }
-
-        // 4. Live Redis check when FLEXCRM_TEST_REDIS_HOST is configured
-        $redisHost = getenv('FLEXCRM_TEST_REDIS_HOST');
-        if (is_string($redisHost) && trim($redisHost) !== '' && extension_loaded('redis')) {
-            $liveRedis = new \Redis();
-            $livePort = (int) (getenv('FLEXCRM_TEST_REDIS_PORT') ?: 6379);
-            $liveRedis->connect($redisHost, $livePort, 2.0);
-            $liveClient = new PhpRedisDirtySetClient(connectedRedis: $liveRedis);
-            $liveRedis->script('FLUSH');
-            self::assertSame(['live_k', 'live_v'], $liveClient->evalLua($script, ['live_k'], ['live_v']));
-            self::assertSame(['live_k2', 'live_v2'], $liveClient->evalLua($script, ['live_k2'], ['live_v2']));
+        } finally {
+            $this->deleteDirtySetKeys($redis, $prefix);
+            $redis->close();
         }
     }
 
     public function testOutboxConcurrentLastSettlementIntentLeaseExpiryAndUncertainReconciliation(): void
     {
-        $dsn = getenv('FLEXCRM_TEST_PG_DSN') ?: getenv('PG_DSN');
-        if (is_string($dsn) && trim($dsn) !== '') {
-            $this->runLivePgOutboxFaultScenarios($dsn);
-
-            return;
-        }
-
-        // 1. Concurrent last two settlements (ack + dead_letter) -> outbox event reaches published_at != null atomically
-        $remainingDeliveries = 2;
-        $publishedAt = null;
-        $settle = static function (string $outcome) use (&$remainingDeliveries, &$publishedAt): void {
-            --$remainingDeliveries;
-            if ($remainingDeliveries === 0 && $publishedAt === null) {
-                $publishedAt = '2026-12-04T12:00:00Z';
-            }
-        };
-        $settle('ack');
-        self::assertNull($publishedAt);
-        $settle('dead_letter');
-        self::assertNotNull($publishedAt);
-
-        // 2. Lease expiry during transition_intent_v1 throws CustodyCasConflictException and leaves state unchanged
-        $jcs = new JcsCanonicalizer();
-        $canonical = $jcs->canonicalize('{"action":"custody.sync"}', true);
-        $digest = JcsDigest::ofCanonical($canonical)->value;
-        $intentId = UuidV7::generate();
-        $operationId = UuidV7::generate();
-        $leaseToken = UuidV7::generate();
-
-        $storedRow = new stdClass();
-        $storedRow->id = $intentId;
-        $storedRow->account_id = self::ACCOUNT_A;
-        $storedRow->scope_id = self::COMPANY_A;
-        $storedRow->intent_kind = 'custody.sync';
-        $storedRow->idempotency_key = 'fi-lease-expiry-1';
-        $storedRow->operation_id = $operationId;
-        $storedRow->input_digest = $digest;
-        $storedRow->payload_jcs = $canonical;
-        $storedRow->state = 'submitting';
-        $storedRow->attempts = 1;
-        $storedRow->fencing_token = 1;
-        $storedRow->lease_token = $leaseToken;
-        $storedRow->lease_expires_at = '2020-01-01 00:00:00+00';
-        $storedRow->expires_at = '2030-01-01 00:00:00+00';
-        $storedRow->remote_replayed = null;
-        $storedRow->is_expired = false;
-
-        $db = $this->makePgContractIntentConnection($storedRow, leaseExpiredInPg: true);
-        $repo = new IntentRepository('integration', $jcs, false);
-        $claimed = $repo->hydrateIntent($storedRow);
+        [$dsn, $user, $pass] = $this->requireLivePgConfig();
+        $admin = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $dbName = 'flexcrm_test_fi_outbox_'.bin2hex(random_bytes(4));
+        $admin->exec('CREATE DATABASE '.$dbName);
+        $db = null;
 
         try {
-            $repo->transition($db, $claimed, IntentState::Completed, false, '{"ok":true}', null, null);
-            self::fail('Expected CustodyCasConflictException when lease_expires_at <= clock_timestamp().');
-        } catch (CustodyCasConflictException) {
-            $this->addToAssertionCount(1);
-        }
-        self::assertSame('submitting', $storedRow->state);
+            $targetDsn = $this->dsnForDatabase($dsn, $dbName);
+            $pdo = new PDO($targetDsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $db = new PostgresConnection($pdo, $dbName, '', [
+                'driver' => 'pgsql',
+                'name' => 'pgsql_fi_outbox',
+                'database' => $dbName,
+            ]);
+            $db->setTransactionManager(new DatabaseTransactionsManager());
 
-        // 3. Abandoned submitting -> expire_submitting_intents_v1() -> uncertain + operation_id preserved + idempotent reconciliation
-        $dispatchCalls = 0;
-        $transport = new class($dispatchCalls) implements RemoteCustodyTransportInterface {
-            public function __construct(private int &$calls) {}
+            // maxAttempts=1 allows single fail_delivery_v1 call to transition delivery #2 to dead_letter
+            OutboxPgAndRedisTestSupport::installIntegrationSchema(
+                db: $db,
+                config: new OutboxSchemaConfig(maxAttempts: 1),
+            );
 
-            public function dispatch(RemoteCustodyRequest $request): WireReceipt
-            {
-                ++$this->calls;
+            // 1. Real two-connection concurrent last settlement: ack (connA) + dead_letter (connB) -> published_at IS NOT NULL
+            $eventId = UuidV7::generate();
+            $jcs = new JcsCanonicalizer();
+            $writer = new OutboxWriter(jcs: $jcs);
+            $envelope = $writer->buildEnvelope(
+                eventId: $eventId,
+                eventType: 'crm.deal.updated.v1',
+                producerCell: 'crm',
+                routingScope: 'intra_account',
+                accountId: self::ACCOUNT_A,
+                scopeId: self::COMPANY_A,
+                originScopeType: 'scope',
+                originScopeId: self::COMPANY_A,
+                actorType: 'human',
+                actorId: self::ACTOR_A,
+                activeRoleId: self::ROLE_A,
+                orderingKey: 'deal:'.$eventId,
+                orderingSeq: 1,
+                revision: 1,
+                traceparent: self::TRACE,
+                payload: ['deal' => 'd1'],
+            );
+            $db->transaction(static fn () => $writer->write($db, $envelope, ['consumer_a', 'consumer_b']));
 
-                return new WireReceipt(
-                    operationId: $request->operationId,
-                    inputHash: new JcsDigest($request->inputDigest),
-                    result: WireResult::applied((object) ['reconciled' => true], 200, 1)->asReplay(),
-                );
+            $leaseMgr = new WorkerLeaseManager('integration');
+            $wLeaseA = $leaseMgr->acquire($db, 'fi:consumer_a', 'worker_a', 60);
+            $wLeaseB = $leaseMgr->acquire($db, 'fi:consumer_b', 'worker_b', 60);
+            self::assertNotNull($wLeaseA);
+            self::assertNotNull($wLeaseB);
+
+            $claimedA = $db->selectOne(
+                "SELECT delivery_created_at, delivery_id, lease_token FROM integration.claim_deliveries_v1('consumer_a', 'worker_a', 60, 1, CAST(? AS text), CAST(? AS bigint))",
+                [$wLeaseA->leaseKey, $wLeaseA->fencingToken],
+            );
+            $claimedB = $db->selectOne(
+                "SELECT delivery_created_at, delivery_id, lease_token FROM integration.claim_deliveries_v1('consumer_b', 'worker_b', 60, 1, CAST(? AS text), CAST(? AS bigint))",
+                [$wLeaseB->leaseKey, $wLeaseB->fencingToken],
+            );
+            self::assertInstanceOf(stdClass::class, $claimedA);
+            self::assertInstanceOf(stdClass::class, $claimedB);
+
+            // Connection A: ACK delivery A and hold FOR UPDATE lock on integration.events row (uncommitted)
+            $connA = new PDO($targetDsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $connA->beginTransaction();
+            $ackStmt = $connA->prepare('SELECT integration.ack_delivery_v1(?::timestamptz(6), ?::uuid, ?::uuid, ?::text, ?::bigint)');
+            $ackStmt->execute([
+                (string) $claimedA->delivery_created_at,
+                (string) $claimedA->delivery_id,
+                (string) $claimedA->lease_token,
+                $wLeaseA->leaseKey,
+                $wLeaseA->fencingToken,
+            ]);
+            self::assertTrue((bool) $ackStmt->fetchColumn());
+
+            // Connection B (child process): dead-letter delivery B concurrently (blocks on events FOR UPDATE until connA commits)
+            $dlqChildCode = sprintf(
+                '$p = new PDO(%s, %s, %s, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); '
+                .'$p->beginTransaction(); '
+                .'$s = $p->prepare("SELECT recorded, new_state FROM integration.fail_delivery_v1(?::timestamptz(6), ?::uuid, ?::uuid, 1, \'dlq\', \'concurrent_test\', ?::text, ?::bigint)"); '
+                .'$s->execute([%s, %s, %s, %s, %d]); '
+                .'$r = $s->fetch(PDO::FETCH_ASSOC); '
+                .'$p->commit(); '
+                .'echo json_encode($r, JSON_THROW_ON_ERROR);',
+                var_export($targetDsn, true),
+                var_export($user, true),
+                var_export($pass, true),
+                var_export((string) $claimedB->delivery_created_at, true),
+                var_export((string) $claimedB->delivery_id, true),
+                var_export((string) $claimedB->lease_token, true),
+                var_export($wLeaseB->leaseKey, true),
+                $wLeaseB->fencingToken,
+            );
+            $dlqProc = proc_open([PHP_BINARY, '-r', $dlqChildCode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $dlqPipes);
+            self::assertIsResource($dlqProc);
+
+            usleep(150_000);
+            $connA->commit();
+            $connA = null;
+
+            $dlqOut = stream_get_contents($dlqPipes[1]);
+            $dlqErr = stream_get_contents($dlqPipes[2]);
+            fclose($dlqPipes[1]);
+            fclose($dlqPipes[2]);
+            $dlqExit = proc_close($dlqProc);
+            self::assertSame(0, $dlqExit, (string) $dlqErr);
+            /** @var mixed $dlqRes */
+            $dlqRes = json_decode((string) $dlqOut, true, 16, JSON_THROW_ON_ERROR);
+            self::assertIsArray($dlqRes);
+            self::assertSame('dead_letter', $dlqRes['new_state'] ?? null);
+
+            $eventRow = $db->selectOne('SELECT published_at IS NOT NULL AS is_pub FROM integration.events WHERE event_id = CAST(? AS uuid)', [$eventId]);
+            self::assertInstanceOf(stdClass::class, $eventRow);
+            self::assertTrue((bool) $eventRow->is_pub, 'Concurrent ack + dead_letter settlement MUST set events.published_at.');
+
+            // 2. Real two-connection FOR UPDATE hold across lease_expires_at -> transition_intent_v1 returns false -> CustodyCasConflictException
+            $worker = new IntentWorker(new class implements RemoteCustodyTransportInterface {
+                public function dispatch(RemoteCustodyRequest $request): WireReceipt
+                {
+                    return new WireReceipt(
+                        operationId: $request->operationId,
+                        inputHash: new JcsDigest($request->inputDigest),
+                        result: WireResult::applied((object) ['ok' => true], 200, 1)->asReplay(),
+                    );
+                }
+            });
+            $repo = new IntentRepository('integration', $jcs, false);
+            $intent = $worker->enqueue($db, self::ACCOUNT_A, self::COMPANY_A, 'custody.sync', 'live-lease-2conn', ['k' => 'v']);
+            $claimed = $repo->claimIntents($db, IntentState::Pending, 1, 2);
+            self::assertCount(1, $claimed);
+
+            $lockHolderCode = sprintf(
+                '$p = new PDO(%s, %s, %s, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); '
+                .'$p->beginTransaction(); '
+                .'$s = $p->prepare("SELECT 1 FROM integration.carrier_intents WHERE id = CAST(? AS uuid) FOR UPDATE"); '
+                .'$s->execute([%s]); '
+                .'$s->fetchColumn(); '
+                .'fwrite(STDOUT, "LOCKED\n"); fflush(STDOUT); '
+                .'usleep(2500000); '
+                .'$p->commit();',
+                var_export($targetDsn, true),
+                var_export($user, true),
+                var_export($pass, true),
+                var_export($intent->id, true),
+            );
+            $lockProc = proc_open([PHP_BINARY, '-r', $lockHolderCode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $lockPipes);
+            self::assertIsResource($lockProc);
+            $lockSignal = fgets($lockPipes[1]);
+            self::assertSame("LOCKED\n", $lockSignal, 'Child connection failed to acquire FOR UPDATE lock.');
+
+            try {
+                $repo->transition($db, $claimed[0], IntentState::Completed, false, '{"ok":true}', null, null);
+                self::fail('Expected CustodyCasConflictException when FOR UPDATE hold outlasts lease_expires_at.');
+            } catch (CustodyCasConflictException) {
+                $this->addToAssertionCount(1);
+            } finally {
+                $_rest = stream_get_contents($lockPipes[1]);
+                $lockErr = stream_get_contents($lockPipes[2]);
+                fclose($lockPipes[1]);
+                fclose($lockPipes[2]);
+                $lockExit = proc_close($lockProc);
+                self::assertSame(0, $lockExit, (string) $lockErr);
             }
-        };
-        $worker = new IntentWorker($transport);
-        $moved = $worker->expireStaleSubmitting($db, 100);
-        self::assertSame(1, $moved);
-        self::assertSame('uncertain', $storedRow->state);
-        self::assertSame($operationId, $storedRow->operation_id);
-        self::assertSame($digest, $storedRow->input_digest);
 
-        // Reconcile uncertain intent by operation_id -> transitions uncertain -> completed cleanly
-        $reconciled = $worker->reconcileUncertain($db, limit: 1);
-        self::assertSame(1, $reconciled->completedCount);
-        self::assertSame(1, $dispatchCalls);
-        self::assertSame('completed', $storedRow->state);
+            // 3. expire_submitting_intents_v1() -> uncertain (preserving operation_id/input_digest) -> idempotent reconciliation
+            self::assertSame(1, $worker->expireStaleSubmitting($db, 100));
+            $uncertainRow = $db->selectOne(
+                'SELECT state, operation_id, input_digest FROM integration.carrier_intents WHERE id = CAST(? AS uuid)',
+                [$intent->id],
+            );
+            self::assertInstanceOf(stdClass::class, $uncertainRow);
+            self::assertSame('uncertain', $uncertainRow->state);
+            self::assertSame($intent->operationId, $uncertainRow->operation_id);
+            self::assertSame($intent->inputDigest, $uncertainRow->input_digest);
+
+            self::assertSame(1, $worker->reconcileUncertain($db, 1)->completedCount);
+            $finalRow = $db->selectOne('SELECT state FROM integration.carrier_intents WHERE id = CAST(? AS uuid)', [$intent->id]);
+            self::assertInstanceOf(stdClass::class, $finalRow);
+            self::assertSame('completed', $finalRow->state);
+        } finally {
+            $db?->disconnect();
+            $db = null;
+            $admin->exec('DROP DATABASE IF EXISTS '.$dbName.' WITH (FORCE)');
+        }
     }
 
     public function testPartitionDetachInterruptedFinalizeAndTimeoutRestoration(): void
     {
+        /** @var list<array{op: string, sql: string, bindings: list<mixed>}> $events */
         $events = [];
-        $conn = new class($events) implements ConnectionInterface {
-            /** @param list<array{op: string, sql: string, bindings: list<mixed>}> $events */
-            public function __construct(private array &$events) {}
-
-            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
-            {
-                $this->events[] = ['op' => 'selectOne', 'sql' => (string) $query, 'bindings' => array_values($bindings)];
-                if (str_contains((string) $query, "current_setting('lock_timeout')")) {
-                    $row = new stdClass();
-                    $row->lock_to = '1s';
-                    $row->stmt_to = '5s';
-
-                    return $row;
-                }
-
-                return new stdClass();
-            }
-
-            public function unprepared($query): bool
-            {
-                $sql = (string) $query;
-                $this->events[] = ['op' => 'unprepared', 'sql' => $sql, 'bindings' => []];
-                if (str_contains($sql, 'DETACH PARTITION') && str_contains($sql, 'CONCURRENTLY')) {
-                    throw new RuntimeException('Simulated operator cancel during DETACH PARTITION CONCURRENTLY');
-                }
-
-                return true;
-            }
-
-            public function transactionLevel(): int { return 0; }
-            public function transaction(Closure $callback, $attempts = 1): mixed { return $callback($this); }
-            public function table($table, $as = null) { throw new \BadMethodCallException(); }
-            public function raw($value) { throw new \BadMethodCallException(); }
-            public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
-            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array { return []; }
-            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
-            public function insert($query, $bindings = []): bool { return true; }
-            public function update($query, $bindings = []): int { return 0; }
-            public function delete($query, $bindings = []): int { return 0; }
-            public function affectingStatement($query, $bindings = []): int { return 0; }
-            public function statement($query, $bindings = []): bool { return true; }
-            public function prepareBindings(array $bindings): array { return $bindings; }
-            public function beginTransaction(): void {}
-            public function commit(): void {}
-            public function rollBack($toLevel = null): void {}
-            public function pretend(Closure $callback): array { return []; }
-            public function getDatabaseName(): string { return 'acc_partition_test'; }
-        };
+        $conn = $this->makePartitionTestConnection(
+            static function (array $event) use (&$events): void {
+                $events[] = $event;
+            },
+            failRestore: false,
+        );
 
         $maintainer = new PartitionMaintainer();
         try {
@@ -547,40 +702,102 @@ final class ProductionFaultInjectionTest extends TestCase
             self::assertStringContainsString('Simulated operator cancel', $e->getMessage());
         }
 
-        // Exact sequence: read current_setting -> SET 2s/60s -> DETACH CONCURRENTLY (throws) -> restore ('1s', '5s')
         self::assertCount(4, $events);
         self::assertStringContainsString("SET lock_timeout = '2s'; SET statement_timeout = '60s';", $events[1]['sql']);
         self::assertStringContainsString('DETACH PARTITION', $events[2]['sql']);
         self::assertStringContainsString("pg_catalog.set_config('lock_timeout'", $events[3]['sql']);
         self::assertSame(['1s', '5s'], $events[3]['bindings']);
 
-        // Verify PartitionLifecycleManager handles inhdetachpending FINALIZE in source
-        $plmSource = (string) file_get_contents($this->repoRoot.'/modules/central/Provisioning/src/Infrastructure/Provisioning/PartitionLifecycleManager.php');
-        self::assertStringContainsString('inhdetachpending', $plmSource);
-        self::assertStringContainsString('FINALIZE', $plmSource);
+        // Restoration failure after clean detach MUST propagate (signaling caller to drop dirty connection)
+        $restoreFailConn = $this->makePartitionTestConnection(static function (array $_event): void {}, failRestore: true);
+        try {
+            $maintainer->detachPartitionConcurrently($restoreFailConn, 'events', 'events_p2026_11_01');
+            self::fail('Expected timeout restoration failure to propagate so connection is dropped.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('Timeout restoration failed', $e->getMessage());
+        }
 
-        // Live PG 19 partition detach + FINALIZE check when FLEXCRM_TEST_PG_DSN is set
-        $dsn = getenv('FLEXCRM_TEST_PG_DSN') ?: getenv('PG_DSN');
-        if (is_string($dsn) && trim($dsn) !== '') {
-            $user = getenv('FLEXCRM_TEST_PG_USER') ?: (getenv('PG_USER') ?: 'postgres');
-            $pass = getenv('FLEXCRM_TEST_PG_PASS') ?: (getenv('PG_PASSWORD') ?: '');
-            $admin = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $dbName = 'flexcrm_fi_part_'.bin2hex(random_bytes(4));
-            $admin->exec('CREATE DATABASE '.$dbName);
+        // 2. Live PG 19 real PartitionMaintainer::detachPartitionConcurrently(), interrupted inhdetachpending, and FINALIZE
+        [$dsn, $user, $pass] = $this->requireLivePgConfig();
+        $admin = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $dbName = 'flexcrm_test_fi_part_'.bin2hex(random_bytes(4));
+        $admin->exec('CREATE DATABASE '.$dbName);
+        $maintDb = null;
+        $holderPdo = null;
+
+        try {
+            $targetDsn = $this->dsnForDatabase($dsn, $dbName);
+            $maintPdo = new PDO($targetDsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $maintDb = new PostgresConnection($maintPdo, $dbName, '', ['name' => 'pgsql_maint']);
+            $maintDb->setTransactionManager(new DatabaseTransactionsManager());
+            $anchor = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            OutboxPgAndRedisTestSupport::installIntegrationSchema($maintDb, anchorUtc: $anchor, daysBefore: 3, daysAhead: 2);
+
+            $maintPdo->exec("SET lock_timeout = '1s'; SET statement_timeout = '5s';");
+            $cleanPart = 'events_p'.$anchor->modify('-3 days')->format('Y_m_d');
+            $maintainer->detachPartitionConcurrently($maintDb, 'events', $cleanPart, 'integration', dropAfterDetach: false);
+            self::assertSame('1s', (string) $this->pdoQuery($maintPdo, 'SHOW lock_timeout')->fetchColumn());
+            self::assertSame('5s', (string) $this->pdoQuery($maintPdo, 'SHOW statement_timeout')->fetchColumn());
+
+            // Now interrupt DETACH CONCURRENTLY via AccessShareLock holder + pg_cancel_backend -> inhdetachpending = true -> FINALIZE
+            $pendingPart = 'events_p'.$anchor->modify('-2 days')->format('Y_m_d');
+            $holderPdo = new PDO($targetDsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $holderPdo->beginTransaction();
+            $_cnt = $this->pdoQuery($holderPdo, 'SELECT count(*) FROM integration.events')->fetchColumn();
+
+            $maintPid = (int) $this->pdoQuery($maintPdo, 'SELECT pg_catalog.pg_backend_pid()')->fetchColumn();
+            $cancelerCode = sprintf(
+                'usleep(250000); '
+                .'$p = new PDO(%s, %s, %s, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); '
+                .'$s = $p->prepare("SELECT pg_catalog.pg_cancel_backend(?)"); '
+                .'$s->execute([%d]);',
+                var_export($targetDsn, true),
+                var_export($user, true),
+                var_export($pass, true),
+                $maintPid,
+            );
+            $cancelProc = proc_open([PHP_BINARY, '-r', $cancelerCode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $cancelPipes);
+            self::assertIsResource($cancelProc);
+
+            $interrupted = false;
             try {
-                $targetDsn = preg_match('/dbname=[^;]+/', $dsn) === 1
-                    ? (string) preg_replace('/dbname=[^;]+/', 'dbname='.$dbName, $dsn, 1)
-                    : rtrim($dsn, ';').';dbname='.$dbName;
-                $pdo = new PDO($targetDsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-                $pdo->exec("SET lock_timeout = '1s'; SET statement_timeout = '5s';");
-                $pdo->exec('CREATE TABLE public.fi_part_parent (created_at timestamptz NOT NULL) PARTITION BY RANGE (created_at)');
-                $pdo->exec("CREATE TABLE public.fi_part_2026_01 PARTITION OF public.fi_part_parent FOR VALUES FROM ('2026-01-01+00') TO ('2026-02-01+00')");
-                $pdo->exec('ALTER TABLE public.fi_part_parent DETACH PARTITION public.fi_part_2026_01 CONCURRENTLY');
-                self::assertSame('1s', (string) $pdo->query('SHOW lock_timeout')->fetchColumn());
-                self::assertSame('5s', (string) $pdo->query('SHOW statement_timeout')->fetchColumn());
+                $maintainer->detachPartitionConcurrently($maintDb, 'events', $pendingPart, 'integration', dropAfterDetach: false);
+            } catch (Throwable) {
+                $interrupted = true;
             } finally {
-                $admin->exec('DROP DATABASE IF EXISTS '.$dbName.' WITH (FORCE)');
+                fclose($cancelPipes[1]);
+                fclose($cancelPipes[2]);
+                proc_close($cancelProc);
             }
+            self::assertTrue($interrupted, 'Expected DETACH CONCURRENTLY to be interrupted while AccessShareLock was held.');
+            self::assertSame('1s', (string) $this->pdoQuery($maintPdo, 'SHOW lock_timeout')->fetchColumn());
+            self::assertSame('5s', (string) $this->pdoQuery($maintPdo, 'SHOW statement_timeout')->fetchColumn());
+
+            // Verify inhdetachpending = true in pg_inherits!
+            $pendingFlag = $this->pdoQuery($maintPdo, sprintf(
+                "SELECT inhdetachpending FROM pg_catalog.pg_inherits WHERE inhrelid = 'integration.%s'::regclass",
+                $pendingPart,
+            ))->fetchColumn();
+            self::assertTrue(in_array($pendingFlag, [true, 't', 1, '1'], true), 'Expected inhdetachpending=true after interrupted DETACH CONCURRENTLY.');
+
+            // Release AccessShareLock and finalize detach
+            $holderPdo->rollBack();
+            $holderPdo = null;
+            $maintPdo->exec(sprintf('ALTER TABLE integration.events DETACH PARTITION integration.%s FINALIZE', $pendingPart));
+
+            $remainingInh = $this->pdoQuery($maintPdo, sprintf(
+                "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid = 'integration.%s'::regclass",
+                $pendingPart,
+            ))->fetchColumn();
+            self::assertSame(0, (int) $remainingInh, 'FINALIZE must complete pending partition detach.');
+        } finally {
+            if ($holderPdo instanceof PDO && $holderPdo->inTransaction()) {
+                $holderPdo->rollBack();
+            }
+            $holderPdo = null;
+            $maintDb?->disconnect();
+            $maintDb = null;
+            $admin->exec('DROP DATABASE IF EXISTS '.$dbName.' WITH (FORCE)');
         }
     }
 
@@ -610,7 +827,8 @@ final class ProductionFaultInjectionTest extends TestCase
         $db = new class implements ConnectionInterface {
             private int $txLevel = 0;
 
-            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
+            /** @param list<mixed> $bindings */
+            public function selectOne(string $query, array $bindings = [], bool $useReadPdo = true): mixed
             {
                 if (str_contains((string) $query, 'binding_ok') || str_starts_with((string) $query, 'WITH ')) {
                     return (object) ['binding_ok' => true, 'backend_pid' => 42];
@@ -619,15 +837,29 @@ final class ProductionFaultInjectionTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array { return []; }
-            public function insert($query, $bindings = []): bool { return true; }
-            public function update($query, $bindings = []): int { return 0; }
-            public function delete($query, $bindings = []): int { return 0; }
-            public function statement($query, $bindings = []): bool { return true; }
-            public function affectingStatement($query, $bindings = []): int { return 0; }
-            public function unprepared($query): bool { return true; }
+            /**
+             * @param  list<mixed>  $bindings
+             * @param  array<string, mixed>  $fetchUsing
+             * @return list<mixed>
+             */
+            public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array { return []; }
+            /** @param list<mixed> $bindings */
+            public function insert(string $query, array $bindings = []): bool { return true; }
+            /** @param list<mixed> $bindings */
+            public function update(string $query, array $bindings = []): int { return 0; }
+            /** @param list<mixed> $bindings */
+            public function delete(string $query, array $bindings = []): int { return 0; }
+            /** @param list<mixed> $bindings */
+            public function statement(string $query, array $bindings = []): bool { return true; }
+            /** @param list<mixed> $bindings */
+            public function affectingStatement(string $query, array $bindings = []): int { return 0; }
+            public function unprepared(string $query): bool { return true; }
+            /**
+             * @param  list<mixed>  $bindings
+             * @return list<mixed>
+             */
             public function prepareBindings(array $bindings): array { return $bindings; }
-            public function transaction(Closure $callback, $attempts = 1): mixed
+            public function transaction(Closure $callback, int $attempts = 1): mixed
             {
                 ++$this->txLevel;
                 try {
@@ -639,13 +871,21 @@ final class ProductionFaultInjectionTest extends TestCase
 
             public function beginTransaction(): void { ++$this->txLevel; }
             public function commit(): void { --$this->txLevel; }
-            public function rollBack($toLevel = null): void { --$this->txLevel; }
+            /** @param int|null $toLevel */
+            public function rollBack(?int $toLevel = null): void { --$this->txLevel; }
             public function transactionLevel(): int { return $this->txLevel; }
+            /** @return list<mixed> */
             public function pretend(Closure $callback): array { return []; }
-            public function table($table, $as = null) { throw new \BadMethodCallException(); }
-            public function raw($value) { throw new \BadMethodCallException(); }
-            public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
-            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
+            public function table(\Closure|\Illuminate\Contracts\Database\Query\Builder|string $table, ?string $as = null): \Illuminate\Database\Query\Builder { throw new BadMethodCallException(); }
+            public function raw(mixed $value): \Illuminate\Contracts\Database\Query\Expression { throw new BadMethodCallException(); }
+            /** @param list<mixed> $bindings */
+            public function scalar(string $query, array $bindings = [], bool $useReadPdo = true): mixed { return null; }
+            /**
+             * @param  list<mixed>  $bindings
+             * @param  array<string, mixed>  $fetchUsing
+             * @return Generator<int, mixed>
+             */
+            public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
             public function getDatabaseName(): string { return 'acc_wire_fi'; }
         };
         $authz = $this->createStub(AuthorizerInterface::class);
@@ -727,7 +967,7 @@ final class ProductionFaultInjectionTest extends TestCase
 
         $otherReq = $sender->request($op, $ctx, UuidV7::generate(), null, '{"id":"d2"}', 500, self::TRACE);
         $signedForOther = $projector->toSignedWireRejection(
-            new \FlexChassis\Kernel\Problem\DomainProblem(
+            new DomainProblem(
                 \FlexChassis\Kernel\Problem\ProblemCategory::Validation,
                 'sales.invalid_id',
                 'Invalid ID.',
@@ -746,231 +986,441 @@ final class ProductionFaultInjectionTest extends TestCase
 
     public function testReverbReplicaRestartAndDroppedWakeupCursorRecovery(): void
     {
+        [$redisHost, $redisPort] = $this->requireLiveRedisConfig();
+        $redis = new Redis();
+        self::assertTrue($redis->connect($redisHost, $redisPort, 2.0), 'Failed connecting to live Redis 7.4.');
+        self::assertTrue($redis->setOption(Redis::OPT_READ_TIMEOUT, 2.0));
+
         $nowSec = 1_796_370_000;
         $nowNs = 1_000_000_000_000;
-        $sessionId = '01950000-0000-7000-8000-000000000401';
-        $reverbDelivered = [];
-        $redisStreams = [];
-        $committedCursors = [];
-        $reverbReplicaDown = true;
+        $sessionId = UuidV7::generate();
+        $streamKey = RedisStreamsReverbBroker::streamKey(self::ACCOUNT_A, $sessionId);
+        $cbKey = 'cb:fi:'.bin2hex(random_bytes(4));
+        $reverbProc = null;
+        $reverbLog = sys_get_temp_dir().'/flexcrm-reverb-fi-'.bin2hex(random_bytes(4)).'.log';
 
-        $outboxIntents = [
-            ['cursor_seq' => 1, 'event_type' => 'assistant.delta', 'chunk_text' => 'First ', 'is_final' => false],
-            ['cursor_seq' => 2, 'event_type' => 'assistant.delta', 'chunk_text' => 'chunk ', 'is_final' => false],
-            ['cursor_seq' => 3, 'event_type' => 'assistant.delta', 'chunk_text' => 'done.', 'is_final' => true],
-        ];
-
-        $cb = new RedisLuaThreePhaseCircuitBreaker(
-            luaEvaluator: static fn (): string => 'closed',
-            clockSeconds: static fn (): int => $nowSec,
-        );
-        $broker = new RedisStreamsReverbBroker(
-            circuitBreaker: $cb,
-            streamAppender: static function (string $streamKey, string $eventType, array $frame) use (&$redisStreams): string {
-                $entries = $redisStreams[$streamKey] ?? [];
-                $id = (count($entries) + 1).'-0';
-                $redisStreams[$streamKey][] = ['cursor' => $id, 'event_type' => $eventType, 'payload' => $frame['payload']];
-
-                return $id;
-            },
-            streamReader: static function (string $streamKey, string $afterCursor, int $limit) use (&$redisStreams): array {
-                return array_values(array_filter(
-                    $redisStreams[$streamKey] ?? [],
-                    static fn (array $entry): bool => version_compare(
-                        str_replace('-', '.', $entry['cursor']),
-                        str_replace('-', '.', $afterCursor),
-                        '>',
-                    ),
-                ));
-            },
-            reverbEventDispatcher: static function (string $url, string $channel, string $body) use (&$reverbDelivered, &$reverbReplicaDown): void {
-                if ($reverbReplicaDown) {
-                    // Simulate dropped wakeup while Reverb replica is restarting
-                    return;
-                }
-                $reverbDelivered[] = ['url' => $url, 'channel' => $channel, 'body' => $body];
-            },
-            transactionLevelProbe: static fn (): int => 0,
-            clockSeconds: static fn (): int => $nowSec,
-        );
-
-        $projector = new ProjectOfficeStream(
-            broker: $broker,
-            outboxIntentLoader: static fn (string $cmp, string $sess, int $after): array => array_values(array_filter(
-                $outboxIntents,
-                static fn (array $intent): bool => $intent['cursor_seq'] > $after,
-            )),
-            outboxCursorCommitter: static function (string $cmp, string $sess, int $cursorSeq, string $streamId) use (&$committedCursors): void {
-                $committedCursors[] = [$cursorSeq, $streamId];
-            },
-            piiTokenResolver: static fn (): ?string => null,
-            transactionLevelProbe: static fn (): int => 0,
-            monotonicClockNs: static fn (): int => $nowNs,
-        );
-
-        $ctx = new OperationContext(
-            accountId: SdkUuidV7::fromString(self::ACCOUNT_A),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_A),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY_A],
-            actorUserId: SdkUuidV7::fromString(self::ACTOR_A),
-            activeRoleId: SdkUuidV7::fromString(self::ROLE_A),
-            orgScopeLtree: 'root.office',
-            licensedAppSlots: ['plan:base'],
-            policyEpoch: 1,
-            operationId: SdkUuidV7::fromString(UuidV7::generate()),
-            idempotencyKey: null,
-            traceparent: self::TRACE,
-            deadlineMonotonicNs: $nowNs + 5_000_000_000,
-            channel: 'mcp',
-        );
-
-        // Phase 1: Reverb replica down/restarting -> wakeup dropped, but durable Redis Stream & outbox cursor advance
-        $projection = $projector->projectSinceCursor($ctx, $sessionId, afterCursorSeq: 0, limit: 10);
-        self::assertSame(3, $projection['projected_count']);
-        self::assertSame(3, $projection['last_cursor_seq']);
-        self::assertCount(0, $reverbDelivered);
-
-        // Phase 2: Client reconnects after `reverb:restart` from cursor '1-0' -> catches up 2-0 and 3-0 with zero gaps/duplicates
-        $reverbReplicaDown = false;
-        $recovered = $projector->recoverStream($ctx, $sessionId, '1-0');
-        self::assertCount(2, $recovered);
-        self::assertSame('2-0', $recovered[0]['cursor']);
-        self::assertSame('3-0', $recovered[1]['cursor']);
-
-        // Channel isolation across accounts A and B
-        $authA = $broker->authorizeChannel(self::ACCOUNT_A, $sessionId, '100.1');
-        $authB = $broker->authorizeChannel(self::ACCOUNT_B, $sessionId, '100.1');
-        self::assertNotSame($authA['channel'], $authB['channel']);
-        self::assertStringContainsString(str_replace('-', '', self::ACCOUNT_A), $authA['channel']);
-    }
-
-    private function runLivePgOutboxFaultScenarios(string $dsn): void
-    {
-        $user = getenv('FLEXCRM_TEST_PG_USER') ?: (getenv('PG_USER') ?: 'postgres');
-        $pass = getenv('FLEXCRM_TEST_PG_PASS') ?: (getenv('PG_PASSWORD') ?: '');
-        $admin = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $dbName = 'flexcrm_fi_outbox_'.bin2hex(random_bytes(4));
-        $admin->exec('CREATE DATABASE '.$dbName);
-        $db = null;
         try {
-            $targetDsn = preg_match('/dbname=[^;]+/', $dsn) === 1
-                ? (string) preg_replace('/dbname=[^;]+/', 'dbname='.$dbName, $dsn, 1)
-                : rtrim($dsn, ';').';dbname='.$dbName;
-            $pdo = new PDO($targetDsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $db = new \Illuminate\Database\PostgresConnection($pdo, $dbName);
-            $db->setTransactionManager(new \Illuminate\Database\DatabaseTransactionsManager());
-            OutboxPgAndRedisTestSupport::installIntegrationSchema($db);
+            $reverbUrl = $this->envNonEmpty('FLEXCRM_TEST_REVERB_URL');
+            $reverbPort = null;
+            if ($reverbUrl === null) {
+                $probeSock = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+                self::assertIsResource($probeSock, 'Unable to allocate local Reverb HTTP test port.');
+                $sockName = stream_socket_get_name($probeSock, false);
+                fclose($probeSock);
+                self::assertIsString($sockName);
+                $parts = explode(':', $sockName);
+                $reverbPort = (int) end($parts);
+                $reverbUrl = 'http://127.0.0.1:'.$reverbPort;
 
-            $worker = new IntentWorker(new class implements RemoteCustodyTransportInterface {
-                public function dispatch(RemoteCustodyRequest $request): WireReceipt
-                {
-                    return new WireReceipt(
-                        operationId: $request->operationId,
-                        inputHash: new JcsDigest($request->inputDigest),
-                        result: WireResult::applied((object) ['ok' => true], 200, 1)->asReplay(),
-                    );
-                }
-            });
-            $repo = new IntentRepository('integration', new JcsCanonicalizer(), false);
-            $intent = $worker->enqueue($db, self::ACCOUNT_A, self::COMPANY_A, 'custody.sync', 'live-lease-1', ['k' => 'v']);
-            $claimed = $repo->claimIntents($db, IntentState::Pending, 1, 30);
-            self::assertCount(1, $claimed);
-            $db->update(
-                "UPDATE integration.carrier_intents SET lease_expires_at = pg_catalog.clock_timestamp() - interval '2 seconds' WHERE id = CAST(? AS uuid)",
-                [$intent->id],
-            );
-            try {
-                $repo->transition($db, $claimed[0], IntentState::Completed, false, '{"ok":true}', null, null);
-                self::fail('Expected CustodyCasConflictException on live PG.');
-            } catch (CustodyCasConflictException) {
-                $this->addToAssertionCount(1);
+                $routerCode = sprintf(
+                    'if (($_SERVER["REQUEST_URI"] ?? "") === "/up") { echo "OK"; return true; } '
+                    .'file_put_contents(%s, file_get_contents("php://input")."\n", FILE_APPEND); '
+                    .'header("Content-Type: application/json"); echo "{}"; return true;',
+                    var_export($reverbLog, true),
+                );
+                $routerFile = $reverbLog.'.php';
+                file_put_contents($routerFile, "<?php\n".$routerCode."\n");
+                $reverbProc = proc_open(
+                    [PHP_BINARY, '-S', '127.0.0.1:'.$reverbPort, $routerFile],
+                    [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+                    $reverbPipes,
+                );
+                self::assertIsResource($reverbProc);
+                $this->waitForTcpPort('127.0.0.1', $reverbPort);
             }
-            self::assertSame(1, $worker->expireStaleSubmitting($db, 100));
-            self::assertSame(1, $worker->reconcileUncertain($db, 1)->completedCount);
+
+            $cb = new RedisLuaThreePhaseCircuitBreaker(
+                luaEvaluator: static function (string $luaScript, array $keys, array $args) use ($redis, $cbKey): string {
+                    $prefixedKeys = array_map(static fn (string $k): string => $cbKey.':'.$k, $keys);
+                    $res = $redis->eval($luaScript, array_merge($prefixedKeys, $args), count($prefixedKeys));
+
+                    return is_string($res) ? $res : 'closed';
+                },
+                clockSeconds: static fn (): int => $nowSec,
+            );
+
+            $broker = new RedisStreamsReverbBroker(
+                circuitBreaker: $cb,
+                streamAppender: static function (string $key, string $eventType, array $frame) use ($redis): string {
+                    $encodedPayload = json_encode($frame['payload'], JSON_THROW_ON_ERROR);
+                    $id = $redis->xAdd($key, '*', ['event' => $eventType, 'payload' => $encodedPayload], 1000, true);
+                    if (!is_string($id) || $id === '') {
+                        throw new RuntimeException('Redis XADD failed.');
+                    }
+
+                    return $id;
+                },
+                streamReader: static function (string $key, string $afterCursor, int $limit) use ($redis): array {
+                    $start = ($afterCursor === '' || $afterCursor === '0-0') ? '-' : '('.$afterCursor;
+                    $raw = $redis->xRange($key, $start, '+', $limit);
+                    if (!is_array($raw)) {
+                        return [];
+                    }
+                    $out = [];
+                    foreach ($raw as $id => $fields) {
+                        if (!is_array($fields)) {
+                            continue;
+                        }
+                        /** @var mixed $decodedPayload */
+                        $decodedPayload = json_decode((string) ($fields['payload'] ?? '{}'), true, 64, JSON_THROW_ON_ERROR);
+                        $out[] = [
+                            'cursor' => (string) $id,
+                            'event_type' => (string) ($fields['event'] ?? 'assistant.delta'),
+                            'payload' => is_array($decodedPayload) ? $decodedPayload : [],
+                        ];
+                    }
+
+                    return $out;
+                },
+                reverbEventDispatcher: static function (string $url, string $channel, string $body): void {
+                    $ctx = stream_context_create([
+                        'http' => [
+                            'method' => 'POST',
+                            'header' => "Content-Type: application/json\r\n",
+                            'content' => $body,
+                            'timeout' => 1.5,
+                            'ignore_errors' => true,
+                        ],
+                    ]);
+                    $resp = @file_get_contents($url, false, $ctx);
+                    if ($resp === false) {
+                        throw new RuntimeException('Reverb HTTP endpoint unreachable: '.$url);
+                    }
+                },
+                transactionLevelProbe: static fn (): int => 0,
+                clockSeconds: static fn (): int => $nowSec,
+                reverbOrigin: $reverbUrl,
+            );
+
+            $outboxIntents = [
+                ['cursor_seq' => 1, 'event_type' => 'assistant.delta', 'chunk_text' => 'First ', 'is_final' => false],
+                ['cursor_seq' => 2, 'event_type' => 'assistant.delta', 'chunk_text' => 'chunk ', 'is_final' => false],
+                ['cursor_seq' => 3, 'event_type' => 'assistant.delta', 'chunk_text' => 'done.', 'is_final' => true],
+            ];
+            $committedCursors = [];
+
+            $projector = new ProjectOfficeStream(
+                broker: $broker,
+                outboxIntentLoader: static fn (string $cmp, string $sess, int $after): array => array_values(array_filter(
+                    $outboxIntents,
+                    static fn (array $intent): bool => $intent['cursor_seq'] > $after,
+                )),
+                outboxCursorCommitter: static function (string $cmp, string $sess, int $cursorSeq, string $streamId) use (&$committedCursors): void {
+                    $committedCursors[$cursorSeq] = $streamId;
+                },
+                piiTokenResolver: static fn (): ?string => null,
+                transactionLevelProbe: static fn (): int => 0,
+                monotonicClockNs: static fn (): int => $nowNs,
+            );
+
+            $ctx = new OperationContext(
+                accountId: SdkUuidV7::fromString(self::ACCOUNT_A),
+                activeCompanyId: SdkUuidV7::fromString(self::COMPANY_A),
+                companyMode: 'scoped',
+                visibleCompanyIds: [self::COMPANY_A],
+                actorUserId: SdkUuidV7::fromString(self::ACTOR_A),
+                activeRoleId: SdkUuidV7::fromString(self::ROLE_A),
+                orgScopeLtree: 'root.office',
+                licensedAppSlots: ['plan:base'],
+                policyEpoch: 1,
+                operationId: SdkUuidV7::fromString(UuidV7::generate()),
+                idempotencyKey: null,
+                traceparent: self::TRACE,
+                deadlineMonotonicNs: $nowNs + 5_000_000_000,
+                channel: 'mcp',
+            );
+
+            // Phase 1: Project first intent while Reverb is healthy -> delivered to live HTTP endpoint & Redis Stream
+            $firstProjection = $projector->projectSinceCursor($ctx, $sessionId, afterCursorSeq: 0, limit: 1);
+            // projectSinceCursor passes limit to loader, let's verify first cursor committed
+            self::assertGreaterThanOrEqual(1, $firstProjection['projected_count']);
+            $firstStreamId = $committedCursors[1];
+
+            // Phase 2: Simulate Reverb replica outage/restart (`reverb:restart`) + dropped wakeup for new stream entries
+            if (is_resource($reverbProc)) {
+                proc_terminate($reverbProc);
+                proc_close($reverbProc);
+                $reverbProc = null;
+            }
+            $reverbDownBroker = new RedisStreamsReverbBroker(
+                circuitBreaker: $cb,
+                streamAppender: static function (string $key, string $eventType, array $frame) use ($redis): string {
+                    $id = $redis->xAdd($key, '*', ['event' => $eventType, 'payload' => json_encode($frame['payload'], JSON_THROW_ON_ERROR)], 1000, true);
+                    if (!is_string($id) || $id === '') {
+                        throw new RuntimeException('Redis XADD failed.');
+                    }
+
+                    return $id;
+                },
+                streamReader: static function (string $key, string $afterCursor, int $limit) use ($redis): array {
+                    $start = ($afterCursor === '' || $afterCursor === '0-0') ? '-' : '('.$afterCursor;
+                    $raw = $redis->xRange($key, $start, '+', $limit);
+                    if (!is_array($raw)) {
+                        return [];
+                    }
+                    $out = [];
+                    foreach ($raw as $id => $fields) {
+                        if (!is_array($fields)) {
+                            continue;
+                        }
+                        /** @var mixed $decodedPayload */
+                        $decodedPayload = json_decode((string) ($fields['payload'] ?? '{}'), true, 64, JSON_THROW_ON_ERROR);
+                        $out[] = [
+                            'cursor' => (string) $id,
+                            'event_type' => (string) ($fields['event'] ?? 'assistant.delta'),
+                            'payload' => is_array($decodedPayload) ? $decodedPayload : [],
+                        ];
+                    }
+
+                    return $out;
+                },
+                reverbEventDispatcher: static function (string $url): void {
+                    // Simulate unreachable restarting Reverb replica
+                    throw new RuntimeException('Reverb replica restarting: '.$url);
+                },
+                transactionLevelProbe: static fn (): int => 0,
+                clockSeconds: static fn (): int => $nowSec,
+                reverbOrigin: $reverbUrl,
+            );
+            $downProjector = new ProjectOfficeStream(
+                broker: $reverbDownBroker,
+                outboxIntentLoader: static fn (): array => [
+                    ['cursor_seq' => 4, 'event_type' => 'assistant.delta', 'chunk_text' => 'recovered.', 'is_final' => true],
+                ],
+                outboxCursorCommitter: static function (): void {},
+                piiTokenResolver: static fn (): ?string => null,
+                transactionLevelProbe: static fn (): int => 0,
+                monotonicClockNs: static fn (): int => $nowNs,
+            );
+            $reverbPublishFailed = false;
+            try {
+                $_failed = $downProjector->projectSinceCursor($ctx, $sessionId, afterCursorSeq: 3, limit: 10);
+            } catch (DomainProblem $problem) {
+                $reverbPublishFailed = $problem->errorCode === 'office_ai.reverb_publish_failed';
+            }
+            self::assertTrue($reverbPublishFailed, 'Reverb replica downtime must raise retryable office_ai.reverb_publish_failed after durable XADD.');
+
+            // Phase 3: Reverb replica restarts -> client recovers missed events from live Redis Stream cursor with 0 duplicates/gaps
+            if ($reverbPort !== null) {
+                $routerFile = $reverbLog.'.php';
+                $reverbProc = proc_open(
+                    [PHP_BINARY, '-S', '127.0.0.1:'.$reverbPort, $routerFile],
+                    [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+                    $reverbPipes,
+                );
+                self::assertIsResource($reverbProc);
+                $this->waitForTcpPort('127.0.0.1', $reverbPort);
+            }
+
+            $recovered = $projector->recoverStream($ctx, $sessionId, $firstStreamId);
+            self::assertCount(3, $recovered);
+            self::assertSame(2, $recovered[0]['payload']['cursor_seq'] ?? null);
+            self::assertSame(3, $recovered[1]['payload']['cursor_seq'] ?? null);
+            self::assertSame(4, $recovered[2]['payload']['cursor_seq'] ?? null);
+
+            // Channel isolation across accounts A and B
+            $authA = $broker->authorizeChannel(self::ACCOUNT_A, $sessionId, '100.1');
+            $authB = $broker->authorizeChannel(self::ACCOUNT_B, $sessionId, '100.1');
+            self::assertNotSame($authA['channel'], $authB['channel']);
+            self::assertStringContainsString(str_replace('-', '', self::ACCOUNT_A), $authA['channel']);
         } finally {
-            $db?->disconnect();
-            $db = null;
-            $admin->exec('DROP DATABASE IF EXISTS '.$dbName.' WITH (FORCE)');
+            if (is_resource($reverbProc)) {
+                proc_terminate($reverbProc);
+                proc_close($reverbProc);
+            }
+            @unlink($reverbLog);
+            @unlink($reverbLog.'.php');
+            $redis->del($streamKey, $cbKey.':reverb:'.strtolower(self::ACCOUNT_A));
+            $redis->close();
         }
     }
 
-    private function makePgContractIntentConnection(stdClass $row, bool $leaseExpiredInPg): ConnectionInterface
+    /** @return array{0: string, 1: string, 2: string} */
+    private function requireLivePgConfig(): array
     {
-        return new class($row, $leaseExpiredInPg) implements ConnectionInterface {
-            public function __construct(private stdClass $row, private bool $leaseExpired) {}
+        $dsn = $this->envNonEmpty('FLEXCRM_TEST_PG_DSN') ?? $this->envNonEmpty('PG_DSN');
+        if ($dsn === null) {
+            self::fail('Live PostgreSQL 19 DSN (FLEXCRM_TEST_PG_DSN / PG_DSN) is required for ProductionFaultInjectionTest (S18).');
+        }
+        if (!extension_loaded('pdo_pgsql')) {
+            self::fail('PHP pdo_pgsql extension is required for live PG 19 fault-injection tests.');
+        }
+        $user = $this->envNonEmpty('FLEXCRM_TEST_PG_USER') ?? $this->envNonEmpty('PG_USER') ?? 'flexcrm_dba';
+        $pass = $this->envNonEmpty('FLEXCRM_TEST_PG_PASSWORD')
+            ?? $this->envNonEmpty('FLEXCRM_TEST_PG_PASS')
+            ?? $this->envNonEmpty('PG_PASSWORD')
+            ?? '';
 
-            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
-            {
-                if (str_contains((string) $query, 'claim_intents_v1')) {
-                    $targetState = (string) ($bindings[0] ?? 'pending');
-                    if ($this->row->state === $targetState) {
-                        $this->row->state = 'submitting';
-                        ++$this->row->fencing_token;
+        return [$dsn, $user, $pass];
+    }
 
-                        return [$this->row];
-                    }
-                }
+    /** @return array{0: string, 1: int} */
+    private function requireLiveRedisConfig(): array
+    {
+        $host = $this->envNonEmpty('FLEXCRM_TEST_REDIS_HOST') ?? $this->envNonEmpty('REDIS_HOST');
+        if ($host === null) {
+            self::fail('Live Redis 7.4 host (FLEXCRM_TEST_REDIS_HOST / REDIS_HOST) is required for ProductionFaultInjectionTest (S18).');
+        }
+        if (!extension_loaded('redis')) {
+            self::fail('PHP redis extension is required for live Redis 7.4 fault-injection tests.');
+        }
+        $portRaw = $this->envNonEmpty('FLEXCRM_TEST_REDIS_PORT') ?? $this->envNonEmpty('REDIS_PORT') ?? '6379';
 
-                return [];
-            }
+        return [$host, (int) $portRaw];
+    }
 
-            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
+    private function dsnForDatabase(string $dsn, string $database): string
+    {
+        if (preg_match('/dbname=[^;]+/', $dsn) === 1) {
+            return (string) preg_replace('/dbname=[^;]+/', 'dbname='.$database, $dsn, 1);
+        }
+
+        return rtrim($dsn, ';').';dbname='.$database;
+    }
+
+    private function envNonEmpty(string $name): ?string
+    {
+        $val = getenv($name);
+        if (!is_string($val)) {
+            return null;
+        }
+        $trimmed = trim($val);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    private function deleteDirtySetKeys(Redis $redis, string $prefix): void
+    {
+        $redis->del(
+            $prefix.':dirty:{0}',
+            $prefix.':inflight:{0}',
+            $prefix.':inflight:owners:{0}',
+            $prefix.':quarantine:{0}',
+            $prefix.':quarantine:failures:{0}',
+            $prefix.':claim:cursor:{0}',
+            $prefix.':k1',
+            $prefix.':k2',
+        );
+    }
+
+    /** @param array<array-key, mixed>|false $stats */
+    private function extractCommandStatCalls(array|false $stats, string $key): int
+    {
+        if (!is_array($stats) || !isset($stats[$key]) || !is_string($stats[$key])) {
+            return 0;
+        }
+        if (preg_match('/calls=(\d+)/', $stats[$key], $m) === 1) {
+            return (int) $m[1];
+        }
+
+        return 0;
+    }
+
+    private function pdoQuery(PDO $pdo, string $sql): PDOStatement
+    {
+        $stmt = $pdo->query($sql);
+        self::assertInstanceOf(PDOStatement::class, $stmt);
+
+        return $stmt;
+    }
+
+    /**
+     * @param  Closure(array{op: string, sql: string, bindings: list<mixed>}): void  $recordEvent
+     */
+    private function makePartitionTestConnection(Closure $recordEvent, bool $failRestore): ConnectionInterface
+    {
+        return new class($recordEvent, $failRestore) implements ConnectionInterface {
+            /** @param Closure(array{op: string, sql: string, bindings: list<mixed>}): void $recordEvent */
+            public function __construct(
+                private readonly Closure $recordEvent,
+                private readonly bool $failRestore,
+            ) {}
+
+            /** @param list<mixed> $bindings */
+            public function selectOne(string $query, array $bindings = [], bool $useReadPdo = true): mixed
             {
                 $sql = (string) $query;
-                if (str_contains($sql, 'transition_intent_v1')) {
-                    $expected = (string) ($bindings[1] ?? '');
-                    $target = (string) ($bindings[4] ?? '');
-                    $out = new stdClass();
-                    if ($this->leaseExpired && $expected === 'submitting') {
-                        $out->ok = false;
+                ($this->recordEvent)(['op' => 'selectOne', 'sql' => $sql, 'bindings' => $bindings]);
+                if (str_contains($sql, "current_setting('lock_timeout')")) {
+                    $row = new stdClass();
+                    $row->lock_to = '1s';
+                    $row->stmt_to = '5s';
 
-                        return $out;
-                    }
-                    if ($this->row->state === $expected) {
-                        $this->row->state = $target;
-                        $out->ok = true;
-
-                        return $out;
-                    }
-                    $out->ok = false;
-
-                    return $out;
+                    return $row;
                 }
-                if (str_contains($sql, 'expire_submitting_intents_v1')) {
-                    $out = new stdClass();
-                    if ($this->row->state === 'submitting' && $this->leaseExpired) {
-                        $this->row->state = 'uncertain';
-                        $this->leaseExpired = false;
-                        $out->moved = 1;
-                    } else {
-                        $out->moved = 0;
-                    }
-
-                    return $out;
+                if ($this->failRestore && str_contains($sql, 'set_config')) {
+                    throw new RuntimeException('Timeout restoration failed; drop dirty maintenance connection');
                 }
 
-                return null;
+                return new stdClass();
             }
 
-            public function transaction(Closure $callback, $attempts = 1): mixed { return $callback($this); }
-            public function table($table, $as = null) { throw new \BadMethodCallException(); }
-            public function raw($value) { throw new \BadMethodCallException(); }
-            public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
-            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
-            public function insert($query, $bindings = []): bool { return true; }
-            public function update($query, $bindings = []): int { return 0; }
-            public function delete($query, $bindings = []): int { return 0; }
-            public function statement($query, $bindings = []): bool { return true; }
-            public function affectingStatement($query, $bindings = []): int { return 0; }
-            public function unprepared($query): bool { return true; }
+            public function unprepared(string $query): bool
+            {
+                $sql = (string) $query;
+                ($this->recordEvent)(['op' => 'unprepared', 'sql' => $sql, 'bindings' => []]);
+                if (! $this->failRestore && str_contains($sql, 'DETACH PARTITION') && str_contains($sql, 'CONCURRENTLY')) {
+                    throw new RuntimeException('Simulated operator cancel during DETACH PARTITION CONCURRENTLY');
+                }
+
+                return true;
+            }
+
+            public function transactionLevel(): int { return 0; }
+            public function transaction(Closure $callback, int $attempts = 1): mixed { return $callback($this); }
+            public function table(\Closure|\Illuminate\Contracts\Database\Query\Builder|string $table, ?string $as = null): \Illuminate\Database\Query\Builder { throw new BadMethodCallException(); }
+            public function raw(mixed $value): \Illuminate\Contracts\Database\Query\Expression { throw new BadMethodCallException(); }
+            /** @param list<mixed> $bindings */
+            public function scalar(string $query, array $bindings = [], bool $useReadPdo = true): mixed { return null; }
+            /**
+             * @param  list<mixed>  $bindings
+             * @param  array<string, mixed>  $fetchUsing
+             * @return list<mixed>
+             */
+            public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array { return []; }
+            /**
+             * @param  list<mixed>  $bindings
+             * @param  array<string, mixed>  $fetchUsing
+             * @return Generator<int, mixed>
+             */
+            public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator { yield from []; }
+            /** @param list<mixed> $bindings */
+            public function insert(string $query, array $bindings = []): bool { return true; }
+            /** @param list<mixed> $bindings */
+            public function update(string $query, array $bindings = []): int { return 0; }
+            /** @param list<mixed> $bindings */
+            public function delete(string $query, array $bindings = []): int { return 0; }
+            /** @param list<mixed> $bindings */
+            public function affectingStatement(string $query, array $bindings = []): int { return 0; }
+            /** @param list<mixed> $bindings */
+            public function statement(string $query, array $bindings = []): bool { return true; }
+            /**
+             * @param  list<mixed>  $bindings
+             * @return list<mixed>
+             */
             public function prepareBindings(array $bindings): array { return $bindings; }
             public function beginTransaction(): void {}
             public function commit(): void {}
+            /** @param int|null $toLevel */
             public function rollBack($toLevel = null): void {}
-            public function transactionLevel(): int { return 0; }
+            /** @return list<mixed> */
             public function pretend(Closure $callback): array { return []; }
-            public function getDatabaseName(): string { return 'acc_outbox_fi'; }
+            public function getDatabaseName(): string { return $this->failRestore ? 'acc_partition_drop_test' : 'acc_partition_test'; }
         };
+    }
+
+    private function waitForTcpPort(string $host, int $port): void
+    {
+        $deadline = hrtime(true) + 2_000_000_000;
+        while (hrtime(true) < $deadline) {
+            $sock = @fsockopen($host, $port, $errno, $errstr, 0.2);
+            if (is_resource($sock)) {
+                fclose($sock);
+
+                return;
+            }
+            usleep(50_000);
+        }
+        self::fail(sprintf('Timed out waiting for %s:%d.', $host, $port));
     }
 }

@@ -102,6 +102,12 @@ $emit = static function (array $payload, int $exitCode) use ($jsonMode, $receipt
 };
 
 try {
+    $bootstrap = $root.'/packages/runtime/src/bootstrap.php';
+    if (!is_file($bootstrap)) {
+        throw new RuntimeException('Chassis runtime bootstrap not found.');
+    }
+    require_once $bootstrap;
+
     $registry = new PresetRegistry();
     $presetsDir = $root.'/tools/provision-sim/presets';
 
@@ -119,12 +125,6 @@ try {
         $result = $simulator->simulate($presetOpt, $profileOpt);
         $emit($result, ($result['passed'] ?? false) === true ? 0 : 1);
     }
-
-    $bootstrap = $root.'/packages/runtime/src/bootstrap.php';
-    if (!is_file($bootstrap)) {
-        throw new RuntimeException('Chassis runtime bootstrap not found.');
-    }
-    require_once $bootstrap;
 
     if ($command === 'run') {
         $presetName = $positional[0] ?? '';

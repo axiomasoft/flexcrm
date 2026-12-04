@@ -53,7 +53,9 @@ final class ProvisionSimPresetValidationTest extends TestCase
             $path = $this->repoRoot.'/tools/provision-sim/presets/'.$presetName.'.json';
             self::assertFileExists($path);
 
-            $raw = (string) file_get_contents($path);
+            $raw = file_get_contents($path);
+            self::assertIsString($raw);
+            /** @var mixed $decoded */
             $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
             self::assertIsArray($decoded);
             self::assertSame('1.0.0', $decoded['schema_version'] ?? null);
@@ -63,18 +65,23 @@ final class ProvisionSimPresetValidationTest extends TestCase
             $this->assertZeroFloatsRecursive($decoded, $presetName);
 
             $preset = $decoded['preset'];
-            self::assertSame($presetName, $preset['name']);
+            self::assertIsArray($preset);
+            self::assertSame($presetName, $preset['name'] ?? null);
             $expected = $this->sortKeysRecursive($registry->get($presetName, PresetRegistry::PROFILE_M1_MVP));
             self::assertSame($expected, $preset);
 
+            $accounts = $preset['accounts'] ?? null;
+            self::assertIsArray($accounts);
+
             // Validate ProvisionAccountCommand canonical schema compatibility for every account
-            foreach ($preset['accounts'] as $idx => $accountSpec) {
+            foreach ($accounts as $idx => $accountSpec) {
+                self::assertIsArray($accountSpec);
                 $payload = $registry->buildCommandPayload(
                     $preset,
                     $accountSpec,
                     UuidV7::generate(),
-                    'sim:'.$presetName.':'.$idx.':a1b2c3d4',
-                    'a1b2c3d4-'.$idx,
+                    'sim:'.$presetName.':'.(string) $idx.':a1b2c3d4',
+                    'a1b2c3d4-'.(string) $idx,
                     true,
                 );
                 $canonical = ProvisioningWireCodec::canonical(json_encode($payload, JSON_THROW_ON_ERROR));
@@ -88,38 +95,66 @@ final class ProvisionSimPresetValidationTest extends TestCase
     public function testBasePerSeatPresetEnforcesSlotsStorageSnapshotAndNegativeGuards(): void
     {
         $path = $this->repoRoot.'/tools/provision-sim/presets/base_per_seat.json';
-        /** @var array{preset: array<string, mixed>} $doc */
-        $doc = json_decode((string) file_get_contents($path), true, 64, JSON_THROW_ON_ERROR);
-        $preset = $doc['preset'];
+        $raw = file_get_contents($path);
+        self::assertIsString($raw);
+        /** @var mixed $doc */
+        $doc = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        self::assertIsArray($doc);
+        $preset = $doc['preset'] ?? null;
+        self::assertIsArray($preset);
+        $seatStorage = $preset['seat_storage'] ?? null;
+        self::assertIsArray($seatStorage);
 
         self::assertSame(
             'access.acc_app_seat_assignments',
-            $preset['seat_storage']['tenant_assignments_table'] ?? null,
+            $seatStorage['tenant_assignments_table'] ?? null,
         );
         self::assertSame(
             'access.acc_seat_pool_caps',
-            $preset['seat_storage']['tenant_pool_caps_table'] ?? null,
+            $seatStorage['tenant_pool_caps_table'] ?? null,
         );
 
-        foreach (array_keys($preset['seat_pools']) as $slotKey) {
+        $seatPools = $preset['seat_pools'] ?? null;
+        self::assertIsArray($seatPools);
+        foreach ($seatPools as $slotKey => $poolSpec) {
             self::assertMatchesRegularExpression('/\A(?:plan|app|addon|pack):[a-z0-9_]+\z/', (string) $slotKey);
+            self::assertIsArray($poolSpec);
         }
-        self::assertSame(10, $preset['seat_pools']['plan:base']['purchased_seats']);
-        self::assertSame(3, $preset['seat_pools']['app:construction']['purchased_seats']);
-        self::assertSame(5, $preset['seat_pools']['app:construction_external']['purchased_seats']);
-        self::assertSame(2, $preset['seat_pools']['app:hospitality']['purchased_seats']);
-        self::assertSame(10, $preset['seat_pools']['addon:ai_pro']['purchased_seats']);
+        self::assertSame(10, $seatPools['plan:base']['purchased_seats'] ?? null);
+        self::assertSame(3, $seatPools['app:construction']['purchased_seats'] ?? null);
+        self::assertSame(5, $seatPools['app:construction_external']['purchased_seats'] ?? null);
+        self::assertSame(2, $seatPools['app:hospitality']['purchased_seats'] ?? null);
+        self::assertSame(10, $seatPools['addon:ai_pro']['purchased_seats'] ?? null);
 
         // Run ProvisionSimulator domain verification on all 3 production presets
         $simulator = new ProvisionSimulator($this->repoRoot, new PresetRegistry());
         $result = $simulator->evaluatePresetContracts('all', PresetRegistry::PROFILE_M1_MVP);
         self::assertTrue($result['passed']);
-        self::assertTrue($result['presets']['base_per_seat']['passed']);
-        self::assertLessThan(16384, $result['presets']['base_per_seat']['snapshot_bytes']);
-        self::assertTrue($result['presets']['base_per_seat']['custody_proof_verified']);
-        self::assertTrue($result['presets']['base_per_seat']['owner_bypass_blocked']);
-        self::assertTrue($result['presets']['base_per_seat']['transfer_10_of_10_passed']);
-        self::assertTrue($result['presets']['base_per_seat']['grace_to_excess_readonly_passed']);
+        $presetsResult = $result['presets'];
+        self::assertIsArray($presetsResult);
+        $baseRes = $presetsResult['base_per_seat'];
+        self::assertIsArray($baseRes);
+        self::assertTrue($baseRes['passed']);
+        self::assertLessThan(16384, $baseRes['snapshot_bytes']);
+        self::assertTrue($baseRes['custody_proof_verified']);
+        self::assertTrue($baseRes['oversell_11th_rejected_402']);
+        self::assertTrue($baseRes['owner_bypass_blocked']);
+        self::assertTrue($baseRes['transfer_10_of_10_passed']);
+        self::assertTrue($baseRes['stale_epoch_proof_rejected']);
+        self::assertTrue($baseRes['grace_14d_verified']);
+        self::assertTrue($baseRes['pinned_priority_selected']);
+        self::assertTrue($baseRes['grace_to_excess_readonly_passed']);
+
+        $aifinaRes = $presetsResult['aifina_federated'];
+        self::assertIsArray($aifinaRes);
+        self::assertTrue($aifinaRes['passed']);
+        self::assertTrue($aifinaRes['federated_shell_placement_verified']);
+
+        $entRes = $presetsResult['enterprise_full'];
+        self::assertIsArray($entRes);
+        self::assertTrue($entRes['passed']);
+        self::assertTrue($entRes['fls_four_contours_verified']);
+        self::assertTrue($entRes['golden_template_digest_verified']);
 
         // Negative: forged 11th seat without CP key signature is rejected by SignedTariffGate
         $cpKeys = sodium_crypto_sign_keypair();
@@ -194,19 +229,27 @@ final class ProvisionSimPresetValidationTest extends TestCase
     public function testAifinaFederatedPresetValidatesAppManifestV2IsolationAndMcpGate(): void
     {
         $path = $this->repoRoot.'/tools/provision-sim/presets/aifina_federated.json';
-        /** @var array{preset: array<string, mixed>} $doc */
-        $doc = json_decode((string) file_get_contents($path), true, 64, JSON_THROW_ON_ERROR);
-        $preset = $doc['preset'];
+        $raw = file_get_contents($path);
+        self::assertIsString($raw);
+        /** @var mixed $doc */
+        $doc = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        self::assertIsArray($doc);
+        $preset = $doc['preset'] ?? null;
+        self::assertIsArray($preset);
+        $federation = $preset['federation'] ?? null;
+        self::assertIsArray($federation);
 
-        self::assertTrue($preset['federation']['external_db_isolation']);
-        self::assertSame(0, $preset['federation']['direct_db_connections']);
-        self::assertSame('first_party_sibling', $preset['federation']['trust_tier']);
-        self::assertSame('app:accounting', $preset['federation']['slot_key']);
-        self::assertSame('iFina', $preset['federation']['brand']);
-        self::assertSame('aifina', $preset['federation']['slug']);
+        self::assertTrue($federation['external_db_isolation'] ?? false);
+        self::assertSame(0, $federation['direct_db_connections'] ?? null);
+        self::assertSame('first_party_sibling', $federation['trust_tier'] ?? null);
+        self::assertSame('app:accounting', $federation['slot_key'] ?? null);
+        self::assertSame('iFina', $federation['brand'] ?? null);
+        self::assertSame('aifina', $federation['slug'] ?? null);
 
+        $appManifestV2 = $preset['app_manifest_v2'] ?? null;
+        self::assertIsArray($appManifestV2);
         $compiler = new ManifestCompiler();
-        $manifestJson = json_encode($preset['app_manifest_v2'], JSON_THROW_ON_ERROR);
+        $manifestJson = json_encode($appManifestV2, JSON_THROW_ON_ERROR);
         $validated = $compiler->validateAppManifestV2($manifestJson);
         self::assertSame('aifina', $validated['slug']);
         self::assertSame('first_party_sibling', $validated['trust_tier']);
@@ -214,7 +257,7 @@ final class ProvisionSimPresetValidationTest extends TestCase
         self::assertNull($validated['database']);
 
         // Negative: direct external DB connection config in iFina manifest must be rejected
-        $tamperedManifest = $preset['app_manifest_v2'];
+        $tamperedManifest = $appManifestV2;
         $tamperedManifest['database'] = [
             'schema_name' => 'vert_aifina',
             'schema_set_name' => 'vert-aifina',
@@ -296,40 +339,105 @@ final class ProvisionSimPresetValidationTest extends TestCase
     public function testEnterpriseFullPresetAndToolsBinDbSync(): void
     {
         $path = $this->repoRoot.'/tools/provision-sim/presets/enterprise_full.json';
-        /** @var array{preset: array<string, mixed>} $doc */
-        $doc = json_decode((string) file_get_contents($path), true, 64, JSON_THROW_ON_ERROR);
-        $preset = $doc['preset'];
+        $raw = file_get_contents($path);
+        self::assertIsString($raw);
+        /** @var mixed $doc */
+        $doc = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        self::assertIsArray($doc);
+        $preset = $doc['preset'] ?? null;
+        self::assertIsArray($preset);
+        $accounts = $preset['accounts'] ?? null;
+        self::assertIsArray($accounts);
+        $firstAccount = $accounts[0] ?? null;
+        self::assertIsArray($firstAccount);
+        $initialCompanies = $firstAccount['initial_companies'] ?? null;
+        self::assertIsArray($initialCompanies);
+        $securityPosture = $preset['security_posture'] ?? null;
+        self::assertIsArray($securityPosture);
 
-        self::assertCount(3, $preset['accounts'][0]['initial_companies']);
+        self::assertCount(3, $initialCompanies);
         self::assertCount(33, ClusterRoleCatalog::roleDefinitions());
-        self::assertSame(33, $preset['security_posture']['cluster_roles_count']);
-        self::assertSame(['read', 'write', 'query_anti_oracle', 'export_mcp_rag'], $preset['security_posture']['fls_contours']);
+        self::assertSame(33, $securityPosture['cluster_roles_count'] ?? null);
+        self::assertSame(['read', 'write', 'query_anti_oracle', 'export_mcp_rag'], $securityPosture['fls_contours'] ?? null);
 
-        // Verify tools/bin/db enforces strict UUIDv7 account:<uuid> and supports canonical tenant_binding
-        $dbToolSource = (string) file_get_contents($this->repoRoot.'/tools/bin/db');
+        // Verify tools/bin/db enforces strict UUIDv7 account:<uuid>, passes expectedRefRegex in catalog(), and supports canonical tenant_binding
+        $dbToolSource = file_get_contents($this->repoRoot.'/tools/bin/db');
+        self::assertIsString($dbToolSource);
         self::assertStringContainsString('-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-', $dbToolSource);
+        self::assertStringContainsString('expectedRefRegex:', $dbToolSource);
         self::assertStringContainsString('SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding', $dbToolSource);
 
         // Negative: float in preset payload must throw
         $registry = new PresetRegistry();
         $bad = $registry->get('base_per_seat', PresetRegistry::PROFILE_M1_MVP);
-        $bad['quota_overrides']['org.seats.max'] = 10.5;
+        $badQuotaOverrides = is_array($bad['quota_overrides'] ?? null) ? $bad['quota_overrides'] : [];
+        $badQuotaOverrides['org.seats.max'] = 10.5;
+        $bad['quota_overrides'] = $badQuotaOverrides;
+        $badAccounts = $bad['accounts'];
+        self::assertIsArray($badAccounts);
+        self::assertIsArray($badAccounts[0]);
         $this->expectException(InvalidArgumentException::class);
-        $registry->buildCommandPayload($bad, $bad['accounts'][0], UuidV7::generate(), 'sim:float-neg', 'neg');
+        $registry->buildCommandPayload($bad, $badAccounts[0], UuidV7::generate(), 'sim:float-neg', 'neg');
     }
 
     public function testLiveProvisionSimulatorFailsClosedWithoutControlPlaneEnv(): void
     {
-        $simulator = new ProvisionSimulator($this->repoRoot, new PresetRegistry());
-        $dbHost = getenv('DB_HOST');
-        $cpHost = getenv('FLEXCRM_DB_CONTROL_HOST');
-        if ((!is_string($dbHost) || $dbHost === '') && (!is_string($cpHost) || $cpHost === '')) {
+        $prevDbHost = getenv('DB_HOST');
+        $prevCpHost = getenv('FLEXCRM_DB_CONTROL_HOST');
+        putenv('DB_HOST');
+        putenv('FLEXCRM_DB_CONTROL_HOST');
+
+        try {
+            $simulator = new ProvisionSimulator($this->repoRoot, new PresetRegistry());
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('Live PostgreSQL control plane environment');
             $_res = $simulator->simulate('all', PresetRegistry::PROFILE_M1_MVP, requireLiveDb: true);
-        } else {
-            $res = $simulator->simulate('all', PresetRegistry::PROFILE_M1_MVP, requireLiveDb: true);
-            self::assertTrue($res['passed']);
+        } finally {
+            putenv($prevDbHost === false ? 'DB_HOST' : 'DB_HOST='.$prevDbHost);
+            putenv($prevCpHost === false ? 'FLEXCRM_DB_CONTROL_HOST' : 'FLEXCRM_DB_CONTROL_HOST='.$prevCpHost);
+        }
+    }
+
+    public function testLiveProvisionSimulatorFailsClosedUnderUnitSinkholeEnvAndEmptyAccounts(): void
+    {
+        $prevChassis = getenv('CHASSIS_UNIT_TEST');
+        $prevDbHost = getenv('DB_HOST');
+        $prevDbPort = getenv('DB_PORT');
+        $prevDbUser = getenv('DB_USERNAME');
+        $prevCpHost = getenv('FLEXCRM_DB_CONTROL_HOST');
+
+        putenv('CHASSIS_UNIT_TEST=1');
+        putenv('DB_HOST=127.0.0.1');
+        putenv('DB_PORT=1');
+        putenv('DB_USERNAME=unit_sinkhole');
+        putenv('FLEXCRM_DB_CONTROL_HOST=127.0.0.1');
+
+        try {
+            $simulator = new ProvisionSimulator($this->repoRoot, new PresetRegistry());
+            $caught = false;
+            try {
+                $_res = $simulator->simulate('all', PresetRegistry::PROFILE_M1_MVP, requireLiveDb: true);
+            } catch (RuntimeException $e) {
+                $caught = str_contains($e->getMessage(), 'Live PostgreSQL control plane environment');
+            }
+            self::assertTrue($caught, 'Sinkhole env must fail closed with RuntimeException instead of connecting to 127.0.0.1:1.');
+
+            // Also verify empty account_ids never vacuously passes V1-V8
+            $emptySim = new ProvisionSimulator(
+                $this->repoRoot,
+                new PresetRegistry(),
+                liveRunner: static fn (): array => ['ok' => true, 'account_ids' => []],
+                liveVerifier: static fn (): array => ['ok' => true],
+            );
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('returned zero account_ids');
+            $_empty = $emptySim->simulate('base_per_seat', PresetRegistry::PROFILE_M1_MVP, requireLiveDb: true);
+        } finally {
+            putenv($prevChassis === false ? 'CHASSIS_UNIT_TEST' : 'CHASSIS_UNIT_TEST='.$prevChassis);
+            putenv($prevDbHost === false ? 'DB_HOST' : 'DB_HOST='.$prevDbHost);
+            putenv($prevDbPort === false ? 'DB_PORT' : 'DB_PORT='.$prevDbPort);
+            putenv($prevDbUser === false ? 'DB_USERNAME' : 'DB_USERNAME='.$prevDbUser);
+            putenv($prevCpHost === false ? 'FLEXCRM_DB_CONTROL_HOST' : 'FLEXCRM_DB_CONTROL_HOST='.$prevCpHost);
         }
     }
 

@@ -44,7 +44,8 @@ function dbConnect(string $target, ?string $login = null): PDO
         && preg_match('/\A[a-z_][a-z0-9_]*\z/', $role) === 1 && is_string($pass) && $pass !== '',
         "Explicit PostgreSQL host, port, database and credentials required for $target");
     requireThat(getenv('DB_URL') === false || getenv('DB_URL') === '', 'DB_URL is unsupported by the catalog gate');
-    $sslmode = dbEnv($target, 'SSLMODE') ?: 'prefer';
+    $sslmodeRaw = dbEnv($target, 'SSLMODE');
+    $sslmode = is_string($sslmodeRaw) && $sslmodeRaw !== '' ? $sslmodeRaw : 'prefer';
     requireThat(in_array($sslmode, ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'], true), 'Invalid PostgreSQL sslmode');
     $pdo = new PDO("pgsql:host=$host;port=$port;dbname=$database;sslmode=$sslmode;connect_timeout=5", $role, $pass, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -135,10 +136,19 @@ function dbRows(PDO $pdo, string $sql, array $arguments = []): array
 
 function catalog(PDO $pdo, string $target): array
 {
-    $result = (new CatalogVerifier())->verify($pdo, $target);
+    $expectedRefRegex = $target === 'account'
+        ? '/\A'.preg_quote(dbEnv($target, 'BINDING_REF', false), '/').'\z/'
+        : null;
+    $result = (new CatalogVerifier())->verify(
+        $pdo,
+        $target,
+        expectedRefRegex: $expectedRefRegex,
+    );
+    $runIdEnv = getenv('FLEXCRM_TEST_RUN_ID');
+
     return [
         'profile' => profile(),
-        'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null,
+        'run_id' => is_string($runIdEnv) && $runIdEnv !== '' ? $runIdEnv : null,
         'oid' => $pdo->query('SELECT oid FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()')->fetchColumn(),
     ] + $result;
 }
@@ -174,7 +184,9 @@ function matrix(PDO $admin, string $target): array
         return $pdo;
     };
 
-    return ['profile' => profile(), 'run_id' => getenv('FLEXCRM_TEST_RUN_ID') ?: null]
+    $runIdEnv = getenv('FLEXCRM_TEST_RUN_ID');
+
+    return ['profile' => profile(), 'run_id' => is_string($runIdEnv) && $runIdEnv !== '' ? $runIdEnv : null]
         + (new RoleMatrixVerifier())->verify($admin, $target, $connector);
 }
 
