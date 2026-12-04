@@ -1,18 +1,31 @@
 {
     "name": "flexcrm/mod-sales",
+    "description": "FlexCRM Sales module: pipelines, deals, requests, leads, counterparties, timeline partitions, deduplication merge, and MCP tools",
     "type": "library",
+    "license": "proprietary",
     "require": {
         "php": "^8.6",
         "ext-mbstring": "*",
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
-        "laravel/framework": "^13.0"
+        "laravel/framework": "^13.44"
     },
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\Sales\\": "src/"
         }
-    }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Sales\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }
