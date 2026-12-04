@@ -8,6 +8,7 @@ use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\AgentRuntime\Domain\TaintLevel;
 use FlexCrm\Sdk\Attributes\Operation;
 
 /**
@@ -35,6 +36,14 @@ final readonly class AgentRunLoopService
      * @param Closure(string, string, string, string, int, ?string): void $runStatusUpdater
      * @param Closure(array<string, mixed>, string, string, string, list<array<string, mixed>>, int, int): array<string, mixed> $chatomBlockDeliverer
      * @param Closure(): int $monotonicClockNs
+     * @param ?Closure(string, string, string, TaintLevel, string, string): array{
+     *          phase: string,
+     *          run_taint: TaintLevel,
+     *          wrapped_content: string,
+     *          delimiter_hmac: string
+     *        } $contextSpotlighter
+     * @param ?Closure(string, string, string, string, array<string, mixed>, string): array<string, mixed> $quarantinedIngressExtractor
+     * @param ?Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
      */
     public function __construct(
         private Closure $killSwitchReader,
@@ -45,7 +54,62 @@ final readonly class AgentRunLoopService
         private Closure $chatomBlockDeliverer,
         private Closure $monotonicClockNs,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+        private ?Closure $contextSpotlighter = null,
+        private ?Closure $quarantinedIngressExtractor = null,
+        private ?Closure $markdownOutputSanitizer = null,
+        private TaintPolicyEvaluator $taintPolicyEvaluator = new TaintPolicyEvaluator(),
     ) {}
+
+    /**
+     * Fail-closed E10.3 factory binding `ContextSpotlighter` (`Phase::ContextData`),
+     * `QuarantinedIngressExtractor` (`tools = []`), and `MarkdownExfiltrationSanitizer` with zero silent fallbacks (`S11`).
+     *
+     * @param Closure(string, string): array{tenant_killed: bool, run_killed: bool} $killSwitchReader
+     * @param Closure(array<string, mixed>, int, list<array<string, mixed>>, int, int): array<string, mixed> $modelTurnInvoker
+     * @param Closure(array<string, mixed>, string, array<string, mixed>, int, int, ?string, bool): array<string, mixed> $inProcessToolExecutor
+     * @param Closure(string, string, string, array<string, mixed>): void $runStepPersister
+     * @param Closure(string, string, string, string, int, ?string): void $runStatusUpdater
+     * @param Closure(array<string, mixed>, string, string, string, list<array<string, mixed>>, int, int): array<string, mixed> $chatomBlockDeliverer
+     * @param Closure(): int $monotonicClockNs
+     * @param Closure(string, string, string, TaintLevel, string, string): array{
+     *          phase: string,
+     *          run_taint: TaintLevel,
+     *          wrapped_content: string,
+     *          delimiter_hmac: string
+     *        } $contextSpotlighter
+     * @param Closure(string, string, string, string, array<string, mixed>, string): array<string, mixed> $quarantinedIngressExtractor
+     * @param Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
+     */
+    #[\NoDiscard]
+    public static function createWithTaintDefense(
+        Closure $killSwitchReader,
+        Closure $modelTurnInvoker,
+        Closure $inProcessToolExecutor,
+        Closure $runStepPersister,
+        Closure $runStatusUpdater,
+        Closure $chatomBlockDeliverer,
+        Closure $monotonicClockNs,
+        Closure $contextSpotlighter,
+        Closure $quarantinedIngressExtractor,
+        Closure $markdownOutputSanitizer,
+        ?JcsCanonicalizer $jcs = null,
+        ?TaintPolicyEvaluator $taintPolicyEvaluator = null,
+    ): self {
+        return new self(
+            killSwitchReader: $killSwitchReader,
+            modelTurnInvoker: $modelTurnInvoker,
+            inProcessToolExecutor: $inProcessToolExecutor,
+            runStepPersister: $runStepPersister,
+            runStatusUpdater: $runStatusUpdater,
+            chatomBlockDeliverer: $chatomBlockDeliverer,
+            monotonicClockNs: $monotonicClockNs,
+            jcs: $jcs ?? new JcsCanonicalizer(),
+            contextSpotlighter: $contextSpotlighter,
+            quarantinedIngressExtractor: $quarantinedIngressExtractor,
+            markdownOutputSanitizer: $markdownOutputSanitizer,
+            taintPolicyEvaluator: $taintPolicyEvaluator ?? new TaintPolicyEvaluator(),
+        );
+    }
 
     /**
      * Executes up to `max_steps_per_run = 12` steps of an asynchronous agent run.
@@ -59,6 +123,7 @@ final readonly class AgentRunLoopService
      *   in_process_tool_calls: int,
      *   http_mcp_loopback_calls: int,
      *   kill_switch_checks: int,
+     *   run_taint_level: string,
      *   terminal_code: ?string,
      *   final_text: ?string,
      *   pending_gate: ?array<string, mixed>,
@@ -95,8 +160,85 @@ final readonly class AgentRunLoopService
             );
         }
 
+        // Initialize monotonic 5-level Taint Lattice for this run (`ADR-N32`)
+        $runTaint = is_string($runContext['run_taint_level'] ?? null) && $runContext['run_taint_level'] !== ''
+            ? TaintLevel::fromCanonical($runContext['run_taint_level'])
+            : TaintLevel::TrustedActor;
+
         /** @var list<array<string, mixed>> $transcript */
         $transcript = is_array($runContext['initial_messages'] ?? null) ? array_values($runContext['initial_messages']) : [];
+
+        // Spotlighting (`Phase::ContextData`) for untrusted context sources (KnowKit, Vaulter, CRM, Messenger, email)
+        if (isset($runContext['context_sources']) && is_array($runContext['context_sources']) && $runContext['context_sources'] !== []) {
+            if ($this->contextSpotlighter === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'ai.context_spotlighter_unavailable',
+                    detail: 'ContextSpotlighter is required whenever context_sources are supplied to AgentRunLoopService.',
+                    httpStatusOverride: 503,
+                );
+            }
+
+            foreach ($runContext['context_sources'] as $source) {
+                if (! is_array($source)) {
+                    continue;
+                }
+                $sourceKind = is_string($source['source_kind'] ?? null) ? $source['source_kind'] : 'external_text';
+                $rawContent = is_string($source['content'] ?? null) ? $source['content'] : '';
+                $spotlighted = ($this->contextSpotlighter)(
+                    $accountId,
+                    $companyId,
+                    $runId,
+                    $runTaint,
+                    $sourceKind,
+                    $rawContent,
+                );
+                $runTaint = $runTaint->join($spotlighted['run_taint']);
+                $transcript[] = [
+                    'role' => 'context_data',
+                    'phase' => $spotlighted['phase'],
+                    'source_kind' => $sourceKind,
+                    'delimiter_hmac' => $spotlighted['delimiter_hmac'],
+                    'content' => $spotlighted['wrapped_content'],
+                ];
+            }
+        }
+
+        // Quarantined LLM extraction (`tools = []`, strict enum/integer schema) for raw external emails/leads
+        if (isset($runContext['quarantined_ingress']) && is_array($runContext['quarantined_ingress'])) {
+            if ($this->quarantinedIngressExtractor === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'ai.quarantined_extractor_unavailable',
+                    detail: 'QuarantinedIngressExtractor is required whenever quarantined_ingress is supplied.',
+                    httpStatusOverride: 503,
+                );
+            }
+
+            $ingress = $runContext['quarantined_ingress'];
+            $rawIngress = is_string($ingress['raw_content'] ?? null) ? $ingress['raw_content'] : '';
+            /** @var array<string, mixed> $ingressSchema */
+            $ingressSchema = is_array($ingress['schema'] ?? null) ? $ingress['schema'] : [];
+            $ingressSource = is_string($ingress['source_kind'] ?? null) ? $ingress['source_kind'] : 'external_email';
+
+            $extracted = ($this->quarantinedIngressExtractor)(
+                $accountId,
+                $companyId,
+                $runId,
+                $rawIngress,
+                $ingressSchema,
+                $ingressSource,
+            );
+            $runTaint = $runTaint->join(TaintLevel::InternalStructured);
+            $runContext['extracted_ingress'] = $extracted['data'] ?? $extracted;
+            $transcript[] = [
+                'role' => 'quarantined_extraction',
+                'phase' => $extracted['phase'] ?? 'context_data',
+                'data' => $runContext['extracted_ingress'],
+            ];
+        }
+
+        $runContext['run_taint_level'] = $runTaint->value;
         $stepsExecuted = 0;
         $inProcessToolCalls = 0;
         $killSwitchChecks = 0;
@@ -123,6 +265,7 @@ final readonly class AgentRunLoopService
                     'in_process_tool_calls' => $inProcessToolCalls,
                     'http_mcp_loopback_calls' => 0,
                     'kill_switch_checks' => $killSwitchChecks,
+                    'run_taint_level' => $runTaint->value,
                     'terminal_code' => $terminal,
                     'final_text' => null,
                     'pending_gate' => null,
@@ -145,6 +288,7 @@ final readonly class AgentRunLoopService
                     'in_process_tool_calls' => $inProcessToolCalls,
                     'http_mcp_loopback_calls' => 0,
                     'kill_switch_checks' => $killSwitchChecks,
+                    'run_taint_level' => $runTaint->value,
                     'terminal_code' => $terminal,
                     'final_text' => null,
                     'pending_gate' => null,
@@ -152,6 +296,7 @@ final readonly class AgentRunLoopService
                 ];
             }
 
+            $runContext['run_taint_level'] = $runTaint->value;
             $turn = ($this->modelTurnInvoker)($runContext, $step, $transcript, $deadlineMonotonicNs, $nowNs);
             $stepsExecuted = $step;
             $turnType = (string) ($turn['type'] ?? 'final');
@@ -162,10 +307,17 @@ final readonly class AgentRunLoopService
                 'tool_name' => is_string($turn['tool_name'] ?? null) ? $turn['tool_name'] : null,
                 'dispatch_id' => is_string($turn['dispatch_id'] ?? null) ? $turn['dispatch_id'] : null,
                 'status' => 'recorded',
+                'run_taint_level' => $runTaint->value,
                 'payload_sha256' => hash('sha256', $this->jcs->canonicalizeValue($turn, zeroFloat: true)),
             ]);
 
             if ($turnType === 'final') {
+                $finalText = is_string($turn['text'] ?? null) ? $turn['text'] : '';
+                if ($this->markdownOutputSanitizer !== null && $finalText !== '') {
+                    $sanitizedOutput = ($this->markdownOutputSanitizer)($finalText);
+                    $finalText = $sanitizedOutput['sanitized'];
+                }
+
                 $deliveredBlocks = null;
                 if (isset($turn['ast_blocks']) && is_array($turn['ast_blocks']) && $turn['ast_blocks'] !== []) {
                     /** @var list<array<string, mixed>> $blocks */
@@ -191,8 +343,9 @@ final readonly class AgentRunLoopService
                     'in_process_tool_calls' => $inProcessToolCalls,
                     'http_mcp_loopback_calls' => 0,
                     'kill_switch_checks' => $killSwitchChecks,
+                    'run_taint_level' => $runTaint->value,
                     'terminal_code' => 'completed',
-                    'final_text' => is_string($turn['text'] ?? null) ? $turn['text'] : '',
+                    'final_text' => $finalText,
                     'pending_gate' => null,
                     'delivered_blocks' => $deliveredBlocks,
                 ];
@@ -209,6 +362,7 @@ final readonly class AgentRunLoopService
                 $explicitTaintAck = ($turn['explicit_taint_ack'] ?? false) === true;
 
                 // In-process call to WireOperationMcpExecutor (`0` HTTP requests to POST /mcp)
+                $runContext['run_taint_level'] = $runTaint->value;
                 $toolResult = ($this->inProcessToolExecutor)(
                     $runContext,
                     $toolName,
@@ -235,6 +389,7 @@ final readonly class AgentRunLoopService
                         'in_process_tool_calls' => $inProcessToolCalls,
                         'http_mcp_loopback_calls' => 0,
                         'kill_switch_checks' => $killSwitchChecks,
+                        'run_taint_level' => $runTaint->value,
                         'terminal_code' => null,
                         'final_text' => null,
                         'pending_gate' => $pendingGate,
@@ -242,10 +397,41 @@ final readonly class AgentRunLoopService
                     ];
                 }
 
+                // Monotonically elevate taint when tool output introduces untrusted internal/external text
+                if (is_string($toolResult['taint_level'] ?? null) && $toolResult['taint_level'] !== '') {
+                    $runTaint = $runTaint->join(TaintLevel::fromCanonical($toolResult['taint_level']));
+                }
+                if (is_string($toolResult['taint_source'] ?? null) && $toolResult['taint_source'] !== '') {
+                    $runTaint = $runTaint->join($this->taintPolicyEvaluator->resolveSourceTaint($toolResult['taint_source']));
+                }
+
+                $structuredResult = $toolResult['structuredContent'] ?? $toolResult;
+                if (is_string($toolResult['untrusted_content'] ?? null) && $this->contextSpotlighter !== null) {
+                    $sourceKind = is_string($toolResult['taint_source'] ?? null)
+                        ? $toolResult['taint_source']
+                        : 'external_text';
+                    $spotlightedTool = ($this->contextSpotlighter)(
+                        $accountId,
+                        $companyId,
+                        $runId,
+                        $runTaint,
+                        $sourceKind,
+                        $toolResult['untrusted_content'],
+                    );
+                    $runTaint = $runTaint->join($spotlightedTool['run_taint']);
+                    $structuredResult = [
+                        'phase' => $spotlightedTool['phase'],
+                        'delimiter_hmac' => $spotlightedTool['delimiter_hmac'],
+                        'content' => $spotlightedTool['wrapped_content'],
+                    ];
+                }
+
+                $runContext['run_taint_level'] = $runTaint->value;
                 $transcript[] = [
                     'role' => 'tool',
                     'tool_name' => $toolName,
-                    'result' => $toolResult['structuredContent'] ?? $toolResult,
+                    'run_taint_level' => $runTaint->value,
+                    'result' => $structuredResult,
                 ];
 
                 continue;
@@ -270,6 +456,7 @@ final readonly class AgentRunLoopService
             'in_process_tool_calls' => $inProcessToolCalls,
             'http_mcp_loopback_calls' => 0,
             'kill_switch_checks' => $killSwitchChecks,
+            'run_taint_level' => $runTaint->value,
             'terminal_code' => 'max_steps_exceeded',
             'final_text' => null,
             'pending_gate' => null,

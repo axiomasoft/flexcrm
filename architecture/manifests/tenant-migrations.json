@@ -1486,122 +1486,25 @@
         },
         {
             "seq": 76,
-            "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/database/migrations/2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers.php",
-            "checksum_sha256": "546c27c87487e53d3554a7c82e9b722800024f9bec28215c83e622d96b3799da",
+            "migration_id": "ai:2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables",
+            "cell": "ai",
+            "phase": "core_cells",
+            "path": "apps/ai/database/migrations/2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables.php",
+            "checksum_sha256": "f1ecfce635e774f7ce6ca2c77a53ebc7763d309d58048fe9a8ff46637bcfc707",
             "target_schemas": [
-                "vert_construction"
+                "ai"
             ],
             "ddl_phase": "expand",
             "transactional": true,
             "max_lock_timeout_ms": 2000,
             "max_statement_timeout_ms": 60000,
             "depends_on": [
-                "crm:2026_04_09_000003_create_crm_quote_snapshots",
-                "crm:2026_09_01_000100_create_mod_schema_and_rls"
+                "ai:2026_07_03_000001_create_tenant_ai_host_tables_and_rls",
+                "ai:2026_12_10_000200_create_ai_llm_dispatch_guards_table"
             ]
         },
         {
             "seq": 77,
-            "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/database/migrations/2026_12_01_000001_add_construction_estimate_validation_intent.php",
-            "checksum_sha256": "591ca8ae25b1b05cd1e9efc826d7763386e6695e5163c9f6b8d88ba557054d8f",
-            "target_schemas": [
-                "vert_construction"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
-                "ai:2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1"
-            ]
-        },
-        {
-            "seq": 78,
-            "migration_id": "vertical:2026_01_01_000100_create_vert_construction_schema",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php",
-            "checksum_sha256": "a7aad2fbfb69317ea5198ffa831369dceba96733340860dd6063ba367952e2ce",
-            "target_schemas": [
-                "vert_construction"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_09_01_000100_create_mod_schema_and_rls"
-            ]
-        },
-        {
-            "seq": 79,
-            "migration_id": "vertical:2026_01_01_000200_apply_vert_construction_rls",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php",
-            "checksum_sha256": "aaf94bb0e0d68fd9aa1b34c145fe59137cbc89e7db57b17d228e9d3171d74ded",
-            "target_schemas": [
-                "vert_construction"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "vertical:2026_01_01_000100_create_vert_construction_schema"
-            ]
-        },
-        {
-            "seq": 80,
-            "migration_id": "vertical:2026_01_01_000100_create_vert_hospitality_schema",
-            "cell": "vertical",
-            "vertical_slug": "hospitality",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php",
-            "checksum_sha256": "6fd70997d8ce37d64b3ec2118beb9da03d1173439252b7cc4c7f7fc0f5aef20f",
-            "target_schemas": [
-                "vert_hospitality"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_09_01_000100_create_mod_schema_and_rls"
-            ]
-        },
-        {
-            "seq": 81,
-            "migration_id": "vertical:2026_01_01_000200_apply_vert_hospitality_rls",
-            "cell": "vertical",
-            "vertical_slug": "hospitality",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php",
-            "checksum_sha256": "c5173865d39e74ae428746803806d7f2ec1fd83de52ca6f18f92490668d60c3b",
-            "target_schemas": [
-                "vert_hospitality"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "vertical:2026_01_01_000100_create_vert_hospitality_schema"
-            ]
-        },
-        {
-            "seq": 82,
             "migration_id": "ai:2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings",
             "cell": "ai",
             "phase": "core_cells",
@@ -1622,7 +1525,7 @@
             ]
         },
         {
-            "seq": 83,
+            "seq": 78,
             "migration_id": "ai:2026_12_12_000200_create_ai_knk_hnsw_index_concurrently",
             "cell": "ai",
             "phase": "core_cells",
@@ -1640,7 +1543,7 @@
             ]
         },
         {
-            "seq": 84,
+            "seq": 79,
             "migration_id": "ai:2026_12_12_000300_create_ai_run_delegations_table",
             "cell": "ai",
             "phase": "core_cells",
@@ -1655,6 +1558,122 @@
             "max_statement_timeout_ms": 60000,
             "depends_on": [
                 "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table"
+            ]
+        },
+        {
+            "seq": 80,
+            "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
+            "cell": "vertical",
+            "vertical_slug": "construction",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Construction/database/migrations/2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers.php",
+            "checksum_sha256": "546c27c87487e53d3554a7c82e9b722800024f9bec28215c83e622d96b3799da",
+            "target_schemas": [
+                "vert_construction"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_04_09_000003_create_crm_quote_snapshots",
+                "crm:2026_09_01_000100_create_mod_schema_and_rls"
+            ]
+        },
+        {
+            "seq": 81,
+            "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
+            "cell": "vertical",
+            "vertical_slug": "construction",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Construction/database/migrations/2026_12_01_000001_add_construction_estimate_validation_intent.php",
+            "checksum_sha256": "591ca8ae25b1b05cd1e9efc826d7763386e6695e5163c9f6b8d88ba557054d8f",
+            "target_schemas": [
+                "vert_construction"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 30000,
+            "depends_on": [
+                "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
+                "ai:2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1"
+            ]
+        },
+        {
+            "seq": 82,
+            "migration_id": "vertical:2026_01_01_000100_create_vert_construction_schema",
+            "cell": "vertical",
+            "vertical_slug": "construction",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php",
+            "checksum_sha256": "a7aad2fbfb69317ea5198ffa831369dceba96733340860dd6063ba367952e2ce",
+            "target_schemas": [
+                "vert_construction"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_09_01_000100_create_mod_schema_and_rls"
+            ]
+        },
+        {
+            "seq": 83,
+            "migration_id": "vertical:2026_01_01_000200_apply_vert_construction_rls",
+            "cell": "vertical",
+            "vertical_slug": "construction",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php",
+            "checksum_sha256": "aaf94bb0e0d68fd9aa1b34c145fe59137cbc89e7db57b17d228e9d3171d74ded",
+            "target_schemas": [
+                "vert_construction"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "vertical:2026_01_01_000100_create_vert_construction_schema"
+            ]
+        },
+        {
+            "seq": 84,
+            "migration_id": "vertical:2026_01_01_000100_create_vert_hospitality_schema",
+            "cell": "vertical",
+            "vertical_slug": "hospitality",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php",
+            "checksum_sha256": "6fd70997d8ce37d64b3ec2118beb9da03d1173439252b7cc4c7f7fc0f5aef20f",
+            "target_schemas": [
+                "vert_hospitality"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_09_01_000100_create_mod_schema_and_rls"
+            ]
+        },
+        {
+            "seq": 85,
+            "migration_id": "vertical:2026_01_01_000200_apply_vert_hospitality_rls",
+            "cell": "vertical",
+            "vertical_slug": "hospitality",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php",
+            "checksum_sha256": "c5173865d39e74ae428746803806d7f2ec1fd83de52ca6f18f92490668d60c3b",
+            "target_schemas": [
+                "vert_hospitality"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "vertical:2026_01_01_000100_create_vert_hospitality_schema"
             ]
         }
     ]

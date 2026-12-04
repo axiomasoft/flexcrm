@@ -9,6 +9,7 @@ use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\OutputClampingCalculator;
+use FlexCrm\Modules\AgentRuntime\Application\Services\PiiVaultGateway;
 use FlexCrm\Modules\AgentRuntime\Domain\Contracts\PiiMasker;
 use FlexCrm\Modules\AgentRuntime\Domain\DispatchReplayDetectedException;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
@@ -48,6 +49,7 @@ final readonly class AgentHubMeteredModelTransport
      * @param ?Closure(string): string $deltaDemasker
      * @param ?Closure(): int $monotonicClockNs
      * @param ?Closure(array<string, mixed>, array<string, mixed>): void $postFsyncHook
+     * @param ?Closure(string, string): StreamingPiiDemasker $streamingDemaskerFactory
      */
     public function __construct(
         private Closure $tenantTransactionLevelProbe,
@@ -63,7 +65,224 @@ final readonly class AgentHubMeteredModelTransport
         private ?Closure $deltaDemasker = null,
         private ?Closure $monotonicClockNs = null,
         private ?Closure $postFsyncHook = null,
+        private ?Closure $streamingDemaskerFactory = null,
+        private ?MarkdownExfiltrationSanitizer $markdownSanitizer = null,
     ) {}
+
+    /**
+     * Fail-closed E10.3 production factory wiring `PiiVaultGateway` (Step 2),
+     * `StreamingPiiDemasker` (Step 6 -> Redis Streams -> Reverb), and `MarkdownExfiltrationSanitizer`.
+     *
+     * @param Closure(): int $tenantTransactionLevelProbe
+     * @param Closure(string, string, string, string, string): bool $acquireLocalCasGuard
+     * @param Closure(string, string, string): void $markGuardReleased
+     * @param Closure(string, string, string, ?string): void $markGuardCaptured
+     * @param Closure(array<string, mixed>, Closure(string): void, int): array<string, mixed> $agentHubSocketTransport
+     * @param Closure(string, array<string, mixed>): void $reverbStreamPublisher
+     * @param ?Closure(): int $monotonicClockNs
+     * @param ?Closure(array<string, mixed>, array<string, mixed>): void $postFsyncHook
+     */
+    #[\NoDiscard]
+    public static function createWithPiiVaultAndStreamingDemasker(
+        Closure $tenantTransactionLevelProbe,
+        PiiVaultGateway $piiVaultGateway,
+        OutputClampingCalculator $clampingCalculator,
+        ControLlmWireMeteringAdapter $meteringAdapter,
+        Closure $acquireLocalCasGuard,
+        Closure $markGuardReleased,
+        Closure $markGuardCaptured,
+        Closure $agentHubSocketTransport,
+        ReceiptStore $receiptStore,
+        Closure $reverbStreamPublisher,
+        ?MarkdownExfiltrationSanitizer $markdownSanitizer = null,
+        ?Closure $monotonicClockNs = null,
+        ?Closure $postFsyncHook = null,
+    ): self {
+        return new self(
+            tenantTransactionLevelProbe: $tenantTransactionLevelProbe,
+            piiMasker: $piiVaultGateway,
+            clampingCalculator: $clampingCalculator,
+            meteringAdapter: $meteringAdapter,
+            acquireLocalCasGuard: $acquireLocalCasGuard,
+            markGuardReleased: $markGuardReleased,
+            markGuardCaptured: $markGuardCaptured,
+            agentHubSocketTransport: $agentHubSocketTransport,
+            receiptStore: $receiptStore,
+            reverbStreamPublisher: $reverbStreamPublisher,
+            deltaDemasker: null,
+            monotonicClockNs: $monotonicClockNs,
+            postFsyncHook: $postFsyncHook,
+            streamingDemaskerFactory: static fn (string $accountId, string $companyId): StreamingPiiDemasker => StreamingPiiDemasker::forPiiVaultGateway(
+                gateway: $piiVaultGateway,
+                accountId: $accountId,
+                companyId: $companyId,
+            ),
+            markdownSanitizer: $markdownSanitizer ?? new MarkdownExfiltrationSanitizer(),
+        );
+    }
+
+    /**
+     * Real PostgreSQL 19 persistence adapters over `ai.ai_pii_map` and `ai.ai_pii_erasure_journal`
+     * with short autonomous TX (`S04`) and binary-safe hex encoding for bytea columns.
+     *
+     * @return array{
+     *   runInAutonomousTx: Closure(Closure(): mixed): mixed,
+     *   upsertPiiMapping: Closure(array<string, mixed>): array{id: string, token_short_id: string},
+     *   findPiiMapping: Closure(string, string, string): ?array{
+     *     id: string,
+     *     token_short_id: string,
+     *     pii_category: string,
+     *     encrypted_payload: string,
+     *     dek_version: int
+     *   },
+     *   appendErasureJournal: Closure(array<string, mixed>): string
+     * }
+     */
+    #[\NoDiscard]
+    public static function pdoPiiVaultPorts(PDO $pdo): array
+    {
+        $runInAutonomousTx = static function (Closure $callback) use ($pdo): mixed {
+            $startedTx = false;
+            if (! $pdo->inTransaction()) {
+                $pdo->beginTransaction();
+                $startedTx = true;
+            }
+
+            try {
+                $result = $callback();
+                if ($startedTx) {
+                    $pdo->commit();
+                }
+
+                return $result;
+            } catch (Throwable $exception) {
+                if ($startedTx && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+
+                throw $exception;
+            }
+        };
+
+        $upsertPiiMapping = static function (array $row) use ($pdo): array {
+            $stmt = $pdo->prepare(<<<'SQL'
+                INSERT INTO ai.ai_pii_map (
+                    id, company_id, token_short_id, pii_category,
+                    hmac_blind_index, encrypted_payload, dek_version,
+                    subject_entity_type, subject_entity_id, created_by_actor_id,
+                    created_at, expires_at
+                ) VALUES (
+                    :id, :company_id, :token_short_id, :pii_category,
+                    decode(:hmac_blind_hex, 'hex'), decode(:encrypted_payload_hex, 'hex'), :dek_version,
+                    :subject_entity_type, :subject_entity_id, :created_by_actor_id,
+                    pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '90 days'
+                )
+                ON CONFLICT (company_id, hmac_blind_index)
+                DO UPDATE SET expires_at = GREATEST(ai.ai_pii_map.expires_at, EXCLUDED.expires_at)
+                RETURNING id, token_short_id
+                SQL);
+            $stmt->execute([
+                ':id' => (string) $row['id'],
+                ':company_id' => (string) $row['company_id'],
+                ':token_short_id' => (string) $row['token_short_id'],
+                ':pii_category' => (string) $row['pii_category'],
+                ':hmac_blind_hex' => bin2hex((string) $row['hmac_blind_index']),
+                ':encrypted_payload_hex' => bin2hex((string) $row['encrypted_payload']),
+                ':dek_version' => (int) ($row['dek_version'] ?? 1),
+                ':subject_entity_type' => is_string($row['subject_entity_type'] ?? null) ? $row['subject_entity_type'] : null,
+                ':subject_entity_id' => is_string($row['subject_entity_id'] ?? null) ? $row['subject_entity_id'] : null,
+                ':created_by_actor_id' => (string) $row['created_by_actor_id'],
+            ]);
+
+            $persisted = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (! is_array($persisted)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Internal,
+                    errorCode: 'ai.pii_map_upsert_failed',
+                    detail: 'Failed to persist 152-FZ mapping row in ai.ai_pii_map.',
+                    httpStatusOverride: 500,
+                );
+            }
+
+            return [
+                'id' => (string) $persisted['id'],
+                'token_short_id' => (string) $persisted['token_short_id'],
+            ];
+        };
+
+        $findPiiMapping = static function (string $companyId, string $category, string $tokenShortId) use ($pdo): ?array {
+            $stmt = $pdo->prepare(<<<'SQL'
+                SELECT id, token_short_id, pii_category, encode(encrypted_payload, 'hex') AS encrypted_hex, dek_version
+                FROM ai.ai_pii_map
+                WHERE company_id = :company_id
+                  AND pii_category = :pii_category
+                  AND token_short_id = :token_short_id
+                  AND expires_at > pg_catalog.clock_timestamp()
+                LIMIT 1
+                SQL);
+            $stmt->execute([
+                ':company_id' => $companyId,
+                ':pii_category' => $category,
+                ':token_short_id' => $tokenShortId,
+            ]);
+
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (! is_array($row)) {
+                return null;
+            }
+
+            $binary = hex2bin((string) $row['encrypted_hex']);
+            if (! is_string($binary)) {
+                return null;
+            }
+
+            return [
+                'id' => (string) $row['id'],
+                'token_short_id' => (string) $row['token_short_id'],
+                'pii_category' => (string) $row['pii_category'],
+                'encrypted_payload' => $binary,
+                'dek_version' => (int) $row['dek_version'],
+            ];
+        };
+
+        $appendErasureJournal = static function (array $entry) use ($pdo): string {
+            $id = is_string($entry['id'] ?? null) ? $entry['id'] : UuidV7::generate();
+            $categoriesRaw = is_array($entry['destroyed_categories'] ?? null) ? array_values($entry['destroyed_categories']) : [];
+            $pgArray = '{'.implode(',', array_map(
+                static fn (mixed $c): string => '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $c).'"',
+                $categoriesRaw,
+            )).'}';
+
+            $stmt = $pdo->prepare(<<<'SQL'
+                INSERT INTO ai.ai_pii_erasure_journal (
+                    id, company_id, subject_identifier_ref, destroyed_categories,
+                    destruction_reason, destroyed_rows_count, commission_act_ref
+                ) VALUES (
+                    :id, :company_id, :subject_identifier_ref, :destroyed_categories::text[],
+                    :destruction_reason, :destroyed_rows_count, :commission_act_ref
+                )
+                RETURNING id
+                SQL);
+            $stmt->execute([
+                ':id' => $id,
+                ':company_id' => (string) $entry['company_id'],
+                ':subject_identifier_ref' => (string) $entry['subject_identifier_ref'],
+                ':destroyed_categories' => $pgArray,
+                ':destruction_reason' => (string) $entry['destruction_reason'],
+                ':destroyed_rows_count' => (int) ($entry['destroyed_rows_count'] ?? 0),
+                ':commission_act_ref' => is_string($entry['commission_act_ref'] ?? null) ? $entry['commission_act_ref'] : null,
+            ]);
+
+            return (string) $stmt->fetchColumn();
+        };
+
+        return [
+            'runInAutonomousTx' => $runInAutonomousTx,
+            'upsertPiiMapping' => $upsertPiiMapping,
+            'findPiiMapping' => $findPiiMapping,
+            'appendErasureJournal' => $appendErasureJournal,
+        ];
+    }
 
     /**
      * Explicit opt-in pre-`E10.3` pass-through `PiiMasker` contract stub (replaced by `PiiVaultGateway` in `E10.3`).
@@ -340,21 +559,35 @@ final readonly class AgentHubMeteredModelTransport
         }
         $this->assertTenantTx0();
 
-        // STEP 6: Rust `AgentHub` (Axum 0.8 + `bwrap --unshare-net`) Unix/localhost transport + Reverb delta stream
+        // STEP 6: Rust `AgentHub` (Axum 0.8 + `bwrap --unshare-net`) Unix/localhost transport + StreamingPiiDemasker -> Reverb delta stream
         $reverbChannel = sprintf('private-ai.runs.%s.%s', $accountId, $runId);
         $streamState = new stdClass();
         $streamState->started = false;
         $streamState->seq = 0;
+
+        $streamingDemasker = $this->streamingDemaskerFactory !== null
+            ? ($this->streamingDemaskerFactory)($accountId, $companyId)
+            : null;
 
         $onDelta = function (string $deltaChunk) use (
             $streamState,
             $reverbChannel,
             $runId,
             $dispatchId,
+            $streamingDemasker,
         ): void {
             $streamState->started = true;
+
+            if ($streamingDemasker !== null) {
+                $demasked = $streamingDemasker->feed($deltaChunk);
+                if ($demasked === '') {
+                    return;
+                }
+            } else {
+                $demasked = $this->deltaDemasker !== null ? ($this->deltaDemasker)($deltaChunk) : $deltaChunk;
+            }
+
             $streamState->seq = (is_int($streamState->seq) ? $streamState->seq : 0) + 1;
-            $demasked = $this->deltaDemasker !== null ? ($this->deltaDemasker)($deltaChunk) : $deltaChunk;
             ($this->reverbStreamPublisher)($reverbChannel, [
                 'type' => 'agent.delta',
                 'run_id' => $runId,
@@ -399,6 +632,20 @@ final readonly class AgentHubMeteredModelTransport
             }
 
             throw $failure;
+        }
+
+        if ($streamingDemasker !== null) {
+            $flushedTail = $streamingDemasker->flush();
+            if ($flushedTail !== '') {
+                $streamState->seq = (is_int($streamState->seq) ? $streamState->seq : 0) + 1;
+                ($this->reverbStreamPublisher)($reverbChannel, [
+                    'type' => 'agent.delta',
+                    'run_id' => $runId,
+                    'dispatch_id' => $dispatchId,
+                    'seq' => $streamState->seq,
+                    'delta' => $flushedTail,
+                ]);
+            }
         }
 
         // STEP 7: S05 `ReceiptStore::persistWithFsync()` strictly BEFORE `captureV2()` / `recordOverdraftV2()` + `markCaptured`
@@ -475,6 +722,14 @@ final readonly class AgentHubMeteredModelTransport
 
         /** @var array<string, mixed> $outputPayload */
         $outputPayload = is_array($providerResponse['output'] ?? null) ? $providerResponse['output'] : $providerResponse;
+        if ($this->streamingDemaskerFactory !== null && isset($outputPayload['text']) && is_string($outputPayload['text'])) {
+            $outputDemasker = ($this->streamingDemaskerFactory)($accountId, $companyId);
+            $outputPayload['text'] = $outputDemasker->feed($outputPayload['text']).$outputDemasker->flush();
+        }
+        if ($this->markdownSanitizer !== null && isset($outputPayload['text']) && is_string($outputPayload['text'])) {
+            $sanitized = $this->markdownSanitizer->sanitizeMarkdown($outputPayload['text']);
+            $outputPayload['text'] = $sanitized['sanitized'];
+        }
 
         return [
             'dispatch_id' => $dispatchId,
@@ -484,6 +739,8 @@ final readonly class AgentHubMeteredModelTransport
             'overdraft' => $isOverdraft,
             'settlement' => $settlement,
             'output' => $outputPayload,
+            'pii_token_count' => $masked['token_count'],
+            'pii_map_id' => $masked['pii_map_id'],
             'usage' => [
                 'input_tokens' => $inputTokens,
                 'output_tokens' => $outputTokens,

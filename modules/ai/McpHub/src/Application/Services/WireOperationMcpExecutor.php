@@ -69,6 +69,9 @@ final readonly class WireOperationMcpExecutor
      * @param ?Closure(): int $clockUnix
      * @param ?Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $dryRunCellInvoker
      * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string): bool $confirmationGateVerifier
+     * @param ?Closure(string, string, string): array{taint_escalated: bool, requires_confirmation_gate: bool, requires_explicit_taint_ack: bool} $taintPolicyEvaluator
+     * @param ?Closure(array<string, mixed>, array<string, mixed>): array{masked_request: array<string, mixed>, token_count: int, pii_map_id: ?string} $piiMasker
+     * @param ?Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
      */
     public function __construct(
         private DynamicToolsetCatalog $catalog,
@@ -88,7 +91,63 @@ final readonly class WireOperationMcpExecutor
         private ?Closure $dryRunCellInvoker = null,
         private ?Closure $confirmationGateVerifier = null,
         private bool $requireServerConfirmationGate = false,
+        private ?Closure $taintPolicyEvaluator = null,
+        private ?Closure $piiMasker = null,
+        private ?Closure $markdownOutputSanitizer = null,
     ) {}
+
+    /**
+     * Fail-closed E10.3 factory binding Confused-Deputy `TaintPolicyEvaluator`, 152-FZ `PiiVaultGateway`,
+     * `MarkdownExfiltrationSanitizer`, 2-phase `ConfirmationGate`, Wire Dry-Run, and `Tx0` probe (`S04`/`S11`/`ADR-N32`).
+     *
+     * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $wireCellInvoker
+     * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $dryRunCellInvoker
+     * @param Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int, ?array<string, mixed>, array<string, mixed>): array<string, mixed> $confirmationGateCreator
+     * @param Closure(FlexMcpScopeContext, string, string): bool $confirmationGateVerifier
+     * @param Closure(): int $transactionLevelProbe
+     * @param Closure(string, string, string): array{taint_escalated: bool, requires_confirmation_gate: bool, requires_explicit_taint_ack: bool} $taintPolicyEvaluator
+     * @param Closure(array<string, mixed>, array<string, mixed>): array{masked_request: array<string, mixed>, token_count: int, pii_map_id: ?string} $piiMasker
+     * @param Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
+     * @param ?Closure(array<string, mixed>): array<string, mixed> $proxymaAifinaInvoker
+     * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
+     * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
+     */
+    #[\NoDiscard]
+    public static function createStrictWithSecurityGates(
+        DynamicToolsetCatalog $catalog,
+        Closure $wireCellInvoker,
+        Closure $dryRunCellInvoker,
+        Closure $confirmationGateCreator,
+        GetConfirmationStatusQuery $confirmationStatusQuery,
+        Closure $confirmationGateVerifier,
+        Closure $transactionLevelProbe,
+        Closure $taintPolicyEvaluator,
+        Closure $piiMasker,
+        Closure $markdownOutputSanitizer,
+        ?Closure $proxymaAifinaInvoker = null,
+        ?Closure $rfc8707AudienceTokenIssuer = null,
+        ?Closure $liveAifinaSchemaProvider = null,
+        ?JcsCanonicalizer $jcs = null,
+    ): self {
+        return new self(
+            catalog: $catalog,
+            wireCellInvoker: $wireCellInvoker,
+            proxymaAifinaInvoker: $proxymaAifinaInvoker,
+            rfc8707AudienceTokenIssuer: $rfc8707AudienceTokenIssuer,
+            liveAifinaSchemaProvider: $liveAifinaSchemaProvider,
+            confirmationGateCreator: $confirmationGateCreator,
+            confirmationGateReader: null,
+            transactionLevelProbe: $transactionLevelProbe,
+            jcs: $jcs ?? new JcsCanonicalizer(),
+            confirmationStatusQuery: $confirmationStatusQuery,
+            dryRunCellInvoker: $dryRunCellInvoker,
+            confirmationGateVerifier: $confirmationGateVerifier,
+            requireServerConfirmationGate: true,
+            taintPolicyEvaluator: $taintPolicyEvaluator,
+            piiMasker: $piiMasker,
+            markdownOutputSanitizer: $markdownOutputSanitizer,
+        );
+    }
 
     /**
      * Fail-closed E10.2 factory binding real `ConfirmationGate::createGate()`, `GetConfirmationStatusQuery`,
@@ -210,10 +269,16 @@ final readonly class WireOperationMcpExecutor
         // Confused-Deputy Taint Gate & 2-phase HITL ConfirmationGate (`at1:` JCS)
         $riskMode = (string) ($descriptor['risk_mode'] ?? 'read');
         $taintCategory = (string) ($descriptor['taint_category'] ?? 'safe_internal');
-        $taintEscalated = $scope->isUntrustedTaint()
-            && $riskMode !== 'read'
-            && in_array($taintCategory, self::TAINT_ESCALATED_CATEGORIES, true);
-        $requiresHitl = $riskMode === 'mutate_hitl' || $taintEscalated;
+        if ($this->taintPolicyEvaluator !== null) {
+            $taintDecision = ($this->taintPolicyEvaluator)($scope->runTaintLevel, $riskMode, $taintCategory);
+            $taintEscalated = $taintDecision['taint_escalated'];
+            $requiresHitl = $taintDecision['requires_confirmation_gate'];
+        } else {
+            $taintEscalated = $scope->isUntrustedTaint()
+                && in_array($taintCategory, self::TAINT_ESCALATED_CATEGORIES, true)
+                && ($riskMode !== 'read' || $taintCategory === 'url_preview_fetch');
+            $requiresHitl = $riskMode === 'mutate_hitl' || $taintEscalated;
+        }
 
         $at1Key = $this->computeAt1IdempotencyKey($scope, $toolName, $rawArguments);
 
@@ -290,11 +355,32 @@ final readonly class WireOperationMcpExecutor
             }
         }
 
-        if (($descriptor['owner_cell'] ?? '') === 'federated' || str_starts_with($toolName, 'aifina_')) {
+        $outboundArguments = $rawArguments;
+        $isFederated = ($descriptor['owner_cell'] ?? '') === 'federated' || str_starts_with($toolName, 'aifina_');
+        $isExternalEgress = $isFederated || in_array($taintCategory, ['external_egress', 'send_external_message', 'url_preview_fetch'], true);
+
+        if ($this->piiMasker !== null && $isExternalEgress) {
+            $maskedPayload = ($this->piiMasker)($outboundArguments, [
+                'account_id' => $scope->accountId,
+                'company_id' => $scope->companyId,
+                'actor_id' => $scope->actorId,
+            ]);
+            if ($this->transactionLevelProbe !== null && ($this->transactionLevelProbe)() > 0) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Internal,
+                    errorCode: 'mcp.tx0_boundary_violation',
+                    detail: 'S04 Violation: PiiMasker left an open tenant transaction before external MCP egress.',
+                    httpStatusOverride: 500,
+                );
+            }
+            $outboundArguments = $maskedPayload['masked_request'];
+        }
+
+        if ($isFederated) {
             return $this->executeAifinaProxy(
                 $scope,
                 $descriptor,
-                $rawArguments,
+                $outboundArguments,
                 $remainingBudgetMs,
                 $requiresHitl ? $at1Key : null,
             );
@@ -303,7 +389,7 @@ final readonly class WireOperationMcpExecutor
         return $this->executeNativeWireOperation(
             $scope,
             $descriptor,
-            $rawArguments,
+            $outboundArguments,
             $remainingBudgetMs,
             $riskMode !== 'read' ? $at1Key : null,
         );
@@ -542,7 +628,7 @@ final readonly class WireOperationMcpExecutor
             'isError' => false,
             'ttlMs' => 0,
             'cacheScope' => 'principal',
-            'structuredContent' => $this->stripBoundaryKeysRecursive($structured),
+            'structuredContent' => $this->sanitizeOutboundPayload($this->stripBoundaryKeysRecursive($structured)),
         ];
     }
 
@@ -596,7 +682,7 @@ final readonly class WireOperationMcpExecutor
             'isError' => false,
             'ttlMs' => ($descriptor['risk_mode'] ?? 'read') === 'read' ? 30_000 : 0,
             'cacheScope' => (string) ($descriptor['cache_scope'] ?? 'principal'),
-            'structuredContent' => $this->stripBoundaryKeysRecursive($result),
+            'structuredContent' => $this->sanitizeOutboundPayload($this->stripBoundaryKeysRecursive($result)),
         ];
     }
 
@@ -1069,6 +1155,36 @@ final readonly class WireOperationMcpExecutor
                 /** @var array<string, mixed> $nested */
                 $nested = $value;
                 $clean[$key] = $this->stripBoundaryKeysRecursive($nested);
+            } else {
+                $clean[$key] = $value;
+            }
+        }
+
+        return $isList ? array_values($clean) : $clean;
+    }
+
+    /**
+     * Recursively strips external Markdown image exfiltration from tool output when sanitizer is bound.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function sanitizeOutboundPayload(array $payload): array
+    {
+        if ($this->markdownOutputSanitizer === null) {
+            return $payload;
+        }
+
+        $clean = [];
+        $isList = array_is_list($payload);
+
+        foreach ($payload as $key => $value) {
+            if (is_string($value)) {
+                $clean[$key] = ($this->markdownOutputSanitizer)($value)['sanitized'];
+            } elseif (is_array($value)) {
+                /** @var array<string, mixed> $nested */
+                $nested = $value;
+                $clean[$key] = $this->sanitizeOutboundPayload($nested);
             } else {
                 $clean[$key] = $value;
             }
