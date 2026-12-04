@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+use FlexChassis\Kernel\Database\FlexTenantMigration;
+use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Illuminate\Database\ConnectionInterface;
+
+return new class extends FlexTenantMigration
+{
+    private const array COMPANY_SCOPED_TABLES = [
+        'tsk_task_types',
+        'tsk_projects',
+        'tsk_stages',
+        'tsk_sprints',
+        'tsk_tasks',
+        'tsk_task_targets',
+        'tsk_task_coassignees',
+        'tsk_task_watchers',
+        'tsk_checklist_items',
+        'tsk_timers',
+        'tsk_time_logs',
+        'tsk_user_performance_daily',
+        'tsk_dependencies',
+        'tsk_templates',
+        'tsk_template_children',
+        'tsk_recurrence_rules',
+        'tsk_spawn_receipts',
+    ];
+
+    public function cell(): string
+    {
+        return 'crm';
+    }
+
+    public function ddlPhase(): string
+    {
+        return 'contract';
+    }
+
+    protected function ownerRole(): string
+    {
+        return 'crm_core_owner';
+    }
+
+    protected function targetSchema(): string
+    {
+        return 'tasks';
+    }
+
+    protected function allowedDatabasePattern(): string
+    {
+        return '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
+    }
+
+    protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
+    {
+        $db->unprepared(<<<'SQL'
+            ALTER TABLE IF EXISTS tasks.tsk_tasks DROP COLUMN IF EXISTS kanban_rank;
+            ALTER TABLE IF EXISTS tasks.tasks DROP COLUMN IF EXISTS kanban_rank;
+
+            ALTER TABLE tasks.tsk_tasks
+                ADD COLUMN IF NOT EXISTS estimated_seconds integer NOT NULL DEFAULT 0 CHECK (estimated_seconds >= 0),
+                ADD COLUMN IF NOT EXISTS logged_seconds integer NOT NULL DEFAULT 0 CHECK (logged_seconds >= 0),
+                ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp();
+
+            ALTER TABLE tasks.tsk_checklist_items
+                ADD COLUMN IF NOT EXISTS is_mandatory boolean NOT NULL DEFAULT true;
+
+            ALTER TABLE tasks.tsk_dependencies
+                ADD COLUMN IF NOT EXISTS lag_work_minutes integer NOT NULL DEFAULT 0;
+
+            ALTER TABLE tasks.tsk_templates
+                ADD COLUMN IF NOT EXISTS role_bindings_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+                ADD COLUMN IF NOT EXISTS dag_edges_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+                ADD COLUMN IF NOT EXISTS recurrence_rrule text NULL;
+
+            CREATE TABLE IF NOT EXISTS tasks.tsk_spawn_receipts (
+                company_id uuid NOT NULL,
+                event_id uuid NOT NULL,
+                spawned_task_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+                created_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+                PRIMARY KEY (company_id, event_id)
+            );
+
+            GRANT UPDATE (estimated_seconds, logged_seconds, updated_at)
+                ON tasks.tsk_tasks TO crm_core_runtime;
+            SQL);
+
+        foreach (self::COMPANY_SCOPED_TABLES as $table) {
+            foreach (['select', 'insert', 'update', 'delete', 'system', 'system_select', 'system_insert', 'system_update', 'system_delete'] as $suffix) {
+                $db->statement(sprintf('DROP POLICY IF EXISTS "p_%s_%s" ON "tasks"."%s"', $table, $suffix, $table));
+                $db->statement(sprintf('DROP POLICY IF EXISTS "%s_%s" ON "tasks"."%s"', $table, $suffix, $table));
+            }
+            $db->statement(sprintf('DROP POLICY IF EXISTS "%s_maint" ON "tasks"."%s"', $table, $table));
+
+            $builder = $rls->forTable($table)
+                ->forRuntimeRoles(['crm_core_runtime', 'crm_core_worker'])
+                ->withMaintenanceRole('crm_core_maintenance')
+                ->withDenyGuardGuc('flexcrm.account_id')
+                ->companyScoped(
+                    scopeColumn: 'company_id',
+                    activeScopeGuc: 'flexcrm.active_company_id',
+                    visibleScopesGuc: 'flexcrm.visible_company_ids',
+                    modeGuc: 'flexcrm.company_mode',
+                    activeScopeFallbackGuc: 'flexcrm.company_id',
+                );
+
+            if ($table === 'tsk_tasks') {
+                // Preserve column-level UPDATE protection (excluding `status` protected by trigger + StateMachineSqlGuard)
+                foreach ($builder->buildTableStatements() as $stmt) {
+                    if (str_starts_with($stmt, 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tasks"."tsk_tasks" TO')) {
+                        continue;
+                    }
+                    $db->statement($stmt);
+                }
+                $db->statement('GRANT SELECT, INSERT, DELETE ON TABLE "tasks"."tsk_tasks" TO "crm_core_runtime"');
+                $db->statement('GRANT SELECT ON TABLE "tasks"."tsk_tasks" TO "crm_core_worker"');
+            } else {
+                $builder->applyToTable();
+            }
+        }
+    }
+
+    protected function downTenant(ConnectionInterface $db): void
+    {
+        $db->unprepared(<<<'SQL'
+            DROP TABLE IF EXISTS tasks.tsk_spawn_receipts;
+            ALTER TABLE tasks.tsk_templates
+                DROP COLUMN IF EXISTS recurrence_rrule,
+                DROP COLUMN IF EXISTS dag_edges_json,
+                DROP COLUMN IF EXISTS role_bindings_json;
+            ALTER TABLE tasks.tsk_dependencies
+                DROP COLUMN IF EXISTS lag_work_minutes;
+            ALTER TABLE tasks.tsk_checklist_items
+                DROP COLUMN IF EXISTS is_mandatory;
+            ALTER TABLE tasks.tsk_tasks
+                DROP COLUMN IF EXISTS updated_at,
+                DROP COLUMN IF EXISTS logged_seconds,
+                DROP COLUMN IF EXISTS estimated_seconds;
+            SQL);
+    }
+};
