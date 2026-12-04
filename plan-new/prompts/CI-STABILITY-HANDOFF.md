@@ -4,7 +4,14 @@
 
 ## С чего продолжить
 
-1. Воспроизведи оставшийся сбой `apps/ai` после `tools/bin/fetch-private --check`. В lock отсутствуют `axiomasoft/flex-sdk` и `flexcrm/mod-office-ai-bridge`. Закреплённый AgenTools не поставляет требуемый `agentools/platform-chatom` версии `0.1.0`, а внутренние ограничения AgenTools и KnowKit конфликтуют с закреплёнными SemVer. У `agentools/chatom` из Chatom другой контракт. Подтверди совместимость адаптера и AST-блоков на опубликованных ревизиях поставщиков, затем обнови манифесты и lock. Для остальных пяти клеток на PHP 8.6.0 уже прошли `composer validate --no-check-publish` и `composer install --dry-run`. CRM также прошла обычную установку и `check-platform-reqs` с `ext-sockets`.
+1. Проверь запуск AI с совместимой ревизией Proxyma. AgenTools `8c3126d9` и KnowKit `1029ac9a` уже закреплены. Composer 2.11.3 на PHP 8.6.0 принимает lock-файлы всех шести клеток. Чистая установка AI дала 120 пакетов, Messenger — 110. На закреплённой Proxyma `508ac574` загрузка AI останавливается на `proxyma.schema`, валидатор также отвергает настройки клиентских сертификатов. На ревизии `15538d97` тест запуска AI проходит 203 проверки с тем же конфигом. В этой ревизии отсутствует исправление `send_budget_unavailable` из `508ac574`. Для штатного запуска нужен опубликованный коммит Proxyma, который поддерживает клиентский mTLS и возвращает `ExecutionDeferred` с `DeferralReason::RateLimit` при занятом бюджете отправки. Проверь оба контракта у поставщика перед обновлением SHA, дерева и lock-файла AI.
+
+   ```sh
+   ai_cache=$(mktemp -d)
+   APP_PACKAGES_CACHE="$ai_cache/packages.php" APP_SERVICES_CACHE="$ai_cache/services.php" \
+     TEST_SERVICE_PATH=apps/ai tools/vendor/bin/phpunit --no-configuration \
+     --bootstrap packages/testing/tests/unit-bootstrap.php --do-not-cache-result apps/ai/tests/Boot/BootTest.php
+   ```
 2. Проверь строгий тест RRULE с установленными зависимостями CRM. Он проходит все 10 утверждений для `Asia/Vladivostok`, затем PHPUnit возвращает `1` из-за `is_integer()` в `rlanvin/php-rrule` v3.0.0, `src/RRule.php:261`. Проверь доступность исправления у поставщика. Сохрани строгий режим PHPUnit.
 
    ```sh
@@ -12,7 +19,8 @@
    ```
 
 3. Сверь доказательства Phase 00 с реестром. Для Central и Files закреплены совместимые кандидаты Tariffler `6cedbc6c` и Vaulter `0b065ea0`. Для приёмки нужны подписанная квитанция, доверенный открытый ключ и подтверждение, что тег Tariffler `v0.1.0` указывает на закреплённый коммит. Их проверяет `tools/bin/verify-phase00-release-receipt`.
-4. Закрой требования E11.4. `tools/bin/sync-cells --check --require-ast-facts` на этой базе сообщает об отсутствующих выгрузках Messenger и Feed. Проверь свежесть и девять коллекторов для всех шести клеток. Корневой `phpunit.xml` принудительно включает `CHASSIS_UNIT_TEST=1`. Проверь, что интеграционные запуски ParaTest из `tools/bin/gate` используют интеграционный bootstrap и настоящую PostgreSQL 19. Рабочий пример есть в [CI workflow](../../.github/workflows/ci.yml). Критерии приёмки перечислены в [карточке E11.4](../phases/phase-11-prod-runtime-and-release-gate/E11.4-full-12step-acceptance-gate-354tests-oci-slsa-and-double-review.md).
+4. Проверь доставку блоков AI в Messenger по E10.2. AI использует `knowkit/chatom` для истории и ответов. Типизированные узлы `agentools/chatom` собирает Messenger. Отправитель передаёт `run_id`, `thread_id`, `message_id` и `blocks`, получатель ожидает `channelId`, `clientMessageId` и `blocksJson`. `thread_id` может равняться ID запуска. Пространство `default` из обработчика также отвергает привязанный `PgMemberlessChat`. Найди подтверждённую привязку к каналу и пространству Messenger, проверь права на канал и сохранение структурированного документа через реальный обработчик. Нынешний тест AI подменяет получателя функцией. [Отправитель](../../modules/ai/AgentRuntime/src/Infrastructure/ChatomWireBridgeAdapter.php) · [Обработчик Messenger](../../modules/messenger/Messenger/src/Application/Actions/AppendStructuredBlocksAction.php)
+5. Закрой требования E11.4. `tools/bin/sync-cells --check --require-ast-facts` на этой базе сообщает об отсутствующих выгрузках Messenger и Feed. Проверь свежесть и девять коллекторов для всех шести клеток. Корневой `phpunit.xml` принудительно включает `CHASSIS_UNIT_TEST=1`. Проверь, что интеграционные запуски ParaTest из `tools/bin/gate` используют интеграционный bootstrap и настоящую PostgreSQL 19. Рабочий пример есть в [CI workflow](../../.github/workflows/ci.yml). Критерии приёмки перечислены в [карточке E11.4](../phases/phase-11-prod-runtime-and-release-gate/E11.4-full-12step-acceptance-gate-354tests-oci-slsa-and-double-review.md).
 
 ## Финальная приёмка
 
