@@ -33,8 +33,12 @@ final class M1SecurityGateSuiteTest extends TestCase
         $result = ExportFrozenMcpCatalogCommand::lint($root, $tools, $cohorts, $rules, new WireCanonicalJson($jcs));
         ExportFrozenMcpCatalogCommand::assertFrozenAiContracts($root, $jcs);
         self::assertTrue($result['prompt_cache_stable']);
-        self::assertSame([], array_filter($result['violations'], static fn (array $entry): bool =>
-            $entry['code'] !== 'missing_namespace'));
+        self::assertSame(0, $result['errors']);
+        self::assertSame(0, $result['blocklist_violations']);
+        self::assertSame(0, $result['naming_violations']);
+        self::assertSame(0, $result['boundary_violations']);
+        self::assertSame(0, $result['float_violations']);
+        self::assertSame([], $result['violations']);
     }
 
     #[Group('catalog')]
@@ -93,11 +97,11 @@ final class M1SecurityGateSuiteTest extends TestCase
         $this->ownedDatabase();
         [$status, $list] = $this->mcp('tools/list', new stdClass());
         self::assertSame(200, $status);
-        $wireName = 'sales_search_entities';
+        $wireName = 'sales_search_deals';
         self::assertContains($wireName, array_column($list['result']['tools'] ?? [], 'name'));
         [$status, $reply] = $this->mcp('tools/call', (object) [
             'name' => $wireName,
-            'arguments' => ['entity_type' => 'deal', 'query' => 'p77-gate-fixture', ...$extra],
+            'arguments' => ['query' => 'p77-gate-fixture', ...$extra],
         ]);
         self::assertSame(400, $status);
         self::assertSame('2.0', $reply['jsonrpc'] ?? null);

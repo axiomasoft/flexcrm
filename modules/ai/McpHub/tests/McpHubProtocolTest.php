@@ -52,7 +52,7 @@ final class McpHubProtocolTest extends TestCase
     private const string TRACE = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
     private const string ID = '018f8712-12a6-7340-8d15-c206c35e8887';
     private const array CRM_READS = [
-        'sales_get_entity_summary', 'sales_get_timeline', 'sales_get_analytics', 'sales_search_entities', 'sales_check_duplicates',
+        'sales_get_entity_card', 'sales_list_timeline', 'sales_get_pipeline_analytics', 'sales_search_deals', 'sales_find_duplicates',
     ];
     private Application $app;
     private Router $router;
@@ -93,8 +93,8 @@ final class McpHubProtocolTest extends TestCase
             public ?McpCallContext $context = null;
             public function supports(ToolDescriptor $tool): bool
             {
-                return in_array($tool->name, ['sales_get_entity_summary', 'sales_get_timeline', 'sales_get_analytics',
-                    'sales_search_entities', 'sales_check_duplicates', 'sales_move_deal_stage'], true)
+                return in_array($tool->name, ['sales_get_entity_card', 'sales_list_timeline', 'sales_get_pipeline_analytics',
+                    'sales_search_deals', 'sales_find_duplicates', 'sales_move_deal_stage'], true)
                     || str_starts_with($tool->name, 'knowledge_');
             }
             public function invoke(McpCallContext $context, ToolDescriptor $tool, stdClass $arguments): ToolResult
@@ -164,10 +164,10 @@ final class McpHubProtocolTest extends TestCase
     {
         foreach ([
             [],
-            ['Mcp-Method' => 'tools/list', 'Mcp-Name' => 'sales_get_entity_summary'],
-            ['Mcp-Name' => 'sales_get_timeline'],
+            ['Mcp-Method' => 'tools/list', 'Mcp-Name' => 'sales_get_entity_card'],
+            ['Mcp-Name' => 'sales_list_timeline'],
         ] as $headers) {
-            $response = $this->post('tools/call', ['name' => 'sales_get_entity_summary'], $headers);
+            $response = $this->post('tools/call', ['name' => 'sales_get_entity_card'], $headers);
             self::assertSame(400, $response->getStatusCode());
             self::assertSame(-32020, $this->json($response)['error']['code']);
             self::assertSame(1, $this->json($response)['id']);
@@ -223,13 +223,13 @@ final class McpHubProtocolTest extends TestCase
             for ($call = 1; $call < 1000; ++$call) {
                 self::assertNull($quota->admit($principal, isToolCall: true), 'Admission '.$call);
             }
-            $arguments = ['entity_type' => 'deal', 'entity_id' => self::ID];
-            $lastAllowed = $this->call('sales_get_entity_summary', $arguments, $claims);
+            $arguments = ['entityType' => 'deal', 'entityId' => self::ID];
+            $lastAllowed = $this->call('sales_get_entity_card', $arguments, $claims);
             self::assertSame(200, $lastAllowed->getStatusCode(), (string) $lastAllowed->getContent());
             self::assertFalse($this->json($lastAllowed)['result']['isError']);
             self::assertCount(1, $transport->calls);
 
-            $limited = $this->call('sales_get_entity_summary', $arguments, $claims);
+            $limited = $this->call('sales_get_entity_card', $arguments, $claims);
             self::assertSame(429, $limited->getStatusCode(), (string) $limited->getContent());
             self::assertSame('rate_limit_exceeded', $this->json($limited)['code']);
             self::assertSame('application/problem+json', $limited->headers->get('Content-Type'));
@@ -251,7 +251,7 @@ final class McpHubProtocolTest extends TestCase
 
     public function testPrimaryAndLegacyCallsShareTheInvokerAndPropagateDeadline(): void
     {
-        $params = ['name' => 'sales_get_entity_summary', 'arguments' => ['entity_type' => 'deal', 'entity_id' => self::ID]];
+        $params = ['name' => 'sales_get_entity_card', 'arguments' => ['entityType' => 'deal', 'entityId' => self::ID]];
         $primary = $this->call($params['name'], $params['arguments']);
         $legacy = $this->post('tools/call', $params, ['MCP-Protocol-Version' => self::LEGACY, 'Mcp-Method' => null]);
         foreach ([$primary, $legacy] as $response) {
@@ -358,12 +358,12 @@ final class McpHubProtocolTest extends TestCase
         foreach (['agent_capabilities', 'active_role_capabilities'] as $roleClaim) {
             $claims = [$roleClaim => ['sales.entity.view', 'sales.deal.view']];
             $list = $this->json($this->post('tools/list', claims: $claims));
-            self::assertContains('sales_get_entity_summary', array_column($list['result']['tools'], 'name'));
+            self::assertContains('sales_get_entity_card', array_column($list['result']['tools'], 'name'));
             foreach ([
                 'flex_discover_tools' => ['query' => 'sales'],
-                'flex_describe_tool' => ['wire_name' => 'sales_get_entity_summary'],
+                'flex_describe_tool' => ['wire_name' => 'sales_get_entity_card'],
                 'flex_invoke_deferred' => [
-                    'wire_name' => 'sales_get_entity_summary', 'contract_hash' => 'sha-256:'.str_repeat('0', 64), 'arguments' => '{}',
+                    'wire_name' => 'sales_get_entity_card', 'contract_hash' => 'sha-256:'.str_repeat('0', 64), 'arguments' => '{}',
                 ],
             ] as $tool => $arguments) {
                 self::assertNotContains($tool, array_column($list['result']['tools'], 'name'));
@@ -476,7 +476,7 @@ final class McpHubProtocolTest extends TestCase
     {
         $this->authority->allowed = false;
         self::assertSame(401, $this->post('tools/list')->getStatusCode());
-        self::assertSame(401, $this->call('sales_get_entity_summary')->getStatusCode());
+        self::assertSame(401, $this->call('sales_get_entity_card')->getStatusCode());
         self::assertSame(2, $this->authority->calls);
         self::assertSame(0, $this->invoker->calls);
     }
@@ -518,8 +518,8 @@ final class McpHubProtocolTest extends TestCase
             'company_mode' => 'scoped', 'active_role_id' => self::ID, 'active_role_slug' => 'sales',
             'role_revision' => 1, 'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1,
             'tariff_features' => ['ai.mcp.enabled'],
-            'agent_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.deal.move_stage', 'knowledge.chunk.view'],
-            'active_role_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.deal.move_stage', 'knowledge.chunk.view'],
+            'agent_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.analytics.view', 'sales.deal.move_stage', 'knowledge.chunk.view'],
+            'active_role_capabilities' => ['ai.mcp.discover', 'sales.entity.view', 'sales.deal.view', 'sales.analytics.view', 'sales.deal.move_stage', 'knowledge.chunk.view'],
             'tool_allowlist' => [...self::CRM_READS, 'flex_discover_tools', 'flex_describe_tool', 'flex_invoke_deferred',
                 'sales_move_deal_stage', 'knowledge_search_chunks'],
         ];

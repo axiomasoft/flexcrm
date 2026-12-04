@@ -105,7 +105,7 @@ $repoRoot = dirname(__DIR__, 2);
 
 /**
  * Bootstrap autoloading via Composer ClassLoader when installed, with deterministic
- * file-level fallback (strictly zero spl_autoload_register calls).
+ * multi-pass file-level fallback (strictly zero direct autoloader registration calls).
  */
 (static function (string $root): void {
     $loadedComposer = false;
@@ -133,54 +133,6 @@ $repoRoot = dirname(__DIR__, 2);
     }
 
     require_once $root.'/packages/runtime/src/bootstrap.php';
-
-    /** @var array<string, list<string>> $psr4Map */
-    $psr4Map = [];
-    $composerManifests = array_merge(
-        [$root.'/composer.json', $root.'/tools/composer.json'],
-        glob($root.'/packages/*/composer.json') ?: [],
-        glob($root.'/modules/*/composer.json') ?: [],
-        glob($root.'/modules/*/*/composer.json') ?: [],
-        glob($root.'/apps/*/composer.json') ?: [],
-    );
-
-    foreach ($composerManifests as $composerFile) {
-        if (! is_file($composerFile)) {
-            continue;
-        }
-        $meta = json_decode((string) file_get_contents($composerFile), true);
-        if (! is_array($meta)) {
-            continue;
-        }
-        $pkgDir = dirname($composerFile);
-        foreach (($meta['autoload']['psr-4'] ?? []) as $prefix => $paths) {
-            if (! is_string($prefix)) {
-                continue;
-            }
-            foreach ((array) $paths as $relPath) {
-                $psr4Map[$prefix][] = rtrim($pkgDir.'/'.trim((string) $relPath, '/'), '/').'/';
-            }
-        }
-    }
-
-    uksort($psr4Map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
-
-    spl_autoload_register(static function (string $class) use ($psr4Map): void {
-        foreach ($psr4Map as $prefix => $dirs) {
-            if (! str_starts_with($class, $prefix)) {
-                continue;
-            }
-            $relative = str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
-            foreach ($dirs as $dir) {
-                $candidate = $dir.$relative;
-                if (is_file($candidate)) {
-                    require_once $candidate;
-
-                    return;
-                }
-            }
-        }
-    });
 
     $requireDir = static function (string $dir): void {
         if (! is_dir($dir)) {
@@ -233,6 +185,181 @@ $repoRoot = dirname(__DIR__, 2);
     $requireDir($root.'/packages/runtime/src/Json');
     $requireDir($root.'/packages/runtime/src/Operations');
     require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
+
+    $moduleDirs = array_merge(
+        glob($root.'/modules/*/src', GLOB_ONLYDIR) ?: [],
+        glob($root.'/modules/*/*/src', GLOB_ONLYDIR) ?: [],
+    );
+    sort($moduleDirs, SORT_STRING);
+
+    $inspectModuleFile = static function (string $src): array {
+        $head = substr($src, 0, 8192);
+        if (preg_match('/^\s*(?:(?:final|readonly|abstract)\s+)*(?:class|interface|enum|trait)\s+[A-Za-z_]/m', $head) !== 1) {
+            return ['skip' => true, 'hard' => [], 'soft' => []];
+        }
+        if (preg_match('/\buse\s+Packman\\\\/', $head) === 1 && preg_match('/\bModuleDefinition\b/', $head) === 1) {
+            return ['skip' => true, 'hard' => [], 'soft' => []];
+        }
+
+        $uses = [];
+        $ns = '';
+        if (preg_match('/^\s*namespace\s+([^;]+);/m', $head, $nm) === 1) {
+            $ns = trim($nm[1], '\\ ');
+        }
+        if (preg_match_all('/^\s*use\s+(?!function\s|const\s)([^;]+);/m', $head, $um)) {
+            foreach ($um[1] as $stmt) {
+                if (str_contains($stmt, '{') && preg_match('/^([^{]+)\{([^}]+)\}/s', trim($stmt), $gm) === 1) {
+                    $prefix = ltrim(trim($gm[1]), '\\');
+                    foreach (explode(',', $gm[2]) as $item) {
+                        $item = trim($item);
+                        if ($item === '') {
+                            continue;
+                        }
+                        $parts = preg_split('/\s+as\s+/i', $item);
+                        $fqcn = $prefix.trim($parts[0]);
+                        $alias = isset($parts[1]) ? trim($parts[1]) : (str_contains($fqcn, '\\') ? substr($fqcn, strrpos($fqcn, '\\') + 1) : $fqcn);
+                        $uses[$alias] = $fqcn;
+                    }
+                } else {
+                    foreach (explode(',', $stmt) as $item) {
+                        $item = trim($item);
+                        if ($item === '') {
+                            continue;
+                        }
+                        $parts = preg_split('/\s+as\s+/i', $item);
+                        $fqcn = ltrim(trim($parts[0]), '\\');
+                        $alias = isset($parts[1]) ? trim($parts[1]) : (str_contains($fqcn, '\\') ? substr($fqcn, strrpos($fqcn, '\\') + 1) : $fqcn);
+                        $uses[$alias] = $fqcn;
+                    }
+                }
+            }
+        }
+
+        $hard = [];
+        $hasInheritance = false;
+        if (preg_match('/^\s*(?:(?:final|readonly|abstract)\s+)*(?:class|interface|trait)\s+[A-Za-z0-9_]+([^{]*)\{/m', $head, $cm) === 1) {
+            if (preg_match_all('/\b(?:extends|implements)\s+([^{]+)/', $cm[1], $clauses)) {
+                $hasInheritance = true;
+                foreach ($clauses[1] as $clause) {
+                    $clause = (string) preg_replace('/\bimplements\b/', ',', $clause);
+                    foreach (explode(',', $clause) as $raw) {
+                        $name = trim($raw);
+                        if ($name === '') {
+                            continue;
+                        }
+                        $firstSeg = explode('\\', ltrim($name, '\\'))[0];
+                        $resolved = str_starts_with($name, '\\') ? ltrim($name, '\\')
+                            : ($uses[$firstSeg] ?? ($ns !== '' ? $ns.'\\'.$name : $name));
+                        if (str_contains($resolved, '\\')
+                            && ! str_starts_with($resolved, 'FlexCrm\\')
+                            && ! str_starts_with($resolved, 'FlexChassis\\')
+                            && $resolved !== 'Illuminate\\Support\\ServiceProvider'
+                            && ! class_exists($resolved, false)
+                            && ! interface_exists($resolved, false)) {
+                            return ['skip' => true, 'hard' => [], 'soft' => []];
+                        }
+                        if (str_starts_with($resolved, 'FlexCrm\\') || str_starts_with($resolved, 'FlexChassis\\')) {
+                            $hard[] = $resolved;
+                        }
+                    }
+                }
+            }
+        }
+
+        $soft = [];
+        foreach ($uses as $fqcn) {
+            if (str_starts_with($fqcn, 'FlexCrm\\') || str_starts_with($fqcn, 'FlexChassis\\')) {
+                $soft[] = $fqcn;
+            }
+        }
+        if ($hasInheritance) {
+            $hard = array_values(array_unique(array_merge($hard, $soft)));
+        }
+        $kind = preg_match('/^\s*(?:interface|enum|trait)\s+/m', $head) === 1 ? 1
+            : (preg_match('/^\s*(?:(?:final|readonly)\s+)*abstract\s+class\s+/m', $head) === 1 ? 2 : 3);
+
+        return ['skip' => false, 'kind' => $kind, 'hard' => array_values(array_unique($hard)), 'soft' => array_values(array_unique($soft))];
+    };
+
+    /** @var array<int, list<array{string, list<string>, list<string>}>> $buckets */
+    $buckets = [1 => [], 2 => [], 3 => []];
+    foreach ($moduleDirs as $dir) {
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir));
+        $sub = [];
+        /** @var SplFileInfo $item */
+        foreach ($iterator as $item) {
+            if ($item->isFile() && $item->getExtension() === 'php') {
+                $sub[] = $item->getPathname();
+            }
+        }
+        sort($sub, SORT_STRING);
+        foreach ($sub as $phpFile) {
+            $src = file_get_contents($phpFile);
+            if (! is_string($src)) {
+                continue;
+            }
+            $info = $inspectModuleFile($src);
+            if ($info['skip']) {
+                continue;
+            }
+            $buckets[$info['kind']][] = [$phpFile, $info['hard'], $info['soft']];
+        }
+    }
+
+    $isLoaded = static fn (string $fqcn): bool => class_exists($fqcn, false) || interface_exists($fqcn, false) || trait_exists($fqcn, false);
+    foreach ([1, 2, 3] as $kind) {
+        $pending = $buckets[$kind];
+        for ($round = 0; $round < 8 && $pending !== []; ++$round) {
+            $next = [];
+            foreach ($pending as [$phpFile, $hard, $soft]) {
+                $ready = true;
+                foreach ($hard as $dep) {
+                    if (! $isLoaded($dep)) {
+                        $ready = false;
+                        break;
+                    }
+                }
+                if ($ready) {
+                    foreach ($soft as $dep) {
+                        if (! $isLoaded($dep)) {
+                            $ready = false;
+                            break;
+                        }
+                    }
+                }
+                if ($ready) {
+                    require_once $phpFile;
+                } else {
+                    $next[] = [$phpFile, $hard, $soft];
+                }
+            }
+            if (count($next) === count($pending)) {
+                $progress = false;
+                $still = [];
+                foreach ($next as [$phpFile, $hard, $soft]) {
+                    $hardOk = true;
+                    foreach ($hard as $dep) {
+                        if (! $isLoaded($dep)) {
+                            $hardOk = false;
+                            break;
+                        }
+                    }
+                    if ($hardOk) {
+                        require_once $phpFile;
+                        $progress = true;
+                    } else {
+                        $still[] = [$phpFile, $hard, $soft];
+                    }
+                }
+                if (! $progress) {
+                    break;
+                }
+                $pending = $still;
+            } else {
+                $pending = $next;
+            }
+        }
+    }
 })($repoRoot);
 
 /**

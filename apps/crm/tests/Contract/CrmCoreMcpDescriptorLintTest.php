@@ -9,6 +9,8 @@ use FlexChassis\Runtime\Operations\RecursiveBoundarySchemaValidator;
 use FlexCrm\Modules\Sales\Presentation\Mcp\CrmToolPermissions;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use InvalidArgumentException;
+use Opis\JsonSchema\Errors\ErrorFormatter;
+use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -97,9 +99,20 @@ final class CrmCoreMcpDescriptorLintTest extends TestCase
         self::assertSame($confirmed ? 'required' : 'none', $descriptor->confirmation_policy->mode);
         self::assertSame($confirmed ? 300 : null, $descriptor->confirmation_policy->ttl_seconds);
 
+        $boundaryValidator = new RecursiveBoundarySchemaValidator();
+        $policy = SdkManifestBridge::defaultBoundaryPolicy();
         /** @var array<string, mixed> $inputSchema */
         $inputSchema = json_decode(json_encode($descriptor->input_schema, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
-        (new RecursiveBoundarySchemaValidator())->validate($inputSchema, SdkManifestBridge::defaultBoundaryPolicy());
+        $boundaryValidator->validate($inputSchema, $policy, isInput: true);
+        /** @var array<string, mixed> $outputSchema */
+        $outputSchema = json_decode(json_encode($descriptor->output_schema, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        $boundaryValidator->validate($outputSchema, $policy, isInput: false);
+
+        $schema = json_decode((string) file_get_contents(self::ROOT.'/contracts/_shared/mcp-tool-descriptor.v2.schema.json'), flags: JSON_THROW_ON_ERROR);
+        $result = (new Validator())->validate($descriptor, $schema);
+        self::assertTrue($result->isValid(), $result->error() === null
+            ? $descriptor->name
+            : $descriptor->name.': '.json_encode((new ErrorFormatter())->format($result->error()), JSON_THROW_ON_ERROR));
     }
 
     public function testSchemaRejectsMixedCaseBoundaryFieldsAndFloatMoneyInsideArrayItems(): void

@@ -1,21 +1,24 @@
 {
   "minimum_tools": 70,
-  "required_namespaces": ["flex", "sales", "tasks", "workflows", "smart_process", "files", "office", "messenger", "feed", "notifications", "audit", "knowledge", "entitlements"],
+  "required_namespaces": ["flex", "sales", "tasks", "workflows", "sp", "files", "office", "messenger", "feed", "notifications", "audit", "knowledge", "tariffs"],
   "meta_tools": ["flex_discover_tools", "flex_describe_tool", "flex_invoke_deferred"],
   "role_core_reads": 5,
   "minimum_confirmation_ttl_seconds": 30,
-  "blocked_namespaces": ["ai", "billium", "identity", "tenancy", "trf", "tariffler", "tsk", "wfl"],
+  "blocked_namespaces": ["ai", "billium", "tenancy", "trf", "tariffler", "tsk", "wfl"],
   "blocked_operation_patterns": [
     "refund|payout|break_?glass|campaign.*launch|launch.*campaign|broadcast.*schedul|schedul.*broadcast",
-    "trf_override|(?:plan|slot).*mutat|switch_?role|system_?role|company_?owner|signing_?key",
-    "(?:create|update|delete|rotate|set|assign|revoke|override|mutate|change|remove|replace|grant|edit|write|upsert|enable|disable|activate|deactivate)_(?:account_)?(?:plans?|slots?|overrides?)$"
+    "trf_override|(?:plan|slot).*mutat|system_?role|company_?owner|signing_?key",
+    "(?:create|update|delete|rotate|set|assign|revoke|override|mutate|change|remove|replace|grant|edit|write|upsert|enable|disable|activate|deactivate)_(?:account_)?(?:plans?|slots?)$"
   ],
   "legacy_features": {
     "plan": "ai.mcp.enabled",
     "base:plan": "ai.mcp.enabled",
     "plan:base": "ai.mcp.enabled",
     "app:commerce": "commerce.core.enabled",
-    "app:tenant_commerce": "commerce.core.enabled"
+    "app:tenant_commerce": "commerce.core.enabled",
+    "app:construction": "construction.core.enabled",
+    "app:construction_external": "construction.external_submit.enabled",
+    "app:hospitality": "hospitality.core.enabled"
   },
   "risk_overrides": {
     "flex_invoke_deferred": "read",

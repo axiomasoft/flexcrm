@@ -22,6 +22,8 @@ use Illuminate\Config\Repository;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Opis\JsonSchema\Errors\ErrorFormatter;
+use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use stdClass;
@@ -72,7 +74,7 @@ final class MessengerContractQualificationTest extends TestCase
 
         $boundaryValidator = new RecursiveBoundarySchemaValidator();
         $policy = SdkManifestBridge::defaultBoundaryPolicy();
-        $validator = class_exists(\Opis\JsonSchema\Validator::class) ? new \Opis\JsonSchema\Validator() : null;
+        $validator = new Validator();
         $schema = json_decode((string) file_get_contents($root.'/contracts/_shared/mcp-tool-descriptor.v2.schema.json'), flags: JSON_THROW_ON_ERROR);
 
         foreach ($tools as $descriptor) {
@@ -87,10 +89,15 @@ final class MessengerContractQualificationTest extends TestCase
             );
             /** @var array<string, mixed> $inputSchema */
             $inputSchema = json_decode(json_encode($descriptor->input_schema, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
-            $boundaryValidator->validate($inputSchema, $policy);
-            if ($validator !== null) {
-                self::assertTrue($validator->validate($descriptor, $schema)->isValid(), $descriptor->name);
-            }
+            $boundaryValidator->validate($inputSchema, $policy, isInput: true);
+            /** @var array<string, mixed> $outputSchema */
+            $outputSchema = json_decode(json_encode($descriptor->output_schema, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+            $boundaryValidator->validate($outputSchema, $policy, isInput: false);
+
+            $result = $validator->validate($descriptor, $schema);
+            self::assertTrue($result->isValid(), $result->error() === null
+                ? $descriptor->name
+                : $descriptor->name.': '.json_encode((new ErrorFormatter())->format($result->error()), JSON_THROW_ON_ERROR));
         }
 
         $bridge = new SdkManifestBridge();

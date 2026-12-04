@@ -65,8 +65,8 @@ return [
         ],
         'role_cohorts' => [
             'default' => [
-                'sales_get_entity_summary', 'sales_get_timeline', 'sales_search_entities',
-                'sales_check_duplicates', 'sales_get_analytics',
+                'sales_get_entity_card', 'sales_list_timeline', 'sales_search_deals',
+                'sales_find_duplicates', 'sales_get_pipeline_analytics',
             ],
         ],
     ],

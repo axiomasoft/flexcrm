@@ -26,13 +26,12 @@ final class ExportFrozenMcpCatalogCommand extends Command
     protected $description = 'Freeze or verify the published M1 MCP contract catalog.';
 
     private const array PUBLICATIONS = [
+        'central/mcp-tools.json' => null,
         'crm/mcp-tools.json' => null,
         'files/mcp-tools.json' => null,
         'messenger/mcp-tools.json' => null,
         'feed/mcp-tools.json' => null,
-        'ai/knowledge-mcp-tools.json' => null,
-        'crm/tenant-commerce-mcp.json' => 'tools',
-        'central/wire.json' => 'mcp_tools',
+        'ai/mcp-tools.json' => null,
     ];
 
     public function handle(Application $app, JcsCanonicalizer $jcs, CanonicalJson $canonicalJson): int
@@ -160,20 +159,24 @@ final class ExportFrozenMcpCatalogCommand extends Command
         };
         $confirmed = $tool->requires_confirmation ?? (($tool->confirmation_policy->mode ?? 'none') === 'required');
         $feature = $tool->tariff_feature ?? $tool->tariff_slot ?? $tool->required_tariff_feature ?? $tool->required_tariff_slot ?? null;
+        $resolvedFeature = $feature === null ? null : ($rules->legacy_features->{$feature} ?? $feature);
+        if (is_string($resolvedFeature) && str_contains($resolvedFeature, ':')) {
+            $resolvedFeature = null;
+        }
         $wire = $tool->wire_name ?? str_replace('.', '_', $tool->name);
         $legacy = property_exists($tool, 'required_permissions') && property_exists($tool, 'read_only');
         $isV2 = ($tool->schema_version ?? 1) === 2;
         $confirmationTtl = $tool->confirmation_ttl_seconds
             ?? ($tool->confirmation_policy->ttl_seconds ?? ($legacy && $confirmed ? 300 : null));
         $idempotencyRequired = $tool->idempotency_required
-            ?? (($isV2 && $confirmed) ? (($tool->annotations->idempotentHint ?? false) === true) : ($legacy && $confirmed && ($tool->idempotent ?? false) === true));
+            ?? ($isV2 ? $confirmed : ($legacy && $confirmed && ($tool->idempotent ?? false) === true));
         $descriptor = (object) [
             'name' => $tool->name,
             'wire_name' => $wire,
             'description' => $tool->description,
             'risk_class' => $risk,
             'requires_confirmation' => $confirmed,
-            'tariff_feature' => $feature === null ? null : ($rules->legacy_features->{$feature} ?? $feature),
+            'tariff_feature' => $resolvedFeature,
             'required_capability' => $capabilities[0] ?? null,
             'confirmation_ttl_seconds' => $confirmationTtl,
             'idempotency_required' => $idempotencyRequired,
@@ -247,13 +250,14 @@ final class ExportFrozenMcpCatalogCommand extends Command
         $canonicalizer = new JcsCanonicalizer();
         foreach ($tools as $tool) {
             $name = $tool->name ?? '';
-            $namespace = str_starts_with($name, 'smart_process_') ? 'smart_process'
+            $namespace = str_starts_with($name, 'smart_process_') ? 'sp'
                 : (str_contains($name, '.') ? explode('.', $name, 2)[0] : explode('_', $name, 2)[0]);
             $namespaces[$namespace] = true;
             if (in_array($namespace, $rules->blocked_namespaces, true) || self::blocked($name, $rules)
                 || preg_match('/\bai\.\*/', $tool->required_capability ?? '') === 1
                 || self::blocked($tool->required_capability ?? '', $rules)
-                || ($namespace === 'entitlements' && $tool->risk_class !== 'read')) {
+                || ($namespace === 'entitlements' && $tool->risk_class !== 'read')
+                || ($namespace === 'identity' && $tool->risk_class !== 'read')) {
                 $violations[] = ['name' => $name, 'code' => 'blocklisted_tool'];
             }
             try {

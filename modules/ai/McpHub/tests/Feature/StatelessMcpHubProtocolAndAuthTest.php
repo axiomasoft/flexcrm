@@ -11,10 +11,12 @@ use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
 use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Infrastructure\FlexMcpScopeAuthenticator;
+use FlexCrm\Modules\McpHub\Infrastructure\Repositories\PublishedToolCatalog;
 use FlexCrm\Modules\McpHub\Presentation\McpStreamableHttpController;
 use FlexCrm\Modules\McpHub\Presentation\OAuthProtectedResourceMetadataController;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 $repoRoot = dirname(__DIR__, 5);
 foreach ([
@@ -31,6 +33,7 @@ foreach ([
     '/packages/sdk/src/Attributes/Operation.php',
     '/modules/ai/McpHub/src/Contracts/CanonicalJson.php',
     '/modules/ai/McpHub/src/Contracts/McpFailure.php',
+    '/modules/ai/McpHub/src/Contracts/McpToolContributor.php',
     '/modules/ai/McpHub/src/Contracts/ToolRiskClass.php',
     '/modules/ai/McpHub/src/Contracts/ToolDescriptor.php',
     '/modules/ai/McpHub/src/Domain/Context/FlexMcpScopeContext.php',
@@ -42,6 +45,7 @@ foreach ([
     '/modules/ai/McpHub/src/Infrastructure/StrictJsonLexicalGuard.php',
     '/modules/ai/McpHub/src/Infrastructure/McpEnvelopeContext.php',
     '/modules/ai/McpHub/src/Infrastructure/FlexMcpScopeAuthenticator.php',
+    '/modules/ai/McpHub/src/Infrastructure/Repositories/PublishedToolCatalog.php',
     '/modules/ai/McpHub/src/Presentation/OAuthProtectedResourceMetadataController.php',
     '/modules/ai/McpHub/src/Presentation/McpStreamableHttpController.php',
 ] as $relPath) {
@@ -609,6 +613,72 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         );
         self::assertSame(401, $tightenRevResp->getStatusCode());
         self::assertSame('mcp.credential_revoked', json_decode((string) $tightenRevResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
+    }
+
+    #[Test]
+    public function publishedToolCatalogVerifiesV2Ed25519SignaturesAndFailsClosedOnTampering(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $jcs = new \FlexChassis\Wire\Jcs\JcsCanonicalizer();
+
+        $validCatalog = new PublishedToolCatalog($root.'/contracts/ai/mcp-tools.json', $jcs);
+        $descriptors = iterator_to_array($validCatalog->descriptors());
+        self::assertCount(12, $descriptors);
+
+        $legacyCatalog = new PublishedToolCatalog($root.'/contracts/ai/knowledge-mcp-tools.json', $jcs);
+        self::assertCount(3, iterator_to_array($legacyCatalog->descriptors()));
+
+        $tmpDir = sys_get_temp_dir().'/published_catalog_test_'.bin2hex(random_bytes(4));
+        mkdir($tmpDir, 0700, true);
+        try {
+            $base = json_decode((string) file_get_contents($root.'/contracts/ai/mcp-tools.json'), false, 512, JSON_THROW_ON_ERROR);
+
+            // 1. Tampered tool payload with original signature must throw RuntimeException
+            $tamperedPayload = json_decode((string) json_encode($base, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+            $tamperedPayload->tools[0]->description .= ' (tampered)';
+            $tamperedPayloadPath = $tmpDir.'/tampered-payload.json';
+            file_put_contents($tamperedPayloadPath, json_encode($tamperedPayload, JSON_THROW_ON_ERROR));
+            $caughtPayload = false;
+            try {
+                (new PublishedToolCatalog($tamperedPayloadPath, $jcs))->descriptors();
+            } catch (RuntimeException) {
+                $caughtPayload = true;
+            }
+            self::assertTrue($caughtPayload, 'Expected tampered v2 catalog payload to fail closed.');
+
+            // 2. Tampered Ed25519 signature must throw RuntimeException
+            $tamperedSig = json_decode((string) json_encode($base, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+            $rawSig = base64_decode((string) $tamperedSig->ed25519_signature, true);
+            $rawSig[0] = $rawSig[0] ^ "\xff";
+            $tamperedSig->ed25519_signature = base64_encode($rawSig);
+            $tamperedSigPath = $tmpDir.'/tampered-sig.json';
+            file_put_contents($tamperedSigPath, json_encode($tamperedSig, JSON_THROW_ON_ERROR));
+            $caughtSig = false;
+            try {
+                (new PublishedToolCatalog($tamperedSigPath, $jcs))->descriptors();
+            } catch (RuntimeException) {
+                $caughtSig = true;
+            }
+            self::assertTrue($caughtSig, 'Expected tampered v2 catalog signature to fail closed.');
+
+            // 3. Untrusted key_id or wrong schema_version must throw RuntimeException
+            $untrustedKey = json_decode((string) json_encode($base, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+            $untrustedKey->ed25519_key_id = 'rogue-key-v99';
+            $untrustedKeyPath = $tmpDir.'/untrusted-key.json';
+            file_put_contents($untrustedKeyPath, json_encode($untrustedKey, JSON_THROW_ON_ERROR));
+            $caughtKey = false;
+            try {
+                (new PublishedToolCatalog($untrustedKeyPath, $jcs))->descriptors();
+            } catch (RuntimeException) {
+                $caughtKey = true;
+            }
+            self::assertTrue($caughtKey, 'Expected untrusted v2 catalog key_id to fail closed.');
+        } finally {
+            foreach (glob($tmpDir.'/*.json') ?: [] as $f) {
+                @unlink($f);
+            }
+            @rmdir($tmpDir);
+        }
     }
 
     /**
