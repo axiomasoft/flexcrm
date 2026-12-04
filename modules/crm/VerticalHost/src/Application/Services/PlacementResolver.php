@@ -316,7 +316,7 @@ final readonly class PlacementResolver
         $typedRaw = $raw;
 
         $sanitized = ($this->sduiSanitizer)($typedRaw, $ctx->fieldPolicy);
-        if (! is_string($sanitized) || $sanitized === '') {
+        if ($sanitized === '') {
             throw new DomainProblem(
                 category: ProblemCategory::Internal,
                 errorCode: 'vertical_host.sdui_sanitization_failed',

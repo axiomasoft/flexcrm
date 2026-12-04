@@ -808,6 +808,9 @@ final class PlacementResolverTest extends TestCase
         }
     }
 
+    /**
+     * @return Closure(array<string, mixed>|string, ?ResolvedFieldPolicy): string
+     */
     private function makeSanitizer(): Closure
     {
         $enforcer = new class implements FieldPolicyEnforcer
