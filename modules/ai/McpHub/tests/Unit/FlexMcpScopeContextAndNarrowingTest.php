@@ -23,6 +23,8 @@ use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
 use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
+use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -51,6 +53,8 @@ foreach ([
     '/modules/ai/McpHub/src/Contracts/ToolRiskClass.php',
     '/modules/ai/McpHub/src/Contracts/ToolDescriptor.php',
     '/modules/ai/McpHub/src/Domain/Context/FlexMcpScopeContext.php',
+    '/modules/ai/McpHub/src/Infrastructure/StrictJsonLexicalGuard.php',
+    '/modules/ai/McpHub/src/Infrastructure/RecursiveBoundarySchemaValidator.php',
     '/modules/ai/McpHub/src/Application/Services/ToolSchemaValidator.php',
     '/modules/ai/McpHub/src/Application/Services/CanonicalToolRegistry.php',
     '/modules/ai/McpHub/src/Application/Services/DynamicToolsetCatalog.php',
@@ -296,6 +300,10 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
         self::assertSame($openAiTurn1['developer_block'], $openAiTurn2['developer_block']);
         self::assertCount(2, $openAiTurn2['messages']);
         self::assertStringContainsString('<discovered_tool_schemas>', (string) $openAiTurn2['messages'][1]['content']);
+        self::assertSame(
+            $openAiTurn1['cache_envelope']['expected_prefix_hash'],
+            $openAiTurn2['cache_envelope']['expected_prefix_hash'],
+        );
     }
 
     #[Test]
@@ -424,6 +432,62 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
         );
         self::assertSame('complete', $invokeOut->resultType);
         self::assertStringContainsString('"SKU-10"', $invokeOut->structuredContentJson);
+
+        // S02: mcp_invoke_tool via executor rejects duplicate JSON keys in arguments_json with 400
+        try {
+            (void) $executor->execute(
+                scope: $scope,
+                toolName: 'mcp_invoke_tool',
+                rawArguments: [
+                    'tool_name' => 'sales_extra_tool_001',
+                    'arguments_json' => '{"item_code":"A","item_code":"B"}',
+                ],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected duplicate keys in mcp_invoke_tool arguments_json to be rejected with 400.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(400, $problem->httpStatus());
+            self::assertSame('mcp.duplicate_json_key', $problem->errorCode);
+        }
+
+        // Fail-closed handler execution when scopeResolver is missing or monotonic deadline < 201ms
+        $ctx = new OperationContext(
+            accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
+            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            companyMode: 'multi_company',
+            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
+            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
+            orgScopeLtree: null,
+            licensedAppSlots: ['plan:base'],
+            policyEpoch: 1,
+            operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000010'),
+            idempotencyKey: null,
+            traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+            deadlineMonotonicNs: 1_000_000_000,
+            channel: 'mcp',
+        );
+
+        try {
+            (void) (new DiscoverToolsQuery($catalog))->execute(new DiscoverToolsInput(query: 'sales'), $ctx);
+            self::fail('Expected DiscoverToolsQuery without scopeResolver to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(401, $problem->httpStatus());
+            self::assertSame('mcp.scope_context_required', $problem->errorCode);
+        }
+
+        try {
+            (void) (new InvokeDelegatedToolQuery(
+                executor: $executor,
+                scopeResolver: static fn (): FlexMcpScopeContext => $scope,
+                monotonicClock: static fn (): int => 900_000_000, // 100ms remaining (< 201ms)
+            ))->execute(new InvokeDelegatedToolInput('sales_extra_tool_001', '{"item_code":"SKU-10"}'), $ctx);
+            self::fail('Expected InvokeDelegatedToolQuery with < 201ms budget to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame('wire.deadline_exceeded', $problem->errorCode);
+        }
     }
 
     /**

@@ -34,6 +34,7 @@ foreach ([
     '/modules/ai/McpHub/src/Contracts/ToolRiskClass.php',
     '/modules/ai/McpHub/src/Contracts/ToolDescriptor.php',
     '/modules/ai/McpHub/src/Domain/Context/FlexMcpScopeContext.php',
+    '/modules/ai/McpHub/src/Infrastructure/RecursiveBoundarySchemaValidator.php',
     '/modules/ai/McpHub/src/Application/Services/ToolSchemaValidator.php',
     '/modules/ai/McpHub/src/Application/Services/CanonicalToolRegistry.php',
     '/modules/ai/McpHub/src/Application/Services/DynamicToolsetCatalog.php',
@@ -369,6 +370,208 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         self::assertSame('mcp.float_argument_forbidden', $floatBody['error_code']);
     }
 
+    #[Test]
+    public function enforcesFourEpochRevocationHostScopeHashEntitlementSnapshotAndCatalogModeHeadersOverHttpPostMcp(): void
+    {
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+        /** @var ?array<string, mixed> $liveSnapshot */
+        $liveSnapshot = null;
+
+        $controller = $this->makeControllerWithHooks(
+            liveEpochsRef: $liveEpochs,
+            liveSnapshotRef: $liveSnapshot,
+        );
+
+        // 1. Default catalog mode returns 8 pinned tools; FlexCrm-Mcp-Catalog-Mode / X-Mcp-Catalog-Mode: full returns full catalog
+        $pinnedResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":20,"method":"tools/list"}',
+        );
+        self::assertSame(200, $pinnedResp->getStatusCode());
+        $pinnedBody = json_decode((string) $pinnedResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertCount(8, $pinnedBody['result']['tools']);
+
+        $fullResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true, includeAccountingClaims: true),
+                'FlexCrm-Mcp-Catalog-Mode' => 'full',
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":21,"method":"tools/list"}',
+        );
+        self::assertSame(200, $fullResp->getStatusCode());
+        $fullBody = json_decode((string) $fullResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertCount(16, $fullBody['result']['tools']);
+
+        $legacyFullResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true, includeAccountingClaims: true),
+                'X-Mcp-Catalog-Mode' => 'full',
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":22,"method":"tools/list"}',
+        );
+        self::assertSame(200, $legacyFullResp->getStatusCode());
+        $legacyFullBody = json_decode((string) $legacyFullResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertCount(16, $legacyFullBody['result']['tools']);
+
+        // 2. Mismatched FlexCrm-Host-Scope-Hash or _meta.hostScopeHash -> 409 mcp.scope_epoch_stale
+        $badHashHeaderResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+                'FlexCrm-Host-Scope-Hash' => str_repeat('0', 64),
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":23,"method":"tools/list"}',
+        );
+        self::assertSame(409, $badHashHeaderResp->getStatusCode());
+        self::assertSame('mcp.scope_epoch_stale', json_decode((string) $badHashHeaderResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
+
+        $badHashMetaResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+            ],
+            rawBody: json_encode([
+                'jsonrpc' => '2.0',
+                'id' => 24,
+                'method' => 'tools/list',
+                'params' => ['_meta' => ['hostScopeHash' => str_repeat('f', 64)]],
+            ], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(409, $badHashMetaResp->getStatusCode());
+        self::assertSame('mcp.scope_epoch_stale', json_decode((string) $badHashMetaResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
+
+        // 3. Bumping policy_epoch, role_epoch, or app_seat_epoch in {authz:<account_id>} invalidates stale credential over POST /mcp
+        foreach (['pol', 'rol', 'seat'] as $epochKey) {
+            $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+            $liveEpochs[$epochKey] = 2;
+
+            $staleResp = $controller->handleRaw(
+                requestUri: '/mcp',
+                headers: [
+                    'Origin' => 'https://app.flexcrm.ru',
+                    'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+                ],
+                rawBody: '{"jsonrpc":"2.0","id":25,"method":"tools/list"}',
+            );
+            self::assertSame(409, $staleResp->getStatusCode(), "Expected {$epochKey} bump to reject stale POST /mcp request.");
+            self::assertSame('mcp.scope_epoch_stale', json_decode((string) $staleResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
+        }
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+
+        // 4. When {ent:<accountId>} snapshot is present, missing `slots` defaults to `[]` (never falls back to token claims!)
+        $liveSnapshot = [
+            'snapshot_id' => 'snap_override_empty',
+            'status' => 'active',
+            'features' => ['ai.mcp.enabled'],
+            'user_app_seats' => [],
+        ];
+        $emptySlotResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+            ],
+            rawBody: json_encode([
+                'jsonrpc' => '2.0',
+                'id' => 26,
+                'method' => 'tools/call',
+                'params' => [
+                    'name' => 'mcp_discover_tools',
+                    'arguments' => ['query' => 'aifina'],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(403, $emptySlotResp->getStatusCode());
+        self::assertSame('entitlements.tariff_required', json_decode((string) $emptySlotResp->getContent(), true, 64, JSON_THROW_ON_ERROR)['error_code']);
+
+        // 5. Phase-1 HITL tools/call through StatelessMcpServer returns resultType=input_required + inputRequired
+        $liveSnapshot = null;
+        $hitlResp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true, includeAccountingClaims: true),
+            ],
+            rawBody: json_encode([
+                'jsonrpc' => '2.0',
+                'id' => 27,
+                'method' => 'tools/call',
+                'params' => [
+                    'name' => 'aifina_create_payment_draft',
+                    'arguments' => [
+                        'counterparty_ref' => 'cp-42',
+                        'amount_minor' => 120_000,
+                        'vat_rate_code' => 'VAT_20',
+                        'payment_purpose' => 'Invoice #42 payment',
+                        'due_date' => '2026-12-10',
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(200, $hitlResp->getStatusCode());
+        $hitlBody = json_decode((string) $hitlResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame('input_required', $hitlBody['result']['resultType']);
+        self::assertSame('confirmation_gate', $hitlBody['result']['inputRequired']['kind']);
+        self::assertStringStartsWith('at1:', (string) $hitlBody['result']['inputRequired']['payload_jcs_hash']);
+    }
+
+    /**
+     * @param array{pol: int, rev: int, rol: int, seat: int} $liveEpochsRef
+     * @param ?array<string, mixed> $liveSnapshotRef
+     */
+    private function makeControllerWithHooks(
+        array &$liveEpochsRef,
+        ?array &$liveSnapshotRef,
+    ): McpStreamableHttpController {
+        $jcs = new class(new JcsCanonicalizer()) implements CanonicalJson {
+            public function __construct(private readonly JcsCanonicalizer $inner) {}
+
+            public function canonicalize(string $json, bool $zeroFloat = false): string
+            {
+                return $this->inner->canonicalize($json, $zeroFloat);
+            }
+        };
+
+        $registry = new CanonicalToolRegistry(new ToolSchemaValidator(), $jcs);
+        $registry->registerCanonicalAiAndAifinaTools();
+
+        $catalog = new DynamicToolsetCatalog(
+            registry: $registry,
+            liveAuthzEpochReader: static function () use (&$liveEpochsRef): array {
+                return $liveEpochsRef;
+            },
+            liveEntitlementReader: static function () use (&$liveSnapshotRef): ?array {
+                return $liveSnapshotRef;
+            },
+        );
+        $executor = new WireOperationMcpExecutor($catalog);
+
+        $authenticator = new FlexMcpScopeAuthenticator(
+            allowedOrigins: ['https://app.flexcrm.ru', 'https://ai.flexcrm.ru'],
+            centralEd25519PublicKeys: ['central-v1' => $this->centralPublicKey],
+            oauthEd25519PublicKeys: ['oauth-v1' => $this->oauthPublicKey],
+            redisAuthzEpochReader: static function () use (&$liveEpochsRef): array {
+                return $liveEpochsRef;
+            },
+            redisEntitlementSnapshotReader: static function () use (&$liveSnapshotRef): ?array {
+                return $liveSnapshotRef;
+            },
+            clockUnix: static fn (): int => self::FIXED_NOW,
+        );
+
+        return new McpStreamableHttpController($authenticator, $catalog, $executor);
+    }
+
     private function makeController(
         int &$txLevelRef = 0,
         int &$liveRevEpochRef = 1,
@@ -411,8 +614,28 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         return new McpStreamableHttpController($authenticator, $catalog, $executor);
     }
 
-    private function makeAssertion(): string
+    private function makeAssertion(bool $withFullEpochs = false, bool $includeAccountingClaims = false): string
     {
+        $slots = $includeAccountingClaims ? ['plan:base', 'app:accounting'] : ['plan:base'];
+        $features = $includeAccountingClaims
+            ? ['ai.mcp.enabled', 'ai.rag.enabled', 'office_ai.core.enabled', 'aifina.core.enabled', 'aifina.upd.enabled']
+            : ['ai.mcp.enabled', 'ai.rag.enabled', 'office_ai.core.enabled'];
+        $caps = $includeAccountingClaims
+            ? [
+                'ai.mcp.discover',
+                'knowledge.chunk.view',
+                'office_ai.session.use',
+                'aifina.ledger.view',
+                'aifina.reconciliation.view',
+                'aifina.bank.view',
+                'aifina.tax.view',
+                'aifina.payment.create',
+                'aifina.document.post',
+                'aifina.upd.issue',
+            ]
+            : ['ai.mcp.discover', 'knowledge.chunk.view', 'office_ai.session.use'];
+        $seats = $includeAccountingClaims ? ['app:accounting'] : [];
+
         $claims = [
             'kid' => 'central-v1',
             'aud' => 'https://ai.flexcrm.ru/mcp',
@@ -421,11 +644,17 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
             'company_id' => '01950000-0000-7000-8000-000000000002',
             'actor_id' => '01950000-0000-7000-8000-000000000003',
             'active_role_id' => '01950000-0000-7000-8000-000000000004',
-            'account_tariff_slots' => ['plan:base'],
-            'account_tariff_features' => ['ai.mcp.enabled', 'ai.rag.enabled', 'office_ai.core.enabled'],
-            'active_role_capabilities' => ['ai.mcp.discover', 'knowledge.chunk.view', 'office_ai.session.use'],
+            'account_tariff_slots' => $slots,
+            'account_tariff_features' => $features,
+            'user_app_seats' => $seats,
+            'active_role_capabilities' => $caps,
             'rev_epoch' => 1,
         ];
+        if ($withFullEpochs) {
+            $claims['policy_epoch'] = 1;
+            $claims['role_epoch'] = 1;
+            $claims['app_seat_epoch'] = 1;
+        }
         $payloadB64 = self::b64Url(json_encode($claims, JSON_THROW_ON_ERROR));
         $sigB64 = self::b64Url(sodium_crypto_sign_detached($payloadB64, $this->centralSecretKey));
 

@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\McpHub\Application\Queries;
 
 use Closure;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JsonObject;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
+use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
@@ -19,7 +17,6 @@ use FlexCrm\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
-use JsonException;
 
 final readonly class InvokeDelegatedToolInput
 {
@@ -66,19 +63,21 @@ final readonly class InvokeDelegatedToolQuery
 
     /**
      * @param ?Closure(OperationContext): FlexMcpScopeContext $scopeResolver
+     * @param ?Closure(): int $monotonicClock
      */
     public function __construct(
         private WireOperationMcpExecutor $executor,
         private ?Closure $scopeResolver = null,
+        private ?Closure $monotonicClock = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(InvokeDelegatedToolInput $input, OperationContext $ctx): InvokeDelegatedToolOutput
     {
         $scope = $this->resolveScope($ctx);
-        $nowNs = max(0, $ctx->deadlineMonotonicNs - 2_000_000_000);
+        $nowNs = $this->monotonicClock !== null ? (int) ($this->monotonicClock)() : (int) hrtime(true);
 
-        return $this->executeWithScope($input, $scope, $ctx->deadlineMonotonicNs, $nowNs);
+        return $this->executeWithScope($input, $scope, $ctx->deadlineMonotonicNs, max(0, $nowNs));
     }
 
     #[\NoDiscard]
@@ -88,37 +87,7 @@ final readonly class InvokeDelegatedToolQuery
         int $deadlineMonotonicNs,
         int $nowMonotonicNs,
     ): InvokeDelegatedToolOutput {
-        try {
-            $scanned = StreamingJsonLexer::scan($input->argumentsJson, false);
-        } catch (DuplicateJsonKeyException $exception) {
-            throw new DomainProblem(
-                category: ProblemCategory::Validation,
-                errorCode: 'mcp.duplicate_json_key',
-                detail: 'Duplicate JSON key in mcp_invoke_tool argumentsJson is strictly forbidden (S02).',
-                httpStatusOverride: 400,
-                previous: $exception,
-            );
-        } catch (JsonException $exception) {
-            throw new DomainProblem(
-                category: ProblemCategory::Validation,
-                errorCode: 'mcp.invalid_json',
-                detail: 'Malformed JSON in mcp_invoke_tool argumentsJson.',
-                httpStatusOverride: 400,
-                previous: $exception,
-            );
-        }
-
-        if (! $scanned instanceof JsonObject) {
-            throw new DomainProblem(
-                category: ProblemCategory::Validation,
-                errorCode: 'mcp.invalid_params',
-                detail: 'mcp_invoke_tool argumentsJson must be a JSON object.',
-                httpStatusOverride: 400,
-            );
-        }
-
-        /** @var array<string, mixed> $decodedArgs */
-        $decodedArgs = json_decode($input->argumentsJson, true, 64, JSON_THROW_ON_ERROR);
+        $decodedArgs = StrictJsonLexicalGuard::decodeStrictObject($input->argumentsJson);
 
         $result = $this->executor->execute(
             scope: $scope,
@@ -146,44 +115,25 @@ final readonly class InvokeDelegatedToolQuery
 
     private function resolveScope(OperationContext $ctx): FlexMcpScopeContext
     {
-        if ($this->scopeResolver !== null) {
-            return ($this->scopeResolver)($ctx);
+        if ($this->scopeResolver === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'mcp.scope_context_required',
+                detail: sprintf('%s::execute() requires an authoritative FlexMcpScopeContext resolver (fail-closed S08/S11).', self::class),
+                httpStatusOverride: 401,
+            );
         }
 
-        $accountId = $ctx->accountId->value;
-        $companyId = $ctx->activeCompanyId?->value ?? ($ctx->visibleCompanyIds[0] ?? $accountId);
-        $actorId = $ctx->actorUserId->value;
-        $roleId = $ctx->activeRoleId?->value ?? $actorId;
-        $hash = FlexMcpScopeContext::computeHostScopeHash(
-            accountId: $accountId,
-            companyId: $companyId,
-            actorId: $actorId,
-            activeRoleId: $roleId,
-            userAppSeats: [],
-            tariffSnapshotId: 'snap_ctx',
-            policyEpoch: $ctx->policyEpoch,
-            roleEpoch: 1,
-            appSeatEpoch: 1,
-        );
+        $scope = ($this->scopeResolver)($ctx);
+        if ($scope->accountId !== $ctx->accountId->value || $scope->actorId !== $ctx->actorUserId->value) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'mcp.scope_context_mismatch',
+                detail: 'Resolved FlexMcpScopeContext does not match OperationContext boundary identity.',
+                httpStatusOverride: 403,
+            );
+        }
 
-        return new FlexMcpScopeContext(
-            accountId: $accountId,
-            tenantDbName: 'acc_'.substr(str_replace('-', '', $accountId), 0, 16),
-            companyId: $companyId,
-            actorId: $actorId,
-            activeRoleId: $roleId,
-            accountTariffSlots: $ctx->licensedAppSlots,
-            accountTariffFeatures: ['ai.mcp.enabled'],
-            userAppSeats: [],
-            activeRoleCapabilities: ['ai.mcp.discover'],
-            agentAllowlist: null,
-            revocationEpoch: 1,
-            policyEpoch: $ctx->policyEpoch,
-            roleEpoch: 1,
-            appSeatEpoch: 1,
-            tariffSnapshotId: 'snap_ctx',
-            hostScopeHash: $hash,
-            authTransport: 'ed25519_assertion',
-        );
+        return $scope;
     }
 }

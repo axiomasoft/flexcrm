@@ -9,7 +9,9 @@ use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
+use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use FlexCrm\Sdk\Attributes\Operation;
+use SensitiveParameter;
 
 /**
  * Unified in-process (`AgentRuntime`) and external (`POST /mcp`) MCP tool dispatcher (`ADR-N33`, `CF-22`):
@@ -55,6 +57,8 @@ final readonly class WireOperationMcpExecutor
      * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int): array<string, mixed> $confirmationGateCreator
      * @param ?Closure(FlexMcpScopeContext, string): ?array<string, mixed> $confirmationGateReader
      * @param ?Closure(): int $transactionLevelProbe
+     * @param ?Closure(string, FlexMcpScopeContext, string): string $proxymaHmacSigner
+     * @param ?Closure(): int $clockUnix
      */
     public function __construct(
         private DynamicToolsetCatalog $catalog,
@@ -66,6 +70,10 @@ final readonly class WireOperationMcpExecutor
         private ?Closure $confirmationGateReader = null,
         private ?Closure $transactionLevelProbe = null,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+        #[SensitiveParameter]
+        private ?string $proxymaHmacSecret = null,
+        private ?Closure $proxymaHmacSigner = null,
+        private ?Closure $clockUnix = null,
     ) {}
 
     /**
@@ -172,6 +180,15 @@ final readonly class WireOperationMcpExecutor
                     httpStatusOverride: 403,
                 );
             }
+
+            $this->assertAuthoritativeConfirmationGateApproved(
+                $scope,
+                $toolName,
+                $descriptor,
+                $at1Key,
+                $approvalTicket,
+                $taintEscalated,
+            );
         }
 
         if (($descriptor['owner_cell'] ?? '') === 'federated' || str_starts_with($toolName, 'aifina_')) {
@@ -308,16 +325,16 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        /** @var array<string, mixed> $pinnedInputSchema */
-        $pinnedInputSchema = is_array($descriptor['input_schema'] ?? null) ? $descriptor['input_schema'] : [];
-        $liveRemote = $this->liveAifinaSchemaProvider !== null
-            ? ($this->liveAifinaSchemaProvider)($toolName)
-            : [
-                'name' => $toolName,
-                'description' => (string) $descriptor['description'],
-                'inputSchema' => $pinnedInputSchema,
-            ];
+        if ($this->liveAifinaSchemaProvider === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.aifina_descriptor_provider_unavailable',
+                detail: sprintf('Live iFina remote descriptor provider is not configured for "%s" (fail-closed S11).', $toolName),
+                httpStatusOverride: 503,
+            );
+        }
 
+        $liveRemote = ($this->liveAifinaSchemaProvider)($toolName);
         if ($liveRemote === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Unavailable,
@@ -330,11 +347,17 @@ final readonly class WireOperationMcpExecutor
         // Verify schema_sha256 against Tool Poisoning / Rug-Pull BEFORE proxying
         $this->assertFederatedSchemaPinValid($descriptor, $liveRemote);
 
-        // Issue fresh scoped RFC 8707 audience token for iFina (`0` token passthrough)
-        $rfc8707Token = $this->rfc8707AudienceTokenIssuer !== null
-            ? ($this->rfc8707AudienceTokenIssuer)($scope, self::AIFINA_OAUTH_AUDIENCE, self::AIFINA_MCP_RESOURCE)
-            : $this->mintDeterministicInternalAudienceAssertion($scope, $toolName);
+        // Issue fresh scoped RFC 8707 audience token for iFina (`0` token passthrough; fail-closed)
+        if ($this->rfc8707AudienceTokenIssuer === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.aifina_audience_token_issuer_unavailable',
+                detail: 'RFC 8707 sibling audience token issuer is not configured for iFina proxy (fail-closed S11).',
+                httpStatusOverride: 503,
+            );
+        }
 
+        $rfc8707Token = ($this->rfc8707AudienceTokenIssuer)($scope, self::AIFINA_OAUTH_AUDIENCE, self::AIFINA_MCP_RESOURCE);
         if ($rfc8707Token === '') {
             throw new DomainProblem(
                 category: ProblemCategory::Authentication,
@@ -346,11 +369,28 @@ final readonly class WireOperationMcpExecutor
 
         $timeoutMs = min($remainingBudgetMs, self::MAX_PROXYMA_TIMEOUT_MS);
         $canonicalArgsJson = $this->jcs->canonicalizeValue($arguments, true);
-        $hmacSignature = sodium_bin2hex(sodium_crypto_generichash(
-            implode('|', [$scope->accountId, $scope->companyId, $toolName, $canonicalArgsJson]),
-            '',
-            SODIUM_CRYPTO_GENERICHASH_BYTES,
-        ));
+        $hmacPreimage = implode('|', [$scope->accountId, $scope->companyId, $toolName, $canonicalArgsJson]);
+        if ($this->proxymaHmacSigner !== null) {
+            $hmacSignature = (string) ($this->proxymaHmacSigner)($hmacPreimage, $scope, $toolName);
+        } elseif ($this->proxymaHmacSecret !== null && $this->proxymaHmacSecret !== '') {
+            $hmacSignature = hash_hmac('sha256', $hmacPreimage, $this->proxymaHmacSecret);
+        } else {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.proxyma_hmac_signer_unavailable',
+                detail: 'Proxyma HMAC-SHA256 secret or signer is not configured for iFina proxy (fail-closed S11).',
+                httpStatusOverride: 503,
+            );
+        }
+
+        if ($hmacSignature === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.proxyma_hmac_signer_unavailable',
+                detail: 'Proxyma HMAC-SHA256 signer returned empty signature.',
+                httpStatusOverride: 503,
+            );
+        }
 
         $proxyEnvelope = [
             'app_slug' => self::AIFINA_APP_SLUG,
@@ -551,9 +591,16 @@ final readonly class WireOperationMcpExecutor
         if (is_array($argsRaw)) {
             /** @var array<string, mixed> $decodedArgs */
             $decodedArgs = $argsRaw;
-        } elseif (is_string($rawArguments['arguments_json'] ?? null)) {
-            $decoded = json_decode($rawArguments['arguments_json'], true, 64, JSON_THROW_ON_ERROR);
-            $decodedArgs = is_array($decoded) ? $decoded : [];
+        } elseif (array_key_exists('arguments_json', $rawArguments)) {
+            if (! is_string($rawArguments['arguments_json'])) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'mcp.invalid_params',
+                    detail: 'mcp_invoke_tool arguments_json must be a JSON object string.',
+                    httpStatusOverride: 400,
+                );
+            }
+            $decodedArgs = StrictJsonLexicalGuard::decodeStrictObject($rawArguments['arguments_json']);
         } else {
             $decodedArgs = [];
         }
@@ -659,21 +706,103 @@ final readonly class WireOperationMcpExecutor
         }
     }
 
-    private function mintDeterministicInternalAudienceAssertion(FlexMcpScopeContext $scope, string $toolName): string
-    {
-        $claims = $this->jcs->canonicalizeValue([
-            'iss' => 'https://ai.flexcrm.ru',
-            'aud' => self::AIFINA_OAUTH_AUDIENCE,
-            'resource' => self::AIFINA_MCP_RESOURCE,
-            'sub' => $scope->actorId,
-            'account_id' => $scope->accountId,
-            'company_id' => $scope->companyId,
-            'active_role_id' => $scope->activeRoleId,
-            'scope' => 'aifina:mcp:'.$toolName,
-            'host_scope_hash' => $scope->hostScopeHash,
-        ], true);
+    /**
+     * Authoritative S11 ConfirmationGate verification on Phase 2 HITL commit.
+     *
+     * @param array<string, mixed> $descriptor
+     */
+    private function assertAuthoritativeConfirmationGateApproved(
+        FlexMcpScopeContext $scope,
+        string $toolName,
+        array $descriptor,
+        string $at1Key,
+        string $approvalTicket,
+        bool $taintEscalated,
+    ): void {
+        if ($this->confirmationGateReader === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.confirmation_gate_verifier_unavailable',
+                detail: 'Authoritative ConfirmationGate reader/verifier is not configured (fail-closed S11).',
+                context: ['tool_name' => $toolName],
+                httpStatusOverride: 503,
+            );
+        }
 
-        return 'rfc8707_sibling_'.rtrim(strtr(base64_encode($claims), '+/', '-_'), '=');
+        $gate = ($this->confirmationGateReader)($scope, $approvalTicket);
+        if (! is_array($gate) || ($gate['status'] ?? null) !== 'approved') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.confirmation_gate_not_approved',
+                detail: sprintf('ConfirmationGate for "%s" is missing or not in approved status.', $toolName),
+                context: ['tool_name' => $toolName],
+                httpStatusOverride: 403,
+            );
+        }
+
+        $gatePayloadHash = $gate['payload_jcs_hash'] ?? null;
+        if (! is_string($gatePayloadHash) || ! hash_equals($at1Key, $gatePayloadHash)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.confirmation_gate_invalid',
+                detail: 'ConfirmationGate payload_jcs_hash does not match canonical at1: hash.',
+                context: ['tool_name' => $toolName],
+                httpStatusOverride: 403,
+            );
+        }
+
+        if (isset($gate['tool_name']) && is_string($gate['tool_name']) && $gate['tool_name'] !== $toolName) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.confirmation_gate_invalid',
+                detail: 'ConfirmationGate tool_name does not match invoked MCP tool.',
+                context: ['tool_name' => $toolName],
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ((isset($gate['account_id']) && $gate['account_id'] !== $scope->accountId)
+            || (isset($gate['company_id']) && $gate['company_id'] !== $scope->companyId)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.confirmation_gate_scope_mismatch',
+                detail: 'ConfirmationGate tenant/company binding does not match active FlexMcpScopeContext.',
+                context: ['tool_name' => $toolName],
+                httpStatusOverride: 403,
+            );
+        }
+
+        $nowUnix = $this->clockUnix !== null ? (int) ($this->clockUnix)() : time();
+        $remainingTtl = $gate['remaining_ttl_seconds'] ?? null;
+        $expiresAt = $gate['expires_at'] ?? null;
+        $hasValidRemaining = is_int($remainingTtl) && $remainingTtl > 0;
+        $hasValidExpiresAt = is_int($expiresAt) && $expiresAt > $nowUnix;
+        if ((is_int($remainingTtl) && $remainingTtl <= 0)
+            || (is_int($expiresAt) && $expiresAt <= $nowUnix)
+            || (! $hasValidRemaining && ! $hasValidExpiresAt)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.confirmation_gate_expired',
+                detail: 'ConfirmationGate approval ticket has expired or lacks positive TTL.',
+                context: ['tool_name' => $toolName],
+                httpStatusOverride: 403,
+            );
+        }
+
+        $policy = is_array($descriptor['confirmation_policy'] ?? null) ? $descriptor['confirmation_policy'] : [];
+        $fourEyes = (bool) ($policy['four_eyes_required'] ?? false);
+        if ($fourEyes || $taintEscalated) {
+            $approverId = $gate['approver_id'] ?? null;
+            if (! is_string($approverId) || $approverId === '' || $approverId === $scope->actorId) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'ai.confirmation_gate_four_eyes_violation',
+                    detail: 'Four-eyes HITL requires an approver_id strictly distinct from the invoking actorId.',
+                    context: ['tool_name' => $toolName],
+                    httpStatusOverride: 403,
+                );
+            }
+        }
     }
 
     /**

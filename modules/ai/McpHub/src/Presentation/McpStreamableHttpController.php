@@ -15,6 +15,25 @@ use FlexCrm\Modules\McpHub\Infrastructure\FlexMcpScopeAuthenticator;
 use FlexCrm\Modules\McpHub\Infrastructure\McpEnvelopeContext;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use Illuminate\Http\Request;
+use KnowKit\Bridge\Mcp\Server\AuthenticatedMcpContext;
+use KnowKit\Bridge\Mcp\Server\CanonicalToolRegistry as KnowKitCanonicalToolRegistry;
+use KnowKit\Bridge\Mcp\Server\DirectivePromptHandler;
+use KnowKit\Bridge\Mcp\Server\McpBackend;
+use KnowKit\Bridge\Mcp\Server\McpScopeAuthenticator as KnowKitMcpScopeAuthenticator;
+use KnowKit\Bridge\Mcp\Server\McpTool as KnowKitMcpTool;
+use KnowKit\Bridge\Mcp\Server\ResourceTemplateHandler;
+use KnowKit\Bridge\Mcp\Server\StatelessMcpServer;
+use KnowKit\Domain\ActorId;
+use KnowKit\Domain\Decimal;
+use KnowKit\Domain\DomainFailure;
+use KnowKit\Domain\InstanceId;
+use KnowKit\Domain\KbId;
+use KnowKit\Domain\Layers\DisclosureMode;
+use KnowKit\Domain\Layers\ResolutionTier;
+use KnowKit\Domain\Outcome;
+use KnowKit\Domain\Scope as KnowKitScope;
+use KnowKit\Domain\Sha256;
+use KnowKit\Domain\TenantId;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -25,6 +44,7 @@ use Throwable;
  * - Executes `FlexMcpScopeAuthenticator` in `Tx0` strictly before body decoding and before any DB TX.
  * - Executes `StrictJsonLexicalGuard` strictly before `json_decode()` (`400 mcp.duplicate_json_key`).
  * - Supports Dual-Handshake (`2025-11-25`, `2026-03-26`, `2026-07-28`).
+ * - Composes `KnowKit\Bridge\Mcp\Server\StatelessMcpServer` via `McpEnvelopeContext::toUpstreamServerRequest()`.
  */
 final readonly class McpStreamableHttpController
 {
@@ -98,6 +118,21 @@ final readonly class McpStreamableHttpController
             $envelope = McpEnvelopeContext::fromEnvelopeAndHeaders($decodedEnvelope, $headers);
             $envelopeId = $envelope->id;
 
+            // 4. Enforce optional client _meta.hostScopeHash / FlexCrm-Host-Scope-Hash against live scope
+            if ($envelope->clientHostScopeHash !== null
+                && ! hash_equals($scope->hostScopeHash, $envelope->clientHostScopeHash)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'mcp.scope_epoch_stale',
+                    detail: 'Client hostScopeHash does not match live server host_scope_hash.',
+                    context: [
+                        'provided_host_scope_hash' => $envelope->clientHostScopeHash,
+                        'live_host_scope_hash' => $scope->hostScopeHash,
+                    ],
+                    httpStatusOverride: 409,
+                );
+            }
+
             if ($envelope->method === 'notifications/initialized' && $envelope->id === null) {
                 return new Response(
                     content: '',
@@ -106,7 +141,7 @@ final readonly class McpStreamableHttpController
                 );
             }
 
-            $result = $this->dispatchMethod($scope, $envelope, $startedNs);
+            $result = $this->dispatchViaStatelessMcpServer($scope, $envelope, $headers, $startedNs);
 
             return $this->jsonRpcSuccessResponse($envelope->id, $envelope->protocolVersion, $result);
         } catch (DomainProblem $problem) {
@@ -124,50 +159,74 @@ final readonly class McpStreamableHttpController
     }
 
     /**
+     * @param array<string, string|list<string>|null> $headers
      * @return array<string, mixed>
      */
-    private function dispatchMethod(
+    private function dispatchViaStatelessMcpServer(
         FlexMcpScopeContext $scope,
         McpEnvelopeContext $envelope,
+        array $headers,
         int $startedNs,
     ): array {
+        $transportHeaders = self::flattenHeadersForUpstream($headers);
+
         return match ($envelope->method) {
-            'initialize' => [
-                'protocolVersion' => $envelope->protocolVersion,
-                'stateless' => true,
-                'capabilities' => [
-                    'tools' => [
-                        'listChanged' => true,
-                    ],
-                ],
-                'serverInfo' => [
-                    'name' => 'flexcrm-mcp-hub',
-                    'version' => '2.0.0',
-                ],
-            ],
-            'server/discover' => $this->handleDiscover($scope, $envelope),
-            'tools/list' => $this->handleToolsList($scope, $envelope),
-            'tools/call' => $this->handleToolsCall($scope, $envelope, $startedNs),
-            default => throw new DomainProblem(
-                category: ProblemCategory::NotFound,
-                errorCode: 'mcp.method_not_found',
-                detail: sprintf('Unsupported JSON-RPC MCP method "%s".', $envelope->method),
-                httpStatusOverride: 404,
-            ),
+            'initialize' => $this->handleInitialize($scope, $envelope, $transportHeaders),
+            'server/discover' => $this->handleDiscover($scope, $envelope, $transportHeaders),
+            'tools/list' => $this->handleToolsList($scope, $envelope, $transportHeaders),
+            'tools/call' => $this->handleToolsCall($scope, $envelope, $transportHeaders, $startedNs),
+            default => $this->dispatchUnsupportedViaUpstream($scope, $envelope, $transportHeaders),
         };
     }
 
     /**
+     * @param array<string, string> $transportHeaders
      * @return array<string, mixed>
      */
-    private function handleDiscover(FlexMcpScopeContext $scope, McpEnvelopeContext $envelope): array
-    {
-        $this->catalog->assertLiveScopeFresh($scope);
-        $listing = $this->catalog->listToolsForTransport($scope, $envelope->catalogMode);
+    private function handleInitialize(
+        FlexMcpScopeContext $scope,
+        McpEnvelopeContext $envelope,
+        array $transportHeaders,
+    ): array {
+        $server = $this->buildUpstreamServer($scope, []);
+        $upstreamResponse = $server->handle($envelope->toUpstreamServerRequest(), $transportHeaders);
+        $upstreamResult = $this->unwrapUpstreamResult($upstreamResponse);
 
         return [
             'protocolVersion' => $envelope->protocolVersion,
-            'stateless' => true,
+            'stateless' => (bool) ($upstreamResult['stateless'] ?? true),
+            'capabilities' => [
+                'tools' => [
+                    'listChanged' => true,
+                ],
+            ],
+            'serverInfo' => [
+                'name' => 'flexcrm-mcp-hub',
+                'version' => '2.0.0',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $transportHeaders
+     * @return array<string, mixed>
+     */
+    private function handleDiscover(
+        FlexMcpScopeContext $scope,
+        McpEnvelopeContext $envelope,
+        array $transportHeaders,
+    ): array {
+        $this->catalog->assertLiveScopeFresh($scope);
+        $listing = $this->catalog->listToolsForTransport($scope, $envelope->catalogMode);
+        $adapters = $this->makeDiscoveryAdapters($listing['tools']);
+
+        $server = $this->buildUpstreamServer($scope, $adapters);
+        $upstreamResponse = $server->handle($envelope->toUpstreamServerRequest(), $transportHeaders);
+        $upstreamResult = $this->unwrapUpstreamResult($upstreamResponse);
+
+        return [
+            'protocolVersion' => $envelope->protocolVersion,
+            'stateless' => (bool) ($upstreamResult['stateless'] ?? true),
             'resultType' => 'complete',
             'ttlMs' => self::DISCOVER_CACHE_TTL_MS,
             'cacheScope' => 'principal',
@@ -177,16 +236,20 @@ final readonly class McpStreamableHttpController
             ],
             'tools' => $listing['tools'],
             'domainSummary' => $listing['domainSummary'],
-            'resourceTemplates' => [],
-            'prompts' => [],
+            'resourceTemplates' => $upstreamResult['resourceTemplates'] ?? [],
+            'prompts' => $upstreamResult['prompts'] ?? [],
         ];
     }
 
     /**
+     * @param array<string, string> $transportHeaders
      * @return array<string, mixed>
      */
-    private function handleToolsList(FlexMcpScopeContext $scope, McpEnvelopeContext $envelope): array
-    {
+    private function handleToolsList(
+        FlexMcpScopeContext $scope,
+        McpEnvelopeContext $envelope,
+        array $transportHeaders,
+    ): array {
         $this->catalog->assertLiveScopeFresh($scope);
         $cursor = isset($envelope->params['cursor']) && is_string($envelope->params['cursor'])
             ? $envelope->params['cursor']
@@ -197,6 +260,11 @@ final readonly class McpStreamableHttpController
             $cursor,
             DynamicToolsetCatalog::DEFAULT_FULL_PAGE_SIZE,
         );
+        $adapters = $this->makeDiscoveryAdapters($listing['tools']);
+
+        $server = $this->buildUpstreamServer($scope, $adapters);
+        $upstreamResponse = $server->handle($envelope->toUpstreamServerRequest(), $transportHeaders);
+        $this->unwrapUpstreamResult($upstreamResponse);
 
         $response = [
             'tools' => $listing['tools'],
@@ -218,11 +286,13 @@ final readonly class McpStreamableHttpController
     }
 
     /**
+     * @param array<string, string> $transportHeaders
      * @return array<string, mixed>
      */
     private function handleToolsCall(
         FlexMcpScopeContext $scope,
         McpEnvelopeContext $envelope,
+        array $transportHeaders,
         int $startedNs,
     ): array {
         $toolName = $envelope->params['name'] ?? null;
@@ -247,23 +317,94 @@ final readonly class McpStreamableHttpController
         /** @var array<string, mixed> $arguments */
         $arguments = $rawArguments;
 
+        // W9 / S11 recursive boundary & zero-float check prior to upstream KnowKit schema check
+        DynamicToolsetCatalog::assertBoundaryFreeRecursive($arguments, '$');
+
+        $this->catalog->assertLiveScopeFresh($scope);
+        $descriptor = $this->catalog->authorizeToolCall($scope, $toolName);
+        /** @var array<string, mixed> $inputSchema */
+        $inputSchema = is_array($descriptor['input_schema'] ?? null)
+            ? $descriptor['input_schema']
+            : ['type' => 'object', 'additionalProperties' => false, 'properties' => []];
+
         $deadlineNs = $startedNs + ($envelope->deadlineRemainingMs * 1_000_000);
         $approvalTicket = isset($envelope->meta['approvalTicket']) && is_string($envelope->meta['approvalTicket'])
             ? $envelope->meta['approvalTicket']
             : null;
         $explicitTaintAck = (bool) ($envelope->meta['explicitTaintAck'] ?? false);
 
-        $outcome = $this->executor->execute(
-            scope: $scope,
-            toolName: $toolName,
-            rawArguments: $arguments,
-            deadlineMonotonicNs: $deadlineNs,
-            nowMonotonicNs: $startedNs,
-            approvalTicket: $approvalTicket,
-            explicitTaintAck: $explicitTaintAck,
-        );
+        /** @var array<string, mixed>|null $capturedOutcome */
+        $capturedOutcome = null;
+        $executor = $this->executor;
+        $toolAdapter = new class(
+            $toolName,
+            (string) ($descriptor['description'] ?? ''),
+            $inputSchema,
+            function (array $validatedArgs) use (
+                $executor,
+                $scope,
+                $toolName,
+                $deadlineNs,
+                $startedNs,
+                $approvalTicket,
+                $explicitTaintAck,
+                &$capturedOutcome,
+            ): array {
+                $capturedOutcome = $executor->execute(
+                    scope: $scope,
+                    toolName: $toolName,
+                    rawArguments: $validatedArgs,
+                    deadlineMonotonicNs: $deadlineNs,
+                    nowMonotonicNs: $startedNs,
+                    approvalTicket: $approvalTicket,
+                    explicitTaintAck: $explicitTaintAck,
+                );
 
-        $structured = is_array($outcome['structuredContent'] ?? null) ? $outcome['structuredContent'] : [];
+                return is_array($capturedOutcome['structuredContent'] ?? null)
+                    ? $capturedOutcome['structuredContent']
+                    : [];
+            },
+        ) implements KnowKitMcpTool {
+            /**
+             * @param array<string, mixed> $inputSchema
+             * @param \Closure(array<string, mixed>): array<string, mixed> $invoker
+             */
+            public function __construct(
+                private readonly string $name,
+                private readonly string $description,
+                private readonly array $inputSchema,
+                private readonly \Closure $invoker,
+            ) {}
+
+            public function name(): string
+            {
+                return $this->name;
+            }
+
+            public function description(): string
+            {
+                return $this->description;
+            }
+
+            public function inputSchema(): array
+            {
+                return $this->inputSchema;
+            }
+
+            public function execute(AuthenticatedMcpContext $context, array $arguments): array
+            {
+                return ($this->invoker)($arguments);
+            }
+        };
+
+        $server = $this->buildUpstreamServer($scope, [$toolAdapter]);
+        $upstreamResponse = $server->handle($envelope->toUpstreamServerRequest(), $transportHeaders);
+        $upstreamResult = $this->unwrapUpstreamResult($upstreamResponse);
+
+        $outcome = $capturedOutcome ?? [];
+        $structured = is_array($upstreamResult['structuredContent'] ?? null)
+            ? $upstreamResult['structuredContent']
+            : (is_array($outcome['structuredContent'] ?? null) ? $outcome['structuredContent'] : []);
         $canonicalText = $this->jcs->canonicalizeValue($structured, true);
 
         $reply = [
@@ -277,7 +418,7 @@ final readonly class McpStreamableHttpController
             'resultType' => (string) ($outcome['resultType'] ?? 'complete'),
             'ttlMs' => isset($outcome['ttlMs']) ? (int) $outcome['ttlMs'] : 0,
             'cacheScope' => (string) ($outcome['cacheScope'] ?? 'principal'),
-            'isError' => (bool) ($outcome['isError'] ?? false),
+            'isError' => (bool) ($outcome['isError'] ?? $upstreamResult['isError'] ?? false),
         ];
 
         if (isset($outcome['inputRequired']) && is_array($outcome['inputRequired'])) {
@@ -285,6 +426,262 @@ final readonly class McpStreamableHttpController
         }
 
         return $reply;
+    }
+
+    /**
+     * @param array<string, string> $transportHeaders
+     * @return array<string, mixed>
+     */
+    private function dispatchUnsupportedViaUpstream(
+        FlexMcpScopeContext $scope,
+        McpEnvelopeContext $envelope,
+        array $transportHeaders,
+    ): array {
+        $server = $this->buildUpstreamServer($scope, []);
+        $upstreamResponse = $server->handle($envelope->toUpstreamServerRequest(), $transportHeaders);
+
+        return $this->unwrapUpstreamResult($upstreamResponse);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $toolDefinitions
+     * @return list<KnowKitMcpTool>
+     */
+    private function makeDiscoveryAdapters(array $toolDefinitions): array
+    {
+        $adapters = [];
+        foreach ($toolDefinitions as $def) {
+            $name = (string) ($def['name'] ?? '');
+            $description = (string) ($def['description'] ?? '');
+            /** @var array<string, mixed> $inputSchema */
+            $inputSchema = is_array($def['inputSchema'] ?? null)
+                ? $def['inputSchema']
+                : ['type' => 'object', 'additionalProperties' => false, 'properties' => []];
+
+            $adapters[] = new class($name, $description, $inputSchema) implements KnowKitMcpTool {
+                /**
+                 * @param array<string, mixed> $inputSchema
+                 */
+                public function __construct(
+                    private readonly string $name,
+                    private readonly string $description,
+                    private readonly array $inputSchema,
+                ) {}
+
+                public function name(): string
+                {
+                    return $this->name;
+                }
+
+                public function description(): string
+                {
+                    return $this->description;
+                }
+
+                public function inputSchema(): array
+                {
+                    return $this->inputSchema;
+                }
+
+                public function execute(AuthenticatedMcpContext $context, array $arguments): array
+                {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Internal,
+                        errorCode: 'mcp.discovery_tool_not_executable',
+                        detail: 'Discovery adapter cannot be executed directly.',
+                        httpStatusOverride: 500,
+                    );
+                }
+            };
+        }
+
+        return $adapters;
+    }
+
+    /**
+     * @param list<KnowKitMcpTool> $tools
+     */
+    private function buildUpstreamServer(FlexMcpScopeContext $scope, array $tools): StatelessMcpServer
+    {
+        $knowKitScope = new KnowKitScope(
+            tenantId: new TenantId(self::idToUlid($scope->accountId)),
+            kbId: new KbId(self::idToUlid($scope->companyId)),
+            actorId: new ActorId(self::idToUlid($scope->actorId)),
+            purpose: 'flexcrm.mcp',
+            policyEpoch: new Decimal((string) max(0, $scope->policyEpoch)),
+            hostScopeHash: new Sha256($scope->hostScopeHash),
+        );
+        $authenticatedContext = new AuthenticatedMcpContext(
+            instanceId: InstanceId::fromString('flexcrm-ai'),
+            scope: $knowKitScope,
+            audience: ['mcp:tools'],
+            disclosureMode: DisclosureMode::IndexOnly,
+        );
+
+        $upstreamAuthenticator = new class($authenticatedContext) implements KnowKitMcpScopeAuthenticator {
+            public function __construct(private readonly AuthenticatedMcpContext $ctx) {}
+
+            public function authenticate(array $transportHeaders): AuthenticatedMcpContext
+            {
+                return $this->ctx;
+            }
+        };
+
+        $backend = new class implements McpBackend {
+            public function navigateOutline(AuthenticatedMcpContext $context, string $revisionId, int $maxDepth, int $limit): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'knowledge_backend_unconfigured');
+            }
+
+            public function searchLayered(AuthenticatedMcpContext $context, string $query, ?string $stackId, int $topK): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'knowledge_backend_unconfigured');
+            }
+
+            public function discloseEvidence(AuthenticatedMcpContext $context, string $selectionToken, ResolutionTier $tier, int $maxFragments): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'knowledge_backend_unconfigured');
+            }
+
+            public function readUnits(AuthenticatedMcpContext $context, string $revisionId, array $unitIds): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'knowledge_backend_unconfigured');
+            }
+
+            public function verifyGrounding(AuthenticatedMcpContext $context, string $selectionToken, string $responseText, array $citations): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'knowledge_backend_unconfigured');
+            }
+
+            public function listResources(AuthenticatedMcpContext $context): array
+            {
+                return [];
+            }
+
+            public function readOutlineResource(AuthenticatedMcpContext $context, string $kb, string $revision): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'resource_not_found');
+            }
+
+            public function readDigestResource(AuthenticatedMcpContext $context, string $kb, string $artifactId): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'resource_not_found');
+            }
+
+            public function readCitationResource(AuthenticatedMcpContext $context, string $kb, string $citationId): array
+            {
+                throw new DomainFailure(Outcome::Denied, 'resource_not_found');
+            }
+        };
+
+        return new StatelessMcpServer(
+            authenticator: $upstreamAuthenticator,
+            tools: new KnowKitCanonicalToolRegistry($tools),
+            resources: new ResourceTemplateHandler($backend),
+            prompts: new DirectivePromptHandler([]),
+            cacheTtlMs: self::DISCOVER_CACHE_TTL_MS,
+            cacheScope: 'tenant',
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $upstreamResponse
+     * @return array<string, mixed>
+     */
+    private function unwrapUpstreamResult(array $upstreamResponse): array
+    {
+        if (isset($upstreamResponse['error']) && is_array($upstreamResponse['error'])) {
+            $err = $upstreamResponse['error'];
+            $code = (int) ($err['code'] ?? -32603);
+            $message = (string) ($err['message'] ?? 'mcp.invalid_request');
+            $data = is_array($err['data'] ?? null) ? $err['data'] : [];
+
+            if ($code === -32601 || $message === 'method_not_found') {
+                throw new DomainProblem(
+                    category: ProblemCategory::NotFound,
+                    errorCode: 'mcp.method_not_found',
+                    detail: sprintf('Unsupported JSON-RPC MCP method "%s".', (string) ($data['method'] ?? '')),
+                    httpStatusOverride: 404,
+                );
+            }
+
+            if ($code === -32003) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'mcp.forbidden',
+                    detail: $message,
+                    httpStatusOverride: 403,
+                );
+            }
+
+            if ($code === -32600) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'mcp.invalid_request',
+                    detail: $message,
+                    httpStatusOverride: 400,
+                );
+            }
+
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'mcp.invalid_tool_arguments',
+                detail: sprintf('MCP parameter validation failed: %s.', $message),
+                context: $data,
+                httpStatusOverride: 422,
+            );
+        }
+
+        /** @var array<string, mixed> $result */
+        $result = is_array($upstreamResponse['result'] ?? null) ? $upstreamResponse['result'] : [];
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, string|list<string>|null> $headers
+     * @return array<string, string>
+     */
+    private static function flattenHeadersForUpstream(array $headers): array
+    {
+        $flat = [];
+        foreach ($headers as $name => $value) {
+            if (is_array($value)) {
+                $first = $value[0] ?? null;
+                if (is_string($first)) {
+                    $flat[strtolower($name)] = $first;
+                }
+            } elseif (is_string($value)) {
+                $flat[strtolower($name)] = $value;
+            }
+        }
+
+        return $flat;
+    }
+
+    private static function idToUlid(string $rawId): string
+    {
+        if (preg_match('/\A[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $rawId) === 1) {
+            return $rawId;
+        }
+
+        $hex = str_replace('-', '', $rawId);
+        if (strlen($hex) !== 32 || ! ctype_xdigit($hex)) {
+            $hex = substr(hash('sha256', $rawId), 0, 32);
+        }
+
+        $bits = '00';
+        foreach (str_split($hex, 2) as $byte) {
+            $bits .= str_pad(decbin((int) hexdec($byte)), 8, '0', STR_PAD_LEFT);
+        }
+
+        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+        $ulid = '';
+        foreach (str_split($bits, 5) as $chunk) {
+            $ulid .= $alphabet[(int) bindec($chunk)];
+        }
+
+        return $ulid;
     }
 
     /**

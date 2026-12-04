@@ -135,7 +135,7 @@ final readonly class FlexMcpScopeAuthenticator
             );
         }
 
-        return $this->assembleScopeContext($verified);
+        return $this->assembleScopeContext($verified, $normalizedHeaders);
     }
 
     #[\NoDiscard]
@@ -485,8 +485,9 @@ final readonly class FlexMcpScopeAuthenticator
 
     /**
      * @param array<string, mixed> $claims
+     * @param array<string, string> $normalizedHeaders
      */
-    private function assembleScopeContext(array $claims): FlexMcpScopeContext
+    private function assembleScopeContext(array $claims, array $normalizedHeaders = []): FlexMcpScopeContext
     {
         $accountId = $this->requireNonEmptyString($claims, 'account_id', 'mcp.missing_identity_claim');
         $companyId = $this->requireNonEmptyString($claims, 'company_id', 'mcp.missing_identity_claim');
@@ -515,13 +516,37 @@ final readonly class FlexMcpScopeAuthenticator
         $liveRol = $epochs['rol'];
         $liveSeat = $epochs['seat'];
 
-        // If credential carries rev_epoch, verify it has not been revoked in {authz:<account_id>}
-        $tokenRevEpoch = $claims['rev_epoch'] ?? $claims['revocation_epoch'] ?? null;
-        if (is_int($tokenRevEpoch) && $liveRev > $tokenRevEpoch) {
+        $headerRev = self::parseOptionalEpochHeader($normalizedHeaders, 'flexcrm-revocation-epoch');
+        $headerPol = self::parseOptionalEpochHeader($normalizedHeaders, 'flexcrm-policy-epoch');
+        $headerRol = self::parseOptionalEpochHeader($normalizedHeaders, 'flexcrm-role-epoch');
+        $headerSeat = self::parseOptionalEpochHeader($normalizedHeaders, 'flexcrm-app-seat-epoch');
+
+        $rawClaimRev = $claims['rev_epoch'] ?? $claims['revocation_epoch'] ?? null;
+        if ($rawClaimRev !== null && ! is_int($rawClaimRev)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authentication,
                 errorCode: 'mcp.credential_revoked',
-                detail: 'Credential rev_epoch has been superseded by live {authz:<account_id>} revocation epoch.',
+                detail: 'Credential rev_epoch must be an integer.',
+                context: ['www_authenticate' => $this->buildWwwAuthenticateHeader('invalid_token')],
+                httpStatusOverride: 401,
+            );
+        }
+        if ($headerRev !== null && $rawClaimRev !== null && $headerRev !== $rawClaimRev) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'mcp.credential_revoked',
+                detail: 'FlexCrm-Revocation-Epoch header conflicts with credential rev_epoch.',
+                context: ['www_authenticate' => $this->buildWwwAuthenticateHeader('invalid_token')],
+                httpStatusOverride: 401,
+            );
+        }
+        $effectiveRev = $rawClaimRev ?? $headerRev;
+
+        if ($this->redisAuthzEpochReader !== null && ($effectiveRev === null || $liveRev > $effectiveRev)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'mcp.credential_revoked',
+                detail: 'Credential rev_epoch is missing or superseded by live {authz:<account_id>} revocation epoch.',
                 context: [
                     'www_authenticate' => $this->buildWwwAuthenticateHeader('invalid_token'),
                 ],
@@ -529,37 +554,63 @@ final readonly class FlexMcpScopeAuthenticator
             );
         }
 
-        if ($this->redisAuthzEpochReader === null) {
-            $livePol = isset($claims['policy_epoch']) && is_int($claims['policy_epoch']) ? $claims['policy_epoch'] : $livePol;
-            $liveRev = is_int($tokenRevEpoch) ? $tokenRevEpoch : $liveRev;
-            $liveRol = isset($claims['role_epoch']) && is_int($claims['role_epoch']) ? $claims['role_epoch'] : $liveRol;
-            $liveSeat = isset($claims['app_seat_epoch']) && is_int($claims['app_seat_epoch']) ? $claims['app_seat_epoch'] : $liveSeat;
+        $effectivePol = self::resolveCredentialEpoch($claims, 'policy_epoch', $headerPol);
+        $effectiveRol = self::resolveCredentialEpoch($claims, 'role_epoch', $headerRol);
+        $effectiveSeat = self::resolveCredentialEpoch($claims, 'app_seat_epoch', $headerSeat);
+
+        if ($this->redisAuthzEpochReader !== null) {
+            $expectedPol = $effectivePol ?? 1;
+            $expectedRol = $effectiveRol ?? 1;
+            $expectedSeat = $effectiveSeat ?? 1;
+            if ($livePol !== $expectedPol || $liveRol !== $expectedRol || $liveSeat !== $expectedSeat) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'mcp.scope_epoch_stale',
+                    detail: 'Credential/request authorization epochs (pol/rol/seat) are superseded by live {authz:<account_id>}.',
+                    context: [
+                        'live_epochs' => ['pol' => $livePol, 'rev' => $liveRev, 'rol' => $liveRol, 'seat' => $liveSeat],
+                        'provided_epochs' => ['pol' => $expectedPol, 'rev' => $effectiveRev, 'rol' => $expectedRol, 'seat' => $expectedSeat],
+                    ],
+                    httpStatusOverride: 409,
+                );
+            }
+        } else {
+            $livePol = $effectivePol ?? $livePol;
+            $liveRev = $effectiveRev ?? $liveRev;
+            $liveRol = $effectiveRol ?? $liveRol;
+            $liveSeat = $effectiveSeat ?? $liveSeat;
         }
 
-        // Read EntitlementSnapshot v2 from {ent:<accountId>} (< 0.3 ms)
+        // Read EntitlementSnapshot v2 from {ent:<accountId>} (< 0.3 ms); fail-closed (no claim fallback when snapshot present)
         $snapshot = $this->redisEntitlementSnapshotReader !== null
             ? ($this->redisEntitlementSnapshotReader)($accountId)
             : null;
 
-        $slots = self::extractStringList(
-            $snapshot['slots'] ?? $claims['account_tariff_slots'] ?? $claims['tariff_slots'] ?? ['plan:base'],
-        );
-        $features = self::extractStringList(
-            $snapshot['features'] ?? $claims['account_tariff_features'] ?? $claims['tariff_features'] ?? [],
-        );
-        $userSeats = self::extractStringList(
-            $snapshot['user_app_seats'][$actorId] ?? $snapshot['user_app_seats'] ?? $claims['user_app_seats'] ?? [],
-        );
-        $tariffSnapshotId = isset($snapshot['snapshot_id']) && is_string($snapshot['snapshot_id']) && $snapshot['snapshot_id'] !== ''
-            ? $snapshot['snapshot_id']
-            : (isset($claims['tariff_snapshot_id']) && is_string($claims['tariff_snapshot_id']) && $claims['tariff_snapshot_id'] !== ''
+        if (is_array($snapshot)) {
+            $slots = self::extractStringList($snapshot['slots'] ?? []);
+            $features = self::extractStringList($snapshot['features'] ?? []);
+            $rawSnapshotSeats = $snapshot['user_app_seats'] ?? [];
+            if (is_array($rawSnapshotSeats) && ! array_is_list($rawSnapshotSeats)) {
+                $rawSnapshotSeats = $rawSnapshotSeats[$actorId] ?? [];
+            }
+            $userSeats = self::extractStringList($rawSnapshotSeats);
+            $tariffSnapshotId = isset($snapshot['snapshot_id']) && is_string($snapshot['snapshot_id']) && $snapshot['snapshot_id'] !== ''
+                ? $snapshot['snapshot_id']
+                : 'snap_empty';
+            $tariffStatus = isset($snapshot['status']) && is_string($snapshot['status']) && $snapshot['status'] !== ''
+                ? $snapshot['status']
+                : 'active';
+        } else {
+            $slots = self::extractStringList($claims['account_tariff_slots'] ?? $claims['tariff_slots'] ?? []);
+            $features = self::extractStringList($claims['account_tariff_features'] ?? $claims['tariff_features'] ?? []);
+            $userSeats = self::extractStringList($claims['user_app_seats'] ?? []);
+            $tariffSnapshotId = isset($claims['tariff_snapshot_id']) && is_string($claims['tariff_snapshot_id']) && $claims['tariff_snapshot_id'] !== ''
                 ? $claims['tariff_snapshot_id']
-                : 'snap_default');
-        $tariffStatus = isset($snapshot['status']) && is_string($snapshot['status']) && $snapshot['status'] !== ''
-            ? $snapshot['status']
-            : (isset($claims['account_tariff_status']) && is_string($claims['account_tariff_status'])
+                : 'snap_default';
+            $tariffStatus = isset($claims['account_tariff_status']) && is_string($claims['account_tariff_status']) && $claims['account_tariff_status'] !== ''
                 ? $claims['account_tariff_status']
-                : 'active');
+                : 'active';
+        }
 
         $capabilities = self::extractStringList($claims['active_role_capabilities'] ?? []);
         $allowlist = array_key_exists('agent_allowlist', $claims) && $claims['agent_allowlist'] !== null
@@ -587,6 +638,23 @@ final readonly class FlexMcpScopeAuthenticator
             roleEpoch: $liveRol,
             appSeatEpoch: $liveSeat,
         );
+
+        foreach ([
+            $claims['host_scope_hash'] ?? null,
+            $normalizedHeaders['flexcrm-host-scope-hash'] ?? null,
+        ] as $providedHash) {
+            if ($providedHash !== null && (! is_string($providedHash) || $providedHash === '' || ! hash_equals($hostScopeHash, $providedHash))) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'mcp.scope_epoch_stale',
+                    detail: 'Provided host_scope_hash does not match live computed hostScopeHash.',
+                    context: [
+                        'live_host_scope_hash' => $hostScopeHash,
+                    ],
+                    httpStatusOverride: 409,
+                );
+            }
+        }
 
         try {
             return new FlexMcpScopeContext(
@@ -815,6 +883,53 @@ final readonly class FlexMcpScopeAuthenticator
         }
 
         return $items;
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    private static function parseOptionalEpochHeader(array $headers, string $headerName): ?int
+    {
+        $raw = $headers[$headerName] ?? null;
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        if (preg_match('/\A[0-9]{1,10}\z/', $raw) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'mcp.invalid_epoch_header',
+                detail: sprintf('Header "%s" must be a non-negative integer.', $headerName),
+                httpStatusOverride: 400,
+            );
+        }
+
+        return (int) $raw;
+    }
+
+    /**
+     * @param array<string, mixed> $claims
+     */
+    private static function resolveCredentialEpoch(array $claims, string $claimKey, ?int $headerEpoch): ?int
+    {
+        $rawClaim = $claims[$claimKey] ?? null;
+        if ($rawClaim !== null && ! is_int($rawClaim)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'mcp.scope_epoch_stale',
+                detail: sprintf('Claim "%s" must be an integer.', $claimKey),
+                httpStatusOverride: 409,
+            );
+        }
+        if ($headerEpoch !== null && $rawClaim !== null && $headerEpoch !== $rawClaim) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'mcp.scope_epoch_stale',
+                detail: sprintf('Request header conflicts with credential claim "%s".', $claimKey),
+                httpStatusOverride: 409,
+            );
+        }
+
+        return $rawClaim ?? $headerEpoch;
     }
 
     /**

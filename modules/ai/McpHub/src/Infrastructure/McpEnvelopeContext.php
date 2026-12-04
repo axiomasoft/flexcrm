@@ -49,6 +49,7 @@ final readonly class McpEnvelopeContext
         public ?string $traceparent = null,
         public int $deadlineRemainingMs = 5000,
         public bool $ignoredClientSessionHeader = false,
+        public ?string $clientHostScopeHash = null,
     ) {}
 
     /**
@@ -218,6 +219,24 @@ final readonly class McpEnvelopeContext
             $deadlineMs = (int) $rawDeadline;
         }
 
+        $headerHostScopeHash = $normalizedHeaders['flexcrm-host-scope-hash'] ?? null;
+        $metaHostScopeHash = isset($meta['hostScopeHash']) && is_string($meta['hostScopeHash'])
+            ? $meta['hostScopeHash']
+            : null;
+        if ($headerHostScopeHash !== null && $headerHostScopeHash !== ''
+            && $metaHostScopeHash !== null && $metaHostScopeHash !== ''
+            && ! hash_equals($headerHostScopeHash, $metaHostScopeHash)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'mcp.scope_epoch_stale',
+                detail: 'FlexCrm-Host-Scope-Hash header conflicts with _meta.hostScopeHash.',
+                httpStatusOverride: 409,
+            );
+        }
+        $clientHostScopeHash = ($metaHostScopeHash !== null && $metaHostScopeHash !== '')
+            ? $metaHostScopeHash
+            : (($headerHostScopeHash !== null && $headerHostScopeHash !== '') ? $headerHostScopeHash : null);
+
         return new self(
             id: $id,
             method: $method,
@@ -228,6 +247,7 @@ final readonly class McpEnvelopeContext
             traceparent: $traceparent,
             deadlineRemainingMs: $deadlineMs,
             ignoredClientSessionHeader: $sessionHeader !== null && $sessionHeader !== '',
+            clientHostScopeHash: $clientHostScopeHash,
         );
     }
 

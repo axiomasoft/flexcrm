@@ -8,6 +8,35 @@ use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
+use KnowKit\ContextCompilers\Codec\CompactMarkdownCodec;
+use KnowKit\ContextCompilers\Compiler\PromptCacheCompiler;
+use KnowKit\ContextCompilers\Contracts\PromptCacheCompilerInterface;
+use KnowKit\ContextCompilers\Domain\CacheProfile;
+use KnowKit\ContextCompilers\Domain\CacheSemantics;
+use KnowKit\ContextCompilers\Domain\CompiledContextEnvelope;
+use KnowKit\Domain\ActorId;
+use KnowKit\Domain\Contract\ContractValidator;
+use KnowKit\Domain\Contract\HashDomain;
+use KnowKit\Domain\Contract\JsonObject;
+use KnowKit\Domain\Contract\SchemaSet;
+use KnowKit\Domain\Decimal;
+use KnowKit\Domain\EvidenceSet;
+use KnowKit\Domain\Fingerprint;
+use KnowKit\Domain\KbId;
+use KnowKit\Domain\Layers\DeliveryMode;
+use KnowKit\Domain\Layers\DisclosureMode;
+use KnowKit\Domain\Layers\LayerBacking;
+use KnowKit\Domain\Layers\LayerBudgetPolicy;
+use KnowKit\Domain\Layers\LayerId;
+use KnowKit\Domain\Layers\LayerNode;
+use KnowKit\Domain\Layers\MergeStrategy;
+use KnowKit\Domain\Layers\ResolutionTier;
+use KnowKit\Domain\Layers\ResolvedLayerStack;
+use KnowKit\Domain\Layers\TrustTier;
+use KnowKit\Domain\Scope;
+use KnowKit\Domain\Sha256;
+use KnowKit\Domain\TenantId;
+use KnowKit\Domain\Ulid;
 use stdClass;
 
 /**
@@ -58,6 +87,7 @@ final readonly class DynamicToolsetCatalog
         private ?Closure $liveAuthzEpochReader = null,
         private ?Closure $liveEntitlementReader = null,
         private ?Closure $mcpNotificationSink = null,
+        private PromptCacheCompilerInterface $promptCacheCompiler = new PromptCacheCompiler(),
     ) {}
 
     /**
@@ -400,17 +430,48 @@ final readonly class DynamicToolsetCatalog
         ksort($pinnedMap, SORT_STRING);
         ksort($deferredMap, SORT_STRING);
 
+        $pinnedDefinitions = [];
+        foreach ($pinnedMap as $descriptor) {
+            $pinnedDefinitions[] = self::toMcpToolDefinition($descriptor) + [
+                'defer_loading' => false,
+            ];
+        }
+
+        $profile = new CacheProfile(
+            profileId: 'anthropic-tools-v2',
+            semantics: CacheSemantics::ExplicitBreakpoints,
+            minCacheableTokens: 0,
+            maxBreakpoints: 4,
+            readCostBps: 1000,
+            writeCostBps: 12500,
+            hourlyStorageBps: 0,
+            ttlSeconds: 300,
+            supportsSessionAffinity: false,
+            discountsToolTokens: true,
+            stripPriorThinkingBlocks: true,
+            preferredCodec: 'compact_markdown',
+        );
+        $envelope = $this->compileContextEnvelope(
+            scope: $scope,
+            profile: $profile,
+            provider: 'anthropic',
+            summaryMap: ['pinned_count' => count($pinnedDefinitions)],
+            tools: $pinnedDefinitions,
+            history: [],
+        );
+
         $tools = [];
         $pinnedKeys = array_keys($pinnedMap);
         $breakpointName = in_array('office_protocol', $pinnedKeys, true)
             ? 'office_protocol'
             : ($pinnedKeys !== [] ? (string) end($pinnedKeys) : null);
+        $useEphemeralBreakpoint = ($envelope->routingHints['cache_breakpoint_tools'] ?? null) === 'ephemeral';
 
         foreach ($pinnedMap as $name => $descriptor) {
             $entry = self::toMcpToolDefinition($descriptor) + [
                 'defer_loading' => false,
             ];
-            if ($name === $breakpointName) {
+            if ($useEphemeralBreakpoint && $name === $breakpointName) {
                 $entry['cache_control'] = ['type' => 'ephemeral'];
             }
             $tools[] = $entry;
@@ -426,9 +487,9 @@ final readonly class DynamicToolsetCatalog
     }
 
     /**
-     * Compiles OpenAI / Google Gemini / Grok `AgentRuntime` profile (`03 §2.1`):
+     * Compiles OpenAI / Google Gemini / Grok `AgentRuntime` profile (`03 §2.1`) via `knowkit/context-compilers`:
      * - Freezes `tools[]` strictly to the 8 Pinned Meta-Tools for the entire `AgentRun` lifetime.
-     * - Places compact domain index inside the cacheable `developer` block.
+     * - Places compact domain index inside the cacheable `developer` block (`CompactMarkdownCodec` / prefix).
      * - Appends hydrated schemas of discovered tools to the tail of `messages` without mutating prefix cache.
      *
      * @param list<array<string, mixed>> $messages
@@ -437,7 +498,14 @@ final readonly class DynamicToolsetCatalog
      *   provider: string,
      *   tools: list<array<string, mixed>>,
      *   developer_block: array{role: 'developer', content: string},
-     *   messages: list<array<string, mixed>>
+     *   messages: list<array<string, mixed>>,
+     *   cache_envelope: array{
+     *     expected_prefix_hash: string,
+     *     profile_digest: string,
+     *     estimated_cached_tokens: int,
+     *     estimated_uncached_tokens: int,
+     *     routing_hints: array<string, string>
+     *   }
      * }
      */
     #[\NoDiscard]
@@ -457,8 +525,9 @@ final readonly class DynamicToolsetCatalog
         }
 
         $summaryLines = [];
+        $summaryRuleValues = [];
         foreach ($this->summarizeDomains($narrowed) as $summary) {
-            $summaryLines[] = sprintf(
+            $line = sprintf(
                 '%s(total=%d,read=%d,auto=%d,hitl=%d)',
                 $summary['domain'],
                 $summary['total'],
@@ -466,11 +535,18 @@ final readonly class DynamicToolsetCatalog
                 $summary['mutate_auto'],
                 $summary['mutate_hitl'],
             );
+            $summaryLines[] = $line;
+            $safeKey = 'domain.'.preg_replace('/[^a-z0-9_]/', '_', strtolower($summary['domain']));
+            if (count($summaryRuleValues) < 64 && strlen($line) <= 256) {
+                $summaryRuleValues[$safeKey] = $line;
+            }
         }
 
+        $codec = new CompactMarkdownCodec();
+        $encodedDomains = $summaryLines !== [] ? $codec->encode($summaryLines) : '';
         $developerBlock = [
             'role' => 'developer',
-            'content' => 'mcp_domains: '.implode('; ', $summaryLines),
+            'content' => 'mcp_domains: '.implode('; ', $summaryLines).($encodedDomains !== '' ? "\n".$encodedDomains : ''),
         ];
 
         $tailMessages = $messages;
@@ -490,11 +566,53 @@ final readonly class DynamicToolsetCatalog
             ];
         }
 
+        $normalizedProvider = strtolower($provider);
+        $semantics = match ($normalizedProvider) {
+            'anthropic' => CacheSemantics::ExplicitBreakpoints,
+            'local', 'vllm', 'sglang' => CacheSemantics::LocalRadixPrefix,
+            default => CacheSemantics::ImplicitPrefix,
+        };
+        $profileId = preg_replace('/[^a-z0-9-]/', '-', 'provider-'.$normalizedProvider) ?: 'provider-generic';
+        if (strlen($profileId) < 2) {
+            $profileId = 'provider-generic';
+        }
+
+        $profile = new CacheProfile(
+            profileId: substr($profileId, 0, 64),
+            semantics: $semantics,
+            minCacheableTokens: 0,
+            maxBreakpoints: $semantics === CacheSemantics::ExplicitBreakpoints ? 4 : 0,
+            readCostBps: 1000,
+            writeCostBps: 10000,
+            hourlyStorageBps: 0,
+            ttlSeconds: 300,
+            supportsSessionAffinity: false,
+            discountsToolTokens: true,
+            stripPriorThinkingBlocks: true,
+            preferredCodec: 'compact_markdown',
+        );
+
+        $envelope = $this->compileContextEnvelope(
+            scope: $scope,
+            profile: $profile,
+            provider: $normalizedProvider,
+            summaryMap: $summaryRuleValues,
+            tools: $frozenTools,
+            history: $tailMessages,
+        );
+
         return [
-            'provider' => strtolower($provider),
+            'provider' => $normalizedProvider,
             'tools' => $frozenTools,
             'developer_block' => $developerBlock,
             'messages' => $tailMessages,
+            'cache_envelope' => [
+                'expected_prefix_hash' => $envelope->expectedPrefixHash->value,
+                'profile_digest' => $envelope->targetProfileDigest->value,
+                'estimated_cached_tokens' => $envelope->estimatedCachedTokens,
+                'estimated_uncached_tokens' => $envelope->estimatedUncachedTokens,
+                'routing_hints' => $envelope->routingHints,
+            ],
         ];
     }
 
@@ -677,10 +795,11 @@ final readonly class DynamicToolsetCatalog
             : null;
         $liveSeats = $scope->userAppSeats;
         if (is_array($snapshot)) {
-            $rawSeats = $snapshot['user_app_seats'][$scope->actorId] ?? $snapshot['user_app_seats'] ?? null;
-            if (is_array($rawSeats) && array_is_list($rawSeats)) {
-                $liveSeats = array_values(array_filter($rawSeats, is_string(...)));
-            }
+            $rawSeats = $snapshot['user_app_seats'][$scope->actorId]
+                ?? (isset($snapshot['user_app_seats']) && is_array($snapshot['user_app_seats']) && array_is_list($snapshot['user_app_seats'])
+                    ? $snapshot['user_app_seats']
+                    : []);
+            $liveSeats = is_array($rawSeats) ? array_values(array_filter($rawSeats, is_string(...))) : [];
         }
         $liveSnapshotId = is_array($snapshot) && isset($snapshot['snapshot_id']) && is_string($snapshot['snapshot_id'])
             ? $snapshot['snapshot_id']
@@ -834,5 +953,143 @@ final readonly class DynamicToolsetCatalog
         $normalized = strtolower((string) preg_replace('/[^a-zA-Z0-9]/', '', $key));
 
         return in_array($normalized, self::NORMALIZED_BOUNDARY_KEYS, true);
+    }
+
+    /**
+     * @param array<string, string|int|bool> $summaryMap
+     * @param list<array<string, mixed>> $tools
+     * @param list<array<string, mixed>> $history
+     */
+    private function compileContextEnvelope(
+        FlexMcpScopeContext $scope,
+        CacheProfile $profile,
+        string $provider,
+        array $summaryMap,
+        array $tools,
+        array $history,
+    ): CompiledContextEnvelope {
+        $tenantUlid = self::idToUlid($scope->accountId);
+        $kbUlid = self::idToUlid($scope->companyId);
+        $actorUlid = self::idToUlid($scope->actorId);
+
+        $knowKitScope = new Scope(
+            tenantId: new TenantId($tenantUlid),
+            kbId: new KbId($kbUlid),
+            actorId: new ActorId($actorUlid),
+            purpose: 'mcp.discovery',
+            policyEpoch: new Decimal((string) max(0, $scope->policyEpoch)),
+            hostScopeHash: new Sha256($scope->hostScopeHash),
+        );
+
+        $directiveUlid = self::idToUlid('directive:'.$provider);
+        $budget = new LayerBudgetPolicy(0, 8192, 65536, 1000, ResolutionTier::R1Digest, ResolutionTier::R0Outline);
+        $nodes = [
+            new LayerNode(
+                layerId: new LayerId('l0.mcp_directive'),
+                dependsOnLayerIds: [],
+                trustTier: TrustTier::TrustedDirective,
+                deliveryMode: DeliveryMode::PinnedPrefix,
+                mergeStrategy: MergeStrategy::ImmutableSeal,
+                disclosureMode: DisclosureMode::SummaryOnly,
+                lockedKeys: ['provider'],
+                ruleValues: new JsonObject(['provider' => substr($provider, 0, 64)]),
+                denySelectors: [],
+                budget: $budget,
+                backing: LayerBacking::directive(
+                    new Ulid($directiveUlid),
+                    new Sha256(hash('sha256', 'mcp.directive.'.$provider)),
+                ),
+            ),
+            new LayerNode(
+                layerId: new LayerId('l1.mcp_domains'),
+                dependsOnLayerIds: [],
+                trustTier: TrustTier::CuratedReference,
+                deliveryMode: DeliveryMode::PinnedPrefix,
+                mergeStrategy: MergeStrategy::OverrideAllowed,
+                disclosureMode: DisclosureMode::SummaryOnly,
+                lockedKeys: [],
+                ruleValues: new JsonObject($summaryMap !== [] ? $summaryMap : ['domains' => 'none']),
+                denySelectors: [],
+                budget: $budget,
+                backing: LayerBacking::catalogMount(
+                    new Ulid(self::idToUlid('catalog:'.$scope->accountId)),
+                    new TenantId($tenantUlid),
+                    new Sha256($scope->hostScopeHash),
+                ),
+            ),
+        ];
+
+        $prefixDigest = new Fingerprint(hash('sha256', $scope->hostScopeHash.'|'.$provider));
+        $stack = new ResolvedLayerStack(
+            tenantId: new TenantId($tenantUlid),
+            stackId: new Ulid(self::idToUlid('stack:'.$scope->accountId)),
+            nodes: $nodes,
+            lockedKeyOwners: [],
+            effectiveDenySelectors: [],
+            staticPrefixDigest: $prefixDigest,
+            sessionPrefixDigest: $prefixDigest,
+            stackDigest: $prefixDigest,
+        );
+
+        $schemaId = 'urn:knowkit:schema:evidence-set:1.0';
+        $validator = new ContractValidator(new SchemaSet([
+            $schemaId => new JsonObject([
+                '$schema' => SchemaSet::DIALECT,
+                '$id' => $schemaId,
+                'type' => 'object',
+            ]),
+        ]));
+        $evidenceBase = new JsonObject([
+            'schemaVersion' => 'evidence-set:1',
+            'usageId' => self::idToUlid('usage:'.$scope->accountId),
+            'tenantId' => $tenantUlid,
+            'selectionId' => self::idToUlid('selection:'.$scope->accountId),
+            'disclosureAttemptId' => self::idToUlid('disclosure:'.$scope->accountId),
+            'hostScopeHash' => $scope->hostScopeHash,
+            'snapshotRef' => new JsonObject([
+                'tenantId' => $tenantUlid,
+                'snapshotId' => self::idToUlid('snapshot:'.$scope->tariffSnapshotId),
+            ]),
+            'totalBytes' => 0,
+            'fragments' => [],
+        ]);
+        $evidence = new EvidenceSet(
+            $evidenceBase->with('evidenceSetDigest', HashDomain::EvidenceSet->digest($evidenceBase)),
+            $validator,
+        );
+
+        return $this->promptCacheCompiler->compile(
+            scope: $knowKitScope,
+            stack: $stack,
+            evidence: $evidence,
+            profile: $profile,
+            history: $history,
+            tools: $tools,
+        );
+    }
+
+    private static function idToUlid(string $rawId): string
+    {
+        if (preg_match('/\A[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $rawId) === 1) {
+            return $rawId;
+        }
+
+        $hex = str_replace('-', '', $rawId);
+        if (strlen($hex) !== 32 || ! ctype_xdigit($hex)) {
+            $hex = substr(hash('sha256', $rawId), 0, 32);
+        }
+
+        $bits = '00';
+        foreach (str_split($hex, 2) as $byte) {
+            $bits .= str_pad(decbin((int) hexdec($byte)), 8, '0', STR_PAD_LEFT);
+        }
+
+        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+        $ulid = '';
+        foreach (str_split($bits, 5) as $chunk) {
+            $ulid .= $alphabet[(int) bindec($chunk)];
+        }
+
+        return $ulid;
     }
 }

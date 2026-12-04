@@ -10,6 +10,7 @@ use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
+use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 use FlexCrm\Modules\McpHub\Infrastructure\RecursiveBoundarySchemaValidator;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -265,6 +266,109 @@ final class StrictJsonAndRecursiveBoundaryGuardTest extends TestCase
             self::assertMatchesRegularExpression('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name);
             self::assertStringNotContainsString('.', $name);
             $validator->validateDescriptor($descriptor);
+        }
+    }
+
+    #[Test]
+    public function canonicalToolRegistryEnforcesRecursiveBoundaryAndNoFloatGuardsAtRegistration(): void
+    {
+        $jcs = new class(new JcsCanonicalizer()) implements CanonicalJson {
+            public function __construct(private readonly JcsCanonicalizer $inner) {}
+
+            public function canonicalize(string $json, bool $zeroFloat = false): string
+            {
+                return $this->inner->canonicalize($json, $zeroFloat);
+            }
+        };
+
+        $baseDescriptor = static fn (array $inputSchema, ?array $outputSchema = null): array => [
+            'schema_version' => 2,
+            'name' => 'sales_test_tool',
+            'x-flexcrm-logical-tool' => 'sales.test_tool',
+            'operation_id' => 'sales.test.execute',
+            'handler_fqcn' => 'FlexCrm\\Modules\\Sales\\Application\\Queries\\TestQuery',
+            'module' => 'sales',
+            'owner_cell' => 'crm',
+            'description' => 'Validate recursive boundary and zero-float schema enforcement.',
+            'pinned' => false,
+            'deferred' => true,
+            'cache_scope' => 'principal',
+            'risk_mode' => 'read',
+            'required_tariff_slot' => 'plan:base',
+            'required_tariff_feature' => 'sales.core.enabled',
+            'required_permissions' => ['sales.item.view'],
+            'input_schema' => $inputSchema,
+            ...($outputSchema !== null ? ['output_schema' => $outputSchema] : []),
+        ];
+
+        // 1. Nested $defs boundary key (`activeCompanyId` caught specifically by RecursiveBoundarySchemaValidator)
+        $registry = new CanonicalToolRegistry(new ToolSchemaValidator(), $jcs);
+        try {
+            $registry->registerArrayDescriptor($baseDescriptor([
+                'type' => 'object',
+                'additionalProperties' => false,
+                'properties' => ['filter' => ['$ref' => '#/$defs/Filter']],
+                '$defs' => [
+                    'Filter' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'properties' => ['activeCompanyId' => ['type' => 'string']],
+                    ],
+                ],
+            ]));
+            self::fail('Expected nested $defs boundary key to be rejected during registration.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(422, $problem->httpStatus());
+            self::assertSame('mcp.boundary_schema_forbidden', $problem->errorCode);
+        }
+
+        // 2. Nested oneOf boundary key (`actorUserId` caught by RecursiveBoundarySchemaValidator)
+        try {
+            $registry->registerArrayDescriptor($baseDescriptor([
+                'type' => 'object',
+                'additionalProperties' => false,
+                'oneOf' => [[
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'properties' => ['actorUserId' => ['type' => 'string']],
+                ]],
+            ]));
+            self::fail('Expected nested oneOf boundary key to be rejected during registration.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(422, $problem->httpStatus());
+            self::assertSame('mcp.boundary_schema_forbidden', $problem->errorCode);
+        }
+
+        // 3. type: "number" in input_schema rejected at registration
+        try {
+            $registry->registerArrayDescriptor($baseDescriptor([
+                'type' => 'object',
+                'additionalProperties' => false,
+                'properties' => ['amount' => ['type' => 'number']],
+            ]));
+            self::fail('Expected type: number in input_schema to be rejected during registration.');
+        } catch (DomainProblem|McpFailure) {
+            self::assertTrue(true);
+        }
+
+        // 4. type: "number" in output_schema caught specifically by RecursiveBoundarySchemaValidator
+        try {
+            $registry->registerArrayDescriptor($baseDescriptor(
+                [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'properties' => ['item_id' => ['type' => 'string']],
+                ],
+                [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'properties' => ['total' => ['type' => 'number']],
+                ],
+            ));
+            self::fail('Expected type: number in output_schema to be rejected by RecursiveBoundarySchemaValidator.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(422, $problem->httpStatus());
+            self::assertSame('mcp.float_schema_forbidden', $problem->errorCode);
         }
     }
 }

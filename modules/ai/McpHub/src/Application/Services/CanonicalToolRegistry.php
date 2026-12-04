@@ -9,6 +9,7 @@ use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 use FlexCrm\Modules\McpHub\Contracts\ToolDescriptor;
 use FlexCrm\Modules\McpHub\Contracts\ToolRiskClass;
+use FlexCrm\Modules\McpHub\Infrastructure\RecursiveBoundarySchemaValidator;
 use stdClass;
 
 /**
@@ -32,6 +33,7 @@ final class CanonicalToolRegistry
     public function __construct(
         private readonly ToolSchemaValidator $validator,
         private readonly CanonicalJson $jcs,
+        private readonly RecursiveBoundarySchemaValidator $boundaryValidator = new RecursiveBoundarySchemaValidator(),
     ) {}
 
     public function register(stdClass $descriptor): void
@@ -107,8 +109,10 @@ final class CanonicalToolRegistry
         }
         $this->validator->assertDescription($description);
         $this->validator->lint($schema);
+        $this->boundaryValidator->validate($schema, isInput: true, pointer: '#/input_schema');
         if (isset($descriptor->output_schema) && $descriptor->output_schema instanceof stdClass) {
             $this->validator->assertSafeTree($descriptor->output_schema);
+            $this->boundaryValidator->validate($descriptor->output_schema, isInput: false, pointer: '#/output_schema');
         }
 
         $contract = clone $descriptor;
@@ -291,6 +295,7 @@ final class CanonicalToolRegistry
                     'query' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 256],
                     'domain' => ['type' => 'string', 'pattern' => '^[a-z][a-z0-9_]{1,31}$'],
                     'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 25],
+                    'provider' => ['type' => 'string', 'enum' => ['generic', 'anthropic', 'openai', 'gemini', 'grok']],
                 ],
                 required: ['query'],
             ),
@@ -331,6 +336,7 @@ final class CanonicalToolRegistry
                     'tool_name' => ['type' => 'string', 'pattern' => '^(?!mcp__)[a-z][a-z0-9_]{2,63}$'],
                     'arguments_json' => ['type' => 'string', 'maxLength' => 65536],
                     'approval_ticket' => ['type' => 'string', 'maxLength' => 160],
+                    'explicit_taint_ack' => ['type' => 'boolean'],
                 ],
                 required: ['tool_name', 'arguments_json'],
             ),
