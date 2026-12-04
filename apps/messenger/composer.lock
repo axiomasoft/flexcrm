@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "cdebd5a9691e9b6ab50423992cc74c6e",
+    "content-hash": "fa58b11575880a22ad35957703103227",
     "packages": [
         {
             "name": "axiomasoft/chatom",
@@ -945,13 +945,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/kernel",
-                "reference": "4a535404ef59301ddadddb91062e849d2e04e102"
+                "reference": "2af60dd2e5346e4361c16f6770c04927dac4ab1f"
             },
             "require": {
                 "brick/math": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "illuminate/database": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -982,7 +985,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/outbox",
-                "reference": "d3ba7e6f79b796ff49cae12cb02b08e8a56f4b2a"
+                "reference": "4b63aa7bddab3c24b01dc925520299fe66d9a86f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -992,8 +995,7 @@
                 "ext-pdo": "*",
                 "ext-redis": "*",
                 "illuminate/database": "^13.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0"
+                "php": "^8.6"
             },
             "type": "library",
             "autoload": {
@@ -1021,22 +1023,25 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "35128e42a974fa8440d5b77013e37d83b781bc18"
+                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant-laravel": "^1.0",
                 "ext-hash": "*",
                 "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
                 "ext-sodium": "*",
                 "laravel/framework": "^13.44",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
-                "phpunit/phpunit": "^11.5 || ^12.0"
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
@@ -1062,24 +1067,68 @@
             }
         },
         {
+            "name": "axiomasoft/flex-sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/sdk",
+                "reference": "aa6704fea8f46aa7a02912ecd50cf54c94da9bf1"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "@dev",
+                "ext-json": "*",
+                "php": "^8.4 || ^8.5 || ^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "axiomasoft/flex-wire",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "c5f72c5deba9675d82d31d9f21b5c483b087e845"
+                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "ext-curl": "*",
                 "ext-hash": "*",
+                "ext-json": "*",
                 "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
                 "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -1097,10 +1146,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1185,7 +1234,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
+                "reference": "2b4f9ed5ca9da165601f9127c4322cad9cb5d94d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1193,7 +1242,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1251,7 +1300,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1259,7 +1308,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1318,7 +1367,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1326,7 +1375,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -2179,46 +2228,12 @@
             "time": "2023-08-08T05:53:35+00:00"
         },
         {
-            "name": "flexcrm/audit",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "name": "flexcrm/mod-messenger",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "../../modules/audit",
-                "reference": "a72a9fa1641670a9a4f260568b99f6913e59d95f"
-            },
-            "require": {
-                "axiomasoft/flex-kernel": "^1.0",
-                "axiomasoft/flex-outbox": "^1.0",
-                "axiomasoft/flex-runtime": "^1.0",
-                "axiomasoft/flex-wire": "^1.0",
-                "ext-sodium": "*",
-                "laravel/framework": "^13.44",
-                "php": "^8.6",
-                "ramsey/uuid": "^4.10",
-                "symfony/process": "^8.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Audit\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "FlexCRM Comms append-only audit log",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/messenger",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/messenger",
-                "reference": "2b99c979a0cc46f58623d06ffab54459c01324e2"
+                "url": "../../modules/messenger/Messenger",
+                "reference": "4b407201b740c594234302507a1377f9614b2e28"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0",
@@ -2230,10 +2245,7 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\Messenger\\": "src/",
-                    "FlexCrm\\Modules\\Audit\\Application\\Webhooks\\": "src/Application/Webhooks/",
-                    "FlexCrm\\Modules\\Audit\\Infrastructure\\Webhooks\\": "src/Infrastructure/Webhooks/",
-                    "FlexCrm\\Modules\\Audit\\Presentation\\Http\\Webhooks\\": "src/Presentation/Http/Webhooks/"
+                    "FlexCrm\\Modules\\Messenger\\": "src/"
                 }
             },
             "license": [
@@ -2246,12 +2258,12 @@
             }
         },
         {
-            "name": "flexcrm/notifications",
+            "name": "flexcrm/mod-notifications",
             "version": "0.1.0",
             "dist": {
                 "type": "path",
-                "url": "../../modules/notifications",
-                "reference": "4e70194eaa44b8741b6e5bae72b200c4f29db600"
+                "url": "../../modules/messenger/Notifications",
+                "reference": "ed281434d44766b8fc7d8eb5112e017a0598aa53"
             },
             "require": {
                 "laravel/framework": "^13.44",
@@ -8679,15 +8691,14 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "flexcrm/audit": 20,
-        "flexcrm/messenger": 20,
-        "flexcrm/notifications": 20
+        "flexcrm/mod-messenger": 20,
+        "flexcrm/mod-notifications": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
         "php": "^8.6"
     },
-    "platform-dev": [],
-    "plugin-api-version": "2.6.0"
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
 }
