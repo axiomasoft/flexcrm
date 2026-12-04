@@ -8,14 +8,19 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateInput;
 use FlexCrm\Modules\Tasks\Application\Actions\LinkTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Actions\LinkTaskDependencyInput;
+use FlexCrm\Modules\Tasks\Application\Actions\TemplateDagEdgeSpecInput;
+use FlexCrm\Modules\Tasks\Application\Actions\TemplateNodeSpecInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetTaskDependencyGraphInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetTaskDependencyGraphQuery;
 use FlexCrm\Modules\Tasks\Application\Services\TaskDagCycleGuardService;
 use FlexCrm\Modules\Tasks\Application\Services\WorkdayScheduleMathService;
 use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskDependency;
@@ -218,6 +223,36 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
                 $contents,
                 'Forbidden Attendance import in '.$file->getPathname(),
             );
+        }
+    }
+
+    public function test_creating_a_template_validates_all_dependency_components_before_save(): void
+    {
+        $templates = $this->createMock(TaskTemplateRepository::class);
+        $templates->expects(self::once())->method('save')->willReturnArgument(0);
+        $action = new CreateTaskTemplateAction($templates);
+        $nodes = array_map(
+            static fn (string $key): TemplateNodeSpecInput => new TemplateNodeSpecInput($key, $key),
+            ['root', 'left', 'right', 'done', '7', '8'],
+        );
+        $edges = [
+            new TemplateDagEdgeSpecInput('left', 'done'),
+            new TemplateDagEdgeSpecInput('right', 'done'),
+            new TemplateDagEdgeSpecInput('root', 'left'),
+            new TemplateDagEdgeSpecInput('root', 'right'),
+            new TemplateDagEdgeSpecInput('7', '8'),
+        ];
+        $result = $action->execute(new CreateTaskTemplateInput('Diamond', $nodes, $edges), $this->makeContext());
+        self::assertSame(count($edges), $result->edgeCount);
+
+        foreach ([new TemplateDagEdgeSpecInput('8', '7'), new TemplateDagEdgeSpecInput('done', 'done')] as $cycle) {
+            try {
+                $saved = $action->execute(new CreateTaskTemplateInput('Cycle', $nodes, [...$edges, $cycle]), $this->makeContext());
+                self::fail('Created cyclic template '.$saved->templateId);
+            } catch (DomainProblem $problem) {
+                self::assertSame(422, $problem->httpStatus());
+                self::assertSame('tasks.dependency_cycle_detected', $problem->errorCode);
+            }
         }
     }
 
