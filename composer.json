@@ -4,9 +4,9 @@
   "type": "project",
   "license": "proprietary",
   "require": {
-    "php": ">=8.4 <8.7",
+    "php": "~8.6.0",
     "axiomasoft/flex-sdk": "^1.0",
-    "flexcrm/vertical-construction": "*@dev",
+    "flexcrm/vertical-construction": "^1.0",
     "opis/json-schema": "^2.6"
   },
   "require-dev": {
