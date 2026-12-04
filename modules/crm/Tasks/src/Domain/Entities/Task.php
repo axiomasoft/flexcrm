@@ -16,6 +16,10 @@ use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
  */
 final readonly class Task
 {
+    public DurationSeconds $estimatedSeconds;
+
+    public DurationSeconds $loggedSeconds;
+
     /**
      * @param array<string, mixed> $customFields
      */
@@ -38,14 +42,17 @@ final readonly class Task
         public ?DateTimeImmutable $plannedStartAt = null,
         public ?DateTimeImmutable $dueAt = null,
         public ?DateTimeImmutable $completedAt = null,
-        public DurationSeconds $estimatedSeconds = new DurationSeconds(0),
-        public DurationSeconds $loggedSeconds = new DurationSeconds(0),
+        ?DurationSeconds $estimatedSeconds = null,
+        ?DurationSeconds $loggedSeconds = null,
         public array $customFields = [],
         public int $version = 1,
         public int $reworkCount = 0,
         public ?DateTimeImmutable $createdAt = null,
         public ?DateTimeImmutable $updatedAt = null,
     ) {
+        $this->estimatedSeconds = $estimatedSeconds ?? DurationSeconds::zero();
+        $this->loggedSeconds = $loggedSeconds ?? DurationSeconds::zero();
+
         if (trim($title) === '') {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
