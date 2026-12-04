@@ -66,6 +66,11 @@ final readonly class SiblingSsoDelegationService
         private ?Closure $clock = null,
     ) {}
 
+    public function tariffGate(): TariffGatePort
+    {
+        return $this->tariffGate;
+    }
+
     /**
      * @param list<string> $activeCapabilities
      * @param list<string> $entitledFeatures

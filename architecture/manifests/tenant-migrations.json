@@ -1434,7 +1434,7 @@
             "cell": "feed",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/integration/2026_09_04_000100_create_integration_aifina_tables_and_rls.php",
-            "checksum_sha256": "2853c9bda3f6d32e79bd0da9ef32b7ba0113954a537ec142f958cfdc288634fe",
+            "checksum_sha256": "22f4bba503333f71d7e0305245144584306de5068219f495d9fa2c69fb1e85b7",
             "target_schemas": [
                 "integration"
             ],

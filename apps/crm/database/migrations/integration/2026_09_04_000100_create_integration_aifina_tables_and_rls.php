@@ -351,6 +351,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
                 v_link_id uuid;
@@ -446,6 +447,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -512,6 +514,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -590,6 +593,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -701,6 +705,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -774,6 +779,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
                 v_rows integer := 0;
@@ -817,6 +823,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -882,6 +889,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -941,6 +949,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -987,6 +996,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
                 v_transitioned integer := 0;
@@ -1059,6 +1069,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
                 v_updated integer := 0;
@@ -1101,6 +1112,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
                 v_updated integer := 0;
@@ -1145,6 +1157,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
@@ -1198,6 +1211,7 @@ return new class extends FlexTenantMigration
             SECURITY DEFINER
             SET search_path = pg_catalog, integration, pg_temp
             AS $$
+            #variable_conflict use_column
             DECLARE
                 v_ctx_account_id uuid;
             BEGIN
