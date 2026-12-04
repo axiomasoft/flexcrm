@@ -1,0 +1,261 @@
+{
+  "manifest_schema_version": "2.0",
+  "app_code": "axiomasoft.hospitality",
+  "slug": "hospitality",
+  "version": "1.0.0",
+  "delivery_tier": "native_vertical",
+  "trust_tier": "first_party_native",
+  "tariff_slot": "app:hospitality",
+  "companion_external_slot": null,
+  "rest_prefix": "/api/v1/apps/hospitality",
+  "display": {
+    "title_i18n_key": "apps.hospitality.title",
+    "description_i18n_key": "apps.hospitality.description",
+    "category": "hospitality",
+    "icon": "hotel"
+  },
+  "licensing": {
+    "mode": "per_seat_subset",
+    "min_seats": 1,
+    "grace_period_days": 14,
+    "owner_bypass_forbidden": true
+  },
+  "database": {
+    "schema_name": "vert_hospitality",
+    "schema_set_name": "vert-hospitality",
+    "table_prefix": "htl_",
+    "rls_posture": "enable_force_rls_4_permissive_4_restrictive",
+    "zero_runtime_ddl": true,
+    "required_pg_extensions": [
+      "btree_gist"
+    ]
+  },
+  "php_entrypoints": {
+    "module_class": "FlexCrm\\Verticals\\Hospitality\\HospitalityModule",
+    "packman_adapter_class": "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Packman\\PackmanVerticalAdapter",
+    "composition_over_inheritance": true
+  },
+  "permissions": {
+    "requires_app_seat": true,
+    "catalog": [
+      {
+        "key": "hospitality.availability.read",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "hospitality.bookings.read",
+        "scope_support": ["company", "own"],
+        "fls_fields": ["guest_contact_id"],
+        "risk_class": "standard"
+      },
+      {
+        "key": "hospitality.bookings.write",
+        "scope_support": ["company", "own"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "hospitality.rooms.read",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "hospitality.rooms.manage",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "hospitality.folios.read",
+        "scope_support": ["company", "own"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "hospitality.folios.write",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "hospitality.folios.checkout",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "hospitality.rates.read",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "hospitality.rates.manage",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      }
+    ],
+    "role_presets": [
+      {
+        "key": "hospitality.front_desk",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "hospitality.availability.read",
+          "hospitality.bookings.read",
+          "hospitality.bookings.write",
+          "hospitality.rooms.read",
+          "hospitality.rooms.manage",
+          "hospitality.folios.read",
+          "hospitality.folios.write",
+          "hospitality.folios.checkout",
+          "hospitality.rates.read"
+        ]
+      },
+      {
+        "key": "hospitality.revenue_manager",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "hospitality.availability.read",
+          "hospitality.bookings.read",
+          "hospitality.rooms.read",
+          "hospitality.folios.read",
+          "hospitality.rates.read",
+          "hospitality.rates.manage"
+        ]
+      },
+      {
+        "key": "hospitality.general_manager",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "hospitality.availability.read",
+          "hospitality.bookings.read",
+          "hospitality.bookings.write",
+          "hospitality.rooms.read",
+          "hospitality.rooms.manage",
+          "hospitality.folios.read",
+          "hospitality.folios.write",
+          "hospitality.folios.checkout",
+          "hospitality.rates.read",
+          "hospitality.rates.manage"
+        ]
+      }
+    ]
+  },
+  "entity_types": [
+    {
+      "type_key": "hospitality.property",
+      "acl_authority_permission": "hospitality.rooms.read",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": false,
+      "drive_profile": {
+        "profile_code": "entity_drive"
+      },
+      "discussion_profile": {
+        "enabled": true,
+        "allow_redacted_badge_without_seat": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "cascade_delete",
+        "statutory_retention_days": 0
+      }
+    },
+    {
+      "type_key": "hospitality.reservation",
+      "acl_authority_permission": "hospitality.bookings.read",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": false,
+      "drive_profile": {
+        "profile_code": "entity_drive"
+      },
+      "discussion_profile": {
+        "enabled": true,
+        "allow_redacted_badge_without_seat": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "pseudonymize_pii_keep_ledger",
+        "statutory_retention_days": 1825
+      }
+    },
+    {
+      "type_key": "hospitality.folio",
+      "acl_authority_permission": "hospitality.folios.read",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": false,
+      "drive_profile": {
+        "profile_code": "entity_drive"
+      },
+      "discussion_profile": {
+        "enabled": false
+      },
+      "privacy_retention": {
+        "erasure_strategy": "pseudonymize_pii_keep_ledger",
+        "statutory_retention_days": 1825
+      }
+    }
+  ],
+  "operations": {
+    "mcp_protocol_revision": "2026-03-26",
+    "mcp_tools": [
+      {
+        "name": "hospitality_check_availability",
+        "required_permission": "hospitality.availability.read",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": "ui://hospitality/v1.0.0/chessboard.html"
+      },
+      {
+        "name": "hospitality_create_booking",
+        "required_permission": "hospitality.bookings.write",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "hospitality_checkout_folio",
+        "required_permission": "hospitality.folios.checkout",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      }
+    ]
+  },
+  "placements": [
+    {
+      "placement_code": "hospitality_chessboard_nav",
+      "slot": "navigation.sidebar.item",
+      "i18n_title_key": "apps.hospitality.nav.chessboard",
+      "icon": "calendar-range",
+      "priority": 40,
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["hospitality.availability.read"]
+      },
+      "render_mode": "sandboxed_frame",
+      "frame_source": {
+        "ui_resource_uri": "ui://hospitality/v1.0.0/chessboard.html"
+      }
+    }
+  ],
+  "event_wiring": {
+    "publishes_core_contracts": [
+      "core.finance.document_ready.v1"
+    ],
+    "subscribes_core_contracts": []
+  }
+}

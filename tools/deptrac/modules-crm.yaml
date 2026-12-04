@@ -75,6 +75,12 @@ deptrac:
     - name: Vertical_Construction_Internal
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\(?!Contracts\\)' }
+    - name: Vertical_Hospitality_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Hospitality\\Contracts\\' }
+    - name: Vertical_Hospitality_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Hospitality\\(?!Contracts\\)' }
   ruleset:
     Organization_Contracts: []
     Organization_Internal: [Organization_Contracts]
@@ -100,3 +106,5 @@ deptrac:
     Commerce_Internal: [Commerce_Contracts, Organization_Contracts, Access_Contracts, Sales_Contracts]
     Vertical_Construction_Contracts: []
     Vertical_Construction_Internal: [Vertical_Construction_Contracts, Organization_Contracts, Access_Contracts, VerticalHost_Contracts, Sales_Contracts, Tasks_Contracts, SmartProcesses_Contracts, Workflows_Contracts]
+    Vertical_Hospitality_Contracts: []
+    Vertical_Hospitality_Internal: [Vertical_Hospitality_Contracts, Organization_Contracts, Access_Contracts, VerticalHost_Contracts, Sales_Contracts]

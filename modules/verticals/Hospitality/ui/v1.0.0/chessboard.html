@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; frame-ancestors 'none';">
+  <title>FlexCRM Hospitality PMS Chessboard</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --confirmed: #2563eb;
+      --checked-in: #059669;
+      --hold: #d97706;
+    }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 600;
+    }
+    .bar {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #ffffff;
+      font-size: 12px;
+    }
+    .status-confirmed { background: var(--confirmed); }
+    .status-checked_in { background: var(--checked-in); }
+    .status-hold { background: var(--hold); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1 style="margin: 0; font-size: 18px;">Hospitality PMS Chessboard</h1>
+    <span class="badge" id="period-label">Awaiting MCP App payload</span>
+  </div>
+  <table aria-label="Room availability chessboard">
+    <thead>
+      <tr>
+        <th>Room</th>
+        <th>Housekeeping</th>
+        <th>Stay Intervals</th>
+      </tr>
+    </thead>
+    <tbody id="chessboard-body">
+      <tr>
+        <td colspan="3" style="color: var(--muted);">Waiting for host tool result (ui://hospitality/v1.0.0/chessboard.html)...</td>
+      </tr>
+    </tbody>
+  </table>
+  <script>
+    (function () {
+      'use strict';
+
+      function renderGrid(payload) {
+        var tbody = document.getElementById('chessboard-body');
+        var periodEl = document.getElementById('period-label');
+        if (!tbody || !periodEl || !payload || typeof payload !== 'object') {
+          return;
+        }
+
+        var fromDate = typeof payload.fromDate === 'string' ? payload.fromDate : (typeof payload.checkInDate === 'string' ? payload.checkInDate : '');
+        var toDate = typeof payload.toDate === 'string' ? payload.toDate : (typeof payload.checkOutDate === 'string' ? payload.checkOutDate : '');
+        if (fromDate && toDate) {
+          periodEl.textContent = fromDate + ' .. ' + toDate;
+        }
+
+        while (tbody.firstChild) {
+          tbody.removeChild(tbody.firstChild);
+        }
+
+        var rooms = Array.isArray(payload.rooms) ? payload.rooms : [];
+        var bookings = Array.isArray(payload.bookings) ? payload.bookings : [];
+
+        if (rooms.length === 0) {
+          var emptyRow = document.createElement('tr');
+          var emptyCell = document.createElement('td');
+          emptyCell.colSpan = 3;
+          emptyCell.textContent = 'No rooms found for selected criteria.';
+          emptyRow.appendChild(emptyCell);
+          tbody.appendChild(emptyRow);
+          return;
+        }
+
+        rooms.forEach(function (room) {
+          var tr = document.createElement('tr');
+          var tdRoom = document.createElement('td');
+          tdRoom.textContent = String(room.room_number || room.room_id || '');
+          var tdHk = document.createElement('td');
+          tdHk.textContent = String(room.housekeeping_status || 'clean');
+          var tdBookings = document.createElement('td');
+
+          var roomBookings = bookings.filter(function (b) {
+            return b && b.room_id === room.room_id;
+          });
+          if (roomBookings.length === 0) {
+            tdBookings.textContent = 'Available';
+          } else {
+            roomBookings.forEach(function (b) {
+              var chip = document.createElement('span');
+              var status = String(b.status || 'confirmed');
+              chip.className = 'bar status-' + status.replace(/[^a-z_]/g, '');
+              chip.textContent = String(b.booking_code || '') + ' [' + String(b.check_in_date || '') + ', ' + String(b.check_out_date || '') + ')';
+              tdBookings.appendChild(chip);
+              tdBookings.appendChild(document.createTextNode(' '));
+            });
+          }
+
+          tr.appendChild(tdRoom);
+          tr.appendChild(tdHk);
+          tr.appendChild(tdBookings);
+          tbody.appendChild(tr);
+        });
+      }
+
+      window.addEventListener('message', function (event) {
+        if (event && event.data && event.data.type === 'mcp_app_render' && event.data.payload) {
+          renderGrid(event.data.payload);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

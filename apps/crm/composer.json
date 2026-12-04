@@ -44,6 +44,7 @@
         "flexcrm/mod-vertical-host": "*@dev",
         "flexcrm/mod-workflows": "*@dev",
         "flexcrm/vertical-construction": "*@dev",
+        "flexcrm/vertical-hospitality": "*@dev",
         "laravel/framework": "^13.44",
         "opis/json-schema": "^2.6",
         "php": "^8.6",
@@ -99,6 +100,17 @@
                 "reference": "config",
                 "versions": {
                     "flexcrm/vertical-construction": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../modules/verticals/Hospitality",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/vertical-hospitality": "1.0.0"
                 }
             }
         },

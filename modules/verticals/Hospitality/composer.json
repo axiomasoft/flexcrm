@@ -1,0 +1,27 @@
+{
+    "name": "flexcrm/vertical-hospitality",
+    "description": "FlexCRM native Hospitality PMS vertical (PG 19 WITHOUT OVERLAPS, GiST no-overlap, folio, and MCP Apps)",
+    "type": "packman-module",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.6",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
+        "brick/math": "^1.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Verticals\\Hospitality\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Verticals\\Hospitality\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "packman": {
+            "module": "FlexCrm\\Verticals\\Hospitality\\HospitalityModule"
+        }
+    }
+}

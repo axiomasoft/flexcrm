@@ -662,6 +662,27 @@
                     ]
                 },
                 {
+                    "schema": "vert_hospitality",
+                    "owner_cell": "crm",
+                    "owner_modules": [
+                        "Hospitality"
+                    ],
+                    "owner_role": "crm_core_owner",
+                    "migration_order": 99,
+                    "rls_mode": "enable_and_force",
+                    "physical_table_count": 8,
+                    "key_tables": [
+                        "htl_properties",
+                        "htl_room_types",
+                        "htl_rooms",
+                        "htl_rate_plans",
+                        "htl_seasonal_rates",
+                        "htl_reservations",
+                        "htl_folios",
+                        "htl_folio_charges"
+                    ]
+                },
+                {
                     "schema": "files",
                     "owner_cell": "files",
                     "owner_modules": [
