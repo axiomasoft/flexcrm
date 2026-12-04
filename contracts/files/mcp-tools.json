@@ -1027,5 +1027,389 @@
         "tariff_feature": "files.core.enabled",
         "wire_name": "files_promote_from_personal_drive",
         "x-flexcrm-logical-tool": "vaulter.promote_from_personal_drive"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:8c74a29b412e3d0a7813f3c4c4f4ab0f61f618824d349a4e73df38d4eb1cd320",
+        "description": "Read a collaborative document excerpt (max 4000 tokens) with a 900s AEAD read_token.",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "block_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id"
+            ],
+            "type": "object"
+        },
+        "name": "office_read_document_excerpt",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "collab.document.view",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": "collab.core.enabled",
+        "wire_name": "office_read_document_excerpt",
+        "x-flexcrm-logical-tool": "office.read_document_excerpt"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:6b21552f59008946e75b9bc37cf8b467a8a3e13bf5e06b5c341d46e837cd0ab2",
+        "description": "Draft an unapplied edit proposal in files.v_document_suggestions with Y.encodeRelativePosition anchors without mutating live Y.Doc.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "expected": {
+                    "maxLength": 16384,
+                    "type": "string"
+                },
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "proposal_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "read_token": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "replacement": {
+                    "maxLength": 16384,
+                    "type": "string"
+                },
+                "target_block_id": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "yjs_anchor_end": {
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "yjs_anchor_start": {
+                    "minLength": 1,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id",
+                "read_token",
+                "target_block_id",
+                "expected",
+                "replacement",
+                "yjs_anchor_start",
+                "yjs_anchor_end"
+            ],
+            "type": "object"
+        },
+        "name": "office_propose_document_edit",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.document.suggest",
+        "requires_confirmation": false,
+        "risk_class": "mutate_reversible",
+        "tariff_feature": "files.collab.enabled",
+        "wire_name": "office_propose_document_edit",
+        "x-flexcrm-logical-tool": "office.propose_document_edit"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": 300,
+        "contract_hash": "sha-256:58b8b651153a4aa76042006b7f4cf4a5f26b3688894fd3702446a293a1be08f3",
+        "description": "Commit an approved document proposal using a one-time server clientID after human confirmation.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "digest": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                },
+                "proposal_id": {
+                    "format": "uuid",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "proposal_id"
+            ],
+            "type": "object"
+        },
+        "name": "office_commit_document_proposal",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "collab.document.commit",
+        "requires_confirmation": true,
+        "risk_class": "mutate_irreversible",
+        "tariff_feature": "collab.core.enabled",
+        "wire_name": "office_commit_document_proposal",
+        "x-flexcrm-logical-tool": "office.commit_document_proposal"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:1fa847607b2efbb0fd2694f3d673c469a4734d76c80e7f3a0895062538748aa1",
+        "description": "List up to 50 comment threads on a collaborative document with active or orphaned anchor status.",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "cursor": {
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "limit": {
+                    "maximum": 50,
+                    "minimum": 1,
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "type": "object"
+        },
+        "name": "office_list_comments",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.document.read",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": "files.collab.enabled",
+        "wire_name": "office_list_comments",
+        "x-flexcrm-logical-tool": "office.list_comments"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:3d179928f53f4389c7822e4f16060b2dc1c264a064804eb245fc2b150e233a62",
+        "description": "Add an anchored review comment referencing target_block_id and quoted_text via RelativePosition.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "body": {
+                    "maxLength": 8192,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "quoted_text": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "relative_position": {
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "target_block_id": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id",
+                "target_block_id",
+                "quoted_text",
+                "body",
+                "relative_position"
+            ],
+            "type": "object"
+        },
+        "name": "office_add_comment",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.document.comment",
+        "requires_confirmation": false,
+        "risk_class": "mutate_reversible",
+        "tariff_feature": "files.collab.enabled",
+        "wire_name": "office_add_comment",
+        "x-flexcrm-logical-tool": "office.add_comment"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:e49f03ec09e543a7490339b9e9c40804f36e3b17e940dc59f2c90e4b906c0866",
+        "description": "Describe a spreadsheet workbook: sheets, dimensions, and protected ranges.",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id"
+            ],
+            "type": "object"
+        },
+        "name": "sheets_describe_workbook",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "sheets.workbook.view",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": "sheets.core.enabled",
+        "wire_name": "sheets_describe_workbook",
+        "x-flexcrm-logical-tool": "sheets.describe_workbook"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:2f49dc6f7a8b1ef4e9f5d7c77510f4c09e594053a6e6b057f8ab5d213d950174",
+        "description": "Read up to 500 cells from an authorized spreadsheet range with workbook_rev and a 900s AEAD read_token.",
+        "idempotency_required": false,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "range": {
+                    "maxLength": 63,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "sheet_id": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id",
+                "sheet_id",
+                "range"
+            ],
+            "type": "object"
+        },
+        "name": "sheets_read_sheet_range",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "sheets.workbook.view",
+        "requires_confirmation": false,
+        "risk_class": "read",
+        "tariff_feature": "sheets.core.enabled",
+        "wire_name": "sheets_read_sheet_range",
+        "x-flexcrm-logical-tool": "sheets.read_sheet_range"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": 300,
+        "contract_hash": "sha-256:6b89ef1e74f4c85d7dc2cccb86a651092cd83fc58d6cf72cf0e04c47f4ebfd98",
+        "description": "Apply proposed formulas or values through GuardedWorkbookRuntime after human confirmation.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "cells": {
+                    "items": {
+                        "type": "object"
+                    },
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "type": "array"
+                },
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "read_token": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "sheet_id": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id",
+                "sheet_id",
+                "read_token",
+                "cells"
+            ],
+            "type": "object"
+        },
+        "name": "sheets_propose_formula_or_values",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "sheets.workbook.edit",
+        "requires_confirmation": true,
+        "risk_class": "mutate_irreversible",
+        "tariff_feature": "sheets.core.enabled",
+        "wire_name": "sheets_propose_formula_or_values",
+        "x-flexcrm-logical-tool": "sheets.propose_formula_or_values"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": null,
+        "contract_hash": "sha-256:c5b7d2655fd8c4f1d3a8e94b89ec02e3a421f7b0f6b36f2b305c9f1f72b1b299",
+        "description": "Export up to 2000 rows from a spreadsheet range to CSV with mandatory CWE-1236 neutralization.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "node_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "range": {
+                    "maxLength": 63,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "sheet_id": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "node_id",
+                "sheet_id",
+                "range"
+            ],
+            "type": "object"
+        },
+        "name": "sheets_export_range_csv",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "sheets.workbook.export",
+        "requires_confirmation": false,
+        "risk_class": "mutate_reversible",
+        "tariff_feature": "sheets.core.enabled",
+        "wire_name": "sheets_export_range_csv",
+        "x-flexcrm-logical-tool": "sheets.export_range_csv"
     }
 ]

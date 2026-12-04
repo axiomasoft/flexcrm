@@ -7,6 +7,7 @@ use FlexCrm\Modules\Collab\Infrastructure\Providers\OfficeCollabServiceProvider;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesServiceProvider;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentAclAndHoldServiceProvider;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultServiceProvider;
+use FlexCrm\Modules\Spreadsheets\Infrastructure\Providers\SpreadsheetsScopeServiceProvider;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Providers\SpreadsheetsServiceProvider;
 use Packman\PackmanServiceProvider;
 use Vaulter\AzGuard\VaulterAzGuardServiceProvider;
@@ -20,6 +21,7 @@ use Vaulter\VaulterServiceProvider;
 use Vaulter\Webhooks\VaulterWebhooksServiceProvider;
 
 return [
+    SpreadsheetsScopeServiceProvider::class,
     DocumentVaultServiceProvider::class,
     DocumentAclAndHoldServiceProvider::class,
     OfficeCollabServiceProvider::class,

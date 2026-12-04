@@ -1944,6 +1944,145 @@
           ]
         }
       }
+    },
+    "files.nodes.create_collab_document": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/create-collab-document",
+      "callers": [
+        "crm",
+        "files",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "room_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{24,256}$"
+          }
+        },
+        "required": [
+          "drive_id",
+          "name"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "drive_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "room_name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{24,256}$"
+            },
+            "room_generation": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "node_id",
+            "drive_id",
+            "room_name",
+            "room_generation"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "collab.document.create"
+      ]
+    },
+    "files.nodes.create_univer_sheet": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/create-univer-sheet",
+      "callers": [
+        "crm",
+        "files",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "drive_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "drive_id",
+          "name"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "node_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "unit_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "load_method": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node_id",
+            "unit_id",
+            "load_method"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "sheets.workbook.create"
+      ]
     }
   }
 }

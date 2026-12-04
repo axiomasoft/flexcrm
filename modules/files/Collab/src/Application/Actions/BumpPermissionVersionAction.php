@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
+use Closure;
 use FlexCrm\Modules\Collab\Application\Dtos\BumpPermissionVersionInput;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
@@ -21,9 +22,14 @@ final readonly class BumpPermissionVersionAction
 {
     public const string PATH = '/internal/v1/files/acl/bump-permission-version';
     public const string OPERATION = 'files.acl.bump_permission_version';
+    public const string OUTBOX_EVENT = 'files.acl.effective_permissions_changed.v1';
 
+    /**
+     * @param ?Closure(string, array<string, mixed>): void $outboxPublisher
+     */
     public function __construct(
         private PermissionVersionRunner $runner,
+        private ?Closure $outboxPublisher = null,
     ) {}
 
     #[\NoDiscard]
@@ -41,6 +47,15 @@ final readonly class BumpPermissionVersionAction
         }
 
         $changed = $this->runner->bump($company, $scope);
+
+        if ($this->outboxPublisher !== null) {
+            ($this->outboxPublisher)(self::OUTBOX_EVENT, [
+                'account_id' => $ctx->accountId->value,
+                'company_id' => $company,
+                'scope_key' => $scope->key(),
+                'version' => $changed->version,
+            ]);
+        }
 
         return new CollabPayloadOutput([
             'scope_key' => $scope->key(),
