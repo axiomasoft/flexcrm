@@ -315,7 +315,7 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
             self::assertSame('vertical_host.unsafe_sdui_uri', $e->errorCode);
         }
 
-        // PascalCase allowed component ('BalanceCard') survives while forbidden PascalCase ('RawHtml') is stripped,
+        // PascalCase allowed component ('BalanceCard') survives while forbidden PascalCase/acronym/uppercase types are stripped,
         // and FLS keeps unlisted scalar lists / empty arrays stripped and Masked arrays masked.
         $pascalSanitized = $sanitizer->sanitize([
             'component' => 'BalanceCard',
@@ -324,6 +324,12 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
             'phones' => ['+79991234567'],
             'components' => [
                 ['type' => 'RawHtml', 'children' => []],
+                ['type' => 'IFRAME', 'title' => 'x'],
+                ['type' => 'SCRIPT', 'label' => 'x'],
+                ['type' => 'RAW_HTML', 'label' => 'x'],
+                ['type' => 'RAW__HTML', 'label' => 'x'],
+                ['type' => 'RawHTML', 'label' => 'x'],
+                ['type' => 'WebView', 'label' => 'x'],
                 ['type' => 'card', 'title' => 'Safe'],
             ],
         ], $fieldPolicy);

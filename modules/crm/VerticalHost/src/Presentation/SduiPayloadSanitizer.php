@@ -40,6 +40,7 @@ final readonly class SduiPayloadSanitizer
         'embed',
         'object',
         'webview',
+        'web_view',
     ];
 
     private const array ALLOWED_COMPONENT_TYPES = [
@@ -340,6 +341,13 @@ final readonly class SduiPayloadSanitizer
 
     private function normalizeComponentName(string $name): string
     {
-        return strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', trim($name)));
+        $snaked = (string) preg_replace(
+            ['/([a-z0-9])([A-Z])/', '/([A-Z]+)([A-Z][a-z])/'],
+            '$1_$2',
+            trim($name),
+        );
+        $collapsed = (string) preg_replace('/_+/', '_', $snaked);
+
+        return strtolower($collapsed);
     }
 }
