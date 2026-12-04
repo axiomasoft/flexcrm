@@ -1430,6 +1430,25 @@
         },
         {
             "seq": 73,
+            "migration_id": "feed:2026_09_04_000100_create_integration_aifina_tables_and_rls",
+            "cell": "feed",
+            "phase": "core_cells",
+            "path": "apps/crm/database/migrations/integration/2026_09_04_000100_create_integration_aifina_tables_and_rls.php",
+            "checksum_sha256": "d54de2b00d1ad1d2be2cab07789d7625d0dd27189c14ce19c20d29c6e34f246e",
+            "target_schemas": [
+                "integration"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "feed:2026_01_01_000002_integration_schema_installer",
+                "crm:2026_09_01_000100_create_mod_schema_and_rls"
+            ]
+        },
+        {
+            "seq": 74,
             "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1449,7 +1468,7 @@
             ]
         },
         {
-            "seq": 74,
+            "seq": 75,
             "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1469,7 +1488,7 @@
             ]
         },
         {
-            "seq": 75,
+            "seq": 76,
             "migration_id": "vertical:2026_01_01_000100_create_vert_construction_schema",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1488,7 +1507,7 @@
             ]
         },
         {
-            "seq": 76,
+            "seq": 77,
             "migration_id": "vertical:2026_01_01_000200_apply_vert_construction_rls",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1507,7 +1526,7 @@
             ]
         },
         {
-            "seq": 77,
+            "seq": 78,
             "migration_id": "vertical:2026_01_01_000100_create_vert_hospitality_schema",
             "cell": "vertical",
             "vertical_slug": "hospitality",
@@ -1526,7 +1545,7 @@
             ]
         },
         {
-            "seq": 78,
+            "seq": 79,
             "migration_id": "vertical:2026_01_01_000200_apply_vert_hospitality_rls",
             "cell": "vertical",
             "vertical_slug": "hospitality",

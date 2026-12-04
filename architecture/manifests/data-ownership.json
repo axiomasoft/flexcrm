@@ -936,11 +936,24 @@
                     "schema": "integration",
                     "owner_cell": "feed",
                     "owner_modules": [
-                        "packages/outbox"
+                        "packages/outbox",
+                        "VerticalHost"
                     ],
                     "owner_role": "feed_owner",
                     "migration_order": 92,
                     "rls_mode": "security_definer_api",
+                    "schema_sets": [
+                        "integration-aifina"
+                    ],
+                    "table_group_rls": [
+                        {
+                            "table_pattern": "aifina_*",
+                            "rls_mode": "enable_and_force",
+                            "enable_rls": true,
+                            "force_rls": true,
+                            "schema_set_name": "integration-aifina"
+                        }
+                    ],
                     "daily_partitioned_no_default": [
                         "events",
                         "deliveries"
@@ -952,7 +965,11 @@
                         "carrier_inbox",
                         "carrier_intents",
                         "carrier_audit",
-                        "worker_leases"
+                        "worker_leases",
+                        "aifina_entity_links",
+                        "aifina_sync_intents",
+                        "aifina_export_cursors",
+                        "aifina_reconciliation_runs"
                     ]
                 },
                 {

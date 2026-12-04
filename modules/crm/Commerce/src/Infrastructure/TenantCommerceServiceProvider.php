@@ -25,6 +25,7 @@ use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
 use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StockModePolicy;
+use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CommerzOrderRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CrmQuoteDealSyncRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\OrderFxSnapshotRepository;
@@ -63,6 +64,7 @@ final class TenantCommerceServiceProvider extends ServiceProvider
         $this->app->bind(CustomerDirectory::class, CrmCustomerDirectoryAdapter::class);
         $this->app->bind(PanelPermissions::class, AzGuardPanelPermissionsAdapter::class);
         $this->app->bind(OrderPlacementPort::class, CommerzOrderRepository::class);
+        $this->app->singleton(CommerceFinanceDocumentBridge::class, static fn () => new CommerceFinanceDocumentBridge());
     }
 
     public function boot(TenantSqlGuard $guard): void

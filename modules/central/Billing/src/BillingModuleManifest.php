@@ -10,6 +10,7 @@ use FlexCrm\Modules\Billing\Application\Actions\HandlePastDueRollbackAction;
 use FlexCrm\Modules\Billing\Application\Actions\IssueRefundWithFreezeAction;
 use FlexCrm\Modules\Billing\Application\Queries\CalculateQuoteQuery;
 use FlexCrm\Modules\Billing\Application\Queries\ListInvoicesQuery;
+use FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
@@ -83,6 +84,22 @@ final readonly class BillingModuleManifest implements ModuleManifest, Permission
     public function placements(): array
     {
         return [];
+    }
+
+    /**
+     * @return list<class-string>
+     */
+    public function federatedModules(): array
+    {
+        return [
+            AiFinaFederatedManifest::class,
+        ];
+    }
+
+    #[\NoDiscard]
+    public function aiFinaSiblingManifest(): AiFinaFederatedManifest
+    {
+        return new AiFinaFederatedManifest();
     }
 
     /**
