@@ -1249,7 +1249,7 @@
       "local_path": "~/projects/packages/proxyma",
       "url": "https://github.com/axiomasoft/proxyma.git",
       "base_sha": "0e845e04800c2cb132fbe70eaed567e679f6405f",
-      "commit": "508ac57401472099df4fc249b56a005aa541a628",
+      "commit": "163e6d84421370192457751f5c826af6a1de7546",
       "token_env": "PROXYMA_TOKEN",
       "consumers": [
         "ai"
@@ -1271,8 +1271,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "c2999abda4e9f758dce27fd25d3f0a379dea8ce3",
-      "branch": "flexcrm/candidate-P0.8",
+      "tree_sha256": "c834b21c9329ad9dc25f6d67ecd6ae2186ad9517",
+      "branch": "fix/mtls-schema-compatibility",
       "worktree_clean": true
     },
     {
