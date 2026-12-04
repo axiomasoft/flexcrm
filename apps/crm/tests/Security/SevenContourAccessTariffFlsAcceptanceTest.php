@@ -623,6 +623,29 @@ final class SevenContourAccessTariffFlsAcceptanceTest extends TestCase
             self::assertSame('access.active_role_required', $problem->errorCode);
         }
 
+        // AssignRoleAction with equal active role ($actorRoleId === $targetRole['id']) MUST succeed for a peer user
+        $peerUserId = KernelUuidV7::generate();
+        $equalRoleOut = $assignRoleAction->execute(
+            new AssignRoleInput(targetUserId: $peerUserId, roleId: $roleAId, targetCompanyId: $companyA),
+            $ctxRoleA,
+        );
+        self::assertSame($peerUserId, $equalRoleOut->targetUserId);
+        self::assertSame($roleAId, $equalRoleOut->roleId);
+        self::assertNotEmpty($equalRoleOut->assignmentId);
+        self::assertGreaterThan(1, $equalRoleOut->newRoleEpoch);
+
+        // AssignRoleAction targeting a higher-privilege role MUST fail closed with 403 access.privilege_escalation_denied
+        try {
+            $_ = $assignRoleAction->execute(
+                new AssignRoleInput(targetUserId: KernelUuidV7::generate(), roleId: $roleAId, targetCompanyId: $companyA),
+                $ctxRoleB,
+            );
+            self::fail('Expected 403 access.privilege_escalation_denied when lower-privilege role assigns higher-privilege role.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.privilege_escalation_denied', $problem->errorCode);
+        }
+
         // Restore session to Role A for Contours 6 & 7
         $state->sessions[$sessionId]['active_role_id'] = $roleAId;
 
