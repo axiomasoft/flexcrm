@@ -3,7 +3,7 @@ info:
   title: "Cell crm Event Contracts"
   version: "1.0.0"
   x-cell: "crm"
-  x-manifest-hash: "jcs-sha256-v1:1d9e7ed49ac2c1fc19cbb3625838cf8d23ea72e66bd1f8ffc2f515925b5a567a"
+  x-manifest-hash: "jcs-sha256-v1:8793cee3dc078d2e809f733e278bfcbe92af045f4b2d752b42c33e043bf187c2"
 channels:
   "commerce.quote.synced.v1":
     subscribe:

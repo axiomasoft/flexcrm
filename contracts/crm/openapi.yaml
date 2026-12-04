@@ -4,7 +4,7 @@ info:
   version: "1.0.0"
   x-cell: "crm"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:1d9e7ed49ac2c1fc19cbb3625838cf8d23ea72e66bd1f8ffc2f515925b5a567a"
+  x-manifest-hash: "jcs-sha256-v1:8793cee3dc078d2e809f733e278bfcbe92af045f4b2d752b42c33e043bf187c2"
 paths:
   "/api/v1/access/assignments":
     get:
@@ -569,6 +569,874 @@ paths:
                   - "roleEpoch"
                   - "emittedEventType"
                 type: "object"
+  "/api/v1/attendance/absences":
+    post:
+      operationId: "attendance.absences.request"
+      summary: "Submit an employee absence request (vacation ОТ/09, sick leave Б/19, maternity Р/14, etc.)"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:8d78fa864a87ccacb176e7ec93bbc522a07782a65ef5525bfacd5a30d0a1f168"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                endsOnExclusive:
+                  type: "string"
+                kind:
+                  type: "string"
+                reason:
+                  type:
+                    - "string"
+                    - "null"
+                startsOn:
+                  type: "string"
+              required:
+                - "kind"
+                - "startsOn"
+                - "endsOnExclusive"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  absenceId:
+                    type: "string"
+                  kind:
+                    type: "string"
+                  status:
+                    type: "string"
+                  t13Code:
+                    type: "string"
+                required:
+                  - "absenceId"
+                  - "kind"
+                  - "t13Code"
+                  - "status"
+                type: "object"
+  "/api/v1/attendance/absences/{absenceId}/approve":
+    post:
+      operationId: "attendance.absences.approve"
+      summary: "Approve or reject an employee absence request under ConfirmationGate HITL"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:3e1120238fe05d3d51b339d1f3aeef22005e6617a00ef11279cc20d577c4f163"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                absenceId:
+                  type: "string"
+                decision:
+                  type: "string"
+              required:
+                - "absenceId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  absenceId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  t13Code:
+                    type: "string"
+                required:
+                  - "absenceId"
+                  - "status"
+                  - "t13Code"
+                type: "object"
+  "/api/v1/attendance/corrections":
+    post:
+      operationId: "attendance.corrections.request"
+      summary: "Request a retroactive time correction under ConfirmationGate HITL"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:8d138e89ce495bf176812f8c42b02cd7a88895b09e1d67b0b3363e3359f9553a"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                proposedWorkedMinutes:
+                  type: "integer"
+                reason:
+                  type: "string"
+                workDate:
+                  type: "string"
+              required:
+                - "workDate"
+                - "proposedWorkedMinutes"
+                - "reason"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  correctionId:
+                    type: "string"
+                  proposedWorkedMinutes:
+                    type: "integer"
+                  status:
+                    type: "string"
+                  workDate:
+                    type: "string"
+                required:
+                  - "correctionId"
+                  - "workDate"
+                  - "proposedWorkedMinutes"
+                  - "status"
+                type: "object"
+  "/api/v1/attendance/corrections/{correctionId}/approve":
+    post:
+      operationId: "attendance.corrections.approve"
+      summary: "Approve an employee time correction request under ConfirmationGate HITL"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:4df619c0658a198578010c8bc95e509a9882b703aaec609aa7fba99583cae276"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                approvedWorkedMinutes:
+                  type: "integer"
+                correctionId:
+                  type: "string"
+                employeeId:
+                  type: "string"
+                workDate:
+                  type: "string"
+              required:
+                - "correctionId"
+                - "employeeId"
+                - "workDate"
+                - "approvedWorkedMinutes"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  approvedWorkedMinutes:
+                    type: "integer"
+                  correctionId:
+                    type: "string"
+                  employeeId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "correctionId"
+                  - "employeeId"
+                  - "approvedWorkedMinutes"
+                  - "status"
+                type: "object"
+  "/api/v1/attendance/day-overrides":
+    post:
+      operationId: "attendance.overrides.record"
+      summary: "Record a manual T-13 day override in integer minutes under ConfirmationGate HITL"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:9540da26668c118181878d9460dc3923517ea46324a884de7255db614bafdb45"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                employeeMemberId:
+                  type: "string"
+                note:
+                  type:
+                    - "string"
+                    - "null"
+                t13Code:
+                  type: "string"
+                workDate:
+                  type: "string"
+                workedMinutes:
+                  type: "integer"
+              required:
+                - "employeeMemberId"
+                - "workDate"
+                - "t13Code"
+                - "workedMinutes"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  employeeMemberId:
+                    type: "string"
+                  overrideId:
+                    type: "string"
+                  t13Code:
+                    type: "string"
+                  workDate:
+                    type: "string"
+                  workedMinutes:
+                    type: "integer"
+                required:
+                  - "overrideId"
+                  - "employeeMemberId"
+                  - "workDate"
+                  - "t13Code"
+                  - "workedMinutes"
+                type: "object"
+  "/api/v1/attendance/day-sessions/pause":
+    post:
+      operationId: "attendance.day_sessions.pause"
+      summary: "Pause the active workday session (art. 108/109 TK RF)"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:8126e36ee2b10ef72f79edcc76ce2e559478f9928b6a1b58860ec578e605d7f5"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                pauseKind:
+                  type: "string"
+                workDate:
+                  type: "string"
+              required:
+                - "workDate"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  pauseKind:
+                    type: "string"
+                  paused:
+                    type: "boolean"
+                  workDate:
+                    type: "string"
+                required:
+                  - "workDate"
+                  - "pauseKind"
+                  - "paused"
+                type: "object"
+  "/api/v1/attendance/day-sessions/pending":
+    get:
+      operationId: "attendance.confirmations.list_pending"
+      summary: "List work day sessions and overrides pending manager confirmation"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:14f1be45140bfc6796715bf5deb71613d09663b5549ae8a8ad6dae7af1cc6e74"
+      parameters:
+        - name: "employeeId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "fromDate"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "toDate"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/PendingDayConfirmationItem"
+                    type: "array"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/attendance/day-sessions/start":
+    post:
+      operationId: "attendance.day_sessions.start"
+      summary: "Start the employee workday session for the active company"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:933cf9f7618c0cf2e6680410a75234789c18bed3db5a6d3e5bcfbefdc713e98b"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                note:
+                  type:
+                    - "string"
+                    - "null"
+                workDate:
+                  type:
+                    - "string"
+                    - "null"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  sessionId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  workDate:
+                    type: "string"
+                required:
+                  - "sessionId"
+                  - "workDate"
+                  - "status"
+                type: "object"
+  "/api/v1/attendance/day-sessions/stop":
+    post:
+      operationId: "attendance.day_sessions.stop"
+      summary: "Stop the employee workday session and record integer worked minutes"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:b11b053ac9bda2adf0feff0498edc85f5f1d141b4fb94032e350199969473cfa"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                workDate:
+                  type: "string"
+                workedMinutes:
+                  type: "integer"
+              required:
+                - "workDate"
+                - "workedMinutes"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  status:
+                    type: "string"
+                  workDate:
+                    type: "string"
+                  workedMinutes:
+                    type: "integer"
+                required:
+                  - "workDate"
+                  - "workedMinutes"
+                  - "status"
+                type: "object"
+  "/api/v1/attendance/day-sessions/{sessionId}/confirm":
+    post:
+      operationId: "attendance.day_sessions.confirm"
+      summary: "Confirm an employee workday session under ConfirmationGate HITL"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:f18fea9d02fa4e3e0af69fabd366905876835fcacce73d3209eb82748bab9771"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                confirmedWorkedMinutes:
+                  type: "integer"
+                employeeId:
+                  type: "string"
+                sessionId:
+                  type: "string"
+                workDate:
+                  type: "string"
+              required:
+                - "sessionId"
+                - "employeeId"
+                - "workDate"
+                - "confirmedWorkedMinutes"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  confirmedWorkedMinutes:
+                    type: "integer"
+                  employeeId:
+                    type: "string"
+                  sessionId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "sessionId"
+                  - "employeeId"
+                  - "confirmedWorkedMinutes"
+                  - "status"
+                type: "object"
+  "/api/v1/attendance/production-calendar":
+    get:
+      operationId: "attendance.calendars.get_production"
+      summary: "Read RF production calendar working days and pre-holiday reductions from Calendar"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:957891c08a8eb36883a2379d7f8d2ae88b6c363550228d7785fd6d71a6a9805a"
+      parameters:
+        - name: "calendarCode"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "fromDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "toDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  calendarCode:
+                    type: "string"
+                  days:
+                    items:
+                      "$ref": "#/components/schemas/ProductionDayClassification"
+                    type: "array"
+                  nonWorkingDays:
+                    type: "integer"
+                  preHolidayShortDays:
+                    type: "integer"
+                  totalWorkMinutes:
+                    type: "integer"
+                  workingDays:
+                    type: "integer"
+                required:
+                  - "calendarCode"
+                  - "workingDays"
+                  - "nonWorkingDays"
+                  - "preHolidayShortDays"
+                  - "totalWorkMinutes"
+                  - "days"
+                type: "object"
+  "/api/v1/attendance/t13/lock-and-export":
+    post:
+      operationId: "attendance.t13.lock_and_export"
+      summary: "Lock accounting period in Tx1, render t-13.typ PDF/A-2b and place 402-FZ Legal Hold strictly outside PG TX"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:b5ff07e1635111f9218c25c08ee86605d7e4daef13717622fec9c3707c1aaac2"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                dailyStandardMinutes:
+                  type: "integer"
+                periodMonth:
+                  type: "string"
+                retentionPolicy:
+                  type: "string"
+                targetFolderNodeId:
+                  type: "string"
+              required:
+                - "periodMonth"
+                - "targetFolderNodeId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  legalHoldId:
+                    type: "string"
+                  periodId:
+                    type: "string"
+                  periodMonth:
+                    type: "string"
+                  rows:
+                    items:
+                      "$ref": "#/components/schemas/T13FormColumns"
+                    type: "array"
+                  status:
+                    type: "string"
+                  t13NodeId:
+                    type: "string"
+                  template:
+                    type: "string"
+                required:
+                  - "periodId"
+                  - "periodMonth"
+                  - "status"
+                  - "t13NodeId"
+                  - "legalHoldId"
+                  - "template"
+                  - "rows"
+                type: "object"
+  "/api/v1/attendance/t13/preview":
+    get:
+      operationId: "attendance.t13.preview_summary"
+      summary: "Preview Form № Т-13 columns 1..13 for a monthly accounting period"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:6e1685c6d86586949596eb1f90d8d99598a7b7cdfda1ed4b4c835f6e5921e447"
+      parameters:
+        - name: "dailyStandardMinutes"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "periodMonth"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  periodId:
+                    type: "string"
+                  periodMonth:
+                    type: "string"
+                  periodStatus:
+                    type: "string"
+                  rows:
+                    items:
+                      "$ref": "#/components/schemas/T13FormColumns"
+                    type: "array"
+                required:
+                  - "periodId"
+                  - "periodMonth"
+                  - "periodStatus"
+                  - "rows"
+                type: "object"
+  "/api/v1/attendance/team-availability":
+    get:
+      operationId: "attendance.availability.get_team"
+      summary: "Get team availability overview with FLS medical-code redaction"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:42315eb25332acb756af705b1984bc7e8a28109e7c8f637664c2c407533c6aa9"
+      parameters:
+        - name: "filterAbsenceCode"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "periodMonth"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  members:
+                    items:
+                      "$ref": "#/components/schemas/TeamAvailabilityMemberItem"
+                    type: "array"
+                  periodMonth:
+                    type: "string"
+                required:
+                  - "periodMonth"
+                  - "members"
+                type: "object"
+  "/api/v1/attendance/timesheets/employees/{employeeId}":
+    get:
+      operationId: "attendance.timesheets.get_employee"
+      summary: "Get an employee timesheet with 4-contour FLS masking of medical codes (Б/19, Р/14)"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:f012550b31eaf22d6035d785470cd6f06d1e82a1f1a06948bc24ef3887b613f5"
+      parameters:
+        - name: "employeeId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "filterAbsenceCode"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "periodMonth"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "sortBy"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  "_fls_masked_fields":
+                    items:
+                      type: "string"
+                    type: "array"
+                  absenceCodes:
+                    items:
+                      "$ref": "#/components/schemas/EmployeeAbsenceEntryItem"
+                    type: "array"
+                  employeeId:
+                    type: "string"
+                  periodId:
+                    type: "string"
+                  periodMonth:
+                    type: "string"
+                  workedDays:
+                    type: "integer"
+                  workedMinutes:
+                    type: "integer"
+                required:
+                  - "periodId"
+                  - "periodMonth"
+                  - "employeeId"
+                  - "workedMinutes"
+                  - "workedDays"
+                  - "absenceCodes"
+                  - "_fls_masked_fields"
+                type: "object"
+  "/api/v1/attendance/timesheets/me":
+    get:
+      operationId: "attendance.timesheets.get_own"
+      summary: "Get the authenticated employee timesheet for a month"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:08295a2d4665239938248b4799e7b9fe883c084dd59a475fca21dca50c43d86d"
+      parameters:
+        - name: "periodMonth"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  absenceCodes:
+                    items:
+                      "$ref": "#/components/schemas/AbsenceCodeEntryItem"
+                    type: "array"
+                  employeeMemberId:
+                    type: "string"
+                  periodId:
+                    type: "string"
+                  periodMonth:
+                    type: "string"
+                  periodStatus:
+                    type: "string"
+                  workedDays:
+                    type: "integer"
+                  workedMinutes:
+                    type: "integer"
+                required:
+                  - "periodId"
+                  - "periodMonth"
+                  - "periodStatus"
+                  - "employeeMemberId"
+                  - "workedMinutes"
+                  - "workedDays"
+                  - "absenceCodes"
+                type: "object"
+  "/api/v1/attendance/work-schedules":
+    get:
+      operationId: "attendance.schedules.list"
+      summary: "List configured employee work schedules in the active company"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:7b213d302176d59db66fb0956e005f5b631a0be079a89ace29d99b65909ae1a1"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/WorkScheduleItem"
+                    type: "array"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/attendance/work-schedules/assign":
+    post:
+      operationId: "attendance.schedules.assign"
+      summary: "Assign a work schedule to an employee protected by PG 19 GiST EXCLUDE on DATERANGE"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:b08b3e6f940c214525155dbf4809c6830f3d29a9ff2940f2c51db7e9ac76e925"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                effectiveFrom:
+                  type: "string"
+                effectiveUntilExclusive:
+                  type: "string"
+                employeeMemberId:
+                  type: "string"
+                scheduleId:
+                  type: "string"
+              required:
+                - "employeeMemberId"
+                - "scheduleId"
+                - "effectiveFrom"
+                - "effectiveUntilExclusive"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  assignmentId:
+                    type: "string"
+                  effectivePeriodDateRange:
+                    type: "string"
+                  employeeMemberId:
+                    type: "string"
+                  scheduleId:
+                    type: "string"
+                required:
+                  - "assignmentId"
+                  - "employeeMemberId"
+                  - "scheduleId"
+                  - "effectivePeriodDateRange"
+                type: "object"
   "/api/v1/boards":
     get:
       operationId: "boards.boards.list"
@@ -1052,6 +1920,668 @@ paths:
                   - "sprintId"
                   - "columnId"
                   - "plannedCardsCount"
+                type: "object"
+  "/api/v1/calendar/bookings/slots":
+    get:
+      operationId: "calendar.bookings.list_slots"
+      summary: "List confirmed and active booking slots for a resource"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:6a87ba88720d3e4bcd1fafe83454e82fe804e4e37a8a60e2bd4b4785484e2f9f"
+      parameters:
+        - name: "fromIso8601"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "resourceId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "untilIso8601"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/BookingSlotItem"
+                    type: "array"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/calendar/bookings/{bookingId}/release":
+    post:
+      operationId: "calendar.resources.release_booking"
+      summary: "Release an existing confirmed resource booking under HITL confirmation gate"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:8d7de3757d9a75a2345a1d21d57c8fb57eb4a539fb5ada425a44552850ab8309"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                bookingId:
+                  type: "string"
+              required:
+                - "bookingId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  bookingId:
+                    type: "string"
+                  resourceId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "bookingId"
+                  - "resourceId"
+                  - "status"
+                type: "object"
+  "/api/v1/calendar/calendars":
+    get:
+      operationId: "calendar.calendars.list"
+      summary: "List visible personal, shared, company, and resource calendars"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:c90d9e14894149440d3196a024fcf8de65fe71cb5eb6aefee032c251cf089aa8"
+      parameters:
+        - name: "kind"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/CalendarSummaryItem"
+                    type: "array"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/calendar/calendars/{calendarId}/share":
+    post:
+      operationId: "calendar.calendars.share"
+      summary: "Grant or update ACL share permission on a calendar under HITL confirmation gate"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:c26df0c9470455310b1aa2c8d22cb1fba097517f23d764d27ddf7862067958f8"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                accessLevel:
+                  type: "string"
+                calendarId:
+                  type: "string"
+                granteeId:
+                  type: "string"
+                granteeType:
+                  type: "string"
+              required:
+                - "calendarId"
+                - "granteeType"
+                - "granteeId"
+                - "accessLevel"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  accessLevel:
+                    type: "string"
+                  calendarId:
+                    type: "string"
+                  granteeId:
+                    type: "string"
+                  granteeType:
+                    type: "string"
+                required:
+                  - "calendarId"
+                  - "granteeType"
+                  - "granteeId"
+                  - "accessLevel"
+                type: "object"
+  "/api/v1/calendar/events":
+    get:
+      operationId: "calendar.events.list"
+      summary: "List calendar events within a UTC time range"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:d0881cb009855a8ce1549311d998161a61a24938028b9941f531f1e4ecfa9896"
+      parameters:
+        - name: "calendarId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "fromIso8601"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "untilIso8601"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/CalendarEventItem"
+                    type: "array"
+                required:
+                  - "items"
+                type: "object"
+    post:
+      operationId: "calendar.events.schedule"
+      summary: "Schedule a calendar event with optional CRM subject_ref pairing and VALARM wakeups"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:c8530b0af2f8a7037861feb41bce61f9b2a6bf1d2e5c86777127cc6fdd377e28"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                calendarId:
+                  type: "string"
+                description:
+                  type:
+                    - "string"
+                    - "null"
+                endsAtIso8601:
+                  type: "string"
+                externalAttendeeEmails:
+                  items:
+                    type: "string"
+                  type: "array"
+                internalUserIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                rrule:
+                  type:
+                    - "string"
+                    - "null"
+                startsAtIso8601:
+                  type: "string"
+                subjectRef:
+                  type:
+                    - "string"
+                    - "null"
+                timezone:
+                  type: "string"
+                title:
+                  type: "string"
+                transparency:
+                  type: "string"
+                valarmOffsetMinutes:
+                  items:
+                    type: "integer"
+                  type: "array"
+                visibility:
+                  type: "string"
+              required:
+                - "calendarId"
+                - "title"
+                - "startsAtIso8601"
+                - "endsAtIso8601"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  calendarId:
+                    type: "string"
+                  eventId:
+                    type: "string"
+                  icalSequence:
+                    type: "integer"
+                  icalUid:
+                    type: "string"
+                  originMutationHash:
+                    type: "string"
+                  scheduledRemindersCount:
+                    type: "integer"
+                  version:
+                    type: "integer"
+                required:
+                  - "eventId"
+                  - "calendarId"
+                  - "icalUid"
+                  - "originMutationHash"
+                  - "icalSequence"
+                  - "scheduledRemindersCount"
+                  - "version"
+                type: "object"
+  "/api/v1/calendar/events/{eventId}/cancel":
+    post:
+      operationId: "calendar.events.cancel"
+      summary: "Cancel a calendar event under ConfirmationGate HITL and cancel its VALARM wakeups"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:b9dbceee553c09ad156105b17001883bc53f13895e9b52c3170923d30ba0ebc5"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                eventId:
+                  type: "string"
+                expectedVersion:
+                  type: "integer"
+                reason:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "eventId"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  eventId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "eventId"
+                  - "status"
+                  - "version"
+                type: "object"
+  "/api/v1/calendar/events/{eventId}/reschedule":
+    post:
+      operationId: "calendar.events.reschedule"
+      summary: "Reschedule a calendar event under OCC and bump ical_sequence"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:1026b0009047e8e4dbd6cc0b52ce561c9afcc601b54f712d7eaee21888955346"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                endsAtIso8601:
+                  type: "string"
+                eventId:
+                  type: "string"
+                expectedVersion:
+                  type: "integer"
+                startsAtIso8601:
+                  type: "string"
+                timezone:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "eventId"
+                - "expectedVersion"
+                - "startsAtIso8601"
+                - "endsAtIso8601"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  eventId:
+                    type: "string"
+                  icalSequence:
+                    type: "integer"
+                  originMutationHash:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "eventId"
+                  - "icalSequence"
+                  - "originMutationHash"
+                  - "version"
+                type: "object"
+  "/api/v1/calendar/events/{eventId}/rsvp":
+    post:
+      operationId: "calendar.events.respond_rsvp"
+      summary: "Respond to an event invitation with accepted, declined, or tentative status"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:fd48aeb32e6863082b3bce507aaf65569d7bb4e57eaf7787a38caa41a42ec096"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                eventId:
+                  type: "string"
+                expectedVersion:
+                  type: "integer"
+                partstat:
+                  type: "string"
+              required:
+                - "eventId"
+                - "partstat"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  eventId:
+                    type: "string"
+                  partstat:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "eventId"
+                  - "partstat"
+                  - "version"
+                type: "object"
+  "/api/v1/calendar/free-busy":
+    post:
+      operationId: "calendar.availability.get_free_busy"
+      summary: "Compute merged Free/Busy intervals across target calendars without leaking private titles"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:dbe964495e19da73ee448ed901dfe252c4cfb910e8df1673ad3fd025239643a0"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                calendarIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                fromIso8601:
+                  type: "string"
+                untilIso8601:
+                  type: "string"
+              required:
+                - "calendarIds"
+                - "fromIso8601"
+                - "untilIso8601"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  busyIntervals:
+                    items:
+                      "$ref": "#/components/schemas/FreeBusyIntervalItem"
+                    type: "array"
+                required:
+                  - "busyIntervals"
+                type: "object"
+  "/api/v1/calendar/free-slots":
+    post:
+      operationId: "calendar.availability.find_free_slots"
+      summary: "Find common free time slots across target calendars"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:28bb5dafa8130f457e2ce6a3bb0d4da1d8c0ef04ad201dd7b9c2776426c96e4b"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                calendarIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                durationMinutes:
+                  type: "integer"
+                fromIso8601:
+                  type: "string"
+                limit:
+                  type: "integer"
+                untilIso8601:
+                  type: "string"
+              required:
+                - "calendarIds"
+                - "fromIso8601"
+                - "untilIso8601"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  slots:
+                    items:
+                      "$ref": "#/components/schemas/FreeSlotItem"
+                    type: "array"
+                required:
+                  - "slots"
+                type: "object"
+  "/api/v1/calendar/resources":
+    get:
+      operationId: "calendar.resources.list"
+      summary: "List bookable meeting rooms, equipment, and vehicles"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:8b880e391809d7c8112ab4220547d2645bb4895b6ce4b7336923c9fdd2b26ec2"
+      parameters:
+        - name: "kind"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/BookableResourceItem"
+                    type: "array"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/calendar/resources/{resourceId}/book":
+    post:
+      operationId: "calendar.resources.book"
+      summary: "Book a meeting room or equipment resource protected by PostgreSQL 19 GiST EXCLUDE"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:549a23b140cab4b90e7dd43997a617f3077fd6086595a481163e8a8f7f11ebba"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                endsAtIso8601:
+                  type: "string"
+                eventId:
+                  type: "string"
+                resourceId:
+                  type: "string"
+                startsAtIso8601:
+                  type: "string"
+              required:
+                - "resourceId"
+                - "eventId"
+                - "startsAtIso8601"
+                - "endsAtIso8601"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  bookingId:
+                    type: "string"
+                  eventId:
+                    type: "string"
+                  resourceId:
+                    type: "string"
+                  slotTstzRange:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "bookingId"
+                  - "resourceId"
+                  - "eventId"
+                  - "slotTstzRange"
+                  - "status"
+                type: "object"
+  "/api/v1/calendar/work-calendars/exceptions":
+    post:
+      operationId: "calendar.work_calendars.upsert_exceptions"
+      summary: "Upsert production calendar exceptions in Calendar-owned work_calendar_exceptions"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a5c61be18cea134da4916b1e8eb5385969dd44681dc2df4bd9046dcd8ef1b895"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                calendarCode:
+                  type: "string"
+                exceptions:
+                  items:
+                    "$ref": "#/components/schemas/WorkCalendarExceptionItemInput"
+                  type: "array"
+              required:
+                - "calendarCode"
+                - "exceptions"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  calendarCode:
+                    type: "string"
+                  upsertedCount:
+                    type: "integer"
+                required:
+                  - "calendarCode"
+                  - "upsertedCount"
                 type: "object"
   "/api/v1/constructors/blueprints":
     post:
@@ -6021,6 +7551,20 @@ paths:
                 type: "object"
 components:
   schemas:
+    AbsenceCodeEntryItem:
+      additionalProperties: false
+      properties:
+        code:
+          type: "string"
+        dateYmd:
+          type: "string"
+        minutes:
+          type: "integer"
+      required:
+        - "dateYmd"
+        - "code"
+        - "minutes"
+      type: "object"
     BoardPositionItemOutput:
       additionalProperties: false
       properties:
@@ -6038,6 +7582,128 @@ components:
         - "boardId"
         - "columnId"
         - "rankKey"
+      type: "object"
+    BookableResourceItem:
+      additionalProperties: false
+      properties:
+        bookingWindowDays:
+          type: "integer"
+        calendarId:
+          type: "string"
+        capacity:
+          type: "integer"
+        code:
+          type: "string"
+        kind:
+          type: "string"
+        resourceId:
+          type: "string"
+        title:
+          type: "string"
+      required:
+        - "resourceId"
+        - "calendarId"
+        - "kind"
+        - "code"
+        - "title"
+        - "capacity"
+        - "bookingWindowDays"
+      type: "object"
+    BookingSlotItem:
+      additionalProperties: false
+      properties:
+        bookingId:
+          type: "string"
+        endsAtIso8601:
+          type: "string"
+        eventId:
+          type: "string"
+        resourceId:
+          type: "string"
+        startsAtIso8601:
+          type: "string"
+        status:
+          type: "string"
+      required:
+        - "bookingId"
+        - "resourceId"
+        - "eventId"
+        - "startsAtIso8601"
+        - "endsAtIso8601"
+        - "status"
+      type: "object"
+    CalendarEventItem:
+      additionalProperties: false
+      properties:
+        calendarId:
+          type: "string"
+        endsAtIso8601:
+          type: "string"
+        eventId:
+          type: "string"
+        icalUid:
+          type: "string"
+        rrule:
+          type:
+            - "string"
+            - "null"
+        startsAtIso8601:
+          type: "string"
+        status:
+          type: "string"
+        subjectRef:
+          type:
+            - "string"
+            - "null"
+        timezone:
+          type: "string"
+        title:
+          type: "string"
+        transparency:
+          type: "string"
+        version:
+          type: "integer"
+      required:
+        - "eventId"
+        - "calendarId"
+        - "icalUid"
+        - "title"
+        - "startsAtIso8601"
+        - "endsAtIso8601"
+        - "timezone"
+        - "status"
+        - "transparency"
+        - "version"
+      type: "object"
+    CalendarSummaryItem:
+      additionalProperties: false
+      properties:
+        caldavUri:
+          type: "string"
+        calendarId:
+          type: "string"
+        ctag:
+          type: "integer"
+        isDefault:
+          type: "boolean"
+        kind:
+          type: "string"
+        name:
+          type: "string"
+        ownerUserId:
+          type:
+            - "string"
+            - "null"
+        syncTokenSeq:
+          type: "integer"
+      required:
+        - "calendarId"
+        - "kind"
+        - "name"
+        - "caldavUri"
+        - "syncTokenSeq"
+        - "ctag"
+        - "isDefault"
       type: "object"
     ChecklistItemOutput:
       additionalProperties: false
@@ -6182,6 +7848,20 @@ components:
         - "entityKind"
         - "title"
       type: "object"
+    EmployeeAbsenceEntryItem:
+      additionalProperties: false
+      properties:
+        code:
+          type: "string"
+        dateYmd:
+          type: "string"
+        minutes:
+          type: "integer"
+      required:
+        - "dateYmd"
+        - "code"
+        - "minutes"
+      type: "object"
     EntityRefDto:
       additionalProperties: false
       properties:
@@ -6242,6 +7922,34 @@ components:
         - "contour"
         - "status"
         - "detail"
+      type: "object"
+    FreeBusyIntervalItem:
+      additionalProperties: false
+      properties:
+        calendarId:
+          type: "string"
+        endsAtIso8601:
+          type: "string"
+        startsAtIso8601:
+          type: "string"
+      required:
+        - "calendarId"
+        - "startsAtIso8601"
+        - "endsAtIso8601"
+      type: "object"
+    FreeSlotItem:
+      additionalProperties: false
+      properties:
+        durationMinutes:
+          type: "integer"
+        endsAtIso8601:
+          type: "string"
+        startsAtIso8601:
+          type: "string"
+      required:
+        - "startsAtIso8601"
+        - "endsAtIso8601"
+        - "durationMinutes"
       type: "object"
     InstantiatedTaskItemOutput:
       additionalProperties: false
@@ -6317,6 +8025,26 @@ components:
         - "status"
         - "estimatedAmountMinor"
         - "currency"
+      type: "object"
+    PendingDayConfirmationItem:
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: "string"
+        overrideId:
+          type: "string"
+        t13Code:
+          type: "string"
+        workDate:
+          type: "string"
+        workedMinutes:
+          type: "integer"
+      required:
+        - "overrideId"
+        - "employeeId"
+        - "workDate"
+        - "t13Code"
+        - "workedMinutes"
       type: "object"
     PermissionCatalogItem:
       additionalProperties: false
@@ -6398,6 +8126,22 @@ components:
         - "code"
         - "title"
         - "leadMode"
+      type: "object"
+    ProductionDayClassification:
+      additionalProperties: false
+      properties:
+        dateYmd:
+          type: "string"
+        kind:
+          type: "string"
+        preHoliday:
+          type: "boolean"
+        workMinutes:
+          type: "integer"
+      required:
+        - "dateYmd"
+        - "kind"
+        - "workMinutes"
       type: "object"
     ResolvedUiPlacementItem:
       additionalProperties: false
@@ -6580,6 +8324,58 @@ components:
         - "totalAmountMinor"
         - "currency"
       type: "object"
+    T13FormColumns:
+      additionalProperties: false
+      properties:
+        col10AbsenceReasonCode:
+          type: "string"
+        col11AbsenceDaysCount:
+          type: "integer"
+        col12AbsenceMinutesTotal:
+          type: "integer"
+        col13NonAttendanceDaysCount:
+          type: "integer"
+        col1RowNumber:
+          type: "integer"
+        col2EmployeeNameAndPosition:
+          type: "string"
+        col3PersonnelNumber:
+          type: "string"
+        col4FirstHalfCodes:
+          items:
+            type: "string"
+          type: "array"
+        col5SecondHalfCodes:
+          items:
+            type: "string"
+          type: "array"
+        col6TotalDaysHalf1And2:
+          type: "integer"
+        col7WorkedMinutesTotal:
+          type: "integer"
+        col8PaymentTypeCode:
+          type: "string"
+        col9CostAccount:
+          type: "string"
+        flsMaskedFields:
+          items:
+            type: "string"
+          type: "array"
+      required:
+        - "col1RowNumber"
+        - "col2EmployeeNameAndPosition"
+        - "col3PersonnelNumber"
+        - "col4FirstHalfCodes"
+        - "col5SecondHalfCodes"
+        - "col6TotalDaysHalf1And2"
+        - "col7WorkedMinutesTotal"
+        - "col8PaymentTypeCode"
+        - "col9CostAccount"
+        - "col10AbsenceReasonCode"
+        - "col11AbsenceDaysCount"
+        - "col12AbsenceMinutesTotal"
+        - "col13NonAttendanceDaysCount"
+      type: "object"
     TaskDependencyEdgeOutput:
       additionalProperties: false
       properties:
@@ -6599,6 +8395,28 @@ components:
         - "successorTaskId"
         - "dependencyType"
         - "lagWorkMinutes"
+      type: "object"
+    TeamAvailabilityMemberItem:
+      additionalProperties: false
+      properties:
+        "_fls_masked_fields":
+          items:
+            type: "string"
+          type: "array"
+        employeeFullName:
+          type: "string"
+        employeeId:
+          type: "string"
+        workedDays:
+          type: "integer"
+        workedMinutes:
+          type: "integer"
+      required:
+        - "employeeId"
+        - "employeeFullName"
+        - "workedMinutes"
+        - "workedDays"
+        - "_fls_masked_fields"
       type: "object"
     TemplateDagEdgeSpecInput:
       additionalProperties: false
@@ -6751,4 +8569,38 @@ components:
         - "scopeKind"
         - "allowedStageIds"
         - "isActive"
+      type: "object"
+    WorkCalendarExceptionItemInput:
+      additionalProperties: false
+      properties:
+        dayKind:
+          type: "string"
+        exceptionOn:
+          type: "string"
+        workMinutes:
+          type: "integer"
+      required:
+        - "exceptionOn"
+        - "dayKind"
+        - "workMinutes"
+      type: "object"
+    WorkScheduleItem:
+      additionalProperties: false
+      properties:
+        dailyDefaultMinutes:
+          type: "integer"
+        scheduleId:
+          type: "string"
+        title:
+          type: "string"
+        weeklyMinutes:
+          type: "integer"
+        workCalendarId:
+          type: "string"
+      required:
+        - "scheduleId"
+        - "workCalendarId"
+        - "title"
+        - "weeklyMinutes"
+        - "dailyDefaultMinutes"
       type: "object"
