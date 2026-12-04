@@ -115,14 +115,26 @@ final readonly class ExternalPayloadFlsProjector
      * @param array<array-key, mixed> $node
      * @return array<array-key, mixed>
      */
-    private function applyFlsRecursively(array $node, ResolvedFieldPolicy $policy): array
-    {
+    private function applyFlsRecursively(
+        array $node,
+        ResolvedFieldPolicy $policy,
+        bool $allowListScalars = false,
+    ): array {
         if (array_is_list($node)) {
             $projectedList = [];
             foreach ($node as $item) {
-                $projectedList[] = is_array($item)
-                    ? $this->applyFlsRecursively($item, $policy)
-                    : $item;
+                if (! is_array($item)) {
+                    if ($allowListScalars) {
+                        $projectedList[] = $item;
+                    }
+                    continue;
+                }
+
+                $projectedItem = $this->applyFlsRecursively($item, $policy, $allowListScalars);
+                if ($projectedItem === [] && ! $allowListScalars) {
+                    continue;
+                }
+                $projectedList[] = $projectedItem;
             }
 
             return $projectedList;
@@ -138,17 +150,22 @@ final readonly class ExternalPayloadFlsProjector
                 continue;
             }
 
-            if (($policy->rules[$strKey]['mode'] ?? null) === FieldPolicyMode::Hidden) {
+            $ruleMode = $policy->rules[$strKey]['mode'] ?? null;
+            if ($ruleMode === FieldPolicyMode::Masked) {
+                continue;
+            }
+            if ($ruleMode === FieldPolicyMode::Hidden) {
                 unset($projected[$strKey]);
                 continue;
             }
-
             if ($policy->hasChildren($strKey)) {
                 continue;
             }
 
-            $projectedChild = $this->applyFlsRecursively($value, $policy);
-            if ($projectedChild !== [] || $value === [] || isset($policy->rules[$strKey])) {
+            $childAllowListScalars = $ruleMode === FieldPolicyMode::ReadOnly
+                || $ruleMode === FieldPolicyMode::ReadWrite;
+            $projectedChild = $this->applyFlsRecursively($value, $policy, $childAllowListScalars);
+            if ($projectedChild !== [] || $childAllowListScalars) {
                 $projected[$strKey] = $projectedChild;
             } else {
                 unset($projected[$strKey]);

@@ -176,14 +176,26 @@ final readonly class SduiPayloadSanitizer
      * @param array<array-key, mixed> $node
      * @return array<array-key, mixed>
      */
-    private function applyFlsProjection(array $node, ResolvedFieldPolicy $fieldPolicy): array
-    {
+    private function applyFlsProjection(
+        array $node,
+        ResolvedFieldPolicy $fieldPolicy,
+        bool $allowListScalars = false,
+    ): array {
         if (array_is_list($node)) {
             $projectedList = [];
             foreach ($node as $item) {
-                $projectedList[] = is_array($item)
-                    ? $this->applyFlsProjection($item, $fieldPolicy)
-                    : $item;
+                if (! is_array($item)) {
+                    if ($allowListScalars) {
+                        $projectedList[] = $item;
+                    }
+                    continue;
+                }
+
+                $projectedItem = $this->applyFlsProjection($item, $fieldPolicy, $allowListScalars);
+                if ($projectedItem === [] && ! $allowListScalars) {
+                    continue;
+                }
+                $projectedList[] = $projectedItem;
             }
 
             return $projectedList;
@@ -199,17 +211,22 @@ final readonly class SduiPayloadSanitizer
                 continue;
             }
 
-            if (($fieldPolicy->rules[$strKey]['mode'] ?? null) === FieldPolicyMode::Hidden) {
+            $ruleMode = $fieldPolicy->rules[$strKey]['mode'] ?? null;
+            if ($ruleMode === FieldPolicyMode::Masked) {
+                continue;
+            }
+            if ($ruleMode === FieldPolicyMode::Hidden) {
                 unset($projected[$strKey]);
                 continue;
             }
-
             if ($fieldPolicy->hasChildren($strKey)) {
                 continue;
             }
 
-            $projectedChild = $this->applyFlsProjection($value, $fieldPolicy);
-            if ($projectedChild !== [] || $value === [] || isset($fieldPolicy->rules[$strKey])) {
+            $childAllowListScalars = $ruleMode === FieldPolicyMode::ReadOnly
+                || $ruleMode === FieldPolicyMode::ReadWrite;
+            $projectedChild = $this->applyFlsProjection($value, $fieldPolicy, $childAllowListScalars);
+            if ($projectedChild !== [] || $childAllowListScalars) {
                 $projected[$strKey] = $projectedChild;
             } else {
                 unset($projected[$strKey]);
@@ -300,14 +317,14 @@ final readonly class SduiPayloadSanitizer
     {
         $component = $node['component'] ?? null;
         if (is_string($component)) {
-            $normalized = strtolower(trim($component));
+            $normalized = $this->normalizeComponentName($component);
 
             return ! in_array($normalized, self::ALLOWED_COMPONENT_TYPES, true);
         }
 
         $type = $node['type'] ?? null;
         if (is_string($type)) {
-            $normalized = strtolower(trim($type));
+            $normalized = $this->normalizeComponentName($type);
             if (in_array($normalized, self::FORBIDDEN_COMPONENT_TYPES, true)) {
                 return true;
             }
@@ -319,5 +336,10 @@ final readonly class SduiPayloadSanitizer
         }
 
         return false;
+    }
+
+    private function normalizeComponentName(string $name): string
+    {
+        return strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', trim($name)));
     }
 }

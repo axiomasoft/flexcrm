@@ -67,6 +67,7 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
             'internal_margin_minor' => ['mode' => FieldPolicyMode::Hidden],
             'fio' => ['mode' => FieldPolicyMode::ReadOnly],
             'phone' => ['mode' => FieldPolicyMode::Masked, 'mask' => 'phone_last4'],
+            'phones' => ['mode' => FieldPolicyMode::Masked, 'mask' => 'phone_last4'],
             'email' => ['mode' => FieldPolicyMode::ReadOnly],
             'inn_12' => ['mode' => FieldPolicyMode::ReadOnly],
             'snils' => ['mode' => FieldPolicyMode::ReadOnly],
@@ -76,9 +77,14 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
         $rawPayload = [
             'event_type' => 'deal.updated',
             'internal_margin_minor' => 980000,
+            'secret_tags' => ['classified'],
+            'empty_secret' => [],
+            'phones' => ['+79991234567'],
             'meta' => [
                 'internal_margin_minor' => 777000,
                 'phone' => '+79990001122',
+                'secret_tags' => ['classified'],
+                'empty_secret' => [],
             ],
             'data' => [
                 'deal_id' => '01960000-0000-7000-8000-000000005555',
@@ -86,10 +92,13 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
                 'internal_margin_minor' => 980000,
                 'fio' => 'Иванов Пётр Сергеевич',
                 'phone' => '+79991234567',
+                'phones' => ['+79991234567'],
                 'email' => 'ivanov@personal-mail.ru',
                 'inn_12' => '770712345678',
                 'snils' => '112-233-445 95',
                 'custom_contact_note' => 'Паспорт 4510 123456',
+                'secret_tags' => ['classified'],
+                'empty_secret' => [],
                 'nested_details' => [
                     'internal_margin_minor' => 333000,
                     'phone' => '+79998887766',
@@ -108,9 +117,17 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
             piiAnnotatedFields: ['custom_contact_note'],
         );
         self::assertArrayNotHasKey('internal_margin_minor', $siblingOut);
+        self::assertArrayNotHasKey('secret_tags', $siblingOut);
+        self::assertArrayNotHasKey('empty_secret', $siblingOut);
+        self::assertSame('***', $siblingOut['phones']);
         self::assertArrayNotHasKey('internal_margin_minor', $siblingOut['meta']);
+        self::assertArrayNotHasKey('secret_tags', $siblingOut['meta']);
+        self::assertArrayNotHasKey('empty_secret', $siblingOut['meta']);
         self::assertSame('***1122', $siblingOut['meta']['phone']);
         self::assertArrayNotHasKey('internal_margin_minor', $siblingOut['data']);
+        self::assertArrayNotHasKey('secret_tags', $siblingOut['data']);
+        self::assertArrayNotHasKey('empty_secret', $siblingOut['data']);
+        self::assertSame('***', $siblingOut['data']['phones']);
         self::assertArrayNotHasKey('internal_margin_minor', $siblingOut['data']['nested_details']);
         self::assertSame('***7766', $siblingOut['data']['nested_details']['phone']);
         self::assertSame('***4567', $siblingOut['data']['phone']);
@@ -149,6 +166,10 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
         self::assertIsArray($capturedRequest);
         $body = $dispatchRes['canonical_body'];
         self::assertStringNotContainsString('internal_margin_minor', $body);
+        self::assertStringNotContainsString('secret_tags', $body);
+        self::assertStringNotContainsString('empty_secret', $body);
+        self::assertStringNotContainsString('classified', $body);
+        self::assertStringNotContainsString('+79991234567', $body);
         self::assertStringNotContainsString('Иванов Пётр Сергеевич', $body);
         self::assertStringNotContainsString('ivanov@personal-mail.ru', $body);
         self::assertStringNotContainsString('770712345678', $body);
@@ -171,7 +192,9 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
             'company_inn' => ['mode' => FieldPolicyMode::Masked, 'mask' => 'inn_tail'],
             'secret_margin_minor' => ['mode' => FieldPolicyMode::Hidden],
             'phone' => ['mode' => FieldPolicyMode::Masked, 'mask' => 'phone_last4'],
+            'phones' => ['mode' => FieldPolicyMode::Masked, 'mask' => 'phone_last4'],
             'fio' => ['mode' => FieldPolicyMode::ReadOnly],
+            'component' => ['mode' => FieldPolicyMode::ReadOnly],
             'components' => ['mode' => FieldPolicyMode::ReadOnly],
             'type' => ['mode' => FieldPolicyMode::ReadOnly],
             'label' => ['mode' => FieldPolicyMode::ReadOnly],
@@ -183,6 +206,9 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
         $partnerSdui = [
             'widget' => 'balance_card',
             'secret_margin_minor' => 88888,
+            'secret_tags' => ['classified'],
+            'empty_secret' => [],
+            'phones' => ['+79991234567'],
             'onClick' => 'stealCookies()',
             'dangerouslySetInnerHTML' => '<img src=x onerror=alert(1)>',
             'props' => [
@@ -243,6 +269,10 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
         );
 
         self::assertStringNotContainsString('secret_margin_minor', $sanitizedJson);
+        self::assertStringNotContainsString('secret_tags', $sanitizedJson);
+        self::assertStringNotContainsString('empty_secret', $sanitizedJson);
+        self::assertStringNotContainsString('classified', $sanitizedJson);
+        self::assertStringNotContainsString('+79991234567', $sanitizedJson);
         self::assertStringNotContainsString('99999', $sanitizedJson);
         self::assertStringNotContainsString('88888', $sanitizedJson);
         self::assertStringNotContainsString('77777', $sanitizedJson);
@@ -260,6 +290,9 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
         /** @var array<string, mixed> $decoded */
         $decoded = json_decode($sanitizedJson, true, 32, JSON_THROW_ON_ERROR);
         self::assertSame(250000, $decoded['data']['balance_minor']);
+        self::assertArrayNotHasKey('secret_tags', $decoded);
+        self::assertArrayNotHasKey('empty_secret', $decoded);
+        self::assertSame('***', $decoded['phones']);
         self::assertSame('***893', $decoded['data']['company_inn']);
         self::assertSame('***893', $decoded['data']['meta']['company_inn']);
         self::assertSame('***893', $decoded['props']['company_inn']);
@@ -281,6 +314,28 @@ final class ExternalPayloadFlsAndPiiPolicyTest extends TestCase
         } catch (DomainProblem $e) {
             self::assertSame('vertical_host.unsafe_sdui_uri', $e->errorCode);
         }
+
+        // PascalCase allowed component ('BalanceCard') survives while forbidden PascalCase ('RawHtml') is stripped,
+        // and FLS keeps unlisted scalar lists / empty arrays stripped and Masked arrays masked.
+        $pascalSanitized = $sanitizer->sanitize([
+            'component' => 'BalanceCard',
+            'secret_tags' => ['classified'],
+            'empty_secret' => [],
+            'phones' => ['+79991234567'],
+            'components' => [
+                ['type' => 'RawHtml', 'children' => []],
+                ['type' => 'card', 'title' => 'Safe'],
+            ],
+        ], $fieldPolicy);
+        /** @var array<string, mixed> $pascalDecoded */
+        $pascalDecoded = json_decode($pascalSanitized, true, 16, JSON_THROW_ON_ERROR);
+        self::assertSame('BalanceCard', $pascalDecoded['component']);
+        self::assertArrayNotHasKey('secret_tags', $pascalDecoded);
+        self::assertArrayNotHasKey('empty_secret', $pascalDecoded);
+        self::assertSame('***', $pascalDecoded['phones']);
+        self::assertCount(1, $pascalDecoded['components']);
+        self::assertSame('card', $pascalDecoded['components'][0]['type']);
+        self::assertSame('Safe', $pascalDecoded['components'][0]['title']);
     }
 
     private function makeApp(string $slug, string $trustTier, string $piiPolicy, DateTimeImmutable $now): InstalledApp
