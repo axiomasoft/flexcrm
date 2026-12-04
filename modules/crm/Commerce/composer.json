@@ -1,13 +1,16 @@
 {
     "name": "flexcrm/mod-commerce",
-    "description": "FlexCRM tenant catalog, B2B quotes and order accounting",
+    "description": "FlexCRM Commerce module: B2B quotes, RF 2026 rational VAT on BigDecimal, Sales deal sync, Commerz 5-contract ACL, and 11 MCP tools",
     "type": "library",
     "license": "proprietary",
     "require": {
         "php": "^8.6",
+        "ext-mbstring": "*",
+        "axiomasoft/commerz": "0.1.0",
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "brick/math": "^1.0",
         "laravel/framework": "^13.44"
@@ -16,5 +19,15 @@
         "psr-4": {
             "FlexCrm\\Modules\\Commerce\\": "src/"
         }
-    }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\Commerce\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }

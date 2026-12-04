@@ -1,0 +1,61 @@
+deptrac:
+  paths:
+    - ../../modules/crm
+    - ../../modules/verticals
+  exclude_files:
+    - '#/(?:tests|vendor|\.private-vendor|storage|database|bootstrap/cache)/#'
+  layers:
+    - name: Organization_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Organization\\(?:(?:Domain|Application)\\)?Contracts\\' }
+    - name: Access_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Access\\(?:(?:Domain|Application)\\)?Contracts\\' }
+    - name: Sales_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\(?:(?:Domain|Application)\\)?Contracts\\' }
+    - name: Sales_Internal
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sales\\(?!.*\\Contracts\\)' }
+    - name: Commerce_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Domain\\Contracts\\' }
+    - name: Commerce_Domain
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Domain\\(?!Contracts\\)' }
+    - name: Commerce_Application
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Application\\' }
+    - name: Commerce_Infrastructure_Commerz
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Infrastructure\\Commerz\\' }
+    - name: Commerce_Infrastructure_Other
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Infrastructure\\(?!Commerz\\)' }
+    - name: Commerce_Presentation
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Commerce\\Presentation\\' }
+    - name: Verticals_All
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\' }
+    - name: Axiomasoft_Commerz
+      collectors:
+        - { type: classLike, value: '^(?:Axiomasoft\\)?Commerz\\' }
+    - name: Platform_And_Sdk
+      collectors:
+        - { type: classLike, value: '^(?:FlexCrm\\Sdk\\|FlexChassis\\|Brick\\|Illuminate\\)' }
+  ruleset:
+    Organization_Contracts: [Platform_And_Sdk]
+    Access_Contracts: [Platform_And_Sdk]
+    Sales_Contracts: [Platform_And_Sdk]
+    Sales_Internal: [Sales_Contracts, Organization_Contracts, Access_Contracts, Platform_And_Sdk]
+    Commerce_Contracts: [Commerce_Domain, Platform_And_Sdk]
+    Commerce_Domain: [Commerce_Contracts, Platform_And_Sdk]
+    Commerce_Application: [Commerce_Domain, Commerce_Contracts, Commerce_Infrastructure_Other, Platform_And_Sdk]
+    # Axiomasoft\Commerz\* is strictly isolated inside Commerce\Infrastructure\Commerz\* (0 leakage to Domain, Application, Sales, Verticals).
+    Commerce_Infrastructure_Commerz: [Commerce_Domain, Commerce_Contracts, Axiomasoft_Commerz, Platform_And_Sdk]
+    Commerce_Infrastructure_Other: [Commerce_Domain, Commerce_Contracts, Commerce_Application, Platform_And_Sdk]
+    Commerce_Presentation: [Commerce_Application, Commerce_Domain, Commerce_Contracts, Platform_And_Sdk]
+    Verticals_All: [Organization_Contracts, Access_Contracts, Sales_Contracts, Commerce_Contracts, Platform_And_Sdk]
+    Axiomasoft_Commerz: []
+  skip_violations: {}

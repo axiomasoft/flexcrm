@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Commerce\Presentation\Manifest;
+
+use FlexCrm\Modules\Commerce\Application\Actions\{AutoIssueOrderOnDealWonAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
+use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrdersQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
+use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use FlexCrm\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
+
+final readonly class CommerceModuleManifest implements ModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
+{
+    public function moduleSlug(): string { return 'commerce'; }
+    public function cellId(): string { return 'crm'; }
+    public function composerPackage(): string { return 'flexcrm/mod-commerce'; }
+    public function ownedSchemas(): array { return ['commerce']; }
+    public function serviceProviderClass(): ?string { return null; }
+    public function entityTypeContributors(): array { return []; }
+    public function permissionCatalogContributors(): array { return [self::class]; }
+    public function settingsContributors(): array { return [self::class]; }
+    public function placements(): array { return []; }
+
+    public function operationClasses(): array
+    {
+        return [
+            SearchCommerceCatalogQuery::class,
+            ResolveProductPriceQuery::class,
+            CheckWarehouseStockQuery::class,
+            GetQuoteQuery::class,
+            ListOrdersQuery::class,
+            CreateQuoteFromDealAction::class,
+            SyncDealQuoteItemsAction::class,
+            SubmitQuoteForApprovalAction::class,
+            IssueOrderFromQuoteAction::class,
+            GenerateInvoicePdfAction::class,
+            UpdateCustomerSubscriptionAction::class,
+        ];
+    }
+
+    public function eventConsumers(): array
+    {
+        return [
+            new ConsumerRegistration(
+                consumerName: 'commerce.deal_won_auto_issue',
+                eventType: 'sales.deal.won.v1',
+                handlerClass: AutoIssueOrderOnDealWonAction::class,
+                maxBatchSize: 50,
+                orderedByAggregate: true,
+            ),
+        ];
+    }
+
+    public function permissions(): array
+    {
+        return array_map(
+            static fn (array $p): PermissionDefinition => new PermissionDefinition(
+                key: $p[0],
+                domain: 'commerce',
+                title: $p[1],
+                description: $p[1],
+                requiredAppSlot: 'app:commerce',
+            ),
+            [
+                ['commerce.catalog.view', 'View Commerce catalog and resolve prices'],
+                ['commerce.stock.view', 'View warehouse stock availability'],
+                ['commerce.quote.view', 'View commercial B2B quotes'],
+                ['commerce.quote.create', 'Create commercial B2B quotes from deals'],
+                ['commerce.quote.edit', 'Edit and sync B2B quote line items'],
+                ['commerce.quote.submit', 'Submit B2B quotes for approval'],
+                ['commerce.quote.convert', 'Issue commercial orders from quotes'],
+                ['commerce.order.view', 'View commercial orders'],
+                ['commerce.invoice.issue', 'Issue invoices and export Typst PDFs'],
+                ['commerce.subscription.manage', 'Manage B2B customer subscriptions'],
+            ],
+        );
+    }
+
+    public function settings(): array
+    {
+        return [
+            new SettingDefinition(
+                key: 'commerce.tax.default_regime',
+                jsonSchema202012: ['type' => 'string', 'enum' => ['standard', 'usn_5', 'usn_7', 'no_vat']],
+                defaultValue: 'standard',
+                minEditableLevel: SettingsScopeLevel::ACCOUNT,
+                maxOverrideLevel: SettingsScopeLevel::COMPANY,
+            ),
+            new SettingDefinition(
+                key: 'commerce.orders.auto_issue_on_deal_won',
+                jsonSchema202012: ['type' => 'boolean'],
+                defaultValue: true,
+                minEditableLevel: SettingsScopeLevel::ACCOUNT,
+                maxOverrideLevel: SettingsScopeLevel::COMPANY,
+            ),
+        ];
+    }
+}
