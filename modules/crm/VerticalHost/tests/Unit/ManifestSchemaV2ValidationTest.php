@@ -127,7 +127,7 @@ final class ManifestSchemaV2ValidationTest extends TestCase
             $_res = $compiler->validateAppManifestV2($manifest);
             self::fail('Expected InvalidArgumentException containing: '.$expectedSubstr);
         } catch (InvalidArgumentException $e) {
-            self::assertNotSame('', $e->getMessage());
+            self::assertStringContainsStringIgnoringCase($expectedSubstr, $e->getMessage());
         }
     }
 

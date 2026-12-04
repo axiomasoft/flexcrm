@@ -8,11 +8,11 @@ use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\ResolvedPlacement;
+use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;
 
 /**
  * Evaluates the 5-factor `AppPlacements` visibility intersection in `Tx0`:
@@ -25,7 +25,7 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\ResolvedPlacement;
  * - Caches resolved placements in Redis Cluster hash-tagged key
  *   `{ui:<acc>}:placements:<user>:<company>:<role_epoch>:<seat_epoch>:<slot_or_entity>`
  *   which automatically invalidates when `role_epoch` or `app_seat_epoch` increments.
- * - Projects declarative SDUI payloads through `FieldPolicyEnforcer::projectRead()`.
+ * - Sanitizes and projects all declarative SDUI payloads unconditionally through `SduiPayloadSanitizer::sanitize()`.
  */
 final readonly class PlacementResolver
 {
@@ -35,7 +35,7 @@ final readonly class PlacementResolver
      */
     public function __construct(
         private InstalledAppRepository $installedApps,
-        private ?FieldPolicyEnforcer $fieldPolicyEnforcer = null,
+        private SduiPayloadSanitizer $sduiSanitizer,
         private ?Closure $cacheReader = null,
         private ?Closure $cacheWriter = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
@@ -307,23 +307,13 @@ final readonly class PlacementResolver
         }
 
         $raw = $ctx->rawSduiPayloadsByCode[$placementCode];
-        if (! is_array($raw)) {
+        if (! is_array($raw) && ! is_string($raw)) {
             return null;
         }
 
-        /** @var array<string, mixed> $typedRaw */
+        /** @var array<string, mixed>|string $typedRaw */
         $typedRaw = $raw;
 
-        if ($ctx->fieldPolicy !== null && $this->fieldPolicyEnforcer !== null) {
-            if (isset($typedRaw['data']) && is_array($typedRaw['data']) && ! array_is_list($typedRaw['data'])) {
-                /** @var array<string, mixed> $dataNode */
-                $dataNode = $typedRaw['data'];
-                $typedRaw['data'] = $this->fieldPolicyEnforcer->projectRead($ctx->fieldPolicy, $dataNode);
-            } elseif (! array_is_list($typedRaw)) {
-                $typedRaw = $this->fieldPolicyEnforcer->projectRead($ctx->fieldPolicy, $typedRaw);
-            }
-        }
-
-        return $this->canonicalizer->canonicalizeValue($typedRaw, true);
+        return $this->sduiSanitizer->sanitize($typedRaw, $ctx->fieldPolicy);
     }
 }

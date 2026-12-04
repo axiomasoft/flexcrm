@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Packman;
 
-use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
@@ -20,6 +19,15 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\ResolvedPlacement;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 use FlexCrm\Sdk\Verticals\VerticalModule;
+use Packman\Modules\Contracts\Definition\ModuleRegistrar;
+use Packman\Modules\Contracts\Entities\EntityRegistryHook;
+use Packman\Modules\Contracts\Lifecycle\DisableHook;
+use Packman\Modules\Contracts\Lifecycle\EnableHook;
+use Packman\Modules\Contracts\Lifecycle\ModuleActivationGate;
+use Packman\Modules\Contracts\Lifecycle\PurgeHook;
+use Packman\Modules\Contracts\Lifecycle\UpgradeHook;
+use Packman\Panels\Contracts\Admission\PanelAdmissionGate;
+use Packman\Panels\Contracts\Registry\PanelPlugin;
 
 /**
  * Pure composition adapter (`0 extends`) bridging Ring 1 `FlexCrm\Sdk\Verticals\VerticalModule`
@@ -29,9 +37,6 @@ use FlexCrm\Sdk\Verticals\VerticalModule;
  */
 final readonly class PackmanVerticalAdapter
 {
-    /**
-     * @param ?Closure(string, array<string, mixed>): void $moduleRegistrarDelegate Optional `Packman\Modules\Contracts\Definition\ModuleRegistrar` bridge
-     */
     public function __construct(
         private VerticalRegistry $verticalRegistry,
         private InstalledAppRepository $installedApps,
@@ -39,8 +44,66 @@ final readonly class PackmanVerticalAdapter
         private VerticalCoreWiringOrchestrator $wiringOrchestrator,
         private PlacementResolver $placementResolver,
         private ?TariffGatePort $tariffGate = null,
-        private ?Closure $moduleRegistrarDelegate = null,
+        private ?ModuleRegistrar $moduleRegistrar = null,
+        private ?ModuleActivationGate $moduleActivationGate = null,
+        private ?EnableHook $enableHook = null,
+        private ?UpgradeHook $upgradeHook = null,
+        private ?DisableHook $disableHook = null,
+        private ?PurgeHook $purgeHook = null,
+        private ?EntityRegistryHook $entityRegistryHook = null,
+        private ?PanelPlugin $panelPlugin = null,
+        private ?PanelAdmissionGate $panelAdmissionGate = null,
     ) {}
+
+    /**
+     * Returns the canonical Packman Modules & Panels SPI contract FQCNs composed by this adapter.
+     *
+     * @return list<class-string>
+     */
+    #[\NoDiscard]
+    public static function expectedContractInterfaces(): array
+    {
+        return [
+            ModuleRegistrar::class,
+            ModuleActivationGate::class,
+            EnableHook::class,
+            UpgradeHook::class,
+            DisableHook::class,
+            PurgeHook::class,
+            EntityRegistryHook::class,
+            PanelPlugin::class,
+            PanelAdmissionGate::class,
+        ];
+    }
+
+    /**
+     * Returns all currently bound Packman SPI contract instances keyed by interface FQCN.
+     *
+     * @return array<class-string, object>
+     */
+    #[\NoDiscard]
+    public function composedContracts(): array
+    {
+        $contracts = [];
+        $map = [
+            ModuleRegistrar::class => $this->moduleRegistrar,
+            ModuleActivationGate::class => $this->moduleActivationGate,
+            EnableHook::class => $this->enableHook,
+            UpgradeHook::class => $this->upgradeHook,
+            DisableHook::class => $this->disableHook,
+            PurgeHook::class => $this->purgeHook,
+            EntityRegistryHook::class => $this->entityRegistryHook,
+            PanelPlugin::class => $this->panelPlugin,
+            PanelAdmissionGate::class => $this->panelAdmissionGate,
+        ];
+        foreach ($map as $fqcn => $instance) {
+            if ($instance !== null) {
+                $contracts[$fqcn] = $instance;
+            }
+        }
+
+        return $contracts;
+    }
 
     /**
      * `ModuleRegistrar` composition bridge: registers AOT-compiled descriptors from
@@ -64,9 +127,6 @@ final readonly class PackmanVerticalAdapter
                 'schema_name' => is_array($manifest['database'] ?? null) ? ($manifest['database']['schema_name'] ?? '') : '',
                 'zero_runtime_ddl' => true,
             ];
-            if ($this->moduleRegistrarDelegate !== null) {
-                ($this->moduleRegistrarDelegate)($slug, $descriptor);
-            }
             $registered[$slug] = $descriptor;
         }
 
@@ -90,7 +150,7 @@ final readonly class PackmanVerticalAdapter
         }
 
         $slot = (string) ($manifest['tariff_slot'] ?? ('app:'.$slug));
-        if ($this->tariffGate !== null && ! $this->tariffGate->hasFeature($accountId, $slot, true, $policyEpoch)) {
+        if ($this->tariffGate === null || ! $this->tariffGate->hasFeature($accountId, $slot, true, $policyEpoch)) {
             throw new DomainProblem(
                 category: ProblemCategory::EntitlementRequired,
                 errorCode: 'entitlements.tariff_slot_required',

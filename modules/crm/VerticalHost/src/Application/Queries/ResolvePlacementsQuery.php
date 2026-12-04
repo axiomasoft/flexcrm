@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application\Queries;
 
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\PlacementResolver;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -14,6 +16,7 @@ use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\HttpMethod;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
 use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
 #[Operation(
@@ -34,6 +37,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     destructiveHint: false,
     idempotentHint: true,
 )]
+#[RequiresPermission(permissionKey: 'vertical_host.placements.view')]
 final readonly class ResolvePlacementsQuery
 {
     /**
@@ -47,20 +51,16 @@ final readonly class ResolvePlacementsQuery
     #[\NoDiscard]
     public function execute(ResolvePlacementsInput $input, OperationContext $ctx): ResolvePlacementsOutput
     {
-        $matchContext = $this->contextHydrator !== null
-            ? ($this->contextHydrator)($ctx, $input)
-            : new PlacementMatchContext(
-                accountId: $ctx->accountId->value,
-                actorUserId: $ctx->actorUserId->value,
-                activeCompanyId: $ctx->activeCompanyId !== null ? $ctx->activeCompanyId->value : $ctx->accountId->value,
-                slot: $input->slot,
-                entityRef: $input->entity_ref,
-                roleEpoch: max(1, $ctx->policyEpoch),
-                appSeatEpoch: max(1, $ctx->policyEpoch),
-                activeCapabilities: [],
-                assignedAppSlots: $ctx->licensedAppSlots,
-                entitledTariffSlots: $ctx->licensedAppSlots,
+        if ($this->contextHydrator === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.app_seat_required',
+                detail: 'Actor AppSeat and capability hydrator is required to resolve placements (CF-11 fail-closed).',
+                httpStatusOverride: 403,
             );
+        }
+
+        $matchContext = ($this->contextHydrator)($ctx, $input);
 
         $placements = $this->resolver->resolve($matchContext);
 

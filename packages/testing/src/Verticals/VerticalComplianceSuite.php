@@ -196,6 +196,7 @@ abstract class VerticalComplianceSuite extends TestCase
             $tablesStmt->execute([$schema]);
             /** @var list<array<string, mixed>> $tables */
             $tables = $tablesStmt->fetchAll(PDO::FETCH_ASSOC);
+            self::assertNotEmpty($tables, sprintf('Expected at least one table in vertical schema "%s".', $schema));
 
             foreach ($tables as $tbl) {
                 $tableName = (string) $tbl['relname'];
@@ -203,7 +204,7 @@ abstract class VerticalComplianceSuite extends TestCase
                 self::assertContains($tbl['relforcerowsecurity'], [true, 1, '1', 't'], "FORCE RLS must be enabled on {$schema}.{$tableName}.");
 
                 $polStmt = $pdo->prepare(<<<'SQL'
-                    SELECT permissive, cmd
+                    SELECT permissive, cmd, qual, with_check
                       FROM pg_catalog.pg_policies
                      WHERE schemaname = ? AND tablename = ?
                     SQL);
@@ -212,15 +213,99 @@ abstract class VerticalComplianceSuite extends TestCase
                 /** @var list<array<string, mixed>> $policies */
                 $policies = $polStmt->fetchAll(PDO::FETCH_ASSOC);
 
-                $permCount = count(array_filter($policies, static fn (array $p): bool => ($p['permissive'] ?? '') === 'PERMISSIVE' && ($p['cmd'] ?? '') !== 'ALL'));
-                $restCount = count(array_filter($policies, static fn (array $p): bool => ($p['permissive'] ?? '') === 'RESTRICTIVE'));
+                $perm = array_values(array_filter($policies, static fn (array $p): bool => ($p['permissive'] ?? '') === 'PERMISSIVE' && ($p['cmd'] ?? '') !== 'ALL'));
+                $rest = array_values(array_filter($policies, static fn (array $p): bool => ($p['permissive'] ?? '') === 'RESTRICTIVE'));
 
-                self::assertSame(4, $permCount, "Expected 4 PERMISSIVE policies on {$schema}.{$tableName}.");
-                self::assertSame(4, $restCount, "Expected 4 RESTRICTIVE policies on {$schema}.{$tableName}.");
+                self::assertCount(4, $perm, "Expected 4 PERMISSIVE policies on {$schema}.{$tableName}.");
+                self::assertCount(4, $rest, "Expected 4 RESTRICTIVE policies on {$schema}.{$tableName}.");
+
+                foreach ([...$perm, ...$rest] as $pol) {
+                    $expr = trim((string) ($pol['qual'] ?? '').' '.(string) ($pol['with_check'] ?? ''));
+                    self::assertNotSame('', $expr, "Policy expression missing on {$schema}.{$tableName}.");
+                    self::assertMatchesRegularExpression(
+                        '/(?:SELECT\b|InitPlan)/i',
+                        $expr,
+                        "Every vertical RLS policy on {$schema}.{$tableName} must use an InitPlan subselect.",
+                    );
+                }
+
+                $explainStmt = $pdo->query(sprintf('EXPLAIN (FORMAT JSON) SELECT 1 FROM "%s"."%s"', $schema, $tableName));
+                self::assertNotFalse($explainStmt);
+                $explainJson = (string) $explainStmt->fetchColumn();
+                self::assertStringContainsString('InitPlan', $explainJson, "EXPLAIN on {$schema}.{$tableName} must show InitPlan.");
             }
+
+            return;
         }
 
-        self::assertTrue($conn !== null || $pdo !== null || is_dir($this->verticalSourceDirectory()));
+        // Offline static/migration verification (fail closed — never pass on is_dir() alone!)
+        $migDir = $this->verticalMigrationDirectory();
+        self::assertNotNull($migDir, 'VerticalComplianceSuite requires either activePdo() or verticalMigrationDirectory() for 4+4 InitPlan FORCE RLS verification.');
+        self::assertDirectoryExists($migDir, sprintf('Vertical migration directory "%s" must exist.', $migDir));
+
+        $migFiles = $this->collectFilesByExtension($migDir, ['php', 'sql']);
+        self::assertNotEmpty($migFiles, sprintf('Vertical migration directory "%s" must contain migration files.', $migDir));
+
+        $slug = $this->verticalSlug();
+        $schema = 'vert_'.$slug;
+        $combined = '';
+        foreach ($migFiles as $migFile) {
+            $combined .= "\n".(string) file_get_contents($migFile);
+        }
+
+        $tableMatches = [];
+        preg_match_all(
+            '/\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`]?'.preg_quote($schema, '/').'["`]?\.)?["`]?([a-z_][a-z0-9_]*)["`]?/i',
+            $combined,
+            $tableMatches,
+        );
+        $tables = array_values(array_unique($tableMatches[1]));
+        self::assertNotEmpty($tables, sprintf('Expected at least one vertical table created in "%s" migrations.', $schema));
+
+        $usesRlsBuilder = preg_match('/->\s*applyVerticalPolicies\s*\(/', $combined) === 1;
+        if ($usesRlsBuilder) {
+            foreach ($tables as $tblName) {
+                $escapedTbl = preg_quote($tblName, '/');
+                self::assertMatchesRegularExpression(
+                    '/applyVerticalPolicies\s*\([^)]*[\'"]'.$escapedTbl.'[\'"]/s',
+                    $combined,
+                    sprintf('Table "%s.%s" must invoke RlsPolicyBuilder::applyVerticalPolicies().', $schema, $tblName),
+                );
+            }
+
+            return;
+        }
+
+        foreach ($tables as $tblName) {
+            $escapedTbl = preg_quote($tblName, '/');
+            self::assertMatchesRegularExpression(
+                '/ALTER\s+TABLE\s+(?:["`]?'.preg_quote($schema, '/').'["`]?\.)?["`]?'.$escapedTbl.'["`]?\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/i',
+                $combined,
+                sprintf('Table "%s.%s" must enable RLS.', $schema, $tblName),
+            );
+            self::assertMatchesRegularExpression(
+                '/ALTER\s+TABLE\s+(?:["`]?'.preg_quote($schema, '/').'["`]?\.)?["`]?'.$escapedTbl.'["`]?\s+FORCE\s+ROW\s+LEVEL\s+SECURITY/i',
+                $combined,
+                sprintf('Table "%s.%s" must FORCE RLS.', $schema, $tblName),
+            );
+        }
+
+        $permMatches = [];
+        preg_match_all('/CREATE\s+POLICY\s+[^\n;]+?\bAS\s+PERMISSIVE\b[^\n;]+?\(\s*SELECT\b/is', $combined, $permMatches);
+        $restMatches = [];
+        preg_match_all('/CREATE\s+POLICY\s+[^\n;]+?\bAS\s+RESTRICTIVE\b[^\n;]+?\(\s*SELECT\b/is', $combined, $restMatches);
+
+        $tableCount = count($tables);
+        self::assertGreaterThanOrEqual(
+            4 * $tableCount,
+            count($permMatches[0]),
+            sprintf('Expected at least 4 PERMISSIVE InitPlan policies per table (%d tables) in "%s" migrations.', $tableCount, $schema),
+        );
+        self::assertGreaterThanOrEqual(
+            4 * $tableCount,
+            count($restMatches[0]),
+            sprintf('Expected at least 4 RESTRICTIVE InitPlan policies per table (%d tables) in "%s" migrations.', $tableCount, $schema),
+        );
     }
 
     final public function testCompliance04ZeroCrossSchemaFkAndZeroFloat(): void
@@ -302,6 +387,9 @@ abstract class VerticalComplianceSuite extends TestCase
             $code = (string) file_get_contents($file);
             $tokens = token_get_all($code);
             $count = count($tokens);
+            $namespace = '';
+            /** @var array<string, string> $useAliases */
+            $useAliases = [];
 
             for ($i = 0; $i < $count; ++$i) {
                 $tok = $tokens[$i];
@@ -309,31 +397,251 @@ abstract class VerticalComplianceSuite extends TestCase
                     continue;
                 }
 
-                if ($tok[0] === T_EXTENDS) {
-                    $parent = $this->readNextQualified($tokens, $i + 1);
-                    self::assertDoesNotMatchRegularExpression(
-                        '/Modules\\\\/i',
-                        $parent,
-                        sprintf('Vertical file "%s" must not extend host module class "%s".', $file, $parent),
-                    );
+                if ($tok[0] === T_NAMESPACE) {
+                    $ns = $this->readNextQualified($tokens, $i + 1);
+                    if ($ns !== '') {
+                        $namespace = $ns;
+                    }
+
+                    continue;
                 }
 
                 if ($tok[0] === T_USE) {
-                    $imported = $this->readNextQualified($tokens, $i + 1);
-                    $normalizedImport = '\\'.$imported;
-                    if (
-                        ! str_contains($normalizedImport, '\\Sdk\\Verticals\\')
-                        && preg_match('/\\\\Verticals\\\\([A-Za-z0-9_]+)/', $normalizedImport, $m) === 1
-                    ) {
+                    // Skip closure `use ($var)`
+                    $j = $i + 1;
+                    while ($j < $count && is_array($tokens[$j]) && $tokens[$j][0] === T_WHITESPACE) {
+                        ++$j;
+                    }
+                    if ($j < $count && $tokens[$j] === '(') {
+                        continue;
+                    }
+
+                    [$entries, $nextIdx] = $this->readUseEntries($tokens, $i + 1);
+                    $i = $nextIdx;
+                    foreach ($entries as [$imported, $alias]) {
+                        $cleanImport = ltrim($imported, '\\');
+                        $useAliases[$alias] = $cleanImport;
+
+                        if (str_starts_with($cleanImport, 'FlexCrm\\Sdk\\Verticals\\')) {
+                            continue;
+                        }
+
+                        self::assertFalse(
+                            str_starts_with($cleanImport, 'FlexCrm\\Modules\\') || $cleanImport === 'FlexCrm\\Modules',
+                            sprintf('Vertical file "%s" must not import core module class "%s".', $file, $cleanImport),
+                        );
+
+                        if (preg_match('/\AFlexCrm\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $cleanImport, $m) === 1) {
+                            self::assertSame(
+                                $expectedSlug,
+                                strtolower(str_replace('_', '', $m[1])),
+                                sprintf('Cross-vertical import "%s" is forbidden in "%s".', $cleanImport, $file),
+                            );
+                        }
+                    }
+
+                    continue;
+                }
+
+                if ($tok[0] === T_EXTENDS) {
+                    [$parents, $nextIdx] = $this->readExtendsTargets($tokens, $i + 1);
+                    $i = $nextIdx;
+                    foreach ($parents as $rawParent) {
+                        $resolved = $this->resolveFqcn($rawParent, $namespace, $useAliases);
+                        self::assertFalse(
+                            str_starts_with($resolved, 'Packman\\') || $resolved === 'Packman',
+                            sprintf('Vertical file "%s" must not extend Packman class "%s".', $file, $resolved),
+                        );
+                        self::assertFalse(
+                            str_starts_with($resolved, 'FlexCrm\\Modules\\') || $resolved === 'FlexCrm\\Modules',
+                            sprintf('Vertical file "%s" must not extend host module class "%s".', $file, $resolved),
+                        );
+                        if (preg_match('/\AFlexCrm\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $resolved, $m) === 1) {
+                            self::assertSame(
+                                $expectedSlug,
+                                strtolower(str_replace('_', '', $m[1])),
+                                sprintf('Vertical file "%s" must not extend cross-vertical class "%s".', $file, $resolved),
+                            );
+                        }
+                    }
+
+                    continue;
+                }
+
+                if ($tok[0] === T_NAME_FULLY_QUALIFIED) {
+                    $fqcn = ltrim($tok[1], '\\');
+                    if (str_starts_with($fqcn, 'FlexCrm\\Sdk\\Verticals\\')) {
+                        continue;
+                    }
+                    self::assertFalse(
+                        str_starts_with($fqcn, 'FlexCrm\\Modules\\'),
+                        sprintf('Vertical file "%s" must not reference core module class "%s".', $file, $fqcn),
+                    );
+                    if (preg_match('/\AFlexCrm\\\\Verticals\\\\([A-Za-z0-9_]+)(?:\\\\|\z)/', $fqcn, $m) === 1) {
                         self::assertSame(
                             $expectedSlug,
                             strtolower(str_replace('_', '', $m[1])),
-                            sprintf('Cross-vertical import "%s" is forbidden in "%s".', $imported, $file),
+                            sprintf('Cross-vertical FQCN "%s" is forbidden in "%s".', $fqcn, $file),
                         );
                     }
                 }
             }
         }
+    }
+
+    /**
+     * @param list<string|array{0:int,1:string,2:int}> $tokens
+     * @return array{0: list<array{0: string, 1: string}>, 1: int}
+     */
+    private function readUseEntries(array $tokens, int $startIdx): array
+    {
+        $count = count($tokens);
+        $entries = [];
+        $prefix = '';
+        $inGroup = false;
+        $name = '';
+        $alias = '';
+        $inAlias = false;
+        $i = $startIdx;
+
+        for (; $i < $count; ++$i) {
+            $t = $tokens[$i];
+            if ($t === ';') {
+                if ($name !== '') {
+                    $fq = $inGroup ? $prefix.$name : $name;
+                    $entries[] = [$fq, $alias !== '' ? $alias : $this->lastSegment($fq)];
+                }
+                break;
+            }
+            if ($t === '{') {
+                $prefix = rtrim($name, '\\').'\\';
+                $inGroup = true;
+                $name = '';
+                $alias = '';
+                $inAlias = false;
+
+                continue;
+            }
+            if ($t === '}') {
+                if ($name !== '') {
+                    $fq = $prefix.$name;
+                    $entries[] = [$fq, $alias !== '' ? $alias : $this->lastSegment($fq)];
+                    $name = '';
+                    $alias = '';
+                    $inAlias = false;
+                }
+
+                continue;
+            }
+            if ($t === ',') {
+                if ($name !== '') {
+                    $fq = $inGroup ? $prefix.$name : $name;
+                    $entries[] = [$fq, $alias !== '' ? $alias : $this->lastSegment($fq)];
+                    $name = '';
+                    $alias = '';
+                    $inAlias = false;
+                }
+
+                continue;
+            }
+            if (! is_array($t)) {
+                continue;
+            }
+            if ($t[0] === T_FUNCTION || $t[0] === T_CONST) {
+                if (! $inGroup) {
+                    return [[], $i];
+                }
+
+                continue;
+            }
+            if ($t[0] === T_AS) {
+                $inAlias = true;
+
+                continue;
+            }
+            if (in_array($t[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_NS_SEPARATOR], true)) {
+                if ($inAlias) {
+                    $alias .= $t[1];
+                } else {
+                    $name .= $t[1];
+                }
+            }
+        }
+
+        return [$entries, $i];
+    }
+
+    /**
+     * @param list<string|array{0:int,1:string,2:int}> $tokens
+     * @return array{0: list<string>, 1: int}
+     */
+    private function readExtendsTargets(array $tokens, int $startIdx): array
+    {
+        $count = count($tokens);
+        $targets = [];
+        $current = '';
+        $i = $startIdx;
+
+        for (; $i < $count; ++$i) {
+            $t = $tokens[$i];
+            if ($t === '{' || $t === ';') {
+                if ($current !== '') {
+                    $targets[] = $current;
+                }
+                break;
+            }
+            if ($t === ',') {
+                if ($current !== '') {
+                    $targets[] = $current;
+                    $current = '';
+                }
+
+                continue;
+            }
+            if (is_array($t) && $t[0] === T_IMPLEMENTS) {
+                if ($current !== '') {
+                    $targets[] = $current;
+                }
+                break;
+            }
+            if (is_array($t) && $t[0] === T_WHITESPACE) {
+                continue;
+            }
+            if (is_array($t) && in_array($t[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_NS_SEPARATOR], true)) {
+                $current .= $t[1];
+            }
+        }
+
+        return [$targets, $i];
+    }
+
+    /**
+     * @param array<string, string> $useAliases
+     */
+    private function resolveFqcn(string $raw, string $namespace, array $useAliases): string
+    {
+        if ($raw === '') {
+            return '';
+        }
+        if (str_starts_with($raw, '\\')) {
+            return ltrim($raw, '\\');
+        }
+        $segments = explode('\\', $raw);
+        $first = $segments[0];
+        if (isset($useAliases[$first])) {
+            $segments[0] = $useAliases[$first];
+
+            return implode('\\', $segments);
+        }
+
+        return $namespace !== '' ? $namespace.'\\'.$raw : $raw;
+    }
+
+    private function lastSegment(string $fqcn): string
+    {
+        $segments = explode('\\', trim($fqcn, '\\'));
+
+        return (string) end($segments);
     }
 
     /**

@@ -41,41 +41,6 @@ return new class extends FlexTenantMigration
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
         $db->unprepared(<<<'SQL'
-            CREATE SCHEMA IF NOT EXISTS access AUTHORIZATION crm_core_owner;
-
-            CREATE OR REPLACE FUNCTION access.ctx_account_id()
-                RETURNS uuid
-                LANGUAGE sql
-                STABLE
-                PARALLEL SAFE
-                SET search_path = pg_catalog, pg_temp
-            AS $fn$
-                SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid;
-            $fn$;
-
-            CREATE OR REPLACE FUNCTION access.ctx_visible_company_ids()
-                RETURNS uuid[]
-                LANGUAGE sql
-                STABLE
-                PARALLEL SAFE
-                SET search_path = pg_catalog, pg_temp
-            AS $fn$
-                SELECT COALESCE(
-                    NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[],
-                    CASE
-                        WHEN NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '') IS NOT NULL
-                            THEN ARRAY[NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '')::uuid]
-                        WHEN NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '') IS NOT NULL
-                            THEN ARRAY[NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid]
-                        ELSE ARRAY[]::uuid[]
-                    END
-                );
-            $fn$;
-
-            GRANT USAGE ON SCHEMA access TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
-            GRANT EXECUTE ON FUNCTION access.ctx_account_id() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
-            GRANT EXECUTE ON FUNCTION access.ctx_visible_company_ids() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
-
             CREATE SCHEMA IF NOT EXISTS mod AUTHORIZATION crm_core_owner;
 
             CREATE TABLE IF NOT EXISTS mod.installed_apps (

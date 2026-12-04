@@ -422,6 +422,8 @@ final readonly class ManifestCompiler
             throw new InvalidArgumentException('App manifest v2 schema JSON must decode to an object.');
         }
 
+        $this->assertDraft202012Node($decodedObj, $schemaNode, '$');
+
         if (class_exists(\Opis\JsonSchema\Validator::class)) {
             $result = (new \Opis\JsonSchema\Validator())->validate($decodedObj, $resolvedSchemaJson);
             if (! $result->isValid()) {
@@ -430,7 +432,6 @@ final readonly class ManifestCompiler
             }
         }
 
-        $this->assertDraft202012Node($decodedObj, $schemaNode, '$');
         $this->assertAppManifestV2Semantics($decodedAssoc);
 
         return $decodedAssoc;

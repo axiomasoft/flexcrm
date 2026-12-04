@@ -6,8 +6,8 @@ namespace FlexCrm\Sdk\Events\Finance;
 
 enum FinanceDocumentKind: string
 {
-    case Ks2Act = 'ks'.'2_act';
-    case Ks3Certificate = 'ks'.'3_certificate';
+    case Ks2Act = 'ks2_act';
+    case Ks3Certificate = 'ks3_certificate';
     case HospitalityFolio = 'hospitality_folio';
     case CommercialInvoice = 'commercial_invoice';
     case Upd503 = 'upd_503';

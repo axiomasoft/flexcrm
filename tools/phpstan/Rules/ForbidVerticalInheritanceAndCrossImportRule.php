@@ -73,129 +73,208 @@ final class ForbidVerticalInheritanceAndCrossImportRule implements Rule
         if ($isVerticalPath) {
             $ownerVertical = $this->extractVerticalName($filePath, $scope->getNamespace() ?? '');
 
-            if ($node instanceof Node\Stmt\Class_ && $node->extends !== null) {
-                $parentName = ltrim($scope->resolveName($node->extends), '\\');
-                if (
-                    str_starts_with($parentName, 'Packman\\')
-                    || str_starts_with($parentName, 'FlexCrm\\Modules\\')
-                    || ($ownerVertical !== null
-                        && str_starts_with($parentName, 'FlexCrm\\Verticals\\')
-                        && ! str_starts_with($parentName, 'FlexCrm\\Verticals\\'.$ownerVertical.'\\'))
-                ) {
-                    $errors[] = RuleErrorBuilder::message(sprintf(
-                        'Vertical class must use pure Ring 1 composition and cannot extend "%s".',
-                        $parentName,
-                    ))
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_INHERITANCE)
-                        ->nonIgnorable()
-                        ->build();
+            if ($node instanceof Node\Stmt\Class_) {
+                if ($node->extends !== null) {
+                    $parentName = ltrim($scope->resolveName($node->extends), '\\');
+                    if (
+                        str_starts_with($parentName, 'Packman\\')
+                        || str_starts_with($parentName, 'FlexCrm\\Modules\\')
+                        || ($ownerVertical !== null
+                            && str_starts_with($parentName, 'FlexCrm\\Verticals\\')
+                            && ! str_starts_with($parentName, 'FlexCrm\\Verticals\\'.$ownerVertical.'\\'))
+                    ) {
+                        $errors[] = $this->nonIgnorableError(
+                            sprintf('Vertical class must use pure Ring 1 composition and cannot extend "%s".', $parentName),
+                            $node->getStartLine(),
+                            self::ID_INHERITANCE,
+                        );
+                    }
+                }
+                foreach ($node->implements as $iface) {
+                    $this->checkVerticalTargetName($iface, $scope, $ownerVertical, $errors);
+                }
+            }
+
+            if ($node instanceof Node\Stmt\Interface_) {
+                foreach ($node->extends as $parent) {
+                    $parentName = ltrim($scope->resolveName($parent), '\\');
+                    if (
+                        str_starts_with($parentName, 'Packman\\')
+                        || str_starts_with($parentName, 'FlexCrm\\Modules\\')
+                        || ($ownerVertical !== null
+                            && str_starts_with($parentName, 'FlexCrm\\Verticals\\')
+                            && ! str_starts_with($parentName, 'FlexCrm\\Verticals\\'.$ownerVertical.'\\'))
+                    ) {
+                        $errors[] = $this->nonIgnorableError(
+                            sprintf('Vertical interface cannot extend "%s".', $parentName),
+                            $node->getStartLine(),
+                            self::ID_INHERITANCE,
+                        );
+                    }
+                }
+            }
+
+            if ($node instanceof Node\Stmt\Use_ && $ownerVertical !== null) {
+                foreach ($node->uses as $useItem) {
+                    $this->checkVerticalImport($useItem->name->toString(), $useItem->getStartLine(), $ownerVertical, $errors);
+                }
+            }
+
+            if ($node instanceof Node\Stmt\GroupUse && $ownerVertical !== null) {
+                $prefix = rtrim($node->prefix->toString(), '\\');
+                foreach ($node->uses as $useItem) {
+                    $this->checkVerticalImport($prefix.'\\'.$useItem->name->toString(), $useItem->getStartLine(), $ownerVertical, $errors);
                 }
             }
 
             if ($node instanceof Node\Stmt\UseUse && $ownerVertical !== null) {
-                $imported = ltrim($node->name->toString(), '\\');
-                if (
-                    str_starts_with($imported, 'FlexCrm\\Verticals\\')
-                    && ! str_starts_with($imported, 'FlexCrm\\Verticals\\'.$ownerVertical.'\\')
-                    && $imported !== 'FlexCrm\\Verticals\\'.$ownerVertical
-                ) {
-                    $errors[] = RuleErrorBuilder::message(sprintf(
-                        'Cross-vertical import "%s" inside vertical "%s" is forbidden; exchange via Ring 1 Outbox events only.',
-                        $imported,
-                        $ownerVertical,
-                    ))
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_CROSS_IMPORT)
-                        ->nonIgnorable()
-                        ->build();
+                $this->checkVerticalImport($node->name->toString(), $node->getStartLine(), $ownerVertical, $errors);
+            }
+
+            if (
+                ($node instanceof Node\Expr\New_
+                    || $node instanceof Node\Expr\StaticCall
+                    || $node instanceof Node\Expr\ClassConstFetch
+                    || $node instanceof Node\Expr\Instanceof_)
+                && $node->class instanceof Node\Name
+            ) {
+                $this->checkVerticalTargetName($node->class, $scope, $ownerVertical, $errors);
+            }
+
+            $inCalcScope = $this->isVerticalCalculationScope($filePath);
+
+            if (
+                $node instanceof Node\Stmt\ClassMethod
+                || $node instanceof Node\Stmt\Function_
+                || $node instanceof Node\Expr\Closure
+                || $node instanceof Node\Expr\ArrowFunction
+            ) {
+                foreach ($node->params as $param) {
+                    if ($param->type !== null) {
+                        $this->inspectVerticalTypeNode($param->type, $scope, $ownerVertical, $inCalcScope, $errors);
+                    }
+                }
+                if ($node->returnType !== null) {
+                    $this->inspectVerticalTypeNode($node->returnType, $scope, $ownerVertical, $inCalcScope, $errors);
                 }
             }
 
-            if ($node instanceof Node\Name\FullyQualified && $ownerVertical !== null) {
-                $fqcn = ltrim($node->toString(), '\\');
-                if (
-                    str_starts_with($fqcn, 'FlexCrm\\Verticals\\')
-                    && ! str_starts_with($fqcn, 'FlexCrm\\Verticals\\'.$ownerVertical.'\\')
-                ) {
-                    $errors[] = RuleErrorBuilder::message(sprintf(
-                        'Cross-vertical reference "%s" inside vertical "%s" is forbidden.',
-                        $fqcn,
-                        $ownerVertical,
-                    ))
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_CROSS_IMPORT)
-                        ->nonIgnorable()
-                        ->build();
-                }
+            if ($node instanceof Node\Stmt\Property && $node->type !== null) {
+                $this->inspectVerticalTypeNode($node->type, $scope, $ownerVertical, $inCalcScope, $errors);
             }
 
-            if ($this->isVerticalCalculationScope($filePath)) {
-                if ($node instanceof Node\Identifier && strtolower($node->name) === 'float') {
-                    $errors[] = RuleErrorBuilder::message(
-                        'Type `float` is forbidden in vertical calculations; use integer minor units, fixed-scale decimal strings, or Brick\\Math.',
-                    )
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_VERTICAL_FLOAT)
-                        ->nonIgnorable()
-                        ->build();
-                } elseif ($node instanceof Node\Scalar\Float_) {
-                    $errors[] = RuleErrorBuilder::message(
+            if ($inCalcScope) {
+                if ($node instanceof Node\Scalar\Float_) {
+                    $errors[] = $this->nonIgnorableError(
                         'Floating-point literal is forbidden in vertical calculations; use integer minor units or exact decimal strings.',
-                    )
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_VERTICAL_FLOAT)
-                        ->nonIgnorable()
-                        ->build();
+                        $node->getStartLine(),
+                        self::ID_VERTICAL_FLOAT,
+                    );
                 } elseif ($node instanceof Node\Expr\Cast\Double) {
-                    $errors[] = RuleErrorBuilder::message(
+                    $errors[] = $this->nonIgnorableError(
                         'Cast `(float)` / `(double)` is forbidden in vertical calculations.',
-                    )
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_VERTICAL_FLOAT)
-                        ->nonIgnorable()
-                        ->build();
+                        $node->getStartLine(),
+                        self::ID_VERTICAL_FLOAT,
+                    );
                 } elseif ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name) {
                     $fn = strtolower($node->name->getLast());
                     if ($fn === 'floatval' || $fn === 'doubleval') {
-                        $errors[] = RuleErrorBuilder::message(sprintf(
-                            'Function `%s()` is forbidden in vertical calculations.',
-                            $fn,
-                        ))
-                            ->line($node->getStartLine())
-                            ->identifier(self::ID_VERTICAL_FLOAT)
-                            ->nonIgnorable()
-                            ->build();
+                        $errors[] = $this->nonIgnorableError(
+                            sprintf('Function `%s()` is forbidden in vertical calculations.', $fn),
+                            $node->getStartLine(),
+                            self::ID_VERTICAL_FLOAT,
+                        );
                     }
                 }
             }
         }
 
         if ($isCoreModulePath) {
-            if ($node instanceof Node\Stmt\UseUse) {
-                $imported = ltrim($node->name->toString(), '\\');
-                if (str_starts_with($imported, 'FlexCrm\\Verticals\\')) {
-                    $errors[] = RuleErrorBuilder::message(sprintf(
-                        'Core module cannot import vertical namespace "%s".',
-                        $imported,
-                    ))
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_CROSS_IMPORT)
-                        ->nonIgnorable()
-                        ->build();
+            if ($node instanceof Node\Stmt\Use_) {
+                foreach ($node->uses as $useItem) {
+                    $this->checkCoreImport($useItem->name->toString(), $useItem->getStartLine(), $errors);
                 }
+            }
+
+            if ($node instanceof Node\Stmt\GroupUse) {
+                $prefix = rtrim($node->prefix->toString(), '\\');
+                foreach ($node->uses as $useItem) {
+                    $this->checkCoreImport($prefix.'\\'.$useItem->name->toString(), $useItem->getStartLine(), $errors);
+                }
+            }
+
+            if ($node instanceof Node\Stmt\UseUse) {
+                $this->checkCoreImport($node->name->toString(), $node->getStartLine(), $errors);
+            }
+
+            if ($node instanceof Node\Stmt\Class_) {
+                if ($node->extends !== null) {
+                    $this->checkCoreTargetName($node->extends, $scope, $errors);
+                }
+                foreach ($node->implements as $iface) {
+                    $this->checkCoreTargetName($iface, $scope, $errors);
+                }
+            }
+
+            if ($node instanceof Node\Stmt\Interface_) {
+                foreach ($node->extends as $parent) {
+                    $this->checkCoreTargetName($parent, $scope, $errors);
+                }
+            }
+
+            if (
+                ($node instanceof Node\Expr\New_
+                    || $node instanceof Node\Expr\StaticCall
+                    || $node instanceof Node\Expr\ClassConstFetch
+                    || $node instanceof Node\Expr\Instanceof_)
+                && $node->class instanceof Node\Name
+            ) {
+                $this->checkCoreTargetName($node->class, $scope, $errors);
+            }
+
+            if (
+                $node instanceof Node\Stmt\ClassMethod
+                || $node instanceof Node\Stmt\Function_
+                || $node instanceof Node\Expr\Closure
+                || $node instanceof Node\Expr\ArrowFunction
+            ) {
+                foreach ($node->params as $param) {
+                    if ($param->type !== null) {
+                        $this->inspectCoreTypeNode($param->type, $scope, $errors);
+                    }
+                }
+                if ($node->returnType !== null) {
+                    $this->inspectCoreTypeNode($node->returnType, $scope, $errors);
+                }
+            }
+
+            if ($node instanceof Node\Stmt\Property && $node->type !== null) {
+                $this->inspectCoreTypeNode($node->type, $scope, $errors);
             }
 
             if ($node instanceof Node\Scalar\String_) {
                 if ($this->isForbiddenCoreVerticalLiteral($node->value)) {
-                    $errors[] = RuleErrorBuilder::message(sprintf(
-                        'Forbidden hardcoded vertical literal "%s" inside core module; route via EntityTypeContributor / VerticalHost.',
-                        $node->value,
-                    ))
-                        ->line($node->getStartLine())
-                        ->identifier(self::ID_CORE_LITERAL)
-                        ->nonIgnorable()
-                        ->build();
+                    $errors[] = $this->nonIgnorableError(
+                        sprintf('Forbidden hardcoded vertical literal "%s" inside core module; route via EntityTypeContributor / VerticalHost.', $node->value),
+                        $node->getStartLine(),
+                        self::ID_CORE_LITERAL,
+                    );
+                }
+            }
+
+            if ($node instanceof Node\Scalar\InterpolatedString) {
+                $joined = '';
+                foreach ($node->parts as $part) {
+                    if ($part instanceof Node\InterpolatedStringPart) {
+                        $joined .= $part->value;
+                    }
+                }
+                if ($joined !== '' && $this->isForbiddenCoreVerticalLiteral($joined)) {
+                    $errors[] = $this->nonIgnorableError(
+                        sprintf('Forbidden hardcoded vertical literal in interpolated string "%s" inside core module; route via EntityTypeContributor / VerticalHost.', $joined),
+                        $node->getStartLine(),
+                        self::ID_CORE_LITERAL,
+                    );
                 }
             }
         }
@@ -247,9 +326,9 @@ final class ForbidVerticalInheritanceAndCrossImportRule implements Rule
 
             if ($tok[0] === T_USE) {
                 $line = $tok[2];
-                [$imported, $nextIdx, $alias] = $this->readUseClause($tokens, $i + 1);
+                [$entries, $nextIdx] = $this->readUseEntries($tokens, $i + 1);
                 $i = $nextIdx;
-                if ($imported !== '') {
+                foreach ($entries as [$imported, $alias]) {
                     $cleanImport = ltrim($imported, '\\');
                     $useAliases[$alias] = $cleanImport;
 
@@ -281,6 +360,32 @@ final class ForbidVerticalInheritanceAndCrossImportRule implements Rule
                 }
 
                 continue;
+            }
+
+            if ($tok[0] === T_NAME_FULLY_QUALIFIED) {
+                $fqcn = ltrim($tok[1], '\\');
+                if ($isCoreModulePath && str_starts_with($fqcn, 'FlexCrm\\Verticals\\')) {
+                    $violations[] = [
+                        'identifier' => self::ID_CROSS_IMPORT,
+                        'message' => sprintf('Core module cannot reference vertical class "%s".', $fqcn),
+                        'line' => $tok[2],
+                        'nonIgnorable' => true,
+                    ];
+                } elseif ($isVerticalPath) {
+                    $owner = $this->extractVerticalName($normPath, $namespace);
+                    if (
+                        $owner !== null
+                        && str_starts_with($fqcn, 'FlexCrm\\Verticals\\')
+                        && ! str_starts_with($fqcn, 'FlexCrm\\Verticals\\'.$owner.'\\')
+                    ) {
+                        $violations[] = [
+                            'identifier' => self::ID_CROSS_IMPORT,
+                            'message' => sprintf('Cross-vertical reference "%s" inside vertical "%s" is forbidden.', $fqcn, $owner),
+                            'line' => $tok[2],
+                            'nonIgnorable' => true,
+                        ];
+                    }
+                }
             }
 
             if ($isVerticalPath && $tok[0] === T_EXTENDS) {
@@ -341,12 +446,149 @@ final class ForbidVerticalInheritanceAndCrossImportRule implements Rule
 
     private function isForbiddenCoreVerticalLiteral(string $value): bool
     {
-        $trimmed = trim($value);
-        if (in_array(strtolower($trimmed), ['cns_object', 'vertical_object', 'vertical_record'], true)) {
-            return true;
-        }
+        return preg_match(
+            '/(?<![a-z0-9_])(?:cns_object|vertical_object|vertical_record)(?![a-z0-9_])|(?<![a-z0-9_.])cns\.(?:\*|[a-z0-9_]+(?:\.[a-z0-9_*]+)*)/i',
+            $value,
+        ) === 1;
+    }
 
-        return preg_match('/\Acns\.[A-Za-z0-9_.*]+\z/i', $trimmed) === 1;
+    /**
+     * @param list<\PHPStan\Rules\IdentifierRuleError> $errors
+     */
+    private function checkVerticalImport(string $rawImported, int $line, string $ownerVertical, array &$errors): void
+    {
+        $imported = ltrim($rawImported, '\\');
+        if (
+            str_starts_with($imported, 'FlexCrm\\Verticals\\')
+            && ! str_starts_with($imported, 'FlexCrm\\Verticals\\'.$ownerVertical.'\\')
+            && $imported !== 'FlexCrm\\Verticals\\'.$ownerVertical
+        ) {
+            $errors[] = $this->nonIgnorableError(
+                sprintf('Cross-vertical import "%s" inside vertical "%s" is forbidden; exchange via Ring 1 Outbox events only.', $imported, $ownerVertical),
+                $line,
+                self::ID_CROSS_IMPORT,
+            );
+        }
+    }
+
+    /**
+     * @param list<\PHPStan\Rules\IdentifierRuleError> $errors
+     */
+    private function checkVerticalTargetName(Node\Name $nameNode, Scope $scope, ?string $ownerVertical, array &$errors): void
+    {
+        if ($ownerVertical === null) {
+            return;
+        }
+        $fqcn = ltrim($scope->resolveName($nameNode), '\\');
+        if (
+            str_starts_with($fqcn, 'FlexCrm\\Verticals\\')
+            && ! str_starts_with($fqcn, 'FlexCrm\\Verticals\\'.$ownerVertical.'\\')
+        ) {
+            $errors[] = $this->nonIgnorableError(
+                sprintf('Cross-vertical reference "%s" inside vertical "%s" is forbidden.', $fqcn, $ownerVertical),
+                $nameNode->getStartLine(),
+                self::ID_CROSS_IMPORT,
+            );
+        }
+    }
+
+    /**
+     * @param list<\PHPStan\Rules\IdentifierRuleError> $errors
+     */
+    private function inspectVerticalTypeNode(
+        Node $typeNode,
+        Scope $scope,
+        ?string $ownerVertical,
+        bool $inCalcScope,
+        array &$errors,
+    ): void {
+        if ($typeNode instanceof Node\NullableType) {
+            $this->inspectVerticalTypeNode($typeNode->type, $scope, $ownerVertical, $inCalcScope, $errors);
+
+            return;
+        }
+        if ($typeNode instanceof Node\UnionType || $typeNode instanceof Node\IntersectionType) {
+            foreach ($typeNode->types as $inner) {
+                $this->inspectVerticalTypeNode($inner, $scope, $ownerVertical, $inCalcScope, $errors);
+            }
+
+            return;
+        }
+        if ($typeNode instanceof Node\Identifier) {
+            if ($inCalcScope && strtolower($typeNode->name) === 'float') {
+                $errors[] = $this->nonIgnorableError(
+                    'Type `float` is forbidden in vertical calculations; use integer minor units, fixed-scale decimal strings, or Brick\\Math.',
+                    $typeNode->getStartLine(),
+                    self::ID_VERTICAL_FLOAT,
+                );
+            }
+
+            return;
+        }
+        if ($typeNode instanceof Node\Name) {
+            $this->checkVerticalTargetName($typeNode, $scope, $ownerVertical, $errors);
+        }
+    }
+
+    /**
+     * @param list<\PHPStan\Rules\IdentifierRuleError> $errors
+     */
+    private function checkCoreImport(string $rawImported, int $line, array &$errors): void
+    {
+        $imported = ltrim($rawImported, '\\');
+        if (str_starts_with($imported, 'FlexCrm\\Verticals\\')) {
+            $errors[] = $this->nonIgnorableError(
+                sprintf('Core module cannot import vertical namespace "%s".', $imported),
+                $line,
+                self::ID_CROSS_IMPORT,
+            );
+        }
+    }
+
+    /**
+     * @param list<\PHPStan\Rules\IdentifierRuleError> $errors
+     */
+    private function checkCoreTargetName(Node\Name $nameNode, Scope $scope, array &$errors): void
+    {
+        $fqcn = ltrim($scope->resolveName($nameNode), '\\');
+        if (str_starts_with($fqcn, 'FlexCrm\\Verticals\\')) {
+            $errors[] = $this->nonIgnorableError(
+                sprintf('Core module cannot reference vertical class "%s".', $fqcn),
+                $nameNode->getStartLine(),
+                self::ID_CROSS_IMPORT,
+            );
+        }
+    }
+
+    /**
+     * @param list<\PHPStan\Rules\IdentifierRuleError> $errors
+     */
+    private function inspectCoreTypeNode(Node $typeNode, Scope $scope, array &$errors): void
+    {
+        if ($typeNode instanceof Node\NullableType) {
+            $this->inspectCoreTypeNode($typeNode->type, $scope, $errors);
+
+            return;
+        }
+        if ($typeNode instanceof Node\UnionType || $typeNode instanceof Node\IntersectionType) {
+            foreach ($typeNode->types as $inner) {
+                $this->inspectCoreTypeNode($inner, $scope, $errors);
+            }
+
+            return;
+        }
+        if ($typeNode instanceof Node\Name) {
+            $this->checkCoreTargetName($typeNode, $scope, $errors);
+        }
+    }
+
+    private function nonIgnorableError(string $message, int $line, string $identifier): \PHPStan\Rules\IdentifierRuleError
+    {
+        return RuleErrorBuilder::message($message)
+            ->line($line)
+            ->identifier($identifier)
+            ->nonIgnorable()
+            ->build();
     }
 
     private function extractVerticalName(string $normPath, string $namespace): ?string
@@ -432,11 +674,14 @@ final class ForbidVerticalInheritanceAndCrossImportRule implements Rule
 
     /**
      * @param list<string|array{0:int,1:string,2:int}> $tokens
-     * @return array{0: string, 1: int, 2: string}
+     * @return array{0: list<array{0: string, 1: string}>, 1: int}
      */
-    private function readUseClause(array $tokens, int $startIdx): array
+    private function readUseEntries(array $tokens, int $startIdx): array
     {
         $count = count($tokens);
+        $entries = [];
+        $prefix = '';
+        $inGroup = false;
         $name = '';
         $alias = '';
         $inAlias = false;
@@ -444,14 +689,53 @@ final class ForbidVerticalInheritanceAndCrossImportRule implements Rule
 
         for (; $i < $count; ++$i) {
             $t = $tokens[$i];
-            if ($t === ';' || $t === '{') {
+            if ($t === ';') {
+                if ($name !== '') {
+                    $fq = $inGroup ? $prefix.$name : $name;
+                    $entries[] = [$fq, $alias !== '' ? $alias : $this->lastSegment($fq)];
+                }
                 break;
+            }
+            if ($t === '{') {
+                $prefix = rtrim($name, '\\').'\\';
+                $inGroup = true;
+                $name = '';
+                $alias = '';
+                $inAlias = false;
+
+                continue;
+            }
+            if ($t === '}') {
+                if ($name !== '') {
+                    $fq = $prefix.$name;
+                    $entries[] = [$fq, $alias !== '' ? $alias : $this->lastSegment($fq)];
+                    $name = '';
+                    $alias = '';
+                    $inAlias = false;
+                }
+
+                continue;
+            }
+            if ($t === ',') {
+                if ($name !== '') {
+                    $fq = $inGroup ? $prefix.$name : $name;
+                    $entries[] = [$fq, $alias !== '' ? $alias : $this->lastSegment($fq)];
+                    $name = '';
+                    $alias = '';
+                    $inAlias = false;
+                }
+
+                continue;
             }
             if (! is_array($t)) {
                 continue;
             }
             if ($t[0] === T_FUNCTION || $t[0] === T_CONST) {
-                return ['', $i, ''];
+                if (! $inGroup) {
+                    return [[], $i];
+                }
+
+                continue;
             }
             if ($t[0] === T_AS) {
                 $inAlias = true;
@@ -467,12 +751,14 @@ final class ForbidVerticalInheritanceAndCrossImportRule implements Rule
             }
         }
 
-        if ($alias === '' && $name !== '') {
-            $segments = explode('\\', trim($name, '\\'));
-            $alias = (string) end($segments);
-        }
+        return [$entries, $i];
+    }
 
-        return [$name, $i, $alias];
+    private function lastSegment(string $fqcn): string
+    {
+        $segments = explode('\\', trim($fqcn, '\\'));
+
+        return (string) end($segments);
     }
 
     /**

@@ -30,42 +30,54 @@ deptrac:
         - { type: classLike, value: '^FlexChassis\\Testing\\' }
     - name: FlexCrmSdk
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Sdk\\' }
+        - { type: classLike, value: '^FlexCrm\\Sdk\\(?!Verticals\\)' }
+    - name: FlexCrmSdkVerticals
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Sdk\\Verticals\\' }
+    - name: VerticalHostContracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
+    - name: VerticalHostDomain
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Domain\\(?!.*\\Contracts\\)' }
+    - name: VerticalHostApplication
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Application\\(?!.*\\Contracts\\)' }
+    - name: VerticalHostInfrastructure
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Infrastructure\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\VerticalHostServiceProvider$' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\VerticalHost(?:Module|Manifest)$' }
+    - name: VerticalHostPresentation
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Presentation\\' }
     - name: ModuleContracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
     - name: ModuleDomain
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Domain\\(?!.*\\Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Domain\\(?!.*\\Contracts\\)' }
     - name: ModuleApplication
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Application\\(?!.*\\Contracts\\)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Application\\(?!.*\\Contracts\\)' }
     - name: ModuleInfrastructure
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Infrastructure\\' }
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\[^\\]+ServiceProvider$' }
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\[^\\]+(?:Module|Manifest)$' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Infrastructure\\' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\[^\\]+ServiceProvider$' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\[^\\]+(?:Module|Manifest)$' }
         - { type: classLike, value: '^DocumentVault\\Infrastructure\\' }
     - name: ModulePresentation
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Presentation\\' }
-    - name: VerticalContracts
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Presentation\\' }
+    - name: VerticalConstruction
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\(?:(?:Domain|Application)\\(?:[^\\]+\\)?)?Contracts\\' }
-    - name: VerticalDomain
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\' }
+    - name: VerticalHospitality
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Domain\\(?!.*\\Contracts\\)' }
-    - name: VerticalApplication
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Hospitality\\' }
+    - name: Verticals
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Application\\(?!.*\\Contracts\\)' }
-    - name: VerticalInfrastructure
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Infrastructure\\' }
-        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\[^\\]+ServiceProvider$' }
-        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\[^\\]+(?:Module|Manifest)$' }
-    - name: VerticalPresentation
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Presentation\\' }
+        - { type: classLike, value: '^FlexCrm\\Verticals\\(?!(?:Construction|Hospitality)\\)' }
     - name: AppCompositionRoot
       collectors:
         - { type: classLike, value: '^App\\' }
@@ -94,10 +106,64 @@ deptrac:
       - PhpInternal
       - ChassisKernel
       - ChassisRuntimeWireOutbox
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
       - FrameworkAndVendor
     FlexCrmSdk:
       - PhpInternal
       - ChassisKernel
+    FlexCrmSdkVerticals:
+      - PhpInternal
+      - ChassisKernel
+      - FlexCrmSdk
+    VerticalHostContracts:
+      - PhpInternal
+      - SharedContracts
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+      - ChassisKernel
+    VerticalHostDomain:
+      - PhpInternal
+      - VerticalHostContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+      - ChassisKernel
+    VerticalHostApplication:
+      - PhpInternal
+      - VerticalHostDomain
+      - VerticalHostContracts
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+      - ChassisKernel
+    VerticalHostInfrastructure:
+      - PhpInternal
+      - VerticalHostApplication
+      - VerticalHostDomain
+      - VerticalHostContracts
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - VendorDomainPackages
+      - Eloquent
+      - FrameworkAndVendor
+    VerticalHostPresentation:
+      - PhpInternal
+      - VerticalHostApplication
+      - VerticalHostDomain
+      - VerticalHostContracts
+      - VerticalHostInfrastructure
+      - ModuleContracts
+      - SharedContracts
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+      - ChassisKernel
+      - FrameworkAndVendor
     ModuleContracts:
       - PhpInternal
       - SharedContracts
@@ -138,67 +204,41 @@ deptrac:
       - FlexCrmSdk
       - ChassisKernel
       - FrameworkAndVendor
-    VerticalContracts:
+    VerticalConstruction:
       - PhpInternal
-      - SharedContracts
-      - ModuleContracts
-      - FlexCrmSdk
       - ChassisKernel
-    VerticalDomain:
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+    VerticalHospitality:
       - PhpInternal
-      - VerticalContracts
-      - ModuleContracts
-      - SharedContracts
-      - FlexCrmSdk
       - ChassisKernel
-    VerticalApplication:
+      - FlexCrmSdk
+      - FlexCrmSdkVerticals
+    Verticals:
       - PhpInternal
-      - VerticalDomain
-      - VerticalContracts
-      - ModuleContracts
-      - SharedContracts
-      - FlexCrmSdk
       - ChassisKernel
-    VerticalInfrastructure:
-      - PhpInternal
-      - VerticalApplication
-      - VerticalDomain
-      - VerticalContracts
-      - ModuleContracts
-      - SharedContracts
       - FlexCrmSdk
-      - ChassisKernel
-      - ChassisRuntimeWireOutbox
-      - VendorDomainPackages
-      - Eloquent
-      - FrameworkAndVendor
-    VerticalPresentation:
-      - PhpInternal
-      - VerticalApplication
-      - VerticalDomain
-      - VerticalContracts
-      - VerticalInfrastructure
-      - ModuleContracts
-      - SharedContracts
-      - FlexCrmSdk
-      - ChassisKernel
-      - FrameworkAndVendor
+      - FlexCrmSdkVerticals
     AppCompositionRoot:
       - PhpInternal
       - SharedContracts
       - FlexCrmSdk
+      - FlexCrmSdkVerticals
       - ChassisKernel
       - ChassisRuntimeWireOutbox
+      - VerticalHostContracts
+      - VerticalHostDomain
+      - VerticalHostApplication
+      - VerticalHostInfrastructure
+      - VerticalHostPresentation
       - ModuleContracts
       - ModuleDomain
       - ModuleApplication
       - ModuleInfrastructure
       - ModulePresentation
-      - VerticalContracts
-      - VerticalDomain
-      - VerticalApplication
-      - VerticalInfrastructure
-      - VerticalPresentation
+      - VerticalConstruction
+      - VerticalHospitality
+      - Verticals
       - VendorDomainPackages
       - Eloquent
       - FrameworkAndVendor

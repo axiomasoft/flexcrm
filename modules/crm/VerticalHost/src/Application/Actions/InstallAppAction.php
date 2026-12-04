@@ -17,6 +17,8 @@ use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\AppLifecycleEvent;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
+use FlexCrm\Modules\VerticalHost\Domain\Events\AppInstalledV1;
+use FlexCrm\Modules\VerticalHost\Domain\Events\AppLifecycleChangedV1;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -44,6 +46,7 @@ final readonly class InstallAppAction
 {
     /**
      * @param ?Closure(): DateTimeImmutable $clock
+     * @param ?Closure(object): void $eventPublisher
      */
     public function __construct(
         private InstalledAppRepository $installedApps,
@@ -52,6 +55,7 @@ final readonly class InstallAppAction
         private ?TariffGatePort $tariffGate = null,
         private ?VerticalCoreWiringOrchestrator $wiringOrchestrator = null,
         private ?Closure $clock = null,
+        private ?Closure $eventPublisher = null,
     ) {}
 
     #[\NoDiscard]
@@ -80,7 +84,7 @@ final readonly class InstallAppAction
         $accountId = $ctx->accountId->value;
         $tariffSlot = (string) ($manifest['tariff_slot'] ?? '');
 
-        if ($this->tariffGate !== null && ! $this->tariffGate->hasFeature($accountId, $tariffSlot, true, $ctx->policyEpoch)) {
+        if ($this->tariffGate === null || ! $this->tariffGate->hasFeature($accountId, $tariffSlot, true, $ctx->policyEpoch)) {
             throw new DomainProblem(
                 category: ProblemCategory::EntitlementRequired,
                 errorCode: 'entitlements.tariff_slot_required',
@@ -105,8 +109,7 @@ final readonly class InstallAppAction
             );
         }
 
-        if ($existing !== null && ! $existing->lifecycleState->canTransitionTo(AppLifecycleState::ProvisioningSeed)
-            && ! $existing->lifecycleState->canTransitionTo(AppLifecycleState::Active)) {
+        if ($existing !== null && ! $existing->lifecycleState->canTransitionTo(AppLifecycleState::ProvisioningSeed)) {
             throw new DomainProblem(
                 category: ProblemCategory::Conflict,
                 errorCode: 'vertical_host.invalid_lifecycle_transition',
@@ -153,6 +156,19 @@ final readonly class InstallAppAction
             detailsJson: ['version' => $version],
             occurredAt: $now,
         ));
+        if ($this->eventPublisher !== null) {
+            ($this->eventPublisher)(new AppLifecycleChangedV1(
+                installedAppId: $appId,
+                accountId: $accountId,
+                slug: $input->slug,
+                fromState: $fromState,
+                toState: AppLifecycleState::ProvisioningSeed,
+                operationId: $ctx->operationId->value,
+                reasonCode: 'install_requested',
+                actorId: $ctx->actorUserId->value,
+                occurredAt: $now,
+            ));
+        }
 
         $seedSpecs = $this->collectSeedSpecs($accountId, $input->slug, $version, $manifest);
         $syncReport = $this->seedSynchronizer->synchronizeOnInstall(
@@ -194,6 +210,31 @@ final readonly class InstallAppAction
             ],
             occurredAt: $now,
         ));
+        if ($this->eventPublisher !== null) {
+            ($this->eventPublisher)(new AppLifecycleChangedV1(
+                installedAppId: $appId,
+                accountId: $accountId,
+                slug: $input->slug,
+                fromState: AppLifecycleState::ProvisioningSeed,
+                toState: AppLifecycleState::Active,
+                operationId: $ctx->operationId->value,
+                reasonCode: 'seed_completed',
+                actorId: $ctx->actorUserId->value,
+                occurredAt: $now,
+            ));
+            ($this->eventPublisher)(new AppInstalledV1(
+                installedAppId: $active->id,
+                accountId: $accountId,
+                appCode: $active->appCode->value,
+                slug: $active->slug,
+                deliveryTier: $active->deliveryTier,
+                tariffSlot: $active->tariffSlot,
+                installedVersion: $active->installedVersion,
+                seedChecksumSha256: $active->seedChecksumSha256,
+                actorId: $ctx->actorUserId->value,
+                occurredAt: $now,
+            ));
+        }
 
         return new InstallAppOutput(
             installedAppId: $active->id,

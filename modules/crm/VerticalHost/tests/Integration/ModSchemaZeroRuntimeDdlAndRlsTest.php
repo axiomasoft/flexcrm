@@ -9,7 +9,10 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexChassis\Kernel\Entitlements\EntitlementDecision;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Actions\DisableAppAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\DisableAppInput;
 use FlexCrm\Modules\VerticalHost\Application\Actions\InstallAppAction;
@@ -45,6 +48,8 @@ foreach ([
     '/packages/kernel/src/Problem/ProblemCategory.php',
     '/packages/kernel/src/Problem/FieldViolation.php',
     '/packages/kernel/src/Problem/DomainProblem.php',
+    '/packages/kernel/src/Entitlements/EntitlementDecision.php',
+    '/packages/kernel/src/Entitlements/TariffGatePort.php',
     '/packages/kernel/src/Database/RlsPolicyBuilder.php',
     '/packages/kernel/src/Database/FlexTenantMigration.php',
     '/packages/sdk/src/ValueObjects/UuidV7.php',
@@ -66,6 +71,8 @@ foreach ([
     '/modules/crm/VerticalHost/src/Domain/Entities/InstalledApp.php',
     '/modules/crm/VerticalHost/src/Domain/Entities/SeededArtifact.php',
     '/modules/crm/VerticalHost/src/Domain/Entities/AppLifecycleEvent.php',
+    '/modules/crm/VerticalHost/src/Domain/Events/AppInstalledV1.php',
+    '/modules/crm/VerticalHost/src/Domain/Events/AppLifecycleChangedV1.php',
     '/modules/crm/VerticalHost/src/Domain/Contracts/InstalledAppRepository.php',
     '/modules/crm/VerticalHost/src/Domain/Contracts/SeededArtifactRepository.php',
     '/modules/crm/VerticalHost/src/Domain/Contracts/VerticalRegistry.php',
@@ -115,6 +122,9 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
         self::assertStringContainsString('ENABLE ROW LEVEL SECURITY', $ddl);
         self::assertStringContainsString('FORCE ROW LEVEL SECURITY', $ddl);
         self::assertStringContainsString('(SELECT access.ctx_account_id())', $ddl);
+        self::assertStringNotContainsString('CREATE SCHEMA IF NOT EXISTS access', $ddl, 'S15 forbids cross-schema access DDL inside mod migration.');
+        self::assertStringNotContainsString('CREATE OR REPLACE FUNCTION access.', $ddl, 'S15 forbids mutating access.* functions inside mod migration.');
+        self::assertStringNotContainsString('GRANT USAGE ON SCHEMA access', $ddl, 'S15 forbids access schema grants inside mod migration.');
         self::assertStringNotContainsString('GRANT CREATE ON SCHEMA mod TO crm_core_runtime', $ddl);
         self::assertStringNotContainsString('GRANT ALL ON SCHEMA mod TO crm_core_runtime', $ddl);
 
@@ -148,12 +158,33 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
 
         $manifestV1 = $this->sampleHospitalityManifest('1.0.0', ['hospitality.reservation.read']);
         $regV1 = new CompiledVerticalRegistry(['hospitality' => $manifestV1]);
-        $installAction = new InstallAppAction($appRepo, $regV1, $sync);
+        $tariffGate = $this->allowAllTariffGate();
+        $emittedEvents = [];
+        $installAction = new InstallAppAction(
+            installedApps: $appRepo,
+            registry: $regV1,
+            seedSynchronizer: $sync,
+            tariffGate: $tariffGate,
+            eventPublisher: static function (object $event) use (&$emittedEvents): void {
+                $emittedEvents[] = $event;
+            },
+        );
 
         $ctx = $this->makeContext(self::ACCOUNT_A, self::COMPANY_A, self::ACTOR_A);
+
+        // Fail closed when TariffGatePort is unbound
+        try {
+            $_failClosed = (new InstallAppAction($appRepo, $regV1, $sync))->execute(new InstallAppInput('hospitality'), $ctx);
+            self::fail('Expected DomainProblem 403 when TariffGatePort is missing.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('entitlements.tariff_slot_required', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
+        }
+
         $installedOut = $installAction->execute(new InstallAppInput('hospitality'), $ctx);
         self::assertSame(AppLifecycleState::Active, $installedOut->lifecycleState);
         self::assertSame('1.0.0', $installedOut->installedVersion);
+        self::assertCount(3, $emittedEvents, 'InstallAppAction must emit 2x AppLifecycleChangedV1 + 1x AppInstalledV1.');
 
         $manifestV2 = $this->sampleHospitalityManifest('1.1.0', ['hospitality.reservation.read', 'hospitality.folio.read']);
         $regV2 = new CompiledVerticalRegistry(['hospitality' => $manifestV2]);
@@ -179,7 +210,25 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
     #[Test]
     public function blocksCrossTenantAndWriteWithoutWriteVerticalGuc(): void
     {
-        // 1. Verify GUC computation: `read_only_over_quota` and `suspended_readonly` allow read ONLY, never write!
+        // 1. Verify GUC computation: `read_only_over_quota` and `suspended_readonly` allow read ONLY, never write,
+        // and missing entitlement state fails closed (read_verticals='', write_verticals='')!
+        $gucsMissingEntitlement = FlexCrmTenantSqlTransaction::computeVerticalGucs(
+            installedApps: [[
+                'slug' => 'hospitality',
+                'tariff_slot' => 'app:hospitality',
+                'lifecycle_state' => 'active',
+                'delivery_tier' => 'native_vertical',
+            ]],
+            seatAssignments: [[
+                'slot_key' => 'app:hospitality',
+                'status' => 'active',
+                'pool_state' => 'active',
+            ]],
+            entitlementStates: [],
+        );
+        self::assertSame('', $gucsMissingEntitlement['read_verticals']);
+        self::assertSame('', $gucsMissingEntitlement['write_verticals']);
+
         $gucsSuspended = FlexCrmTenantSqlTransaction::computeVerticalGucs(
             installedApps: [[
                 'slug' => 'hospitality',
@@ -192,6 +241,9 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
                 'status' => 'active',
                 'pool_state' => 'active',
             ]],
+            entitlementStates: [
+                'app:hospitality' => ['read_allowed' => true, 'write_allowed' => true, 'state' => 'active'],
+            ],
         );
         self::assertSame('hospitality', $gucsSuspended['read_verticals']);
         self::assertSame('', $gucsSuspended['write_verticals']);
@@ -208,6 +260,9 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
                 'status' => 'read_only_excess',
                 'pool_state' => 'over_quota_enforced',
             ]],
+            entitlementStates: [
+                'app:hospitality' => ['read_allowed' => true, 'write_allowed' => false, 'state' => 'over_quota_enforced'],
+            ],
         );
         self::assertSame('hospitality', $gucsOverQuota['read_verticals']);
         self::assertSame('', $gucsOverQuota['write_verticals']);
@@ -220,7 +275,8 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
         $reg = new CompiledVerticalRegistry(['hospitality' => $this->sampleHospitalityManifest('1.0.0', ['hospitality.reservation.read'])]);
 
         $ctxA = $this->makeContext(self::ACCOUNT_A, self::COMPANY_A, self::ACTOR_A);
-        $_inst = (new InstallAppAction($appRepo, $reg, $sync))->execute(new InstallAppInput('hospitality'), $ctxA);
+        $tariffGate = $this->allowAllTariffGate();
+        $_inst = (new InstallAppAction($appRepo, $reg, $sync, $tariffGate))->execute(new InstallAppInput('hospitality'), $ctxA);
 
         // Tenant B sees 0 installed apps from Tenant A
         self::assertSame([], $appRepo->listForAccount(self::ACCOUNT_B));
@@ -228,6 +284,14 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
         $disabledOut = (new DisableAppAction($appRepo))->execute(new DisableAppInput('hospitality'), $ctxA);
         self::assertSame(AppLifecycleState::SuspendedReadonly, $disabledOut->lifecycleState);
         self::assertSame(0, $disabledOut->deletedRowsCount);
+
+        // Re-running InstallAppAction from `suspended_readonly` must fail closed (illegal transition to ProvisioningSeed)
+        try {
+            $_illegalInstall = (new InstallAppAction($appRepo, $reg, $sync, $tariffGate))->execute(new InstallAppInput('hospitality'), $ctxA);
+            self::fail('Expected DomainProblem rejecting install from suspended_readonly.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('vertical_host.invalid_lifecycle_transition', $problem->errorCode);
+        }
 
         // 3. Live PG 19 FORCE RLS negative verification when PG 19 DSN is configured
         $livePdo = $this->connectLivePg19OrNull();
@@ -253,14 +317,11 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
             $db = getenv('DB_DATABASE') ?: 'postgres';
             $user = getenv('DB_USERNAME') ?: 'postgres';
             $pass = getenv('DB_PASSWORD') ?: '';
-            try {
-                return new PDO("pgsql:host={$host};port={$port};dbname={$db}", $user, $pass, [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_TIMEOUT => 2,
-                ]);
-            } catch (PDOException) {
-                return null;
-            }
+
+            return new PDO("pgsql:host={$host};port={$port};dbname={$db}", $user, $pass, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_TIMEOUT => 2,
+            ]);
         }
 
         return null;
@@ -289,7 +350,7 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
             $ctx = $this->makeContext(self::ACCOUNT_A, self::COMPANY_A, self::ACTOR_A);
 
             $regV1 = new CompiledVerticalRegistry(['hospitality' => $this->sampleHospitalityManifest('1.0.0', ['hospitality.reservation.read'])]);
-            $inst = (new InstallAppAction($appRepo, $regV1, $sync))->execute(new InstallAppInput('hospitality'), $ctx);
+            $inst = (new InstallAppAction($appRepo, $regV1, $sync, $this->allowAllTariffGate()))->execute(new InstallAppInput('hospitality'), $ctx);
             self::assertSame(AppLifecycleState::Active, $inst->lifecycleState);
 
             $regV2 = new CompiledVerticalRegistry(['hospitality' => $this->sampleHospitalityManifest('1.1.0', ['hospitality.reservation.read', 'hospitality.folio.read'])]);
@@ -343,6 +404,20 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
             } catch (PDOException $e) {
                 self::assertSame('42501', $e->getCode());
             }
+
+            // UPDATE under `write_verticals = ''` affects 0 rows and preserves original guest_ref
+            $upd = $pdo->prepare('UPDATE vert_hospitality.htl_reservations SET guest_ref = ? WHERE id = ?');
+            $upd->execute(['GUEST-TAMPERED', $rowId]);
+            self::assertSame(0, $upd->rowCount());
+            $checkGuest = $pdo->prepare('SELECT guest_ref FROM vert_hospitality.htl_reservations WHERE id = ?');
+            $checkGuest->execute([$rowId]);
+            self::assertSame('GUEST-1', $checkGuest->fetchColumn());
+
+            // DELETE under `write_verticals = ''` affects 0 rows and preserves the row
+            $del = $pdo->prepare('DELETE FROM vert_hospitality.htl_reservations WHERE id = ?');
+            $del->execute([$rowId]);
+            self::assertSame(0, $del->rowCount());
+            self::assertSame(1, (int) $pdo->query('SELECT count(*) FROM vert_hospitality.htl_reservations')->fetchColumn());
         } finally {
             $pdo->rollBack();
         }
@@ -364,6 +439,44 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
             SQL);
         $dbName = (string) $pdo->query('SELECT current_database()')->fetchColumn();
         $pdo->exec(sprintf('REVOKE CREATE ON DATABASE "%s" FROM PUBLIC, crm_core_runtime', $dbName));
+
+        // Standalone test fixture bootstrap for `access` schema & context functions (`mod` migration does NOT touch `access`)
+        $pdo->exec(<<<'SQL'
+            CREATE SCHEMA IF NOT EXISTS access AUTHORIZATION crm_core_owner;
+
+            CREATE OR REPLACE FUNCTION access.ctx_account_id()
+                RETURNS uuid
+                LANGUAGE sql
+                STABLE
+                PARALLEL SAFE
+                SET search_path = pg_catalog, pg_temp
+            AS $fn$
+                SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid;
+            $fn$;
+
+            CREATE OR REPLACE FUNCTION access.ctx_visible_company_ids()
+                RETURNS uuid[]
+                LANGUAGE sql
+                STABLE
+                PARALLEL SAFE
+                SET search_path = pg_catalog, pg_temp
+            AS $fn$
+                SELECT COALESCE(
+                    NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), '')::uuid[],
+                    CASE
+                        WHEN NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '') IS NOT NULL
+                            THEN ARRAY[NULLIF(pg_catalog.current_setting('flexcrm.active_company_id', true), '')::uuid]
+                        WHEN NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '') IS NOT NULL
+                            THEN ARRAY[NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid]
+                        ELSE ARRAY[]::uuid[]
+                    END
+                );
+            $fn$;
+
+            GRANT USAGE ON SCHEMA access TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT EXECUTE ON FUNCTION access.ctx_account_id() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT EXECUTE ON FUNCTION access.ctx_visible_company_ids() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            SQL);
 
         $pgConn = new PostgresConnection($pdo, $dbName);
         $upTenant = new ReflectionMethod($migration, 'upTenant');
@@ -401,6 +514,32 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
             visibleScopesFunctionCall: 'access.ctx_visible_company_ids()',
             execute: true,
         );
+    }
+
+    private function allowAllTariffGate(): TariffGatePort
+    {
+        return new class implements TariffGatePort
+        {
+            public function withinRequest(Closure $work): mixed
+            {
+                return $work($this);
+            }
+
+            public function hasFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): bool
+            {
+                return true;
+            }
+
+            public function requireFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): EntitlementDecision
+            {
+                return new EntitlementDecision(max(1, $minimumEpoch), false);
+            }
+
+            public function limitFor(string $accountId, string $quotaKey, bool $write = false, int $minimumEpoch = 1, bool $localEntityCap = false): ?string
+            {
+                return null;
+            }
+        };
     }
 
     /**

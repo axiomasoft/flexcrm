@@ -75,19 +75,24 @@ final readonly class FlexCrmTenantSqlTransaction
             );
         }
 
+        $preResolvedEntitlements = $activeContext === null
+            ? $this->resolveVerticalEntitlementsInTx0($context->identity->id, $scope)
+            : [];
+
         return TenantSqlTransaction::run(
             $connection,
             null,
             fn (ConnectionInterface $db, ScopeContext $ctx): mixed => $this->guard->within($connection, $ctx, static fn (): mixed => $fn($connection)),
             $isolation,
-            customInitializer: fn (PDO $pdo): array => $this->initialize($pdo, $scope),
+            customInitializer: fn (PDO $pdo): array => $this->initialize($pdo, $scope, $preResolvedEntitlements),
         );
     }
 
     /**
+     * @param array<string, array{read_allowed: bool, write_allowed: bool, state?: string}> $preResolvedEntitlements
      * @return array{context: ScopeContext, backendPid: int}
      */
-    private function initialize(PDO $pdo, ActiveScopeFrame $frame): array
+    private function initialize(PDO $pdo, ActiveScopeFrame $frame, array $preResolvedEntitlements = []): array
     {
         $binding = $frame->isolation->binding;
         $scope = OrgScopeExtensionDecoder::requiredScope($frame->isolation);
@@ -150,6 +155,7 @@ final readonly class FlexCrmTenantSqlTransaction
             actorId: $scope['actorId'],
             companyId: $scope['companyId'],
             extensions: $extensions,
+            preResolvedEntitlements: $preResolvedEntitlements,
         );
         $extensions['flexcrm.active_company_id'] = $scope['companyId'];
         $extensions['flexcrm.read_verticals'] = $verticalGucs['read_verticals'];
@@ -245,7 +251,7 @@ final readonly class FlexCrmTenantSqlTransaction
                 }
 
                 $entState = $entitlementStates[$slot] ?? null;
-                if ($entState !== null && $entState['read_allowed'] === false) {
+                if ($entState === null || $entState['read_allowed'] !== true) {
                     continue;
                 }
 
@@ -256,7 +262,7 @@ final readonly class FlexCrmTenantSqlTransaction
                     $canReadViaSeat = true;
 
                     $entSubState = $entState['state'] ?? 'active';
-                    $entAllowsWrite = $entState === null ? true : $entState['write_allowed'];
+                    $entAllowsWrite = $entState['write_allowed'] === true;
 
                     if (
                         in_array($lifecycleState, $writableStates, true)
@@ -290,7 +296,119 @@ final readonly class FlexCrmTenantSqlTransaction
     }
 
     /**
+     * Resolves `EntitlementSnapshot v2` vertical slot states in `Tx0` strictly BEFORE opening `Tx1` (`S04`).
+     * Returns an immutable scalar map; fails closed (`[]`) when `TariffGatePort` is unbound.
+     *
+     * @return array<string, array{read_allowed: bool, write_allowed: bool, state?: string}>
+     */
+    private function resolveVerticalEntitlementsInTx0(string $accountId, ActiveScopeFrame $frame): array
+    {
+        /** @var array<string, array{read_allowed: bool, write_allowed: bool, state?: string}> $resolved */
+        $resolved = [];
+
+        $preAttached = $frame->resource->options['vertical_entitlements'] ?? null;
+        if (is_array($preAttached)) {
+            foreach ($preAttached as $slotKey => $state) {
+                if (is_string($slotKey) && is_array($state)) {
+                    $entry = [
+                        'read_allowed' => (bool) ($state['read_allowed'] ?? false),
+                        'write_allowed' => (bool) ($state['write_allowed'] ?? false),
+                    ];
+                    if (isset($state['state']) && is_string($state['state'])) {
+                        $entry['state'] = $state['state'];
+                    }
+                    $resolved[$slotKey] = $entry;
+                }
+            }
+        }
+
+        if (!$this->app->bound(TariffGatePort::class)) {
+            return $resolved;
+        }
+
+        $candidateSlots = $this->collectCandidateVerticalSlotsInTx0($frame);
+        if ($candidateSlots === []) {
+            return $resolved;
+        }
+
+        /** @var TariffGatePort $gate */
+        $gate = $this->app->make(TariffGatePort::class);
+        $gate->withinRequest(static function (TariffGatePort $scopedGate) use ($accountId, $candidateSlots, &$resolved): void {
+            foreach ($candidateSlots as $slotKey) {
+                if (isset($resolved[$slotKey])) {
+                    continue;
+                }
+                try {
+                    $resolved[$slotKey] = [
+                        'read_allowed' => $scopedGate->hasFeature($accountId, $slotKey, false),
+                        'write_allowed' => $scopedGate->hasFeature($accountId, $slotKey, true),
+                    ];
+                } catch (\Throwable) {
+                    $resolved[$slotKey] = [
+                        'read_allowed' => false,
+                        'write_allowed' => false,
+                    ];
+                }
+            }
+        });
+
+        return $resolved;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function collectCandidateVerticalSlotsInTx0(ActiveScopeFrame $frame): array
+    {
+        /** @var array<string, true> $slots */
+        $slots = [];
+
+        $optSlots = $frame->resource->options['vertical_slots'] ?? null;
+        if (is_array($optSlots)) {
+            foreach ($optSlots as $slot) {
+                if (is_string($slot) && $slot !== '') {
+                    $slots[$slot] = true;
+                }
+            }
+        }
+
+        $verticalRegistryIface = 'FlexCrm\\Modules\\VerticalHost\\Domain\\Contracts\\VerticalRegistry';
+        if ($this->app->bound($verticalRegistryIface)) {
+            $registry = $this->app->make($verticalRegistryIface);
+            if (is_object($registry) && method_exists($registry, 'allManifests')) {
+                /** @var iterable<array<string, mixed>> $manifests */
+                $manifests = $registry->allManifests();
+                foreach ($manifests as $manifest) {
+                    if (is_string($manifest['tariff_slot'] ?? null) && $manifest['tariff_slot'] !== '') {
+                        $slots[$manifest['tariff_slot']] = true;
+                    }
+                    if (is_string($manifest['companion_external_slot'] ?? null) && $manifest['companion_external_slot'] !== '') {
+                        $slots[$manifest['companion_external_slot']] = true;
+                    }
+                }
+            }
+        }
+
+        if ($this->app->bound('config')) {
+            $configRepo = $this->app->make('config');
+            if (is_object($configRepo) && method_exists($configRepo, 'get')) {
+                $cfgSlots = $configRepo->get('verticals.slots', []);
+                if (is_array($cfgSlots)) {
+                    foreach ($cfgSlots as $slot) {
+                        if (is_string($slot) && $slot !== '') {
+                            $slots[$slot] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return array_keys($slots);
+    }
+
+    /**
      * @param array<string, ?string> $extensions
+     * @param array<string, array{read_allowed: bool, write_allowed: bool, state?: string}> $preResolvedEntitlements
      * @return array{read_verticals: string, write_verticals: string}
      */
     private function initializeVerticalGucs(
@@ -299,12 +417,19 @@ final readonly class FlexCrmTenantSqlTransaction
         string $actorId,
         string $companyId,
         array $extensions,
+        array $preResolvedEntitlements = [],
     ): array {
         $regCheck = $pdo->query(
             "SELECT pg_catalog.to_regclass('mod.installed_apps') IS NOT NULL"
             ." AND pg_catalog.to_regclass('access.acc_app_seat_assignments') IS NOT NULL AS has_vertical_tables",
         );
-        $hasTablesRow = $regCheck !== false ? $regCheck->fetch(PDO::FETCH_ASSOC) : false;
+        if ($regCheck === false) {
+            return [
+                'read_verticals' => (string) ($extensions['flexcrm.read_verticals'] ?? ''),
+                'write_verticals' => (string) ($extensions['flexcrm.write_verticals'] ?? ''),
+            ];
+        }
+        $hasTablesRow = $regCheck->fetch(PDO::FETCH_ASSOC);
         $hasVerticalTables = is_array($hasTablesRow)
             && in_array($hasTablesRow['has_vertical_tables'] ?? false, [true, 1, '1', 't'], true);
 
@@ -352,23 +477,7 @@ final readonly class FlexCrmTenantSqlTransaction
                 }
             }
 
-            $entitlementStates = [];
-            if ($this->app->bound(TariffGatePort::class) && $installedApps !== []) {
-                /** @var TariffGatePort $gate */
-                $gate = $this->app->make(TariffGatePort::class);
-                foreach ($installedApps as $app) {
-                    foreach (array_filter([$app['tariff_slot'], $app['companion_external_slot']]) as $slotKey) {
-                        if (!isset($entitlementStates[$slotKey])) {
-                            $entitlementStates[$slotKey] = [
-                                'read_allowed' => $gate->hasFeature($accountId, $slotKey, false),
-                                'write_allowed' => $gate->hasFeature($accountId, $slotKey, true),
-                            ];
-                        }
-                    }
-                }
-            }
-
-            $computed = self::computeVerticalGucs($installedApps, $seatAssignments, $entitlementStates);
+            $computed = self::computeVerticalGucs($installedApps, $seatAssignments, $preResolvedEntitlements);
             $readCsv = $computed['read_verticals'];
             $writeCsv = $computed['write_verticals'];
         }
