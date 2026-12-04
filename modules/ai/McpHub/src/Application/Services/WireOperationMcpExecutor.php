@@ -8,6 +8,8 @@ use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusInput;
+use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusQuery;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use FlexCrm\Sdk\Attributes\Operation;
@@ -20,7 +22,8 @@ use SensitiveParameter;
  * - Enforces 5D narrowing ($D_1 \cap D_2 \cap D_3 \cap D_4$, including `403 access.app_seat_required` on $D_2$).
  * - Enforces W9/S11 `DynamicToolsetCatalog::assertBoundaryFreeRecursive()` (zero boundary keys, zero float).
  * - Enforces monotonic `WireDeadlineBudget >= 201ms` (`S03`).
- * - Enforces Confused-Deputy Taint Gate and 2-phase HITL `ConfirmationGate` (`at1:` RFC 8785 JCS SHA-256).
+ * - Enforces Confused-Deputy Taint Gate, Wire Dry-Run preview (`diff_preview` + `expected_entity_version`),
+ *   and 2-phase HITL `ConfirmationGate` (`at1:` RFC 8785 JCS SHA-256) + `GetConfirmationStatusQuery`.
  * - Verifies `schema_sha256` against Tool Poisoning / Rug-Pull before proxying `aifina_*` to `iFina` via
  *   `Proxyma` (`aifina_mtls_sibling` mTLS/HMAC + dedicated RFC 8707 audience token, `0` token passthrough).
  * - Dispatches native cell operations over signed Wire RPC (`FlexCrm-*` headers).
@@ -34,6 +37,11 @@ final readonly class WireOperationMcpExecutor
     public const string AIFINA_PROXYMA_PROFILE = 'aifina_mtls_sibling';
     public const string AIFINA_OAUTH_AUDIENCE = 'https://aifina.internal.flex1.ru';
     public const string AIFINA_MCP_RESOURCE = 'https://aifina.internal.flex1.ru/mcp';
+
+    /**
+     * Explicit PHP 8.6 trim mask preserving `\f` (`0x0C`) before RFC 8785 JCS canonicalization (`S02`).
+     */
+    public const string PHP86_SAFE_TRIM_MASK = " \n\r\t\v";
 
     /** @var list<string> */
     private const array TAINT_ESCALATED_CATEGORIES = [
@@ -54,11 +62,13 @@ final readonly class WireOperationMcpExecutor
      *        `(FlexMcpScopeContext $scope, string $audience, string $resource): string` issuing fresh scoped RFC 8707 token (`0` passthrough)
      * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
      *        Returns live remote `{name, description, inputSchema}` descriptor from iFina for Rug-Pull verification
-     * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int): array<string, mixed> $confirmationGateCreator
+     * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int, ?array<string, mixed>, array<string, mixed>): array<string, mixed> $confirmationGateCreator
      * @param ?Closure(FlexMcpScopeContext, string): ?array<string, mixed> $confirmationGateReader
      * @param ?Closure(): int $transactionLevelProbe
      * @param ?Closure(string, FlexMcpScopeContext, string): string $proxymaHmacSigner
      * @param ?Closure(): int $clockUnix
+     * @param ?Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $dryRunCellInvoker
+     * @param ?Closure(FlexMcpScopeContext, string, string): bool $confirmationGateVerifier
      */
     public function __construct(
         private DynamicToolsetCatalog $catalog,
@@ -74,7 +84,64 @@ final readonly class WireOperationMcpExecutor
         private ?string $proxymaHmacSecret = null,
         private ?Closure $proxymaHmacSigner = null,
         private ?Closure $clockUnix = null,
+        private ?GetConfirmationStatusQuery $confirmationStatusQuery = null,
+        private ?Closure $dryRunCellInvoker = null,
+        private ?Closure $confirmationGateVerifier = null,
+        private bool $requireServerConfirmationGate = false,
     ) {}
+
+    /**
+     * Fail-closed E10.2 factory binding real `ConfirmationGate::createGate()`, `GetConfirmationStatusQuery`,
+     * Wire Dry-Run preview, ticket verification, and `Tx0` probe with zero silent fallbacks (`S11`/`S04`/`CF-19`).
+     *
+     * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $wireCellInvoker
+     * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $dryRunCellInvoker
+     * @param Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int, ?array<string, mixed>, array<string, mixed>): array<string, mixed> $confirmationGateCreator
+     * @param Closure(FlexMcpScopeContext, string, string): bool $confirmationGateVerifier
+     * @param Closure(): int $transactionLevelProbe
+     * @param ?Closure(array<string, mixed>): array<string, mixed> $proxymaAifinaInvoker
+     * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
+     * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
+     * @param ?Closure(string, FlexMcpScopeContext, string): string $proxymaHmacSigner
+     * @param ?Closure(): int $clockUnix
+     */
+    #[\NoDiscard]
+    public static function createStrictWithConfirmationGate(
+        DynamicToolsetCatalog $catalog,
+        Closure $wireCellInvoker,
+        Closure $dryRunCellInvoker,
+        Closure $confirmationGateCreator,
+        GetConfirmationStatusQuery $confirmationStatusQuery,
+        Closure $confirmationGateVerifier,
+        Closure $transactionLevelProbe,
+        ?Closure $proxymaAifinaInvoker = null,
+        ?Closure $rfc8707AudienceTokenIssuer = null,
+        ?Closure $liveAifinaSchemaProvider = null,
+        ?JcsCanonicalizer $jcs = null,
+        #[SensitiveParameter]
+        ?string $proxymaHmacSecret = null,
+        ?Closure $proxymaHmacSigner = null,
+        ?Closure $clockUnix = null,
+    ): self {
+        return new self(
+            catalog: $catalog,
+            wireCellInvoker: $wireCellInvoker,
+            proxymaAifinaInvoker: $proxymaAifinaInvoker,
+            rfc8707AudienceTokenIssuer: $rfc8707AudienceTokenIssuer,
+            liveAifinaSchemaProvider: $liveAifinaSchemaProvider,
+            confirmationGateCreator: $confirmationGateCreator,
+            confirmationGateReader: null,
+            transactionLevelProbe: $transactionLevelProbe,
+            jcs: $jcs ?? new JcsCanonicalizer(),
+            proxymaHmacSecret: $proxymaHmacSecret,
+            proxymaHmacSigner: $proxymaHmacSigner,
+            clockUnix: $clockUnix,
+            confirmationStatusQuery: $confirmationStatusQuery,
+            dryRunCellInvoker: $dryRunCellInvoker,
+            confirmationGateVerifier: $confirmationGateVerifier,
+            requireServerConfirmationGate: true,
+        );
+    }
 
     /**
      * @param array<string, mixed> $rawArguments
@@ -168,27 +235,59 @@ final readonly class WireOperationMcpExecutor
                     $rawArguments,
                     $at1Key,
                     $taintEscalated,
+                    $remainingBudgetMs,
                 );
             }
 
-            if (! hash_equals($at1Key, $approvalTicket)) {
+            if ($this->confirmationGateVerifier !== null) {
+                $verified = ($this->confirmationGateVerifier)($scope, $toolName, $approvalTicket);
+                if (! $verified) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'ai.confirmation_gate_invalid',
+                        detail: 'Submitted ConfirmationGate approval ticket failed server-side gate verification.',
+                        context: ['tool_name' => $toolName],
+                        httpStatusOverride: 403,
+                    );
+                }
+                $at1Key = $approvalTicket;
+                if ($this->confirmationGateReader !== null) {
+                    $this->assertAuthoritativeConfirmationGateApproved(
+                        $scope,
+                        $toolName,
+                        $descriptor,
+                        $at1Key,
+                        $approvalTicket,
+                        $taintEscalated,
+                    );
+                }
+            } elseif ($this->requireServerConfirmationGate) {
                 throw new DomainProblem(
-                    category: ProblemCategory::Authorization,
-                    errorCode: 'ai.confirmation_gate_invalid',
-                    detail: 'Submitted ConfirmationGate at1: JCS hash does not match canonical tool payload.',
-                    context: ['tool_name' => $toolName],
-                    httpStatusOverride: 403,
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'ai.confirmation_gate_verifier_unavailable',
+                    detail: 'Strict ConfirmationGate verifier is not configured.',
+                    httpStatusOverride: 503,
+                );
+            } else {
+                if (! hash_equals($at1Key, $approvalTicket)) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'ai.confirmation_gate_invalid',
+                        detail: 'Submitted ConfirmationGate at1: JCS hash does not match canonical tool payload.',
+                        context: ['tool_name' => $toolName],
+                        httpStatusOverride: 403,
+                    );
+                }
+
+                $this->assertAuthoritativeConfirmationGateApproved(
+                    $scope,
+                    $toolName,
+                    $descriptor,
+                    $at1Key,
+                    $approvalTicket,
+                    $taintEscalated,
                 );
             }
-
-            $this->assertAuthoritativeConfirmationGateApproved(
-                $scope,
-                $toolName,
-                $descriptor,
-                $at1Key,
-                $approvalTicket,
-                $taintEscalated,
-            );
         }
 
         if (($descriptor['owner_cell'] ?? '') === 'federated' || str_starts_with($toolName, 'aifina_')) {
@@ -211,7 +310,7 @@ final readonly class WireOperationMcpExecutor
     }
 
     /**
-     * Computes `at1:<sha256>` over RFC 8785 JCS `{account_id, company_id, tool, args}`
+     * Computes `at1:<sha256>` over RFC 8785 JCS `{account_id, company_id, tool, args, entity_id, expected_version}`
      * using explicit PHP 8.6 whitespace mask `trim($v, " \n\r\t\v")` (preserving `\f`).
      *
      * @param array<string, mixed> $arguments
@@ -221,12 +320,16 @@ final readonly class WireOperationMcpExecutor
         FlexMcpScopeContext $scope,
         string $toolName,
         array $arguments,
+        ?string $entityId = null,
+        ?int $expectedVersion = null,
     ): string {
         $canonicalPayload = $this->jcs->canonicalizeValue([
-            'account_id' => trim($scope->accountId, " \n\r\t\v"),
-            'company_id' => trim($scope->companyId, " \n\r\t\v"),
-            'tool' => trim($toolName, " \n\r\t\v"),
-            'args' => $arguments,
+            'account_id' => trim($scope->accountId, self::PHP86_SAFE_TRIM_MASK),
+            'company_id' => trim($scope->companyId, self::PHP86_SAFE_TRIM_MASK),
+            'tool' => trim($toolName, self::PHP86_SAFE_TRIM_MASK),
+            'args' => self::sanitizeStringsRecursive($arguments),
+            'entity_id' => $entityId !== null ? trim($entityId, self::PHP86_SAFE_TRIM_MASK) : null,
+            'expected_version' => $expectedVersion,
         ], true);
 
         return 'at1:'.hash('sha256', $canonicalPayload);
@@ -564,9 +667,41 @@ final readonly class WireOperationMcpExecutor
 
         if ($toolName === 'mcp_confirmation_status') {
             $gateId = is_string($rawArguments['gate_id'] ?? null) ? $rawArguments['gate_id'] : '';
-            $gate = $this->confirmationGateReader !== null
-                ? ($this->confirmationGateReader)($scope, $gateId)
-                : null;
+
+            if ($this->confirmationStatusQuery !== null) {
+                $statusOut = $this->confirmationStatusQuery->executeWithScope(
+                    new GetConfirmationStatusInput($gateId),
+                    $scope,
+                );
+                $structuredStatus = [
+                    'gate_id' => $statusOut->gateId,
+                    'status' => $statusOut->status,
+                    'remaining_ttl_seconds' => $statusOut->remainingTtlSeconds,
+                    'tool_name' => $statusOut->toolName,
+                    'outcome' => $statusOut->outcomeJson !== null
+                        ? json_decode($statusOut->outcomeJson, true, 64, JSON_THROW_ON_ERROR)
+                        : null,
+                ];
+
+                return [
+                    'resultType' => 'complete',
+                    'isError' => false,
+                    'ttlMs' => 0,
+                    'cacheScope' => 'none',
+                    'structuredContent' => $this->stripBoundaryKeysRecursive($structuredStatus),
+                ];
+            }
+
+            if ($this->confirmationGateReader === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'ai.confirmation_gate_unavailable',
+                    detail: 'ConfirmationGate status query/reader is not configured.',
+                    httpStatusOverride: 503,
+                );
+            }
+
+            $gate = ($this->confirmationGateReader)($scope, $gateId);
             if ($gate === null) {
                 throw new DomainProblem(
                     category: ProblemCategory::NotFound,
@@ -620,6 +755,8 @@ final readonly class WireOperationMcpExecutor
     }
 
     /**
+     * Phase 1 (`WireOperationMcpExecutor` -> Wire Dry-Run -> `ConfirmationGate::createGate` -> `InputRequiredResult`).
+     *
      * @param array<string, mixed> $descriptor
      * @param array<string, mixed> $arguments
      * @return array<string, mixed>
@@ -631,18 +768,85 @@ final readonly class WireOperationMcpExecutor
         array $arguments,
         string $at1Key,
         bool $taintEscalated,
+        int $remainingBudgetMs,
     ): array {
         $policy = is_array($descriptor['confirmation_policy'] ?? null) ? $descriptor['confirmation_policy'] : [];
         $ttlSeconds = is_int($policy['ttl_seconds'] ?? null) ? min(300, max(30, $policy['ttl_seconds'])) : 300;
-        $fourEyes = (bool) ($policy['four_eyes_required'] ?? false);
+        $fourEyes = (bool) ($policy['four_eyes_required'] ?? false)
+            || ($policy['mode'] ?? null) === 'always_two_phase';
 
-        $gateRecord = $this->confirmationGateCreator !== null
-            ? ($this->confirmationGateCreator)($scope, $toolName, $arguments, $at1Key, $taintEscalated, $ttlSeconds)
-            : [
+        $dryRunData = null;
+        $entityId = null;
+        $expectedVersion = null;
+        /** @var array<string, mixed> $diffPreview */
+        $diffPreview = [];
+
+        if ($this->dryRunCellInvoker !== null) {
+            $ownerCell = (string) ($descriptor['owner_cell'] ?? 'ai');
+            $operationId = (string) ($descriptor['operation_id'] ?? 'mcp.'.$toolName.'.dry_run');
+            $dryRunHeaders = [
+                'FlexCrm-Account-Id' => $scope->accountId,
+                'FlexCrm-Company-Id' => $scope->companyId,
+                'FlexCrm-Actor-Id' => $scope->actorId,
+                'FlexCrm-Active-Role-Id' => $scope->activeRoleId,
+                'FlexCrm-Policy-Epoch' => (string) $scope->policyEpoch,
+                'FlexCrm-Host-Scope-Hash' => $scope->hostScopeHash,
+                'FlexCrm-Caller-Cell' => 'ai',
+                'FlexCrm-Dry-Run' => 'true',
+                'FlexCrm-Deadline-Remaining-Ms' => (string) $remainingBudgetMs,
+            ];
+
+            $dryRunData = ($this->dryRunCellInvoker)(
+                $ownerCell,
+                $operationId,
+                $arguments,
+                $dryRunHeaders,
+                $remainingBudgetMs,
+            );
+
+            $entityId = is_string($dryRunData['entity_id'] ?? null) ? $dryRunData['entity_id'] : null;
+            $expectedVersion = is_int($dryRunData['expected_entity_version'] ?? null)
+                ? $dryRunData['expected_entity_version']
+                : null;
+            if (is_array($dryRunData['diff_preview'] ?? null)) {
+                /** @var array<string, mixed> $preview */
+                $preview = $dryRunData['diff_preview'];
+                $diffPreview = $preview;
+            }
+
+            $at1Key = $this->computeAt1IdempotencyKey($scope, $toolName, $arguments, $entityId, $expectedVersion);
+        }
+
+        if ($this->confirmationGateCreator !== null) {
+            $gateRecord = ($this->confirmationGateCreator)(
+                $scope,
+                $toolName,
+                $arguments,
+                $at1Key,
+                $taintEscalated,
+                $ttlSeconds,
+                $dryRunData,
+                $descriptor,
+            );
+        } elseif ($this->requireServerConfirmationGate) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.confirmation_gate_unavailable',
+                detail: 'ConfirmationGate creator is not configured for strict 2-phase HITL execution.',
+                httpStatusOverride: 503,
+            );
+        } else {
+            $gateRecord = [
                 'gate_id' => 'gate_'.substr(hash('sha256', $at1Key.'|'.$scope->hostScopeHash), 0, 24),
                 'status' => 'awaiting_human_approval',
                 'ttl_seconds' => $ttlSeconds,
+                'payload_jcs_hash' => $at1Key,
             ];
+        }
+
+        $effectiveAt1Hash = is_string($gateRecord['payload_jcs_hash'] ?? null)
+            ? $gateRecord['payload_jcs_hash']
+            : $at1Key;
 
         return [
             'resultType' => 'input_required',
@@ -651,10 +855,14 @@ final readonly class WireOperationMcpExecutor
             'cacheScope' => 'none',
             'inputRequired' => [
                 'kind' => 'confirmation_gate',
+                'method' => 'elicitation/create',
                 'gate_id' => $gateRecord['gate_id'] ?? '',
                 'status' => 'awaiting_human_approval',
                 'tool_name' => $toolName,
-                'payload_jcs_hash' => $at1Key,
+                'entity_id' => $entityId,
+                'expected_entity_version' => $expectedVersion,
+                'diff_preview' => $this->stripBoundaryKeysRecursive($diffPreview),
+                'payload_jcs_hash' => $effectiveAt1Hash,
                 'ttl_seconds' => $ttlSeconds,
                 'four_eyes_required' => $fourEyes,
                 'taint_escalated' => $taintEscalated,
@@ -662,7 +870,10 @@ final readonly class WireOperationMcpExecutor
             'structuredContent' => [
                 'status' => 'awaiting_human_approval',
                 'gate_id' => $gateRecord['gate_id'] ?? '',
-                'payload_jcs_hash' => $at1Key,
+                'entity_id' => $entityId,
+                'expected_entity_version' => $expectedVersion,
+                'diff_preview' => $this->stripBoundaryKeysRecursive($diffPreview),
+                'payload_jcs_hash' => $effectiveAt1Hash,
                 'ttl_seconds' => $ttlSeconds,
                 'four_eyes_required' => $fourEyes,
                 'taint_escalated' => $taintEscalated,
@@ -803,6 +1014,27 @@ final readonly class WireOperationMcpExecutor
                 );
             }
         }
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
+     */
+    private static function sanitizeStringsRecursive(array $values): array
+    {
+        $clean = [];
+        foreach ($values as $key => $value) {
+            $cleanKey = is_string($key) ? trim($key, self::PHP86_SAFE_TRIM_MASK) : $key;
+            if (is_string($value)) {
+                $clean[$cleanKey] = trim($value, self::PHP86_SAFE_TRIM_MASK);
+            } elseif (is_array($value)) {
+                $clean[$cleanKey] = self::sanitizeStringsRecursive($value);
+            } else {
+                $clean[$cleanKey] = $value;
+            }
+        }
+
+        return $clean;
     }
 
     /**

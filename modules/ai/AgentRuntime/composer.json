@@ -15,12 +15,18 @@
         "agentools/platform-postgres": "0.1.0",
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "wapmorgan/morphos": "3.2.30"
     },
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\AgentRuntime\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\AgentRuntime\\Tests\\": "tests/"
         }
     }
 }

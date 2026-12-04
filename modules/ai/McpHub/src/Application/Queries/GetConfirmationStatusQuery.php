@@ -59,15 +59,38 @@ final readonly class GetConfirmationStatusQuery
     public const string LOGICAL_TOOL = 'mcp.confirmation_status';
 
     /**
-     * @param ?Closure(FlexMcpScopeContext, string): ?array<string, mixed> $gateReader
+     * @param Closure(FlexMcpScopeContext, string): ?array<string, mixed> $gateReader
+     *        Fail-closed required reader backed by `AgentRuntime\Application\Services\ConfirmationGate::getGateStatus()`.
      * @param ?Closure(OperationContext): FlexMcpScopeContext $scopeResolver
      * @param ?Closure(): int $monotonicClock
      */
     public function __construct(
-        private ?Closure $gateReader = null,
+        private Closure $gateReader,
         private ?Closure $scopeResolver = null,
         private ?Closure $monotonicClock = null,
     ) {}
+
+    /**
+     * Adapts `ConfirmationGate::getGateStatus(string $accountId, string $companyId, string $gateId)`
+     * without introducing a cross-module internal dependency (`modules-ai.yaml`).
+     *
+     * @param Closure(string, string, string): ?array<string, mixed> $confirmationGateStatusReader
+     * @param ?Closure(OperationContext): FlexMcpScopeContext $scopeResolver
+     */
+    #[\NoDiscard]
+    public static function fromConfirmationGateStatusReader(
+        Closure $confirmationGateStatusReader,
+        ?Closure $scopeResolver = null,
+    ): self {
+        return new self(
+            gateReader: static fn (FlexMcpScopeContext $scope, string $gateId): ?array => $confirmationGateStatusReader(
+                $scope->accountId,
+                $scope->companyId,
+                $gateId,
+            ),
+            scopeResolver: $scopeResolver,
+        );
+    }
 
     #[\NoDiscard]
     public function execute(GetConfirmationStatusInput $input, OperationContext $ctx): GetConfirmationStatusOutput
@@ -92,12 +115,22 @@ final readonly class GetConfirmationStatusQuery
         GetConfirmationStatusInput $input,
         FlexMcpScopeContext $scope,
     ): GetConfirmationStatusOutput {
-        $gate = $this->gateReader !== null ? ($this->gateReader)($scope, $input->gateId) : null;
+        $gateId = trim($input->gateId, " \n\r\t\v");
+        if ($gateId === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'ai.confirmation_gate_id_invalid',
+                detail: 'ConfirmationGate gate_id must not be empty.',
+                httpStatusOverride: 422,
+            );
+        }
+
+        $gate = ($this->gateReader)($scope, $gateId);
         if ($gate === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
                 errorCode: 'ai.confirmation_gate_not_found',
-                detail: sprintf('ConfirmationGate "%s" was not found.', $input->gateId),
+                detail: sprintf('ConfirmationGate "%s" was not found.', $gateId),
                 httpStatusOverride: 404,
             );
         }
@@ -107,9 +140,9 @@ final readonly class GetConfirmationStatusQuery
             : null;
 
         return new GetConfirmationStatusOutput(
-            gateId: (string) ($gate['gate_id'] ?? $input->gateId),
+            gateId: (string) ($gate['gate_id'] ?? $gateId),
             status: (string) ($gate['status'] ?? 'pending'),
-            remainingTtlSeconds: isset($gate['remaining_ttl_seconds']) ? (int) $gate['remaining_ttl_seconds'] : 0,
+            remainingTtlSeconds: isset($gate['remaining_ttl_seconds']) ? max(0, (int) $gate['remaining_ttl_seconds']) : 0,
             toolName: (string) ($gate['tool_name'] ?? ''),
             outcomeJson: $outcomeJson,
         );

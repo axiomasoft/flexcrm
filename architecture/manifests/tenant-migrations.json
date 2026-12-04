@@ -1449,6 +1449,43 @@
         },
         {
             "seq": 74,
+            "migration_id": "ai:2026_12_10_000100_create_ai_agt_schema_and_tables",
+            "cell": "ai",
+            "phase": "core_cells",
+            "path": "apps/ai/database/migrations/2026_12_10_000100_create_ai_agt_schema_and_tables.php",
+            "checksum_sha256": "783556f567d345b9b2da50fb62ad8711857faab0e9dcc80fa22b5bff7cbb63c6",
+            "target_schemas": [
+                "ai_agt"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "ai:2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls"
+            ]
+        },
+        {
+            "seq": 75,
+            "migration_id": "ai:2026_12_10_000200_create_ai_llm_dispatch_guards_table",
+            "cell": "ai",
+            "phase": "core_cells",
+            "path": "apps/ai/database/migrations/2026_12_10_000200_create_ai_llm_dispatch_guards_table.php",
+            "checksum_sha256": "ffdf5c126c25672726cecd78ea42cf9acc2cc5d166efee3f8ef8a9864207b0bf",
+            "target_schemas": [
+                "ai"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table",
+                "ai:2026_12_10_000100_create_ai_agt_schema_and_tables"
+            ]
+        },
+        {
+            "seq": 76,
             "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1468,7 +1505,7 @@
             ]
         },
         {
-            "seq": 75,
+            "seq": 77,
             "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1488,7 +1525,7 @@
             ]
         },
         {
-            "seq": 76,
+            "seq": 78,
             "migration_id": "vertical:2026_01_01_000100_create_vert_construction_schema",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1507,7 +1544,7 @@
             ]
         },
         {
-            "seq": 77,
+            "seq": 79,
             "migration_id": "vertical:2026_01_01_000200_apply_vert_construction_rls",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1526,7 +1563,7 @@
             ]
         },
         {
-            "seq": 78,
+            "seq": 80,
             "migration_id": "vertical:2026_01_01_000100_create_vert_hospitality_schema",
             "cell": "vertical",
             "vertical_slug": "hospitality",
@@ -1545,7 +1582,7 @@
             ]
         },
         {
-            "seq": 79,
+            "seq": 81,
             "migration_id": "vertical:2026_01_01_000200_apply_vert_hospitality_rls",
             "cell": "vertical",
             "vertical_slug": "hospitality",
