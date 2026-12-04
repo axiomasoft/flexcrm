@@ -2083,6 +2083,76 @@
         "active_role",
         "sheets.workbook.create"
       ]
+    },
+    "files.legal_hold.release": {
+      "method": "POST",
+      "path": "/internal/v1/files/legal-holds/release",
+      "callers": [
+        "central",
+        "crm",
+        "ai"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "legal_hold_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dual_control_approver_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "release_reason": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 2000
+          },
+          "confirmation_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^at1:[A-Za-z0-9_.-]{4,124}$"
+          }
+        },
+        "required": [
+          "legal_hold_id",
+          "dual_control_approver_id",
+          "release_reason"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "legal_hold_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "const": "released"
+            },
+            "released_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "legal_hold_id",
+            "status",
+            "released_at"
+          ]
+        }
+      },
+      "authorization": [
+        "active_role",
+        "files.legal_hold.release",
+        "sod_4_eyes",
+        "hitl_at1"
+      ]
     }
   }
 }

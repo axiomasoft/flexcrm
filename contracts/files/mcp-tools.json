@@ -1411,5 +1411,119 @@
         "tariff_feature": "sheets.core.enabled",
         "wire_name": "sheets_export_range_csv",
         "x-flexcrm-logical-tool": "sheets.export_range_csv"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": 300,
+        "contract_hash": "sha-256:d2ef75e8c411609d5b86163de3800e25da4d0c7c50939ce51de5cf0528b8feb7",
+        "description": "Place a statutory 402-FZ or litigation legal hold on a node, folder subtree, or entity drive following human confirmation.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "external_ref": {
+                    "maxLength": 255,
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "hold_category": {
+                    "enum": [
+                        "402fz_accounting_primary",
+                        "litigation",
+                        "tax_audit",
+                        "regulatory_investigation"
+                    ],
+                    "type": "string"
+                },
+                "legal_basis_code": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "reason": {
+                    "maxLength": 2000,
+                    "minLength": 15,
+                    "type": "string"
+                },
+                "retain_until": {
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "scope_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "scope_type": {
+                    "enum": [
+                        "node",
+                        "folder_subtree",
+                        "entity_drive"
+                    ],
+                    "type": "string"
+                }
+            },
+            "required": [
+                "scope_type",
+                "scope_id",
+                "hold_category",
+                "legal_basis_code",
+                "reason"
+            ],
+            "type": "object"
+        },
+        "name": "files_place_legal_hold",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.legal_hold.place",
+        "requires_confirmation": true,
+        "risk_class": "mutate_irreversible",
+        "tariff_feature": "compliance.legal_hold.enabled",
+        "wire_name": "files_place_legal_hold",
+        "x-flexcrm-logical-tool": "vaulter.place_legal_hold"
+    },
+    {
+        "cache_scope": "principal",
+        "confirmation_ttl_seconds": 300,
+        "contract_hash": "sha-256:c294a727fed422a4bc9d3bc571d19ed7eadc5b8e31d02fc03dd2ca3c750f7b11",
+        "description": "Release an active legal hold with mandatory 4-eyes separation of duties and human confirmation.",
+        "idempotency_required": true,
+        "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+                "dual_control_approver_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "legal_hold_id": {
+                    "format": "uuid",
+                    "type": "string"
+                },
+                "release_reason": {
+                    "maxLength": 2000,
+                    "minLength": 20,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "legal_hold_id",
+                "dual_control_approver_id",
+                "release_reason"
+            ],
+            "type": "object"
+        },
+        "name": "files_release_legal_hold",
+        "pii_redaction_mode": "mask_152fz",
+        "pinned": false,
+        "required_capability": "files.legal_hold.release",
+        "requires_confirmation": true,
+        "risk_class": "mutate_irreversible",
+        "tariff_feature": "compliance.legal_hold.enabled",
+        "wire_name": "files_release_legal_hold",
+        "x-flexcrm-logical-tool": "vaulter.release_legal_hold"
     }
 ]
