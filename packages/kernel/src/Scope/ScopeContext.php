@@ -89,9 +89,7 @@ final readonly class ScopeContext
             }
         }
 
-        if ($this->statementTimeoutMs !== null && $this->statementTimeoutMs < 1) {
-            throw new InvalidArgumentException('statementTimeoutMs must be strictly positive (>= 1 ms).');
-        }
+        self::assertValidStatementTimeout($this->statementTimeoutMs);
 
         if ($this->binding !== null) {
             if (! $this->verifyBinding) {
@@ -191,24 +189,9 @@ final readonly class ScopeContext
             return $this;
         }
 
-        return new self(
-            gucPrefix: $this->gucPrefix,
-            accountId: $this->accountId,
-            incarnation: $this->incarnation,
-            scopeId: $this->scopeId,
-            scopeMode: $this->scopeMode,
-            visibleScopeIds: $this->visibleScopeIds,
-            actorId: $this->actorId,
-            activeRoleId: $this->activeRoleId,
-            searchPath: $this->searchPath,
-            extensionGucs: $this->extensionGucs,
-            activeRoleSlug: $this->activeRoleSlug,
-            scopeGucNoun: $this->scopeGucNoun,
-            scopeDescriptor: $this->scopeDescriptor,
-            binding: $this->binding,
-            verifyBinding: $this->verifyBinding,
-            statementTimeoutMs: $statementTimeoutMs,
-        );
+        self::assertValidStatementTimeout($statementTimeoutMs);
+
+        return clone($this, ['statementTimeoutMs' => $statementTimeoutMs]);
     }
 
     /** @return list<string|int|null|list<string>|array<string, ?string>> */
@@ -232,6 +215,13 @@ final readonly class ScopeContext
             $this->statementTimeoutMs,
             $this->extensionGucs,
         ];
+    }
+
+    private static function assertValidStatementTimeout(?int $timeoutMs): void
+    {
+        if ($timeoutMs !== null && $timeoutMs < 1) {
+            throw new InvalidArgumentException('statementTimeoutMs must be strictly positive (>= 1 ms).');
+        }
     }
 
     private static function assertSafeNonEmpty(string $value, string $field): void
