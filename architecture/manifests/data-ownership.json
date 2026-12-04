@@ -628,58 +628,37 @@
                     "owner_role": "crm_core_owner",
                     "migration_order": 98,
                     "rls_mode": "enable_and_force",
+                    "rls_posture": "enable_force_rls_4_permissive_4_restrictive",
+                    "schema_set_name": "vert-construction",
                     "additional_rls_policies": [
-                        "restrictive_subcontractor_access_command_specific_fail_closed"
+                        "restrictive_vertical_entitlement_4_command_initplan",
+                        "guard_finalized_ks2_immutability_402fz"
                     ],
-                    "physical_table_count": 17,
+                    "physical_table_count": 9,
                     "subcontractor_rls_partition": {
-                        "gc_commercial_hard_denied": 11,
-                        "subcontractor_scoped": 6,
+                        "internal_only_hidden_fields": [
+                            "internal_cost_cap_minor",
+                            "internal_margin_minor",
+                            "internal_unit_cost_minor"
+                        ],
+                        "subcontractor_scoped": 4,
                         "subcontractor_scoped_tables": [
-                            "cns_subcontractor_access",
-                            "cns_objects",
+                            "cns_site_contractors",
+                            "cns_sites",
                             "cns_work_orders",
-                            "cns_works",
-                            "cns_ks_acts",
-                            "cns_ks_act_lines"
+                            "cns_work_order_progress"
                         ]
                     },
                     "key_tables": [
-                        "cns_objects",
-                        "cns_wbs_nodes",
-                        "cns_intercompany_contracts",
-                        "cns_subcontractor_access",
+                        "cns_sites",
                         "cns_estimates",
-                        "cns_estimate_sections",
                         "cns_estimate_items",
-                        "cns_estimate_resources",
-                        "cns_estimate_coefficients",
-                        "cns_change_orders",
-                        "cns_requests",
-                        "cns_request_items",
                         "cns_work_orders",
-                        "cns_works",
-                        "cns_ks_acts",
-                        "cns_ks_act_lines",
-                        "cns_external_submissions"
-                    ],
-                    "logical_projections": [
-                        {
-                            "name": "cns_ks3_certificates",
-                            "backed_by": "vert_construction.cns_ks_acts (act_kind IN ('ks3', 'ks2_ks3_bundle'))"
-                        },
-                        {
-                            "name": "cns_daily_logs",
-                            "backed_by": "vert_construction.cns_works (KS-6a daily progress log)"
-                        },
-                        {
-                            "name": "cns_smeta_audit_runs",
-                            "backed_by": "vert_construction.cns_estimates.validation_report_json + ai.ai_agent_runs_overlay"
-                        },
-                        {
-                            "name": "cns_material_balances",
-                            "backed_by": "computed from vert_construction.cns_request_items (fulfilled procurement) minus vert_construction.cns_works / vert_construction.cns_estimate_resources consumption"
-                        }
+                        "cns_work_order_progress",
+                        "cns_ks2_acts",
+                        "cns_ks2_lines",
+                        "cns_ks3_certificates",
+                        "cns_site_contractors"
                     ]
                 },
                 {

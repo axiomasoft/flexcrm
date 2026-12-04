@@ -1,0 +1,80 @@
+deptrac:
+  paths:
+    - ../../modules/verticals/Construction/src
+  exclude_files:
+    - '#/(?:tests|vendor|\.private-vendor|storage|database|migrations|bootstrap/cache)/#'
+    - '#/src/Domain/ConstructionVerticalModule\.php$#'
+    - '#/src/Domain/ConstructionExtensionPlugin\.php$#'
+    - '#/src/Infrastructure/Eloquent/#'
+    - '#/src/Infrastructure/Smeta/#'
+    - '#/src/Infrastructure/Egress/#'
+    - '#/src/Infrastructure/ConstructionServiceProvider\.php$#'
+    - '#/src/Infrastructure/ChatomVerticalDiscussionAdapter\.php$#'
+    - '#/src/Infrastructure/VaulterObjectDriveAdapter\.php$#'
+    - '#/src/Infrastructure/DynamicProcessApprovalAdapter\.php$#'
+    - '#/src/Presentation/Http/#'
+  layers:
+    - name: PhpInternal
+      collectors:
+        - { type: classLike, value: '^(?:NoDiscard|Override|SensitiveParameter|Deprecated|Attribute|DateTime|DOM|InvalidArgumentException|RuntimeException|Stringable|Closure)' }
+    - name: ChassisKernel
+      collectors:
+        - { type: classLike, value: '^FlexChassis\\Kernel\\' }
+    - name: FlexCrmSdk
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Sdk\\' }
+    - name: BrickMath
+      collectors:
+        - { type: classLike, value: '^Brick\\Math\\' }
+    - name: FrameworkDb
+      collectors:
+        - { type: classLike, value: '^Illuminate\\Database\\ConnectionInterface$' }
+    - name: Vertical_Construction_Contracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Domain\\Contracts\\' }
+    - name: Vertical_Construction_Domain
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Domain\\(?:Entities|ValueObjects|Policies)\\' }
+    - name: Vertical_Construction_Application
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Application\\' }
+    - name: Vertical_Construction_Infrastructure
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Infrastructure\\' }
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\ConstructionModule$' }
+    - name: Vertical_Construction_Presentation
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Presentation\\' }
+  ruleset:
+    Vertical_Construction_Contracts:
+      - PhpInternal
+      - Vertical_Construction_Domain
+    Vertical_Construction_Domain:
+      - PhpInternal
+      - ChassisKernel
+      - FlexCrmSdk
+      - BrickMath
+      - Vertical_Construction_Domain
+    Vertical_Construction_Application:
+      - PhpInternal
+      - ChassisKernel
+      - FlexCrmSdk
+      - BrickMath
+      - FrameworkDb
+      - Vertical_Construction_Contracts
+      - Vertical_Construction_Domain
+      - Vertical_Construction_Infrastructure
+      - Vertical_Construction_Presentation
+    Vertical_Construction_Infrastructure:
+      - PhpInternal
+      - ChassisKernel
+      - FlexCrmSdk
+      - BrickMath
+      - FrameworkDb
+      - Vertical_Construction_Contracts
+      - Vertical_Construction_Domain
+    Vertical_Construction_Presentation:
+      - PhpInternal
+      - BrickMath
+      - Vertical_Construction_Domain
+  skip_violations: {}

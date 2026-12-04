@@ -1,0 +1,426 @@
+{
+  "manifest_schema_version": "2.0",
+  "app_code": "axiomasoft.construction",
+  "slug": "construction",
+  "version": "2.1.0",
+  "delivery_tier": "native_vertical",
+  "trust_tier": "first_party_native",
+  "tariff_slot": "app:construction",
+  "companion_external_slot": "app:construction_external",
+  "rest_prefix": "/api/v1/apps/construction",
+  "display": {
+    "title_i18n_key": "apps.construction.title",
+    "description_i18n_key": "apps.construction.description",
+    "category": "construction",
+    "icon": "hard-hat"
+  },
+  "licensing": {
+    "mode": "per_seat_subset",
+    "min_seats": 1,
+    "max_seats": null,
+    "grace_period_days": 14,
+    "owner_bypass_forbidden": true
+  },
+  "database": {
+    "schema_name": "vert_construction",
+    "schema_set_name": "vert-construction",
+    "table_prefix": "cns_",
+    "rls_posture": "enable_force_rls_4_permissive_4_restrictive",
+    "zero_runtime_ddl": true,
+    "required_pg_extensions": ["ltree"]
+  },
+  "php_entrypoints": {
+    "module_class": "FlexCrm\\Verticals\\Construction\\ConstructionModule",
+    "packman_adapter_class": "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Packman\\PackmanVerticalAdapter",
+    "composition_over_inheritance": true
+  },
+  "permissions": {
+    "requires_app_seat": true,
+    "catalog": [
+      {
+        "key": "construction.sites.view",
+        "scope_support": ["own", "department", "department_tree", "company", "holding_subtree", "holding_all", "assigned_object"],
+        "fls_fields": ["internal_cost_cap_minor"],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.sites.create",
+        "scope_support": ["company", "holding_subtree"],
+        "fls_fields": ["internal_cost_cap_minor"],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.sites.edit_wbs",
+        "scope_support": ["company", "holding_subtree"],
+        "fls_fields": ["internal_cost_cap_minor"],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.estimates.view",
+        "scope_support": ["company", "holding_subtree", "holding_all"],
+        "fls_fields": ["internal_margin_minor", "internal_unit_cost_minor"],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "construction.estimates.import",
+        "scope_support": ["company"],
+        "fls_fields": ["internal_margin_minor", "internal_unit_cost_minor"],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "construction.estimates.validate",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.estimates.approve",
+        "scope_support": ["company"],
+        "fls_fields": ["internal_margin_minor"],
+        "risk_class": "critical"
+      },
+      {
+        "key": "construction.work_orders.view",
+        "scope_support": ["own", "department", "company", "assigned_object"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.work_orders.create",
+        "scope_support": ["department", "company"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.work_orders.report_progress",
+        "scope_support": ["own", "assigned_object", "company"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.work_orders.accept_progress",
+        "scope_support": ["department", "company"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "construction.ks2.view",
+        "scope_support": ["company", "holding_subtree", "holding_all", "assigned_object"],
+        "fls_fields": [],
+        "risk_class": "standard"
+      },
+      {
+        "key": "construction.ks2.generate",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "sensitive"
+      },
+      {
+        "key": "construction.ks2.finalize",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "critical"
+      },
+      {
+        "key": "construction.ks2.dispatch_edo",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "critical"
+      },
+      {
+        "key": "construction.contractors.manage",
+        "scope_support": ["company"],
+        "fls_fields": [],
+        "risk_class": "critical"
+      }
+    ],
+    "role_presets": [
+      {
+        "key": "construction.pto_engineer",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "construction.sites.view",
+          "construction.sites.create",
+          "construction.sites.edit_wbs",
+          "construction.estimates.view",
+          "construction.estimates.import",
+          "construction.estimates.validate",
+          "construction.work_orders.view",
+          "construction.work_orders.create",
+          "construction.work_orders.accept_progress",
+          "construction.ks2.view",
+          "construction.ks2.generate"
+        ]
+      },
+      {
+        "key": "construction.foreman",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "construction.sites.view",
+          "construction.work_orders.view",
+          "construction.work_orders.report_progress",
+          "construction.ks2.view"
+        ]
+      },
+      {
+        "key": "construction.project_director",
+        "seat_kind": "internal_crm_user",
+        "grants": [
+          "construction.sites.view",
+          "construction.sites.create",
+          "construction.sites.edit_wbs",
+          "construction.estimates.view",
+          "construction.estimates.import",
+          "construction.estimates.validate",
+          "construction.estimates.approve",
+          "construction.work_orders.view",
+          "construction.work_orders.create",
+          "construction.work_orders.report_progress",
+          "construction.work_orders.accept_progress",
+          "construction.ks2.view",
+          "construction.ks2.generate",
+          "construction.ks2.finalize",
+          "construction.ks2.dispatch_edo",
+          "construction.contractors.manage"
+        ]
+      },
+      {
+        "key": "construction.subcontractor_viewer",
+        "seat_kind": "external_standalone",
+        "grants": [
+          "construction.sites.view",
+          "construction.work_orders.view",
+          "construction.ks2.view"
+        ]
+      },
+      {
+        "key": "construction.subcontractor_foreman",
+        "seat_kind": "external_standalone",
+        "grants": [
+          "construction.sites.view",
+          "construction.work_orders.view",
+          "construction.work_orders.report_progress",
+          "construction.ks2.view"
+        ]
+      }
+    ]
+  },
+  "entity_types": [
+    {
+      "type_key": "construction.site",
+      "acl_authority_permission": "construction.sites.view",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": false,
+      "drive_profile": {
+        "profile_code": "construction_site_drive",
+        "default_subfolders": ["estimates", "drawings", "ks2_ks3", "photos"],
+        "uses_principal_group_urn": true
+      },
+      "discussion_profile": {
+        "enabled": true,
+        "auto_create_channel": true,
+        "supports_internal_whisper": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "pseudonymize_pii_keep_ledger",
+        "statutory_retention_days": 1825
+      }
+    },
+    {
+      "type_key": "construction.estimate",
+      "acl_authority_permission": "construction.estimates.view",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": true,
+      "drive_profile": {
+        "profile_code": "construction_estimate_drive",
+        "default_subfolders": ["source_gge", "validation_reports"],
+        "uses_principal_group_urn": true
+      },
+      "discussion_profile": {
+        "enabled": true,
+        "auto_create_channel": false,
+        "supports_internal_whisper": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "immutable_statutory_hold",
+        "statutory_retention_days": 1825
+      }
+    },
+    {
+      "type_key": "construction.work_order",
+      "acl_authority_permission": "construction.work_orders.view",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": true,
+      "drive_profile": {
+        "profile_code": "construction_work_order_drive",
+        "default_subfolders": ["ks6a_evidence", "executive_schemes"],
+        "uses_principal_group_urn": true
+      },
+      "discussion_profile": {
+        "enabled": true,
+        "auto_create_channel": true,
+        "supports_internal_whisper": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "pseudonymize_pii_keep_ledger",
+        "statutory_retention_days": 1825
+      }
+    },
+    {
+      "type_key": "construction.ks2_act",
+      "acl_authority_permission": "construction.ks2.view",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": true,
+      "drive_profile": {
+        "profile_code": "construction_ks2_drive",
+        "default_subfolders": ["signed_xml_691", "printed_pdf"],
+        "uses_principal_group_urn": true
+      },
+      "discussion_profile": {
+        "enabled": true,
+        "auto_create_channel": false,
+        "supports_internal_whisper": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "immutable_statutory_hold",
+        "statutory_retention_days": 1825
+      }
+    },
+    {
+      "type_key": "construction.ks3_certificate",
+      "acl_authority_permission": "construction.ks2.view",
+      "searchable": true,
+      "auditable": true,
+      "supports_saved_views": true,
+      "supports_approvals": true,
+      "drive_profile": {
+        "profile_code": "construction_ks3_drive",
+        "default_subfolders": ["printed_pdf"],
+        "uses_principal_group_urn": true
+      },
+      "discussion_profile": {
+        "enabled": true,
+        "auto_create_channel": false,
+        "supports_internal_whisper": true
+      },
+      "privacy_retention": {
+        "erasure_strategy": "immutable_statutory_hold",
+        "statutory_retention_days": 1825
+      }
+    }
+  ],
+  "operations": {
+    "mcp_protocol_revision": "2026-03-26",
+    "mcp_tools": [
+      {
+        "name": "construction_list_sites",
+        "required_permission": "construction.sites.view",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "construction_validate_estimate_421pr",
+        "required_permission": "construction.estimates.validate",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "construction_create_work_order",
+        "required_permission": "construction.work_orders.create",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "construction_generate_ks2_ks3",
+        "required_permission": "construction.ks2.generate",
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      },
+      {
+        "name": "construction_get_ks2_ks3_summary",
+        "required_permission": "construction.ks2.view",
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "boundary_free_w9": true,
+        "ui_resource_uri": null
+      }
+    ]
+  },
+  "placements": [
+    {
+      "placement_code": "construction_nav_sites",
+      "slot": "navigation.sidebar.item",
+      "i18n_title_key": "apps.construction.nav.sites",
+      "icon": "hard-hat",
+      "priority": 40,
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["construction.sites.view"]
+      },
+      "render_mode": "declarative_sdui",
+      "sdui_source": {
+        "route": "/apps/construction/sites"
+      }
+    },
+    {
+      "placement_code": "construction_deal_sites_tab",
+      "slot": "entity.card.tab",
+      "i18n_title_key": "apps.construction.tab.sites",
+      "icon": "building-2",
+      "priority": 30,
+      "target_filter": {
+        "entity_types": ["sales.deal"]
+      },
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["construction.sites.view"]
+      },
+      "render_mode": "declarative_sdui",
+      "sdui_source": {
+        "query_operation": "construction.sites.list"
+      }
+    },
+    {
+      "placement_code": "construction_settings_panel",
+      "slot": "settings.module.panel",
+      "i18n_title_key": "apps.construction.settings.title",
+      "icon": "sliders",
+      "priority": 50,
+      "access_gate": {
+        "require_app_seat": true,
+        "required_capabilities": ["construction.contractors.manage"]
+      },
+      "render_mode": "declarative_sdui",
+      "sdui_source": {
+        "settings_prefix": "construction."
+      }
+    }
+  ],
+  "event_wiring": {
+    "publishes_core_contracts": [
+      "core.finance.document_ready.v1"
+    ],
+    "subscribes_core_contracts": []
+  }
+}

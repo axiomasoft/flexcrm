@@ -1,22 +1,24 @@
 {
     "name": "flexcrm/vertical-construction",
-    "description": "FlexCRM reference construction vertical",
-    "type": "packman-module",
+    "description": "FlexCRM reference native Construction vertical (421/pr, KS-2/KS-3, FNS 691@, per-seat external contractor isolation, MCP)",
+    "type": "library",
     "license": "proprietary",
     "require": {
         "php": "^8.6",
-        "brick/math": "^1.0",
-        "laravel/framework": "^13.44"
+        "axiomasoft/flex-kernel": "1.0.0",
+        "axiomasoft/flex-sdk": "1.0.0",
+        "brick/math": "^1.0"
     },
     "autoload": {
         "psr-4": {
             "FlexCrm\\Verticals\\Construction\\": "src/"
         }
     },
-    "extra": {
-        "packman": {
-            "module": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionVerticalModule",
-            "plugin": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionExtensionPlugin"
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Verticals\\Construction\\Tests\\": "tests/"
         }
-    }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }
