@@ -9,7 +9,6 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\CardLayoutRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\CustomFieldDefinitionRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\CustomFieldDefinition;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -31,11 +30,6 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/constructors/entities/{entityTypeKey}/schema')]
 #[ExposeWire(path: '/internal/v1/constructors/schemas/list', allowedCallers: ['crm', 'ai'], mutation: false)]
-#[ExposeMcp(
-    name: 'constructors_list_entity_schema',
-    description: 'List custom fields, quota usage (15 indexed / 5 unique), and card layouts for an entity type.',
-    readOnlyHint: true,
-)]
 #[RequiresPermission('smart_process.type.view')]
 #[RequiresEntitlement(featureKey: 'smart_process.core.enabled', appSlot: 'plan:base')]
 final readonly class ListEntitySchemaQuery

@@ -3,15 +3,47 @@ info:
   title: "Cell crm Event Contracts"
   version: "1.0.0"
   x-cell: "crm"
-  x-manifest-hash: "jcs-sha256-v1:d7386661d476f8c2ef60b2ce54c41b2e7d96f395233d3e5c6e05f7daf5f5e513"
+  x-manifest-hash: "jcs-sha256-v1:9a78c5921337c45d045684966ca83b6d071c450913f798fb0a3c6a385caf2c21"
 channels:
   "aifina.payment.reconciled.v1":
     subscribe:
       operationId: "consume_aifina_payment_reconciled_v1"
       x-consumers:
+        - consumer_name: "vertical_host.aifina_payment_reconciled"
+          module_slug: "vertical-host"
+          handler_class: "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Federation\\AiFinaReconciliationConsumer"
+          max_batch_size: 50
+          ordered_by_aggregate: true
         - consumer_name: "workflows.auto_aifina_payment"
           module_slug: "workflows"
           handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "aifina.posting.confirmed.v1":
+    subscribe:
+      operationId: "consume_aifina_posting_confirmed_v1"
+      x-consumers:
+        - consumer_name: "vertical_host.aifina_posting_confirmed"
+          module_slug: "vertical-host"
+          handler_class: "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Federation\\AiFinaReconciliationConsumer"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "aifina.reconciliation.discrepancy.v1":
+    subscribe:
+      operationId: "consume_aifina_reconciliation_discrepancy_v1"
+      x-consumers:
+        - consumer_name: "vertical_host.aifina_reconciliation_discrepancy"
+          module_slug: "vertical-host"
+          handler_class: "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Federation\\AiFinaReconciliationConsumer"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "billing.subledger.journal_ready.v1":
+    subscribe:
+      operationId: "consume_billing_subledger_journal_ready_v1"
+      x-consumers:
+        - consumer_name: "vertical_host.aifina_subledger_journal_ready"
+          module_slug: "vertical-host"
+          handler_class: "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Federation\\AiFinaOutboxDispatcher"
           max_batch_size: 50
           ordered_by_aggregate: true
   "commerce.quote.synced.v1":
@@ -39,6 +71,15 @@ channels:
         - consumer_name: "workflows.auto_core_updated"
           module_slug: "workflows"
           handler_class: "FlexCrm\\Modules\\Workflows\\Application\\Actions\\DispatchAutomationEventAction"
+          max_batch_size: 50
+          ordered_by_aggregate: true
+  "core.finance.document_ready.v1":
+    subscribe:
+      operationId: "consume_core_finance_document_ready_v1"
+      x-consumers:
+        - consumer_name: "vertical_host.aifina_finance_document_ready"
+          module_slug: "vertical-host"
+          handler_class: "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Federation\\AiFinaOutboxDispatcher"
           max_batch_size: 50
           ordered_by_aggregate: true
   "sales.deal.stage_changed.v1":

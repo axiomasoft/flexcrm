@@ -1,703 +1,1418 @@
-[
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:44ec82b2a9b1f03ea4e9345f822d1d3a2d889c0916b47f6083325f8050447984",
-        "deferred": true,
-        "description": "List feed entries visible to the admitted principal.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
+{
+    "schema_version": 2,
+    "cell": "feed",
+    "protocol_version": "2026-03-26",
+    "manifest_hash": "jcs-sha256-v1:2bca124d25ce9f6fbf9da0940e3d76b5a565bbefb58563fde651c41422f34f1b",
+    "ed25519_key_id": "flexcrm-aot-v1",
+    "ed25519_public_key": "V/JWW16NQ4d+TOXrVqrsSqI+JwXUgfKHo9FvFIL3EMQ=",
+    "ed25519_signature": "+NU4Jxp4Xb8NDCxO79UgD7OxDmVXXz8InBYPoiMuZKqZgWVJmd/nbcAKvNzB8pJWjgrcU8PFNHxEm+DtYygQCw==",
+    "tools": [
+        {
+            "schema_version": 2,
+            "name": "audit_compliance_bundle_export",
+            "x-flexcrm-logical-tool": "audit.compliance_bundle_export",
+            "operation_id": "audit.compliance.export_bundle",
+            "handler_fqcn": "FlexCrm\\Modules\\Audit\\Application\\Actions\\ExportComplianceBundleAction",
+            "module": "audit",
+            "owner_cell": "feed",
+            "description": "Export a snapshot-consistent audit log bundle for compliance review.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
             },
-            "required": [],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_list_feed",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_list_feed",
-        "x-flexcrm-logical-tool": "soc.list_feed"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:714f45f60f51e487a7f04baf393df80effddad05a84383e416599534cfbbe3f9",
-        "deferred": true,
-        "description": "Read a visible CompanyFeed post.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "post_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
             },
-            "required": [
-                "post_id"
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "audit.export.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "audit.log.export"
             ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_get_post",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_get_post",
-        "x-flexcrm-logical-tool": "soc.get_post"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:f01a1ef15901b4f0b4654c35297460cf9562a60aaa1c2a30dae33d9ffceaaa92",
-        "deferred": true,
-        "description": "Search the CompanyFeed with fresh access filtering.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "query": {
-                    "maxLength": 500,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "query"
-            ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_search_feed",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_search_feed",
-        "x-flexcrm-logical-tool": "soc.search_feed"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:30ca5697bcad5386d1ee0ec3d05e4c5ee7437ccbb705d50ffe55bd9b58649e19",
-        "deferred": true,
-        "description": "List groups visible to the admitted principal.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_list_groups",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_list_groups",
-        "x-flexcrm-logical-tool": "soc.list_groups"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:987bd6d04f4af6c2dba85a660062c4445fd46ae011442ac2668e9f375bb867db",
-        "deferred": true,
-        "description": "Read the authorized acknowledgement report for an announcement.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "post_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "post_id"
-            ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_get_ack_report",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [
-            "feed.post.publish_company"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_get_ack_report",
-        "x-flexcrm-logical-tool": "soc.get_ack_report"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:ac6283a73340311705a9279311a29f4ff7d4a51ba09dc52633927f7eee05174a",
-        "deferred": true,
-        "description": "Read authorized poll results with anonymity thresholds enforced.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "poll_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "poll_id"
-            ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_get_poll_results",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_get_poll_results",
-        "x-flexcrm-logical-tool": "soc.get_poll_results"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:c12b28a9765cb70d03113651cae125cfb963bcec0e07e158c229744bdbc674dc",
-        "deferred": true,
-        "description": "Create a confirmed post on one eligible feed surface.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "attachment_ids": {
-                    "items": {
-                        "format": "uuid",
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "format": {
                         "type": "string"
                     },
-                    "maxItems": 10,
-                    "type": "array"
-                },
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "surface_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "body"
-            ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_create_post",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "feed.post.create"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_create_post",
-        "x-flexcrm-logical-tool": "soc.create_post"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:db451810043613587407edf50d072d924673118974b75b090879735338e71119",
-        "deferred": true,
-        "description": "Publish a company announcement after a confirmed reach preview.",
-        "destructive": true,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "attachment_ids": {
-                    "items": {
-                        "format": "uuid",
+                    "fromDate": {
                         "type": "string"
                     },
-                    "maxItems": 10,
-                    "type": "array"
+                    "toDate": {
+                        "type": "string"
+                    }
                 },
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "requires_ack": {
-                    "type": "boolean"
-                }
+                "required": [
+                    "fromDate",
+                    "toDate"
+                ],
+                "type": "object"
             },
-            "required": [
-                "body"
-            ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_publish_company_announcement",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "feed.post.publish_company"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_publish_company_announcement",
-        "x-flexcrm-logical-tool": "soc.publish_company_announcement"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:261ff7015e55ed02c99b97c5dd113caba398596355b1fc716c32d522fc3aca54",
-        "deferred": true,
-        "description": "Acknowledge an announcement on behalf of its confirmed subject.",
-        "destructive": true,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "post_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "post_id"
-            ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_acknowledge_announcement",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "feed.post.acknowledge"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_acknowledge_announcement",
-        "x-flexcrm-logical-tool": "soc.acknowledge_announcement"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:e500516473d3db69c3cf0199adbf45dd2d2a5de20bee757c45cd59ed589379fc",
-        "deferred": true,
-        "description": "Create a company feed poll after confirmation.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "allow_multiple": {
-                    "type": "boolean"
-                },
-                "allow_vote_change": {
-                    "type": "boolean"
-                },
-                "closes_at": {
-                    "format": "date-time",
-                    "type": "string"
-                },
-                "is_anonymous": {
-                    "type": "boolean"
-                },
-                "k_anonymity_min": {
-                    "maximum": 32767,
-                    "minimum": 5,
-                    "type": "integer"
-                },
-                "options": {
-                    "items": {
-                        "maxLength": 512,
-                        "minLength": 1,
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "eventCount": {
+                        "type": "integer"
+                    },
+                    "exportId": {
                         "type": "string"
                     },
-                    "maxItems": 50,
-                    "minItems": 2,
-                    "type": "array"
+                    "snapshotXmin": {
+                        "type": "string"
+                    }
                 },
-                "question": {
-                    "maxLength": 1024,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "exportId",
+                    "snapshotXmin",
+                    "eventCount"
+                ],
+                "type": "object"
             },
-            "required": [
-                "question",
-                "options",
-                "is_anonymous",
-                "closes_at"
+            "contract_hash": "jcs-sha256-v1:2b4a2061827d55a5f693b4ccf2ff82f5961bad3f5f49b6897c309f414c1b0294"
+        },
+        {
+            "schema_version": 2,
+            "name": "audit_events_query",
+            "x-flexcrm-logical-tool": "audit.events_query",
+            "operation_id": "audit.events.query",
+            "handler_fqcn": "FlexCrm\\Modules\\Audit\\Application\\Queries\\QueryAuditEventsQuery",
+            "module": "audit",
+            "owner_cell": "feed",
+            "description": "Search and paginate WORM audit log records.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "audit.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "audit.log.view"
             ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_create_poll",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "feed.post.create"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_create_poll",
-        "x-flexcrm-logical-tool": "soc.create_poll"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:1ac88a136664dd2435dca5eb738760d10a61872aba18ec4a05f2def1069c0909",
-        "deferred": true,
-        "description": "Record the subject’s confirmed choices on one feed poll.",
-        "destructive": true,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "option_ids": {
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "eventName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "AuditEventRecordDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "entityId": {
+                                "type": "string"
+                            },
+                            "entityType": {
+                                "type": "string"
+                            },
+                            "eventId": {
+                                "type": "string"
+                            },
+                            "eventName": {
+                                "type": "string"
+                            },
+                            "leafHash": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "eventId",
+                            "eventName",
+                            "entityType",
+                            "entityId",
+                            "createdAt",
+                            "leafHash"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
                     "items": {
-                        "format": "uuid",
+                        "items": {
+                            "$ref": "#/$defs/AuditEventRecordDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:afa68bebdc5089f3e352e0da7fe78beaf22705f2f9a69c9de7d7c3c2b2e61e0e"
+        },
+        {
+            "schema_version": 2,
+            "name": "audit_merkle_proof_verify",
+            "x-flexcrm-logical-tool": "audit.merkle_proof_verify",
+            "operation_id": "audit.merkle.verify_proof",
+            "handler_fqcn": "FlexCrm\\Modules\\Audit\\Application\\Queries\\VerifyMerkleProofQuery",
+            "module": "audit",
+            "owner_cell": "feed",
+            "description": "Verify Merkle inclusion and Ed25519 signature for an audit log event.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "audit.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "audit.log.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "eventId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "eventId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "eventId": {
                         "type": "string"
                     },
-                    "maxItems": 50,
-                    "minItems": 1,
-                    "type": "array"
+                    "inclusionPath": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "merkleRoot": {
+                        "type": "string"
+                    },
+                    "partitionName": {
+                        "type": "string"
+                    },
+                    "verified": {
+                        "type": "boolean"
+                    }
                 },
-                "poll_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+                "required": [
+                    "eventId",
+                    "verified",
+                    "partitionName",
+                    "merkleRoot"
+                ],
+                "type": "object"
             },
-            "required": [
-                "poll_id",
-                "option_ids"
-            ],
-            "type": "object"
+            "contract_hash": "jcs-sha256-v1:92194e8bb2085a1a18c6c5ca05d5ef1e683fe2e4b36e187d585b8bfcf60e3058"
         },
-        "module": "feed",
-        "name": "feed_vote_poll",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "feed.post.create"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_vote_poll",
-        "x-flexcrm-logical-tool": "soc.vote_poll"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:730ba0cc936dbacade1daf70affd08a4eaf67a4bb998236a08ae13cde9f41d24",
-        "deferred": true,
-        "description": "Create one company group within the available tariff quota.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "name": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
+        {
+            "schema_version": 2,
+            "name": "feed_ack_report_get",
+            "x-flexcrm-logical-tool": "feed.ack_report_get",
+            "operation_id": "feed.announcements.get_ack_report",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Queries\\GetAnnouncementAckReportQuery",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Get acknowledgement status report for a company announcement.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
             },
-            "required": [
-                "name"
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.publish_company"
             ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_create_group",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "feed.group.create"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_create_group",
-        "x-flexcrm-logical-tool": "soc.create_group"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:207e008c27d8df9fb59feab0decb66cb32fa1e0e5b554e14d6a8842b4c947167",
-        "deferred": true,
-        "description": "Apply a confirmed membership change to one group member.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "action": {
-                    "enum": [
-                        "add",
-                        "remove"
-                    ],
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "postId": {
+                        "type": "string"
+                    }
                 },
-                "group_id": {
-                    "format": "uuid",
-                    "type": "string"
+                "required": [
+                    "postId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "AckRecipientStatusDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "acknowledgedAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "recipientUserId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "recipientUserId"
+                        ],
+                        "type": "object"
+                    }
                 },
-                "member_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "group_id",
-                "member_id",
-                "action"
-            ],
-            "type": "object"
-        },
-        "module": "feed",
-        "name": "feed_manage_group_member",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "feed.group.manage"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "feed_manage_group_member",
-        "x-flexcrm-logical-tool": "soc.manage_group_member"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:929ecc0462e00caf6646d6fe48d4934a31424f1c4791ee2cb5ee00e542d2c2f8",
-        "deferred": true,
-        "description": "Read scoped and redacted events from the audit log.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "acknowledgedCount": {
+                        "type": "integer"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "postId": {
+                        "type": "string"
+                    },
+                    "recipients": {
+                        "items": {
+                            "$ref": "#/$defs/AckRecipientStatusDto"
+                        },
+                        "type": "array"
+                    },
+                    "totalTargets": {
+                        "type": "integer"
+                    }
                 },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
+                "required": [
+                    "postId",
+                    "totalTargets",
+                    "acknowledgedCount"
+                ],
+                "type": "object"
             },
-            "required": [],
-            "type": "object"
+            "contract_hash": "jcs-sha256-v1:57815137baa539eeff7ceed5c9e8d38bb1e369411f4f9f09a6c42d0f2f5b7bb5"
         },
-        "module": "audit",
-        "name": "audit_query_events",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [
-            "audit.log.view"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "audit_query_events",
-        "x-flexcrm-logical-tool": "audit.query_events"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:010ff0b1262d6b7984dc379d433b87103acb19d6ff50be1862bda8c19c0a0967",
-        "deferred": true,
-        "description": "Verify the Merkle inclusion proof of a visible audit event.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "event_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+        {
+            "schema_version": 2,
+            "name": "feed_announcement_acknowledge",
+            "x-flexcrm-logical-tool": "feed.announcement_acknowledge",
+            "operation_id": "feed.announcements.acknowledge",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Actions\\AcknowledgeAnnouncementAction",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Acknowledge reading a mandatory company announcement.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             },
-            "required": [
-                "event_id"
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.acknowledge"
             ],
-            "type": "object"
-        },
-        "module": "audit",
-        "name": "audit_verify_merkle_proof",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [
-            "audit.log.view"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "audit_verify_merkle_proof",
-        "x-flexcrm-logical-tool": "audit.verify_merkle_proof"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:eb8542fe8b18575e8d397d7e89224549e49e1af91e854d020c83d1103e86f6d1",
-        "deferred": true,
-        "description": "Export a confirmed compliance bundle from a sealed audit snapshot.",
-        "destructive": true,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "from": {
-                    "format": "date-time",
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "postId": {
+                        "type": "string"
+                    }
                 },
-                "until": {
-                    "format": "date-time",
-                    "type": "string"
-                }
+                "required": [
+                    "postId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "from",
-                "until"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "acknowledgedAt": {
+                        "type": "string"
+                    },
+                    "newlyAcknowledged": {
+                        "type": "boolean"
+                    },
+                    "postId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "postId",
+                    "acknowledgedAt",
+                    "newlyAcknowledged"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:34471cd8110ec81226c035802066f129088d1fe7c1cbe089172927c242967d54"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_announcement_publish",
+            "x-flexcrm-logical-tool": "feed.announcement_publish",
+            "operation_id": "feed.announcements.publish_company",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Actions\\PublishCompanyAnnouncementAction",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Publish a company-wide announcement requiring confirmation.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.publish_company"
             ],
-            "type": "object"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "body": {
+                        "type": "string"
+                    },
+                    "requiresAck": {
+                        "type": "boolean"
+                    },
+                    "targetUserIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "body"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "postId": {
+                        "type": "string"
+                    },
+                    "publishedAt": {
+                        "type": "string"
+                    },
+                    "targetCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "postId",
+                    "targetCount",
+                    "publishedAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:b90badacbc6ad9b450c7c7685cd3c75561c5c758d9e1fa3dc9f37c8098e24186"
         },
-        "module": "audit",
-        "name": "audit_export_compliance_bundle",
-        "output_schema": {
-            "type": "object"
+        {
+            "schema_version": 2,
+            "name": "feed_group_create",
+            "x-flexcrm-logical-tool": "feed.group_create",
+            "operation_id": "feed.groups.create",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Actions\\CreateFeedGroupAction",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Create a feed group in the active company scope.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.group.create"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "groupId": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "groupId",
+                    "name"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:145e8465f82d426cee1d6ff465c4cf84cc840a3a630b2b33d5851ae2f6da58eb"
         },
-        "owner_cell": "feed",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "audit.log.view"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "audit_export_compliance_bundle",
-        "x-flexcrm-logical-tool": "audit.export_compliance_bundle"
-    }
-]
+        {
+            "schema_version": 2,
+            "name": "feed_group_manage_member",
+            "x-flexcrm-logical-tool": "feed.group_manage_member",
+            "operation_id": "feed.groups.manage_member",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Actions\\ManageFeedGroupMemberAction",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Add or remove a user membership in a feed group.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.group.manage"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "action": {
+                        "type": "string"
+                    },
+                    "groupId": {
+                        "type": "string"
+                    },
+                    "memberUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "groupId",
+                    "memberUserId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "groupId": {
+                        "type": "string"
+                    },
+                    "memberUserId": {
+                        "type": "string"
+                    },
+                    "membershipState": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "groupId",
+                    "memberUserId",
+                    "membershipState"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:dfd109c5597e4c7d5b804a2d2b2a431cd2034d45373b1751ea42b50e06276d47"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_groups_list",
+            "x-flexcrm-logical-tool": "feed.groups_list",
+            "operation_id": "feed.groups.list",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Queries\\ListFeedGroupsQuery",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "List feed groups accessible to the caller.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.group.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "FeedGroupItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "groupId": {
+                                "type": "string"
+                            },
+                            "isProjectGroup": {
+                                "type": "boolean"
+                            },
+                            "memberCount": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "groupId",
+                            "name",
+                            "memberCount"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/FeedGroupItemDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:3c7b42464eddf662d4ba127c7627751e5476521178127003ec80db45edf97a50"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_poll_create",
+            "x-flexcrm-logical-tool": "feed.poll_create",
+            "operation_id": "feed.polls.create",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Actions\\CreateFeedPollAction",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Create a single- or multi-option poll in the feed.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.create"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "groupId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "isAnonymous": {
+                        "type": "boolean"
+                    },
+                    "options": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "question": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "question",
+                    "options"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "isAnonymous": {
+                        "type": "boolean"
+                    },
+                    "pollId": {
+                        "type": "string"
+                    },
+                    "postId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "pollId",
+                    "postId",
+                    "isAnonymous"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:850666abf70aaa732e4c810d961cce421a9b8cbaf3176da9c9167dc4d37f0f69"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_poll_results_get",
+            "x-flexcrm-logical-tool": "feed.poll_results_get",
+            "operation_id": "feed.polls.get_results",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Queries\\GetFeedPollResultsQuery",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Read aggregated vote counts for a feed poll.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "pollId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "pollId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "FeedPollOptionResultDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "label": {
+                                "type": "string"
+                            },
+                            "optionId": {
+                                "type": "string"
+                            },
+                            "votes": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "optionId",
+                            "label",
+                            "votes"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "isAnonymous": {
+                        "type": "boolean"
+                    },
+                    "options": {
+                        "items": {
+                            "$ref": "#/$defs/FeedPollOptionResultDto"
+                        },
+                        "type": "array"
+                    },
+                    "pollId": {
+                        "type": "string"
+                    },
+                    "totalVotes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "pollId",
+                    "isAnonymous",
+                    "totalVotes",
+                    "options"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:845bc08854f1f5cc1abc56ddee7d9c251a051badb574ca9c1fcce436188b7115"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_poll_vote",
+            "x-flexcrm-logical-tool": "feed.poll_vote",
+            "operation_id": "feed.polls.vote",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Actions\\VoteFeedPollAction",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Submit a vote option for an active feed poll.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.vote"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "optionId": {
+                        "type": "string"
+                    },
+                    "pollId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "pollId",
+                    "optionId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "optionId": {
+                        "type": "string"
+                    },
+                    "pollId": {
+                        "type": "string"
+                    },
+                    "recorded": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "pollId",
+                    "optionId",
+                    "recorded"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:e50fc4a50e4ab60f69eac70fd169f92d67d85dacda916f76a778d4545213fa3c"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_post_create",
+            "x-flexcrm-logical-tool": "feed.post_create",
+            "operation_id": "feed.posts.create",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Actions\\CreateFeedPostAction",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Create a new feed post in a group or company stream.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.create"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "attachmentIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "groupId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "mentionedUserIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "body"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "postId": {
+                        "type": "string"
+                    },
+                    "publishedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "postId",
+                    "publishedAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:1eeb69a759a8de9a025d2f957be181cd76cc5f8680d58e512d8f3bc29663c188"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_post_get",
+            "x-flexcrm-logical-tool": "feed.post_get",
+            "operation_id": "feed.posts.get",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Queries\\GetFeedPostQuery",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Fetch a single feed post by UUID.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "postId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "postId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "authorUserId": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "groupId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "postId": {
+                        "type": "string"
+                    },
+                    "publishedAt": {
+                        "type": "string"
+                    },
+                    "requiresAck": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "postId",
+                    "kind",
+                    "body",
+                    "authorUserId",
+                    "publishedAt",
+                    "requiresAck"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:459c3c47c110acf536b246202414ca2279d594cfbd275b98c9398c322926244f"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_posts_list",
+            "x-flexcrm-logical-tool": "feed.posts_list",
+            "operation_id": "feed.posts.list",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Queries\\ListFeedPostsQuery",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "List visible feed posts in the company or a group.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "groupId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "FeedPostSummaryDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "authorUserId": {
+                                "type": "string"
+                            },
+                            "bodyPreview": {
+                                "type": "string"
+                            },
+                            "kind": {
+                                "type": "string"
+                            },
+                            "postId": {
+                                "type": "string"
+                            },
+                            "publishedAt": {
+                                "type": "string"
+                            },
+                            "requiresAck": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "postId",
+                            "kind",
+                            "bodyPreview",
+                            "authorUserId",
+                            "publishedAt"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/FeedPostSummaryDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:52069f17a8ef98eda1497641a7564a57b50b95edb39b2e3813337e23c2a3b5d4"
+        },
+        {
+            "schema_version": 2,
+            "name": "feed_posts_search",
+            "x-flexcrm-logical-tool": "feed.posts_search",
+            "operation_id": "feed.posts.search",
+            "handler_fqcn": "FlexCrm\\Modules\\Feed\\Application\\Queries\\SearchFeedPostsQuery",
+            "module": "feed",
+            "owner_cell": "feed",
+            "description": "Full-text search across visible feed posts.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "feed.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "feed.post.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "groupId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "FeedPostSummaryDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "authorUserId": {
+                                "type": "string"
+                            },
+                            "bodyPreview": {
+                                "type": "string"
+                            },
+                            "kind": {
+                                "type": "string"
+                            },
+                            "postId": {
+                                "type": "string"
+                            },
+                            "publishedAt": {
+                                "type": "string"
+                            },
+                            "requiresAck": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "postId",
+                            "kind",
+                            "bodyPreview",
+                            "authorUserId",
+                            "publishedAt"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/FeedPostSummaryDto"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:af139a0ac74323be533700f72265f92aeb739d9984ea0396d18557d0b20e0601"
+        }
+    ]
+}

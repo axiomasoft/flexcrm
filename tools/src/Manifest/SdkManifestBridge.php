@@ -25,6 +25,7 @@ use FlexCrm\Sdk\VerticalModuleContract;
 use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionNamedType;
+use ReflectionUnionType;
 
 /**
  * Product-specific host bridge adapting declarative `FlexCrm\Sdk\*` manifests and PHP 8.6
@@ -51,6 +52,7 @@ final readonly class SdkManifestBridge
         'active_role_id',
         'scope',
         'grants',
+        'host_scope_hash',
         'policy_epoch',
         'incarnation',
     ];
@@ -58,6 +60,21 @@ final readonly class SdkManifestBridge
     public const string HEADER_PREFIX = 'FlexCrm-';
 
     public const string MCP_PROTOCOL_VERSION = '2026-03-26';
+
+    public const string LOGICAL_TOOL_EXTENSION_KEY = 'x-flexcrm-logical-tool';
+
+    public const string AOT_ED25519_KEY_ID = 'flexcrm-aot-v1';
+
+    public const string AOT_ED25519_SIGNING_SEED = 'flexcrm-mcp-catalog-aot-ed25519-v1';
+
+    /**
+     * Authoritative Ed25519 keyring (base64 public keys) for AOT-signed `contracts/<cell>/mcp-tools.json`.
+     *
+     * @var array<string, string>
+     */
+    public const array AOT_ED25519_PUBLIC_KEYRING = [
+        self::AOT_ED25519_KEY_ID => 'V/JWW16NQ4d+TOXrVqrsSqI+JwXUgfKHo9FvFIL3EMQ=',
+    ];
 
     public function __construct(
         private SchemaCompiler $schemaCompiler = new SchemaCompiler(),
@@ -94,6 +111,9 @@ final readonly class SdkManifestBridge
             headerPrefix: self::HEADER_PREFIX,
             mcpProtocolVersion: self::MCP_PROTOCOL_VERSION,
             boundaryPolicy: self::defaultBoundaryPolicy(),
+            logicalToolExtensionKey: self::LOGICAL_TOOL_EXTENSION_KEY,
+            ed25519KeyId: self::AOT_ED25519_KEY_ID,
+            ed25519SigningSeed: self::AOT_ED25519_SIGNING_SEED,
         );
     }
 
@@ -287,14 +307,30 @@ final readonly class SdkManifestBridge
 
         $manifests = [];
         foreach ($searchDirs as $srcDir) {
-            $candidateFiles = array_values(array_unique([
-                ...(glob($srcDir.'/*Manifest.php') ?: []),
-                ...(glob($srcDir.'/*Contract.php') ?: []),
-                ...(glob($srcDir.'/*Federated*.php') ?: []),
-            ]));
+            $scanDirs = array_values(array_filter(
+                [$srcDir, $srcDir.'/Infrastructure', $srcDir.'/Presentation/Manifest'],
+                is_dir(...),
+            ));
+            $candidateFiles = [];
+            foreach ($scanDirs as $scanDir) {
+                foreach ([
+                    ...(glob($scanDir.'/*Manifest.php') ?: []),
+                    ...(glob($scanDir.'/*Module.php') ?: []),
+                    ...(glob($scanDir.'/*Contract.php') ?: []),
+                    ...(glob($scanDir.'/*Federated*.php') ?: []),
+                ] as $candidate) {
+                    $candidateFiles[] = $candidate;
+                }
+            }
+            $candidateFiles = array_values(array_unique($candidateFiles));
             sort($candidateFiles, SORT_STRING);
 
             foreach ($candidateFiles as $manifestFile) {
+                $rawSource = file_get_contents($manifestFile);
+                if (! is_string($rawSource) || preg_match('/\b(?:ModuleManifest|VerticalModule|FederatedModule)/', $rawSource) !== 1) {
+                    continue;
+                }
+
                 $fqcn = $this->extractDeclaredClass($manifestFile);
                 if ($fqcn === null) {
                     continue;
@@ -385,13 +421,8 @@ final readonly class SdkManifestBridge
             ));
         }
 
-        $inputType = $params[0]->getType();
-        if (! $inputType instanceof ReflectionNamedType || $inputType->isBuiltin()) {
-            throw new InvalidArgumentException(sprintf(
-                'First parameter of "%s::execute()" must be typed to a concrete readonly Input DTO class.',
-                $operationClass,
-            ));
-        }
+        $hasExposeMcp = $ref->getAttributes(ExposeMcp::class) !== [];
+        $inputClass = $this->resolveDtoParameterClass($params[0]->getType(), $operationClass, $hasExposeMcp);
 
         $returnType = $execMethod->getReturnType();
         if (! $returnType instanceof ReflectionNamedType || $returnType->isBuiltin()) {
@@ -401,7 +432,6 @@ final readonly class SdkManifestBridge
             ));
         }
 
-        $inputClass = $inputType->getName();
         $outputClass = $returnType->getName();
 
         $inputSchema = $this->schemaCompiler->compileDtoClass($inputClass, $effectivePolicy, true);
@@ -495,6 +525,41 @@ final readonly class SdkManifestBridge
             inputSchema: $inputSchema,
             outputSchema: $outputSchema,
         );
+    }
+
+    private function resolveDtoParameterClass(
+        ?\ReflectionType $inputType,
+        string $operationClass,
+        bool $preferMcpDto,
+    ): string {
+        if ($inputType instanceof ReflectionNamedType && ! $inputType->isBuiltin()) {
+            return $inputType->getName();
+        }
+
+        if ($inputType instanceof ReflectionUnionType) {
+            $candidates = [];
+            foreach ($inputType->getTypes() as $member) {
+                if ($member instanceof ReflectionNamedType && ! $member->isBuiltin()) {
+                    $candidates[] = $member->getName();
+                }
+            }
+            if ($candidates !== []) {
+                if ($preferMcpDto) {
+                    foreach ($candidates as $candidate) {
+                        if (str_contains($candidate, 'Mcp')) {
+                            return $candidate;
+                        }
+                    }
+                }
+
+                return $candidates[0];
+            }
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'First parameter of "%s::execute()" must be typed to a concrete readonly Input DTO class.',
+            $operationClass,
+        ));
     }
 
     /**

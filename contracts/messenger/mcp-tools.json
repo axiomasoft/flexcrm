@@ -1,646 +1,1649 @@
-[
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:031d640d39b3c902b31e05d795822aef38514addd405ac41fa439dc791409480",
-        "deferred": true,
-        "description": "List Messenger channels visible to the admitted principal.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
+{
+    "schema_version": 2,
+    "cell": "messenger",
+    "protocol_version": "2026-03-26",
+    "manifest_hash": "jcs-sha256-v1:20d46ffdb24d1b1d4dafd5e849dbf75d3473ee2da900533ea84afd46a31162cc",
+    "ed25519_key_id": "flexcrm-aot-v1",
+    "ed25519_public_key": "V/JWW16NQ4d+TOXrVqrsSqI+JwXUgfKHo9FvFIL3EMQ=",
+    "ed25519_signature": "PFu5CUawKK2YqlyR6sVnbBrqTZ/HjPnl3ozGNBILb8RJLqm68qVfD4xQ58o4/8DpQ5QlYnE44U/XJTbGBEJaDg==",
+    "tools": [
+        {
+            "schema_version": 2,
+            "name": "messenger_channel_list",
+            "x-flexcrm-logical-tool": "messenger.channel_list",
+            "operation_id": "messenger.channels.list",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Queries\\ListChannelsQuery",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "List messenger channels accessible to the current actor.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
             },
-            "required": [],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_list_channels",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [
-            "messenger.channel.read"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_list_channels",
-        "x-flexcrm-logical-tool": "comms.list_channels"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:2220fdd6683c7b12a65a8822ac525b29f41cedf08171bdfabe71e8a53132cf10",
-        "deferred": true,
-        "description": "Read authorized channel messages with PII masked.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "channel_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
             },
-            "required": [
-                "channel_id"
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.read"
             ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_read_messages",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [
-            "messenger.channel.read"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_read_messages",
-        "x-flexcrm-logical-tool": "comms.read_messages"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:8d19e6d35a017809514aedae2152cfc3427267bf173672b30eda5b0923fb369a",
-        "deferred": true,
-        "description": "Search messages with live channel access filtering and PII masking.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "afterId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
                 },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "query": {
-                    "maxLength": 500,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "type": "object"
             },
-            "required": [
-                "query"
-            ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_search_messages",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [
-            "messenger.channel.read"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_search_messages",
-        "x-flexcrm-logical-tool": "comms.search_messages"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:3d34d472832a805149dccbf349937fe8fa5e8533acf2bfaf69872c665b62bf69",
-        "deferred": true,
-        "description": "Read an authorized discussion linked to a CRM entity.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
+            "output_schema": {
+                "$defs": {
+                    "MessengerChannelItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "channelId": {
+                                "type": "string"
+                            },
+                            "isFrozen": {
+                                "type": "boolean"
+                            },
+                            "kind": {
+                                "type": "string"
+                            },
+                            "lastMessageSeq": {
+                                "type": "integer"
+                            },
+                            "visibilityScope": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "channelId",
+                            "kind",
+                            "visibilityScope",
+                            "isFrozen",
+                            "lastMessageSeq"
+                        ],
+                        "type": "object"
+                    }
                 },
-                "entity_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "entity_type": {
-                    "maxLength": 32,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "entity_type",
-                "entity_id"
-            ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_get_entity_discussion",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [
-            "messenger.channel.read"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_get_entity_discussion",
-        "x-flexcrm-logical-tool": "comms.get_entity_discussion"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:05e82a0541257f81d11bb5b3b25b868b73dfe2218263946bd1f0547f816a6a7f",
-        "deferred": true,
-        "description": "Post a message in an authorized Messenger channel.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "channel_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "channel_id",
-                "body"
-            ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_post_message",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "messenger.channel.post"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_post_message",
-        "x-flexcrm-logical-tool": "comms.post_message"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:d5d178542ac1c119263d932f7552e1e12d147399ead8657953a0a63494d056ff",
-        "deferred": true,
-        "description": "Open a direct channel with one admitted recipient.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "recipient_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "recipient_id"
-            ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_open_direct",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "messenger.channel.post"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_open_direct",
-        "x-flexcrm-logical-tool": "comms.open_direct"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:bdcdb37f01fa8922cd18c65ca0ed284b9fd979d893bcc66310f9ab06dae80a4b",
-        "deferred": true,
-        "description": "Comment on an authorized CRM entity discussion.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "entity_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "entity_type": {
-                    "maxLength": 32,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "entity_type",
-                "entity_id",
-                "body"
-            ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_post_entity_comment",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "messenger.channel.post"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_post_entity_comment",
-        "x-flexcrm-logical-tool": "comms.post_entity_comment"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:7a3497b6628b0dda6db865321b28bd8053355c63b8c69193297b117d2d9f2149",
-        "deferred": true,
-        "description": "Post a private omnichannel whisper for staff.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "binding_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "binding_id",
-                "body"
-            ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_post_omnichannel_whisper",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "messenger.omnichannel.whisper"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_post_omnichannel_whisper",
-        "x-flexcrm-logical-tool": "comms.post_omnichannel_whisper"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:1e4a5ddee82e7ee7df1cf754b83adbd5c2ab0332788846880ae06029d20daafd",
-        "deferred": true,
-        "description": "Send a confirmed external omnichannel reply.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "binding_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "binding_id",
-                "body"
-            ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_send_omnichannel_reply",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "messenger.omnichannel.reply"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_send_omnichannel_reply",
-        "x-flexcrm-logical-tool": "comms.send_omnichannel_reply"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:92490d65e3718bd38834986dca60d78a76f2027ee913e95cec39a21ab155f18a",
-        "deferred": true,
-        "description": "Create a poll in an authorized Messenger channel.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "allow_multiple": {
-                    "type": "boolean"
-                },
-                "allow_vote_change": {
-                    "type": "boolean"
-                },
-                "channel_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "closes_at": {
-                    "format": "date-time",
-                    "type": "string"
-                },
-                "is_anonymous": {
-                    "type": "boolean"
-                },
-                "k_anonymity_min": {
-                    "maximum": 32767,
-                    "minimum": 5,
-                    "type": "integer"
-                },
-                "options": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
                     "items": {
-                        "maxLength": 512,
-                        "minLength": 1,
+                        "items": {
+                            "$ref": "#/$defs/MessengerChannelItemDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:47726566dd3eba50bcbba1fe26bb32f202e2701198b6721ece77b0fc5c8acabf"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_bind_attachment",
+            "x-flexcrm-logical-tool": "messenger.discussion_bind_attachment",
+            "operation_id": "messenger.messages.bind_attachment",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Actions\\BindChatAttachmentAction",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Bind a scanned Vaulter file or voice pointer to a message.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.message.attach"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "isVoice": {
+                        "type": "boolean"
+                    },
+                    "messageId": {
                         "type": "string"
                     },
-                    "maxItems": 50,
-                    "minItems": 2,
-                    "type": "array"
+                    "pointer": {
+                        "type": "string"
+                    },
+                    "uploadId": {
+                        "type": "string"
+                    }
                 },
-                "question": {
-                    "maxLength": 1024,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "messageId",
+                    "uploadId",
+                    "pointer"
+                ],
+                "type": "object"
             },
-            "required": [
-                "channel_id",
-                "question",
-                "options",
-                "is_anonymous",
-                "closes_at"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "attachmentId": {
+                        "type": "string"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    },
+                    "scanState": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "attachmentId",
+                    "messageId",
+                    "scanState"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:57745b156eb5bc859528cdaad554ed74b2b41c77b4de1f199492b80b8c986901"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_ensure_or_get",
+            "x-flexcrm-logical-tool": "messenger.discussion_ensure_or_get",
+            "operation_id": "messenger.discussions.ensure_or_get",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Queries\\EnsureOrGetDiscussionQuery",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Get or ensure a discussion channel bound to an entity.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.read"
             ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_create_poll",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "messenger.channel.post"
-        ],
-        "requires_confirmation": true,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_create_poll",
-        "x-flexcrm-logical-tool": "comms.create_poll"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:3539cd5f610bf93bfa7d77bf9e56695f88817dbfa265986f354fb1b74a2aa545",
-        "deferred": true,
-        "description": "Write a reply to the single preallocated agent slot.",
-        "destructive": false,
-        "idempotent": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    }
                 },
-                "slot_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+                "required": [
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "slot_id",
-                "body"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "aclVersion": {
+                        "type": "integer"
+                    },
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "created": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "channelId",
+                    "aclVersion",
+                    "status",
+                    "created"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:87ea520c4d760431a72ab3266f7bad93b3fdc1f37394d657d5ca7b54c5d0714b"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_get_thread_replies",
+            "x-flexcrm-logical-tool": "messenger.discussion_get_thread_replies",
+            "operation_id": "messenger.threads.get_replies",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Queries\\GetThreadRepliesQuery",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "List thread replies for a parent message.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.read"
             ],
-            "type": "object"
-        },
-        "module": "messenger",
-        "name": "messenger_write_agent_reply_slot",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [
-            "messenger.channel.post"
-        ],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "messenger_write_agent_reply_slot",
-        "x-flexcrm-logical-tool": "comms.write_agent_reply_slot"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:98a1b26f8cc55ae38a35696954bd02432f2ddca7a2fcb0cecf55aafb8be46254",
-        "deferred": true,
-        "description": "List the principal’s notification inbox.",
-        "destructive": false,
-        "idempotent": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "messageId": {
+                        "type": "string"
+                    }
                 },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
+                "required": [
+                    "messageId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "MessengerMessageItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "body": {
+                                "type": "string"
+                            },
+                            "channelId": {
+                                "type": "string"
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "messageId": {
+                                "type": "string"
+                            },
+                            "messageVisibility": {
+                                "type": "string"
+                            },
+                            "position": {
+                                "type": "integer"
+                            },
+                            "senderUserId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "messageId",
+                            "channelId",
+                            "senderUserId",
+                            "body",
+                            "position",
+                            "messageVisibility",
+                            "createdAt"
+                        ],
+                        "type": "object"
+                    }
                 },
-                "unread_only": {
-                    "type": "boolean"
-                }
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/MessengerMessageItemDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
             },
-            "required": [],
-            "type": "object"
+            "contract_hash": "jcs-sha256-v1:293094193789fe73937a066e9506dd636e250c00910011c5eaa8a917e2ced382"
         },
-        "module": "notifications",
-        "name": "notifications_list_notifications",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": true,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "notifications_list_notifications",
-        "x-flexcrm-logical-tool": "ntf.list_notifications"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:b390baf2a0fa97ac32387f9e6306a2d1155090948f40ab79776daabc3ed59f9f",
-        "deferred": true,
-        "description": "Mark one notification in the principal’s inbox as read.",
-        "destructive": false,
-        "idempotent": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "notification_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_list_messages",
+            "x-flexcrm-logical-tool": "messenger.discussion_list_messages",
+            "operation_id": "messenger.messages.list",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Queries\\ListChannelMessagesQuery",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "List messages in a permitted messenger channel.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
             },
-            "required": [
-                "notification_id"
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.read"
             ],
-            "type": "object"
-        },
-        "module": "notifications",
-        "name": "notifications_mark_read",
-        "output_schema": {
-            "type": "object"
-        },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "notifications_mark_read",
-        "x-flexcrm-logical-tool": "ntf.mark_read"
-    },
-    {
-        "cache_scope": "none",
-        "contract_hash": "jcs-sha256-v1:ee50e827740101703fe0f9c4ab864a1cbd445b4d2b585d226f9ba67ee4a65b3d",
-        "deferred": true,
-        "description": "Update one channel preference of the admitted principal.",
-        "destructive": false,
-        "idempotent": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "channel": {
-                    "maxLength": 32,
-                    "minLength": 1,
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
                 },
-                "enabled": {
-                    "type": "boolean"
-                },
-                "event_type": {
-                    "maxLength": 128,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "channelId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "event_type",
-                "channel",
-                "enabled"
+            "output_schema": {
+                "$defs": {
+                    "MessengerMessageItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "body": {
+                                "type": "string"
+                            },
+                            "channelId": {
+                                "type": "string"
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "messageId": {
+                                "type": "string"
+                            },
+                            "messageVisibility": {
+                                "type": "string"
+                            },
+                            "position": {
+                                "type": "integer"
+                            },
+                            "senderUserId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "messageId",
+                            "channelId",
+                            "senderUserId",
+                            "body",
+                            "position",
+                            "messageVisibility",
+                            "createdAt"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/MessengerMessageItemDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:01686e964c68248630ef45c25ef4df47f3e68cd055d9c8a38a90e1a67ee94c2a"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_mark_read",
+            "x-flexcrm-logical-tool": "messenger.discussion_mark_read",
+            "operation_id": "messenger.channels.mark_read",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Actions\\MarkChannelReadAction",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Mark messages as read up to the given message ID.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.read"
             ],
-            "type": "object"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "channelId",
+                    "messageId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "lastReadMessageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "channelId",
+                    "lastReadMessageId"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:b4a13c150169d5590b67b7e431d8c4239fb5bb85f6f3234776e4811b1e00695b"
         },
-        "module": "notifications",
-        "name": "notifications_update_preferences",
-        "output_schema": {
-            "type": "object"
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_post_internal_message",
+            "x-flexcrm-logical-tool": "messenger.discussion_post_internal_message",
+            "operation_id": "messenger.messages.post_internal",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Actions\\PostInternalMessageAction",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Post an internal message to a team channel or entity discussion.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.message.post_internal"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "body": {
+                        "type": "string"
+                    },
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "clientMessageId": {
+                        "type": "string"
+                    },
+                    "mentionedUserIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "channelId",
+                    "body",
+                    "clientMessageId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    },
+                    "messageVisibility": {
+                        "type": "string"
+                    },
+                    "position": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "messageId",
+                    "channelId",
+                    "position",
+                    "messageVisibility"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:bcf3879330945e514f34c1bd0729d34955a2339da1c4324cac3e74cec2f8c586"
         },
-        "owner_cell": "messenger",
-        "pinned": false,
-        "read_only": false,
-        "required_permissions": [],
-        "requires_confirmation": false,
-        "schema_version": 1,
-        "tariff_slot": "plan:base",
-        "wire_name": "notifications_update_preferences",
-        "x-flexcrm-logical-tool": "ntf.update_preferences"
-    }
-]
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_post_whisper_note",
+            "x-flexcrm-logical-tool": "messenger.discussion_post_whisper_note",
+            "operation_id": "messenger.messages.post_whisper",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Actions\\PostWhisperNoteAction",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Post an internal team-only whisper note on an omnichannel binding.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.omnichannel.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.message.whisper"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "bindingId": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "clientMessageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "bindingId",
+                    "body",
+                    "clientMessageId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "egressQueued": {
+                        "type": "boolean"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    },
+                    "messageVisibility": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "messageId",
+                    "messageVisibility",
+                    "egressQueued"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7dd5640e01030719033905426437191eda7d3666f903bcad65818203a1a44a8b"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_search_messages",
+            "x-flexcrm-logical-tool": "messenger.discussion_search_messages",
+            "operation_id": "messenger.messages.search",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Queries\\SearchMessagesQuery",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Search visible messenger messages.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.search"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channelId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "MessengerMessageItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "body": {
+                                "type": "string"
+                            },
+                            "channelId": {
+                                "type": "string"
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "messageId": {
+                                "type": "string"
+                            },
+                            "messageVisibility": {
+                                "type": "string"
+                            },
+                            "position": {
+                                "type": "integer"
+                            },
+                            "senderUserId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "messageId",
+                            "channelId",
+                            "senderUserId",
+                            "body",
+                            "position",
+                            "messageVisibility",
+                            "createdAt"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/MessengerMessageItemDto"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:1a1fd4e4714369b64cf87a9d1eb710566d31564d470c4bc55416000121f6a4a8"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_discussion_toggle_reaction",
+            "x-flexcrm-logical-tool": "messenger.discussion_toggle_reaction",
+            "operation_id": "messenger.messages.toggle_reaction",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Actions\\ToggleMessageReactionAction",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Toggle an emoji reaction on a messenger message.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.message.react"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "emoji": {
+                        "type": "string"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "messageId",
+                    "emoji"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "emoji": {
+                        "type": "string"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "messageId",
+                    "emoji",
+                    "active"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8b0f74b4abd83399436015125a46592e70100f402cbf09450bd1d20221e80d00"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_omnichannel_list_channels",
+            "x-flexcrm-logical-tool": "messenger.omnichannel_list_channels",
+            "operation_id": "messenger.omnichannel.list_channels",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Queries\\ListOmnichannelChannelsQuery",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "List omnichannel external channel bindings.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.omnichannel.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.read"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "provider": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "OmnichannelChannelItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "bindingId": {
+                                "type": "string"
+                            },
+                            "channelId": {
+                                "type": "string"
+                            },
+                            "customerWindowExpiresAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "provider": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "bindingId",
+                            "channelId",
+                            "provider",
+                            "status"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/OmnichannelChannelItemDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:3a6413a6ce2588cea6ef78a709b7df8805d129d10b0d723361cbc3f085820cd0"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_omnichannel_send_external_reply",
+            "x-flexcrm-logical-tool": "messenger.omnichannel_send_external_reply",
+            "operation_id": "messenger.omnichannel.send_external_reply",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Actions\\SendExternalOmnichannelReplyAction",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Queue an external reply to a customer on an omnichannel binding.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.omnichannel.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.omnichannel.reply_external"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "bindingId": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "clientMessageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "bindingId",
+                    "body",
+                    "clientMessageId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "egressQueued": {
+                        "type": "boolean"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    },
+                    "messageVisibility": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "messageId",
+                    "messageVisibility",
+                    "egressQueued"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:1e6469d27e8e4155469abf6656c175a1c28ff2988fd2b22c3b24c5539bfee7da"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_poll_create",
+            "x-flexcrm-logical-tool": "messenger.poll_create",
+            "operation_id": "messenger.polls.create",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Actions\\CreateChatPollAction",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Create a poll with multiple options inside a channel.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.message.post_internal"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "clientMessageId": {
+                        "type": "string"
+                    },
+                    "options": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "question": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "channelId",
+                    "question",
+                    "options",
+                    "clientMessageId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "channelId": {
+                        "type": "string"
+                    },
+                    "pollMessageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "pollMessageId",
+                    "channelId"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:4f55c0d5e1746e6c2dcda21293b26255d0191d01c51b835171f45b9cce5754f4"
+        },
+        {
+            "schema_version": 2,
+            "name": "messenger_space_get_unread_summary",
+            "x-flexcrm-logical-tool": "messenger.space_get_unread_summary",
+            "operation_id": "messenger.channels.get_unread_summary",
+            "handler_fqcn": "FlexCrm\\Modules\\Messenger\\Application\\Queries\\GetUnreadSummaryQuery",
+            "module": "messenger",
+            "owner_cell": "messenger",
+            "description": "Get unread channel, message and mention summary for the actor.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "messenger.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "messenger.channel.read"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "includeMuted": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "unreadChannels": {
+                        "type": "integer"
+                    },
+                    "unreadMentions": {
+                        "type": "integer"
+                    },
+                    "unreadMessages": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "unreadChannels",
+                    "unreadMessages",
+                    "unreadMentions"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:a21b49eda25558da10e414ba49bef1738874e55d9b527b928e241e36e798fd2f"
+        },
+        {
+            "schema_version": 2,
+            "name": "notifications_inbox_list",
+            "x-flexcrm-logical-tool": "notifications.inbox_list",
+            "operation_id": "notifications.inbox.list",
+            "handler_fqcn": "FlexCrm\\Modules\\Notifications\\Application\\Queries\\ListInboxNotificationsQuery",
+            "module": "notifications",
+            "owner_cell": "messenger",
+            "description": "List notifications in the current user inbox.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "notifications.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "notifications.inbox.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "beforeId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "unreadOnly": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "InboxNotificationItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "category": {
+                                "type": "string"
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "isMandatoryImmediate": {
+                                "type": "boolean"
+                            },
+                            "itemCount": {
+                                "type": "integer"
+                            },
+                            "notificationId": {
+                                "type": "string"
+                            },
+                            "readAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "urgency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "notificationId",
+                            "category",
+                            "urgency",
+                            "isMandatoryImmediate",
+                            "itemCount",
+                            "createdAt"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/InboxNotificationItemDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:30dc8f1bb0d1182e2558588a33a595d4c3718d31bb3a9188759723ae0a4441fc"
+        },
+        {
+            "schema_version": 2,
+            "name": "notifications_inbox_mark_read",
+            "x-flexcrm-logical-tool": "notifications.inbox_mark_read",
+            "operation_id": "notifications.inbox.mark_read",
+            "handler_fqcn": "FlexCrm\\Modules\\Notifications\\Application\\Actions\\MarkNotificationsReadAction",
+            "module": "notifications",
+            "owner_cell": "messenger",
+            "description": "Mark one notification or all inbox notifications as read.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "notifications.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "notifications.inbox.manage"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "notificationId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "markedCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "markedCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:494b9d1a19f442320ba63a7592d5fbfcbbb3679ebbb050e472350644a7c27978"
+        },
+        {
+            "schema_version": 2,
+            "name": "notifications_preferences_update_quiet_hours",
+            "x-flexcrm-logical-tool": "notifications.preferences_update_quiet_hours",
+            "operation_id": "notifications.preferences.update_quiet_hours",
+            "handler_fqcn": "FlexCrm\\Modules\\Notifications\\Application\\Actions\\UpdateQuietHoursAction",
+            "module": "notifications",
+            "owner_cell": "messenger",
+            "description": "Configure digest schedule and quiet hours for notification categories.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "notifications.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "notifications.preferences.manage"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "category": {
+                        "type": "string"
+                    },
+                    "digestMode": {
+                        "type": "string"
+                    },
+                    "endMinute": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "startMinute": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "timezone": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "category",
+                    "digestMode"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "category": {
+                        "type": "string"
+                    },
+                    "digestMode": {
+                        "type": "string"
+                    },
+                    "quietHoursConfigured": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "category",
+                    "digestMode",
+                    "quietHoursConfigured"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:db54517f5d18791eacfc0550841fb4f17d9800fbc500e718e7ebf3a4e4866f66"
+        },
+        {
+            "schema_version": 2,
+            "name": "notifications_subscriptions_get_entity_state",
+            "x-flexcrm-logical-tool": "notifications.subscriptions_get_entity_state",
+            "operation_id": "notifications.subscriptions.get_entity",
+            "handler_fqcn": "FlexCrm\\Modules\\Notifications\\Application\\Queries\\GetEntitySubscriptionQuery",
+            "module": "notifications",
+            "owner_cell": "messenger",
+            "description": "Read notification subscription state on an entity.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "notifications.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "notifications.subscription.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "subscriptionState": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "entityType",
+                    "entityId",
+                    "subscriptionState"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:0d8fe6cf00247d4a3954767fc90d6344c95977ab7d96fb25ee897acc11df25dc"
+        },
+        {
+            "schema_version": 2,
+            "name": "notifications_subscriptions_update_entity_mute",
+            "x-flexcrm-logical-tool": "notifications.subscriptions_update_entity_mute",
+            "operation_id": "notifications.subscriptions.update_mute",
+            "handler_fqcn": "FlexCrm\\Modules\\Notifications\\Application\\Actions\\UpdateEntityMuteAction",
+            "module": "notifications",
+            "owner_cell": "messenger",
+            "description": "Mute, unmute or unsubscribe from an entity discussion.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "notifications.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "notifications.subscription.manage"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "subscriptionState": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "entityType",
+                    "entityId",
+                    "subscriptionState"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "subscriptionState": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "entityType",
+                    "entityId",
+                    "subscriptionState"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:f96aabb7b77b04c3339101186cc1db35ed33d56951271b59c86b375dec62080d"
+        }
+    ]
+}

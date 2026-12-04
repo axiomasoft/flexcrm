@@ -11,7 +11,6 @@ use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityTypeCatalogRepository
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\IdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\RegisteredEntityType;
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -37,11 +36,6 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/entities/types/runtime', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/entities/types/register-runtime', allowedCallers: ['crm', 'ai'], mutation: true)]
-#[ExposeMcp(
-    name: 'entities_register_runtime_type',
-    description: 'Register a new smart-process entity type sp.<slug> without any schema migration (requires confirmation).',
-    idempotentHint: true,
-)]
 #[RequiresPermission('entities.type.manage')]
 #[RequiresEntitlement(featureKey: 'smart_process.custom_create.enabled', appSlot: 'plan:base')]
 final readonly class RegisterRuntimeEntityTypeAction

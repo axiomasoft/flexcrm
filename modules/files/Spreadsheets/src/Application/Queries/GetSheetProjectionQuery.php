@@ -12,7 +12,6 @@ use FlexCrm\Modules\Spreadsheets\Contracts\SheetRangeDto;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\SheetExecutionGateway;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromQuery;
 use FlexCrm\Sdk\Attributes\FromRoute;
@@ -25,7 +24,6 @@ use InvalidArgumentException;
 
 #[Operation(id: 'files.sheets.projection', mutation: false, summary: 'Read a spreadsheet range projection')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/sheets/{node}/projection')]
-#[ExposeMcp(name: 'files_read_sheet_range', description: 'Read cell values and marker from a spreadsheet range.', readOnlyHint: true)]
 #[RequiresPermission('files.sheet.read')]
 #[RequiresEntitlement(featureKey: 'files.sheets.enabled')]
 final readonly class GetSheetProjectionQuery

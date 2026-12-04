@@ -300,6 +300,19 @@ final class ManifestCompilerDeterminismTest extends TestCase
         self::assertStringContainsString('sales_move_deal_stage', $result->mcpToolsJson);
         self::assertStringContainsString('/internal/v1/sales/deals/move-stage', $result->wireJson);
         self::assertStringContainsString('/api/v1/sales/deals/move-stage', $result->openApiYaml);
+
+        $mcpDecoded = json_decode($result->mcpToolsJson, false, 512, JSON_THROW_ON_ERROR);
+        self::assertIsObject($mcpDecoded);
+        self::assertSame(2, $mcpDecoded->schema_version);
+        self::assertSame('crm', $mcpDecoded->cell);
+        self::assertSame('flexcrm-aot-v1', $mcpDecoded->ed25519_key_id);
+        self::assertSame(
+            SdkManifestBridge::AOT_ED25519_PUBLIC_KEYRING['flexcrm-aot-v1'],
+            $mcpDecoded->ed25519_public_key,
+        );
+        self::assertCount(1, $mcpDecoded->tools);
+        self::assertSame('sales_move_deal_stage', $mcpDecoded->tools[0]->name);
+        self::assertSame('sales.move_deal_stage', $mcpDecoded->tools[0]->{'x-flexcrm-logical-tool'});
     }
 
     public function testRejectsOperationIdCollisionAcrossModules(): void

@@ -37,7 +37,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeMcp(
     name: 'files_create_folder',
-    description: 'Create a folder in an authorized destination following human confirmation.',
+    description: 'Create a folder in an authorized DocumentVault destination.',
     idempotentHint: true,
 )]
 #[RequiresPermission('files.node.create')]

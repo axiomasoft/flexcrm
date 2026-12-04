@@ -9,7 +9,6 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SmartProcesses\Application\Services\BlueprintInstantiationService;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\BlueprintRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\Blueprint;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -36,10 +35,6 @@ use JsonException;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/constructors/blueprints/{blueprintId}/instantiate', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/constructors/blueprints/instantiate', allowedCallers: ['crm', 'ai'], mutation: true)]
-#[ExposeMcp(
-    name: 'constructors_instantiate_task_template',
-    description: 'Instantiate a task_template or project_template blueprint into scheduled tasks respecting the work calendar.',
-)]
 #[RequiresPermission('smart_process.blueprint.instantiate')]
 #[RequiresEntitlement(featureKey: 'smart_process.core.enabled', appSlot: 'plan:base')]
 final readonly class InstantiateBlueprintAction

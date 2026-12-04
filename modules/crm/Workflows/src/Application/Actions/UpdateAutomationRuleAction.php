@@ -56,12 +56,6 @@ final readonly class UpdateAutomationRuleOutput
 )]
 #[ExposeRest(method: HttpMethod::PATCH, path: '/api/v1/workflows/automation/rules/{ruleId}')]
 #[ExposeWire(path: '/internal/v1/workflows/automation/update-rule', allowedCallers: ['crm', 'ai'], mutation: true)]
-#[ExposeMcp(
-    name: 'automation_update_rule',
-    description: 'Update, pause, re-enable, or modify an automation rule (HITL destructive ConfirmationGate).',
-    destructiveHint: true,
-    idempotentHint: true,
-)]
 #[RequiresPermission(permissionKey: 'workflows.automation.manage', resourceParam: 'ruleId')]
 #[RequiresEntitlement(featureKey: 'workflows.automation.enabled', appSlot: 'plan:base')]
 final readonly class UpdateAutomationRuleAction

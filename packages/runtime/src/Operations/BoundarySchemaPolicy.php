@@ -45,10 +45,12 @@ final readonly class BoundarySchemaPolicy
     {
         $lower = strtolower($fieldName);
         $snake = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $fieldName));
+        $compact = str_replace('_', '', $lower);
 
         foreach ($this->forbiddenFieldNames as $forbidden) {
             $normalizedForbidden = strtolower($forbidden);
-            if ($lower === $normalizedForbidden || $snake === $normalizedForbidden) {
+            $compactForbidden = str_replace('_', '', $normalizedForbidden);
+            if ($lower === $normalizedForbidden || $snake === $normalizedForbidden || $compact === $compactForbidden) {
                 return true;
             }
         }

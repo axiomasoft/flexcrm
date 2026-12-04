@@ -40,7 +40,7 @@ use JsonException;
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/constructors/entities/{entityTypeKey}/fields', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/constructors/fields/define', allowedCallers: ['crm', 'ai'], mutation: true)]
 #[ExposeMcp(
-    name: 'constructors_define_custom_field',
+    name: 'sp_define_custom_field',
     description: 'Define or update a custom field on an entity type (<=15 indexed, <=5 unique, 0 runtime DDL, requires confirmation).',
     idempotentHint: true,
 )]

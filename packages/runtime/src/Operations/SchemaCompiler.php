@@ -625,12 +625,26 @@ final readonly class SchemaCompiler
                 ];
             }
 
-            if ($keyType === 'string') {
+            if ($keyType === 'string' || $keyType === 'array-key' || $keyType === 'int|string' || $keyType === 'string|int') {
                 return [
                     'type' => 'object',
                     'additionalProperties' => $valSchema,
                 ];
             }
+        }
+
+        if (preg_match('/^array\s*\{(.*)\}$/s', $trimmed, $m) === 1) {
+            return $this->compileArrayShape(
+                $m[1],
+                $declaringClass,
+                $imports,
+                $policy,
+                $isInput,
+                $hasNonMonetaryMarker,
+                $paramName,
+                $defs,
+                $classToDefKey,
+            );
         }
 
         $lower = strtolower($trimmed);
@@ -642,6 +656,8 @@ final readonly class SchemaCompiler
             'float', 'double' => $hasNonMonetaryMarker
                 ? ['type' => 'number', $policy->nonMonetaryNumberMarker => true]
                 : ['type' => 'number'],
+            'array-key' => ['type' => ['string', 'integer']],
+            'mixed' => ['type' => ['string', 'integer', 'boolean', 'object', 'array', 'null']],
             default => $this->compileClassType(
                 $this->resolveTypeName($trimmed, $declaringClass, $imports),
                 $policy,
@@ -650,6 +666,131 @@ final readonly class SchemaCompiler
                 $classToDefKey,
             ),
         };
+    }
+
+    /**
+     * @param ReflectionClass<object> $declaringClass
+     * @param array<string, string> $imports
+     * @param array<string, array<string, mixed>> $defs
+     * @param array<string, string> $classToDefKey
+     * @return array<string, mixed>
+     */
+    private function compileArrayShape(
+        string $body,
+        ReflectionClass $declaringClass,
+        array $imports,
+        BoundarySchemaPolicy $policy,
+        bool $isInput,
+        bool $hasNonMonetaryMarker,
+        string $paramName,
+        array &$defs,
+        array &$classToDefKey,
+    ): array {
+        $properties = [];
+        $required = [];
+        foreach ($this->splitTopLevelComma($body) as $entry) {
+            $trimmedEntry = trim($entry);
+            if ($trimmedEntry === '') {
+                continue;
+            }
+            if (preg_match('/^([A-Za-z_][A-Za-z0-9_]*)(\?)?\s*:\s*(.+)$/s', $trimmedEntry, $em) !== 1) {
+                throw new InvalidArgumentException(sprintf(
+                    'Unsupported array shape entry "%s" on parameter "$%s" of DTO "%s".',
+                    $trimmedEntry,
+                    $paramName,
+                    $declaringClass->getName(),
+                ));
+            }
+            $propName = $em[1];
+            $optional = $em[2] === '?';
+            $propSchema = $this->compileDocTypeExpression(
+                $em[3],
+                $declaringClass,
+                $imports,
+                $policy,
+                $isInput,
+                $hasNonMonetaryMarker,
+                $paramName.'.'.$propName,
+                $defs,
+                $classToDefKey,
+            );
+            $properties[$propName] = $propSchema;
+            if (! $optional && ! $this->isSchemaNullable($propSchema)) {
+                $required[] = $propName;
+            }
+        }
+
+        $schema = [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'properties' => $properties,
+        ];
+        if ($required !== []) {
+            $schema['required'] = $required;
+        }
+
+        return $schema;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitTopLevelComma(string $expr): array
+    {
+        $parts = [];
+        $depth = 0;
+        $current = '';
+        $len = strlen($expr);
+
+        for ($i = 0; $i < $len; ++$i) {
+            $ch = $expr[$i];
+            if ($ch === '<' || $ch === '(' || $ch === '{' || $ch === '[') {
+                ++$depth;
+                $current .= $ch;
+
+                continue;
+            }
+            if ($ch === '>' || $ch === ')' || $ch === '}' || $ch === ']') {
+                --$depth;
+                $current .= $ch;
+
+                continue;
+            }
+            if ($ch === ',' && $depth === 0) {
+                $parts[] = $current;
+                $current = '';
+
+                continue;
+            }
+            $current .= $ch;
+        }
+
+        if (trim($current) !== '') {
+            $parts[] = $current;
+        }
+
+        return $parts;
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    private function isSchemaNullable(array $schema): bool
+    {
+        $type = $schema['type'] ?? null;
+        if ($type === 'null' || (is_array($type) && in_array('null', $type, true))) {
+            return true;
+        }
+
+        if (isset($schema['anyOf']) && is_array($schema['anyOf'])) {
+            foreach ($schema['anyOf'] as $member) {
+                if (is_array($member) && ($member['type'] ?? null) === 'null') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -722,9 +863,34 @@ final readonly class SchemaCompiler
         }
 
         if ($ctorDoc !== '') {
-            foreach (preg_split('/\R/', $ctorDoc) ?: [] as $line) {
-                if (preg_match('/@param\s+(.+?)\s+\$'.preg_quote($paramName, '/').'\b/', $line, $paramMatch) === 1) {
-                    return trim($paramMatch[1]);
+            $collecting = false;
+            $buffer = '';
+            $targetVar = '$'.$paramName;
+
+            foreach (preg_split('/\R/', $ctorDoc) ?: [] as $rawLine) {
+                $clean = preg_replace('/^\s*(?:\/\*\*|\*\/|\*) ?/', '', $rawLine) ?? '';
+                $trimmedLine = trim($clean);
+                if (str_ends_with($trimmedLine, '*/')) {
+                    $trimmedLine = trim(substr($trimmedLine, 0, -2));
+                }
+
+                if (str_starts_with($trimmedLine, '@')) {
+                    $collecting = false;
+                    $buffer = '';
+                    if (preg_match('/^@param\s+(.+)$/', $trimmedLine, $m) === 1) {
+                        $collecting = true;
+                        $buffer = $m[1];
+                    }
+                } elseif ($collecting) {
+                    $buffer .= ' '.$trimmedLine;
+                }
+
+                if ($collecting && preg_match('/^(.+?)\s+(\$[A-Za-z_][A-Za-z0-9_]*)(?:\s|$)/s', $buffer, $pm) === 1) {
+                    if ($pm[2] === $targetVar) {
+                        return trim($pm[1]);
+                    }
+                    $collecting = false;
+                    $buffer = '';
                 }
             }
         }

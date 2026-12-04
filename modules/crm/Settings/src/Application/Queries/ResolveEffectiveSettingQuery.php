@@ -26,7 +26,7 @@ use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
 #[Operation(
-    id: 'settings.resolve_effective',
+    id: 'settings.values.resolve_effective',
     mutation: false,
     idempotency: IdempotencyPolicy::NONE,
     hitl: HitlPolicy::NONE,

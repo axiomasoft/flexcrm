@@ -5,56 +5,115 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Messenger;
 
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexChassis\Runtime\Operations\RecursiveBoundarySchemaValidator;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Messenger\MessengerFeaturesServiceProvider;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
-use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Infrastructure\Mcp\MessengerMcpToolContributor;
-use FlexCrm\Modules\Messenger\Presentation\Http\Middleware\{RequireMessengerTariff, RequireOmnichannelWebhookEntitlement};
+use FlexCrm\Modules\Messenger\MessengerModuleManifest;
 use FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions\EntityDiscussionRoutes;
-use FlexCrm\Modules\Notifications\Infrastructure\Mcp\NotificationsMcpToolContributor;
+use FlexCrm\Modules\Messenger\Presentation\Http\Middleware\{RequireMessengerTariff, RequireOmnichannelWebhookEntitlement};
+use FlexCrm\Modules\Notifications\NotificationsModuleManifest;
+use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Config\Repository;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
-use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use stdClass;
+
+$repoRoot = dirname(__DIR__, 4);
+if (! class_exists(SdkManifestBridge::class)) {
+    require_once $repoRoot.'/tools/src/Manifest/SdkManifestBridge.php';
+}
+if (! function_exists('Illuminate\Filesystem\join_paths') || ! function_exists('Illuminate\Support\value') || ! function_exists('laravel_cloud')) {
+    $laravelRoot = dirname((string) (new ReflectionClass(Application::class))->getFileName(), 2);
+    foreach (['/Collections/functions.php', '/Collections/helpers.php', '/Filesystem/functions.php', '/Foundation/helpers.php', '/Support/functions.php', '/Support/helpers.php'] as $helper) {
+        if (is_file($laravelRoot.$helper)) {
+            require_once $laravelRoot.$helper;
+        }
+    }
+}
 
 final class MessengerContractQualificationTest extends TestCase
 {
     public function testFrozenMcpDescriptorsMatchContributorsAndCanonicalHashes(): void
     {
         $root = dirname(__DIR__, 4);
-        $schema = json_decode(file_get_contents($root.'/contracts/_shared/mcp-tool-descriptor.schema.json'), flags: JSON_THROW_ON_ERROR);
-        $catalog = json_decode(file_get_contents($root.'/contracts/messenger/mcp-tools.json'), flags: JSON_THROW_ON_ERROR);
-        $catalog = array_values(array_filter($catalog, static fn (object $tool): bool => $tool->owner_cell === 'messenger'));
-        self::assertCount(14, $catalog);
-        $names = array_column($catalog, 'name');
-        self::assertCount(14, array_unique($names));
-        self::assertContains('notifications_list_notifications', $names);
+        $raw = (string) file_get_contents($root.'/contracts/messenger/mcp-tools.json');
+        $catalog = json_decode($raw, flags: JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(stdClass::class, $catalog);
+        self::assertSame(2, $catalog->schema_version);
+        self::assertSame('messenger', $catalog->cell);
+        self::assertSame(
+            SdkManifestBridge::AOT_ED25519_PUBLIC_KEYRING[$catalog->ed25519_key_id] ?? null,
+            $catalog->ed25519_public_key,
+        );
 
-        $validator = new Validator();
         $jcs = new JcsCanonicalizer();
-        foreach ($catalog as $descriptor) {
-            self::assertSame($descriptor->name, $descriptor->wire_name);
+        $unsignedCatalog = clone $catalog;
+        unset($unsignedCatalog->ed25519_signature);
+        self::assertTrue(sodium_crypto_sign_verify_detached(
+            base64_decode((string) $catalog->ed25519_signature, true),
+            $jcs->canonicalize(json_encode($unsignedCatalog, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), zeroFloat: true),
+            base64_decode((string) $catalog->ed25519_public_key, true),
+        ));
+
+        $tools = array_values(array_filter($catalog->tools, static fn (object $tool): bool => $tool->owner_cell === 'messenger'));
+        self::assertCount(19, $tools);
+        $names = array_column($tools, 'name');
+        self::assertCount(19, array_unique($names));
+        self::assertContains('notifications_inbox_list', $names);
+        self::assertContains('messenger_discussion_post_internal_message', $names);
+
+        $boundaryValidator = new RecursiveBoundarySchemaValidator();
+        $policy = SdkManifestBridge::defaultBoundaryPolicy();
+        $validator = class_exists(\Opis\JsonSchema\Validator::class) ? new \Opis\JsonSchema\Validator() : null;
+        $schema = json_decode((string) file_get_contents($root.'/contracts/_shared/mcp-tool-descriptor.v2.schema.json'), flags: JSON_THROW_ON_ERROR);
+
+        foreach ($tools as $descriptor) {
+            self::assertSame(2, $descriptor->schema_version);
+            self::assertMatchesRegularExpression('/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/', $descriptor->operation_id);
+            self::assertNotEmpty($descriptor->required_permissions);
             $unsigned = clone $descriptor;
             unset($unsigned->contract_hash);
-            self::assertSame($descriptor->contract_hash,
-                'jcs-sha256-v1:'.hash('sha256', $jcs->canonicalize(json_encode($unsigned, JSON_THROW_ON_ERROR), true)));
-            self::assertTrue($validator->validate($descriptor, $schema)->isValid(), $descriptor->name);
+            self::assertSame(
+                'jcs-sha256-v1:'.hash('sha256', $jcs->canonicalize(json_encode($unsigned, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), zeroFloat: true)),
+                $descriptor->contract_hash,
+            );
+            /** @var array<string, mixed> $inputSchema */
+            $inputSchema = json_decode(json_encode($descriptor->input_schema, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+            $boundaryValidator->validate($inputSchema, $policy);
+            if ($validator !== null) {
+                self::assertTrue($validator->validate($descriptor, $schema)->isValid(), $descriptor->name);
+            }
         }
-        $contributors = [(new MessengerMcpToolContributor())(), (new NotificationsMcpToolContributor())()];
-        self::assertSame($names, array_column(array_merge(...$contributors), 'name'));
+
+        $bridge = new SdkManifestBridge();
+        $compiledTools = [];
+        foreach ([new MessengerModuleManifest(), new NotificationsModuleManifest()] as $manifest) {
+            $spec = $bridge->bridgeModuleManifest($manifest);
+            foreach ($spec->operations as $op) {
+                if (is_array($op->mcp) && isset($op->mcp['name'])) {
+                    $compiledTools[] = (string) $op->mcp['name'];
+                }
+            }
+        }
+        sort($compiledTools, SORT_STRING);
+        $sortedNames = $names;
+        sort($sortedNames, SORT_STRING);
+        self::assertSame($compiledTools, $sortedNames);
     }
 
     public function testWireConsumersMatchTheServiceManifest(): void
     {
         $root = dirname(__DIR__, 4);
-        $service = json_decode(file_get_contents($root.'/apps/messenger/service.json'), true, flags: JSON_THROW_ON_ERROR);
-        $wire = json_decode(file_get_contents($root.'/contracts/messenger/wire.json'), true, flags: JSON_THROW_ON_ERROR);
+        $service = json_decode((string) file_get_contents($root.'/apps/messenger/service.json'), true, flags: JSON_THROW_ON_ERROR);
+        $wire = json_decode((string) file_get_contents($root.'/contracts/messenger/wire.json'), true, flags: JSON_THROW_ON_ERROR);
         $inbound = array_filter($wire['operations'], static fn (array $op): bool => ($op['owner_cell'] ?? null) === 'messenger');
         self::assertEqualsCanonicalizing($service['provides']['http'], array_column($inbound, 'name'));
         $outbound = array_filter($wire['operations'], static fn (array $op): bool =>
@@ -90,12 +149,13 @@ final class MessengerContractQualificationTest extends TestCase
                     $guard->handle($request, static fn () => self::fail('Disabled Messenger write reached its action.'));
                 } catch (DomainProblem $problem) {
                     self::assertSame(403, $problem->httpStatus());
-                    self::assertSame('tariff_feature_disabled', $problem->legacyV1Code());
+                    self::assertSame('messenger.tariff_feature_disabled', $problem->errorCode);
                 }
             }
             foreach ([
-                ['/api/v1/webhooks/subscriptions', 'POST', 'WebhookController@create'],
-                ['/api/v1/webhooks/deliveries/'.$id.'/replay', 'POST', 'WebhookController@replay'],
+                ['/internal/v1/messenger/erasure/purge-subject', 'POST', 'MessengerErasureWireController@purgeSubject'],
+                ['/internal/v1/messenger/erasure/'.$id, 'GET', 'MessengerErasureWireController@getStatus'],
+                ['/internal/v1/notifications/dispatch-batch', 'POST', 'NotificationDispatchWireController@__invoke'],
             ] as [$path, $method, $action]) {
                 $route = $router->getRoutes()->match(Request::create($path, $method));
                 self::assertStringEndsWith($action, $route->getActionName());

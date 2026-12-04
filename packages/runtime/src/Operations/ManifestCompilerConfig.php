@@ -18,6 +18,9 @@ final readonly class ManifestCompilerConfig
         public string $headerPrefix = 'Chassis-',
         public string $mcpProtocolVersion = '2026-03-26',
         public BoundarySchemaPolicy $boundaryPolicy = new BoundarySchemaPolicy(),
+        public string $logicalToolExtensionKey = 'x-logical-tool',
+        public string $ed25519KeyId = 'chassis-aot-v1',
+        public string $ed25519SigningSeed = 'chassis-aot-manifest-signing-seed-v1',
     ) {
         if (trim($this->cellId) === '') {
             throw new InvalidArgumentException('ManifestCompilerConfig cellId must not be empty.');

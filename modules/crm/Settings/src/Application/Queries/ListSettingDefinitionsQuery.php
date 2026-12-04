@@ -19,7 +19,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\Settings\SettingDefinition;
 
 #[Operation(
-    id: 'settings.list_definitions',
+    id: 'settings.definitions.list',
     mutation: false,
     idempotency: IdempotencyPolicy::NONE,
     hitl: HitlPolicy::NONE,

@@ -9,12 +9,16 @@ use FlexChassis\Runtime\Operations\CompiledOperationSpec;
 use FlexChassis\Runtime\Operations\FieldProjectionHook;
 use FlexCrm\Modules\Access\Application\Actions\AssignRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
+use FlexCrm\Modules\Access\Application\Actions\GrantEntityShareAction;
 use FlexCrm\Modules\Access\Application\Actions\ReleaseAppSeatAction;
+use FlexCrm\Modules\Access\Application\Actions\RevokeEntityShareAction;
 use FlexCrm\Modules\Access\Application\Actions\RevokeRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\SwitchActiveRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\UpdateRoleAction;
 use FlexCrm\Modules\Access\Application\Queries\EvaluateAccessBatchQuery;
 use FlexCrm\Modules\Access\Application\Queries\ExplainDecisionQuery;
+use FlexCrm\Modules\Access\Application\Queries\GetActiveContextQuery;
+use FlexCrm\Modules\Access\Application\Queries\GetFlsMaskQuery;
 use FlexCrm\Modules\Access\Application\Queries\GetRolePermissionsQuery;
 use FlexCrm\Modules\Access\Application\Queries\ListPermissionCatalogQuery;
 use FlexCrm\Modules\Access\Application\Queries\ListRolesQuery;
@@ -528,17 +532,21 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
     public function operationClasses(): array
     {
         return [
+            GetActiveContextQuery::class,
             ListPermissionCatalogQuery::class,
             ListRolesQuery::class,
             GetRolePermissionsQuery::class,
             ListUserAssignmentsQuery::class,
             ExplainDecisionQuery::class,
+            GetFlsMaskQuery::class,
             EvaluateAccessBatchQuery::class,
             ResolveUiPlacementsQuery::class,
             CreateRoleAction::class,
             UpdateRoleAction::class,
             AssignRoleAction::class,
             RevokeRoleAction::class,
+            GrantEntityShareAction::class,
+            RevokeEntityShareAction::class,
             SwitchActiveRoleAction::class,
             ReleaseAppSeatAction::class,
         ];

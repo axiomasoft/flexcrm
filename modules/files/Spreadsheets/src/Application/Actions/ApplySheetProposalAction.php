@@ -171,7 +171,7 @@ final readonly class ApplySheetProposalAction
 
 final readonly class ApplySheetProposalInput
 {
-    /** @param list<array<string, mixed>> $cells */
+    /** @param list<array{r: int, c: int, v?: string|int|bool|null, f?: ?string, t?: ?int}> $cells */
     public function __construct(
         public string $nodeId,
         public string $sheetId,

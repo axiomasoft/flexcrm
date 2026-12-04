@@ -4,7 +4,7 @@ info:
   version: "1.0.0"
   x-cell: "files"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:61e624294076877611bea71317f168b7ea25117f21d099bcc3fda7b222df5b7c"
+  x-manifest-hash: "jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef"
 paths:
   "/api/v1/collab/documents":
     post:
@@ -70,6 +70,58 @@ paths:
                   - "jcsDigest"
                   - "outboxEvent"
                 type: "object"
+  "/api/v1/collab/documents/{nodeId}/describe":
+    get:
+      operationId: "collab.documents.describe"
+      summary: "Describe a collaborative document structure, revision_id, and suggestions counter."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:950c60baddccb9b8a908fe31b905390d850cd29a373932646a96c4e06f02831f"
+      parameters:
+        - name: "nodeId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  headings:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        block_id:
+                          type: "string"
+                        level:
+                          type: "integer"
+                        title:
+                          type: "string"
+                      required:
+                        - "block_id"
+                        - "level"
+                        - "title"
+                      type: "object"
+                    type: "array"
+                  legalHoldActive:
+                    type: "boolean"
+                  nodeId:
+                    type: "string"
+                  revisionId:
+                    type: "string"
+                  suggestionsCount:
+                    type: "integer"
+                required:
+                  - "nodeId"
+                  - "revisionId"
+                  - "headings"
+                  - "suggestionsCount"
+                type: "object"
   "/api/v1/collab/documents/{nodeId}/excerpt":
     get:
       operationId: "collab.documents.read_excerpt"
@@ -117,6 +169,63 @@ paths:
                   - "readToken"
                   - "expiresAt"
                   - "revisionId"
+                  - "estimatedTokens"
+                type: "object"
+  "/api/v1/collab/documents/{nodeId}/search":
+    get:
+      operationId: "collab.documents.search_content"
+      summary: "Search content fragments in visible collaborative documents."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:b036fdeb6e7928627ae35e1e78ab8bbed5972bca931ac731d322adbd3efae32e"
+      parameters:
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "nodeId"
+          in: "path"
+          required: true
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "query"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  estimatedTokens:
+                    type: "integer"
+                  fragments:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        block_id:
+                          type: "string"
+                        node_id:
+                          type:
+                            - "string"
+                            - "null"
+                        text:
+                          type: "string"
+                      required:
+                        - "block_id"
+                        - "text"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "fragments"
                   - "estimatedTokens"
                 type: "object"
   "/api/v1/collab/proposals/{proposalId}":
@@ -216,6 +325,182 @@ paths:
                   - "journalId"
                   - "serverClientId"
                   - "outboxEvent"
+                type: "object"
+  "/api/v1/docs/{id}/comments":
+    get:
+      operationId: "collab.comments.index"
+      summary: "List up to 50 anchored review comment threads with active/orphaned status"
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:c541bb041249f3e80c6d3749ea8ad6fec87017437b6257b94f8a5b1d4cf15ee0"
+      parameters:
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  headers:
+                    additionalProperties:
+                      type: "string"
+                    type: "object"
+                  payload:
+                    additionalProperties:
+                      type:
+                        - "string"
+                        - "integer"
+                        - "boolean"
+                        - "object"
+                        - "array"
+                        - "null"
+                    type: "object"
+                  statusCode:
+                    type: "integer"
+                type: "object"
+    post:
+      operationId: "collab.comments.store"
+      summary: "Add an anchored review comment to a document"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:0e45ea3269506db0927909b97a03e87c5d88464de275c0d781c2b24b9a79ae84"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                body:
+                  type: "string"
+                nodeId:
+                  type: "string"
+                quotedText:
+                  type: "string"
+                relativePosition:
+                  type: "string"
+                targetBlockId:
+                  type: "string"
+              required:
+                - "nodeId"
+                - "targetBlockId"
+                - "quotedText"
+                - "body"
+                - "relativePosition"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  headers:
+                    additionalProperties:
+                      type: "string"
+                    type: "object"
+                  payload:
+                    additionalProperties:
+                      type:
+                        - "string"
+                        - "integer"
+                        - "boolean"
+                        - "object"
+                        - "array"
+                        - "null"
+                    type: "object"
+                  statusCode:
+                    type: "integer"
+                type: "object"
+  "/api/v1/docs/{id}/suggestions":
+    post:
+      operationId: "collab.suggestions.store"
+      summary: "Propose a tracked edit suggestion on a document without mutating live Y.Doc"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:4b50e6de29a5bbade341c0d22733e2fa29cf0e5013702035dde97a94e6b5bb34"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expected:
+                  type: "string"
+                nodeId:
+                  type: "string"
+                proposalId:
+                  type:
+                    - "string"
+                    - "null"
+                readToken:
+                  type: "string"
+                replacement:
+                  type: "string"
+                targetBlockId:
+                  type: "string"
+                yjsAnchorEnd:
+                  type: "string"
+                yjsAnchorStart:
+                  type: "string"
+              required:
+                - "nodeId"
+                - "readToken"
+                - "targetBlockId"
+                - "expected"
+                - "replacement"
+                - "yjsAnchorStart"
+                - "yjsAnchorEnd"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  headers:
+                    additionalProperties:
+                      type: "string"
+                    type: "object"
+                  payload:
+                    additionalProperties:
+                      type:
+                        - "string"
+                        - "integer"
+                        - "boolean"
+                        - "object"
+                        - "array"
+                        - "null"
+                    type: "object"
+                  statusCode:
+                    type: "integer"
                 type: "object"
   "/api/v1/files/blobs/bind-pointer":
     post:
@@ -434,7 +719,7 @@ paths:
       summary: "Create a folder inside an authorized DocumentVault drive."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "optional_elicitation"
-      x-contract-hash: "jcs-sha256-v1:5d8d08e4a5ee2919b80845e504048c399e7e2dc29de2801cff773d741bdcc087"
+      x-contract-hash: "jcs-sha256-v1:84798275c83b5757888b3d55ed986b1cd86fabf691a647d26cfb90161210fb1f"
       requestBody:
         required: true
         content:
@@ -540,7 +825,7 @@ paths:
       summary: "Place a statutory 402-FZ or litigation legal hold with mandatory HITL confirmation."
       x-idempotency-policy: "required_jcs_7d"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:6bdf176483f76e717b5e6e48338e7b39cbbf03fef1209d39385e30a00dc02d8e"
+      x-contract-hash: "jcs-sha256-v1:5f1a0c9e7d1c5b30c45dacf242487e71609196f16727f6ecf5886404d904d3fa"
       requestBody:
         required: true
         content:
@@ -557,8 +842,6 @@ paths:
                   type:
                     - "string"
                     - "null"
-                hasComplianceCapability:
-                  type: "boolean"
                 holdCategory:
                   type: "string"
                 isPledgeContract:
@@ -967,10 +1250,10 @@ paths:
   "/api/v1/files/nodes/{nodeId}/promote":
     post:
       operationId: "files.nodes.promote_from_personal_drive"
-      summary: "Promote a node from PersonalDrive to ProjectDrive or EntityDrive without copying S3 blobs."
+      summary: "Promote a node from PersonalDrive to ProjectDrive or EntityDrive without copying S3 blobs (ConditionalOnTaint)."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "optional_elicitation"
-      x-contract-hash: "jcs-sha256-v1:9684ad2fd881bf1d3c8cbef7fd7cc4410a9dbe154b1aa421559cacba18ef919a"
+      x-contract-hash: "jcs-sha256-v1:dd8845a17757f567ca3363412b283c6afb11501cb1102e731a8c3901034a0cb5"
       requestBody:
         required: true
         content:
@@ -979,12 +1262,18 @@ paths:
               "$schema": "https://json-schema.org/draft/2020-12/schema"
               additionalProperties: false
               properties:
+                confirmationToken:
+                  type:
+                    - "string"
+                    - "null"
                 newName:
                   type:
                     - "string"
                     - "null"
                 nodeId:
                   type: "string"
+                tainted:
+                  type: "boolean"
                 targetDriveId:
                   type: "string"
                 targetParentId:
@@ -1152,6 +1441,78 @@ paths:
                   - "jcsDigest"
                   - "outboxEvents"
                 type: "object"
+  "/api/v1/sheets/workbooks/{nodeId}":
+    get:
+      operationId: "sheets.workbooks.describe"
+      summary: "Describe a spreadsheet workbook: sheets, dimensions, and protected ranges."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:8399558f04e706577f773867e5ff6f21b2534970bd35357d01c7e5c10f1ff5a3"
+      parameters:
+        - name: "nodeId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  legalHoldActive:
+                    type: "boolean"
+                  nodeId:
+                    type: "string"
+                  protectedRanges:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        range:
+                          type: "string"
+                        read_only:
+                          type: "boolean"
+                        sheet_id:
+                          type: "string"
+                      required:
+                        - "sheet_id"
+                        - "range"
+                        - "read_only"
+                      type: "object"
+                    type: "array"
+                  sheets:
+                    items:
+                      additionalProperties: false
+                      properties:
+                        col_count:
+                          type: "integer"
+                        name:
+                          type: "string"
+                        row_count:
+                          type: "integer"
+                        sheet_id:
+                          type: "string"
+                      required:
+                        - "sheet_id"
+                        - "name"
+                        - "row_count"
+                        - "col_count"
+                      type: "object"
+                    type: "array"
+                  unitId:
+                    type: "string"
+                  workbookRev:
+                    type: "integer"
+                required:
+                  - "nodeId"
+                  - "unitId"
+                  - "workbookRev"
+                  - "sheets"
+                  - "protectedRanges"
+                type: "object"
   "/api/v1/sheets/workbooks/{nodeId}/export-csv":
     post:
       operationId: "sheets.ranges.export_csv"
@@ -1200,6 +1561,167 @@ paths:
                   - "rowCount"
                   - "csvContent"
                   - "outboxEvent"
+                type: "object"
+  "/api/v1/sheets/workbooks/{nodeId}/proposals":
+    post:
+      operationId: "sheets.workbooks.apply_proposal"
+      summary: "Apply proposed formulas or cell values via GuardedWorkbookRuntime after human confirmation."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:e6ce70e9551afa390c97445dd81fec9377a1056f61b8341f989467148cb7b76b"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                cells:
+                  items:
+                    additionalProperties: false
+                    properties:
+                      c:
+                        type: "integer"
+                      f:
+                        type:
+                          - "string"
+                          - "null"
+                      r:
+                        type: "integer"
+                      t:
+                        type:
+                          - "integer"
+                          - "null"
+                      v:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "boolean"
+                          - type: "null"
+                    required:
+                      - "r"
+                      - "c"
+                    type: "object"
+                  type: "array"
+                confirmationToken:
+                  type:
+                    - "string"
+                    - "null"
+                nodeId:
+                  type: "string"
+                readToken:
+                  type: "string"
+                sheetId:
+                  type: "string"
+              required:
+                - "nodeId"
+                - "sheetId"
+                - "readToken"
+                - "cells"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  appliedCells:
+                    items:
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "integer"
+                          - "boolean"
+                          - "object"
+                          - "array"
+                          - "null"
+                      type: "object"
+                    type: "array"
+                  nodeId:
+                    type: "string"
+                  outboxEvents:
+                    items:
+                      type: "string"
+                    type: "array"
+                  sheetId:
+                    type: "string"
+                  workbookRev:
+                    type: "integer"
+                required:
+                  - "nodeId"
+                  - "sheetId"
+                  - "workbookRev"
+                  - "appliedCells"
+                  - "outboxEvents"
+                type: "object"
+  "/api/v1/sheets/workbooks/{nodeId}/range":
+    get:
+      operationId: "sheets.ranges.read"
+      summary: "Read up to 500 cells from a spreadsheet range with workbook_rev and 900s AEAD read_token."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:df035879a7f04c695725e5b2c8781fcb0d8a5c4ea12e3a7cf7e05e036de6476a"
+      parameters:
+        - name: "nodeId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "range"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "sheetId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  cells:
+                    items:
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "integer"
+                          - "boolean"
+                          - "object"
+                          - "array"
+                          - "null"
+                      type: "object"
+                    type: "array"
+                  expiresAt:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  range:
+                    type: "string"
+                  readToken:
+                    type: "string"
+                  sheetId:
+                    type: "string"
+                  workbookRev:
+                    type: "integer"
+                required:
+                  - "nodeId"
+                  - "sheetId"
+                  - "range"
+                  - "workbookRev"
+                  - "cells"
+                  - "readToken"
+                  - "expiresAt"
                 type: "object"
   "/api/v1/templates":
     get:

@@ -25,7 +25,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 
 #[Operation(
-    id: 'settings.reset_override',
+    id: 'settings.overrides.reset',
     mutation: true,
     idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
     hitl: HitlPolicy::REQUIRED_CONFIRMATION_GATE,

@@ -33,7 +33,7 @@ use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use JsonException;
 
 #[Operation(
-    id: 'settings.set_override',
+    id: 'settings.overrides.set',
     mutation: true,
     idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
     hitl: HitlPolicy::REQUIRED_CONFIRMATION_GATE,

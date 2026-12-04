@@ -1,0 +1,1279 @@
+{
+    "schema_version": 2,
+    "cell": "ai",
+    "protocol_version": "2026-03-26",
+    "manifest_hash": "jcs-sha256-v1:af5c487741a76e496530e86a192555d6d36cff1d1d64e3c7cfc04e9c8189c13e",
+    "ed25519_key_id": "flexcrm-aot-v1",
+    "ed25519_public_key": "V/JWW16NQ4d+TOXrVqrsSqI+JwXUgfKHo9FvFIL3EMQ=",
+    "ed25519_signature": "ptWyYFiGvYnJyVHqefWHFXkTxUVzw+VyfwS7TYKoHEzBQg0nrX2uqiv1Z46GH5gDAu9UggokcBHPVaVEkITvDw==",
+    "tools": [
+        {
+            "schema_version": 2,
+            "name": "agents_cancel_run",
+            "x-flexcrm-logical-tool": "agents.cancel_run",
+            "operation_id": "agents.runs.cancel",
+            "handler_fqcn": "FlexCrm\\Modules\\AgentRuntime\\Application\\Actions\\CancelAgentRunAction",
+            "module": "agent_runtime",
+            "owner_cell": "ai",
+            "description": "Cancel a running AgentRuntime execution and activate its Redis kill-switch under 2-phase HITL ConfirmationGate.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.agents.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "agents.run.cancel"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "approvalTicket": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "gateId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "runId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "runId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "gateId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "killSwitchActivated": {
+                        "type": "boolean"
+                    },
+                    "payloadJcsHash": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "runId",
+                    "status",
+                    "killSwitchActivated"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:18ae1fd6b8855a7a43d943f9ba1c4a804a147340febb17d641265fdfe2c43ddd"
+        },
+        {
+            "schema_version": 2,
+            "name": "agents_get_run_status",
+            "x-flexcrm-logical-tool": "agents.get_run_status",
+            "operation_id": "agents.runs.get_status",
+            "handler_fqcn": "FlexCrm\\Modules\\AgentRuntime\\Application\\Queries\\GetAgentRunStatusQuery",
+            "module": "agent_runtime",
+            "owner_cell": "ai",
+            "description": "Inspect current AgentRuntime run status, completed steps, and terminal outcome without mutating state.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.agents.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "agents.run.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "runId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "runId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currentStep": {
+                        "type": "integer"
+                    },
+                    "killSwitched": {
+                        "type": "boolean"
+                    },
+                    "maxSteps": {
+                        "type": "integer"
+                    },
+                    "reverbChannel": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "terminalCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "runId",
+                    "status",
+                    "currentStep",
+                    "maxSteps",
+                    "killSwitched"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:4e3c644b511cdca905e9f92e1fc5d02ec8e9263bf8a69457f42770146585497c"
+        },
+        {
+            "schema_version": 2,
+            "name": "knowledge_disclose_evidence",
+            "x-flexcrm-logical-tool": "knowledge.disclose_evidence",
+            "operation_id": "knowledge.evidence.disclose",
+            "handler_fqcn": "FlexCrm\\Modules\\KnowledgeRag\\Application\\Queries\\DiscloseEvidenceQuery",
+            "module": "knowledge_rag",
+            "owner_cell": "ai",
+            "description": "Re-verify live ACL and disclose authorized evidence excerpts with silent exclusion on revocation.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.rag.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "knowledge.chunk.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "chunkIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "chunkIds"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "disclosed": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "chunk_id": {
+                                    "type": "string"
+                                },
+                                "marker": {
+                                    "type": "string"
+                                },
+                                "snippet": {
+                                    "type": "string"
+                                },
+                                "taint_level": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "chunk_id",
+                                "marker",
+                                "snippet",
+                                "taint_level"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "excluded": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "chunk_id": {
+                                    "type": "string"
+                                },
+                                "code": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "chunk_id",
+                                "code"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "status",
+                    "disclosed",
+                    "excluded"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:97445b82d97c83f002be24c6ba9aec287bff321a9d083b89c63d880de570defe"
+        },
+        {
+            "schema_version": 2,
+            "name": "knowledge_purge_subject",
+            "x-flexcrm-logical-tool": "knowledge.purge_subject",
+            "operation_id": "knowledge.subjects.purge",
+            "handler_fqcn": "FlexCrm\\Modules\\KnowledgeRag\\Application\\Actions\\PurgeSubjectKnowledgeAction",
+            "module": "knowledge_rag",
+            "owner_cell": "ai",
+            "description": "Purge all RAG chunks, agent memory, and PII tokens for a subject contact under 2-phase HITL ConfirmationGate (152-FZ).",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "compliance.erasure.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "knowledge.erasure.execute"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "approvalTicket": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "destructionReason": {
+                        "type": "string"
+                    },
+                    "gateId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "rawArgumentsJson": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "subjectContactId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "subjectContactId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "destroyedCategories": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "erasureJournalId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "gateId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "payloadJcsHash": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "piiMapTablePresent": {
+                        "type": "boolean"
+                    },
+                    "purgedAgtRowsCount": {
+                        "type": "integer"
+                    },
+                    "purgedBindingsCount": {
+                        "type": "integer"
+                    },
+                    "purgedKnkChunksCount": {
+                        "type": "integer"
+                    },
+                    "purgedPiiMapRowsCount": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "subjectContactId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "status",
+                    "subjectContactId",
+                    "purgedBindingsCount",
+                    "purgedKnkChunksCount",
+                    "purgedAgtRowsCount",
+                    "purgedPiiMapRowsCount",
+                    "piiMapTablePresent",
+                    "destroyedCategories"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:992c668f69cda6e302336550221f2424393c58b1b7a5760064d07492d4777e25"
+        },
+        {
+            "schema_version": 2,
+            "name": "knowledge_search",
+            "x-flexcrm-logical-tool": "knowledge.search",
+            "operation_id": "knowledge.chunks.search",
+            "handler_fqcn": "FlexCrm\\Modules\\KnowledgeRag\\Application\\Queries\\SearchKnowledgeChunksQuery",
+            "module": "knowledge_rag",
+            "owner_cell": "ai",
+            "description": "Search authorized KnowKit chunks using halfvec(1024) HNSW and Zero-Lag Batch Wire ACL.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.rag.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "knowledge.chunk.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "coarsePartitionKey": {
+                        "type": "string"
+                    },
+                    "folderLtree": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "query": {
+                        "type": "string"
+                    },
+                    "topK": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "chunks": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "acl_epoch": {
+                                    "type": "integer"
+                                },
+                                "binding_id": {
+                                    "type": "string"
+                                },
+                                "chunk_id": {
+                                    "type": "string"
+                                },
+                                "document_id": {
+                                    "type": "string"
+                                },
+                                "snippet": {
+                                    "type": "string"
+                                },
+                                "source_entity_id": {
+                                    "type": "string"
+                                },
+                                "source_system": {
+                                    "type": "string"
+                                },
+                                "taint_level": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "chunk_id",
+                                "document_id",
+                                "binding_id",
+                                "source_system",
+                                "source_entity_id",
+                                "acl_epoch",
+                                "snippet",
+                                "taint_level"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "excludedCount": {
+                        "type": "integer"
+                    },
+                    "groundedBlocks": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "chunk_id": {
+                                    "type": "string"
+                                },
+                                "phase": {
+                                    "type": "string"
+                                },
+                                "taint_level": {
+                                    "type": "string"
+                                },
+                                "text": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "phase",
+                                "chunk_id",
+                                "taint_level",
+                                "text"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "taintLevel": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "chunks",
+                    "groundedBlocks",
+                    "excludedCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:603184cbe23e7387262351e44926d652195b0bb78f5762a61b13bbdbf0cc112b"
+        },
+        {
+            "schema_version": 2,
+            "name": "knowledge_search_catalogs",
+            "x-flexcrm-logical-tool": "knowledge.search_catalogs",
+            "operation_id": "knowledge.catalogs.search",
+            "handler_fqcn": "FlexCrm\\Modules\\KnowledgeRag\\Application\\Queries\\SearchCuratedCatalogsQuery",
+            "module": "knowledge_rag",
+            "owner_cell": "ai",
+            "description": "Search entitled, read-only curated industry catalogs subject to personal AppSeat verification.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.rag.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "knowledge.catalog.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "catalogCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "query": {
+                        "type": "string"
+                    },
+                    "topK": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "hits": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "catalog_code": {
+                                    "type": "string"
+                                },
+                                "classification": {
+                                    "type": "string"
+                                },
+                                "max_disclosure_mode": {
+                                    "type": "string"
+                                },
+                                "reference": {
+                                    "type": "string"
+                                },
+                                "snippet": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "catalog_code",
+                                "reference",
+                                "classification",
+                                "max_disclosure_mode"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "hits"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:5031c911242e60ed7e3de1092b0ec30bf09b1e2e2152b0e80fb6211d376edc62"
+        },
+        {
+            "schema_version": 2,
+            "name": "mcp_confirmation_status",
+            "x-flexcrm-logical-tool": "mcp.confirmation_status",
+            "operation_id": "mcp.hitl.get_confirmation_status",
+            "handler_fqcn": "FlexCrm\\Modules\\McpHub\\Application\\Queries\\GetConfirmationStatusQuery",
+            "module": "mcp_hub",
+            "owner_cell": "ai",
+            "description": "Inspect 2-phase ConfirmationGate status, remaining TTL, and outcome by gate_id without mutating state.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.mcp.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "ai.mcp.discover"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "gateId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "gateId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "gateId": {
+                        "type": "string"
+                    },
+                    "outcomeJson": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "remainingTtlSeconds": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "toolName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "gateId",
+                    "status",
+                    "remainingTtlSeconds",
+                    "toolName"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8d8e679d559e52dc202f743d8e6df42298323a08abde2682bf0c9f85ea8bb51d"
+        },
+        {
+            "schema_version": 2,
+            "name": "mcp_describe_tool",
+            "x-flexcrm-logical-tool": "mcp.describe_tool",
+            "operation_id": "mcp.catalog.describe_tool",
+            "handler_fqcn": "FlexCrm\\Modules\\McpHub\\Application\\Queries\\DescribeToolQuery",
+            "module": "mcp_hub",
+            "owner_cell": "ai",
+            "description": "Return full JSON Schema 2020-12 input/output contracts and HITL policy for an authorized MCP tool.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.mcp.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "ai.mcp.discover"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "toolName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "toolName"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationMode": {
+                        "type": "string"
+                    },
+                    "confirmationTtlSeconds": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "contractHash": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "fourEyesRequired": {
+                        "type": "boolean"
+                    },
+                    "inputSchemaJson": {
+                        "type": "string"
+                    },
+                    "logicalTool": {
+                        "type": "string"
+                    },
+                    "outputSchemaJson": {
+                        "type": "string"
+                    },
+                    "riskMode": {
+                        "type": "string"
+                    },
+                    "toolName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "toolName",
+                    "logicalTool",
+                    "description",
+                    "riskMode",
+                    "confirmationMode",
+                    "fourEyesRequired",
+                    "inputSchemaJson",
+                    "outputSchemaJson",
+                    "contractHash"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:a84bc8d18b7f643b832bc46c2a571a3818801fe6cdfd275ff74649032d1758c9"
+        },
+        {
+            "schema_version": 2,
+            "name": "mcp_discover_tools",
+            "x-flexcrm-logical-tool": "mcp.discover_tools",
+            "operation_id": "mcp.catalog.discover_tools",
+            "handler_fqcn": "FlexCrm\\Modules\\McpHub\\Application\\Queries\\DiscoverToolsQuery",
+            "module": "mcp_hub",
+            "owner_cell": "ai",
+            "description": "Search relevant MCP tools inside the narrowed D1..D4 catalog by query and domain.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.mcp.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "ai.mcp.discover"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "domain": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "DiscoveredToolItemOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "contractHash": {
+                                "type": "string"
+                            },
+                            "description": {
+                                "type": "string"
+                            },
+                            "logicalTool": {
+                                "type": "string"
+                            },
+                            "module": {
+                                "type": "string"
+                            },
+                            "riskMode": {
+                                "type": "string"
+                            },
+                            "toolName": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "toolName",
+                            "logicalTool",
+                            "module",
+                            "riskMode",
+                            "description",
+                            "contractHash"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "anthropicToolReferences": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "logicalTool": {
+                        "type": "string"
+                    },
+                    "tools": {
+                        "items": {
+                            "$ref": "#/$defs/DiscoveredToolItemOutput"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "logicalTool",
+                    "tools"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:593cca58148b8cd9e928db8c41b74fd7b042be9cd8e2d71cc700731ec2efe3cf"
+        },
+        {
+            "schema_version": 2,
+            "name": "mcp_invoke_tool",
+            "x-flexcrm-logical-tool": "mcp.invoke_tool",
+            "operation_id": "mcp.catalog.invoke_tool",
+            "handler_fqcn": "FlexCrm\\Modules\\McpHub\\Application\\Queries\\InvokeDelegatedToolQuery",
+            "module": "mcp_hub",
+            "owner_cell": "ai",
+            "description": "Invoke a discovered MCP tool through DynamicToolsetCatalog, BoundaryGuard, TaintGate, and ConfirmationGate.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.mcp.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "ai.mcp.discover"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "approvalTicket": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "argumentsJson": {
+                        "type": "string"
+                    },
+                    "explicitTaintAck": {
+                        "type": "boolean"
+                    },
+                    "toolName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "toolName"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationGateId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "resultType": {
+                        "type": "string"
+                    },
+                    "structuredContentJson": {
+                        "type": "string"
+                    },
+                    "toolName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "toolName",
+                    "resultType",
+                    "structuredContentJson"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:c45d14f11d66d1fef19a6396403026dbabc57c3dcaf4387d15268d36c04a4379"
+        },
+        {
+            "schema_version": 2,
+            "name": "mcp_list_domains",
+            "x-flexcrm-logical-tool": "mcp.list_domains",
+            "operation_id": "mcp.catalog.list_domains",
+            "handler_fqcn": "FlexCrm\\Modules\\McpHub\\Application\\Queries\\ListMcpDomainsQuery",
+            "module": "mcp_hub",
+            "owner_cell": "ai",
+            "description": "Return compact domain/module summary and Read/Mutate Auto/Mutate HITL counts narrowed by active entitlements and role.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "ai.mcp.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "ai.mcp.discover"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "includeEmpty": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "McpDomainCounterOutput": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "domain": {
+                                "type": "string"
+                            },
+                            "mutateAutoCount": {
+                                "type": "integer"
+                            },
+                            "mutateHitlCount": {
+                                "type": "integer"
+                            },
+                            "readCount": {
+                                "type": "integer"
+                            },
+                            "totalCount": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "domain",
+                            "readCount",
+                            "mutateAutoCount",
+                            "mutateHitlCount",
+                            "totalCount"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "domains": {
+                        "items": {
+                            "$ref": "#/$defs/McpDomainCounterOutput"
+                        },
+                        "type": "array"
+                    },
+                    "logicalTool": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "logicalTool",
+                    "domains"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:585b7c5caf7fe7415506c09d50700d6fc981d5020929e9081cb897e4ea6d602e"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_protocol",
+            "x-flexcrm-logical-tool": "office.protocol",
+            "operation_id": "office_ai.protocol.execute",
+            "handler_fqcn": "FlexCrm\\Modules\\OfficeAiBridge\\Application\\Queries\\ExecuteOfficeProtocolQuery",
+            "module": "office_ai_bridge",
+            "owner_cell": "ai",
+            "description": "Execute Office Protocol v1 operations (search, read, describe, prepare, commit) with 4 runtime barriers.",
+            "pinned": true,
+            "deferred": false,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "office_ai.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "office_ai.session.use"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "action": {
+                        "type": "string"
+                    },
+                    "approvalTicket": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "argumentsJson": {
+                        "type": "string"
+                    },
+                    "documentId": {
+                        "type": "string"
+                    },
+                    "gateId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "runId": {
+                        "type": "string"
+                    },
+                    "sessionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "action",
+                    "runId",
+                    "sessionId",
+                    "documentId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "action": {
+                        "type": "string"
+                    },
+                    "gateId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "result": {
+                        "additionalProperties": {
+                            "type": [
+                                "string",
+                                "integer",
+                                "boolean",
+                                "object",
+                                "array",
+                                "null"
+                            ]
+                        },
+                        "type": "object"
+                    },
+                    "spotlightingPhase": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "taintLevel": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "action",
+                    "status",
+                    "result"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:2c739fcac86a08b92b8610c849c67e85bd9ec1648547302c8a04e0de9776bb99"
+        }
+    ]
+}

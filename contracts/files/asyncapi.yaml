@@ -3,5 +3,5 @@ info:
   title: "Cell files Event Contracts"
   version: "1.0.0"
   x-cell: "files"
-  x-manifest-hash: "jcs-sha256-v1:61e624294076877611bea71317f168b7ea25117f21d099bcc3fda7b222df5b7c"
+  x-manifest-hash: "jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef"
 channels: {}

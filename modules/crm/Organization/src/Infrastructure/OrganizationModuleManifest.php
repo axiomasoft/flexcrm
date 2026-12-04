@@ -5,7 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure;
 
 use Closure;
+use FlexCrm\Modules\Organization\Application\Actions\AssignMemberAction;
+use FlexCrm\Modules\Organization\Application\Actions\CreateOrgDepartmentAction;
+use FlexCrm\Modules\Organization\Application\Actions\ReconcileOrgSeatsAction;
+use FlexCrm\Modules\Organization\Application\Actions\TransferMemberAction;
+use FlexCrm\Modules\Organization\Application\Actions\UpdateDepartmentAction;
 use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
+use FlexCrm\Modules\Organization\Application\Queries\GetEmployeeProfileQuery;
+use FlexCrm\Modules\Organization\Application\Queries\GetOrgTreeQuery;
+use FlexCrm\Modules\Organization\Application\Queries\ListDepartmentsQuery;
+use FlexCrm\Modules\Organization\Application\Queries\SearchMembersQuery;
 use FlexCrm\Modules\Organization\Infrastructure\Catalog\OrganizationPermissionContributor;
 use FlexCrm\Sdk\ModuleManifest;
 use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
@@ -69,7 +78,17 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
 
     public function operationClasses(): array
     {
-        return [];
+        return [
+            GetOrgTreeQuery::class,
+            ListDepartmentsQuery::class,
+            GetEmployeeProfileQuery::class,
+            SearchMembersQuery::class,
+            CreateOrgDepartmentAction::class,
+            UpdateDepartmentAction::class,
+            AssignMemberAction::class,
+            TransferMemberAction::class,
+            ReconcileOrgSeatsAction::class,
+        ];
     }
 
     public function eventConsumers(): array

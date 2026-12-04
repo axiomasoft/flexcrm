@@ -1,1100 +1,2612 @@
-[
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:40b3bb872c9d7e5a35d3bb9bf7df2303aef3b91f2751d72f5cec2a024ad32036",
-        "description": "Search visible nodes using the active role and ACL commit watermark.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "drive_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 100,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "query": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                }
+{
+    "schema_version": 2,
+    "cell": "files",
+    "protocol_version": "2026-03-26",
+    "manifest_hash": "jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef",
+    "ed25519_key_id": "flexcrm-aot-v1",
+    "ed25519_public_key": "V/JWW16NQ4d+TOXrVqrsSqI+JwXUgfKHo9FvFIL3EMQ=",
+    "ed25519_signature": "D9Bcpqpv7C9tOSEqI0+vKdLGudriUy2ABBBbcE31+zDF2zF36h1xeaEJPhytrQojuXOWS9KhNkuQlvXtxpBmBg==",
+    "tools": [
+        {
+            "schema_version": 2,
+            "name": "files_create_folder",
+            "x-flexcrm-logical-tool": "files.create_folder",
+            "operation_id": "files.folders.create",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CreateFolderAction",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Create a folder in an authorized DocumentVault destination.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             },
-            "required": [
-                "drive_id",
-                "query"
-            ],
-            "type": "object"
-        },
-        "name": "files_search_nodes",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.drive.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "files_search_nodes",
-        "x-flexcrm-logical-tool": "vaulter.search_nodes"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:d9a5c0d0f2572cf3a8e8fff76cc9287f59fe8c79524f16ce73857cc0562e69d5",
-        "description": "Create a folder inside an authorized DocumentVault drive.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "drive_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "name": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "parent_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
             },
-            "required": [
-                "drive_id",
-                "parent_id",
-                "name"
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.node.create"
             ],
-            "type": "object"
-        },
-        "name": "files_create_folder",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.create",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "files_create_folder",
-        "x-flexcrm-logical-tool": "vaulter.create_folder"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:40db9e6d30774a744b5418212171528518859871ca673c65e049dc678cd561ba",
-        "description": "Change one node grant following human confirmation and a live manage-permissions check.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "grant_role": {
-                    "enum": [
-                        "viewer",
-                        "commenter",
-                        "editor",
-                        "organizer"
-                    ],
-                    "type": "string"
-                },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "subject_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "subject_kind": {
-                    "enum": [
-                        "org_user",
-                        "acc_role",
-                        "org_department"
-                    ],
-                    "type": "string"
-                }
-            },
-            "required": [
-                "node_id",
-                "subject_kind",
-                "subject_id",
-                "grant_role"
-            ],
-            "type": "object"
-        },
-        "name": "files_update_node_grant",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.manage_permissions",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "files_update_node_grant",
-        "x-flexcrm-logical-tool": "vaulter.update_node_grant"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:33840ac047938873eaf50f8c24a21605523463e59d43624fca835134dcef745a",
-        "description": "Search text or sheets visible to the requesting active role.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 100,
-                    "minimum": 1,
-                    "type": "integer"
-                },
-                "query": {
-                    "maxLength": 4096,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "resource_type": {
-                    "enum": [
-                        "text",
-                        "sheet"
-                    ],
-                    "type": "string"
-                }
-            },
-            "required": [
-                "query"
-            ],
-            "type": "object"
-        },
-        "name": "office_search_content",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "office_search_content",
-        "x-flexcrm-logical-tool": "office.search_content"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:5eee5645bf5fdcc602b298d1bd2fd6aa21ace6072cd7540dbb47a7eb86ee9e0e",
-        "description": "Describe a visible Office document or a supported command on that resource.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "command": {
-                    "enum": [
-                        "text.replace_exact@1",
-                        "text.insert_block@1",
-                        "text.delete_block@1",
-                        "sheet.fill_formula@1"
-                    ],
-                    "type": "string"
-                },
-                "resource_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "resource_id"
-            ],
-            "type": "object"
-        },
-        "name": "office_describe_document",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "office_describe_document",
-        "x-flexcrm-logical-tool": "office.describe_document"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:f6a212a813136179d95b3fb6fa3b167784d8b81fc833fa2e854ad094bf6d7344",
-        "description": "Read the state of an authorized proposal and its optimistic concurrency marker.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "proposal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "resource_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
-            },
-            "required": [
-                "resource_id",
-                "proposal_id"
-            ],
-            "type": "object"
-        },
-        "name": "office_get_proposal_status",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "office_get_proposal_status",
-        "x-flexcrm-logical-tool": "office.get_proposal_status"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:1638a4a8653de2e6b380ed6d31d7dc84c0c1315b294d7ba0dca1d052312a1643",
-        "description": "List up to 100 entries in an authorized DocumentVault folder (RLS + ACL filtered).",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "drive_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "folder_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 100,
-                    "minimum": 1,
-                    "type": "integer"
-                }
-            },
-            "required": [
-                "drive_id"
-            ],
-            "type": "object"
-        },
-        "name": "files_list_folder",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "files_list_folder",
-        "x-flexcrm-logical-tool": "vaulter.list_folder"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:1250bce9541fe69dd97ca1eacc0b20d884d59f96b949de83b1dd5b27340a948e",
-        "description": "Read metadata, SHA-256 digest, and active LegalHold state of one visible Vault node.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "node_id"
-            ],
-            "type": "object"
-        },
-        "name": "files_get_node_meta",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": null,
-        "wire_name": "files_get_node_meta",
-        "x-flexcrm-logical-tool": "vaulter.get_node_meta"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:13503ececcc262f3c4c1bf6e761263532d1dbadc3137d6899072be735ae04834",
-        "description": "Ensure an entity drive exists for Company, Personal, Project, or Entity DriveProfile.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "entity_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "entity_type": {
-                    "maxLength": 96,
-                    "minLength": 3,
-                    "type": "string"
-                },
-                "profile": {
-                    "enum": [
-                        "company_drive",
-                        "personal_drive",
-                        "project_drive",
-                        "entity_drive"
-                    ],
-                    "type": "string"
-                },
-                "seed_folders": {
-                    "items": {
-                        "maxLength": 255,
-                        "minLength": 1,
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "driveId": {
                         "type": "string"
                     },
-                    "maxItems": 100,
-                    "type": "array",
-                    "uniqueItems": true
-                }
+                    "name": {
+                        "type": "string"
+                    },
+                    "parentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "driveId",
+                    "name"
+                ],
+                "type": "object"
             },
-            "required": [
-                "profile",
-                "entity_type",
-                "entity_id"
-            ],
-            "type": "object"
-        },
-        "name": "files_ensure_entity_drive",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.drive.ensure",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "files.core.enabled",
-        "wire_name": "files_ensure_entity_drive",
-        "x-flexcrm-logical-tool": "vaulter.ensure_entity_drive"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:748f693dcbe6ed7ce65f6aa317b64ed95ac06f2658adc778643b1063778f95da",
-        "description": "Move a file or folder node to an authorized target drive/folder following human confirmation.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "new_name": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "driveId": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "parentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
                 },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "target_drive_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "target_parent_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+                "required": [
+                    "nodeId",
+                    "driveId",
+                    "name",
+                    "outboxEvent"
+                ],
+                "type": "object"
             },
-            "required": [
-                "node_id",
-                "target_drive_id"
-            ],
-            "type": "object"
+            "contract_hash": "jcs-sha256-v1:2880e67e3723be5ea964ec5884ca38a397ebc994c1db2d6ccc46ca39c5a68c2a"
         },
-        "name": "files_move_node",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.move",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "mcp.write.enabled",
-        "wire_name": "files_move_node",
-        "x-flexcrm-logical-tool": "vaulter.move_node"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:f3abd69f38cafc6fc4f4fae892066761ae76fcd2c2019b61456ef515d6fc8507",
-        "description": "Promote a file node from PersonalDrive into a ProjectDrive or EntityDrive without copying blobs.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "new_name": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "target_drive_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "target_parent_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+        {
+            "schema_version": 2,
+            "name": "files_ensure_entity_drive",
+            "x-flexcrm-logical-tool": "files.ensure_entity_drive",
+            "operation_id": "files.drives.ensure_entity_drive",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\EnsureEntityDriveAction",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Ensure an entity drive exists for the specified DriveProfile and entity.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             },
-            "required": [
-                "node_id",
-                "target_drive_id"
-            ],
-            "type": "object"
-        },
-        "name": "files_promote_from_personal_drive",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.node.create",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "files.core.enabled",
-        "wire_name": "files_promote_from_personal_drive",
-        "x-flexcrm-logical-tool": "vaulter.promote_from_personal_drive"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:01ec571f4bf357aa2a825ed2894a9ed77252555269330cbeae382eec93e97b33",
-        "description": "Read a collaborative document excerpt (max 4000 tokens) with a 900s AEAD read_token.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "block_id": {
-                    "maxLength": 128,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
             },
-            "required": [
-                "node_id"
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.drive.ensure"
             ],
-            "type": "object"
-        },
-        "name": "office_read_document_excerpt",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "collab.document.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "collab.core.enabled",
-        "wire_name": "office_read_document_excerpt",
-        "x-flexcrm-logical-tool": "office.read_document_excerpt"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:309394763d5a08e31a4ef514645890d0522bd4c88187657fb24f10903988ee60",
-        "description": "Draft an unapplied edit proposal in files.v_document_suggestions with Y.encodeRelativePosition anchors without mutating live Y.Doc.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "expected": {
-                    "maxLength": 16384,
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "aclSeq": {
+                        "type": "integer"
+                    },
+                    "entityArchived": {
+                        "type": "boolean"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "includeGuestAccess": {
+                        "type": "boolean"
+                    },
+                    "principalUrns": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "profile": {
+                        "type": "string"
+                    },
+                    "seedFolders": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
                 },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "proposal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "read_token": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "replacement": {
-                    "maxLength": 16384,
-                    "type": "string"
-                },
-                "target_block_id": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "yjs_anchor_end": {
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "yjs_anchor_start": {
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "profile",
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "node_id",
-                "read_token",
-                "target_block_id",
-                "expected",
-                "replacement",
-                "yjs_anchor_start",
-                "yjs_anchor_end"
-            ],
-            "type": "object"
-        },
-        "name": "office_propose_document_edit",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.document.suggest",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "files.collab.enabled",
-        "wire_name": "office_propose_document_edit",
-        "x-flexcrm-logical-tool": "office.propose_document_edit"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:1bdbb7f145afb29383d4fe980bcf0b86709cc1fe6fd2f7cb940fb9eb1353b015",
-        "description": "Commit an approved document proposal using a one-time server clientID after human confirmation.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "digest": {
-                    "pattern": "^[0-9a-f]{64}$",
-                    "type": "string"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "driveId": {
+                        "type": "string"
+                    },
+                    "jcsDigest": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "profileCode": {
+                        "type": "string"
+                    },
+                    "rootNodeId": {
+                        "type": "string"
+                    },
+                    "seedFolders": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
                 },
-                "proposal_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
+                "required": [
+                    "driveId",
+                    "rootNodeId",
+                    "profileCode",
+                    "seedFolders",
+                    "jcsDigest",
+                    "outboxEvent"
+                ],
+                "type": "object"
             },
-            "required": [
-                "proposal_id"
-            ],
-            "type": "object"
+            "contract_hash": "jcs-sha256-v1:462557c4b396ecf14f9cd957797597d3e289de06088e582f5afd12f312db459f"
         },
-        "name": "office_commit_document_proposal",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "collab.document.commit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "collab.core.enabled",
-        "wire_name": "office_commit_document_proposal",
-        "x-flexcrm-logical-tool": "office.commit_document_proposal"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:2f4a53bf7def8fe359ddde8f971a8c1c0d6eccbe639d0ee019eb00cd2d77bbdb",
-        "description": "List up to 50 comment threads on a collaborative document with active or orphaned anchor status.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cursor": {
-                    "maxLength": 2048,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
+        {
+            "schema_version": 2,
+            "name": "files_get_node_meta",
+            "x-flexcrm-logical-tool": "files.get_node_meta",
+            "operation_id": "files.nodes.get_meta",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetNodeMetaQuery",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Read metadata, SHA-256 digest, and active LegalHold status for a visible Vault node.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
             },
-            "required": [
-                "id"
-            ],
-            "type": "object"
-        },
-        "name": "office_list_comments",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.document.read",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "files.collab.enabled",
-        "wire_name": "office_list_comments",
-        "x-flexcrm-logical-tool": "office.list_comments"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:95796d9d62490a4669777f90ab96f5b39ebeb08c77eb13616018abee6978dbd7",
-        "description": "Add an anchored review comment referencing target_block_id and quoted_text via RelativePosition.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "body": {
-                    "maxLength": 8192,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "quoted_text": {
-                    "maxLength": 4096,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "relative_position": {
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "target_block_id": {
-                    "maxLength": 255,
-                    "minLength": 1,
-                    "type": "string"
-                }
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
             },
-            "required": [
-                "node_id",
-                "target_block_id",
-                "quoted_text",
-                "body",
-                "relative_position"
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.node.view"
             ],
-            "type": "object"
-        },
-        "name": "office_add_comment",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.document.comment",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "files.collab.enabled",
-        "wire_name": "office_add_comment",
-        "x-flexcrm-logical-tool": "office.add_comment"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:151e442b39c4e04d5d03b38debccd79d4f318cfcce1f6479e74ab0d78ab44991",
-        "description": "Describe a spreadsheet workbook: sheets, dimensions, and protected ranges.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "node_id"
-            ],
-            "type": "object"
-        },
-        "name": "sheets_describe_workbook",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sheets.workbook.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "sheets.core.enabled",
-        "wire_name": "sheets_describe_workbook",
-        "x-flexcrm-logical-tool": "sheets.describe_workbook"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:b815ffb00fa2c2d2f2aedefb883b0743ba62b0bab68c73ae584852d0a38b3b3e",
-        "description": "Read up to 500 cells from an authorized spreadsheet range with workbook_rev and a 900s AEAD read_token.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    }
                 },
-                "range": {
-                    "maxLength": 63,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "sheet_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "nodeId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "node_id",
-                "sheet_id",
-                "range"
-            ],
-            "type": "object"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "byteSize": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "driveId": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "legalHoldActive": {
+                        "type": "boolean"
+                    },
+                    "mimeType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "sha256": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "driveId",
+                    "name",
+                    "kind",
+                    "legalHoldActive"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:06cec26b9d6e0a8b164f1dab56b37fdcfda164a141cb96b26a413e8b7efb828f"
         },
-        "name": "sheets_read_sheet_range",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sheets.workbook.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "sheets.core.enabled",
-        "wire_name": "sheets_read_sheet_range",
-        "x-flexcrm-logical-tool": "sheets.read_sheet_range"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:f97b2117b0a9407681c9df9a40de94a508c8bc57254a6c17b812c2652c41b4f6",
-        "description": "Apply proposed formulas or values through GuardedWorkbookRuntime after human confirmation.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "cells": {
+        {
+            "schema_version": 2,
+            "name": "files_list_folder",
+            "x-flexcrm-logical-tool": "files.list_folder",
+            "operation_id": "files.folders.list",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\ListFolderQuery",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "List children of an authorized folder (up to 100 entries, RLS and ACL filtered).",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.node.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "driveId": {
+                        "type": "string"
+                    },
+                    "folderId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "driveId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "FolderChildDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "byteSize": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "kind": {
+                                "type": "string"
+                            },
+                            "mimeType": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "nodeId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "nodeId",
+                            "name",
+                            "kind"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
                     "items": {
+                        "items": {
+                            "$ref": "#/$defs/FolderChildDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:1f725f3205a4ab1a299ee726adcbec205868d696d371ab57bafcc1af7df0953b"
+        },
+        {
+            "schema_version": 2,
+            "name": "files_move_node",
+            "x-flexcrm-logical-tool": "files.move_node",
+            "operation_id": "files.nodes.move",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\MoveNodeAction",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Move a file or folder node to another folder or drive following human confirmation.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.node.move"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "newName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "targetDriveId": {
+                        "type": "string"
+                    },
+                    "targetParentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "targetDriveId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "targetDriveId": {
+                        "type": "string"
+                    },
+                    "targetParentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "targetDriveId",
+                    "outboxEvent"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:6bb53db069074c8f94f6b1afec17eef01f839e617827193f80690baf0b3dac5c"
+        },
+        {
+            "schema_version": 2,
+            "name": "files_place_legal_hold",
+            "x-flexcrm-logical-tool": "files.place_legal_hold",
+            "operation_id": "files.legal_hold.place",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PlaceLegalHoldAction",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Place a statutory 402-FZ or litigation legal hold on a node, folder subtree, or entity drive.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "compliance.legal_hold.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.legal_hold.place"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "externalRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "holdCategory": {
+                        "type": "string"
+                    },
+                    "isPledgeContract": {
+                        "type": "boolean"
+                    },
+                    "legalBasisCode": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "retainUntilIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "retentionYears": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "scopeId": {
+                        "type": "string"
+                    },
+                    "scopeType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "scopeType",
+                    "scopeId",
+                    "holdCategory",
+                    "legalBasisCode",
+                    "reason"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "holdCategory": {
+                        "type": "string"
+                    },
+                    "jcsDigest": {
+                        "type": "string"
+                    },
+                    "legalHoldId": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "retainUntilIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "legalHoldId",
+                    "status",
+                    "holdCategory",
+                    "jcsDigest",
+                    "outboxEvent"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:32b99d0cb20858bf0c69f61fe967795e1dc237e3020123f988e962add0e4ef4e"
+        },
+        {
+            "schema_version": 2,
+            "name": "files_promote_from_personal_drive",
+            "x-flexcrm-logical-tool": "files.promote_from_personal_drive",
+            "operation_id": "files.nodes.promote_from_personal_drive",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PromotePersonalNodeAction",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Promote a file node from PersonalDrive into a ProjectDrive or EntityDrive without copying blobs.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.node.create"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "newName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "tainted": {
+                        "type": "boolean"
+                    },
+                    "targetDriveId": {
+                        "type": "string"
+                    },
+                    "targetParentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "targetDriveId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "blobId": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "s3CopiesPerformed": {
+                        "type": "integer"
+                    },
+                    "targetDriveId": {
+                        "type": "string"
+                    },
+                    "targetProfile": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "targetDriveId",
+                    "targetProfile",
+                    "blobId",
+                    "s3CopiesPerformed",
+                    "outboxEvent"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:d375fb41b10e4eff6ab37e19502a060d48534e8db5944c0e9c37fc3fa37aac92"
+        },
+        {
+            "schema_version": 2,
+            "name": "files_release_legal_hold",
+            "x-flexcrm-logical-tool": "files.release_legal_hold",
+            "operation_id": "files.legal_hold.release",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\ReleaseLegalHoldAction",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Release an active legal hold with mandatory 4-eyes separation of duties and HITL confirmation.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "compliance.legal_hold.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.legal_hold.release"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dualControlApproverId": {
+                        "type": "string"
+                    },
+                    "holdId": {
+                        "type": "string"
+                    },
+                    "releaseReason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "holdId",
+                    "dualControlApproverId",
+                    "releaseReason"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "jcsDigest": {
+                        "type": "string"
+                    },
+                    "legalHoldId": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "releasedAtIso": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "legalHoldId",
+                    "status",
+                    "releasedAtIso",
+                    "jcsDigest",
+                    "outboxEvent"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:4f05af12f58944590e646ed7d7b8f0f442b7ff16fde793489f83ec1c35ef6d21"
+        },
+        {
+            "schema_version": 2,
+            "name": "files_search_nodes",
+            "x-flexcrm-logical-tool": "files.search_nodes",
+            "operation_id": "files.nodes.search",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\SearchNodesQuery",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Search visible nodes using the active role and ACL commit watermark.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.node.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "driveId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "SearchNodeItemDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "byteSize": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "driveId": {
+                                "type": "string"
+                            },
+                            "kind": {
+                                "type": "string"
+                            },
+                            "mimeType": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "nodeId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "nodeId",
+                            "driveId",
+                            "name",
+                            "kind"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/$defs/SearchNodeItemDto"
+                        },
+                        "type": "array"
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:ac0a8369bc7d9d964e38eee5d51bdb90a4bee9c6cf046127dd4e529b1e98ecda"
+        },
+        {
+            "schema_version": 2,
+            "name": "files_update_node_grant",
+            "x-flexcrm-logical-tool": "files.update_node_grant",
+            "operation_id": "files.nodes.update_grant",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\UpdateNodeGrantAction",
+            "module": "document_vault",
+            "owner_cell": "files",
+            "description": "Change one node grant following human confirmation and a live manage-permissions check.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "files.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.acl.manage"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "externalShareTtlIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "grantRole": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "subjectId": {
+                        "type": "string"
+                    },
+                    "subjectKind": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "subjectKind",
+                    "subjectId",
+                    "grantRole"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "externalShareTtlIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "grantRole": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "outboxEvents": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "subjectId": {
+                        "type": "string"
+                    },
+                    "subjectKind": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "subjectKind",
+                    "subjectId",
+                    "grantRole",
+                    "outboxEvents"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:017736394ac1a89747a777abbf9a65c21abbc16747db60bb05d716c7c337e7ec"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_add_comment",
+            "x-flexcrm-logical-tool": "office.add_comment",
+            "operation_id": "collab.comments.store",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Actions\\AddDocumentCommentAction",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "Add an anchored review comment referencing target_block_id and quoted_text via RelativePosition.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "files.collab.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.document.comment"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "body": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "quotedText": {
+                        "type": "string"
+                    },
+                    "relativePosition": {
+                        "type": "string"
+                    },
+                    "targetBlockId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "targetBlockId",
+                    "quotedText",
+                    "body",
+                    "relativePosition"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "headers": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
                         "type": "object"
                     },
-                    "maxItems": 500,
-                    "minItems": 1,
-                    "type": "array"
+                    "payload": {
+                        "additionalProperties": {
+                            "type": [
+                                "string",
+                                "integer",
+                                "boolean",
+                                "object",
+                                "array",
+                                "null"
+                            ]
+                        },
+                        "type": "object"
+                    },
+                    "statusCode": {
+                        "type": "integer"
+                    }
                 },
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "read_token": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "sheet_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "type": "object"
             },
-            "required": [
-                "node_id",
-                "sheet_id",
-                "read_token",
-                "cells"
+            "contract_hash": "jcs-sha256-v1:4283b4c7497e434bc95ad07a35290303445b181a82be1081728110e4eb7358e6"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_commit_document_proposal",
+            "x-flexcrm-logical-tool": "office.commit_document_proposal",
+            "operation_id": "collab.proposals.commit",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Actions\\CommitDocumentProposalAction",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "Commit an approved document proposal using a one-time server clientID after human confirmation.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "collab.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "collab.document.commit"
             ],
-            "type": "object"
-        },
-        "name": "sheets_propose_formula_or_values",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sheets.workbook.edit",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "sheets.core.enabled",
-        "wire_name": "sheets_propose_formula_or_values",
-        "x-flexcrm-logical-tool": "sheets.propose_formula_or_values"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:f3c635fa4438fdc4a86b91dd7266a9c963a0555e6e866710607648be483df484",
-        "description": "Export up to 2000 rows from a spreadsheet range to CSV with mandatory CWE-1236 neutralization.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "node_id": {
-                    "format": "uuid",
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "confirmationToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "digest": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "proposalId": {
+                        "type": "string"
+                    }
                 },
-                "range": {
-                    "maxLength": 63,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "sheet_id": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "proposalId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "node_id",
-                "sheet_id",
-                "range"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "journalId": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "proposalId": {
+                        "type": "string"
+                    },
+                    "revisionId": {
+                        "type": "string"
+                    },
+                    "serverClientId": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "proposalId",
+                    "revisionId",
+                    "journalId",
+                    "serverClientId",
+                    "outboxEvent"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:6ddb7b70a0e18c12a726bfb058c243a20a4db82e85c4ed30eef15b52f2120415"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_describe_document",
+            "x-flexcrm-logical-tool": "office.describe_document",
+            "operation_id": "collab.documents.describe",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Queries\\DescribeDocumentQuery",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "Describe a visible collaborative document: headings, revision_id, and open suggestions count.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "collab.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "collab.document.view"
             ],
-            "type": "object"
-        },
-        "name": "sheets_export_range_csv",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "sheets.workbook.export",
-        "requires_confirmation": false,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "sheets.core.enabled",
-        "wire_name": "sheets_export_range_csv",
-        "x-flexcrm-logical-tool": "sheets.export_range_csv"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:d2ef75e8c411609d5b86163de3800e25da4d0c7c50939ce51de5cf0528b8feb7",
-        "description": "Place a statutory 402-FZ or litigation legal hold on a node, folder subtree, or entity drive following human confirmation.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "external_ref": {
-                    "maxLength": 255,
-                    "type": [
-                        "string",
-                        "null"
-                    ]
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    }
                 },
-                "hold_category": {
-                    "enum": [
-                        "402fz_accounting_primary",
-                        "litigation",
-                        "tax_audit",
-                        "regulatory_investigation"
-                    ],
-                    "type": "string"
-                },
-                "legal_basis_code": {
-                    "maxLength": 120,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "reason": {
-                    "maxLength": 2000,
-                    "minLength": 15,
-                    "type": "string"
-                },
-                "retain_until": {
-                    "format": "date-time",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                },
-                "scope_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "scope_type": {
-                    "enum": [
-                        "node",
-                        "folder_subtree",
-                        "entity_drive"
-                    ],
-                    "type": "string"
-                }
+                "required": [
+                    "nodeId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "scope_type",
-                "scope_id",
-                "hold_category",
-                "legal_basis_code",
-                "reason"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "headings": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "block_id": {
+                                    "type": "string"
+                                },
+                                "level": {
+                                    "type": "integer"
+                                },
+                                "title": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "block_id",
+                                "level",
+                                "title"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "legalHoldActive": {
+                        "type": "boolean"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "revisionId": {
+                        "type": "string"
+                    },
+                    "suggestionsCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "revisionId",
+                    "headings",
+                    "suggestionsCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:78eea4d554edd11bd84a5886cf6a2a1b1e0c4d91fa146f162493d1051f960f5c"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_get_proposal_status",
+            "x-flexcrm-logical-tool": "office.get_proposal_status",
+            "operation_id": "collab.proposals.get_status",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Queries\\GetProposalStatusQuery",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "Read the state of an authorized proposal and its optimistic concurrency marker.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "collab.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "collab.document.view"
             ],
-            "type": "object"
-        },
-        "name": "files_place_legal_hold",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.legal_hold.place",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "compliance.legal_hold.enabled",
-        "wire_name": "files_place_legal_hold",
-        "x-flexcrm-logical-tool": "vaulter.place_legal_hold"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:c294a727fed422a4bc9d3bc571d19ed7eadc5b8e31d02fc03dd2ca3c750f7b11",
-        "description": "Release an active legal hold with mandatory 4-eyes separation of duties and human confirmation.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "dual_control_approver_id": {
-                    "format": "uuid",
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "proposalId": {
+                        "type": "string"
+                    }
                 },
-                "legal_hold_id": {
-                    "format": "uuid",
-                    "type": "string"
-                },
-                "release_reason": {
-                    "maxLength": 2000,
-                    "minLength": 20,
-                    "type": "string"
-                }
+                "required": [
+                    "nodeId",
+                    "proposalId"
+                ],
+                "type": "object"
             },
-            "required": [
-                "legal_hold_id",
-                "dual_control_approver_id",
-                "release_reason"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "anchorStatus": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "occRevisionId": {
+                        "type": "string"
+                    },
+                    "proposalId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "proposalId",
+                    "status",
+                    "occRevisionId",
+                    "anchorStatus"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:631157eef31a83cd3fc40e1515ada1447904df24aca7989966f7b2d7cca378b3"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_list_comments",
+            "x-flexcrm-logical-tool": "office.list_comments",
+            "operation_id": "collab.comments.index",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Queries\\ListDocumentCommentsQuery",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "List up to 50 comment threads on a collaborative document with active or orphaned anchor status.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "files.collab.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.document.read"
             ],
-            "type": "object"
-        },
-        "name": "files_release_legal_hold",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "files.legal_hold.release",
-        "requires_confirmation": true,
-        "risk_class": "mutate_irreversible",
-        "tariff_feature": "compliance.legal_hold.enabled",
-        "wire_name": "files_release_legal_hold",
-        "x-flexcrm-logical-tool": "vaulter.release_legal_hold"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:e758154432956341c9e769b788af67c4300eb0fb85f397ec50513e57c561bcfc",
-        "description": "List system (KS-2, KS-3, T-13, UPD, Invoice) and company document templates.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "after": {
-                    "format": "uuid",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
                 },
-                "engine": {
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                },
-                "entity_type": {
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                },
-                "include_system": {
-                    "type": "boolean"
-                },
-                "limit": {
-                    "maximum": 50,
-                    "minimum": 1,
-                    "type": "integer"
-                }
+                "required": [
+                    "id"
+                ],
+                "type": "object"
             },
-            "type": "object"
-        },
-        "name": "templates_list_templates",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "templates.template.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "templates.core.enabled",
-        "wire_name": "templates_list_templates",
-        "x-flexcrm-logical-tool": "templates.list_templates"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:2a2fa2e5cfebe287b7511e399f20a50cd3efa328b6911467494912d185d05cb3",
-        "description": "Return JSON Schema of template variables and EntityRegistry auto-mapping.",
-        "idempotency_required": false,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "template_id": {
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "type": "string"
-                }
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "headers": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object"
+                    },
+                    "payload": {
+                        "additionalProperties": {
+                            "type": [
+                                "string",
+                                "integer",
+                                "boolean",
+                                "object",
+                                "array",
+                                "null"
+                            ]
+                        },
+                        "type": "object"
+                    },
+                    "statusCode": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
             },
-            "required": [
-                "template_id"
+            "contract_hash": "jcs-sha256-v1:7004f176fc1abebf5bf24823ea49583d054905ac23bf5e24aecabc88cd97d1f0"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_propose_document_edit",
+            "x-flexcrm-logical-tool": "office.propose_document_edit",
+            "operation_id": "collab.suggestions.store",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Actions\\ProposeDocumentEditAction",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "Draft an unapplied edit proposal in files.v_document_suggestions with Y.encodeRelativePosition anchors without mutating live Y.Doc.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "files.collab.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "files.document.suggest"
             ],
-            "type": "object"
-        },
-        "name": "templates_describe_template_variables",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "templates.template.view",
-        "requires_confirmation": false,
-        "risk_class": "read",
-        "tariff_feature": "templates.core.enabled",
-        "wire_name": "templates_describe_template_variables",
-        "x-flexcrm-logical-tool": "templates.describe_template_variables"
-    },
-    {
-        "cache_scope": "principal",
-        "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:0f971a13dded8d67afce710eb9b75ce7fc1db73c9287fdd55c7449eb636c64a4",
-        "description": "Render a document template from a CRM entity into EntityDrive as pdf_a2b or docx after confirmation.",
-        "idempotency_required": true,
-        "input_schema": {
-            "additionalProperties": false,
-            "properties": {
-                "entity_id": {
-                    "format": "uuid",
-                    "type": "string"
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expected": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "proposalId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "readToken": {
+                        "type": "string"
+                    },
+                    "replacement": {
+                        "type": "string"
+                    },
+                    "targetBlockId": {
+                        "type": "string"
+                    },
+                    "yjsAnchorEnd": {
+                        "type": "string"
+                    },
+                    "yjsAnchorStart": {
+                        "type": "string"
+                    }
                 },
-                "entity_type": {
-                    "maxLength": 64,
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "output_format": {
-                    "enum": [
-                        "pdf_a2b",
-                        "docx"
-                    ],
-                    "type": "string"
-                },
-                "payload_json": {
-                    "type": "string"
-                },
-                "template_id": {
-                    "maxLength": 128,
-                    "minLength": 1,
-                    "type": "string"
-                }
+                "required": [
+                    "nodeId",
+                    "readToken",
+                    "targetBlockId",
+                    "expected",
+                    "replacement",
+                    "yjsAnchorStart",
+                    "yjsAnchorEnd"
+                ],
+                "type": "object"
             },
-            "required": [
-                "template_id",
-                "entity_type",
-                "entity_id"
-            ],
-            "type": "object"
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "headers": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object"
+                    },
+                    "payload": {
+                        "additionalProperties": {
+                            "type": [
+                                "string",
+                                "integer",
+                                "boolean",
+                                "object",
+                                "array",
+                                "null"
+                            ]
+                        },
+                        "type": "object"
+                    },
+                    "statusCode": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:4df41713997f03fddae27b13099930b73a9a7b30465911ca2b728cec0acb2289"
         },
-        "name": "templates_render_template_from_entity",
-        "pii_redaction_mode": "mask_152fz",
-        "pinned": false,
-        "required_capability": "templates.template.render",
-        "requires_confirmation": true,
-        "risk_class": "mutate_reversible",
-        "tariff_feature": "templates.pdf.enabled",
-        "wire_name": "templates_render_template_from_entity",
-        "x-flexcrm-logical-tool": "templates.render_template_from_entity"
-    }
-]
+        {
+            "schema_version": 2,
+            "name": "office_read_document_excerpt",
+            "x-flexcrm-logical-tool": "office.read_document_excerpt",
+            "operation_id": "collab.documents.read_excerpt",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Queries\\ReadDocumentExcerptQuery",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "Read a collaborative document excerpt (max 4000 tokens) with a 900s AEAD read_token.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "collab.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "collab.document.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "blockId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "estimatedTokens": {
+                        "type": "integer"
+                    },
+                    "excerpt": {
+                        "type": "string"
+                    },
+                    "expiresAt": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "readToken": {
+                        "type": "string"
+                    },
+                    "revisionId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "excerpt",
+                    "readToken",
+                    "expiresAt",
+                    "revisionId",
+                    "estimatedTokens"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:130806319e17cbcc53133c20fee3cb356b1025d9a672e63b8405001d7eed4170"
+        },
+        {
+            "schema_version": 2,
+            "name": "office_search_content",
+            "x-flexcrm-logical-tool": "office.search_content",
+            "operation_id": "collab.documents.search_content",
+            "handler_fqcn": "FlexCrm\\Modules\\Collab\\Application\\Queries\\SearchDocumentContentQuery",
+            "module": "collab",
+            "owner_cell": "files",
+            "description": "Search text fragments in visible Office documents (up to 20 fragments with block_id, max 3000 tokens).",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:collab",
+            "required_tariff_feature": "collab.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "collab.document.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "nodeId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "estimatedTokens": {
+                        "type": "integer"
+                    },
+                    "fragments": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "block_id": {
+                                    "type": "string"
+                                },
+                                "node_id": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "text": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "block_id",
+                                "text"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "fragments",
+                    "estimatedTokens"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:cf333b8eb5c4f4da247260bb81bf66f6ec85d14702d96a969c99af27b453f7c3"
+        },
+        {
+            "schema_version": 2,
+            "name": "sheets_describe_workbook",
+            "x-flexcrm-logical-tool": "sheets.describe_workbook",
+            "operation_id": "sheets.workbooks.describe",
+            "handler_fqcn": "FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\DescribeWorkbookQuery",
+            "module": "spreadsheets",
+            "owner_cell": "files",
+            "description": "Describe a spreadsheet workbook: sheets, dimensions, and protected ranges.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:sheets",
+            "required_tariff_feature": "sheets.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "sheets.workbook.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "legalHoldActive": {
+                        "type": "boolean"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "protectedRanges": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "range": {
+                                    "type": "string"
+                                },
+                                "read_only": {
+                                    "type": "boolean"
+                                },
+                                "sheet_id": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "sheet_id",
+                                "range",
+                                "read_only"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "sheets": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "col_count": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "row_count": {
+                                    "type": "integer"
+                                },
+                                "sheet_id": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "sheet_id",
+                                "name",
+                                "row_count",
+                                "col_count"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "unitId": {
+                        "type": "string"
+                    },
+                    "workbookRev": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "unitId",
+                    "workbookRev",
+                    "sheets",
+                    "protectedRanges"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:103847399a6cb3454839b9b2a3764f8e38e45d88734d56b9fa530ffca01c6c3c"
+        },
+        {
+            "schema_version": 2,
+            "name": "sheets_export_range_csv",
+            "x-flexcrm-logical-tool": "sheets.export_range_csv",
+            "operation_id": "sheets.ranges.export_csv",
+            "handler_fqcn": "FlexCrm\\Modules\\Spreadsheets\\Application\\Actions\\ExportRangeCsvAction",
+            "module": "spreadsheets",
+            "owner_cell": "files",
+            "description": "Export up to 2000 rows from a spreadsheet range to CSV with mandatory CWE-1236 neutralization.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_auto",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:sheets",
+            "required_tariff_feature": "sheets.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "sheets.workbook.export"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "range": {
+                        "type": "string"
+                    },
+                    "sheetId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "sheetId",
+                    "range"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "csvContent": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "outboxEvent": {
+                        "type": "string"
+                    },
+                    "rowCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "rowCount",
+                    "csvContent",
+                    "outboxEvent"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:dc201f8faf7ea977835dbd7402309b40939455c3ba94309318a90a97a5a77e71"
+        },
+        {
+            "schema_version": 2,
+            "name": "sheets_propose_formula_or_values",
+            "x-flexcrm-logical-tool": "sheets.propose_formula_or_values",
+            "operation_id": "sheets.workbooks.apply_proposal",
+            "handler_fqcn": "FlexCrm\\Modules\\Spreadsheets\\Application\\Actions\\ApplySheetProposalAction",
+            "module": "spreadsheets",
+            "owner_cell": "files",
+            "description": "Apply proposed formulas or values through GuardedWorkbookRuntime after human confirmation.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:sheets",
+            "required_tariff_feature": "sheets.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "sheets.workbook.edit"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cells": {
+                        "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                                "c": {
+                                    "type": "integer"
+                                },
+                                "f": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "r": {
+                                    "type": "integer"
+                                },
+                                "t": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ]
+                                },
+                                "v": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "integer"
+                                        },
+                                        {
+                                            "type": "boolean"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "r",
+                                "c"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "confirmationToken": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "readToken": {
+                        "type": "string"
+                    },
+                    "sheetId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "sheetId",
+                    "readToken",
+                    "cells"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appliedCells": {
+                        "items": {
+                            "additionalProperties": {
+                                "type": [
+                                    "string",
+                                    "integer",
+                                    "boolean",
+                                    "object",
+                                    "array",
+                                    "null"
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "outboxEvents": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "sheetId": {
+                        "type": "string"
+                    },
+                    "workbookRev": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "sheetId",
+                    "workbookRev",
+                    "appliedCells",
+                    "outboxEvents"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:d8b4f9b0b13f885901159177e7eb2e0ce007c897bf50d836ebfb05aa2d92c02f"
+        },
+        {
+            "schema_version": 2,
+            "name": "sheets_read_sheet_range",
+            "x-flexcrm-logical-tool": "sheets.read_sheet_range",
+            "operation_id": "sheets.ranges.read",
+            "handler_fqcn": "FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\ReadSheetRangeQuery",
+            "module": "spreadsheets",
+            "owner_cell": "files",
+            "description": "Read up to 500 cells from an authorized spreadsheet range with workbook_rev and a 900s AEAD read_token.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "addon:sheets",
+            "required_tariff_feature": "sheets.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "sheets.workbook.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "range": {
+                        "type": "string"
+                    },
+                    "sheetId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "sheetId",
+                    "range"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "cells": {
+                        "items": {
+                            "additionalProperties": {
+                                "type": [
+                                    "string",
+                                    "integer",
+                                    "boolean",
+                                    "object",
+                                    "array",
+                                    "null"
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "expiresAt": {
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "range": {
+                        "type": "string"
+                    },
+                    "readToken": {
+                        "type": "string"
+                    },
+                    "sheetId": {
+                        "type": "string"
+                    },
+                    "workbookRev": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "sheetId",
+                    "range",
+                    "workbookRev",
+                    "cells",
+                    "readToken",
+                    "expiresAt"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:5b8c9e311db14ba093d97e6d1e851b7bc59c395f375184ef7e62cb6b4ceeecdb"
+        },
+        {
+            "schema_version": 2,
+            "name": "templates_describe_template_variables",
+            "x-flexcrm-logical-tool": "templates.describe_template_variables",
+            "operation_id": "templates.templates.describe_variables",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\DescribeTemplateVariablesQuery",
+            "module": "document_templates",
+            "owner_cell": "files",
+            "description": "Return JSON Schema of template variables and EntityRegistry auto-mapping.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "templates.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "templates.template.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "templateId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "templateId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "engine": {
+                        "type": "string"
+                    },
+                    "entityMapping": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object"
+                    },
+                    "entityScope": {
+                        "type": "string"
+                    },
+                    "templateId": {
+                        "type": "string"
+                    },
+                    "variablesSchema": {
+                        "additionalProperties": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "boolean"
+                                },
+                                {
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "type": "array"
+                                },
+                                {
+                                    "additionalProperties": {
+                                        "additionalProperties": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "integer"
+                                                },
+                                                {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            ]
+                                        },
+                                        "type": "object"
+                                    },
+                                    "type": "object"
+                                }
+                            ]
+                        },
+                        "type": "object"
+                    }
+                },
+                "required": [
+                    "templateId",
+                    "code",
+                    "engine",
+                    "entityScope",
+                    "variablesSchema",
+                    "entityMapping"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:f9ef85c847cc833df74af13ad73f1eb76f14e8c3fb35a81af08d59a92a59b6b7"
+        },
+        {
+            "schema_version": 2,
+            "name": "templates_list_templates",
+            "x-flexcrm-logical-tool": "templates.list_templates",
+            "operation_id": "templates.templates.list",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\ListTemplatesQuery",
+            "module": "document_templates",
+            "owner_cell": "files",
+            "description": "List system (KS-2, KS-3, T-13, UPD, Invoice) and company document templates.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "read",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "none",
+                "ttl_seconds": null,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "templates.core.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "templates.template.view"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "after": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "engine": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "includeSystem": {
+                        "type": "boolean"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "templates": {
+                        "items": {
+                            "additionalProperties": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "boolean"
+                                    },
+                                    {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": "array"
+                                    }
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "totalReturned": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "templates",
+                    "totalReturned"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:05aca7587ccd0b5f8ff1818d57eba7b361e0d997fc7d959a5057cddb59bdceb1"
+        },
+        {
+            "schema_version": 2,
+            "name": "templates_render_template_from_entity",
+            "x-flexcrm-logical-tool": "templates.render_template_from_entity",
+            "operation_id": "templates.templates.render_from_entity",
+            "handler_fqcn": "FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\RenderTemplateFromEntityAction",
+            "module": "document_templates",
+            "owner_cell": "files",
+            "description": "Render a document template from a CRM entity into EntityDrive as pdf_a2b or docx after confirmation.",
+            "pinned": false,
+            "deferred": true,
+            "cache_scope": "principal",
+            "risk_mode": "mutate_hitl",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "confirmation_policy": {
+                "mode": "required",
+                "ttl_seconds": 300,
+                "four_eyes_required": false
+            },
+            "required_tariff_slot": "plan:base",
+            "required_tariff_feature": "templates.pdf.enabled",
+            "required_app_seat": null,
+            "required_permissions": [
+                "templates.template.render"
+            ],
+            "taint_category": "safe_internal",
+            "schema_sha256": null,
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "outputFormat": {
+                        "type": "string"
+                    },
+                    "payloadJson": {
+                        "type": "string"
+                    },
+                    "templateId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "templateId",
+                    "entityType",
+                    "entityId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "byteSize": {
+                        "type": "integer"
+                    },
+                    "httpStatus": {
+                        "type": "integer"
+                    },
+                    "maxOutputTokens": {
+                        "type": "integer"
+                    },
+                    "nodeId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "outboxEvents": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "outputFormat": {
+                        "type": "string"
+                    },
+                    "renderJobId": {
+                        "type": "string"
+                    },
+                    "revisionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sha256": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "vaulterRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "renderJobId",
+                    "status",
+                    "httpStatus",
+                    "outputFormat",
+                    "byteSize",
+                    "maxOutputTokens",
+                    "outboxEvents"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8e09347a472d74363eb1c42bbeb250bf8214d1cd2a717a0489924527a820a7f3"
+        }
+    ]
+}

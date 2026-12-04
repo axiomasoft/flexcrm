@@ -302,31 +302,50 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
     {
         $root = dirname(__DIR__, 5);
 
-        // 1. MCP catalog verification (23 base + 2 S04 = 25, 7 HITL, 0 dots, <= 4000 tokens, no #19 duplicates)
+        // 1. MCP catalog verification (v2 signed catalog: 25 tools, 7 HITL, 0 dots, <= 4000 tokens, no #19 duplicates)
         $mcpRaw = (string) file_get_contents($root.'/contracts/files/mcp-tools.json');
+        /** @var array<string, mixed> $catalog */
+        $catalog = json_decode($mcpRaw, true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(2, $catalog['schema_version'] ?? null);
+        self::assertSame('files', $catalog['cell'] ?? null);
+        self::assertSame(
+            SdkManifestBridge::AOT_ED25519_PUBLIC_KEYRING[$catalog['ed25519_key_id'] ?? ''] ?? null,
+            $catalog['ed25519_public_key'] ?? null,
+        );
+        $catalogObj = json_decode($mcpRaw, false, flags: JSON_THROW_ON_ERROR);
+        $unsignedCatalog = clone $catalogObj;
+        unset($unsignedCatalog->ed25519_signature);
+        $canonicalizer = new JcsCanonicalizer();
+        self::assertTrue(sodium_crypto_sign_verify_detached(
+            base64_decode((string) $catalogObj->ed25519_signature, true),
+            $canonicalizer->canonicalize(json_encode($unsignedCatalog, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), zeroFloat: true),
+            base64_decode((string) $catalogObj->ed25519_public_key, true),
+        ));
+
         /** @var list<array<string, mixed>> $tools */
-        $tools = json_decode($mcpRaw, true, flags: JSON_THROW_ON_ERROR);
+        $tools = $catalog['tools'] ?? [];
         self::assertCount(25, $tools);
 
-        $canonicalizer = new JcsCanonicalizer();
         $hitlCount = 0;
         $schemaChars = 0;
         $names = [];
         $toolsByName = [];
-        foreach ($tools as $tool) {
+        foreach ($catalogObj->tools as $idx => $toolObj) {
+            /** @var array<string, mixed> $tool */
+            $tool = $tools[$idx];
             $name = (string) $tool['name'];
             $names[] = $name;
             $toolsByName[$name] = $tool;
             self::assertStringNotContainsString('.', $name);
             self::assertMatchesRegularExpression('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name);
-            if ($tool['requires_confirmation'] === true) {
+            if (($tool['risk_mode'] ?? '') === 'mutate_hitl') {
                 ++$hitlCount;
             }
             $schemaChars += strlen(json_encode($tool['input_schema'], JSON_THROW_ON_ERROR));
 
-            $copy = $tool;
-            unset($copy['contract_hash']);
-            $expectedHash = 'sha-256:'.hash('sha256', $canonicalizer->canonicalizeValue($copy));
+            $copyObj = clone $toolObj;
+            unset($copyObj->contract_hash);
+            $expectedHash = 'jcs-sha256-v1:'.hash('sha256', $canonicalizer->canonicalize(json_encode($copyObj, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), zeroFloat: true));
             self::assertSame($expectedHash, $tool['contract_hash'], 'Hash mismatch for '.$name);
         }
 
@@ -340,9 +359,10 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
         self::assertContains('templates_render_template_from_entity', $names);
 
         // Aligned descriptions & DTO schemas in mcp-tools.json
-        self::assertFalse($toolsByName['files_create_folder']['requires_confirmation']);
+        self::assertSame('none', $toolsByName['files_create_folder']['confirmation_policy']['mode'] ?? null);
+        self::assertSame('mutate_auto', $toolsByName['files_create_folder']['risk_mode'] ?? null);
         self::assertStringNotContainsStringIgnoringCase('human confirmation', (string) $toolsByName['files_create_folder']['description']);
-        self::assertArrayHasKey('payload_json', $toolsByName['templates_render_template_from_entity']['input_schema']['properties']);
+        self::assertArrayHasKey('payloadJson', $toolsByName['templates_render_template_from_entity']['input_schema']['properties']);
         self::assertArrayNotHasKey('payload', $toolsByName['templates_render_template_from_entity']['input_schema']['properties']);
 
         // 2. Wire catalog verification (all 13+ Wire ops + 3 EntityAuthority, 0 comms, exact PHP #[ExposeWire] caller match)

@@ -12,7 +12,6 @@ use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver
 use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -24,7 +23,6 @@ use FlexCrm\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'files.templates.render', mutation: true, idempotency: IdempotencyPolicy::REQUIRED_JCS_24H, summary: 'Render a document template')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/templates/{id}/render', successStatus: 202)]
-#[ExposeMcp(name: 'files_render_template', description: 'Render a document template into DOCX or PDF from a snapshot.')]
 #[RequiresPermission('files.template.render')]
 #[RequiresEntitlement(featureKey: 'files.templates.enabled')]
 final readonly class RenderDocumentTemplateAction

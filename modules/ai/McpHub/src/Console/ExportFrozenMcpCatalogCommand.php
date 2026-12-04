@@ -98,7 +98,11 @@ final class ExportFrozenMcpCatalogCommand extends Command
         $publishedNames = [];
         foreach (self::PUBLICATIONS as $path => $key) {
             $publication = self::readJson($root.'/contracts/'.$path, $jcs);
-            $published = $key === null ? $publication : $publication->{$key};
+            $published = match (true) {
+                $key === null && $publication instanceof stdClass && isset($publication->tools) && is_array($publication->tools) => $publication->tools,
+                $key === null => $publication,
+                default => $publication->{$key},
+            };
             if (!is_array($published) || $published === []) {
                 throw new RuntimeException('Empty MCP publication '.$path);
             }
@@ -143,15 +147,26 @@ final class ExportFrozenMcpCatalogCommand extends Command
         if (!is_array($capabilities) || !array_is_list($capabilities) || count($capabilities) > 1) {
             throw new RuntimeException('Descriptor cannot express all capabilities for '.$tool->name);
         }
-        $risk = $rules->risk_overrides->{$tool->name} ?? $tool->risk_class ?? match ($tool->read_only ?? null) {
-            true => 'read',
-            false => (($tool->destructive ?? false) === true ? 'mutate_irreversible' : 'mutate_reversible'),
-            default => null,
+        $isDestructive = ($tool->destructive ?? ($tool->annotations->destructiveHint ?? false)) === true;
+        $isReadOnly = $tool->read_only ?? ($tool->annotations->readOnlyHint ?? null);
+        $risk = $rules->risk_overrides->{$tool->name} ?? $tool->risk_class ?? match ($tool->risk_mode ?? null) {
+            'read' => 'read',
+            'mutate_auto', 'mutate_hitl' => $isDestructive ? 'mutate_irreversible' : 'mutate_reversible',
+            default => match ($isReadOnly) {
+                true => 'read',
+                false => ($isDestructive ? 'mutate_irreversible' : 'mutate_reversible'),
+                default => null,
+            },
         };
-        $confirmed = $tool->requires_confirmation ?? false;
-        $feature = $tool->tariff_feature ?? $tool->tariff_slot ?? null;
+        $confirmed = $tool->requires_confirmation ?? (($tool->confirmation_policy->mode ?? 'none') === 'required');
+        $feature = $tool->tariff_feature ?? $tool->tariff_slot ?? $tool->required_tariff_feature ?? $tool->required_tariff_slot ?? null;
         $wire = $tool->wire_name ?? str_replace('.', '_', $tool->name);
         $legacy = property_exists($tool, 'required_permissions') && property_exists($tool, 'read_only');
+        $isV2 = ($tool->schema_version ?? 1) === 2;
+        $confirmationTtl = $tool->confirmation_ttl_seconds
+            ?? ($tool->confirmation_policy->ttl_seconds ?? ($legacy && $confirmed ? 300 : null));
+        $idempotencyRequired = $tool->idempotency_required
+            ?? (($isV2 && $confirmed) ? (($tool->annotations->idempotentHint ?? false) === true) : ($legacy && $confirmed && ($tool->idempotent ?? false) === true));
         $descriptor = (object) [
             'name' => $tool->name,
             'wire_name' => $wire,
@@ -160,8 +175,8 @@ final class ExportFrozenMcpCatalogCommand extends Command
             'requires_confirmation' => $confirmed,
             'tariff_feature' => $feature === null ? null : ($rules->legacy_features->{$feature} ?? $feature),
             'required_capability' => $capabilities[0] ?? null,
-            'confirmation_ttl_seconds' => $tool->confirmation_ttl_seconds ?? ($legacy && $confirmed ? 300 : null),
-            'idempotency_required' => $tool->idempotency_required ?? ($legacy && $confirmed && ($tool->idempotent ?? false) === true),
+            'confirmation_ttl_seconds' => $confirmationTtl,
+            'idempotency_required' => $idempotencyRequired,
             'pinned' => in_array($tool->name, $rules->meta_tools, true) || in_array($wire, $pinned, true),
             'input_schema' => $tool->input_schema,
         ];

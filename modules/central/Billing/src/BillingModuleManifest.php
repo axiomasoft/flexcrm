@@ -9,6 +9,7 @@ use FlexCrm\Modules\Billing\Application\Actions\FinalizePaymentSettlementAction;
 use FlexCrm\Modules\Billing\Application\Actions\HandlePastDueRollbackAction;
 use FlexCrm\Modules\Billing\Application\Actions\IssueRefundWithFreezeAction;
 use FlexCrm\Modules\Billing\Application\Queries\CalculateQuoteQuery;
+use FlexCrm\Modules\Billing\Application\Queries\GetAccountBalanceQuery;
 use FlexCrm\Modules\Billing\Application\Queries\ListInvoicesQuery;
 use FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
@@ -46,6 +47,7 @@ final readonly class BillingModuleManifest implements ModuleManifest, Permission
     {
         return [
             CalculateQuoteQuery::class,
+            GetAccountBalanceQuery::class,
             ListInvoicesQuery::class,
             CreateAmendmentDraftAction::class,
             FinalizePaymentSettlementAction::class,
@@ -131,6 +133,13 @@ final readonly class BillingModuleManifest implements ModuleManifest, Permission
                 supportedScopes: ['account'],
             ),
             new PermissionDefinition(
+                key: 'billing.portal.view',
+                domain: 'billing',
+                title: 'View billing account portal',
+                description: 'View account billing balance, credit reserves, and dunning posture.',
+                supportedScopes: ['account'],
+            ),
+            new PermissionDefinition(
                 key: 'billing.settlement.manage',
                 domain: 'billing',
                 title: 'Manage billing settlements and refunds',
@@ -151,11 +160,13 @@ final readonly class BillingModuleManifest implements ModuleManifest, Permission
                 'billing.quote.calculate',
                 'billing.amendment.create_draft',
                 'billing.invoices.read',
+                'billing.portal.view',
                 'billing.settlement.manage',
             ]),
             new RolePresetGrant('system_company_admin', [
                 'billing.quote.calculate',
                 'billing.invoices.read',
+                'billing.portal.view',
             ]),
         ];
     }

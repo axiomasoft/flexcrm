@@ -13,11 +13,13 @@ use FlexCrm\Modules\Access\Domain\Contracts\AppSeatProjectionRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\HttpMethod;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
 use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
@@ -49,6 +51,12 @@ final readonly class SwitchActiveRoleOutput
     summary: 'Switch the actor single active role in the current session after verifying AppSeat ownership.',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/access/session/switch-role')]
+#[ExposeMcp(
+    name: 'access_switch_active_role',
+    description: 'Switch the actor single active role in the current session after verifying AppSeat ownership.',
+    idempotentHint: true,
+)]
+#[RequiresEntitlement(featureKey: 'ai.mcp.enabled', appSlot: 'plan:base')]
 #[RequiresPermission('access.session.switch_role')]
 final readonly class SwitchActiveRoleAction
 {

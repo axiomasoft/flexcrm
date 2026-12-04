@@ -1213,40 +1213,121 @@ final readonly class ManifestCompiler
                     }
                 }
             }
+            $permissionKeys = array_values(array_unique($permissionKeys));
             sort($permissionKeys, SORT_STRING);
 
-            $toolsByName[$toolName] = [
+            $isHitl = self::stringField($op, 'hitl_policy') === 'required_confirmation_gate';
+            $mutation = self::boolField($op, 'mutation');
+            $riskMode = ! $mutation ? 'read' : ($isHitl ? 'mutate_hitl' : 'mutate_auto');
+            $pinned = self::boolField($mcp, 'pinnedDiscovery');
+            $openWorldHint = self::boolField($mcp, 'openWorldHint');
+            $logicalTool = str_contains($toolName, '_')
+                ? implode('.', explode('_', $toolName, 2))
+                : $toolName.'.execute';
+            $moduleSlug = str_replace('-', '_', self::stringField($op, 'module_slug'));
+
+            $requiredTariffSlot = 'plan:base';
+            $requiredTariffFeature = null;
+            $requiredAppSeat = null;
+            if (is_array($op['entitlements'] ?? null)) {
+                foreach ($op['entitlements'] as $ent) {
+                    if (! is_array($ent)) {
+                        continue;
+                    }
+                    $slot = self::stringField($ent, 'appSlot', self::stringField($ent, 'app_slot'));
+                    if ($slot !== '') {
+                        if ($requiredTariffSlot === 'plan:base' || ! str_starts_with($slot, 'plan:')) {
+                            $requiredTariffSlot = $slot;
+                        }
+                        if (self::boolField($ent, 'requiresUserSeat', self::boolField($ent, 'requires_user_seat'))
+                            && str_starts_with($slot, 'app:')
+                            && $requiredAppSeat === null) {
+                            $requiredAppSeat = $slot;
+                        }
+                    }
+                    $feat = self::stringField($ent, 'featureKey', self::stringField($ent, 'feature_key'));
+                    if ($feat !== '' && $requiredTariffFeature === null) {
+                        $requiredTariffFeature = $feat;
+                    }
+                }
+            }
+
+            $descriptorWithoutHash = [
+                'schema_version' => 2,
                 'name' => $toolName,
+                $config->logicalToolExtensionKey => $logicalTool,
                 'operation_id' => $opId,
+                'handler_fqcn' => self::stringField($op, 'handler_class'),
+                'module' => $moduleSlug,
+                'owner_cell' => $config->cellId,
                 'description' => self::stringField($mcp, 'description'),
-                'inputSchema' => $inputSchema !== []
-                    ? $this->prepareSchemaForJson($inputSchema)
-                    : ['type' => 'object', 'additionalProperties' => false, 'properties' => new stdClass()],
-                'outputSchema' => $outputSchema !== []
-                    ? $this->prepareSchemaForJson($outputSchema)
-                    : ['type' => 'object', 'properties' => new stdClass()],
+                'pinned' => $pinned,
+                'deferred' => ! $pinned,
+                'cache_scope' => 'principal',
+                'risk_mode' => $riskMode,
                 'annotations' => [
                     'readOnlyHint' => self::boolField($mcp, 'readOnlyHint'),
                     'destructiveHint' => self::boolField($mcp, 'destructiveHint'),
                     'idempotentHint' => self::boolField($mcp, 'idempotentHint'),
-                    'openWorldHint' => self::boolField($mcp, 'openWorldHint'),
+                    'openWorldHint' => $openWorldHint,
                 ],
-                'pinned_discovery' => self::boolField($mcp, 'pinnedDiscovery'),
-                'hitl_policy' => self::stringField($op, 'hitl_policy'),
-                'idempotency_policy' => self::stringField($op, 'idempotency_policy'),
-                'permissions' => $permissionKeys,
-                'entitlements' => is_array($op['entitlements'] ?? null) ? array_values($op['entitlements']) : [],
-                'contract_hash' => self::stringField($op, 'contract_hash'),
+                'confirmation_policy' => [
+                    'mode' => $isHitl ? 'required' : 'none',
+                    'ttl_seconds' => $isHitl ? 300 : null,
+                    'four_eyes_required' => false,
+                ],
+                'required_tariff_slot' => $requiredTariffSlot,
+                'required_tariff_feature' => $requiredTariffFeature,
+                'required_app_seat' => $requiredAppSeat,
+                'required_permissions' => $permissionKeys,
+                'taint_category' => $openWorldHint ? 'external_egress' : 'safe_internal',
+                'schema_sha256' => null,
+                'input_schema' => $inputSchema !== []
+                    ? $this->prepareSchemaForJson($inputSchema)
+                    : ['type' => 'object', 'additionalProperties' => false, 'properties' => new stdClass()],
+                'output_schema' => $outputSchema !== []
+                    ? $this->prepareSchemaForJson($outputSchema)
+                    : ['type' => 'object', 'additionalProperties' => false, 'properties' => new stdClass()],
             ];
+
+            $toolContractHash = JcsDigest::ofCanonical(
+                $this->canonicalizer->canonicalizeValue($descriptorWithoutHash, true),
+            )->value;
+
+            $toolsByName[$toolName] = $descriptorWithoutHash + ['contract_hash' => $toolContractHash];
         }
 
         ksort($toolsByName, SORT_STRING);
+        $toolsList = array_values($toolsByName);
 
-        $payload = [
+        $seedBytes = hash('sha256', $config->ed25519SigningSeed, true);
+        $keyPair = sodium_crypto_sign_seed_keypair($seedBytes);
+        $publicKeyB64 = base64_encode(sodium_crypto_sign_publickey($keyPair));
+        $secretKey = sodium_crypto_sign_secretkey($keyPair);
+
+        $unsignedCatalog = [
+            'schema_version' => 2,
             'cell' => $config->cellId,
             'protocol_version' => $config->mcpProtocolVersion,
             'manifest_hash' => $manifestJcsHash,
-            'tools' => array_values($toolsByName),
+            'ed25519_key_id' => $config->ed25519KeyId,
+            'ed25519_public_key' => $publicKeyB64,
+            'tools' => $toolsList,
+        ];
+        $canonicalCatalog = $this->canonicalizer->canonicalizeValue($unsignedCatalog, true);
+        $signatureB64 = base64_encode(sodium_crypto_sign_detached($canonicalCatalog, $secretKey));
+        sodium_memzero($secretKey);
+        sodium_memzero($keyPair);
+
+        $payload = [
+            'schema_version' => 2,
+            'cell' => $config->cellId,
+            'protocol_version' => $config->mcpProtocolVersion,
+            'manifest_hash' => $manifestJcsHash,
+            'ed25519_key_id' => $config->ed25519KeyId,
+            'ed25519_public_key' => $publicKeyB64,
+            'ed25519_signature' => $signatureB64,
+            'tools' => $toolsList,
         ];
 
         return json_encode($payload, self::JSON_PRETTY_FLAGS)."\n";

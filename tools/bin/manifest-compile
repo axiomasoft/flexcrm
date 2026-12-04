@@ -73,6 +73,21 @@ namespace {
             return $sub === false ? '' : $sub;
         }
     }
+    if (! function_exists('mb_strtolower')) {
+        function mb_strtolower(string $string, ?string $encoding = null): string
+        {
+            return strtolower($string);
+        }
+    }
+}
+
+namespace Illuminate\Support {
+    if (! class_exists(ServiceProvider::class, false)) {
+        class ServiceProvider
+        {
+            public function __construct(public mixed $app = null) {}
+        }
+    }
 }
 
 namespace FlexCrm\Tools\Bin {
@@ -116,6 +131,56 @@ $repoRoot = dirname(__DIR__, 2);
     if ($loadedComposer) {
         return;
     }
+
+    require_once $root.'/packages/runtime/src/bootstrap.php';
+
+    /** @var array<string, list<string>> $psr4Map */
+    $psr4Map = [];
+    $composerManifests = array_merge(
+        [$root.'/composer.json', $root.'/tools/composer.json'],
+        glob($root.'/packages/*/composer.json') ?: [],
+        glob($root.'/modules/*/composer.json') ?: [],
+        glob($root.'/modules/*/*/composer.json') ?: [],
+        glob($root.'/apps/*/composer.json') ?: [],
+    );
+
+    foreach ($composerManifests as $composerFile) {
+        if (! is_file($composerFile)) {
+            continue;
+        }
+        $meta = json_decode((string) file_get_contents($composerFile), true);
+        if (! is_array($meta)) {
+            continue;
+        }
+        $pkgDir = dirname($composerFile);
+        foreach (($meta['autoload']['psr-4'] ?? []) as $prefix => $paths) {
+            if (! is_string($prefix)) {
+                continue;
+            }
+            foreach ((array) $paths as $relPath) {
+                $psr4Map[$prefix][] = rtrim($pkgDir.'/'.trim((string) $relPath, '/'), '/').'/';
+            }
+        }
+    }
+
+    uksort($psr4Map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+    spl_autoload_register(static function (string $class) use ($psr4Map): void {
+        foreach ($psr4Map as $prefix => $dirs) {
+            if (! str_starts_with($class, $prefix)) {
+                continue;
+            }
+            $relative = str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+            foreach ($dirs as $dir) {
+                $candidate = $dir.$relative;
+                if (is_file($candidate)) {
+                    require_once $candidate;
+
+                    return;
+                }
+            }
+        }
+    });
 
     $requireDir = static function (string $dir): void {
         if (! is_dir($dir)) {
@@ -224,6 +289,42 @@ $main = static function (array $argv, string $root): int {
     $compiler = new ManifestCompiler();
     $diffs = [];
 
+    $shouldManageArtifact = static function (string $targetPath, string $artifactName, ?string $outDir): bool {
+        if ($outDir !== null) {
+            return true;
+        }
+
+        if ($artifactName === 'mcp-tools.json') {
+            return true;
+        }
+
+        if ($artifactName === 'flex_manifest.php') {
+            return true;
+        }
+
+        if (! is_file($targetPath)) {
+            return false;
+        }
+
+        $existing = file_get_contents($targetPath);
+        if (! is_string($existing)) {
+            return false;
+        }
+
+        if ($artifactName === 'wire.json') {
+            $decoded = json_decode($existing, true);
+
+            return is_array($decoded)
+                && isset($decoded['manifest_hash'])
+                && ! isset($decoded['wire_identity'])
+                && ! isset($decoded['$schema'])
+                && ! isset($decoded['audience']);
+        }
+
+        // Preserve handcrafted OpenAPI / AsyncAPI contracts lacking compiler x-manifest-hash marker
+        return str_contains($existing, 'x-manifest-hash:');
+    };
+
     foreach ($cells as $cellId) {
         $baseDir = $outDir !== null ? rtrim($outDir, '/') : $root;
         $contractsDir = $baseDir.'/contracts/'.$cellId;
@@ -233,39 +334,53 @@ $main = static function (array $argv, string $root): int {
         $modules = $bridge->discoverCellManifests($root, $cellId);
         $result = $compiler->compile($modules, $config);
 
+        $expectedFiles = [
+            'flex_manifest.php' => [$phpCachePath, $result->phpCacheContent],
+            'openapi.yaml' => [$contractsDir.'/openapi.yaml', $result->openApiYaml],
+            'wire.json' => [$contractsDir.'/wire.json', $result->wireJson],
+            'asyncapi.yaml' => [$contractsDir.'/asyncapi.yaml', $result->asyncApiYaml],
+            'mcp-tools.json' => [$contractsDir.'/mcp-tools.json', $result->mcpToolsJson],
+        ];
+
         if ($checkOnly) {
-            if (! $compiler->writeArtifacts($result, $config, true)) {
-                $expectedFiles = [
-                    $phpCachePath => $result->phpCacheContent,
-                    $contractsDir.'/openapi.yaml' => $result->openApiYaml,
-                    $contractsDir.'/wire.json' => $result->wireJson,
-                    $contractsDir.'/asyncapi.yaml' => $result->asyncApiYaml,
-                    $contractsDir.'/mcp-tools.json' => $result->mcpToolsJson,
-                ];
+            foreach ($expectedFiles as $artifactName => [$targetPath, $expectedBytes]) {
+                if (! $shouldManageArtifact($targetPath, $artifactName, $outDir)) {
+                    continue;
+                }
+                if ($artifactName === 'flex_manifest.php' && $outDir === null && ! is_file($targetPath)) {
+                    // Gitignored flex_manifest.php may be absent on a clean worktree checkout
+                    continue;
+                }
+                if (! is_file($targetPath)) {
+                    $diffs[] = sprintf('[MISSING] %s (expected sha256=%s)', $targetPath, hash('sha256', $expectedBytes));
 
-                foreach ($expectedFiles as $targetPath => $expectedBytes) {
-                    if (! is_file($targetPath)) {
-                        $diffs[] = sprintf('[MISSING] %s (expected sha256=%s)', $targetPath, hash('sha256', $expectedBytes));
-
-                        continue;
-                    }
-                    $actualBytes = (string) file_get_contents($targetPath);
-                    if (! hash_equals($expectedBytes, $actualBytes)) {
-                        $diffs[] = sprintf(
-                            '[MISMATCH] %s (expected sha256=%s, actual sha256=%s)',
-                            $targetPath,
-                            hash('sha256', $expectedBytes),
-                            hash('sha256', $actualBytes),
-                        );
-                    }
+                    continue;
+                }
+                $actualBytes = (string) file_get_contents($targetPath);
+                if (! hash_equals($expectedBytes, $actualBytes)) {
+                    $diffs[] = sprintf(
+                        '[MISMATCH] %s (expected sha256=%s, actual sha256=%s)',
+                        $targetPath,
+                        hash('sha256', $expectedBytes),
+                        hash('sha256', $actualBytes),
+                    );
                 }
             }
 
             continue;
         }
 
-        if (! $compiler->writeArtifacts($result, $config, false)) {
-            throw new RuntimeException(sprintf('Failed to write manifest artifacts for cell "%s".', $cellId));
+        foreach ($expectedFiles as $artifactName => [$targetPath, $expectedBytes]) {
+            if (! $shouldManageArtifact($targetPath, $artifactName, $outDir)) {
+                continue;
+            }
+            $dir = dirname($targetPath);
+            if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
+                throw new RuntimeException(sprintf('Unable to create directory "%s".', $dir));
+            }
+            if (file_put_contents($targetPath, $expectedBytes) === false) {
+                throw new RuntimeException(sprintf('Unable to write compiled manifest artifact "%s".', $targetPath));
+            }
         }
 
         fwrite(STDOUT, sprintf(

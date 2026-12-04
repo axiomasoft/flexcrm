@@ -36,7 +36,7 @@ use JsonException;
 #[ExposeRest(method: HttpMethod::PATCH, path: '/api/v1/constructors/entities/{entityType}/layout')]
 #[ExposeWire(path: '/internal/v1/constructors/layouts/update', allowedCallers: ['crm', 'ai'], mutation: true)]
 #[ExposeMcp(
-    name: 'constructors_update_card_layout',
+    name: 'sp_update_card_layout',
     description: 'Configure CardLayout tabs, kanban previews, quick-create and guest-safe fields (requires confirmation).',
     idempotentHint: true,
 )]

@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -41,12 +42,17 @@ final readonly class ApproveEstimateOutput
     id: 'construction.estimates.approve',
     mutation: true,
     idempotency: IdempotencyPolicy::REQUIRED_JCS_24H,
-    hitl: HitlPolicy::NONE,
+    hitl: HitlPolicy::REQUIRED_CONFIRMATION_GATE,
     transactional: true,
     defaultTimeoutMs: 4000,
     summary: 'Approve a validated construction estimate for work orders and KS-2 closure.',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/apps/construction/estimates/{id}/approve', successStatus: 200)]
+#[ExposeMcp(
+    name: 'construction_approve_estimate',
+    description: 'Approve a validated construction estimate for work orders and KS-2 closure (requires confirmation).',
+    idempotentHint: true,
+)]
 #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'construction.estimates.approve', resourceParam: 'estimateId', entityType: 'construction.estimate')]
 final readonly class ApproveEstimateAction

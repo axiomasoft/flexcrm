@@ -12,7 +12,6 @@ use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\SearchReadProjector;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\SearchDocumentEntry;
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -30,7 +29,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
  * hidden record never surfaces (not even as a count).
  */
 #[Operation(
-    id: 'entities.search',
+    id: 'entities.records.search',
     mutation: false,
     idempotency: IdempotencyPolicy::NONE,
     hitl: HitlPolicy::NONE,
@@ -40,11 +39,6 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/entities/search')]
 #[ExposeWire(path: '/internal/v1/entities/search/query', allowedCallers: ['crm', 'ai'], mutation: false)]
-#[ExposeMcp(
-    name: 'entities_search',
-    description: 'Search CRM entities by text (full-text + trigram); only records visible to the active role are returned.',
-    readOnlyHint: true,
-)]
 #[RequiresPermission('entities.record.view')]
 #[RequiresEntitlement(featureKey: 'ai.mcp.enabled', appSlot: 'plan:base')]
 final readonly class SearchEntitiesQuery

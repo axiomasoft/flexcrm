@@ -24,6 +24,19 @@ use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 use JsonException;
 
+final readonly class ExecuteOfficeProtocolMcpInput
+{
+    public function __construct(
+        public string $action,
+        public string $runId,
+        public string $sessionId,
+        public string $documentId,
+        public string $argumentsJson = '{}',
+        public ?string $approvalTicket = null,
+        public ?string $gateId = null,
+    ) {}
+}
+
 final readonly class ExecuteOfficeProtocolInput
 {
     /**
@@ -137,8 +150,12 @@ final readonly class ExecuteOfficeProtocolQuery
     ) {}
 
     #[\NoDiscard]
-    public function execute(ExecuteOfficeProtocolInput $input, OperationContext $ctx): ExecuteOfficeProtocolOutput
+    public function execute(ExecuteOfficeProtocolInput|ExecuteOfficeProtocolMcpInput $input, OperationContext $ctx): ExecuteOfficeProtocolOutput
     {
+        $resolvedInput = $this->normalizeInput($input);
+        $verifyExplicitHostHash = $input instanceof ExecuteOfficeProtocolInput;
+        $input = $resolvedInput;
+
         if (! in_array($input->action, self::ALLOWED_ACTIONS, true)) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
@@ -199,7 +216,7 @@ final readonly class ExecuteOfficeProtocolQuery
         // =========================================================================
         // Barrier 3 (pre-vaulter-ai gate): Delegation TTL <= 900s, epoch & ControLLM CAS
         // =========================================================================
-        $this->assertDelegationAndMetering($accountId, $companyId, $input, $ctx);
+        $this->assertDelegationAndMetering($accountId, $companyId, $input, $ctx, $verifyExplicitHostHash);
 
         // =========================================================================
         // Barrier 2 & Barrier 4 by Office Protocol v1 action
@@ -367,11 +384,56 @@ final readonly class ExecuteOfficeProtocolQuery
         );
     }
 
+    private function normalizeInput(ExecuteOfficeProtocolInput|ExecuteOfficeProtocolMcpInput $input): ExecuteOfficeProtocolInput
+    {
+        if ($input instanceof ExecuteOfficeProtocolInput) {
+            return $input;
+        }
+
+        try {
+            $_ = StreamingJsonLexer::scan($input->argumentsJson, zeroFloat: true);
+            $decoded = json_decode($input->argumentsJson, associative: true, flags: JSON_THROW_ON_ERROR);
+        } catch (DuplicateJsonKeyException|JsonException $e) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'office_ai.invalid_json_arguments',
+                detail: 'Rejected duplicate or malformed JSON keys in Office protocol arguments (S02).',
+                httpStatusOverride: 400,
+                previous: $e,
+            );
+        }
+
+        if (! is_array($decoded)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'office_ai.invalid_json_arguments',
+                detail: 'Office protocol argumentsJson must decode to a JSON object.',
+                httpStatusOverride: 400,
+            );
+        }
+
+        /** @var array<string, mixed> $arguments */
+        $arguments = $decoded;
+
+        return new ExecuteOfficeProtocolInput(
+            action: $input->action,
+            runId: $input->runId,
+            sessionId: $input->sessionId,
+            documentId: $input->documentId,
+            hostScopeHash: '',
+            arguments: $arguments,
+            approvalTicket: $input->approvalTicket,
+            gateId: $input->gateId,
+            rawArgumentsJson: $input->argumentsJson,
+        );
+    }
+
     private function assertDelegationAndMetering(
         string $accountId,
         string $companyId,
         ExecuteOfficeProtocolInput $input,
         OperationContext $ctx,
+        bool $verifyExplicitHostHash = true,
     ): void {
         $delegation = ($this->delegationLoader)($companyId, $input->runId);
         if ($delegation === null) {
@@ -397,7 +459,7 @@ final readonly class ExecuteOfficeProtocolQuery
             );
         }
 
-        if (! hash_equals($delegation['host_scope_hash'], $input->hostScopeHash)) {
+        if ($verifyExplicitHostHash && ! hash_equals($delegation['host_scope_hash'], $input->hostScopeHash)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'office_ai.delegation_scope_mismatch',

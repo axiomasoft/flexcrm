@@ -4,7 +4,7 @@ info:
   version: "1.0.0"
   x-cell: "crm"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:d7386661d476f8c2ef60b2ce54c41b2e7d96f395233d3e5c6e05f7daf5f5e513"
+  x-manifest-hash: "jcs-sha256-v1:9a78c5921337c45d045684966ca83b6d071c450913f798fb0a3c6a385caf2c21"
 paths:
   "/api/v1/access/assignments":
     get:
@@ -521,7 +521,7 @@ paths:
       summary: "Switch the actor single active role in the current session after verifying AppSeat ownership."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:36cd6493974c76887507b5972ab7c2ec2a3d11f51bc6a78fc4e4c3751dc07539"
+      x-contract-hash: "jcs-sha256-v1:667a1accf5eff593f3495f376cb0a8d2746c00b07260c550f39c5481a61221a4"
       requestBody:
         required: true
         content:
@@ -568,6 +568,1781 @@ paths:
                   - "selectedRoleId"
                   - "roleEpoch"
                   - "emittedEventType"
+                type: "object"
+  "/api/v1/access/ui/placements":
+    get:
+      operationId: "access.placements.resolve_ui"
+      summary: "Resolve visible UI placements via 5-factor intersection and Redis epoch cache."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a8ab5cb67d122eaf25cccb458ce2e90f25c60dc38b731845e96e3506ab047cf6"
+      parameters:
+        - name: "slot"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "targetEntityType"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  appSeatEpoch:
+                    type: "integer"
+                  cacheKey:
+                    type: "string"
+                  fromCache:
+                    type: "boolean"
+                  placements:
+                    items:
+                      "$ref": "#/components/schemas/ResolvedUiPlacementItem"
+                    type: "array"
+                  roleEpoch:
+                    type: "integer"
+                required:
+                  - "cacheKey"
+                  - "fromCache"
+                  - "roleEpoch"
+                  - "appSeatEpoch"
+                  - "placements"
+                type: "object"
+  "/api/v1/apps/construction/estimates/import":
+    post:
+      operationId: "construction.estimates.import"
+      summary: "Import a construction estimate and line items into vert_construction."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:f3edbd760d9181f778b51f445dbb5ee9dee26f344bb40f9ff9fc69b7cb744dbd"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                currency:
+                  type: "string"
+                estimateNumber:
+                  type: "string"
+                internalMarginMinor:
+                  type: "integer"
+                items:
+                  items:
+                    "$ref": "#/components/schemas/ImportEstimateLineInput"
+                  type: "array"
+                methodology:
+                  type: "string"
+                priceLevelQuarter:
+                  type: "string"
+                siteId:
+                  type: "string"
+                sourceFileId:
+                  type:
+                    - "string"
+                    - "null"
+                title:
+                  type: "string"
+                vatRateCode:
+                  type: "string"
+              required:
+                - "siteId"
+                - "estimateNumber"
+                - "title"
+                - "methodology"
+                - "priceLevelQuarter"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  estimateId:
+                    type: "string"
+                  estimateNumber:
+                    type: "string"
+                  itemsCount:
+                    type: "integer"
+                  revisionNo:
+                    type: "integer"
+                  status:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                required:
+                  - "estimateId"
+                  - "estimateNumber"
+                  - "revisionNo"
+                  - "status"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "itemsCount"
+                type: "object"
+  "/api/v1/apps/construction/estimates/{id}":
+    get:
+      operationId: "construction.estimates.details"
+      summary: "Retrieve construction estimate details and items (internal app:construction seat only)."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a7ca277550f55d4d506ce389d2e0cd7ab8d14c32f41b6e4f4a73609b59d66170"
+      parameters:
+        - name: "estimateId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "filterBy"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "sortBy"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  estimateId:
+                    type: "string"
+                  estimateNumber:
+                    type: "string"
+                  internalMarginMinor:
+                    type:
+                      - "integer"
+                      - "null"
+                  items:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  methodology:
+                    type: "string"
+                  status:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                  validation421PrStatus:
+                    type: "string"
+                required:
+                  - "estimateId"
+                  - "estimateNumber"
+                  - "methodology"
+                  - "status"
+                  - "validation421PrStatus"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "items"
+                type: "object"
+  "/api/v1/apps/construction/estimates/{id}/approve":
+    post:
+      operationId: "construction.estimates.approve"
+      summary: "Approve a validated construction estimate for work orders and KS-2 closure."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:39c92a611b70c781244faf0a5a630ff7f089d32f541fb1cc553f82354a5dc519"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                estimateId:
+                  type: "string"
+              required:
+                - "estimateId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  approvedBy:
+                    type: "string"
+                  estimateId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "estimateId"
+                  - "status"
+                  - "approvedBy"
+                type: "object"
+  "/api/v1/apps/construction/estimates/{id}/validate-421pr":
+    post:
+      operationId: "construction.estimates.validate_421pr"
+      summary: "Validate an estimate against Minstroy Order 421/pr in bwrap (Tx0) and persist totals atomically (Tx1)."
+      x-idempotency-policy: "optional"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:72ac74b057690bc859254d59725bc67b48dac5e51d0c617e4c5e2f7be79a88d1"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                estimateId:
+                  type: "string"
+                strictMode:
+                  type: "boolean"
+              required:
+                - "estimateId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  errors:
+                    items:
+                      type: "string"
+                    type: "array"
+                  estimateId:
+                    type: "string"
+                  estimateStatus:
+                    type: "string"
+                  itemsCount:
+                    type: "integer"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                  validation421PrStatus:
+                    type: "string"
+                  warnings:
+                    items:
+                      type: "string"
+                    type: "array"
+                required:
+                  - "estimateId"
+                  - "validation421PrStatus"
+                  - "estimateStatus"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "itemsCount"
+                  - "warnings"
+                  - "errors"
+                type: "object"
+  "/api/v1/apps/construction/ks2-acts/generate":
+    post:
+      operationId: "construction.ks2.generate"
+      summary: "Generate a KS-2 act from accepted progress under FOR UPDATE estimate volume guard (requires at1: HITL ticket)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:d90d3351bb2d5385ee2bc5bb19ac66ac503f8419a211dd6b41ca5f65e3cc9a1d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                accountingDirection:
+                  type: "string"
+                actDate:
+                  type: "string"
+                actNumber:
+                  type: "string"
+                approvalTicket:
+                  type:
+                    - "string"
+                    - "null"
+                counterpartyCompanyId:
+                  type: "string"
+                estimateId:
+                  type: "string"
+                periodEnd:
+                  type: "string"
+                periodStart:
+                  type: "string"
+                progressIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                siteId:
+                  type: "string"
+                supersedesKs2Id:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "siteId"
+                - "estimateId"
+                - "actNumber"
+                - "accountingDirection"
+                - "counterpartyCompanyId"
+                - "periodStart"
+                - "periodEnd"
+                - "actDate"
+                - "progressIds"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  actNumber:
+                    type: "string"
+                  ks2ActId:
+                    type: "string"
+                  linesCount:
+                    type: "integer"
+                  status:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                required:
+                  - "ks2ActId"
+                  - "actNumber"
+                  - "status"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "linesCount"
+                type: "object"
+  "/api/v1/apps/construction/ks2-acts/{id}/dispatch-edo":
+    post:
+      operationId: "construction.ks2.dispatch_edo"
+      summary: "Generate FNS 691@ XML and dispatch KS-2 act via Proxyma EDO (S04/S05)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:e5845c3f046dccb0cb9f4d0a5e6fcbcaedb9acf32183e737c4b9899b6a41be0b"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                buyerInn:
+                  type: "string"
+                buyerKpp:
+                  type:
+                    - "string"
+                    - "null"
+                buyerName:
+                  type: "string"
+                edoReceiverId:
+                  type: "string"
+                edoSenderId:
+                  type: "string"
+                ks2ActId:
+                  type: "string"
+                sellerInn:
+                  type: "string"
+                sellerKpp:
+                  type:
+                    - "string"
+                    - "null"
+                sellerName:
+                  type: "string"
+              required:
+                - "ks2ActId"
+                - "sellerInn"
+                - "sellerName"
+                - "buyerInn"
+                - "buyerName"
+                - "edoSenderId"
+                - "edoReceiverId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  edoPackageId:
+                    type: "string"
+                  ks2ActId:
+                    type: "string"
+                  signedXmlFileId:
+                    type:
+                      - "string"
+                      - "null"
+                  status:
+                    type: "string"
+                  xmlSha256:
+                    type: "string"
+                required:
+                  - "ks2ActId"
+                  - "status"
+                  - "edoPackageId"
+                  - "xmlSha256"
+                type: "object"
+  "/api/v1/apps/construction/ks2-acts/{id}/finalize":
+    post:
+      operationId: "construction.ks2.finalize"
+      summary: "Finalize KS-2 act (402-FZ 5-year hold, Typst PDF, RFC 8785 JCS SHA-256, core.finance.document_ready.v1)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:4b4e5d3bee08c8d001aab115f7ae6b2632b00b994a259367e872908c42812140"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                counterpartyInn:
+                  type: "string"
+                counterpartyKpp:
+                  type:
+                    - "string"
+                    - "null"
+                counterpartyName:
+                  type: "string"
+                ks2ActId:
+                  type: "string"
+              required:
+                - "ks2ActId"
+                - "counterpartyInn"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  documentJcsSha256:
+                    type: "string"
+                  financeOperationId:
+                    type: "string"
+                  ks2ActId:
+                    type: "string"
+                  outboxEventId:
+                    type: "string"
+                  pdfFileId:
+                    type:
+                      - "string"
+                      - "null"
+                  status:
+                    type: "string"
+                  statutoryHoldUntil:
+                    type: "string"
+                required:
+                  - "ks2ActId"
+                  - "status"
+                  - "documentJcsSha256"
+                  - "statutoryHoldUntil"
+                  - "financeOperationId"
+                  - "outboxEventId"
+                type: "object"
+  "/api/v1/apps/construction/ks3-certificates/generate":
+    post:
+      operationId: "construction.ks3.generate"
+      summary: "Generate a cumulative KS-3 cost certificate from site KS-2 acts."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:af582b801e4a95bea94c18f017e9929595e479f6c9884f8f53aa1c4ad9ac7abb"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                accountingDirection:
+                  type: "string"
+                certificateDate:
+                  type: "string"
+                certificateNumber:
+                  type: "string"
+                counterpartyCompanyId:
+                  type: "string"
+                ks2ActIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                periodEnd:
+                  type: "string"
+                periodStart:
+                  type: "string"
+                siteId:
+                  type: "string"
+              required:
+                - "siteId"
+                - "certificateNumber"
+                - "accountingDirection"
+                - "counterpartyCompanyId"
+                - "periodStart"
+                - "periodEnd"
+                - "certificateDate"
+                - "ks2ActIds"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  certificateId:
+                    type: "string"
+                  certificateNumber:
+                    type: "string"
+                  cumulativeSinceStartMinor:
+                    type: "integer"
+                  cumulativeYtdMinor:
+                    type: "integer"
+                  periodGrossMinor:
+                    type: "integer"
+                  periodNetMinor:
+                    type: "integer"
+                  periodVatMinor:
+                    type: "integer"
+                required:
+                  - "certificateId"
+                  - "certificateNumber"
+                  - "cumulativeSinceStartMinor"
+                  - "cumulativeYtdMinor"
+                  - "periodNetMinor"
+                  - "periodVatMinor"
+                  - "periodGrossMinor"
+                type: "object"
+  "/api/v1/apps/construction/sites":
+    get:
+      operationId: "construction.sites.list"
+      summary: "List visible construction sites respecting AssignedObject scope and FLS on internal_cost_cap_minor."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:aa32405f0d818eb21629cbfd3d71974746ec44140a8133e77daf0fa282ed7fc4"
+      parameters:
+        - name: "filterBy"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "sortBy"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  sites:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  totalCount:
+                    type: "integer"
+                required:
+                  - "sites"
+                  - "totalCount"
+                type: "object"
+    post:
+      operationId: "construction.sites.create"
+      summary: "Create a construction site with WBS ltree node and optional ProjectSpace link."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:0ca1b14dee8d6e6b90528ab41a3132d17d3221bacd922da181f569ea3f1f6523"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                addressText:
+                  type:
+                    - "string"
+                    - "null"
+                cadastralNumber:
+                  type:
+                    - "string"
+                    - "null"
+                code:
+                  type: "string"
+                contractBudgetMinor:
+                  type: "integer"
+                currency:
+                  type: "string"
+                customerCompanyId:
+                  type:
+                    - "string"
+                    - "null"
+                dealId:
+                  type:
+                    - "string"
+                    - "null"
+                internalCostCapMinor:
+                  type: "integer"
+                name:
+                  type: "string"
+                parentSiteId:
+                  type:
+                    - "string"
+                    - "null"
+                plannedEndDate:
+                  type:
+                    - "string"
+                    - "null"
+                plannedStartDate:
+                  type:
+                    - "string"
+                    - "null"
+                siteKind:
+                  type: "string"
+                wbsPath:
+                  type: "string"
+              required:
+                - "code"
+                - "name"
+                - "wbsPath"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  code:
+                    type: "string"
+                  projectSpaceId:
+                    type:
+                      - "string"
+                      - "null"
+                  siteId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  wbsPath:
+                    type: "string"
+                required:
+                  - "siteId"
+                  - "code"
+                  - "wbsPath"
+                  - "status"
+                type: "object"
+  "/api/v1/apps/construction/sites/{id}/contractors":
+    post:
+      operationId: "construction.contractors.assign_external"
+      summary: "Assign a standalone app:construction_external user to a specific construction site and WBS subtree."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:9adc898f977d2816b5c3eb8e8bf717328c2cc68346c4ef084167e856e05b5855"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                allowedWbsSubtree:
+                  type:
+                    - "string"
+                    - "null"
+                contractorCompanyId:
+                  type: "string"
+                contractorRoleKind:
+                  type: "string"
+                externalUserId:
+                  type: "string"
+                siteId:
+                  type: "string"
+              required:
+                - "siteId"
+                - "contractorCompanyId"
+                - "externalUserId"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  allowedWbsSubtree:
+                    type:
+                      - "string"
+                      - "null"
+                  assignmentId:
+                    type: "string"
+                  externalUserId:
+                    type: "string"
+                  presetRoleKey:
+                    type: "string"
+                  resourceRef:
+                    type: "string"
+                  siteId:
+                    type: "string"
+                required:
+                  - "assignmentId"
+                  - "siteId"
+                  - "externalUserId"
+                  - "presetRoleKey"
+                  - "resourceRef"
+                type: "object"
+  "/api/v1/apps/construction/sites/{id}/dashboard":
+    get:
+      operationId: "construction.sites.dashboard"
+      summary: "Get site operational dashboard respecting AssignedObject and FLS."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:e9169e6eba1df9b41196662dc04acdd0a78e204a38c25f343086d79b3a6bbb43"
+      parameters:
+        - name: "siteId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  acceptedKs2GrossMinor:
+                    type: "integer"
+                  code:
+                    type: "string"
+                  contractBudgetMinor:
+                    type: "integer"
+                  estimatesCount:
+                    type: "integer"
+                  internalCostCapMinor:
+                    type:
+                      - "integer"
+                      - "null"
+                  ks2ActsCount:
+                    type: "integer"
+                  name:
+                    type: "string"
+                  siteId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  wbsPath:
+                    type: "string"
+                  workOrdersCount:
+                    type: "integer"
+                required:
+                  - "siteId"
+                  - "code"
+                  - "name"
+                  - "wbsPath"
+                  - "status"
+                  - "contractBudgetMinor"
+                  - "estimatesCount"
+                  - "workOrdersCount"
+                  - "ks2ActsCount"
+                  - "acceptedKs2GrossMinor"
+                type: "object"
+  "/api/v1/apps/construction/sites/{id}/ks-summary":
+    get:
+      operationId: "construction.ks2.summary"
+      summary: "Get KS-2 and KS-3 summary for a construction site."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:e0c3b84f077cdb7d4d58e32f42de46d00f145d73a04b5615ef51e9d0a1819309"
+      parameters:
+        - name: "filterBy"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "siteId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "sortBy"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  ks2Acts:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                      type: "object"
+                    type: "array"
+                  ks3Certificates:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                      type: "object"
+                    type: "array"
+                  siteId:
+                    type: "string"
+                  totalKs2GrossMinor:
+                    type: "integer"
+                  totalKs2NetMinor:
+                    type: "integer"
+                  totalKs2VatMinor:
+                    type: "integer"
+                required:
+                  - "siteId"
+                  - "totalKs2NetMinor"
+                  - "totalKs2VatMinor"
+                  - "totalKs2GrossMinor"
+                  - "ks2Acts"
+                  - "ks3Certificates"
+                type: "object"
+  "/api/v1/apps/construction/sites/{id}/wbs":
+    patch:
+      operationId: "construction.sites.update_wbs"
+      summary: "Update WBS ltree path and parent binding of a construction site."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:e440254bc55968ad3b568d112688a1e2de6c3b671c866878d502113bae228ed5"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                parentSiteId:
+                  type:
+                    - "string"
+                    - "null"
+                siteId:
+                  type: "string"
+                wbsPath:
+                  type: "string"
+              required:
+                - "siteId"
+                - "wbsPath"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  parentSiteId:
+                    type:
+                      - "string"
+                      - "null"
+                  siteId:
+                    type: "string"
+                  wbsPath:
+                    type: "string"
+                required:
+                  - "siteId"
+                  - "wbsPath"
+                type: "object"
+  "/api/v1/apps/construction/sites/{id}/work-orders":
+    get:
+      operationId: "construction.work_orders.list"
+      summary: "List work orders for a construction site (scoped for external contractors)."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:21eb506bcb4868afc1521568bea705e9e7ccbc5a6282f5c8f31c765f15a74e74"
+      parameters:
+        - name: "siteId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  totalCount:
+                    type: "integer"
+                  workOrders:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "integer"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "workOrders"
+                  - "totalCount"
+                type: "object"
+  "/api/v1/apps/construction/work-orders":
+    post:
+      operationId: "construction.work_orders.create"
+      summary: "Issue a work order against a construction site and approved estimate."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:f6bcbbd9d6758b3aa36dda98bbf1faa14bd7233a959fecb94ec1fdbad0edcadc"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                assigneeUserId:
+                  type: "string"
+                contractorCompanyId:
+                  type:
+                    - "string"
+                    - "null"
+                estimateId:
+                  type: "string"
+                orderNumber:
+                  type: "string"
+                plannedAmountMinor:
+                  type: "integer"
+                plannedEndDate:
+                  type: "string"
+                plannedStartDate:
+                  type: "string"
+                siteId:
+                  type: "string"
+                supervisorUserId:
+                  type: "string"
+                title:
+                  type: "string"
+              required:
+                - "siteId"
+                - "estimateId"
+                - "orderNumber"
+                - "title"
+                - "assigneeUserId"
+                - "supervisorUserId"
+                - "plannedStartDate"
+                - "plannedEndDate"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  orderNumber:
+                    type: "string"
+                  plannedAmountMinor:
+                    type: "integer"
+                  status:
+                    type: "string"
+                  workOrderId:
+                    type: "string"
+                required:
+                  - "workOrderId"
+                  - "orderNumber"
+                  - "status"
+                  - "plannedAmountMinor"
+                type: "object"
+  "/api/v1/apps/construction/work-orders/progress/{progressId}/accept":
+    post:
+      operationId: "construction.work_orders.accept_progress"
+      summary: "Accept, partially accept, or reject submitted KS-6a work order progress."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:904cacd200981e58bc2c0902e84a96e604883efda972d98d1a1d65a4fb71fb20"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                acceptedQuantityFixed6:
+                  type:
+                    - "string"
+                    - "null"
+                decision:
+                  type: "string"
+                progressId:
+                  type: "string"
+                reviewComment:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "progressId"
+                - "decision"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  acceptanceStatus:
+                    type: "string"
+                  acceptedQuantityFixed6:
+                    type:
+                      - "string"
+                      - "null"
+                  progressId:
+                    type: "string"
+                required:
+                  - "progressId"
+                  - "acceptanceStatus"
+                type: "object"
+  "/api/v1/apps/construction/work-orders/{id}/progress":
+    post:
+      operationId: "construction.work_orders.report_progress"
+      summary: "Submit KS-6a work order progress (available to internal foremen and assigned external contractors)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:8857dbd80f4a0ccc5604f61e720df7aa1d25c6482e8a8133de365c3b9969d339"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                estimateItemId:
+                  type: "string"
+                evidenceFileIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                reportedDate:
+                  type: "string"
+                reportedQuantityFixed6:
+                  type: "string"
+                workOrderId:
+                  type: "string"
+              required:
+                - "workOrderId"
+                - "estimateItemId"
+                - "reportedDate"
+                - "reportedQuantityFixed6"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  acceptanceStatus:
+                    type: "string"
+                  progressId:
+                    type: "string"
+                  reportedQuantityFixed6:
+                    type: "string"
+                  workOrderId:
+                    type: "string"
+                required:
+                  - "progressId"
+                  - "workOrderId"
+                  - "acceptanceStatus"
+                  - "reportedQuantityFixed6"
+                type: "object"
+  "/api/v1/apps/hospitality/availability":
+    get:
+      operationId: "hospitality.availability.check"
+      summary: "Check available room inventory and nightly quotes for a semi-open stay period [check_in, check_out)"
+      x-idempotency-policy: "optional"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:2d78ca1eb630942bd2b61d80f584c71bf6cdb0d658cb37bddc9e629f155cfd94"
+      parameters:
+        - name: "adultsCount"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "checkInDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "checkOutDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "childrenCount"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "propertyId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "ratePlanId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "roomTypeId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  checkInDate:
+                    type: "string"
+                  checkOutDate:
+                    type: "string"
+                  nights:
+                    type: "integer"
+                  propertyId:
+                    type: "string"
+                  roomTypes:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "integer"
+                          - type: "string"
+                          - items:
+                              type: "string"
+                            type: "array"
+                          - type: "null"
+                      type: "object"
+                    type: "array"
+                  uiResourceUri:
+                    type: "string"
+                required:
+                  - "propertyId"
+                  - "checkInDate"
+                  - "checkOutDate"
+                  - "nights"
+                  - "uiResourceUri"
+                  - "roomTypes"
+                type: "object"
+  "/api/v1/apps/hospitality/bookings":
+    post:
+      operationId: "hospitality.bookings.create"
+      summary: "Create a hotel reservation and open guest folio with PG 19 GiST anti-overbooking enforcement"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:6be8d6f1f7fc133fb5deb9541e69f024ac3a55767f3c524c2a78ac6ba60f51f6"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                adultsCount:
+                  type: "integer"
+                bookingCode:
+                  type:
+                    - "string"
+                    - "null"
+                checkInDate:
+                  type: "string"
+                checkOutDate:
+                  type: "string"
+                childrenCount:
+                  type: "integer"
+                guestContactId:
+                  type: "string"
+                otaChannelCode:
+                  type:
+                    - "string"
+                    - "null"
+                otaExternalId:
+                  type:
+                    - "string"
+                    - "null"
+                payerCompanyId:
+                  type:
+                    - "string"
+                    - "null"
+                propertyId:
+                  type: "string"
+                ratePlanId:
+                  type: "string"
+                roomId:
+                  type:
+                    - "string"
+                    - "null"
+                roomTypeId:
+                  type: "string"
+                status:
+                  type: "string"
+              required:
+                - "propertyId"
+                - "roomTypeId"
+                - "ratePlanId"
+                - "checkInDate"
+                - "checkOutDate"
+                - "guestContactId"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  bookingCode:
+                    type: "string"
+                  checkInDate:
+                    type: "string"
+                  checkOutDate:
+                    type: "string"
+                  currency:
+                    type: "string"
+                  folioId:
+                    type: "string"
+                  quotedTotalMinor:
+                    type: "integer"
+                  reservationId:
+                    type: "string"
+                  roomId:
+                    type:
+                      - "string"
+                      - "null"
+                  status:
+                    type: "string"
+                required:
+                  - "reservationId"
+                  - "folioId"
+                  - "bookingCode"
+                  - "status"
+                  - "checkInDate"
+                  - "checkOutDate"
+                  - "quotedTotalMinor"
+                  - "currency"
+                type: "object"
+  "/api/v1/apps/hospitality/bookings/{reservationId}/assign-room":
+    post:
+      operationId: "hospitality.bookings.assign_room"
+      summary: "Assign a physical room to a reservation with PG GiST overlap protection (23P01 -> 409)"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:658734ba1ace9c99bb377bd5f59b957e6ec17c0395cea5bf34580dfb9b69e191"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                reservationId:
+                  type: "string"
+                roomId:
+                  type: "string"
+              required:
+                - "reservationId"
+                - "roomId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  reservationId:
+                    type: "string"
+                  roomId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "reservationId"
+                  - "roomId"
+                  - "status"
+                type: "object"
+  "/api/v1/apps/hospitality/bookings/{reservationId}/check-in":
+    post:
+      operationId: "hospitality.bookings.check_in"
+      summary: "Check in a reservation after ensuring room assignment and housekeeping readiness"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:4505a919d2177338b4fd88ce7cfd9cdb6144254d6af651deb7d8ad085187048f"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                reservationId:
+                  type: "string"
+                roomId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "reservationId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  reservationId:
+                    type: "string"
+                  roomId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "reservationId"
+                  - "roomId"
+                  - "status"
+                type: "object"
+  "/api/v1/apps/hospitality/chessboard":
+    get:
+      operationId: "hospitality.chessboard.grid"
+      summary: "Return room inventory rows and overlapping reservation blocks for the PMS chessboard grid"
+      x-idempotency-policy: "optional"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:28cd9d13aafc1f644a81908d2c1ae362fd2d53c3328d77edafed4d0aa6a801cb"
+      parameters:
+        - name: "fromDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "propertyId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "roomTypeId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "toDate"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  bookings:
+                    items:
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "null"
+                      type: "object"
+                    type: "array"
+                  fromDate:
+                    type: "string"
+                  propertyId:
+                    type: "string"
+                  rooms:
+                    items:
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "null"
+                      type: "object"
+                    type: "array"
+                  toDate:
+                    type: "string"
+                  uiResourceUri:
+                    type: "string"
+                required:
+                  - "propertyId"
+                  - "fromDate"
+                  - "toDate"
+                  - "uiResourceUri"
+                  - "rooms"
+                  - "bookings"
+                type: "object"
+  "/api/v1/apps/hospitality/folios/{folioId}":
+    get:
+      operationId: "hospitality.folios.get_statement"
+      summary: "Get a guest folio statement with itemized net, VAT, and gross ledger lines"
+      x-idempotency-policy: "optional"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:c138336ee333725d717a66110085cf4736a3c3241318e2d4e0097fea54e7dc3d"
+      parameters:
+        - name: "folioId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  charges:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "integer"
+                          - type: "string"
+                      type: "object"
+                    type: "array"
+                  currency:
+                    type: "string"
+                  financeOperationId:
+                    type:
+                      - "string"
+                      - "null"
+                  folioId:
+                    type: "string"
+                  folioNumber:
+                    type: "string"
+                  paidMinor:
+                    type: "integer"
+                  reservationId:
+                    type: "string"
+                  status:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                required:
+                  - "folioId"
+                  - "reservationId"
+                  - "folioNumber"
+                  - "status"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "paidMinor"
+                  - "currency"
+                  - "charges"
+                type: "object"
+  "/api/v1/apps/hospitality/folios/{folioId}/charges":
+    post:
+      operationId: "hospitality.folios.post_charge"
+      summary: "Post a folio service charge (0% accommodation or 22% ancillary) using Brick\\Math exact arithmetic"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:cf9ad77c26f18bf95683c9fa64d21e04894554efb49cf84ac03759ab0e2b6e6d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                chargeDate:
+                  type: "string"
+                description:
+                  type: "string"
+                folioId:
+                  type: "string"
+                quantityFixed6:
+                  type: "string"
+                serviceCode:
+                  type: "string"
+                unitPriceNetMinor:
+                  type: "integer"
+                vatRateCode:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "folioId"
+                - "chargeDate"
+                - "serviceCode"
+                - "description"
+                - "quantityFixed6"
+                - "unitPriceNetMinor"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  chargeId:
+                    type: "string"
+                  folioId:
+                    type: "string"
+                  folioTotalGrossMinor:
+                    type: "integer"
+                  grossMinor:
+                    type: "integer"
+                  netMinor:
+                    type: "integer"
+                  vatMinor:
+                    type: "integer"
+                  vatRateCode:
+                    type: "string"
+                required:
+                  - "chargeId"
+                  - "folioId"
+                  - "netMinor"
+                  - "vatRateCode"
+                  - "vatMinor"
+                  - "grossMinor"
+                  - "folioTotalGrossMinor"
+                type: "object"
+  "/api/v1/apps/hospitality/folios/{folioId}/checkout":
+    post:
+      operationId: "hospitality.folios.checkout"
+      summary: "Close guest folio, check out reservation, mark room dirty, and emit core.finance.document_ready.v1"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:44da98989b8fd8b2ff9b3269870129636cc4e53f3747f60636dbb71856ec03b0"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                counterpartyInn:
+                  type: "string"
+                counterpartyKpp:
+                  type:
+                    - "string"
+                    - "null"
+                folioId:
+                  type: "string"
+                paidMinor:
+                  type:
+                    - "integer"
+                    - "null"
+              required:
+                - "folioId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  financeEventId:
+                    type: "string"
+                  financeEventType:
+                    type: "string"
+                  financeOperationId:
+                    type: "string"
+                  folioId:
+                    type: "string"
+                  folioStatus:
+                    type: "string"
+                  reservationId:
+                    type: "string"
+                  reservationStatus:
+                    type: "string"
+                  totalGrossMinor:
+                    type: "integer"
+                  totalNetMinor:
+                    type: "integer"
+                  totalVatMinor:
+                    type: "integer"
+                required:
+                  - "folioId"
+                  - "reservationId"
+                  - "folioStatus"
+                  - "reservationStatus"
+                  - "totalNetMinor"
+                  - "totalVatMinor"
+                  - "totalGrossMinor"
+                  - "financeOperationId"
+                  - "financeEventId"
+                  - "financeEventType"
                 type: "object"
   "/api/v1/attendance/absences":
     post:
@@ -3288,7 +5063,7 @@ paths:
       summary: "Create a reusable task or project template blueprint."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:41411e80a89a30671e2c52a73a4105c9eb28fd7208b70d3d7ada62dcf40cdd8d"
+      x-contract-hash: "jcs-sha256-v1:82f785177f0b7dbf7375d9700721b9314287c805f551886f83383dbb8628d237"
       requestBody:
         required: true
         content:
@@ -3340,7 +5115,7 @@ paths:
       summary: "Instantiate a task or project blueprint using work calendar offsets and role bindings."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "optional_elicitation"
-      x-contract-hash: "jcs-sha256-v1:764d0949ed5235065494b1d56aad7c88a05c4bfc9183f6b837a76dfe6b038fb3"
+      x-contract-hash: "jcs-sha256-v1:64a32216c67a4c45ee1451e62ebc1ea7f4ecc897ffd035eafef84de6c32b1b30"
       requestBody:
         required: true
         content:
@@ -3411,7 +5186,7 @@ paths:
       summary: "Define a custom field across 17 canonical types with sidecar index/unique quotas and 0 DDL."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:f95f8d39214748b524a6bde9a78849df7bd49ff1567636588e06740b04f34daa"
+      x-contract-hash: "jcs-sha256-v1:0c1551883ef80b3d7979d16adb16205ec71b1f701d6a3c09b4e1c0bc254ff061"
       requestBody:
         required: true
         content:
@@ -3502,7 +5277,7 @@ paths:
       summary: "Inspect custom field definitions, index/unique quota consumption, and CardLayouts for an entity type."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:afc561471fafd51cc1532a64a92d7c35bb402d2d73c87c4d54066c0e950ad42a"
+      x-contract-hash: "jcs-sha256-v1:9a81af9150ead1e4f3139d57062517e1426b7322e3f476177c83c2d434c136e4"
       parameters:
         - name: "entityTypeKey"
           in: "path"
@@ -3563,7 +5338,7 @@ paths:
       summary: "Update or create a CardLayout profile per entity type, pipeline, and role."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:a88752c148b8a3a49de66672e0ebe4346c2f3c165e0720fabd9a5412440ef1ad"
+      x-contract-hash: "jcs-sha256-v1:44115b96daca4851e8a6869417685e38a23282a6ea6fd19c72a981b1d4c450bb"
       requestBody:
         required: true
         content:
@@ -3700,7 +5475,7 @@ paths:
       summary: "Archive a relation edge between two entities (JCS idempotency, core.entity.updated.v1)."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "optional_elicitation"
-      x-contract-hash: "jcs-sha256-v1:150c6447339d4351dd5e3bf7522f2d7186e75ce855b0a47892b85854b403dd11"
+      x-contract-hash: "jcs-sha256-v1:8d13711b480d7664b77b7671db61c5312550edf006d56a7dbc4243588918d850"
       requestBody:
         required: true
         content:
@@ -3735,11 +5510,11 @@ paths:
                 type: "object"
   "/api/v1/entities/search":
     post:
-      operationId: "entities.search"
+      operationId: "entities.records.search"
       summary: "Search entities via tsv_public/tsv_restricted BitmapOr + trigram 0.35 with EntityAuthority filtering."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:a19daf97412952a908f31c9711399bcdc2e056b7e578834d54418f066c75a67f"
+      x-contract-hash: "jcs-sha256-v1:3803836aeb46f9d4d720954e07d679b7f33cff48adf1f037a391432f39c6bd47"
       requestBody:
         required: true
         content:
@@ -3785,7 +5560,7 @@ paths:
       summary: "Register a runtime smart-process entity type sp.<slug> (catalog row, 0 DDL)."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:92466da7b446e00ad6c434cef0bdb59b0f2233aa3ee5dad7446f37bc34e1c41e"
+      x-contract-hash: "jcs-sha256-v1:01c15c75201e9c7bbeb55de0c02fa71ce210568e57a462171fadbb555b8bd5dd"
       requestBody:
         required: true
         content:
@@ -5728,11 +7503,11 @@ paths:
                 type: "object"
   "/api/v1/settings/definitions":
     get:
-      operationId: "settings.list_definitions"
+      operationId: "settings.definitions.list"
       summary: "List registered setting definitions with clamped pagination and redacted secret defaults."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:6501a69cf35e3083f95addb6eca474f622e753b8f90dae68ad65dfad68f70948"
+      x-contract-hash: "jcs-sha256-v1:657db24389aa8c70df63a96206b71c75155dc99b7ae09de9ded0e35ab02b4890"
       parameters:
         - name: "cursor"
           in: "query"
@@ -5781,11 +7556,11 @@ paths:
                 type: "object"
   "/api/v1/settings/effective":
     get:
-      operationId: "settings.resolve_effective"
+      operationId: "settings.values.resolve_effective"
       summary: "Resolve the effective setting value across the 7-level cascade via Redis epoch cache."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:d96caa673e7baf7fe470bb07fefa2cdd3fd3640b55c8f72a5812f167da97e37b"
+      x-contract-hash: "jcs-sha256-v1:f9dff52251ab6b6f719fbc3873c57f56cb98a9aeebf635fab4e4a41863613588"
       parameters:
         - name: "departmentId"
           in: "query"
@@ -5861,11 +7636,11 @@ paths:
                 type: "object"
   "/api/v1/settings/explain":
     get:
-      operationId: "settings.explain_cascade"
+      operationId: "settings.values.explain_cascade"
       summary: "Explain all 7 cascade levels, department ltree nodes, parent locks, and discarded lower overrides."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:fe7649744910e10a4dac2ffda34edeead58de49562e50c4c589143ecaa5c713b"
+      x-contract-hash: "jcs-sha256-v1:8fa7d238ac0abf20e08de095435be0c4ee35ed1e97bede6fda4a2f6c2f6426cb"
       parameters:
         - name: "departmentId"
           in: "query"
@@ -5960,13 +7735,47 @@ paths:
                   - "isSecret"
                   - "steps"
                 type: "object"
+  "/api/v1/settings/modules":
+    get:
+      operationId: "settings.modules.list"
+      summary: "List module namespaces that contribute declarative settings to the AOT catalog."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:99d617dbadd68ac4a1a2c206132299cb6043b07381ec29960f063efbc8039f44"
+      parameters:
+        - name: "filterPrefix"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  modules:
+                    items:
+                      "$ref": "#/components/schemas/SettingsModuleSummaryItem"
+                    type: "array"
+                  totalModules:
+                    type: "integer"
+                required:
+                  - "modules"
+                  - "totalModules"
+                type: "object"
   "/api/v1/settings/overrides":
     put:
-      operationId: "settings.set_override"
+      operationId: "settings.overrides.set"
       summary: "Create or update a setting override with JSON Schema 2020-12 validation, PAE secret encryption, and OCC."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:5d1ccd786de831691bf449898c1e6c9eb8490f2164913c8d8813dbf566c00cba"
+      x-contract-hash: "jcs-sha256-v1:5238d8034e2bc5aec2ccf4b1d366ec1d3a0728d31dc454caa1f1851a1aa6940a"
       requestBody:
         required: true
         content:
@@ -6069,11 +7878,11 @@ paths:
                 type: "object"
   "/api/v1/settings/overrides/reset":
     post:
-      operationId: "settings.reset_override"
+      operationId: "settings.overrides.reset"
       summary: "Reset (delete) a scoped setting override with OCC check and invalidate the account cache epoch."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:0b6201faa72011d17c57d0d884d44cb3986820d075137e1404672f09ebe00051"
+      x-contract-hash: "jcs-sha256-v1:05da6514930105ae648dda4b5ee28c9100db97eebe0dbeee1c6bd7e5d5b37462"
       requestBody:
         required: true
         content:
@@ -7710,20 +9519,52 @@ paths:
                 type: "object"
   "/api/v1/ui/placements":
     get:
-      operationId: "access.placements.resolve_ui"
-      summary: "Resolve visible UI placements via 5-factor intersection and Redis epoch cache."
+      operationId: "vertical_host.placements.resolve"
+      summary: "Resolve authorized AppPlacements in Tx0 via 5-factor intersection and Redis cluster cache."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:1736128f1f75ca434fbd83bdcb2e1a3a3b014fe5a674fc25807f47a0a68d4e6e"
+      x-contract-hash: "jcs-sha256-v1:ee113c98fc258def9a2b4be5fb354dea13758ff34efaa6c0ec135516cfa07959"
       parameters:
-        - name: "slot"
+        - name: "entity_ref"
           in: "query"
           required: false
           schema:
             type:
               - "string"
               - "null"
-        - name: "targetEntityType"
+        - name: "slot"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  placements:
+                    items:
+                      "$ref": "#/components/schemas/ResolvedPlacement"
+                    type: "array"
+                  totalCount:
+                    type: "integer"
+                required:
+                  - "placements"
+                  - "totalCount"
+                type: "object"
+  "/api/v1/vertical-host/apps":
+    get:
+      operationId: "vertical_host.apps.list_installed"
+      summary: "List installed vertical and external applications in the active account."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a22c369810705fa6374247b854705a1267f6666fac37460ff9eb9187799b3dac"
+      parameters:
+        - name: "deliveryTier"
           in: "query"
           required: false
           schema:
@@ -7739,24 +9580,575 @@ paths:
                 "$schema": "https://json-schema.org/draft/2020-12/schema"
                 additionalProperties: false
                 properties:
-                  appSeatEpoch:
-                    type: "integer"
-                  cacheKey:
-                    type: "string"
-                  fromCache:
-                    type: "boolean"
-                  placements:
+                  apps:
                     items:
-                      "$ref": "#/components/schemas/ResolvedUiPlacementItem"
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "integer"
+                          - "boolean"
+                          - "object"
+                          - "array"
+                          - "null"
+                      type: "object"
                     type: "array"
-                  roleEpoch:
+                  totalCount:
                     type: "integer"
                 required:
-                  - "cacheKey"
-                  - "fromCache"
-                  - "roleEpoch"
-                  - "appSeatEpoch"
-                  - "placements"
+                  - "apps"
+                  - "totalCount"
+                type: "object"
+  "/api/v1/vertical-host/apps/install":
+    post:
+      operationId: "vertical_host.apps.install"
+      summary: "Install an app or vertical via zero-DDL 3-way SHA-256 seed synchronization."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:5e038054757e6580b763617cb602affef14f69f0c4230383573c576876378015"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type:
+                    - "string"
+                    - "null"
+                slug:
+                  type: "string"
+              required:
+                - "slug"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  appCode:
+                    type: "string"
+                  installedAppId:
+                    type: "string"
+                  installedVersion:
+                    type: "string"
+                  lifecycleState:
+                    enum:
+                      - "available"
+                      - "provisioning_seed"
+                      - "active"
+                      - "grace_over_quota"
+                      - "suspended_readonly"
+                      - "offboarding_export"
+                      - "archived_pending_purge"
+                      - "purged"
+                    type: "string"
+                  seedChecksumSha256:
+                    type: "string"
+                  seededArtifactKeys:
+                    items:
+                      type: "string"
+                    type: "array"
+                  slug:
+                    type: "string"
+                required:
+                  - "installedAppId"
+                  - "appCode"
+                  - "slug"
+                  - "lifecycleState"
+                  - "installedVersion"
+                  - "seedChecksumSha256"
+                  - "seededArtifactKeys"
+                type: "object"
+  "/api/v1/vertical-host/apps/{slug}/disable":
+    post:
+      operationId: "vertical_host.apps.disable"
+      summary: "Disable an installed app into suspended_readonly with strictly zero deleted domain rows."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:8faf77a498faf7184c123f79ff09996292716a1efeddbeabb545488209beb6ab"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                reasonCode:
+                  type: "string"
+                slug:
+                  type: "string"
+              required:
+                - "slug"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  deletedRowsCount:
+                    type: "integer"
+                  installedAppId:
+                    type: "string"
+                  lifecycleState:
+                    enum:
+                      - "available"
+                      - "provisioning_seed"
+                      - "active"
+                      - "grace_over_quota"
+                      - "suspended_readonly"
+                      - "offboarding_export"
+                      - "archived_pending_purge"
+                      - "purged"
+                    type: "string"
+                  previousState:
+                    enum:
+                      - "available"
+                      - "provisioning_seed"
+                      - "active"
+                      - "grace_over_quota"
+                      - "suspended_readonly"
+                      - "offboarding_export"
+                      - "archived_pending_purge"
+                      - "purged"
+                    type: "string"
+                  slug:
+                    type: "string"
+                required:
+                  - "installedAppId"
+                  - "slug"
+                  - "previousState"
+                  - "lifecycleState"
+                  - "deletedRowsCount"
+                type: "object"
+  "/api/v1/vertical-host/apps/{slug}/offboard-export":
+    post:
+      operationId: "vertical_host.apps.start_offboard_export"
+      summary: "Inspect statutory purge blockers and transition a suspended_readonly app to offboarding_export."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:6c673bcb9967413b76ce48634000b150ccf209b05343180fdb870f163fda180c"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                reasonCode:
+                  type: "string"
+                slug:
+                  type: "string"
+              required:
+                - "slug"
+              type: "object"
+      responses:
+        "202":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  installedAppId:
+                    type: "string"
+                  lifecycleState:
+                    enum:
+                      - "available"
+                      - "provisioning_seed"
+                      - "active"
+                      - "grace_over_quota"
+                      - "suspended_readonly"
+                      - "offboarding_export"
+                      - "archived_pending_purge"
+                      - "purged"
+                    type: "string"
+                  purgeBlockerCodes:
+                    items:
+                      type: "string"
+                    type: "array"
+                  purgeEligibleAfterIso:
+                    type:
+                      - "string"
+                      - "null"
+                  slug:
+                    type: "string"
+                required:
+                  - "installedAppId"
+                  - "slug"
+                  - "lifecycleState"
+                  - "purgeBlockerCodes"
+                type: "object"
+  "/api/v1/vertical-host/apps/{slug}/upgrade":
+    post:
+      operationId: "vertical_host.apps.upgrade"
+      summary: "Upgrade an installed app or vertical via 3-way SHA-256 merge without overwriting user customizations."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:c39aec8bc2522e2aa4340c91d6abbd0c34d6f82cce85b5779fcd91945c3e65fa"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                slug:
+                  type: "string"
+                targetVersion:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "slug"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  installedAppId:
+                    type: "string"
+                  installedVersion:
+                    type: "string"
+                  preservedCustomizedKeys:
+                    items:
+                      type: "string"
+                    type: "array"
+                  previousVersion:
+                    type: "string"
+                  seedChecksumSha256:
+                    type: "string"
+                  skippedCriticalPermissions:
+                    additionalProperties:
+                      items:
+                        type: "string"
+                      type: "array"
+                    type: "object"
+                  slug:
+                    type: "string"
+                  upgradedArtifactKeys:
+                    items:
+                      type: "string"
+                    type: "array"
+                required:
+                  - "installedAppId"
+                  - "slug"
+                  - "previousVersion"
+                  - "installedVersion"
+                  - "seedChecksumSha256"
+                  - "upgradedArtifactKeys"
+                  - "preservedCustomizedKeys"
+                  - "skippedCriticalPermissions"
+                type: "object"
+  "/api/v1/vertical-host/apps/{slug}/webhook-secret/rotate":
+    post:
+      operationId: "vertical_host.external_apps.rotate_webhook_secret"
+      summary: "Rotate external app Standard Webhooks 1.0 secret (dual-window XChaCha20-Poly1305 PAE) in Tx1 and log to mod.lifecycle_events."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:0e9eaf5bef2043077c7a0bd8757aab8576c668fd9d728b1656838a2a4450dc1c"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                appSlug:
+                  type: "string"
+                reasonCode:
+                  type: "string"
+                rotationGraceSeconds:
+                  type: "integer"
+              required:
+                - "appSlug"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  appSlug:
+                    type: "string"
+                  installedAppId:
+                    type: "string"
+                  lifecycleEventId:
+                    type: "string"
+                  newSecretKid:
+                    type: "string"
+                  newSigningSecretBase64:
+                    type: "string"
+                  previousSecretKid:
+                    type:
+                      - "string"
+                      - "null"
+                  rotationWindowExpiresAt:
+                    type: "string"
+                required:
+                  - "installedAppId"
+                  - "appSlug"
+                  - "newSecretKid"
+                  - "rotationWindowExpiresAt"
+                  - "lifecycleEventId"
+                  - "newSigningSecretBase64"
+                type: "object"
+  "/api/v1/vertical-host/partner-oauth/token":
+    post:
+      operationId: "vertical_host.partner_oauth.issue_token"
+      summary: "Issue an OAuth 2.1 + PKCE S256 + RFC 8707 scoped access token bound to service_principal_id (Zero Token Passthrough)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:840a94dd557a4f144a233c361e070faa689989061bfada951373775e6a755119"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                appSlug:
+                  type: "string"
+                codeChallenge:
+                  type: "string"
+                codeChallengeMethod:
+                  type: "string"
+                codeVerifier:
+                  type: "string"
+                requestedScopes:
+                  items:
+                    type: "string"
+                  type: "array"
+                resource:
+                  type: "string"
+              required:
+                - "appSlug"
+                - "resource"
+                - "codeChallenge"
+                - "codeChallengeMethod"
+                - "codeVerifier"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  accessToken:
+                    type: "string"
+                  effectiveHitlPolicy:
+                    type: "string"
+                  expiresIn:
+                    type: "integer"
+                  grantedScopes:
+                    items:
+                      type: "string"
+                    type: "array"
+                  resource:
+                    type: "string"
+                  servicePrincipalId:
+                    type: "string"
+                  taintMark:
+                    type: "string"
+                  tokenType:
+                    type: "string"
+                required:
+                  - "accessToken"
+                  - "tokenType"
+                  - "expiresIn"
+                  - "resource"
+                  - "servicePrincipalId"
+                  - "grantedScopes"
+                  - "taintMark"
+                  - "effectiveHitlPolicy"
+                type: "object"
+  "/api/v1/vertical-host/sibling/entity-links/resolve":
+    post:
+      operationId: "vertical_host.sibling.resolve_entity_links"
+      summary: "Resolve external sibling accounting EntityRef links and RedactedEntityBadge previews."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:b388fba190ad9d6de6949fa0c4520ef1374003ebaa6f4bb4b7a1489df1bf9d57"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                externalEntityRefs:
+                  items:
+                    type: "string"
+                  type: "array"
+                localEntityRef:
+                  type:
+                    - "string"
+                    - "null"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  externalEntityRefs:
+                    items:
+                      type: "string"
+                    type: "array"
+                  summaryPayloadsJson:
+                    items:
+                      type: "string"
+                    type: "array"
+                  totalCount:
+                    type: "integer"
+                required:
+                  - "externalEntityRefs"
+                  - "summaryPayloadsJson"
+                  - "totalCount"
+                type: "object"
+  "/api/v1/vertical-host/sibling/launch-token":
+    post:
+      operationId: "vertical_host.sibling.issue_launch_token"
+      summary: "Issue a single-use 60s Ed25519 launch_token for a 1st-party sibling application in Tx0 (Zero Token Passthrough)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:8afbf4835f609e0a25048834b09a21417ed477b63118249b26cbe20c815d8f90"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                appSlug:
+                  type: "string"
+                audienceOverride:
+                  type:
+                    - "string"
+                    - "null"
+                entityRef:
+                  type:
+                    - "string"
+                    - "null"
+                placementCode:
+                  type: "string"
+              required:
+                - "appSlug"
+                - "placementCode"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  audience:
+                    type: "string"
+                  expiresInSeconds:
+                    type: "integer"
+                  jti:
+                    type: "string"
+                  launchToken:
+                    type: "string"
+                  nonce:
+                    type: "string"
+                required:
+                  - "launchToken"
+                  - "audience"
+                  - "nonce"
+                  - "jti"
+                  - "expiresInSeconds"
+                type: "object"
+  "/api/v1/vertical-host/sibling/revoke-sessions":
+    post:
+      operationId: "vertical_host.sibling.revoke_sessions"
+      summary: "Bump sibling app_grant_epoch and dispatch Standard Webhooks 1.0 flexcrm.sibling.session_revoked.v1."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:8858ecc711aad8d62143d79b2255888546af52a546c7bf7e26558ce59db515f6"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                appSlug:
+                  type: "string"
+                minValidAppSeatEpoch:
+                  type: "integer"
+                minValidRoleEpoch:
+                  type: "integer"
+                reasonCode:
+                  type: "string"
+                revEpoch:
+                  type: "integer"
+                subjectUserId:
+                  type: "string"
+              required:
+                - "appSlug"
+                - "subjectUserId"
+                - "reasonCode"
+                - "minValidAppSeatEpoch"
+                - "minValidRoleEpoch"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  delivered:
+                    type: "boolean"
+                  eventType:
+                    type: "string"
+                  newAppGrantEpoch:
+                    type: "integer"
+                  webhookDeliveryId:
+                    type: "string"
+                required:
+                  - "webhookDeliveryId"
+                  - "newAppGrantEpoch"
+                  - "eventType"
+                  - "delivered"
                 type: "object"
   "/api/v1/views/saved-views":
     get:
@@ -8342,7 +10734,7 @@ paths:
       summary: "List stage automation rules (stage_trigger and stage_robots) for the active company."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:0d4fa2a6fd8e072f9e7b53e790a2b1229b07b764d595d82c008b833d9914fb4b"
+      x-contract-hash: "jcs-sha256-v1:065093cda6dfb8a1fe797859f1bba15dfbe6506b3b8758f8fc3c898db6114808"
       parameters:
         - name: "boardId"
           in: "query"
@@ -8401,7 +10793,7 @@ paths:
       summary: "Create a stage automation rule after dry-run receipt validation and HITL ConfirmationGate."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:7582e18cae1457614fb11185f72c859999a3502dedc2a9b3c74d030ee1f3ae5c"
+      x-contract-hash: "jcs-sha256-v1:9aff0e24225c24182eb0740a743bf672b0350f814955bab777d193fd093e8539"
       requestBody:
         required: true
         content:
@@ -8492,7 +10884,7 @@ paths:
       summary: "Dry-run an automation rule AST & robot actions and issue a 15-minute dry_run_receipt_id."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:ee65d83cd5ab728f2fbdfd9a9b7fef3e42f7129f27b6c5f4881a2d83171d1313"
+      x-contract-hash: "jcs-sha256-v1:ce3cf2f047516aa4955df668dece74d6dc8248067ec3a52a77aa1d668bd052e3"
       requestBody:
         required: true
         content:
@@ -8560,7 +10952,7 @@ paths:
       summary: "Update or pause/reset an existing stage automation rule (HITL destructive ConfirmationGate)."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
-      x-contract-hash: "jcs-sha256-v1:72317a6dfb6d064d1fdcfa7ed516100e43a05b0365a13d805cfd9acef210352d"
+      x-contract-hash: "jcs-sha256-v1:5294e4941ca9fb13287a2f7a48eef44d2605c43b4459006cc059fd8866865937"
       requestBody:
         required: true
         content:
@@ -8634,7 +11026,7 @@ paths:
       summary: "Explain an automation run trace using PG 19 WAIT FOR LSN on replica with primary fallback."
       x-idempotency-policy: "none"
       x-hitl-policy: "none"
-      x-contract-hash: "jcs-sha256-v1:fd5c8e6b7de8f03324fea13decfc96447515aecd1552822fa296e78182bcd96e"
+      x-contract-hash: "jcs-sha256-v1:416971e069b7861fb02f8e75ca15dc65d95a644b3f541f7a24da638b1281cc5c"
       parameters:
         - name: "minLsn"
           in: "query"
@@ -9550,6 +11942,44 @@ components:
         - "endsAtIso8601"
         - "durationMinutes"
       type: "object"
+    ImportEstimateLineInput:
+      additionalProperties: false
+      properties:
+        internalUnitCostMinor:
+          type: "integer"
+        itemKind:
+          type: "string"
+        lineNo:
+          type: "integer"
+        name:
+          type: "string"
+        normativeCode:
+          type: "string"
+        okeiUnitCode:
+          type: "string"
+        overheadBps:
+          type: "integer"
+        profitBps:
+          type: "integer"
+        quantityFixed6:
+          type: "string"
+        sectionCode:
+          type: "string"
+        unitLabel:
+          type: "string"
+        unitPriceNetMinor:
+          type: "integer"
+      required:
+        - "sectionCode"
+        - "lineNo"
+        - "normativeCode"
+        - "itemKind"
+        - "name"
+        - "okeiUnitCode"
+        - "unitLabel"
+        - "quantityFixed6"
+        - "unitPriceNetMinor"
+      type: "object"
     InstantiatedTaskItemOutput:
       additionalProperties: false
       properties:
@@ -9890,6 +12320,40 @@ components:
         - "vatMinor"
         - "grossMinor"
       type: "object"
+    ResolvedPlacement:
+      additionalProperties: false
+      properties:
+        appSlug:
+          type: "string"
+        entryUrl:
+          type:
+            - "string"
+            - "null"
+        i18nTitleKey:
+          type: "string"
+        icon:
+          type:
+            - "string"
+            - "null"
+        placementCode:
+          type: "string"
+        priority:
+          type: "integer"
+        renderMode:
+          type: "string"
+        sanitizedSduiJson:
+          type:
+            - "string"
+            - "null"
+        slot:
+          type: "string"
+      required:
+        - "placementCode"
+        - "appSlug"
+        - "slot"
+        - "renderMode"
+        - "i18nTitleKey"
+      type: "object"
     ResolvedUiPlacementItem:
       additionalProperties: false
       properties:
@@ -10053,6 +12517,17 @@ components:
         - "estimatedSeconds"
         - "loggedSeconds"
         - "version"
+      type: "object"
+    SettingsModuleSummaryItem:
+      additionalProperties: false
+      properties:
+        definitionsCount:
+          type: "integer"
+        modulePrefix:
+          type: "string"
+      required:
+        - "modulePrefix"
+        - "definitionsCount"
       type: "object"
     StageAnalyticsBucket:
       additionalProperties: false

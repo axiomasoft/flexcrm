@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -46,6 +47,11 @@ final readonly class CheckInOutput
     summary: 'Check in a reservation after ensuring room assignment and housekeeping readiness',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/apps/hospitality/bookings/{reservationId}/check-in')]
+#[ExposeMcp(
+    name: 'hospitality_checkin_guest',
+    description: 'Check in a reservation after verifying room assignment and housekeeping readiness.',
+    idempotentHint: true,
+)]
 #[RequiresEntitlement(appSlot: 'app:hospitality', requiresUserSeat: true)]
 #[RequiresPermission('hospitality.bookings.write', resourceParam: 'reservationId', entityType: 'hospitality.reservation')]
 final readonly class CheckInAction

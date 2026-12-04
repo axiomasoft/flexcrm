@@ -63,12 +63,6 @@ final readonly class DryRunAutomationRuleOutput
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/workflows/automation/rules/dry-run')]
 #[ExposeWire(path: '/internal/v1/workflows/automation/dry-run-rule', allowedCallers: ['crm', 'ai'], mutation: false)]
-#[ExposeMcp(
-    name: 'automation_dry_run_rule',
-    description: 'Simulate a stage automation rule before creation and obtain a 15-minute dry_run_receipt_id.',
-    readOnlyHint: true,
-    idempotentHint: true,
-)]
 #[RequiresPermission(permissionKey: 'workflows.automation.view')]
 #[RequiresEntitlement(featureKey: 'workflows.automation.enabled', appSlot: 'plan:base')]
 final readonly class DryRunAutomationRuleQuery

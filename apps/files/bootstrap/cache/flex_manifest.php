@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'schema_version' => 1,
     'cell' => 'files',
-    'manifest_hash' => 'jcs-sha256-v1:61e624294076877611bea71317f168b7ea25117f21d099bcc3fda7b222df5b7c',
+    'manifest_hash' => 'jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef',
     'header_prefix' => 'FlexCrm-',
     'mcp_protocol_version' => '2026-03-26',
     'modules' => [
@@ -13,11 +13,18 @@ return [
             'module_slug' => 'collab',
             'cell_id' => 'files',
             'composer_package' => 'flexcrm/mod-collab',
-            'owned_schemas' => [],
+            'owned_schemas' => [
+                'collab',
+            ],
             'operation_ids' => [
+                'collab.comments.index',
+                'collab.comments.store',
+                'collab.documents.describe',
                 'collab.documents.read_excerpt',
+                'collab.documents.search_content',
                 'collab.proposals.commit',
                 'collab.proposals.get_status',
+                'collab.suggestions.store',
                 'files.documents.apply_proposal',
                 'files.documents.get_read_snapshot',
                 'files.nodes.create_collab_document',
@@ -26,11 +33,13 @@ return [
             'event_consumers' => [],
             'placements' => [],
         ],
-        'document-templates' => [
-            'module_slug' => 'document-templates',
+        'document_templates' => [
+            'module_slug' => 'document_templates',
             'cell_id' => 'files',
             'composer_package' => 'flexcrm/mod-document-templates',
-            'owned_schemas' => [],
+            'owned_schemas' => [
+                'templates',
+            ],
             'operation_ids' => [
                 'files.revisions.commit_rendered',
                 'files.templates.render_to_folder',
@@ -38,20 +47,16 @@ return [
                 'templates.templates.list',
                 'templates.templates.render_from_entity',
             ],
-            'permission_keys' => [
-                'templates.template.render',
-                'templates.template.view',
-                'wire.files.commit_rendered',
-            ],
+            'permission_keys' => [],
             'event_consumers' => [],
             'placements' => [],
         ],
-        'document-vault' => [
-            'module_slug' => 'document-vault',
+        'document_vault' => [
+            'module_slug' => 'document_vault',
             'cell_id' => 'files',
             'composer_package' => 'flexcrm/mod-document-vault',
             'owned_schemas' => [
-                'files',
+                'vault',
             ],
             'operation_ids' => [
                 'files.acl.evaluate_batch',
@@ -83,10 +88,15 @@ return [
             'module_slug' => 'spreadsheets',
             'cell_id' => 'files',
             'composer_package' => 'flexcrm/mod-spreadsheets',
-            'owned_schemas' => [],
+            'owned_schemas' => [
+                'sheets',
+            ],
             'operation_ids' => [
                 'files.nodes.create_univer_sheet',
                 'sheets.ranges.export_csv',
+                'sheets.ranges.read',
+                'sheets.workbooks.apply_proposal',
+                'sheets.workbooks.describe',
             ],
             'permission_keys' => [],
             'event_consumers' => [],
@@ -94,6 +104,347 @@ return [
         ],
     ],
     'operations' => [
+        'collab.comments.index' => [
+            'operation_id' => 'collab.comments.index',
+            'module_slug' => 'collab',
+            'handler_class' => 'FlexCrm\\Modules\\Collab\\Application\\Queries\\ListDocumentCommentsQuery',
+            'input_class' => 'FlexCrm\\Modules\\Collab\\Application\\Dtos\\ListDocumentCommentsInput',
+            'output_class' => 'FlexCrm\\Modules\\Collab\\Application\\Dtos\\CollabPayloadOutput',
+            'mutation' => false,
+            'idempotency_policy' => 'none',
+            'hitl_policy' => 'none',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'List up to 50 anchored review comment threads with active/orphaned status',
+            'rest' => [
+                'method' => 'GET',
+                'path' => '/api/v1/docs/{id}/comments',
+                'version' => 'v1',
+                'successStatus' => 200,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/comments/list',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => false,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'office_list_comments',
+                'description' => 'List up to 50 comment threads on a collaborative document with active or orphaned anchor status.',
+                'readOnlyHint' => true,
+                'destructiveHint' => false,
+                'idempotentHint' => false,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:collab',
+                    'featureKey' => 'files.collab.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'files.document.read',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'cursor' => [
+                        'type' => [
+                            'string',
+                            'null',
+                        ],
+                    ],
+                    'id' => [
+                        'type' => 'string',
+                    ],
+                    'limit' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'required' => [
+                    'id',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'headers' => [
+                        'additionalProperties' => [
+                            'type' => 'string',
+                        ],
+                        'type' => 'object',
+                    ],
+                    'payload' => [
+                        'additionalProperties' => [
+                            'type' => [
+                                'string',
+                                'integer',
+                                'boolean',
+                                'object',
+                                'array',
+                                'null',
+                            ],
+                        ],
+                        'type' => 'object',
+                    ],
+                    'statusCode' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:c541bb041249f3e80c6d3749ea8ad6fec87017437b6257b94f8a5b1d4cf15ee0',
+        ],
+        'collab.comments.store' => [
+            'operation_id' => 'collab.comments.store',
+            'module_slug' => 'collab',
+            'handler_class' => 'FlexCrm\\Modules\\Collab\\Application\\Actions\\AddDocumentCommentAction',
+            'input_class' => 'FlexCrm\\Modules\\Collab\\Application\\Actions\\AddMcpDocumentCommentInput',
+            'output_class' => 'FlexCrm\\Modules\\Collab\\Application\\Dtos\\CollabPayloadOutput',
+            'mutation' => true,
+            'idempotency_policy' => 'required_jcs_24h',
+            'hitl_policy' => 'optional_elicitation',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'Add an anchored review comment to a document',
+            'rest' => [
+                'method' => 'POST',
+                'path' => '/api/v1/docs/{id}/comments',
+                'version' => 'v1',
+                'successStatus' => 201,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/comments/add',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => true,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'office_add_comment',
+                'description' => 'Add an anchored review comment referencing target_block_id and quoted_text via RelativePosition.',
+                'readOnlyHint' => false,
+                'destructiveHint' => false,
+                'idempotentHint' => false,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:collab',
+                    'featureKey' => 'files.collab.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'files.document.comment',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'body' => [
+                        'type' => 'string',
+                    ],
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'quotedText' => [
+                        'type' => 'string',
+                    ],
+                    'relativePosition' => [
+                        'type' => 'string',
+                    ],
+                    'targetBlockId' => [
+                        'type' => 'string',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'targetBlockId',
+                    'quotedText',
+                    'body',
+                    'relativePosition',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'headers' => [
+                        'additionalProperties' => [
+                            'type' => 'string',
+                        ],
+                        'type' => 'object',
+                    ],
+                    'payload' => [
+                        'additionalProperties' => [
+                            'type' => [
+                                'string',
+                                'integer',
+                                'boolean',
+                                'object',
+                                'array',
+                                'null',
+                            ],
+                        ],
+                        'type' => 'object',
+                    ],
+                    'statusCode' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:0e45ea3269506db0927909b97a03e87c5d88464de275c0d781c2b24b9a79ae84',
+        ],
+        'collab.documents.describe' => [
+            'operation_id' => 'collab.documents.describe',
+            'module_slug' => 'collab',
+            'handler_class' => 'FlexCrm\\Modules\\Collab\\Application\\Queries\\DescribeDocumentQuery',
+            'input_class' => 'FlexCrm\\Modules\\Collab\\Application\\Queries\\DescribeDocumentInput',
+            'output_class' => 'FlexCrm\\Modules\\Collab\\Application\\Queries\\DescribeDocumentOutput',
+            'mutation' => false,
+            'idempotency_policy' => 'none',
+            'hitl_policy' => 'none',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'Describe a collaborative document structure, revision_id, and suggestions counter.',
+            'rest' => [
+                'method' => 'GET',
+                'path' => '/api/v1/collab/documents/{nodeId}/describe',
+                'version' => 'v1',
+                'successStatus' => 200,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/documents/describe',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => false,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'office_describe_document',
+                'description' => 'Describe a visible collaborative document: headings, revision_id, and open suggestions count.',
+                'readOnlyHint' => true,
+                'destructiveHint' => false,
+                'idempotentHint' => false,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:collab',
+                    'featureKey' => 'collab.core.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'collab.document.view',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'headings' => [
+                        'items' => [
+                            'additionalProperties' => false,
+                            'properties' => [
+                                'block_id' => [
+                                    'type' => 'string',
+                                ],
+                                'level' => [
+                                    'type' => 'integer',
+                                ],
+                                'title' => [
+                                    'type' => 'string',
+                                ],
+                            ],
+                            'required' => [
+                                'block_id',
+                                'level',
+                                'title',
+                            ],
+                            'type' => 'object',
+                        ],
+                        'type' => 'array',
+                    ],
+                    'legalHoldActive' => [
+                        'type' => 'boolean',
+                    ],
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'revisionId' => [
+                        'type' => 'string',
+                    ],
+                    'suggestionsCount' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'revisionId',
+                    'headings',
+                    'suggestionsCount',
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:950c60baddccb9b8a908fe31b905390d850cd29a373932646a96c4e06f02831f',
+        ],
         'collab.documents.read_excerpt' => [
             'operation_id' => 'collab.documents.read_excerpt',
             'module_slug' => 'collab',
@@ -202,6 +553,124 @@ return [
                 'type' => 'object',
             ],
             'contract_hash' => 'jcs-sha256-v1:d8c9dbde20a9403b1a8bdc3a46d1179580a9b59521506942238bfa2471092b92',
+        ],
+        'collab.documents.search_content' => [
+            'operation_id' => 'collab.documents.search_content',
+            'module_slug' => 'collab',
+            'handler_class' => 'FlexCrm\\Modules\\Collab\\Application\\Queries\\SearchDocumentContentQuery',
+            'input_class' => 'FlexCrm\\Modules\\Collab\\Application\\Queries\\SearchDocumentContentInput',
+            'output_class' => 'FlexCrm\\Modules\\Collab\\Application\\Queries\\SearchDocumentContentOutput',
+            'mutation' => false,
+            'idempotency_policy' => 'none',
+            'hitl_policy' => 'none',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'Search content fragments in visible collaborative documents.',
+            'rest' => [
+                'method' => 'GET',
+                'path' => '/api/v1/collab/documents/{nodeId}/search',
+                'version' => 'v1',
+                'successStatus' => 200,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/documents/search-content',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => false,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'office_search_content',
+                'description' => 'Search text fragments in visible Office documents (up to 20 fragments with block_id, max 3000 tokens).',
+                'readOnlyHint' => true,
+                'destructiveHint' => false,
+                'idempotentHint' => false,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:collab',
+                    'featureKey' => 'collab.core.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'collab.document.view',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'limit' => [
+                        'type' => 'integer',
+                    ],
+                    'nodeId' => [
+                        'type' => [
+                            'string',
+                            'null',
+                        ],
+                    ],
+                    'query' => [
+                        'type' => 'string',
+                    ],
+                ],
+                'required' => [
+                    'query',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'estimatedTokens' => [
+                        'type' => 'integer',
+                    ],
+                    'fragments' => [
+                        'items' => [
+                            'additionalProperties' => false,
+                            'properties' => [
+                                'block_id' => [
+                                    'type' => 'string',
+                                ],
+                                'node_id' => [
+                                    'type' => [
+                                        'string',
+                                        'null',
+                                    ],
+                                ],
+                                'text' => [
+                                    'type' => 'string',
+                                ],
+                            ],
+                            'required' => [
+                                'block_id',
+                                'text',
+                            ],
+                            'type' => 'object',
+                        ],
+                        'type' => 'array',
+                    ],
+                ],
+                'required' => [
+                    'fragments',
+                    'estimatedTokens',
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:b036fdeb6e7928627ae35e1e78ab8bbed5972bca931ac731d322adbd3efae32e',
         ],
         'collab.proposals.commit' => [
             'operation_id' => 'collab.proposals.commit',
@@ -417,9 +886,138 @@ return [
             ],
             'contract_hash' => 'jcs-sha256-v1:284585e95d63e62fee57e8831959180ed58fedea6198b6389911181e377984a1',
         ],
+        'collab.suggestions.store' => [
+            'operation_id' => 'collab.suggestions.store',
+            'module_slug' => 'collab',
+            'handler_class' => 'FlexCrm\\Modules\\Collab\\Application\\Actions\\ProposeDocumentEditAction',
+            'input_class' => 'FlexCrm\\Modules\\Collab\\Application\\Actions\\ProposeMcpDocumentEditInput',
+            'output_class' => 'FlexCrm\\Modules\\Collab\\Application\\Dtos\\CollabPayloadOutput',
+            'mutation' => true,
+            'idempotency_policy' => 'required_jcs_24h',
+            'hitl_policy' => 'optional_elicitation',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'Propose a tracked edit suggestion on a document without mutating live Y.Doc',
+            'rest' => [
+                'method' => 'POST',
+                'path' => '/api/v1/docs/{id}/suggestions',
+                'version' => 'v1',
+                'successStatus' => 201,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/documents/propose-edit',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => true,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'office_propose_document_edit',
+                'description' => 'Draft an unapplied edit proposal in files.v_document_suggestions with Y.encodeRelativePosition anchors without mutating live Y.Doc.',
+                'readOnlyHint' => false,
+                'destructiveHint' => false,
+                'idempotentHint' => false,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:collab',
+                    'featureKey' => 'files.collab.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'files.document.suggest',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'expected' => [
+                        'type' => 'string',
+                    ],
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'proposalId' => [
+                        'type' => [
+                            'string',
+                            'null',
+                        ],
+                    ],
+                    'readToken' => [
+                        'type' => 'string',
+                    ],
+                    'replacement' => [
+                        'type' => 'string',
+                    ],
+                    'targetBlockId' => [
+                        'type' => 'string',
+                    ],
+                    'yjsAnchorEnd' => [
+                        'type' => 'string',
+                    ],
+                    'yjsAnchorStart' => [
+                        'type' => 'string',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'readToken',
+                    'targetBlockId',
+                    'expected',
+                    'replacement',
+                    'yjsAnchorStart',
+                    'yjsAnchorEnd',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'headers' => [
+                        'additionalProperties' => [
+                            'type' => 'string',
+                        ],
+                        'type' => 'object',
+                    ],
+                    'payload' => [
+                        'additionalProperties' => [
+                            'type' => [
+                                'string',
+                                'integer',
+                                'boolean',
+                                'object',
+                                'array',
+                                'null',
+                            ],
+                        ],
+                        'type' => 'object',
+                    ],
+                    'statusCode' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:4b50e6de29a5bbade341c0d22733e2fa29cf0e5013702035dde97a94e6b5bb34',
+        ],
         'files.acl.evaluate_batch' => [
             'operation_id' => 'files.acl.evaluate_batch',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\EvaluateFilesAclBatchQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\EvaluateFilesAclBatchInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\EvaluateFilesAclBatchOutput',
@@ -515,7 +1113,7 @@ return [
         ],
         'files.blobs.bind_pointer' => [
             'operation_id' => 'files.blobs.bind_pointer',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\BindBlobPointerAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\BindBlobPointerInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\BindBlobPointerOutput',
@@ -845,7 +1443,7 @@ return [
         ],
         'files.drives.ensure_entity_drive' => [
             'operation_id' => 'files.drives.ensure_entity_drive',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\EnsureEntityDriveAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\EnsureEntityDriveInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\EnsureEntityDriveOutput',
@@ -984,7 +1582,7 @@ return [
         ],
         'files.entities.exists_batch' => [
             'operation_id' => 'files.entities.exists_batch',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\CheckFilesExistBatchQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\CheckFilesExistBatchInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\CheckFilesExistBatchOutput',
@@ -1091,7 +1689,7 @@ return [
         ],
         'files.entities.get_summary_batch' => [
             'operation_id' => 'files.entities.get_summary_batch',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetFilesSummaryBatchQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetFilesSummaryBatchInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetFilesSummaryBatchOutput',
@@ -1235,7 +1833,7 @@ return [
         ],
         'files.entities.resolve_access_batch' => [
             'operation_id' => 'files.entities.resolve_access_batch',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\ResolveFilesAccessBatchQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\ResolveFilesAccessBatchInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\ResolveFilesAccessBatchOutput',
@@ -1386,7 +1984,7 @@ return [
         ],
         'files.folders.create' => [
             'operation_id' => 'files.folders.create',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CreateFolderAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CreateFolderInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CreateFolderOutput',
@@ -1417,7 +2015,7 @@ return [
             ],
             'mcp' => [
                 'name' => 'files_create_folder',
-                'description' => 'Create a folder in an authorized destination following human confirmation.',
+                'description' => 'Create a folder in an authorized DocumentVault destination.',
                 'readOnlyHint' => false,
                 'destructiveHint' => false,
                 'idempotentHint' => true,
@@ -1494,11 +2092,11 @@ return [
                 ],
                 'type' => 'object',
             ],
-            'contract_hash' => 'jcs-sha256-v1:5d8d08e4a5ee2919b80845e504048c399e7e2dc29de2801cff773d741bdcc087',
+            'contract_hash' => 'jcs-sha256-v1:84798275c83b5757888b3d55ed986b1cd86fabf691a647d26cfb90161210fb1f',
         ],
         'files.folders.list' => [
             'operation_id' => 'files.folders.list',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\ListFolderQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\ListFolderInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\ListFolderOutput',
@@ -1640,7 +2238,7 @@ return [
         ],
         'files.legal_hold.place' => [
             'operation_id' => 'files.legal_hold.place',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PlaceLegalHoldAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PlaceLegalHoldInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PlaceLegalHoldOutput',
@@ -1710,9 +2308,6 @@ return [
                             'string',
                             'null',
                         ],
-                    ],
-                    'hasComplianceCapability' => [
-                        'type' => 'boolean',
                     ],
                     'holdCategory' => [
                         'type' => 'string',
@@ -1789,11 +2384,11 @@ return [
                 ],
                 'type' => 'object',
             ],
-            'contract_hash' => 'jcs-sha256-v1:6bdf176483f76e717b5e6e48338e7b39cbbf03fef1209d39385e30a00dc02d8e',
+            'contract_hash' => 'jcs-sha256-v1:5f1a0c9e7d1c5b30c45dacf242487e71609196f16727f6ecf5886404d904d3fa',
         ],
         'files.legal_hold.release' => [
             'operation_id' => 'files.legal_hold.release',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\ReleaseLegalHoldAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\ReleaseLegalHoldInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\ReleaseLegalHoldOutput',
@@ -1907,7 +2502,7 @@ return [
         ],
         'files.nodes.copy_to_entity_drive' => [
             'operation_id' => 'files.nodes.copy_to_entity_drive',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CopyNodeToEntityDriveAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CopyNodeToEntityDriveInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CopyNodeToEntityDriveOutput',
@@ -2252,7 +2847,7 @@ return [
         ],
         'files.nodes.detach_pointers' => [
             'operation_id' => 'files.nodes.detach_pointers',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\DetachNodePointersAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\DetachNodePointersInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\DetachNodePointersOutput',
@@ -2340,7 +2935,7 @@ return [
         ],
         'files.nodes.get_meta' => [
             'operation_id' => 'files.nodes.get_meta',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetNodeMetaQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetNodeMetaInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetNodeMetaOutput',
@@ -2458,7 +3053,7 @@ return [
         ],
         'files.nodes.get_meta_batch' => [
             'operation_id' => 'files.nodes.get_meta_batch',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetNodeMetaBatchQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetNodeMetaBatchInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\GetNodeMetaBatchOutput',
@@ -2579,7 +3174,7 @@ return [
         ],
         'files.nodes.move' => [
             'operation_id' => 'files.nodes.move',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\MoveNodeAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\MoveNodeInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\MoveNodeOutput',
@@ -2699,7 +3294,7 @@ return [
         ],
         'files.nodes.promote_from_personal_drive' => [
             'operation_id' => 'files.nodes.promote_from_personal_drive',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PromotePersonalNodeAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PromotePersonalNodeInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\PromotePersonalNodeOutput',
@@ -2708,7 +3303,7 @@ return [
             'hitl_policy' => 'optional_elicitation',
             'transactional' => true,
             'default_timeout_ms' => 5000,
-            'summary' => 'Promote a node from PersonalDrive to ProjectDrive or EntityDrive without copying S3 blobs.',
+            'summary' => 'Promote a node from PersonalDrive to ProjectDrive or EntityDrive without copying S3 blobs (ConditionalOnTaint).',
             'rest' => [
                 'method' => 'POST',
                 'path' => '/api/v1/files/nodes/{nodeId}/promote',
@@ -2757,6 +3352,12 @@ return [
                 '$schema' => 'https://json-schema.org/draft/2020-12/schema',
                 'additionalProperties' => false,
                 'properties' => [
+                    'confirmationToken' => [
+                        'type' => [
+                            'string',
+                            'null',
+                        ],
+                    ],
                     'newName' => [
                         'type' => [
                             'string',
@@ -2765,6 +3366,9 @@ return [
                     ],
                     'nodeId' => [
                         'type' => 'string',
+                    ],
+                    'tainted' => [
+                        'type' => 'boolean',
                     ],
                     'targetDriveId' => [
                         'type' => 'string',
@@ -2815,11 +3419,11 @@ return [
                 ],
                 'type' => 'object',
             ],
-            'contract_hash' => 'jcs-sha256-v1:9684ad2fd881bf1d3c8cbef7fd7cc4410a9dbe154b1aa421559cacba18ef919a',
+            'contract_hash' => 'jcs-sha256-v1:dd8845a17757f567ca3363412b283c6afb11501cb1102e731a8c3901034a0cb5',
         ],
         'files.nodes.request_erasure' => [
             'operation_id' => 'files.nodes.request_erasure',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\RequestNodesErasureAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\RequestNodesErasureInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\RequestNodesErasureOutput',
@@ -2956,7 +3560,7 @@ return [
         ],
         'files.nodes.search' => [
             'operation_id' => 'files.nodes.search',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\SearchNodesQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\SearchNodesInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Queries\\SearchNodesOutput',
@@ -3102,7 +3706,7 @@ return [
         ],
         'files.nodes.update_grant' => [
             'operation_id' => 'files.nodes.update_grant',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\UpdateNodeGrantAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\UpdateNodeGrantInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\UpdateNodeGrantOutput',
@@ -3235,7 +3839,7 @@ return [
         ],
         'files.revisions.commit_rendered' => [
             'operation_id' => 'files.revisions.commit_rendered',
-            'module_slug' => 'document-templates',
+            'module_slug' => 'document_templates',
             'handler_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\CommitRenderedRevisionAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\CommitRenderedRevisionInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\CommitRenderedRevisionOutput',
@@ -3366,7 +3970,7 @@ return [
         ],
         'files.templates.render_to_folder' => [
             'operation_id' => 'files.templates.render_to_folder',
-            'module_slug' => 'document-templates',
+            'module_slug' => 'document_templates',
             'handler_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\RenderTemplateToFolderAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\RenderTemplateToFolderInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\RenderTemplateToFolderOutput',
@@ -3504,7 +4108,7 @@ return [
         ],
         'files.uploads.create_session' => [
             'operation_id' => 'files.uploads.create_session',
-            'module_slug' => 'document-vault',
+            'module_slug' => 'document_vault',
             'handler_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CreateUploadSessionAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CreateUploadSessionInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentVault\\Application\\Actions\\CreateUploadSessionOutput',
@@ -3733,9 +4337,460 @@ return [
             ],
             'contract_hash' => 'jcs-sha256-v1:92275c93e69283dae9ce2bfe2b054f82e274a528da0ea01ce39140cf74756b79',
         ],
+        'sheets.ranges.read' => [
+            'operation_id' => 'sheets.ranges.read',
+            'module_slug' => 'spreadsheets',
+            'handler_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\ReadSheetRangeQuery',
+            'input_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\ReadSheetRangeInput',
+            'output_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\ReadSheetRangeOutput',
+            'mutation' => false,
+            'idempotency_policy' => 'none',
+            'hitl_policy' => 'none',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'Read up to 500 cells from a spreadsheet range with workbook_rev and 900s AEAD read_token.',
+            'rest' => [
+                'method' => 'GET',
+                'path' => '/api/v1/sheets/workbooks/{nodeId}/range',
+                'version' => 'v1',
+                'successStatus' => 200,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/sheets/ranges/read',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => false,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'sheets_read_sheet_range',
+                'description' => 'Read up to 500 cells from an authorized spreadsheet range with workbook_rev and a 900s AEAD read_token.',
+                'readOnlyHint' => true,
+                'destructiveHint' => false,
+                'idempotentHint' => false,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:sheets',
+                    'featureKey' => 'sheets.core.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'sheets.workbook.view',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'range' => [
+                        'type' => 'string',
+                    ],
+                    'sheetId' => [
+                        'type' => 'string',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'sheetId',
+                    'range',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'cells' => [
+                        'items' => [
+                            'additionalProperties' => [
+                                'type' => [
+                                    'string',
+                                    'integer',
+                                    'boolean',
+                                    'object',
+                                    'array',
+                                    'null',
+                                ],
+                            ],
+                            'type' => 'object',
+                        ],
+                        'type' => 'array',
+                    ],
+                    'expiresAt' => [
+                        'type' => 'string',
+                    ],
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'range' => [
+                        'type' => 'string',
+                    ],
+                    'readToken' => [
+                        'type' => 'string',
+                    ],
+                    'sheetId' => [
+                        'type' => 'string',
+                    ],
+                    'workbookRev' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'sheetId',
+                    'range',
+                    'workbookRev',
+                    'cells',
+                    'readToken',
+                    'expiresAt',
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:df035879a7f04c695725e5b2c8781fcb0d8a5c4ea12e3a7cf7e05e036de6476a',
+        ],
+        'sheets.workbooks.apply_proposal' => [
+            'operation_id' => 'sheets.workbooks.apply_proposal',
+            'module_slug' => 'spreadsheets',
+            'handler_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Actions\\ApplySheetProposalAction',
+            'input_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Actions\\ApplySheetProposalInput',
+            'output_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Actions\\ApplySheetProposalOutput',
+            'mutation' => true,
+            'idempotency_policy' => 'required_jcs_24h',
+            'hitl_policy' => 'required_confirmation_gate',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'Apply proposed formulas or cell values via GuardedWorkbookRuntime after human confirmation.',
+            'rest' => [
+                'method' => 'POST',
+                'path' => '/api/v1/sheets/workbooks/{nodeId}/proposals',
+                'version' => 'v1',
+                'successStatus' => 200,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/sheets/workbooks/apply-proposal',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => true,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'sheets_propose_formula_or_values',
+                'description' => 'Apply proposed formulas or values through GuardedWorkbookRuntime after human confirmation.',
+                'readOnlyHint' => false,
+                'destructiveHint' => true,
+                'idempotentHint' => true,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:sheets',
+                    'featureKey' => 'sheets.core.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'sheets.workbook.edit',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'cells' => [
+                        'items' => [
+                            'additionalProperties' => false,
+                            'properties' => [
+                                'c' => [
+                                    'type' => 'integer',
+                                ],
+                                'f' => [
+                                    'type' => [
+                                        'string',
+                                        'null',
+                                    ],
+                                ],
+                                'r' => [
+                                    'type' => 'integer',
+                                ],
+                                't' => [
+                                    'type' => [
+                                        'integer',
+                                        'null',
+                                    ],
+                                ],
+                                'v' => [
+                                    'anyOf' => [
+                                        [
+                                            'type' => 'string',
+                                        ],
+                                        [
+                                            'type' => 'integer',
+                                        ],
+                                        [
+                                            'type' => 'boolean',
+                                        ],
+                                        [
+                                            'type' => 'null',
+                                        ],
+                                    ],
+                                ],
+                            ],
+                            'required' => [
+                                'r',
+                                'c',
+                            ],
+                            'type' => 'object',
+                        ],
+                        'type' => 'array',
+                    ],
+                    'confirmationToken' => [
+                        'type' => [
+                            'string',
+                            'null',
+                        ],
+                    ],
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'readToken' => [
+                        'type' => 'string',
+                    ],
+                    'sheetId' => [
+                        'type' => 'string',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'sheetId',
+                    'readToken',
+                    'cells',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'appliedCells' => [
+                        'items' => [
+                            'additionalProperties' => [
+                                'type' => [
+                                    'string',
+                                    'integer',
+                                    'boolean',
+                                    'object',
+                                    'array',
+                                    'null',
+                                ],
+                            ],
+                            'type' => 'object',
+                        ],
+                        'type' => 'array',
+                    ],
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'outboxEvents' => [
+                        'items' => [
+                            'type' => 'string',
+                        ],
+                        'type' => 'array',
+                    ],
+                    'sheetId' => [
+                        'type' => 'string',
+                    ],
+                    'workbookRev' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'sheetId',
+                    'workbookRev',
+                    'appliedCells',
+                    'outboxEvents',
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:e6ce70e9551afa390c97445dd81fec9377a1056f61b8341f989467148cb7b76b',
+        ],
+        'sheets.workbooks.describe' => [
+            'operation_id' => 'sheets.workbooks.describe',
+            'module_slug' => 'spreadsheets',
+            'handler_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\DescribeWorkbookQuery',
+            'input_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\DescribeWorkbookInput',
+            'output_class' => 'FlexCrm\\Modules\\Spreadsheets\\Application\\Queries\\DescribeWorkbookOutput',
+            'mutation' => false,
+            'idempotency_policy' => 'none',
+            'hitl_policy' => 'none',
+            'transactional' => true,
+            'default_timeout_ms' => 5000,
+            'summary' => 'Describe a spreadsheet workbook: sheets, dimensions, and protected ranges.',
+            'rest' => [
+                'method' => 'GET',
+                'path' => '/api/v1/sheets/workbooks/{nodeId}',
+                'version' => 'v1',
+                'successStatus' => 200,
+                'middleware' => [],
+            ],
+            'wire' => [
+                'method' => 'POST',
+                'path' => '/internal/v1/sheets/workbooks/describe',
+                'allowedCallers' => [
+                    'ai',
+                    'files',
+                ],
+                'mutation' => false,
+                'minCallerBudgetMs' => 201,
+                'minReceiverBudgetMs' => 151,
+            ],
+            'mcp' => [
+                'name' => 'sheets_describe_workbook',
+                'description' => 'Describe a spreadsheet workbook: sheets, dimensions, and protected ranges.',
+                'readOnlyHint' => true,
+                'destructiveHint' => false,
+                'idempotentHint' => false,
+                'openWorldHint' => false,
+                'pinnedDiscovery' => false,
+            ],
+            'entitlements' => [
+                [
+                    'appSlot' => 'addon:sheets',
+                    'featureKey' => 'sheets.core.enabled',
+                    'minRemaining' => 1,
+                    'quotaKey' => null,
+                    'requiresUserSeat' => false,
+                ],
+            ],
+            'permissions' => [
+                [
+                    'entityType' => null,
+                    'permissionKey' => 'sheets.workbook.view',
+                    'resourceParam' => null,
+                ],
+            ],
+            'input_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                ],
+                'type' => 'object',
+            ],
+            'output_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'additionalProperties' => false,
+                'properties' => [
+                    'legalHoldActive' => [
+                        'type' => 'boolean',
+                    ],
+                    'nodeId' => [
+                        'type' => 'string',
+                    ],
+                    'protectedRanges' => [
+                        'items' => [
+                            'additionalProperties' => false,
+                            'properties' => [
+                                'range' => [
+                                    'type' => 'string',
+                                ],
+                                'read_only' => [
+                                    'type' => 'boolean',
+                                ],
+                                'sheet_id' => [
+                                    'type' => 'string',
+                                ],
+                            ],
+                            'required' => [
+                                'sheet_id',
+                                'range',
+                                'read_only',
+                            ],
+                            'type' => 'object',
+                        ],
+                        'type' => 'array',
+                    ],
+                    'sheets' => [
+                        'items' => [
+                            'additionalProperties' => false,
+                            'properties' => [
+                                'col_count' => [
+                                    'type' => 'integer',
+                                ],
+                                'name' => [
+                                    'type' => 'string',
+                                ],
+                                'row_count' => [
+                                    'type' => 'integer',
+                                ],
+                                'sheet_id' => [
+                                    'type' => 'string',
+                                ],
+                            ],
+                            'required' => [
+                                'sheet_id',
+                                'name',
+                                'row_count',
+                                'col_count',
+                            ],
+                            'type' => 'object',
+                        ],
+                        'type' => 'array',
+                    ],
+                    'unitId' => [
+                        'type' => 'string',
+                    ],
+                    'workbookRev' => [
+                        'type' => 'integer',
+                    ],
+                ],
+                'required' => [
+                    'nodeId',
+                    'unitId',
+                    'workbookRev',
+                    'sheets',
+                    'protectedRanges',
+                ],
+                'type' => 'object',
+            ],
+            'contract_hash' => 'jcs-sha256-v1:8399558f04e706577f773867e5ff6f21b2534970bd35357d01c7e5c10f1ff5a3',
+        ],
         'templates.templates.describe_variables' => [
             'operation_id' => 'templates.templates.describe_variables',
-            'module_slug' => 'document-templates',
+            'module_slug' => 'document_templates',
             'handler_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\DescribeTemplateVariablesQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\DescribeTemplateVariablesInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\DescribeTemplateVariablesOutput',
@@ -3886,7 +4941,7 @@ return [
         ],
         'templates.templates.list' => [
             'operation_id' => 'templates.templates.list',
-            'module_slug' => 'document-templates',
+            'module_slug' => 'document_templates',
             'handler_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\ListTemplatesQuery',
             'input_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\ListTemplatesInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Queries\\ListTemplatesOutput',
@@ -4011,7 +5066,7 @@ return [
         ],
         'templates.templates.render_from_entity' => [
             'operation_id' => 'templates.templates.render_from_entity',
-            'module_slug' => 'document-templates',
+            'module_slug' => 'document_templates',
             'handler_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\RenderTemplateFromEntityAction',
             'input_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\RenderTemplateFromEntityInput',
             'output_class' => 'FlexCrm\\Modules\\DocumentTemplates\\Application\\Actions\\RenderTemplateFromEntityOutput',
@@ -4161,15 +5216,30 @@ return [
     ],
     'routes' => [
         'rest' => [
+            'GET /api/v1/collab/documents/{nodeId}/describe' => [
+                'operation_id' => 'collab.documents.describe',
+                'method' => 'GET',
+                'path' => '/api/v1/collab/documents/{nodeId}/describe',
+            ],
             'GET /api/v1/collab/documents/{nodeId}/excerpt' => [
                 'operation_id' => 'collab.documents.read_excerpt',
                 'method' => 'GET',
                 'path' => '/api/v1/collab/documents/{nodeId}/excerpt',
             ],
+            'GET /api/v1/collab/documents/{nodeId}/search' => [
+                'operation_id' => 'collab.documents.search_content',
+                'method' => 'GET',
+                'path' => '/api/v1/collab/documents/{nodeId}/search',
+            ],
             'GET /api/v1/collab/proposals/{proposalId}' => [
                 'operation_id' => 'collab.proposals.get_status',
                 'method' => 'GET',
                 'path' => '/api/v1/collab/proposals/{proposalId}',
+            ],
+            'GET /api/v1/docs/{id}/comments' => [
+                'operation_id' => 'collab.comments.index',
+                'method' => 'GET',
+                'path' => '/api/v1/docs/{id}/comments',
             ],
             'GET /api/v1/files/folders/{folderId}/nodes' => [
                 'operation_id' => 'files.folders.list',
@@ -4185,6 +5255,16 @@ return [
                 'operation_id' => 'files.nodes.get_meta',
                 'method' => 'GET',
                 'path' => '/api/v1/files/nodes/{nodeId}',
+            ],
+            'GET /api/v1/sheets/workbooks/{nodeId}' => [
+                'operation_id' => 'sheets.workbooks.describe',
+                'method' => 'GET',
+                'path' => '/api/v1/sheets/workbooks/{nodeId}',
+            ],
+            'GET /api/v1/sheets/workbooks/{nodeId}/range' => [
+                'operation_id' => 'sheets.ranges.read',
+                'method' => 'GET',
+                'path' => '/api/v1/sheets/workbooks/{nodeId}/range',
             ],
             'GET /api/v1/templates' => [
                 'operation_id' => 'templates.templates.list',
@@ -4210,6 +5290,16 @@ return [
                 'operation_id' => 'collab.proposals.commit',
                 'method' => 'POST',
                 'path' => '/api/v1/collab/proposals/{proposalId}/commit',
+            ],
+            'POST /api/v1/docs/{id}/comments' => [
+                'operation_id' => 'collab.comments.store',
+                'method' => 'POST',
+                'path' => '/api/v1/docs/{id}/comments',
+            ],
+            'POST /api/v1/docs/{id}/suggestions' => [
+                'operation_id' => 'collab.suggestions.store',
+                'method' => 'POST',
+                'path' => '/api/v1/docs/{id}/suggestions',
             ],
             'POST /api/v1/files/blobs/bind-pointer' => [
                 'operation_id' => 'files.blobs.bind_pointer',
@@ -4271,6 +5361,11 @@ return [
                 'method' => 'POST',
                 'path' => '/api/v1/sheets/workbooks/{nodeId}/export-csv',
             ],
+            'POST /api/v1/sheets/workbooks/{nodeId}/proposals' => [
+                'operation_id' => 'sheets.workbooks.apply_proposal',
+                'method' => 'POST',
+                'path' => '/api/v1/sheets/workbooks/{nodeId}/proposals',
+            ],
             'POST /api/v1/templates/{templateId}/render' => [
                 'operation_id' => 'templates.templates.render_from_entity',
                 'method' => 'POST',
@@ -4278,10 +5373,35 @@ return [
             ],
         ],
         'wire' => [
+            'POST /internal/v1/collab/comments/add' => [
+                'operation_id' => 'collab.comments.store',
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/comments/add',
+            ],
+            'POST /internal/v1/collab/comments/list' => [
+                'operation_id' => 'collab.comments.index',
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/comments/list',
+            ],
+            'POST /internal/v1/collab/documents/describe' => [
+                'operation_id' => 'collab.documents.describe',
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/documents/describe',
+            ],
+            'POST /internal/v1/collab/documents/propose-edit' => [
+                'operation_id' => 'collab.suggestions.store',
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/documents/propose-edit',
+            ],
             'POST /internal/v1/collab/documents/read-excerpt' => [
                 'operation_id' => 'collab.documents.read_excerpt',
                 'method' => 'POST',
                 'path' => '/internal/v1/collab/documents/read-excerpt',
+            ],
+            'POST /internal/v1/collab/documents/search-content' => [
+                'operation_id' => 'collab.documents.search_content',
+                'method' => 'POST',
+                'path' => '/internal/v1/collab/documents/search-content',
             ],
             'POST /internal/v1/collab/proposals/commit' => [
                 'operation_id' => 'collab.proposals.commit',
@@ -4428,6 +5548,21 @@ return [
                 'method' => 'POST',
                 'path' => '/internal/v1/sheets/ranges/export-csv',
             ],
+            'POST /internal/v1/sheets/ranges/read' => [
+                'operation_id' => 'sheets.ranges.read',
+                'method' => 'POST',
+                'path' => '/internal/v1/sheets/ranges/read',
+            ],
+            'POST /internal/v1/sheets/workbooks/apply-proposal' => [
+                'operation_id' => 'sheets.workbooks.apply_proposal',
+                'method' => 'POST',
+                'path' => '/internal/v1/sheets/workbooks/apply-proposal',
+            ],
+            'POST /internal/v1/sheets/workbooks/describe' => [
+                'operation_id' => 'sheets.workbooks.describe',
+                'method' => 'POST',
+                'path' => '/internal/v1/sheets/workbooks/describe',
+            ],
             'POST /internal/v1/templates/templates/describe-variables' => [
                 'operation_id' => 'templates.templates.describe_variables',
                 'method' => 'POST',
@@ -4485,21 +5620,53 @@ return [
                 'operation_id' => 'files.nodes.update_grant',
                 'name' => 'files_update_node_grant',
             ],
+            'office_add_comment' => [
+                'operation_id' => 'collab.comments.store',
+                'name' => 'office_add_comment',
+            ],
             'office_commit_document_proposal' => [
                 'operation_id' => 'collab.proposals.commit',
                 'name' => 'office_commit_document_proposal',
+            ],
+            'office_describe_document' => [
+                'operation_id' => 'collab.documents.describe',
+                'name' => 'office_describe_document',
             ],
             'office_get_proposal_status' => [
                 'operation_id' => 'collab.proposals.get_status',
                 'name' => 'office_get_proposal_status',
             ],
+            'office_list_comments' => [
+                'operation_id' => 'collab.comments.index',
+                'name' => 'office_list_comments',
+            ],
+            'office_propose_document_edit' => [
+                'operation_id' => 'collab.suggestions.store',
+                'name' => 'office_propose_document_edit',
+            ],
             'office_read_document_excerpt' => [
                 'operation_id' => 'collab.documents.read_excerpt',
                 'name' => 'office_read_document_excerpt',
             ],
+            'office_search_content' => [
+                'operation_id' => 'collab.documents.search_content',
+                'name' => 'office_search_content',
+            ],
+            'sheets_describe_workbook' => [
+                'operation_id' => 'sheets.workbooks.describe',
+                'name' => 'sheets_describe_workbook',
+            ],
             'sheets_export_range_csv' => [
                 'operation_id' => 'sheets.ranges.export_csv',
                 'name' => 'sheets_export_range_csv',
+            ],
+            'sheets_propose_formula_or_values' => [
+                'operation_id' => 'sheets.workbooks.apply_proposal',
+                'name' => 'sheets_propose_formula_or_values',
+            ],
+            'sheets_read_sheet_range' => [
+                'operation_id' => 'sheets.ranges.read',
+                'name' => 'sheets_read_sheet_range',
             ],
             'templates_describe_template_variables' => [
                 'operation_id' => 'templates.templates.describe_variables',
@@ -4515,9 +5682,5 @@ return [
             ],
         ],
     ],
-    'permissions' => [
-        'templates.template.render',
-        'templates.template.view',
-        'wire.files.commit_rendered',
-    ],
+    'permissions' => [],
 ];

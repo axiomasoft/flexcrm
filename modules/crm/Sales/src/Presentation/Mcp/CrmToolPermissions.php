@@ -12,7 +12,7 @@ final class CrmToolPermissions
     /** @return non-empty-list<string> */
     public static function forArguments(stdClass $descriptor, stdClass $arguments): array
     {
-        $permission = $descriptor->required_capability;
+        $permission = $descriptor->required_capability ?? ($descriptor->required_permissions[0] ?? '');
         $name = $descriptor->name;
         $counterparties = ['company', 'contact'];
 
@@ -22,15 +22,16 @@ final class CrmToolPermissions
                     .($name === 'sales_append_timeline_note' ? '.edit' : '.view'),
             ],
             'sales_check_duplicates' => ['sales.'.self::choose($arguments->entity_type ?? null, $counterparties).'.view'],
-            'sales_create_activity' => self::activityTargets($arguments->targets ?? null),
+            'sales_create_activity', 'sales_log_activity' => self::activityTargets($arguments->targets ?? null),
             'sales_convert_request', 'sales_convert_lead' => [$permission, 'sales.deal.create'],
-            'sales_attach_quote_items' => [$permission, 'commerce.quote.view'],
+            'sales_attach_quote_items', 'sales_create_quote_from_deal' => [$permission, 'commerce.quote.view'],
+            'commerce_create_quote_from_deal' => ['sales.deal.edit', 'commerce.quote.view'],
             'sales_merge_entities' => self::mergePermissions($arguments->entity_type ?? null),
-            'smart_process_search_records', 'smart_process_create_record', 'smart_process_move_record_stage' => [
+            'smart_process_search_records', 'sp_search_records', 'smart_process_create_record', 'sp_create_record', 'smart_process_move_record_stage', 'sp_move_stage' => [
                 'smart_process.'.self::slug($arguments->slug ?? null).'.'.match ($name) {
-                    'smart_process_search_records' => 'view',
-                    'smart_process_create_record' => 'create',
-                    'smart_process_move_record_stage' => 'move_stage',
+                    'smart_process_search_records', 'sp_search_records' => 'view',
+                    'smart_process_create_record', 'sp_create_record' => 'create',
+                    'smart_process_move_record_stage', 'sp_move_stage' => 'move_stage',
                 },
             ],
             default => [$permission],

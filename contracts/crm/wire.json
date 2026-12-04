@@ -2,7 +2,7 @@
     "cell": "crm",
     "version": 1,
     "header_prefix": "FlexCrm-",
-    "manifest_hash": "jcs-sha256-v1:d7386661d476f8c2ef60b2ce54c41b2e7d96f395233d3e5c6e05f7daf5f5e513",
+    "manifest_hash": "jcs-sha256-v1:9a78c5921337c45d045684966ca83b6d071c450913f798fb0a3c6a385caf2c21",
     "operations": {
         "access.decisions.evaluate_batch": {
             "method": "POST",
@@ -1741,7 +1741,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:7582e18cae1457614fb11185f72c859999a3502dedc2a9b3c74d030ee1f3ae5c"
+            "contract_hash": "jcs-sha256-v1:9aff0e24225c24182eb0740a743bf672b0350f814955bab777d193fd093e8539"
         },
         "automation.rules.dry_run": {
             "method": "POST",
@@ -1827,7 +1827,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:ee65d83cd5ab728f2fbdfd9a9b7fef3e42f7129f27b6c5f4881a2d83171d1313"
+            "contract_hash": "jcs-sha256-v1:ce3cf2f047516aa4955df668dece74d6dc8248067ec3a52a77aa1d668bd052e3"
         },
         "automation.rules.list": {
             "method": "POST",
@@ -1948,7 +1948,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:0d4fa2a6fd8e072f9e7b53e790a2b1229b07b764d595d82c008b833d9914fb4b"
+            "contract_hash": "jcs-sha256-v1:065093cda6dfb8a1fe797859f1bba15dfbe6506b3b8758f8fc3c898db6114808"
         },
         "automation.rules.update": {
             "method": "POST",
@@ -2045,7 +2045,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:72317a6dfb6d064d1fdcfa7ed516100e43a05b0365a13d805cfd9acef210352d"
+            "contract_hash": "jcs-sha256-v1:5294e4941ca9fb13287a2f7a48eef44d2605c43b4459006cc059fd8866865937"
         },
         "automation.runs.explain": {
             "method": "POST",
@@ -2167,7 +2167,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:fd5c8e6b7de8f03324fea13decfc96447515aecd1552822fa296e78182bcd96e"
+            "contract_hash": "jcs-sha256-v1:416971e069b7861fb02f8e75ca15dc65d95a644b3f541f7a24da638b1281cc5c"
         },
         "boards.boards.list": {
             "method": "POST",
@@ -4954,6 +4954,571 @@
             },
             "contract_hash": "jcs-sha256-v1:5e5c65e4380c3738acd4a174660efd7bd2424750addf061ab7d59e12ac97bdf5"
         },
+        "construction.estimates.validate_421pr": {
+            "method": "POST",
+            "path": "/internal/v1/construction/estimates/validate-421pr",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "optional",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "estimateId": {
+                        "type": "string"
+                    },
+                    "strictMode": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "estimateId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "errors": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "estimateId": {
+                        "type": "string"
+                    },
+                    "estimateStatus": {
+                        "type": "string"
+                    },
+                    "itemsCount": {
+                        "type": "integer"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    },
+                    "validation421PrStatus": {
+                        "type": "string"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "estimateId",
+                    "validation421PrStatus",
+                    "estimateStatus",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "itemsCount",
+                    "warnings",
+                    "errors"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:72ac74b057690bc859254d59725bc67b48dac5e51d0c617e4c5e2f7be79a88d1"
+        },
+        "construction.ks2.generate": {
+            "method": "POST",
+            "path": "/internal/v1/construction/ks2-acts/generate",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "accountingDirection": {
+                        "type": "string"
+                    },
+                    "actDate": {
+                        "type": "string"
+                    },
+                    "actNumber": {
+                        "type": "string"
+                    },
+                    "approvalTicket": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "counterpartyCompanyId": {
+                        "type": "string"
+                    },
+                    "estimateId": {
+                        "type": "string"
+                    },
+                    "periodEnd": {
+                        "type": "string"
+                    },
+                    "periodStart": {
+                        "type": "string"
+                    },
+                    "progressIds": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "siteId": {
+                        "type": "string"
+                    },
+                    "supersedesKs2Id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "siteId",
+                    "estimateId",
+                    "actNumber",
+                    "accountingDirection",
+                    "counterpartyCompanyId",
+                    "periodStart",
+                    "periodEnd",
+                    "actDate",
+                    "progressIds"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "actNumber": {
+                        "type": "string"
+                    },
+                    "ks2ActId": {
+                        "type": "string"
+                    },
+                    "linesCount": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totalGrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalNetMinor": {
+                        "type": "integer"
+                    },
+                    "totalVatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "ks2ActId",
+                    "actNumber",
+                    "status",
+                    "totalNetMinor",
+                    "totalVatMinor",
+                    "totalGrossMinor",
+                    "linesCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:d90d3351bb2d5385ee2bc5bb19ac66ac503f8419a211dd6b41ca5f65e3cc9a1d"
+        },
+        "construction.ks2.summary": {
+            "method": "POST",
+            "path": "/internal/v1/construction/sites/ks-summary",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "filterBy": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "siteId": {
+                        "type": "string"
+                    },
+                    "sortBy": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "siteId"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "ks2Acts": {
+                        "items": {
+                            "additionalProperties": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "integer"
+                                    }
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "ks3Certificates": {
+                        "items": {
+                            "additionalProperties": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "integer"
+                                    }
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "siteId": {
+                        "type": "string"
+                    },
+                    "totalKs2GrossMinor": {
+                        "type": "integer"
+                    },
+                    "totalKs2NetMinor": {
+                        "type": "integer"
+                    },
+                    "totalKs2VatMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "siteId",
+                    "totalKs2NetMinor",
+                    "totalKs2VatMinor",
+                    "totalKs2GrossMinor",
+                    "ks2Acts",
+                    "ks3Certificates"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:e0c3b84f077cdb7d4d58e32f42de46d00f145d73a04b5615ef51e9d0a1819309"
+        },
+        "construction.sites.create": {
+            "method": "POST",
+            "path": "/internal/v1/construction/sites/create",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "addressText": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "cadastralNumber": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "contractBudgetMinor": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "customerCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dealId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "internalCostCapMinor": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "parentSiteId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "plannedEndDate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "plannedStartDate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "siteKind": {
+                        "type": "string"
+                    },
+                    "wbsPath": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "name",
+                    "wbsPath"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "projectSpaceId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "siteId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "wbsPath": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "siteId",
+                    "code",
+                    "wbsPath",
+                    "status"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:0ca1b14dee8d6e6b90528ab41a3132d17d3221bacd922da181f569ea3f1f6523"
+        },
+        "construction.sites.list": {
+            "method": "POST",
+            "path": "/internal/v1/construction/sites/list",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "filterBy": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sortBy": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "sites": {
+                        "items": {
+                            "additionalProperties": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "integer"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "sites",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:aa32405f0d818eb21629cbfd3d71974746ec44140a8133e77daf0fa282ed7fc4"
+        },
+        "construction.work_orders.create": {
+            "method": "POST",
+            "path": "/internal/v1/construction/work-orders/create",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "assigneeUserId": {
+                        "type": "string"
+                    },
+                    "contractorCompanyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "estimateId": {
+                        "type": "string"
+                    },
+                    "orderNumber": {
+                        "type": "string"
+                    },
+                    "plannedAmountMinor": {
+                        "type": "integer"
+                    },
+                    "plannedEndDate": {
+                        "type": "string"
+                    },
+                    "plannedStartDate": {
+                        "type": "string"
+                    },
+                    "siteId": {
+                        "type": "string"
+                    },
+                    "supervisorUserId": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "siteId",
+                    "estimateId",
+                    "orderNumber",
+                    "title",
+                    "assigneeUserId",
+                    "supervisorUserId",
+                    "plannedStartDate",
+                    "plannedEndDate"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "orderNumber": {
+                        "type": "string"
+                    },
+                    "plannedAmountMinor": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "workOrderId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "workOrderId",
+                    "orderNumber",
+                    "status",
+                    "plannedAmountMinor"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:f6bcbbd9d6758b3aa36dda98bbf1faa14bd7233a959fecb94ec1fdbad0edcadc"
+        },
         "constructors.blueprints.create": {
             "method": "POST",
             "path": "/internal/v1/constructors/blueprints/create",
@@ -5015,7 +5580,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:41411e80a89a30671e2c52a73a4105c9eb28fd7208b70d3d7ada62dcf40cdd8d"
+            "contract_hash": "jcs-sha256-v1:82f785177f0b7dbf7375d9700721b9314287c805f551886f83383dbb8628d237"
         },
         "constructors.blueprints.instantiate": {
             "method": "POST",
@@ -5121,7 +5686,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:764d0949ed5235065494b1d56aad7c88a05c4bfc9183f6b837a76dfe6b038fb3"
+            "contract_hash": "jcs-sha256-v1:64a32216c67a4c45ee1451e62ebc1ea7f4ecc897ffd035eafef84de6c32b1b30"
         },
         "constructors.fields.define": {
             "method": "POST",
@@ -5240,7 +5805,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:f95f8d39214748b524a6bde9a78849df7bd49ff1567636588e06740b04f34daa"
+            "contract_hash": "jcs-sha256-v1:0c1551883ef80b3d7979d16adb16205ec71b1f701d6a3c09b4e1c0bc254ff061"
         },
         "constructors.layouts.update": {
             "method": "POST",
@@ -5353,7 +5918,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:a88752c148b8a3a49de66672e0ebe4346c2f3c165e0720fabd9a5412440ef1ad"
+            "contract_hash": "jcs-sha256-v1:44115b96daca4851e8a6869417685e38a23282a6ea6fd19c72a981b1d4c450bb"
         },
         "constructors.schema.list": {
             "method": "POST",
@@ -5454,7 +6019,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:afc561471fafd51cc1532a64a92d7c35bb402d2d73c87c4d54066c0e950ad42a"
+            "contract_hash": "jcs-sha256-v1:9a81af9150ead1e4f3139d57062517e1426b7322e3f476177c83c2d434c136e4"
         },
         "entities.exists_batch": {
             "method": "POST",
@@ -5701,6 +6266,93 @@
                 "type": "object"
             },
             "contract_hash": "jcs-sha256-v1:ffa592bc800c6a10eb39f0ed6ce0bcecb65c5d740414f0957d88e1f9e31d0071"
+        },
+        "entities.records.search": {
+            "method": "POST",
+            "path": "/internal/v1/entities/search/query",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityTypes": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "minLsn": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "query": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "SearchEntityHitDto": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "matched_via": {
+                                "type": "string"
+                            },
+                            "redacted_badge": {
+                                "type": "boolean"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "type": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "type",
+                            "id",
+                            "title",
+                            "matched_via",
+                            "redacted_badge"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "hits": {
+                        "items": {
+                            "$ref": "#/$defs/SearchEntityHitDto"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "hits"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:3803836aeb46f9d4d720954e07d679b7f33cff48adf1f037a391432f39c6bd47"
         },
         "entities.relations.link": {
             "method": "POST",
@@ -6014,7 +6666,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:150c6447339d4351dd5e3bf7522f2d7186e75ce855b0a47892b85854b403dd11"
+            "contract_hash": "jcs-sha256-v1:8d13711b480d7664b77b7671db61c5312550edf006d56a7dbc4243588918d850"
         },
         "entities.resolve_access_batch": {
             "method": "POST",
@@ -6138,93 +6790,6 @@
             },
             "contract_hash": "jcs-sha256-v1:d1c3873c5420cdd15bd3e1eece8bd99ffcb5da2dcbfa0811ac001a664f3ac2fc"
         },
-        "entities.search": {
-            "method": "POST",
-            "path": "/internal/v1/entities/search/query",
-            "callers": [
-                "ai",
-                "crm"
-            ],
-            "mutation": false,
-            "idempotency_policy": "none",
-            "min_caller_budget_ms": 201,
-            "min_receiver_budget_ms": 151,
-            "request": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "additionalProperties": false,
-                "properties": {
-                    "entityTypes": {
-                        "items": {
-                            "type": "string"
-                        },
-                        "type": "array"
-                    },
-                    "limit": {
-                        "type": "integer"
-                    },
-                    "minLsn": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "query": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "query"
-                ],
-                "type": "object"
-            },
-            "response": {
-                "$defs": {
-                    "SearchEntityHitDto": {
-                        "additionalProperties": false,
-                        "properties": {
-                            "id": {
-                                "type": "string"
-                            },
-                            "matched_via": {
-                                "type": "string"
-                            },
-                            "redacted_badge": {
-                                "type": "boolean"
-                            },
-                            "title": {
-                                "type": "string"
-                            },
-                            "type": {
-                                "type": "string"
-                            }
-                        },
-                        "required": [
-                            "type",
-                            "id",
-                            "title",
-                            "matched_via",
-                            "redacted_badge"
-                        ],
-                        "type": "object"
-                    }
-                },
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "additionalProperties": false,
-                "properties": {
-                    "hits": {
-                        "items": {
-                            "$ref": "#/$defs/SearchEntityHitDto"
-                        },
-                        "type": "array"
-                    }
-                },
-                "required": [
-                    "hits"
-                ],
-                "type": "object"
-            },
-            "contract_hash": "jcs-sha256-v1:a19daf97412952a908f31c9711399bcdc2e056b7e578834d54418f066c75a67f"
-        },
         "entities.types.register_runtime": {
             "method": "POST",
             "path": "/internal/v1/entities/types/register-runtime",
@@ -6300,7 +6865,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:92466da7b446e00ad6c434cef0bdb59b0f2233aa3ee5dad7446f37bc34e1c41e"
+            "contract_hash": "jcs-sha256-v1:01c15c75201e9c7bbeb55de0c02fa71ce210568e57a462171fadbb555b8bd5dd"
         },
         "projects.departments.bind": {
             "method": "POST",
@@ -9066,141 +9631,7 @@
             },
             "contract_hash": "jcs-sha256-v1:4aa6022b6845d0d6e6bc3ad66ffc6453589ddf9d2d897d0d6d7b17736a18e2f8"
         },
-        "settings.explain_cascade": {
-            "method": "POST",
-            "path": "/internal/v1/settings/values/explain-cascade",
-            "callers": [
-                "ai",
-                "crm"
-            ],
-            "mutation": false,
-            "idempotency_policy": "none",
-            "min_caller_budget_ms": 201,
-            "min_receiver_budget_ms": 151,
-            "request": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "additionalProperties": false,
-                "properties": {
-                    "departmentId": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "deptPath": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "settingKey": {
-                        "type": "string"
-                    },
-                    "targetRoleId": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "targetUserId": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    }
-                },
-                "required": [
-                    "settingKey"
-                ],
-                "type": "object"
-            },
-            "response": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "additionalProperties": false,
-                "properties": {
-                    "effectiveLevel": {
-                        "enum": [
-                            1,
-                            2,
-                            3,
-                            4,
-                            5,
-                            6,
-                            7
-                        ],
-                        "type": "integer"
-                    },
-                    "effectiveScopeRef": {
-                        "type": "string"
-                    },
-                    "effectiveValueJson": {
-                        "type": "string"
-                    },
-                    "isSecret": {
-                        "type": "boolean"
-                    },
-                    "locked": {
-                        "type": "boolean"
-                    },
-                    "lockedByLevel": {
-                        "anyOf": [
-                            {
-                                "enum": [
-                                    1,
-                                    2,
-                                    3,
-                                    4,
-                                    5,
-                                    6,
-                                    7
-                                ],
-                                "type": "integer"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ]
-                    },
-                    "settingKey": {
-                        "type": "string"
-                    },
-                    "steps": {
-                        "items": {
-                            "additionalProperties": {
-                                "anyOf": [
-                                    {
-                                        "type": "string"
-                                    },
-                                    {
-                                        "type": "integer"
-                                    },
-                                    {
-                                        "type": "boolean"
-                                    },
-                                    {
-                                        "type": "null"
-                                    }
-                                ]
-                            },
-                            "type": "object"
-                        },
-                        "type": "array"
-                    }
-                },
-                "required": [
-                    "settingKey",
-                    "effectiveValueJson",
-                    "effectiveLevel",
-                    "effectiveScopeRef",
-                    "locked",
-                    "isSecret",
-                    "steps"
-                ],
-                "type": "object"
-            },
-            "contract_hash": "jcs-sha256-v1:fe7649744910e10a4dac2ffda34edeead58de49562e50c4c589143ecaa5c713b"
-        },
-        "settings.list_definitions": {
+        "settings.definitions.list": {
             "method": "POST",
             "path": "/internal/v1/settings/definitions/list",
             "callers": [
@@ -9271,9 +9702,9 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:6501a69cf35e3083f95addb6eca474f622e753b8f90dae68ad65dfad68f70948"
+            "contract_hash": "jcs-sha256-v1:657db24389aa8c70df63a96206b71c75155dc99b7ae09de9ded0e35ab02b4890"
         },
-        "settings.reset_override": {
+        "settings.overrides.reset": {
             "method": "POST",
             "path": "/internal/v1/settings/overrides/reset",
             "callers": [
@@ -9378,107 +9809,9 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:0b6201faa72011d17c57d0d884d44cb3986820d075137e1404672f09ebe00051"
+            "contract_hash": "jcs-sha256-v1:05da6514930105ae648dda4b5ee28c9100db97eebe0dbeee1c6bd7e5d5b37462"
         },
-        "settings.resolve_effective": {
-            "method": "POST",
-            "path": "/internal/v1/settings/values/resolve-effective",
-            "callers": [
-                "ai",
-                "crm",
-                "feed",
-                "files",
-                "messenger"
-            ],
-            "mutation": false,
-            "idempotency_policy": "none",
-            "min_caller_budget_ms": 201,
-            "min_receiver_budget_ms": 151,
-            "request": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "additionalProperties": false,
-                "properties": {
-                    "departmentId": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "deptPath": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "settingKey": {
-                        "type": "string"
-                    },
-                    "targetRoleId": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "targetUserId": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    }
-                },
-                "required": [
-                    "settingKey"
-                ],
-                "type": "object"
-            },
-            "response": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "additionalProperties": false,
-                "properties": {
-                    "effectiveLevel": {
-                        "enum": [
-                            1,
-                            2,
-                            3,
-                            4,
-                            5,
-                            6,
-                            7
-                        ],
-                        "type": "integer"
-                    },
-                    "effectiveScopeRef": {
-                        "type": "string"
-                    },
-                    "fromCache": {
-                        "type": "boolean"
-                    },
-                    "isSecret": {
-                        "type": "boolean"
-                    },
-                    "locked": {
-                        "type": "boolean"
-                    },
-                    "settingKey": {
-                        "type": "string"
-                    },
-                    "valueJson": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "settingKey",
-                    "valueJson",
-                    "effectiveLevel",
-                    "effectiveScopeRef",
-                    "locked",
-                    "isSecret"
-                ],
-                "type": "object"
-            },
-            "contract_hash": "jcs-sha256-v1:d96caa673e7baf7fe470bb07fefa2cdd3fd3640b55c8f72a5812f167da97e37b"
-        },
-        "settings.set_override": {
+        "settings.overrides.set": {
             "method": "POST",
             "path": "/internal/v1/settings/overrides/set",
             "callers": [
@@ -9614,7 +9947,239 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:5d1ccd786de831691bf449898c1e6c9eb8490f2164913c8d8813dbf566c00cba"
+            "contract_hash": "jcs-sha256-v1:5238d8034e2bc5aec2ccf4b1d366ec1d3a0728d31dc454caa1f1851a1aa6940a"
+        },
+        "settings.values.explain_cascade": {
+            "method": "POST",
+            "path": "/internal/v1/settings/values/explain-cascade",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "departmentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "deptPath": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "settingKey": {
+                        "type": "string"
+                    },
+                    "targetRoleId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetUserId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "settingKey"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "effectiveLevel": {
+                        "enum": [
+                            1,
+                            2,
+                            3,
+                            4,
+                            5,
+                            6,
+                            7
+                        ],
+                        "type": "integer"
+                    },
+                    "effectiveScopeRef": {
+                        "type": "string"
+                    },
+                    "effectiveValueJson": {
+                        "type": "string"
+                    },
+                    "isSecret": {
+                        "type": "boolean"
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "lockedByLevel": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    1,
+                                    2,
+                                    3,
+                                    4,
+                                    5,
+                                    6,
+                                    7
+                                ],
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "settingKey": {
+                        "type": "string"
+                    },
+                    "steps": {
+                        "items": {
+                            "additionalProperties": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "integer"
+                                    },
+                                    {
+                                        "type": "boolean"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "settingKey",
+                    "effectiveValueJson",
+                    "effectiveLevel",
+                    "effectiveScopeRef",
+                    "locked",
+                    "isSecret",
+                    "steps"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8fa7d238ac0abf20e08de095435be0c4ee35ed1e97bede6fda4a2f6c2f6426cb"
+        },
+        "settings.values.resolve_effective": {
+            "method": "POST",
+            "path": "/internal/v1/settings/values/resolve-effective",
+            "callers": [
+                "ai",
+                "crm",
+                "feed",
+                "files",
+                "messenger"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "departmentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "deptPath": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "settingKey": {
+                        "type": "string"
+                    },
+                    "targetRoleId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetUserId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "settingKey"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "effectiveLevel": {
+                        "enum": [
+                            1,
+                            2,
+                            3,
+                            4,
+                            5,
+                            6,
+                            7
+                        ],
+                        "type": "integer"
+                    },
+                    "effectiveScopeRef": {
+                        "type": "string"
+                    },
+                    "fromCache": {
+                        "type": "boolean"
+                    },
+                    "isSecret": {
+                        "type": "boolean"
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "settingKey": {
+                        "type": "string"
+                    },
+                    "valueJson": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "settingKey",
+                    "valueJson",
+                    "effectiveLevel",
+                    "effectiveScopeRef",
+                    "locked",
+                    "isSecret"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:f9dff52251ab6b6f719fbc3873c57f56cb98a9aeebf635fab4e4a41863613588"
         },
         "smart_process.records.create": {
             "method": "POST",
@@ -12061,6 +12626,944 @@
                 "type": "object"
             },
             "contract_hash": "jcs-sha256-v1:338b5394ee9d47060c595f84c97bffb7a001387a5b45c3e7ad14131a53381503"
+        },
+        "vertical_host.apps.disable": {
+            "method": "POST",
+            "path": "/internal/v1/vertical-host/apps/disable",
+            "callers": [
+                "central",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reasonCode": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slug"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "deletedRowsCount": {
+                        "type": "integer"
+                    },
+                    "installedAppId": {
+                        "type": "string"
+                    },
+                    "lifecycleState": {
+                        "enum": [
+                            "available",
+                            "provisioning_seed",
+                            "active",
+                            "grace_over_quota",
+                            "suspended_readonly",
+                            "offboarding_export",
+                            "archived_pending_purge",
+                            "purged"
+                        ],
+                        "type": "string"
+                    },
+                    "previousState": {
+                        "enum": [
+                            "available",
+                            "provisioning_seed",
+                            "active",
+                            "grace_over_quota",
+                            "suspended_readonly",
+                            "offboarding_export",
+                            "archived_pending_purge",
+                            "purged"
+                        ],
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "installedAppId",
+                    "slug",
+                    "previousState",
+                    "lifecycleState",
+                    "deletedRowsCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8faf77a498faf7184c123f79ff09996292716a1efeddbeabb545488209beb6ab"
+        },
+        "vertical_host.apps.install": {
+            "method": "POST",
+            "path": "/internal/v1/vertical-host/apps/install",
+            "callers": [
+                "ai",
+                "central",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expectedVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "slug": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slug"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appCode": {
+                        "type": "string"
+                    },
+                    "installedAppId": {
+                        "type": "string"
+                    },
+                    "installedVersion": {
+                        "type": "string"
+                    },
+                    "lifecycleState": {
+                        "enum": [
+                            "available",
+                            "provisioning_seed",
+                            "active",
+                            "grace_over_quota",
+                            "suspended_readonly",
+                            "offboarding_export",
+                            "archived_pending_purge",
+                            "purged"
+                        ],
+                        "type": "string"
+                    },
+                    "seedChecksumSha256": {
+                        "type": "string"
+                    },
+                    "seededArtifactKeys": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "slug": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "installedAppId",
+                    "appCode",
+                    "slug",
+                    "lifecycleState",
+                    "installedVersion",
+                    "seedChecksumSha256",
+                    "seededArtifactKeys"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:5e038054757e6580b763617cb602affef14f69f0c4230383573c576876378015"
+        },
+        "vertical_host.apps.list_installed": {
+            "method": "POST",
+            "path": "/internal/v1/vertical-host/apps/list",
+            "callers": [
+                "ai",
+                "central",
+                "crm"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "deliveryTier": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "apps": {
+                        "items": {
+                            "additionalProperties": {
+                                "type": [
+                                    "string",
+                                    "integer",
+                                    "boolean",
+                                    "object",
+                                    "array",
+                                    "null"
+                                ]
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "apps",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:a22c369810705fa6374247b854705a1267f6666fac37460ff9eb9187799b3dac"
+        },
+        "vertical_host.apps.start_offboard_export": {
+            "method": "POST",
+            "path": "/internal/v1/vertical-host/apps/offboard-export",
+            "callers": [
+                "central",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "reasonCode": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slug"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "installedAppId": {
+                        "type": "string"
+                    },
+                    "lifecycleState": {
+                        "enum": [
+                            "available",
+                            "provisioning_seed",
+                            "active",
+                            "grace_over_quota",
+                            "suspended_readonly",
+                            "offboarding_export",
+                            "archived_pending_purge",
+                            "purged"
+                        ],
+                        "type": "string"
+                    },
+                    "purgeBlockerCodes": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "purgeEligibleAfterIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "slug": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "installedAppId",
+                    "slug",
+                    "lifecycleState",
+                    "purgeBlockerCodes"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:6c673bcb9967413b76ce48634000b150ccf209b05343180fdb870f163fda180c"
+        },
+        "vertical_host.apps.upgrade": {
+            "method": "POST",
+            "path": "/internal/v1/vertical-host/apps/upgrade",
+            "callers": [
+                "central",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "slug": {
+                        "type": "string"
+                    },
+                    "targetVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "slug"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "installedAppId": {
+                        "type": "string"
+                    },
+                    "installedVersion": {
+                        "type": "string"
+                    },
+                    "preservedCustomizedKeys": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "previousVersion": {
+                        "type": "string"
+                    },
+                    "seedChecksumSha256": {
+                        "type": "string"
+                    },
+                    "skippedCriticalPermissions": {
+                        "additionalProperties": {
+                            "items": {
+                                "type": "string"
+                            },
+                            "type": "array"
+                        },
+                        "type": "object"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "upgradedArtifactKeys": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "installedAppId",
+                    "slug",
+                    "previousVersion",
+                    "installedVersion",
+                    "seedChecksumSha256",
+                    "upgradedArtifactKeys",
+                    "preservedCustomizedKeys",
+                    "skippedCriticalPermissions"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:c39aec8bc2522e2aa4340c91d6abbd0c34d6f82cce85b5779fcd91945c3e65fa"
+        },
+        "vertical_host.external_apps.rotate_webhook_secret": {
+            "method": "POST",
+            "path": "/internal/v1/vertical-host/apps/rotate-webhook-secret",
+            "callers": [
+                "central",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appSlug": {
+                        "type": "string"
+                    },
+                    "reasonCode": {
+                        "type": "string"
+                    },
+                    "rotationGraceSeconds": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "appSlug"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appSlug": {
+                        "type": "string"
+                    },
+                    "installedAppId": {
+                        "type": "string"
+                    },
+                    "lifecycleEventId": {
+                        "type": "string"
+                    },
+                    "newSecretKid": {
+                        "type": "string"
+                    },
+                    "newSigningSecretBase64": {
+                        "type": "string"
+                    },
+                    "previousSecretKid": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "rotationWindowExpiresAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "installedAppId",
+                    "appSlug",
+                    "newSecretKid",
+                    "rotationWindowExpiresAt",
+                    "lifecycleEventId",
+                    "newSigningSecretBase64"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:0e9eaf5bef2043077c7a0bd8757aab8576c668fd9d728b1656838a2a4450dc1c"
+        },
+        "vertical_host.partner_oauth.issue_token": {
+            "method": "POST",
+            "path": "/internal/v1/vertical-host/partner-oauth/token",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appSlug": {
+                        "type": "string"
+                    },
+                    "codeChallenge": {
+                        "type": "string"
+                    },
+                    "codeChallengeMethod": {
+                        "type": "string"
+                    },
+                    "codeVerifier": {
+                        "type": "string"
+                    },
+                    "requestedScopes": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "resource": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "appSlug",
+                    "resource",
+                    "codeChallenge",
+                    "codeChallengeMethod",
+                    "codeVerifier"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "accessToken": {
+                        "type": "string"
+                    },
+                    "effectiveHitlPolicy": {
+                        "type": "string"
+                    },
+                    "expiresIn": {
+                        "type": "integer"
+                    },
+                    "grantedScopes": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "resource": {
+                        "type": "string"
+                    },
+                    "servicePrincipalId": {
+                        "type": "string"
+                    },
+                    "taintMark": {
+                        "type": "string"
+                    },
+                    "tokenType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "accessToken",
+                    "tokenType",
+                    "expiresIn",
+                    "resource",
+                    "servicePrincipalId",
+                    "grantedScopes",
+                    "taintMark",
+                    "effectiveHitlPolicy"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:840a94dd557a4f144a233c361e070faa689989061bfada951373775e6a755119"
+        },
+        "vertical_host.placements.resolve": {
+            "method": "POST",
+            "path": "/internal/v1/ui/placements/resolve",
+            "callers": [
+                "ai",
+                "crm",
+                "feed",
+                "files",
+                "messenger"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entity_ref": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "slot": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "slot"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$defs": {
+                    "ResolvedPlacement": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "appSlug": {
+                                "type": "string"
+                            },
+                            "entryUrl": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "i18nTitleKey": {
+                                "type": "string"
+                            },
+                            "icon": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "placementCode": {
+                                "type": "string"
+                            },
+                            "priority": {
+                                "type": "integer"
+                            },
+                            "renderMode": {
+                                "type": "string"
+                            },
+                            "sanitizedSduiJson": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "slot": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "placementCode",
+                            "appSlug",
+                            "slot",
+                            "renderMode",
+                            "i18nTitleKey"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "placements": {
+                        "items": {
+                            "$ref": "#/$defs/ResolvedPlacement"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "placements",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:ee113c98fc258def9a2b4be5fb354dea13758ff34efaa6c0ec135516cfa07959"
+        },
+        "vertical_host.sibling.issue_launch_token": {
+            "method": "POST",
+            "path": "/internal/v1/crm/sibling/launch-token",
+            "callers": [
+                "ai",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appSlug": {
+                        "type": "string"
+                    },
+                    "audienceOverride": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entityRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "placementCode": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "appSlug",
+                    "placementCode"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "audience": {
+                        "type": "string"
+                    },
+                    "expiresInSeconds": {
+                        "type": "integer"
+                    },
+                    "jti": {
+                        "type": "string"
+                    },
+                    "launchToken": {
+                        "type": "string"
+                    },
+                    "nonce": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "launchToken",
+                    "audience",
+                    "nonce",
+                    "jti",
+                    "expiresInSeconds"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8afbf4835f609e0a25048834b09a21417ed477b63118249b26cbe20c815d8f90"
+        },
+        "vertical_host.sibling.redeem_launch_token": {
+            "method": "POST",
+            "path": "/internal/v1/crm/sibling/redeem-token",
+            "callers": [
+                "ai",
+                "central",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "expectedAudience": {
+                        "type": "string"
+                    },
+                    "launchToken": {
+                        "type": "string"
+                    },
+                    "nonce": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "launchToken",
+                    "expectedAudience",
+                    "nonce"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "accessToken": {
+                        "type": "string"
+                    },
+                    "appSeatEpoch": {
+                        "type": "integer"
+                    },
+                    "audience": {
+                        "type": "string"
+                    },
+                    "expiresInSeconds": {
+                        "type": "integer"
+                    },
+                    "grantedCapabilities": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "revEpoch": {
+                        "type": "integer"
+                    },
+                    "roleEpoch": {
+                        "type": "integer"
+                    },
+                    "seatAccessMode": {
+                        "type": "string"
+                    },
+                    "seatAllocationId": {
+                        "type": "string"
+                    },
+                    "tariffSlot": {
+                        "type": "string"
+                    },
+                    "tokenType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "accessToken",
+                    "tokenType",
+                    "expiresInSeconds",
+                    "audience",
+                    "seatAccessMode",
+                    "tariffSlot",
+                    "seatAllocationId",
+                    "grantedCapabilities",
+                    "revEpoch",
+                    "roleEpoch",
+                    "appSeatEpoch"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:5a61cd12b4aaee93e70c7a8129351634202e8ed3a9c2fdb4e13c476ae3ba3fa6"
+        },
+        "vertical_host.sibling.resolve_entity_links": {
+            "method": "POST",
+            "path": "/internal/v1/crm/sibling/resolve-entity-links",
+            "callers": [
+                "ai",
+                "crm",
+                "files",
+                "messenger"
+            ],
+            "mutation": false,
+            "idempotency_policy": "none",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "externalEntityRefs": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "localEntityRef": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "externalEntityRefs": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "summaryPayloadsJson": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "totalCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "externalEntityRefs",
+                    "summaryPayloadsJson",
+                    "totalCount"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:b388fba190ad9d6de6949fa0c4520ef1374003ebaa6f4bb4b7a1489df1bf9d57"
+        },
+        "vertical_host.sibling.revoke_sessions": {
+            "method": "POST",
+            "path": "/internal/v1/crm/sibling/revoke-sessions",
+            "callers": [
+                "central",
+                "crm"
+            ],
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "min_caller_budget_ms": 201,
+            "min_receiver_budget_ms": 151,
+            "request": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "appSlug": {
+                        "type": "string"
+                    },
+                    "minValidAppSeatEpoch": {
+                        "type": "integer"
+                    },
+                    "minValidRoleEpoch": {
+                        "type": "integer"
+                    },
+                    "reasonCode": {
+                        "type": "string"
+                    },
+                    "revEpoch": {
+                        "type": "integer"
+                    },
+                    "subjectUserId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "appSlug",
+                    "subjectUserId",
+                    "reasonCode",
+                    "minValidAppSeatEpoch",
+                    "minValidRoleEpoch"
+                ],
+                "type": "object"
+            },
+            "response": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "delivered": {
+                        "type": "boolean"
+                    },
+                    "eventType": {
+                        "type": "string"
+                    },
+                    "newAppGrantEpoch": {
+                        "type": "integer"
+                    },
+                    "webhookDeliveryId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "webhookDeliveryId",
+                    "newAppGrantEpoch",
+                    "eventType",
+                    "delivered"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:8858ecc711aad8d62143d79b2255888546af52a546c7bf7e26558ce59db515f6"
         },
         "views.saved_views.create": {
             "method": "POST",

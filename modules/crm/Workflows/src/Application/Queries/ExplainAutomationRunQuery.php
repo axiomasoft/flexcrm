@@ -75,12 +75,6 @@ final readonly class ExplainAutomationRunOutput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/workflows/automation/runs/{runId}/explain')]
 #[ExposeWire(path: '/internal/v1/workflows/automation/explain-run', allowedCallers: ['crm', 'ai'], mutation: false)]
-#[ExposeMcp(
-    name: 'automation_explain_run',
-    description: 'Explain step-by-step execution trace and anti-loop status for an automation run.',
-    readOnlyHint: true,
-    idempotentHint: true,
-)]
 #[RequiresPermission(permissionKey: 'workflows.automation.view', resourceParam: 'runId')]
 #[RequiresEntitlement(featureKey: 'workflows.automation.enabled', appSlot: 'plan:base')]
 final readonly class ExplainAutomationRunQuery

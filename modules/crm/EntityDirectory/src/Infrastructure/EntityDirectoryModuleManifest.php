@@ -13,8 +13,12 @@ use FlexCrm\Modules\EntityDirectory\Application\Actions\LinkEntitiesAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\UnlinkEntitiesAction;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\ExistsBatchQuery;
+use FlexCrm\Modules\EntityDirectory\Application\Queries\GetEntityDiscussionQuery;
+use FlexCrm\Modules\EntityDirectory\Application\Queries\GetEntitySummaryQuery;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\GetSummaryBatchQuery;
+use FlexCrm\Modules\EntityDirectory\Application\Queries\ListEntityFilesQuery;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\ListEntityRelationsQuery;
+use FlexCrm\Modules\EntityDirectory\Application\Queries\ListEntityTypesQuery;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\ResolveAccessBatchQuery;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\SearchEntitiesQuery;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
@@ -179,6 +183,10 @@ final class EntityDirectoryModuleManifest extends ServiceProvider implements Mod
     public function operationClasses(): array
     {
         return [
+            ListEntityTypesQuery::class,
+            GetEntitySummaryQuery::class,
+            GetEntityDiscussionQuery::class,
+            ListEntityFilesQuery::class,
             ResolveAccessBatchQuery::class,
             ExistsBatchQuery::class,
             GetSummaryBatchQuery::class,

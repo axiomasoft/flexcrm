@@ -9,7 +9,6 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\BlueprintRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\Blueprint;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -35,11 +34,6 @@ use JsonException;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/constructors/blueprints', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/constructors/blueprints/create', allowedCallers: ['crm', 'ai'], mutation: true)]
-#[ExposeMcp(
-    name: 'constructors_create_task_template',
-    description: 'Create a validated task_template or project_template blueprint with role bindings, DAG edges, and work-day offsets (requires confirmation).',
-    idempotentHint: true,
-)]
 #[RequiresPermission('smart_process.blueprint.manage')]
 #[RequiresEntitlement(featureKey: 'smart_process.custom_create.enabled', appSlot: 'plan:base')]
 final readonly class CreateBlueprintAction

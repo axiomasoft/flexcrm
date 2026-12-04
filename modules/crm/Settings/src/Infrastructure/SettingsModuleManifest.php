@@ -16,6 +16,7 @@ use FlexCrm\Modules\Settings\Application\Actions\ResetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Queries\ExplainSettingsCascadeQuery;
 use FlexCrm\Modules\Settings\Application\Queries\ListSettingDefinitionsQuery;
+use FlexCrm\Modules\Settings\Application\Queries\ListSettingsModulesQuery;
 use FlexCrm\Modules\Settings\Application\Queries\ResolveEffectiveSettingQuery;
 use FlexCrm\Modules\Settings\Application\Services\SettingsWarmupService;
 use FlexCrm\Modules\Settings\Domain\Contracts\DepartmentHierarchyReader;
@@ -183,6 +184,7 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
         ));
         $this->app->singleton(SetSettingOverrideAction::class);
         $this->app->singleton(ResetSettingOverrideAction::class);
+        $this->app->singleton(ListSettingsModulesQuery::class);
         $this->app->singleton(ListSettingDefinitionsQuery::class);
         $this->app->singleton(ResolveEffectiveSettingQuery::class);
         $this->app->singleton(ExplainSettingsCascadeQuery::class);
@@ -211,6 +213,7 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
     public function operationClasses(): array
     {
         return [
+            ListSettingsModulesQuery::class,
             ListSettingDefinitionsQuery::class,
             ResolveEffectiveSettingQuery::class,
             ExplainSettingsCascadeQuery::class,

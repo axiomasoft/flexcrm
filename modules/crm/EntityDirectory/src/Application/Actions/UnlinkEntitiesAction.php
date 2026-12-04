@@ -11,7 +11,6 @@ use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\IdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\EntityRelation;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -41,12 +40,6 @@ use InvalidArgumentException;
 )]
 #[ExposeRest(method: HttpMethod::DELETE, path: '/api/v1/entities/relations/{relationId}')]
 #[ExposeWire(path: '/internal/v1/entities/relations/unlink', allowedCallers: ['crm', 'ai'], mutation: true)]
-#[ExposeMcp(
-    name: 'entities_unlink_related',
-    description: 'Remove a relation between two CRM entities; the source entity must be linkable by the active role.',
-    destructiveHint: true,
-    idempotentHint: true,
-)]
 #[RequiresPermission('entities.relation.link')]
 #[RequiresEntitlement(featureKey: 'ai.mcp.enabled', appSlot: 'plan:base')]
 final readonly class UnlinkEntitiesAction

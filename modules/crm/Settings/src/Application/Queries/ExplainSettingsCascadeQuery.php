@@ -23,7 +23,7 @@ use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
 
 #[Operation(
-    id: 'settings.explain_cascade',
+    id: 'settings.values.explain_cascade',
     mutation: false,
     idempotency: IdempotencyPolicy::NONE,
     hitl: HitlPolicy::NONE,

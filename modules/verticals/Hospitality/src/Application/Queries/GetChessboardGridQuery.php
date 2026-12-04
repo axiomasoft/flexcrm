@@ -6,6 +6,7 @@ namespace FlexCrm\Verticals\Hospitality\Application\Queries;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromQuery;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -55,6 +56,12 @@ final readonly class GetChessboardGridOutput
     summary: 'Return room inventory rows and overlapping reservation blocks for the PMS chessboard grid',
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/apps/hospitality/chessboard')]
+#[ExposeMcp(
+    name: 'hospitality_get_room_board',
+    description: 'Return room inventory rows and overlapping reservation blocks for the PMS chessboard grid.',
+    readOnlyHint: true,
+    idempotentHint: true,
+)]
 #[RequiresEntitlement(appSlot: 'app:hospitality', requiresUserSeat: true)]
 #[RequiresPermission('hospitality.availability.read')]
 final readonly class GetChessboardGridQuery

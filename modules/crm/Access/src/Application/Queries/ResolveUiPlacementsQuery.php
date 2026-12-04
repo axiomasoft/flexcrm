@@ -65,7 +65,7 @@ final readonly class ResolveUiPlacementsOutput
     transactional: false,
     summary: 'Resolve visible UI placements via 5-factor intersection and Redis epoch cache.',
 )]
-#[ExposeRest(method: HttpMethod::GET, path: '/api/v1/ui/placements')]
+#[ExposeRest(method: HttpMethod::GET, path: '/api/v1/access/ui/placements')]
 #[RequiresPermission('vertical_host.placement.read')]
 final readonly class ResolveUiPlacementsQuery
 {

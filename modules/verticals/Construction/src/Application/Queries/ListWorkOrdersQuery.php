@@ -6,6 +6,7 @@ namespace FlexCrm\Verticals\Construction\Application\Queries;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromQuery;
 use FlexCrm\Sdk\Attributes\FromRoute;
@@ -51,6 +52,12 @@ final readonly class ListWorkOrdersOutput
     summary: 'List work orders for a construction site (scoped for external contractors).',
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/apps/construction/sites/{id}/work-orders', successStatus: 200)]
+#[ExposeMcp(
+    name: 'construction_list_work_orders',
+    description: 'List work orders for a construction site respecting external contractor assignment scope.',
+    readOnlyHint: true,
+    idempotentHint: true,
+)]
 #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
 #[RequiresEntitlement(appSlot: 'app:construction_external', requiresUserSeat: true)]
 #[RequiresPermission(permissionKey: 'construction.work_orders.view', resourceParam: 'siteId', entityType: 'construction.site')]

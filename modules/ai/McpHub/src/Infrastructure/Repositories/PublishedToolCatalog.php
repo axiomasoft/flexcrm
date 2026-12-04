@@ -20,7 +20,10 @@ final readonly class PublishedToolCatalog implements McpToolContributor
             throw new RuntimeException('Published MCP catalog unavailable.');
         }
         $this->jcs->canonicalize($source, zeroFloat: true);
-        $tools = json_decode($source, flags: JSON_THROW_ON_ERROR);
+        $decoded = json_decode($source, flags: JSON_THROW_ON_ERROR);
+        $tools = ($decoded instanceof stdClass && isset($decoded->tools) && is_array($decoded->tools))
+            ? $decoded->tools
+            : $decoded;
         if (!is_array($tools) || $tools === []) {
             throw new RuntimeException('Published MCP catalog is empty or invalid.');
         }

@@ -72,11 +72,6 @@ final readonly class CreateAutomationRuleOutput
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/workflows/automation/rules', successStatus: 201)]
 #[ExposeWire(path: '/internal/v1/workflows/automation/create-rule', allowedCallers: ['crm', 'ai'], mutation: true)]
-#[ExposeMcp(
-    name: 'automation_create_rule',
-    description: 'Create an automation rule (requires HITL ConfirmationGate and valid 15-min dry_run_receipt_id).',
-    idempotentHint: false,
-)]
 #[RequiresPermission(permissionKey: 'workflows.automation.manage')]
 #[RequiresEntitlement(featureKey: 'workflows.automation.enabled', appSlot: 'plan:base')]
 final readonly class CreateAutomationRuleAction

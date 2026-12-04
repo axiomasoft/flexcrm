@@ -73,12 +73,6 @@ final readonly class ListAutomationRulesOutput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/workflows/automation/rules')]
 #[ExposeWire(path: '/internal/v1/workflows/automation/list-rules', allowedCallers: ['crm', 'ai'], mutation: false)]
-#[ExposeMcp(
-    name: 'automation_list_rules',
-    description: 'List configured stage triggers and stage robots automation rules.',
-    readOnlyHint: true,
-    idempotentHint: true,
-)]
 #[RequiresPermission(permissionKey: 'workflows.automation.view')]
 #[RequiresEntitlement(featureKey: 'workflows.automation.enabled', appSlot: 'plan:base')]
 final readonly class ListAutomationRulesQuery
