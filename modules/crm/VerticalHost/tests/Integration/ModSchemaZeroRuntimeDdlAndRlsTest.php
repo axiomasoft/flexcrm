@@ -612,8 +612,8 @@ final class ModRecordingConnection implements ConnectionInterface
     public function raw($value) { return $value; }
     public function selectOne($query, $bindings = [], $useReadPdo = true): mixed { return null; }
     public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
-    public function select($query, $bindings = [], $useReadPdo = true): array { return []; }
-    public function cursor($query, $bindings = [], $useReadPdo = true): \Generator { yield from []; }
+    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array { return []; }
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): \Generator { yield from []; }
     public function insert($query, $bindings = []): bool { $this->statements[] = (string) $query; return true; }
     public function update($query, $bindings = []): int { $this->statements[] = (string) $query; return 0; }
     public function delete($query, $bindings = []): int { $this->statements[] = (string) $query; return 0; }
@@ -653,7 +653,7 @@ final class ModInMemoryRuntimeConnection implements ConnectionInterface
 
     public function scalar($query, $bindings = [], $useReadPdo = true): mixed { return null; }
 
-    public function select($query, $bindings = [], $useReadPdo = true): array
+    public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
     {
         $sql = (string) $query;
         $this->executedSql[] = $sql;
@@ -693,7 +693,7 @@ final class ModInMemoryRuntimeConnection implements ConnectionInterface
         return [];
     }
 
-    public function cursor($query, $bindings = [], $useReadPdo = true): \Generator { yield from []; }
+    public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): \Generator { yield from []; }
     public function insert($query, $bindings = []): bool { return $this->statement($query, $bindings); }
     public function update($query, $bindings = []): int { $this->statement($query, $bindings); return 1; }
     public function delete($query, $bindings = []): int { $this->statement($query, $bindings); return 0; }

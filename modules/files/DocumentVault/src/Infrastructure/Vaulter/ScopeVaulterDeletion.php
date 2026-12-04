@@ -15,7 +15,7 @@ use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 use Vaulter\Drive\Access\AccessResolver;
 use Vaulter\Drive\Enums\Access\Ability;
-use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionBlockedException;
 use Vaulter\Drive\Models\Node;
 
 final readonly class ScopeVaulterDeletion

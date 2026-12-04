@@ -145,6 +145,8 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
 
     private function expiredUpload(Connection $db, string $key, UploadStatus $status, array $result = []): Request
     {
+        $db->table('v_drives')->where('id', VaultDatabaseFixture::DRIVE)->update(['profile' => 'personal', 'owner_type' => 'org_user']);
+        $db->table('v_nodes')->where('id', VaultDatabaseFixture::NODE)->update(['profile' => 'personal']);
         $db->table('v_upload_sessions')->insert($result + [
             'id' => self::UPLOAD,
             'upload_id' => self::UPLOAD,
@@ -167,9 +169,12 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
 
     private function actionHandler(Application $app, Request $request): CompleteVaultUploadAction
     {
+        \Illuminate\Database\Eloquent\Relations\Relation::morphMap(['user' => User::class]);
         $driver = $this->createStub(PermissionDriver::class);
         $driver->method('override')->willReturn(Effect::Allow);
         $app->instance(DatabasePermissionDriver::class, $driver);
+        $app->instance(\FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\EnumeratingAzGuardPermissionDriver::class, $driver);
+        $app->instance(PermissionDriver::class, $driver);
 
         $transaction = $this->createMock(VaultTransaction::class);
         $transaction->expects(self::once())->method('run')->willReturnCallback(
@@ -196,7 +201,7 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
             accountId: $zero,
             activeCompanyId: $zero,
             companyMode: 'company',
-            visibleCompanyIds: [],
+            visibleCompanyIds: [$zero->toString()],
             actorUserId: $zero,
             activeRoleId: null,
             orgScopeLtree: null,

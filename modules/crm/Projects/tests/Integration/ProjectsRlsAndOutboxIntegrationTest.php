@@ -454,7 +454,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 if (str_contains((string) $query, 'FOR UPDATE SKIP LOCKED')) {
                     return [[
@@ -478,7 +478,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from [];
             }
@@ -538,6 +538,11 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             public function pretend(Closure $callback): array
             {
                 return [];
+            }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
             }
         };
 
@@ -921,7 +926,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 if (str_contains((string) $query, 'FOR UPDATE SKIP LOCKED')) {
                     [$limit, $workerId, $leaseToken] = $bindings;
@@ -946,7 +951,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from [];
             }
@@ -1060,6 +1065,11 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             {
                 return [];
             }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
+            }
         };
 
         $deleteAttempt = static function (string $projectId) use (&$projectsMap): bool {
@@ -1117,14 +1127,14 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $this->sqlRef[] = (string) $query;
 
                 return [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from [];
             }
@@ -1195,6 +1205,11 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             public function pretend(Closure $callback): array
             {
                 return [];
+            }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
             }
         };
     }
@@ -1270,7 +1285,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return $stmt->fetchColumn();
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $stmt = $this->pdo->prepare((string) $query);
                 $stmt->execute($this->prepareBindings($bindings));
@@ -1278,7 +1293,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return $stmt->fetchAll(PDO::FETCH_OBJ);
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
                     yield $row;
@@ -1371,6 +1386,11 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             public function pretend(Closure $callback): array
             {
                 return [];
+            }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
             }
         };
     }

@@ -10,7 +10,7 @@ use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
 use FlexCrm\Modules\Notifications\Application\Services\DigestDeliveryPipeline;
 use FlexCrm\Modules\Notifications\Contracts\DigestMailer;
 use FlexCrm\Modules\Notifications\Infrastructure\Outbox\NotificationOutboxWorker;
-use Illuminate\Database\{ConnectionInterface, DatabaseManager};
+use Illuminate\Database\{Connection, DatabaseManager};
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;
@@ -53,14 +53,16 @@ final class NotificationWorkerAndDigestS05Test extends TestCase
             binding: new TenantBindingExpectation($account, 'inc-1', '1'),
         );
 
-        $db = $this->createStub(ConnectionInterface::class);
+        $db = $this->createStub(Connection::class);
         $db->method('transactionLevel')->willReturn(0);
         $db->method('transaction')->willReturnCallback(static fn (callable $work): mixed => $work());
         $db->method('select')->willReturn([(object) ['id' => $revokedChannel]]);
         $db->method('insert')->willReturn(true);
         $states = [];
         $db->method('update')->willReturnCallback(static function (string $sql, array $bindings) use (&$states): int {
-            $states[] = $bindings[0] ?? null;
+            if (str_contains($sql, "SET state = 'uncertain'")) {
+                $states[] = 'uncertain';
+            }
 
             return 1;
         });

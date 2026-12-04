@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
-use DocumentVault\Infrastructure\Vaulter\FlexCrmNodeDeletionGuard;
-use DocumentVault\Infrastructure\Vaulter\FlexCrmSubjectEnumerator;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmNodeDeletionGuard;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\AccountRoleReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\ConstructionObjectReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\CrmDealReference;
@@ -15,9 +14,8 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgUserRefer
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Vaulter\AzGuard\AzGuardPermissionDriver;
-use Vaulter\AzGuard\EnumeratingAzGuardPermissionDriver;
 use Vaulter\Drive\Contracts\Access\PermissionDriver;
-use Vaulter\Drive\Contracts\Deletion\NodeDeletionGuard;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionGuard;
 
 final class FilesAclBindings
 {
@@ -26,9 +24,7 @@ final class FilesAclBindings
         $config = $app->make('config');
         $config->set('vaulter-drive.access.permission_driver', 'azguard_enumerating');
         $config->set('vaulter-drive.access.permission_drivers.azguard_enumerating', EnumeratingAzGuardPermissionDriver::class);
-        $config->set('vaulter-drive.access.subject_enumerator', FlexCrmSubjectEnumerator::class);
         $config->set('vaulter-azguard.guard', FlexCrmDrivePermissionGuard::class);
-        $config->set('vaulter-drive.deletion.guard', FlexCrmNodeDeletionGuard::class);
         $config->set('vaulter.routes.middleware.authenticated', [
             ...$config->get('vaulter.routes.middleware.authenticated', []),
             ScopeVaulterDeletion::class,

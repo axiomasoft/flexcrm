@@ -68,7 +68,14 @@
             "type": "path",
             "url": "../../modules/files/*",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-collab": "0.1.0",
+                    "flexcrm/mod-document-templates": "0.1.0",
+                    "flexcrm/mod-document-vault": "0.1.0",
+                    "flexcrm/mod-spreadsheets": "0.1.0"
+                }
             }
         },
         {

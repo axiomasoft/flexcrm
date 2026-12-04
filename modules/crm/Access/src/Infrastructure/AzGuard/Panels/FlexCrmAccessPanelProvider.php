@@ -15,6 +15,7 @@ use AzGuard\Panels\PanelBuilder;
 use AzGuard\Panels\PanelProvider;
 use AzGuard\Panels\Reads;
 use AzGuard\Panels\StateRefresh;
+use AzGuard\Panels\Internal\PanelRegistry;
 use AzGuard\Schema\Field;
 use AzGuard\Schema\FieldTarget;
 use AzGuard\Sources\Database\DatabaseSource;
@@ -53,6 +54,25 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
                 $app->make(PluginInspector::class);
             } finally {
                 $config->set('database.default', $default);
+            }
+        }
+    }
+
+    /**
+     * Freeze AzGuard panels during boot without triggering tenant-guarded-pgsql scope checks,
+     * then drop the boot-time StorageRegistry so runtime requests resolve the active tenant connection.
+     */
+    public static function freezePanelsWithoutTenantScope(Application $app): void
+    {
+        $config = $app->make('config');
+        $default = $config->get('database.default');
+        if ($default === 'tenant' && $config->get('database.connections.tenant.driver') === 'tenant-guarded-pgsql') {
+            $config->set('database.default', 'pgsql');
+            try {
+                $app->make(PanelRegistry::class)->freeze();
+            } finally {
+                $config->set('database.default', $default);
+                $app->forgetInstance(StorageRegistry::class);
             }
         }
     }

@@ -72,9 +72,6 @@ return [
         'signing_key' => env('AZGUARD_CACHE_SIGNING_KEY'),
         'key_id' => env('AZGUARD_CACHE_KEY_ID', 'k1'),
         'previous_keys' => [],
-        // Upstream `PR-A1` (`P0.3`, `L1-13`): key registered in `config.schema.json` + `AzGuardOptions.php`;
-        // mixes `active_role_id` + 4-epoch vector (`rev`, `pol`, `rol`, `seat`) into `PermissionSetCache::key()`.
-        'salt_provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider::class,
     ],
 
     'catalog' => [
@@ -89,8 +86,6 @@ return [
             // `config.schema.json` + `AzGuardOptions.php` to resolve active `acc_<hex>` dynamically at Tx0
             // and initialize the 7-GUC RLS context inside AzGuard's joint authority transaction root.
             'connection' => null,
-            'connection_resolver' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver::class,
-            'transaction_initializer' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAzGuardTransactionContextInitializer::class,
             'table_prefix' => 'azg_',
             'host_keys' => 'uuid',
         ],
@@ -102,13 +97,13 @@ return [
     ],
 
     // Named grant sources passed to panels via `permissions(['dynamic_roles'])` (`L4-32`):
-    // `DatabaseDynamicRoleSource` implements `P0.3` `DynamicRoleSource` (`ProvidesGrants` + `FiltersQueries`).
+    // `DatabaseDynamicRoleSource` implements `ProvidesGrants` + `ProvidesRoleGrants` + `FiltersQueries`.
     // S21: `packman.schema.auto_load_migrations = false` (enforced globally; mirrored inside source metadata
     // because AzGuardOptions maintains a closed top-level configuration schema).
     'sources' => [
         'dynamic_roles' => [
             'provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\DatabaseDynamicRoleSource::class,
-            'contract' => \AzGuard\Contracts\Sources\DynamicRoleSource::class,
+            'contract' => \AzGuard\Contracts\Sources\ProvidesGrants::class,
             'auto_load_migrations' => false,
             'schema' => 'access',
             'roles_table' => 'access.acc_roles',

@@ -133,6 +133,8 @@ final class ReverbRealtimePublisherTest extends TestCase
         $redis = new class($redisState) extends RedisConnection {
             public function __construct(private \ArrayObject $hashes) {}
 
+            public function createSubscription($channels, \Closure $callback, $method = 'subscribe') {}
+
             public function eval($script, $numberOfKeys = 0, ...$arguments)
             {
                 $key = (string) ($arguments[0] ?? '');

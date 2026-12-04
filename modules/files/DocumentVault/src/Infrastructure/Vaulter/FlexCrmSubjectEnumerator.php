@@ -2,15 +2,13 @@
 
 declare(strict_types=1);
 
-namespace DocumentVault\Infrastructure\Vaulter;
+namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclActor;
 use Illuminate\Contracts\Auth\Access\Authorizable;
-use Vaulter\AzGuard\Contracts\SubjectEnumerator;
 use Vaulter\Drive\Access\ValueObjects\Subject;
 
-final readonly class FlexCrmSubjectEnumerator implements SubjectEnumerator
+final readonly class FlexCrmSubjectEnumerator
 {
     public function __construct(private FilesAclActor $actorScope, private SubjectDirectory $directory) {}
 

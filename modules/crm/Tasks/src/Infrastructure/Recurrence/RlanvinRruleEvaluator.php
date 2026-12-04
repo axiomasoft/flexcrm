@@ -148,7 +148,7 @@ final readonly class RlanvinRruleEvaluator
         }
 
         try {
-            $parsed = RRule::parseRfcString('DTSTART:'.$dtStart->format('Ymd\THis')."\nRRULE:".$rrule);
+            $parsed = \RRule\RfcParser::parseRRule('DTSTART:'.$dtStart->format('Ymd\THis')."\nRRULE:".$rrule);
             $parsed['DTSTART'] = $dtStart;
             if ($untilLocal !== null && ! isset($parsed['COUNT']) && ! isset($parsed['UNTIL'])) {
                 $parsed['UNTIL'] = $untilLocal;

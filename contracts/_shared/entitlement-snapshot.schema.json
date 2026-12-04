@@ -288,7 +288,7 @@
       "org_mode": "single",
       "grace_until": "2026-12-13T18:00:00Z",
       "slots": {
-        "plan:base": {
+        "base:plan": {
           "state": "grace",
           "plan_version": "solo@2026-01",
           "effective_from": "2026-11-29T00:00:00Z",

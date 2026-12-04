@@ -228,7 +228,7 @@
       "error_code": "quota_exceeded",
       "retryable": false,
       "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-      "upgrade_slot": "plan:base",
+      "upgrade_slot": "app:construction",
       "feature_key": "sales.deals.enabled",
       "quota_key": "sales.deals.limit",
       "quota_class": "C",

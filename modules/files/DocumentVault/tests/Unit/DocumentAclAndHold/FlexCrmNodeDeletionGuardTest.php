@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
-use DocumentVault\Infrastructure\Vaulter\FlexCrmNodeDeletionGuard;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmNodeDeletionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\DrivePurgeUploadGuard;
 use Illuminate\Container\Container;
@@ -16,8 +16,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Vaulter\Configuration\DatabaseOptions;
 use Vaulter\Database\VaulterDatabase;
-use Vaulter\Drive\Contracts\Deletion\DriveContext;
-use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\DriveContext;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionBlockedException;
 
 final class FlexCrmNodeDeletionGuardTest extends TestCase
 {

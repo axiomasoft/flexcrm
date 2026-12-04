@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
-use DocumentVault\Infrastructure\Vaulter\FlexCrmSubjectEnumerator;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Model;
-use Vaulter\AzGuard\Contracts\SubjectEnumerator;
 use Vaulter\Drive\Access\ValueObjects\Subject;
 
-final readonly class RequireProjectedSubjects implements SubjectEnumerator
+final readonly class RequireProjectedSubjects
 {
     public function __construct(private FlexCrmSubjectEnumerator $enumerator) {}
 

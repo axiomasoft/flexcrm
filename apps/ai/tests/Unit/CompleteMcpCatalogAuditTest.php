@@ -594,7 +594,7 @@ final class CompleteMcpCatalogAuditTest extends TestCase
                 continue;
             }
             $path = $item->getPathname();
-            if (str_contains($path, '/tests/')) {
+            if (str_contains($path, '/tests/') || str_contains($path, '/vendor/') || str_contains($path, '/.private-vendor/')) {
                 continue;
             }
             if (preg_match('/McpTool\.php\z/', $item->getFilename()) === 1) {
@@ -616,7 +616,7 @@ final class CompleteMcpCatalogAuditTest extends TestCase
                 continue;
             }
             $path = $item->getPathname();
-            if (str_contains($path, '/tests/')) {
+            if (str_contains($path, '/tests/') || str_contains($path, '/vendor/') || str_contains($path, '/.private-vendor/')) {
                 continue;
             }
             $src = (string) file_get_contents($path);

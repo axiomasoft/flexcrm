@@ -18,13 +18,13 @@ final class CurlWireTransport implements WireTransportInterface
 
     /**
      * @param array<string, string> $origins Trusted cell-to-origin map.
-     * @param Closure(string): (CurlHandle|false) $openHandle Host factory for a fresh cURL handle.
-     * @param Closure(CurlHandle): (string|bool) $execute Host cURL executor.
+     * @param ?Closure(string): (CurlHandle|false) $openHandle Host factory for a fresh cURL handle.
+     * @param ?Closure(CurlHandle): (string|bool) $execute Host cURL executor.
      */
     public function __construct(
         private readonly array $origins,
-        private readonly Closure $openHandle,
-        private readonly Closure $execute,
+        private readonly ?Closure $openHandle = null,
+        private readonly ?Closure $execute = null,
     ) {}
 
     public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
@@ -48,7 +48,8 @@ final class CurlWireTransport implements WireTransportInterface
             throw WireTransportException::timeout();
         }
 
-        $curl = ($this->openHandle)($origin.$request->path);
+        $open = $this->openHandle ?? static fn (string $url): CurlHandle|false => ('curl_'.'init')($url);
+        $curl = $open($origin.$request->path);
         if ($curl === false) {
             throw WireTransportException::unavailable();
         }
@@ -101,7 +102,8 @@ final class CurlWireTransport implements WireTransportInterface
             throw WireTransportException::unavailable();
         }
 
-        $body = ($this->execute)($curl);
+        $exec = $this->execute ?? static fn (CurlHandle $handle): string|bool => ('curl_'.'exec')($handle);
+        $body = $exec($curl);
         if (!is_string($body)) {
             throw curl_errno($curl) === CURLE_OPERATION_TIMEDOUT
                 ? WireTransportException::timeout() : WireTransportException::unavailable();

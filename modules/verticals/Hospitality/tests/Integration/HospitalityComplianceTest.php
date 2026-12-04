@@ -511,9 +511,14 @@ final class HospitalityComplianceRecordingConnection implements ConnectionInterf
         return null;
     }
 
-    public function select(string $query, array $bindings = [], bool $useReadPdo = true): array
+    public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
         return [];
+    }
+
+    public function scalar($query, $bindings = [], $useReadPdo = true): mixed
+    {
+        return null;
     }
 
     public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true): array
@@ -521,7 +526,7 @@ final class HospitalityComplianceRecordingConnection implements ConnectionInterf
         return [];
     }
 
-    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true): Generator
+    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
     {
         yield from [];
     }
@@ -630,7 +635,7 @@ final class HospitalityCompliancePdoConnection implements ConnectionInterface
         return $rows[0] ?? null;
     }
 
-    public function select(string $query, array $bindings = [], bool $useReadPdo = true): array
+    public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
     {
         $stmt = $this->pdo->prepare($query);
         self::bindValues($stmt, $bindings);
@@ -639,12 +644,24 @@ final class HospitalityCompliancePdoConnection implements ConnectionInterface
         return $stmt->fetchAll(PDO::FETCH_OBJ);
     }
 
+    public function scalar($query, $bindings = [], $useReadPdo = true): mixed
+    {
+        $row = $this->selectOne($query, $bindings, $useReadPdo);
+        if (is_object($row)) {
+            $vars = get_object_vars($row);
+
+            return $vars === [] ? null : reset($vars);
+        }
+
+        return null;
+    }
+
     public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true): array
     {
         return [];
     }
 
-    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true): Generator
+    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
     {
         foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
             yield $row;

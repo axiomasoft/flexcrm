@@ -237,7 +237,7 @@ final class TasksSavedViewEntityExecutorTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $this->sqlRef = $query;
                 /** @var list<mixed> $normalizedBindings */
@@ -248,7 +248,7 @@ final class TasksSavedViewEntityExecutorTest extends TestCase
                 return $this->rows;
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from [];
             }
@@ -307,6 +307,11 @@ final class TasksSavedViewEntityExecutorTest extends TestCase
             public function pretend(Closure $callback): array
             {
                 return [];
+            }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
             }
         };
     }

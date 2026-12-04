@@ -185,7 +185,7 @@ final class GateBehaviorTest extends TestCase
         $environment = ['FLEXCRM_PROFILE' => 'm1-mvp'];
         [$status, $out, $error] = $this->cli($command, $environment);
         self::assertSame(0, $status, $error);
-        self::assertSame(10, json_decode($out, true, 512, JSON_THROW_ON_ERROR)['receipts_verified']);
+        self::assertSame(count(expectedSuites()), json_decode($out, true, 512, JSON_THROW_ON_ERROR)['receipts_verified']);
         $path = $this->temp.'/'.$receipts[0];
         writeJson($path, array_replace(json($path), [$field => $value]));
         self::assertSame(1, $this->cli($command, $environment)[0]);

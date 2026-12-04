@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
-use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionBlockedException;
 use Vaulter\Exceptions\Contracts\ProblemException;
 
 /**

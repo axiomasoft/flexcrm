@@ -28,7 +28,9 @@ final class AuditAccessAdmissionTest extends TestCase
     {
         $app = new Application();
         $app->instance('config', new Repository());
-        $app->instance(DatabaseManager::class, $this->createStub(DatabaseManager::class));
+        $dbManager = $this->createStub(DatabaseManager::class);
+        $dbManager->method('connection')->willReturn($this->createStub(\Illuminate\Database\ConnectionInterface::class));
+        $app->instance(DatabaseManager::class, $dbManager);
         OutboundWebhookBindings::register($app);
 
         $scope = new ScopeContext(
@@ -65,7 +67,11 @@ final class AuditAccessAdmissionTest extends TestCase
         ]);
         $erasureController = new ErasureController(
             $jobs,
-            $this->createStub(SubjectErasureOrchestrator::class),
+            new SubjectErasureOrchestrator(
+                $jobs,
+                $this->createStub(\FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureParticipants::class),
+                $this->createStub(\FlexCrm\Modules\Audit\Application\Erasure\Ports\FinalizeErasure::class),
+            ),
             static fn (string $json): string => $json,
             $app->make(AuditPrincipal::class),
         );

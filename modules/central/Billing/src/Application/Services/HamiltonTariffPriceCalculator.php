@@ -142,7 +142,7 @@ final readonly class HamiltonTariffPriceCalculator implements TariffPriceCalcula
 
                 $exactCredit = $previousInvoiceVoided
                     ? BigRational::zero()
-                    : BigRational::of($billedMinor->negated())->multipliedBy($fRem)->simplified();
+                    : BigRational::of($billedMinor->negated())->multipliedBy($fRem);
 
                 $lineKey = 'credit:'.$slotKey;
                 $draftLines[$lineKey] = [
@@ -220,11 +220,10 @@ final readonly class HamiltonTariffPriceCalculator implements TariffPriceCalcula
                     ->multipliedBy(10000 - $bundleBps)
                     ->dividedBy(10000)
                     ->multipliedBy(10000 - $cycleDiscountBps)
-                    ->dividedBy(10000)
-                    ->simplified();
+                    ->dividedBy(10000);
 
                 if ($isMidCycle && $fRem !== null) {
-                    $exactNet = $cyclePrice->multipliedBy($fRem)->simplified();
+                    $exactNet = $cyclePrice->multipliedBy($fRem);
                     $lineKey = 'debit:'.$slotKey;
                     $lineKind = TariffQuoteLine::KIND_PRORATION_DEBIT;
                     $discountable = false;
@@ -266,8 +265,7 @@ final readonly class HamiltonTariffPriceCalculator implements TariffPriceCalcula
             if ($ratePercent > 0) {
                 $vatRationalsByRate[$ratePercent][$lineKey] = BigRational::of($allocatedNet[$lineKey]->minor)
                     ->multipliedBy($ratePercent)
-                    ->dividedBy(100)
-                    ->simplified();
+                    ->dividedBy(100);
             }
         }
 
@@ -588,7 +586,7 @@ final readonly class HamiltonTariffPriceCalculator implements TariffPriceCalcula
         $totalSeconds = $endSec - $startSec;
         $remainingSeconds = $endSec - $effSec;
 
-        return BigRational::ofFraction($remainingSeconds, $totalSeconds)->simplified();
+        return BigRational::ofFraction($remainingSeconds, $totalSeconds);
     }
 
     /**

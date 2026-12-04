@@ -9,7 +9,6 @@ use AzGuard\Catalog\PermissionDefinition;
 use AzGuard\Contracts\Authorization\EvaluationContext;
 use AzGuard\Contracts\Sources\AssignmentScopeSelection;
 use AzGuard\Contracts\Sources\DescribesSchema;
-use AzGuard\Contracts\Sources\DynamicRoleSource;
 use AzGuard\Contracts\Sources\FiltersQueries;
 use AzGuard\Contracts\Sources\ProvidesGrants;
 use AzGuard\Contracts\Sources\ProvidesPermissions;
@@ -35,7 +34,7 @@ use Illuminate\Contracts\Container\Container;
 use Throwable;
 
 #[AsSource('dynamic_roles')]
-final readonly class DatabaseDynamicRoleSource implements DynamicRoleSource, ProvidesRoleGrants, ProvidesPermissions, DescribesSchema
+final readonly class DatabaseDynamicRoleSource implements ProvidesGrants, ProvidesRoleGrants, ProvidesPermissions, FiltersQueries, DescribesSchema
 {
     public function __construct(
         private Container $app,
@@ -54,7 +53,6 @@ final readonly class DatabaseDynamicRoleSource implements DynamicRoleSource, Pro
             $this->id(),
             self::class,
             [
-                DynamicRoleSource::class,
                 ProvidesGrants::class,
                 ProvidesRoleGrants::class,
                 FiltersQueries::class,

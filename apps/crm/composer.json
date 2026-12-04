@@ -82,14 +82,36 @@
             "type": "path",
             "url": "../../modules/crm/VerticalHost",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-vertical-host": "0.1.0"
+                }
             }
         },
         {
             "type": "path",
             "url": "../../modules/crm/*",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-access": "0.1.0",
+                    "flexcrm/mod-attendance": "0.1.0",
+                    "flexcrm/mod-boards": "0.1.0",
+                    "flexcrm/mod-calendar": "0.1.0",
+                    "flexcrm/mod-commerce": "0.1.0",
+                    "flexcrm/mod-entity-directory": "0.1.0",
+                    "flexcrm/mod-organization": "0.1.0",
+                    "flexcrm/mod-projects": "0.1.0",
+                    "flexcrm/mod-sales": "0.1.0",
+                    "flexcrm/mod-saved-views": "0.1.0",
+                    "flexcrm/mod-settings": "0.1.0",
+                    "flexcrm/mod-smart-processes": "0.1.0",
+                    "flexcrm/mod-tasks": "0.1.0",
+                    "flexcrm/mod-vertical-host": "0.1.0",
+                    "flexcrm/mod-workflows": "0.1.0"
+                }
             }
         },
         {
@@ -118,7 +140,12 @@
             "type": "path",
             "url": "../../modules/verticals/*",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/vertical-construction": "1.0.0",
+                    "flexcrm/vertical-hospitality": "1.0.0"
+                }
             }
         },
         {

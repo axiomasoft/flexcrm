@@ -103,6 +103,7 @@ $extractInventory = static function (string $contractsRoot, array &$breakingIssu
     $events = [];
     $coreEntityEvents = [];
     $mcpTools = [];
+    $mcpToolObjects = [];
     $hasYaml = false;
 
     foreach ($cells as $cell) {
@@ -219,19 +220,26 @@ $extractInventory = static function (string $contractsRoot, array &$breakingIssu
 
         $mcpFile = $contractsRoot.'/'.$cell.'/mcp-tools.json';
         if (is_file($mcpFile)) {
-            $mcpData = json_decode((string) file_get_contents($mcpFile), true, 64, JSON_THROW_ON_ERROR);
-            if (!is_array($mcpData)) {
+            $mcpRaw = (string) file_get_contents($mcpFile);
+            $mcpData = json_decode($mcpRaw, true, 64, JSON_THROW_ON_ERROR);
+            $mcpDataObj = json_decode($mcpRaw, false, 64, JSON_THROW_ON_ERROR);
+            if (!is_array($mcpData) || !$mcpDataObj instanceof stdClass) {
                 if ($isCandidate) {
                     ++$errors;
                 }
             } else {
-                foreach ((array) ($mcpData['tools'] ?? []) as $tool) {
+                $rawToolObjects = is_array($mcpDataObj->tools ?? null) ? $mcpDataObj->tools : [];
+                foreach ((array) ($mcpData['tools'] ?? []) as $idx => $tool) {
                     if (!is_array($tool)) {
                         continue;
                     }
                     $name = (string) ($tool['name'] ?? '');
                     if ($name !== '') {
                         $mcpTools[$cell.':'.$name] = $tool;
+                        $rawObj = $rawToolObjects[$idx] ?? null;
+                        if ($rawObj instanceof stdClass) {
+                            $mcpToolObjects[$cell.':'.$name] = $rawObj;
+                        }
                     }
                 }
             }
@@ -259,11 +267,12 @@ $extractInventory = static function (string $contractsRoot, array &$breakingIssu
         'events' => $events,
         'core_entity_events' => $coreEntityEvents,
         'mcp_tools' => $mcpTools,
+        'mcp_tool_objects' => $mcpToolObjects,
         'has_yaml' => $hasYaml,
     ];
 };
 
-$validateJsonSchema202012 = static function (array $tool, string $cell, array $descriptorMeta, ?object $opisValidator, ToolSchemaValidator $mcpLint, array &$breakingIssues): int {
+$validateJsonSchema202012 = static function (array $tool, string $cell, array $descriptorMeta, ?object $opisValidator, ToolSchemaValidator $mcpLint, array &$breakingIssues, ?stdClass $toolObj = null, ?stdClass $descriptorObj = null): int {
     $name = (string) ($tool['name'] ?? '');
     if (preg_match('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name) !== 1) {
         $breakingIssues[] = 'invalid_mcp_tool_name:'.$name;
@@ -319,7 +328,9 @@ $validateJsonSchema202012 = static function (array $tool, string $cell, array $d
             $breakingIssues[] = 'mcp_invalid_json_schema_2020_12_dialect:'.$cell.':'.$name.':'.$schemaField;
         }
 
-        $schemaObj = json_decode(json_encode($rawSchema, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
+        $schemaObj = ($toolObj !== null && property_exists($toolObj, $schemaField))
+            ? $toolObj->{$schemaField}
+            : json_decode(json_encode($rawSchema, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
         if (!$schemaObj instanceof stdClass) {
             $breakingIssues[] = 'mcp_schema_not_object:'.$cell.':'.$name.':'.$schemaField;
             continue;
@@ -350,9 +361,9 @@ $validateJsonSchema202012 = static function (array $tool, string $cell, array $d
 
     if ($opisValidator !== null && ($descriptorMeta['$id'] ?? null) !== null) {
         try {
-            $toolObj = json_decode(json_encode($tool, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
-            $descriptorObj = json_decode(json_encode($descriptorMeta, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
-            $res = $opisValidator->validate($toolObj, $descriptorObj);
+            $resolvedToolObj = $toolObj ?? json_decode(json_encode($tool, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
+            $resolvedDescriptorObj = $descriptorObj ?? json_decode(json_encode($descriptorMeta, JSON_THROW_ON_ERROR), false, 64, JSON_THROW_ON_ERROR);
+            $res = $opisValidator->validate($resolvedToolObj, $resolvedDescriptorObj);
             if (!$res->isValid()) {
                 $breakingIssues[] = 'mcp_descriptor_schema_2020_12_invalid:'.$cell.':'.$name;
             }
@@ -510,8 +521,13 @@ try {
     if (!is_file($descriptorSchemaPath)) {
         throw new RuntimeException('Missing contracts/_shared/mcp-tool-descriptor.v2.schema.json.');
     }
+    $descriptorRaw = (string) file_get_contents($descriptorSchemaPath);
     /** @var array<string, mixed> $descriptorMeta */
-    $descriptorMeta = json_decode((string) file_get_contents($descriptorSchemaPath), true, 64, JSON_THROW_ON_ERROR);
+    $descriptorMeta = json_decode($descriptorRaw, true, 64, JSON_THROW_ON_ERROR);
+    $descriptorObj = json_decode($descriptorRaw, false, 64, JSON_THROW_ON_ERROR);
+    if (!$descriptorObj instanceof stdClass) {
+        $descriptorObj = null;
+    }
     if (($descriptorMeta['$schema'] ?? null) !== 'https://json-schema.org/draft/2020-12/schema') {
         $breakingIssues[] = 'mcp_descriptor_meta_schema_not_2020_12';
     }
@@ -522,7 +538,8 @@ try {
 
     foreach ($candInv['mcp_tools'] as $key => $tool) {
         [$cell] = explode(':', $key, 2);
-        $mcpSchemasValidated += $validateJsonSchema202012($tool, $cell, $descriptorMeta, $opisValidator, $mcpLint, $breakingIssues);
+        $toolObj = $candInv['mcp_tool_objects'][$key] ?? null;
+        $mcpSchemasValidated += $validateJsonSchema202012($tool, $cell, $descriptorMeta, $opisValidator, $mcpLint, $breakingIssues, $toolObj instanceof stdClass ? $toolObj : null, $descriptorObj);
     }
     foreach ($baseInv['mcp_tools'] as $baseToolKey => $baseTool) {
         if (!isset($candInv['mcp_tools'][$baseToolKey])) {

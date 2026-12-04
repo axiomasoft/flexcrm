@@ -76,9 +76,22 @@ final class FilesVaultBindings
         $app->bind(BlobReader::class, EncryptedBlobReader::class);
         $app->bind(StreamGrantCodec::class, LaravelStreamGrantCodec::class);
         $app->singleton(S3ConditionalPutProbe::class, static fn () => VaultS3Configuration::probe($settings));
-        $app->singleton(FlexCrmKeyManagement::class, static fn () => VaultKeyRing::load(
-            (string) ($settings['kek_dir'] ?? ''), (string) ($settings['active_kek'] ?? ''),
-        ));
+        $app->singleton(FlexCrmKeyManagement::class, static function (Application $app) use ($settings): FlexCrmKeyManagement {
+            $kekDir = (string) ($settings['kek_dir'] ?? '');
+            $activeKek = (string) ($settings['active_kek'] ?? '');
+            $paths = $kekDir !== '' ? glob(rtrim($kekDir, '/').'/*.key') : false;
+            if ($app->environment('testing') && ($paths === false || $paths === [])) {
+                $testingKekId = preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/', $activeKek) === 1
+                    ? $activeKek
+                    : '00000000-0000-4000-8000-000000000001';
+
+                return new FlexCrmKeyManagement($testingKekId, [
+                    $testingKekId => hash('sha256', 'flexcrm-files-vault-testing-kek:'.$testingKekId, true),
+                ]);
+            }
+
+            return VaultKeyRing::load($kekDir, $activeKek);
+        });
         $app->alias(FlexCrmKeyManagement::class, KeyManagementPort::class);
         $app->alias(FlexCrmKeyManagement::class, VaultKeyManagement::class);
         $app->singleton(ClamAvContentScanner::class, static function () use ($settings): ClamAvContentScanner {

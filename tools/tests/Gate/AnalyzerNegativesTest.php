@@ -80,7 +80,7 @@ final class AnalyzerNegativesTest extends TestCase
     #[DataProvider('violations')]
     public function testCollectorRejectsViolationWithoutOverwritingFacts(string $message, string $source): void
     {
-        $bin = getenv('FLEXCRM_PHPSTAN_BIN') ?: ROOT.'/vendor/bin/phpstan';
+        $bin = getenv('FLEXCRM_PHPSTAN_BIN') ?: (is_file(ROOT.'/tools/vendor/bin/phpstan') ? ROOT.'/tools/vendor/bin/phpstan' : ROOT.'/vendor/bin/phpstan');
         self::assertFileExists($bin);
         $status = $this->root.'/status.json';
         $facts = $this->root.'/crm.json';
@@ -108,10 +108,12 @@ final class AnalyzerNegativesTest extends TestCase
 
     public function testDeptracRejectsContractsImportingDomainAndVendorTypes(): void
     {
-        $bin = getenv('FLEXCRM_DEPTRAC_BIN') ?: ROOT.'/vendor/bin/deptrac';
+        $bin = getenv('FLEXCRM_DEPTRAC_BIN') ?: (is_file(ROOT.'/tools/vendor/bin/deptrac') ? ROOT.'/tools/vendor/bin/deptrac' : ROOT.'/vendor/bin/deptrac');
         self::assertFileExists($bin);
         $config = $this->root.'/deptrac.yaml';
-        file_put_contents($config, str_replace('../../modules', './modules', file_get_contents(ROOT.'/tools/deptrac/layers.yaml')));
+        $layersYaml = str_replace('../../modules', './modules', file_get_contents(ROOT.'/tools/deptrac/layers.yaml'));
+        $layersYaml = (string) preg_replace('/^  paths:\n(?:\s+- [^\n]+\n)+/m', "  paths:\n    - ./modules\n", $layersYaml);
+        file_put_contents($config, $layersYaml);
         mkdir($this->root.'/modules');
         file_put_contents($this->root.'/modules/Fixture.php', <<<'FIXTURE'
             <?php
@@ -127,9 +129,9 @@ final class AnalyzerNegativesTest extends TestCase
                 }
             }
             FIXTURE);
-        [$code, $out] = run([PHP_BINARY, $bin, 'analyse', '--config-file='.$config, '--no-progress', '--formatter=json'], $this->root);
+        [$code, $out] = run([PHP_BINARY, '-d', 'error_reporting=E_ALL&~E_DEPRECATED', $bin, 'analyse', '--config-file='.$config, '--no-progress', '--formatter=json'], $this->root);
         self::assertSame(1, $code, $out);
-        self::assertMatchesRegularExpression('/"violations"\s*:\s*2\b/', $out);
+        self::assertMatchesRegularExpression('/"Violations"\s*:\s*2\b/i', $out);
         self::assertStringContainsString('Contracts', $out);
     }
 }

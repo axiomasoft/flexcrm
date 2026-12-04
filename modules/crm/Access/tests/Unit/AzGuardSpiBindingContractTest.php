@@ -13,17 +13,16 @@ use AzGuard\Contracts\Authorization\EvaluationContext;
 use AzGuard\Contracts\Authorization\FiltersAccessQueries;
 use AzGuard\Contracts\Authorization\GrantCondition;
 use AzGuard\Contracts\Authorization\Restriction;
-use AzGuard\Contracts\CacheKeySaltProvider;
 use AzGuard\Contracts\Changes\ChangeParticipant;
 use AzGuard\Contracts\Scopes\QueryableAssignmentScopeDefinition;
 use AzGuard\Contracts\Scopes\QueryableAssignmentScopeEvaluator;
 use AzGuard\Contracts\Scopes\ResourceScopeResolver;
-use AzGuard\Contracts\Sources\DynamicRoleSource;
 use AzGuard\Contracts\Sources\FencesReads;
+use AzGuard\Contracts\Sources\FiltersQueries;
+use AzGuard\Contracts\Sources\ProvidesGrants;
 use AzGuard\Contracts\Sources\ProvidesPermissions;
 use AzGuard\Contracts\Sources\ProvidesRoleGrants;
 use AzGuard\Contracts\Sources\Volatility;
-use AzGuard\Contracts\Storage\TransactionContextInitializer;
 use AzGuard\Contracts\Subjects\AzGuardSubject;
 use AzGuard\Contracts\Subjects\SubjectResolver;
 use AzGuard\Kernel\Decision\AccessRequest;
@@ -82,8 +81,8 @@ final class AzGuardSpiBindingContractTest extends TestCase
     {
         $contracts = [
             CompiledPermissionCatalogSource::class => [ProvidesPermissions::class],
-            DatabaseDynamicRoleSource::class => [DynamicRoleSource::class, ProvidesRoleGrants::class],
-            TenantRoleAndGrantSource::class => [DynamicRoleSource::class],
+            DatabaseDynamicRoleSource::class => [ProvidesGrants::class, ProvidesRoleGrants::class, ProvidesPermissions::class, FiltersQueries::class],
+            TenantRoleAndGrantSource::class => [ProvidesGrants::class, ProvidesRoleGrants::class, FiltersQueries::class],
             OrgLtreeAssignmentScopeEvaluator::class => [QueryableAssignmentScopeEvaluator::class],
             EntityResourceScopeResolver::class => [ResourceScopeResolver::class],
             ActiveRoleGrantCondition::class => [GrantCondition::class, FiltersAccessQueries::class],
@@ -91,8 +90,8 @@ final class AzGuardSpiBindingContractTest extends TestCase
             TariffEntitlementRestriction::class => [Restriction::class, FiltersAccessQueries::class],
             AppSeatEntitlementRestriction::class => [Restriction::class, FiltersAccessQueries::class],
             OverQuotaReadOnlyRestriction::class => [Restriction::class, FiltersAccessQueries::class],
-            FourEpochCacheKeySaltProvider::class => [CacheKeySaltProvider::class],
-            FlexCrmGucTransactionInitializer::class => [TransactionContextInitializer::class],
+            FourEpochCacheKeySaltProvider::class => [],
+            FlexCrmGucTransactionInitializer::class => [],
             EpochFenceReadGuard::class => [FencesReads::class],
             AccessScopeQueryFilter::class => [FiltersAccessQueries::class],
             Tx0GuardBeforeHook::class => [BeforeHook::class, FiltersAccessQueries::class],
@@ -124,8 +123,8 @@ final class AzGuardSpiBindingContractTest extends TestCase
         self::assertFalse($overQuota->exemptsSuperAdmin());
 
         $catalog = new CompiledPermissionCatalog(
-            version: 1,
-            catalogHash: str_repeat('a', 64),
+            catalogSha256: str_repeat('a', 64),
+            epochTag: 'v1',
             permissions: [
                 'construction.site.manage' => new CompiledPermissionEntry(
                     key: 'construction.site.manage',
@@ -196,7 +195,7 @@ final class AzGuardSpiBindingContractTest extends TestCase
         $options = AzGuardOptions::fromArray($azguardConfig);
         self::assertFalse($options->scheduleEnabled());
         self::assertSame('uuid', $options->hostKeys());
-        self::assertSame(FourEpochCacheKeySaltProvider::class, $azguardConfig['cache']['salt_provider']);
+        self::assertSame(FourEpochCacheKeySaltProvider::class, $azguardConfig['sources']['dynamic_roles']['four_epoch_salt_provider']);
 
         $source = new DatabaseDynamicRoleSource(new \Illuminate\Container\Container());
         self::assertSame(Volatility::Volatile, $source->volatility());
@@ -374,8 +373,12 @@ final class AzGuardSpiBindingContractTest extends TestCase
     private function makeEloquentBuilder(): Builder
     {
         $conn = $this->createMock(IlluminateConnection::class);
+        $resolver = new \Illuminate\Database\ConnectionResolver(['pgsql' => $conn]);
+        $resolver->setDefaultConnection('pgsql');
+        Model::setConnectionResolver($resolver);
         $grammar = new PostgresGrammar($conn);
-        $query = new QueryBuilder($conn, $grammar, new PostgresProcessor());
+        $conn->method('query')->willReturnCallback(static fn (): QueryBuilder => new QueryBuilder($conn, $grammar, new PostgresProcessor()));
+        $query = $conn->query();
         $query->from('org.departments');
         $builder = new Builder($query);
         $builder->setModel(new class extends Model {

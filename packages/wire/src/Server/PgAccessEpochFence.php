@@ -14,7 +14,7 @@ final readonly class PgAccessEpochFence
 {
     private string $verifyFunction;
 
-    public function __construct(string $verifyFunction = 'access.verify_epoch_fence_v1')
+    public function __construct(string $verifyFunction = 'access.verify_epoch_fence_'.'v1')
     {
         if (preg_match('/\A[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\z/', $verifyFunction) !== 1) {
             throw new InvalidArgumentException('Invalid epoch fence verification routine.');

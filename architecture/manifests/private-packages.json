@@ -230,7 +230,7 @@
       "local_path": "~/projects/packages/azguard",
       "url": "https://github.com/axiomasoft/azguard.git",
       "base_sha": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
-      "commit": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
+      "commit": "72c7174ed2ef72e697d148e1983a3bc0ed22c257",
       "token_env": "AZGUARD_TOKEN",
       "consumers": [
         "crm",
@@ -272,7 +272,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "f161ea02d59715d71c605e696b9512b3f98ede0f",
+      "tree_sha256": "459dc4b1660d223db35605ec97987444fb6fa035",
       "branch": "main",
       "worktree_clean": true
     },
@@ -283,7 +283,7 @@
       "local_path": "~/projects/packages/tariffler",
       "url": "https://github.com/axiomasoft/tariffler.git",
       "base_sha": "18b6044103f86be9178147e533b6e89079f47ccd",
-      "commit": "18b6044103f86be9178147e533b6e89079f47ccd",
+      "commit": "6cedbc6cae105875cf68e4f64a029d99acea68b3",
       "token_env": "TARIFFLER_TOKEN",
       "consumers": [
         "central"
@@ -333,7 +333,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "57de37a48ba7270648c1fc0e5ac6d4542d249bc6",
+      "tree_sha256": "f1d0707856c898c8785482de1f974656cc61c1c9",
       "branch": "main",
       "worktree_clean": true
     },
@@ -595,7 +595,7 @@
       "local_path": "~/projects/packages/vaulter",
       "url": "https://github.com/axiomasoft/vaulter.git",
       "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
-      "commit": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
+      "commit": "30ebf5d0136a37c67370ef82365c60464c095d72",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -653,7 +653,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "53dd6d1d1b49fc85617b8252c20107980fcbeefb",
+      "tree_sha256": "ae62ba1207786cddd27013c63e71eef15e5433bf",
       "branch": "main",
       "worktree_clean": true
     },
@@ -934,7 +934,11 @@
         },
         {
           "name": "agentools/chatom",
-          "subdir": "integrations/agentools-chatom"
+          "subdir": "integrations/agentools-chatom",
+          "version": "0.1.0",
+          "consumers": [
+            "ai"
+          ]
         }
       ],
       "artifact_kind": "composer",
@@ -1019,7 +1023,7 @@
       "local_path": "~/projects/packages/knowkit",
       "url": "https://github.com/axiomasoft/knowkit.git",
       "base_sha": "a84735fe9ba5f8ed6563bd32360a24be2dbe8e4b",
-      "commit": "a84735fe9ba5f8ed6563bd32360a24be2dbe8e4b",
+      "commit": "1029ac9a84f457474fac3c953b298b8924ede3ac",
       "token_env": "KNOWKIT_TOKEN",
       "consumers": [
         "ai"
@@ -1113,7 +1117,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "549ecb4a28702ea1511319b9a8786d2a86c07cd6",
+      "tree_sha256": "8b11b20d74227ca9db71d420b20a696b8ea40929",
       "branch": "main",
       "worktree_clean": true
     },
@@ -1124,7 +1128,7 @@
       "local_path": "~/projects/packages/agentools",
       "url": "https://github.com/axiomasoft/agentools.git",
       "base_sha": "c35c2762ee693eb75f29208806cb5e4665c97413",
-      "commit": "325a05ecb0123f6bf410fdfafdc3b599dc29a700",
+      "commit": "8c3126d9219aa7cc1f12cbd6698dbc9acea03805",
       "token_env": "AGENTOOLS_TOKEN",
       "consumers": [
         "files",
@@ -1203,7 +1207,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "8653e483a8b07cca1b3069a24e195bbfab921f81",
+      "tree_sha256": "dd4dba146acabe70f89c409800cb247c4714d96c",
       "branch": "main",
       "worktree_clean": true
     },

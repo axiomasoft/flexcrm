@@ -27,8 +27,9 @@ final class SmartProcessFieldValidationTest extends TestCase
         $validator = new CustomFieldValidator();
         self::assertSame(['field_key' => $valid], $validator->validate(['field_key' => $valid], ['field_key' => $definition], 'new'));
 
-        $this->expectExceptionMessage('sp_invalid_custom_field');
-        $validator->validateValue($definition, $invalid);
+        $this->assertThrowsLegacyCode('sp_invalid_custom_field', static function () use ($validator, $definition, $invalid): void {
+            $validator->validateValue($definition, $invalid);
+        });
     }
 
     public static function fieldTypes(): iterable
@@ -51,17 +52,19 @@ final class SmartProcessFieldValidationTest extends TestCase
 
     public function testRejectsIllegalIndexDefinitions(): void
     {
-        $this->expectExceptionMessage('sp_invalid_field_definition');
-        new FieldDefinition('field_key', FieldType::Money, false, [], [], null, true, true, false);
+        $this->assertThrowsLegacyCode('sp_invalid_field_definition', static function (): void {
+            new FieldDefinition('field_key', FieldType::Money, false, [], [], null, true, true, false);
+        });
     }
 
     public function testRejectsUnknownCurrency(): void
     {
-        $this->expectExceptionMessage('sp_invalid_custom_field');
-        (new CustomFieldValidator())->validateValue(
-            new FieldDefinition('field_key', FieldType::Money, false, [], [], null, true, false, false),
-            ['amount_minor' => 12, 'currency' => 'ZZZ'],
-        );
+        $this->assertThrowsLegacyCode('sp_invalid_custom_field', static function (): void {
+            (new CustomFieldValidator())->validateValue(
+                new FieldDefinition('field_key', FieldType::Money, false, [], [], null, true, false, false),
+                ['amount_minor' => 12, 'currency' => 'ZZZ'],
+            );
+        });
     }
 
     public function testRequiresStageFieldsButAcceptsZero(): void
@@ -69,8 +72,9 @@ final class SmartProcessFieldValidationTest extends TestCase
         $validator = new CustomFieldValidator();
         $field = new FieldDefinition('field_key', FieldType::Integer, false, ['won'], [], 0, true, false, false);
         self::assertSame(['field_key' => 0], $validator->validate([], ['field_key' => $field], 'won', applyDefaults: true));
-        $this->expectExceptionMessage('sp_required_custom_field');
-        $validator->validate([], ['field_key' => $field], 'won');
+        $this->assertThrowsLegacyCode('sp_required_custom_field', static function () use ($validator, $field): void {
+            $validator->validate([], ['field_key' => $field], 'won');
+        });
     }
 
     public function testOnlyReadyIndexesEnterTheSavedViewAllowlist(): void
@@ -85,8 +89,19 @@ final class SmartProcessFieldValidationTest extends TestCase
     public function testRawRequestRejectsFractionalMinorUnits(): void
     {
         $request = Request::create('/', 'POST', content: '{"title":"Money","data":{"paid":{"amount_minor":1.5,"currency":"RUB"}}}');
-        $this->expectExceptionMessage('validation_failed');
-        SmartProcessRequest::record($request, true);
+        $this->assertThrowsLegacyCode('validation_failed', static function () use ($request): void {
+            SmartProcessRequest::record($request, true);
+        });
+    }
+
+    private function assertThrowsLegacyCode(string $expectedCode, callable $fn): void
+    {
+        try {
+            $fn();
+            self::fail("Expected DomainProblem with legacy code {$expectedCode}.");
+        } catch (DomainProblem $problem) {
+            self::assertSame($expectedCode, $problem->legacyV1Code());
+        }
     }
 
     public function testProjectionFiltersNormalizeTextAndUtcDates(): void

@@ -29,9 +29,12 @@ final readonly class PgAuditLog implements AuditLogRepository
     public function append(ScopeContext $scope, array $row, ?string $inputHash = null): string
     {
         AuditScope::requireBound($scope);
+        $digest = $inputHash ?? hash('sha256', $this->canonical->encode($row));
+        if ($this->db->transactionLevel() > 0) {
+            return $this->appendInScope($row, $digest);
+        }
 
-        return TenantSqlTransaction::run($this->db, $scope, fn () => $this->appendInScope($row,
-            $inputHash ?? hash('sha256', $this->canonical->encode($row))));
+        return TenantSqlTransaction::run($this->db, $scope, fn () => $this->appendInScope($row, $digest));
     }
 
     public function replay(ScopeContext $scope, string $operationId, string $inputHash): ?string

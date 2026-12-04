@@ -9,6 +9,7 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\KeyRingInterface;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
 use FlexChassis\Wire\Testing\ContractDouble;
@@ -90,8 +91,8 @@ final class WireEntityAclAuthorityTest extends TestCase
 
     private static function assertCompanyScope(WireCall $call): void
     {
-        self::assertSame(ScopeMode::Scoped, $call->context->companyMode);
-        self::assertSame(Fixture::COMPANY_A, $call->context->companyId);
+        self::assertSame(ScopeMode::Scoped, $call->context->scopeMode);
+        self::assertSame(Fixture::COMPANY_A, $call->context->scopeId);
         self::assertSame(Fixture::ACTOR, $call->context->actorId);
         self::assertSame(Fixture::ROLE, $call->context->activeRoleId);
     }
@@ -111,8 +112,8 @@ final class WireEntityAclAuthorityTest extends TestCase
         $keys->method('signingKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $keys->method('verificationKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
-        $comms = new WireProtocol(new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central'), $keys);
-        $crm = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', $cells, 'central'), $keys);
+        $comms = new WireProtocol(new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode'), $keys);
+        $crm = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', $cells, 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode'), $keys, nonceStore: new InMemoryRingNonceStore());
         $rpc = new WireOperation('crm.access.'.$operation, 'POST', '/internal/v1/access/'.$operation, mutation: false);
         $database = $this->createStub(DatabaseManager::class);
         $database->method('getConnections')->willReturn([]);

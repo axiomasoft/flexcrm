@@ -7,7 +7,7 @@ namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 use AzGuard\Authorization\Internal\Query\PredicateCompiler;
 use AzGuard\AzGuard;
 use AzGuard\Contracts\Authorization\EvaluationContext;
-use AzGuard\Contracts\Sources\DynamicRoleSource;
+use AzGuard\Contracts\Sources\ProvidesGrants;
 use AzGuard\Kernel\Decision\AccessRequest;
 use AzGuard\Kernel\Decision\DecisionReason;
 use AzGuard\Kernel\Identity\AccessScope;
@@ -131,7 +131,7 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
         $panel = $this->app->make(AzGuard::class)->panel('crm')->definition();
         $sources = array_column($panel->sources(), null, 'id');
         self::assertSame(DatabaseDynamicRoleSource::class, $sources['dynamic_roles']->class);
-        self::assertContains(DynamicRoleSource::class, $sources['dynamic_roles']->capabilities);
+        self::assertContains(ProvidesGrants::class, $sources['dynamic_roles']->capabilities);
         self::assertFalse($this->app->make(TariffEntitlementRestriction::class)->exemptsSuperAdmin());
         self::assertSame('tenant', $this->app['config']->get('database.default'));
         $config = $this->app['config']->get('azguard');

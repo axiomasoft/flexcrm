@@ -54,8 +54,8 @@ use FlexCrm\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';
-require_once dirname(__DIR__, 4).'/SavedViews/src/Domain/Contracts/WakeupIntent.php';
-require_once dirname(__DIR__, 4).'/SavedViews/src/Domain/Contracts/WakeupDispatcher.php';
+require_once dirname(__DIR__, 4).'/crm/SavedViews/src/Domain/Contracts/WakeupIntent.php';
+require_once dirname(__DIR__, 4).'/crm/SavedViews/src/Domain/Contracts/WakeupDispatcher.php';
 
 final class TaskRruleAndDurationSecondsTest extends TestCase
 {

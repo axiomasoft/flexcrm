@@ -73,7 +73,7 @@ final readonly class TariffQuoteLine
     {
         return [
             'discountable' => $this->discountable,
-            'exact_net_rational' => $this->exactNetMinor->simplified()->__toString(),
+            'exact_net_rational' => $this->exactNetMinor->__toString(),
             'gross_minor' => $this->gross->toInt(),
             'line_key' => $this->lineKey,
             'line_kind' => $this->lineKind,

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/access-catalog.schema.json",
+  "title": "FlexCrmAccessCatalogManifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "catalog_sha256",
+    "epoch_tag",
+    "legacy_aliases",
+    "permissions",
+    "presets"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "catalog_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "epoch_tag": { "type": "string", "minLength": 1 },
+    "legacy_aliases": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "key",
+          "domain",
+          "owner_module",
+          "title",
+          "description",
+          "risk_class",
+          "sensitive",
+          "is_system_capability",
+          "grantable_to_custom_roles",
+          "requires_app_seat",
+          "supported_scopes",
+          "fls_fields",
+          "legacy_aliases"
+        ],
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "domain": { "type": "string", "minLength": 1 },
+          "owner_module": { "type": "string", "minLength": 1 },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "risk_class": { "type": "string" },
+          "sensitive": { "type": "boolean" },
+          "is_system_capability": { "type": "boolean" },
+          "grantable_to_custom_roles": { "type": "boolean" },
+          "requires_app_seat": { "type": "boolean" },
+          "tariff_slot": { "type": ["string", "null"] },
+          "supported_scopes": { "type": "array", "items": { "type": "string" } },
+          "fls_fields": { "type": "array", "items": { "type": "string" } },
+          "legacy_aliases": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "presets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "preset_key",
+          "role_code",
+          "name",
+          "hierarchy_rank",
+          "scope_ceiling",
+          "assign_by_default",
+          "requires_app_seat",
+          "preset_hash",
+          "permission_keys",
+          "grants"
+        ],
+        "properties": {
+          "preset_key": { "type": "string", "minLength": 1 },
+          "role_code": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "hierarchy_rank": { "type": "integer" },
+          "scope_ceiling": { "type": "string" },
+          "assign_by_default": { "type": "boolean" },
+          "requires_app_seat": { "type": "boolean" },
+          "required_app_slot": { "type": ["string", "null"] },
+          "target_archetype": { "type": ["string", "null"] },
+          "preset_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "permission_keys": { "type": "array", "items": { "type": "string" } },
+          "grants": { "type": "object" }
+        }
+      }
+    }
+  }
+}

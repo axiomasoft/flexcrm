@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/schedules.schema.json",
+  "title": "FlexCrmSchedulesManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "always_on_one_server", "lock_store", "cells"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "type": "integer", "const": 1 },
+    "always_on_one_server": { "type": "boolean" },
+    "lock_store": { "type": "string", "minLength": 1 },
+    "cells": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]{1,31}$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scheduler_service",
+            "worker_role",
+            "lock_store",
+            "always_on_one_server",
+            "tasks"
+          ],
+          "properties": {
+            "scheduler_service": { "type": "string", "minLength": 1 },
+            "worker_role": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{1,62}$" },
+            "lock_store": { "type": "string", "minLength": 1 },
+            "always_on_one_server": { "type": "boolean" },
+            "tasks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "kind",
+                  "target",
+                  "cron",
+                  "without_overlapping_minutes",
+                  "on_one_server"
+                ],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "kind": { "type": "string", "enum": ["callback", "command", "job"] },
+                  "target": { "type": "string", "minLength": 1 },
+                  "cron": { "type": "string", "minLength": 1 },
+                  "without_overlapping_minutes": { "type": "integer", "minimum": 1 },
+                  "on_one_server": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

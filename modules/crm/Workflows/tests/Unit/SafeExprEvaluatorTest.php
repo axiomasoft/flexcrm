@@ -40,8 +40,12 @@ final class SafeExprEvaluatorTest extends TestCase
     #[DataProvider('invalidExpressions')]
     public function testRuntimeRejectsInvalidExpressions(array $syntax): void
     {
-        $this->expectExceptionMessage('WFL_GRAPH_INVALID_EXPR');
-        (new SafeExprEvaluator())->evaluate($syntax, []);
+        try {
+            (new SafeExprEvaluator())->evaluate($syntax, []);
+            self::fail('Expected DomainProblem with legacy code WFL_GRAPH_INVALID_EXPR.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('WFL_GRAPH_INVALID_EXPR', $problem->legacyV1Code());
+        }
     }
 
     public static function invalidExpressions(): iterable

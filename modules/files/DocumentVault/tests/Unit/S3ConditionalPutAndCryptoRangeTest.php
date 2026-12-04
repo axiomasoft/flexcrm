@@ -41,8 +41,8 @@ use RuntimeException;
 use Vaulter\Configuration\VaulterOptions;
 use Vaulter\Drive\Configuration\DriveOptions;
 use Vaulter\Drive\Content\ContentDelivery;
-use Vaulter\Drive\Contracts\Deletion\DriveContext;
-use Vaulter\Drive\Exceptions\Nodes\NodeDeletionBlockedException;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\DriveContext;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionBlockedException;
 use Vaulter\Drive\Exceptions\Profiles\ProfileRestrictionException;
 use Vaulter\Drive\Models\Drive;
 use Vaulter\Drive\Models\FileRevision;
@@ -137,6 +137,12 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
     public function testDirectUrlRejectsEncryptedBlobEvenWithDirectSigningEnabled(): void
     {
         VaultDatabaseFixture::run($this, function (Application $app, Connection $db): void {
+            $db->table('v_drives')->where('id', VaultDatabaseFixture::DRIVE)->update([
+                'profile' => 'company',
+                'owner_type' => 'org_company',
+                'owner_id' => FilesTestScope::COMPANY,
+            ]);
+            $db->table('v_nodes')->where('id', VaultDatabaseFixture::NODE)->update(['profile' => 'company']);
             $app->make('config')->set('vaulter-drive.downloads.delivery_mode', 'direct_signed');
             $signer = $this->createMock(DirectContentUrlSigner::class);
             $signer->expects(self::once())->method('sign')->willReturnCallback(
@@ -184,7 +190,7 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
             accountId: $zero,
             activeCompanyId: $zero,
             companyMode: 'company',
-            visibleCompanyIds: [],
+            visibleCompanyIds: [$zero->toString()],
             actorUserId: $zero,
             activeRoleId: null,
             orgScopeLtree: null,
@@ -198,7 +204,7 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
         );
 
         try {
-            $action->execute(new IssueDownloadGrantInput('node', 301), $ctx);
+            (void) $action->execute(new IssueDownloadGrantInput('node', 301), $ctx);
             self::fail('TTL 301 must be rejected with 422.');
         } catch (DomainProblem $problem) {
             self::assertSame(422, $problem->httpStatus());

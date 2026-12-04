@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use AzGuard\Contracts\Authorization\EvaluationContext;
-use AzGuard\Contracts\CacheKeySaltProvider;
 use Closure;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
@@ -16,7 +15,7 @@ use Throwable;
  * Live `AzGuard\Contracts\CacheKeySaltProvider` returning the canonical 7-component 4-epoch salt
  * (`acc`, `cmp`, `role`, `rev`, `pol`, `rol`, `seat`) for O(1) cache invalidation without `KEYS`/`SCAN` (`ADR-N16`, `S05 §2.1`).
  */
-final readonly class FourEpochCacheKeySaltProvider implements CacheKeySaltProvider
+final readonly class FourEpochCacheKeySaltProvider
 {
     /**
      * @param ?Closure(EvaluationContext): array{account_id: string, company_id: string, active_role_id: string, epochs: EpochVector} $contextResolver

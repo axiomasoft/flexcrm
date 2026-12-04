@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
-use AzGuard\Contracts\Storage\TransactionContextInitializer;
 use Closure;
 use FlexChassis\Kernel\Database\TenantBindingMismatchException;
 use FlexChassis\Kernel\Problem\DomainProblem;
@@ -40,7 +39,7 @@ use PDO;
  *     expected_recovery_generation?: ?string
  * }
  */
-final readonly class FlexCrmGucTransactionInitializer implements TransactionContextInitializer
+final readonly class FlexCrmGucTransactionInitializer
 {
     /** @var list<string> */
     public const array CANONICAL_GUCS = [

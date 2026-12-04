@@ -76,7 +76,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
 
             $gate = new RedisSignedEntitlementGate(
                 redis: $redis,
-                hygiene: new ConnectionHygiene(),
+                hygiene: new ConnectionHygiene($this->dbStub()),
                 secretDir: $secretDir,
                 allowedKeyIds: [self::KEY_ID],
                 redisConnection: 'central_pool',
@@ -133,7 +133,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
 
         $gate = new RedisSignedEntitlementGate(
             redis: $redis,
-            hygiene: new ConnectionHygiene(),
+            hygiene: new ConnectionHygiene($this->dbStub()),
             secretDir: $missingDir,
             allowedKeyIds: [self::KEY_ID],
             jcs: $jcs,
@@ -184,7 +184,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
 
             $gate = new RedisSignedEntitlementGate(
                 redis: $redis,
-                hygiene: new ConnectionHygiene(),
+                hygiene: new ConnectionHygiene($this->dbStub()),
                 secretDir: $secretDir,
                 allowedKeyIds: [self::KEY_ID],
                 jcs: $jcs,
@@ -202,8 +202,9 @@ final class RedisSignedEntitlementGateTest extends TestCase
     {
         $app = new Application(sys_get_temp_dir());
         $app->instance('redis', $this->createStub(RedisFactory::class));
-        $app->instance(ConnectionHygiene::class, new ConnectionHygiene());
-        $app->instance(DatabaseManager::class, $this->createStub(DatabaseManager::class));
+        $db = $this->dbStub();
+        $app->instance(ConnectionHygiene::class, new ConnectionHygiene($db));
+        $app->instance(DatabaseManager::class, $db);
 
         CellRuntimeBindings::register(
             $app,
@@ -218,6 +219,14 @@ final class RedisSignedEntitlementGateTest extends TestCase
         self::assertInstanceOf(PgAccessEpochFence::class, $app->make(PgAccessEpochFence::class));
         self::assertInstanceOf(WireHeaderConfig::class, $app->make(WireHeaderConfig::class));
         self::assertInstanceOf(WireClient::class, $app->make(WireClient::class));
+    }
+
+    private function dbStub(): DatabaseManager
+    {
+        $db = $this->createStub(DatabaseManager::class);
+        $db->method('getConnections')->willReturn([]);
+
+        return $db;
     }
 
     private function tempDir(): string

@@ -47,11 +47,9 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
         $occurred = new DateTimeImmutable('2026-06-15T10:00:00+00:00');
 
         // Standard 402-FZ primary accounting document (КС-2) -> >= 5 years
-        $ks2Envelope = new EventEnvelope(
+        $ks2Envelope = $this->makeEnvelope(
             eventId: '01950000-0000-7000-8000-000000000101',
             eventType: 'core.finance.document_ready.v1',
-            accountId: self::ACCOUNT_ID,
-            scopeId: self::COMPANY_ID,
             originScopeType: 'crm.document',
             originScopeId: self::NODE_ID,
             actorId: self::PLACER_ID,
@@ -64,14 +62,12 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
             ],
             occurredAt: $occurred,
         );
-        $consumer->handle(new ConsumedDelivery(1, $ks2Envelope));
+        $consumer->handle($this->makeDelivery('1', $ks2Envelope));
 
         // Pledge contract (договор залога) -> 10 years
-        $pledgeEnvelope = new EventEnvelope(
+        $pledgeEnvelope = $this->makeEnvelope(
             eventId: '01950000-0000-7000-8000-000000000102',
             eventType: 'core.finance.document_ready.v1',
-            accountId: self::ACCOUNT_ID,
-            scopeId: self::COMPANY_ID,
             originScopeType: 'crm.contract',
             originScopeId: self::PLEDGE_NODE_ID,
             actorId: self::PLACER_ID,
@@ -84,7 +80,7 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
             ],
             occurredAt: $occurred,
         );
-        $consumer->handle(new ConsumedDelivery(2, $pledgeEnvelope));
+        $consumer->handle($this->makeDelivery('2', $pledgeEnvelope));
 
         self::assertCount(2, $repo->holds);
         $holds = array_values($repo->holds);
@@ -107,7 +103,7 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
         $now = new DateTimeImmutable('2026-12-04T07:00:00+00:00');
         $placerCtx = $this->makeContext(self::PLACER_ID, 'idem-place-0001');
 
-        $retainUntil = $now->modify('+5 years');
+        $retainUntil = $now->modify('+5 years +2 hours');
         $placeDigest = JcsDigest::ofCanonical($jcs->canonicalizeValue([
             'account_id' => self::ACCOUNT_ID,
             'company_id' => self::COMPANY_ID,
@@ -129,6 +125,7 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
             holdCategory: '402fz_accounting_primary',
             legalBasisCode: 'fz402_art29',
             reason: 'Primary accounting contract KS-2 retention under 402-FZ Art. 29.',
+            retainUntilIso: $retainUntil->format(DATE_ATOM),
             retentionYears: 5,
             externalRef: 'contract-2026-01',
             confirmationToken: $placeTicket,
@@ -207,11 +204,9 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
         self::assertSame(['files.legal_hold.placed.v1', 'files.legal_hold.released.v1'], $repo->outboxEvents);
 
         // Consumer returns blocked item to pending_eval
-        $reevalConsumer->handle(new ConsumedDelivery(10, new EventEnvelope(
+        $reevalConsumer->handle($this->makeDelivery('10', $this->makeEnvelope(
             eventId: '01950000-0000-7000-8000-000000000103',
             eventType: 'files.legal_hold.released.v1',
-            accountId: self::ACCOUNT_ID,
-            scopeId: self::COMPANY_ID,
             originScopeType: 'files.legal_hold',
             originScopeId: $placed->legalHoldId,
             actorId: self::RELEASER_ID,
@@ -430,6 +425,60 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
             deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
+        );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function makeEnvelope(
+        string $eventId,
+        string $eventType,
+        string $originScopeType,
+        string $originScopeId,
+        string $actorId,
+        array $payload,
+        DateTimeImmutable $occurredAt,
+    ): EventEnvelope {
+        $jcs = new JcsCanonicalizer();
+
+        return new EventEnvelope(
+            eventId: $eventId,
+            eventType: $eventType,
+            schemaVersion: 1,
+            occurredAt: $occurredAt,
+            producerCell: 'files',
+            routingScope: 'intra_account',
+            accountId: self::ACCOUNT_ID,
+            scopeId: self::COMPANY_ID,
+            originScopeType: $originScopeType,
+            originScopeId: $originScopeId,
+            actorType: 'human',
+            actorId: $actorId,
+            activeRoleId: '01950000-0000-7000-8000-000000000099',
+            orderingKey: $originScopeType.':'.$originScopeId,
+            orderingSeq: 1,
+            revision: 1,
+            payloadSha256: JcsDigest::ofCanonical($jcs->canonicalizeValue($payload))->value,
+            traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
+            causationId: null,
+            correlationId: null,
+            payload: $payload,
+        );
+    }
+
+    private function makeDelivery(string $deliveryId, EventEnvelope $envelope): ConsumedDelivery
+    {
+        $ts = $envelope->occurredAt->format(DATE_ATOM);
+
+        return new ConsumedDelivery(
+            deliveryId: $deliveryId,
+            deliveryCreatedAtRaw: $ts,
+            eventId: $envelope->eventId,
+            eventCreatedAtRaw: $ts,
+            leaseToken: 'lease-'.$deliveryId,
+            workerFencingToken: 1,
+            attempts: 1,
+            outOfOrderDeferrals: 0,
+            envelope: $envelope,
         );
     }
 }

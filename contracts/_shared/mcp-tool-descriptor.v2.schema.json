@@ -155,6 +155,58 @@
       "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$"
     }
   },
+  "examples": [
+    {
+      "schema_version": 2,
+      "name": "crm_deal_get",
+      "x-flexcrm-logical-tool": "crm.deal_get",
+      "operation_id": "crm.deals.get",
+      "handler_fqcn": "FlexCrm\\Modules\\Sales\\Application\\Queries\\GetDealQuery",
+      "module": "sales",
+      "owner_cell": "crm",
+      "description": "Fetch a single CRM deal by its identifier.",
+      "pinned": false,
+      "deferred": false,
+      "cache_scope": "company",
+      "risk_mode": "read",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation_policy": {
+        "mode": "none",
+        "ttl_seconds": null,
+        "four_eyes_required": false
+      },
+      "required_tariff_slot": "plan:base",
+      "required_tariff_feature": null,
+      "required_app_seat": null,
+      "required_permissions": [
+        "crm.deals.read"
+      ],
+      "taint_category": "safe_internal",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deal_id": {
+            "type": "string"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "contract_hash": "jcs-sha256-v1:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
   "$defs": {
     "ForbiddenBoundaryPropertyNames": {
       "not": {

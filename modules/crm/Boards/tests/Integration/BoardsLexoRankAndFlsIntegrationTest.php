@@ -549,7 +549,7 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
                     return null;
                 }
 
-                public function select($query, $bindings = [], $useReadPdo = true): array
+                public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
                 {
                     $sql = (string) $query;
                     if (str_contains($sql, 'FOR UPDATE SKIP LOCKED')) {
@@ -578,7 +578,7 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
                     return [];
                 }
 
-                public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+                public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
                 {
                     yield from [];
                 }
@@ -641,6 +641,11 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
                 public function pretend(Closure $callback): array
                 {
                     return [];
+                }
+
+                public function getDatabaseName(): string
+                {
+                    return 'acc_test';
                 }
             };
         };
@@ -908,14 +913,14 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
                 return null;
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $this->sqlRef[] = (string) $query;
 
                 return [];
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 yield from [];
             }
@@ -986,6 +991,11 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
             public function pretend(Closure $callback): array
             {
                 return [];
+            }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
             }
         };
     }
@@ -1060,7 +1070,7 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
                 return $stmt->fetchColumn();
             }
 
-            public function select($query, $bindings = [], $useReadPdo = true): array
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $stmt = $this->pdo->prepare((string) $query);
                 $stmt->execute($this->prepareBindings($bindings));
@@ -1068,7 +1078,7 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
                 return $stmt->fetchAll(PDO::FETCH_OBJ);
             }
 
-            public function cursor($query, $bindings = [], $useReadPdo = true): Generator
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
             {
                 foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
                     yield $row;
@@ -1161,6 +1171,11 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
             public function pretend(Closure $callback): array
             {
                 return [];
+            }
+
+            public function getDatabaseName(): string
+            {
+                return 'acc_test';
             }
         };
     }

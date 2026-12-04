@@ -14,10 +14,17 @@ use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningServiceProvider;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
 use FlexCrm\Modules\Billing\Infrastructure\Schedule\TarifflerDunningSyncBridge;
+use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\ServiceProvider;
 use Tariffler\Core\Data\AdminProof;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Enums\OverrideAction;
+use Tenant\Contracts\Runtime\TenantRuntime;
+use Tenant\Data\Context\ContextState;
+use Tenant\Data\Context\Purpose;
+use Tenant\Data\Context\Selection;
+use Tenant\Data\Runtime\FrameToken;
+use Tenant\Laravel\Http\ContextRequestBoundary;
 
 // Central composes the metering port with the existing account entitlement authority.
 if (!class_exists(CentralAiMeteringAuthorityServiceProvider::class, false)) {
@@ -78,9 +85,73 @@ if (!class_exists(CentralBillingEntitlementsServiceProvider::class, false)) {
     }
 }
 
+if (!class_exists(CentralContextBoundaryServiceProvider::class, false)) {
+    final class CentralContextBoundaryServiceProvider extends ServiceProvider
+    {
+        public function register(): void
+        {
+            $this->app->singleton(ContextRequestBoundary::class, static function ($app): ContextRequestBoundary {
+                $runtime = $app->bound(TenantRuntime::class)
+                    ? $app->make(TenantRuntime::class)
+                    : new class implements TenantRuntime {
+                        public function current(): ContextState
+                        {
+                            return ContextState::central(new Purpose('central:http'));
+                        }
+
+                        public function enter(Selection $selection, Purpose $purpose): FrameToken
+                        {
+                            return new FrameToken('central');
+                        }
+
+                        public function run(Selection $selection, Purpose $purpose, Closure $callback): mixed
+                        {
+                            return $callback($this->current());
+                        }
+
+                        public function restore(FrameToken $token): void {}
+                    };
+
+                return new ContextRequestBoundary(
+                    $runtime,
+                    $app,
+                    static fn (): Selection => Selection::central(),
+                );
+            });
+        }
+    }
+}
+
+if (!class_exists(CentralTarifflerMigrationPrunerServiceProvider::class, false)) {
+    final class CentralTarifflerMigrationPrunerServiceProvider extends ServiceProvider
+    {
+        public function boot(): void
+        {
+            $prune = static function (Migrator $migrator): void {
+                $ref = new ReflectionProperty($migrator, 'paths');
+                $paths = array_values(array_filter(
+                    $migrator->paths(),
+                    static fn (string $path): bool => !str_contains(str_replace('\\', '/', $path), '/tariffler/')
+                        && !str_contains(str_replace('\\', '/', realpath($path) ?: $path), '/tariffler/'),
+                ));
+                $ref->setValue($migrator, $paths);
+            };
+
+            $this->app->booted(function () use ($prune): void {
+                $this->app->afterResolving('migrator', $prune);
+                if ($this->app->resolved('migrator')) {
+                    $prune($this->app->make('migrator'));
+                }
+            });
+        }
+    }
+}
+
 return [
+    CentralContextBoundaryServiceProvider::class,
     GlobalIdentityServiceProvider::class,
     EntitlementsServiceProvider::class,
+    CentralTarifflerMigrationPrunerServiceProvider::class,
     CentralAiMeteringAuthorityServiceProvider::class,
     AiMeteringServiceProvider::class,
     ProvisioningServiceProvider::class,

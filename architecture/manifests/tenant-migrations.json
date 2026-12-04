@@ -1,1680 +1,1698 @@
 {
-    "$schema": "../schemas/tenant-migrations.schema.json",
-    "schema_version": 1,
-    "target_pg_major": 19,
-    "tracking_table": {
-        "schema": "meta",
-        "table": "schema_migrations"
+  "$schema": "../schemas/tenant-migrations.schema.json",
+  "schema_version": 1,
+  "target_pg_major": 19,
+  "tracking_table": {
+    "schema": "meta",
+    "table": "schema_migrations"
+  },
+  "role_contours": {
+    "crm_core": {
+      "cells": [
+        "meta",
+        "crm",
+        "vertical"
+      ],
+      "owner": "crm_core_owner",
+      "migrator": "crm_core_migrator",
+      "maintenance": "crm_core_maintenance",
+      "runtime": "crm_core_runtime",
+      "worker": "crm_core_worker",
+      "owned_schemas": [
+        "meta",
+        "ext",
+        "public",
+        "org",
+        "access",
+        "settings",
+        "entities",
+        "views",
+        "projects",
+        "boards",
+        "smart_process",
+        "workflows",
+        "sales",
+        "crm",
+        "tasks",
+        "calendar",
+        "attendance",
+        "office_ops",
+        "commerce",
+        "mod",
+        "vert_construction",
+        "vert_hospitality"
+      ]
     },
-    "role_contours": {
-        "crm_core": {
-            "cells": [
-                "meta",
-                "crm",
-                "vertical"
-            ],
-            "owner": "crm_core_owner",
-            "migrator": "crm_core_migrator",
-            "maintenance": "crm_core_maintenance",
-            "runtime": "crm_core_runtime",
-            "worker": "crm_core_worker",
-            "owned_schemas": [
-                "meta",
-                "ext",
-                "public",
-                "org",
-                "access",
-                "settings",
-                "entities",
-                "views",
-                "projects",
-                "boards",
-                "smart_process",
-                "workflows",
-                "sales",
-                "crm",
-                "tasks",
-                "calendar",
-                "attendance",
-                "office_ops",
-                "commerce",
-                "mod",
-                "vert_construction",
-                "vert_hospitality"
-            ]
-        },
-        "office_files": {
-            "cells": [
-                "files"
-            ],
-            "owner": "office_files_owner",
-            "migrator": "office_files_migrator",
-            "maintenance": "office_files_maintenance",
-            "runtime": "office_files_runtime",
-            "worker": "office_files_worker",
-            "owned_schemas": [
-                "files"
-            ]
-        },
-        "messenger": {
-            "cells": [
-                "messenger"
-            ],
-            "owner": "messenger_owner",
-            "migrator": "messenger_migrator",
-            "maintenance": "messenger_maintenance",
-            "runtime": "messenger_runtime",
-            "worker": "messenger_worker",
-            "owned_schemas": [
-                "messenger",
-                "notifications"
-            ]
-        },
-        "feed": {
-            "cells": [
-                "feed"
-            ],
-            "owner": "feed_owner",
-            "migrator": "feed_migrator",
-            "maintenance": "feed_maintenance",
-            "runtime": "feed_runtime",
-            "worker": "feed_worker",
-            "owned_schemas": [
-                "feed",
-                "audit",
-                "integration"
-            ]
-        },
-        "ai_gateway": {
-            "cells": [
-                "ai"
-            ],
-            "owner": "ai_gateway_owner",
-            "migrator": "ai_gateway_migrator",
-            "maintenance": "ai_gateway_maintenance",
-            "runtime": "ai_gateway_runtime",
-            "worker": "ai_gateway_worker",
-            "owned_schemas": [
-                "ai",
-                "ai_agt",
-                "ai_knk",
-                "ai_pxm"
-            ]
-        }
+    "office_files": {
+      "cells": [
+        "files"
+      ],
+      "owner": "office_files_owner",
+      "migrator": "office_files_migrator",
+      "maintenance": "office_files_maintenance",
+      "runtime": "office_files_runtime",
+      "worker": "office_files_worker",
+      "owned_schemas": [
+        "files"
+      ]
     },
-    "phases": [
-        "bootstrap_meta",
-        "kernel_infra",
-        "core_cells",
-        "vertical_packs"
-    ],
-    "migrations": [
-        {
-            "seq": 1,
-            "migration_id": "crm:2026_01_01_000001_create_tenant_meta_journal_and_binding",
-            "cell": "crm",
-            "phase": "bootstrap_meta",
-            "path": "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
-            "checksum_sha256": "fd8e66d220aab9cef633cc8b2713b7fc789b7f674a6502f8495d93ad026395e9",
-            "target_schemas": [
-                "meta",
-                "public"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": []
-        },
-        {
-            "seq": 2,
-            "migration_id": "feed:2026_01_01_000002_integration_schema_installer",
-            "cell": "feed",
-            "phase": "kernel_infra",
-            "path": "packages/outbox/database/migrations/integration_schema_installer.php",
-            "checksum_sha256": "afeee9fa3342cc0fbd495e3e86406d3101cf681d220a83ca025251b730cab4cf",
-            "target_schemas": [
-                "integration"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_01_01_000001_create_tenant_meta_journal_and_binding"
-            ]
-        },
-        {
-            "seq": 3,
-            "migration_id": "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables",
-            "cell": "feed",
-            "phase": "kernel_infra",
-            "path": "apps/feed/database/migrations/2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables.php",
-            "checksum_sha256": "3b73246713e2207e5d63bdcfb44e6969919eac013d550bbbe23038f8f8d150a0",
-            "target_schemas": [
-                "audit"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "feed:2026_01_01_000002_integration_schema_installer"
-            ]
-        },
-        {
-            "seq": 4,
-            "migration_id": "crm:2026_01_01_000002_create_tenant_org_and_rls_helpers",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php",
-            "checksum_sha256": "593f57b959a3f47e1ecb2c35c0a6b4e935a001e7fa914508640f7bd27aa7bf6c",
-            "target_schemas": [
-                "ext",
-                "org"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables"
-            ]
-        },
-        {
-            "seq": 5,
-            "migration_id": "crm:2026_01_01_000003_allow_runtime_entitlement_cache_refresh",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000003_allow_runtime_entitlement_cache_refresh.php",
-            "checksum_sha256": "50e27ec198d47acb7097ecc31da3fdc070209398b6294780094a6c55328c6db7",
-            "target_schemas": [
-                "org"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_01_01_000002_create_tenant_org_and_rls_helpers"
-            ]
-        },
-        {
-            "seq": 6,
-            "migration_id": "crm:2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas.php",
-            "checksum_sha256": "7f972b27765004c826ece9998072c333628d881a4af551adf22782027178b520",
-            "target_schemas": [
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000003_allow_runtime_entitlement_cache_refresh"
-            ]
-        },
-        {
-            "seq": 7,
-            "migration_id": "crm:2026_01_01_000004_create_tenant_entity_quota_counters",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000004_create_tenant_entity_quota_counters.php",
-            "checksum_sha256": "f688af3e5313f5cdb15de3e6ebad889a31578cbe738ce1419c28789a819a3701",
-            "target_schemas": [
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas"
-            ]
-        },
-        {
-            "seq": 8,
-            "migration_id": "crm:2026_01_01_000041_wrap_azguard_access_tables",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000041_wrap_azguard_access_tables.php",
-            "checksum_sha256": "26c6a9929a6314f50232d0e7bd55df9230941fb9cd747e716481958197fd2942",
-            "target_schemas": [
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000004_create_tenant_entity_quota_counters"
-            ]
-        },
-        {
-            "seq": 9,
-            "migration_id": "crm:2026_01_01_000005_wire_org_quota_custody",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000005_wire_org_quota_custody.php",
-            "checksum_sha256": "08dc712456bad037a214fcba28d70a873e6e5cc87f08494cc4bdcd672e9f3682",
-            "target_schemas": [
-                "org",
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_01_01_000041_wrap_azguard_access_tables"
-            ]
-        },
-        {
-            "seq": 10,
-            "migration_id": "crm:2026_01_01_000006_add_org_directory_search_columns",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000006_add_org_directory_search_columns.php",
-            "checksum_sha256": "98af6aac006dd5e76da5800b09488ec7cb0eba16314650380e1ccbf099e64980",
-            "target_schemas": [
-                "org"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_01_01_000005_wire_org_quota_custody"
-            ]
-        },
-        {
-            "seq": 11,
-            "migration_id": "crm:2026_01_01_000007_add_org_member_mutation_functions",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000007_add_org_member_mutation_functions.php",
-            "checksum_sha256": "fff178ce91e73812f43a2dcdea8ad3128d334e838f53dd8043be44c46ecc5a0d",
-            "target_schemas": [
-                "org"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_01_01_000006_add_org_directory_search_columns"
-            ]
-        },
-        {
-            "seq": 12,
-            "migration_id": "crm:2026_01_01_000008_create_tenant_office_ops_calendar_tables",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000008_create_tenant_office_ops_calendar_tables.php",
-            "checksum_sha256": "d38baa416be1d0bb3cf34421008642fdd522b09ee2f426f6e3c701d30bd7aba2",
-            "target_schemas": [
-                "office_ops"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000007_add_org_member_mutation_functions"
-            ]
-        },
-        {
-            "seq": 13,
-            "migration_id": "crm:2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables.php",
-            "checksum_sha256": "96566662fb63f51b287a027fd94cc0b44b8a3252406cce5d7d82f85fc621e701",
-            "target_schemas": [
-                "commerce"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000008_create_tenant_office_ops_calendar_tables"
-            ]
-        },
-        {
-            "seq": 14,
-            "migration_id": "crm:2026_01_01_000091_create_tenant_office_ops_attendance_tables",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_01_01_000091_create_tenant_office_ops_attendance_tables.php",
-            "checksum_sha256": "497bf6e793662cbafa5eb282b7e4d84d325f690a997b1864cb27bd757e492e41",
-            "target_schemas": [
-                "office_ops"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000008_create_tenant_office_ops_calendar_tables"
-            ]
-        },
-        {
-            "seq": 15,
-            "migration_id": "crm:2026_02_01_000001_align_vertical_registry_with_packman",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_02_01_000001_align_vertical_registry_with_packman.php",
-            "checksum_sha256": "f7d3f01c90d3157af15ecd3f65538400bc2f43170602669c0d69d91f73168f6c",
-            "target_schemas": [
-                "org"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_01_01_000091_create_tenant_office_ops_attendance_tables"
-            ]
-        },
-        {
-            "seq": 16,
-            "migration_id": "crm:2026_04_01_000001_create_crm_base_counterparties_and_pipelines",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_01_000001_create_crm_base_counterparties_and_pipelines.php",
-            "checksum_sha256": "cd5bf47a4ebc1e2c5ecc20dbf23017d9f53bdd76e2f35530412d50c9befb9029",
-            "target_schemas": [
-                "crm"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_02_01_000001_align_vertical_registry_with_packman"
-            ]
-        },
-        {
-            "seq": 17,
-            "migration_id": "crm:2026_04_02_000001_create_crm_requests_leads_deals_and_relations",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_02_000001_create_crm_requests_leads_deals_and_relations.php",
-            "checksum_sha256": "b6a80991a4b228b0bd232eb0ded24ff3529f9d3263bb384a6404bf736024280f",
-            "target_schemas": [
-                "crm"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_01_000001_create_crm_base_counterparties_and_pipelines"
-            ]
-        },
-        {
-            "seq": 18,
-            "migration_id": "crm:2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups.php",
-            "checksum_sha256": "0a382ddcaf7ccfbd234567d5ee0e791ac32d803cbfeab0b20aa2107960b6f3aa",
-            "target_schemas": [
-                "crm"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_02_000001_create_crm_requests_leads_deals_and_relations"
-            ]
-        },
-        {
-            "seq": 19,
-            "migration_id": "crm:2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views.php",
-            "checksum_sha256": "8f2895e9666c268d52d4b7d93c9bce6990d0f2e8eda87681f439693f415f4a17",
-            "target_schemas": [
-                "tasks"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups"
-            ]
-        },
-        {
-            "seq": 20,
-            "migration_id": "crm:2026_04_05_000001_create_tasks_core_projects_sprints_and_timelogs",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_05_000001_create_tasks_core_projects_sprints_and_timelogs.php",
-            "checksum_sha256": "a90c00c10e809c8afd9a94e4aeb1a8dc18bfcb864f78c33ab0384e40bddabfee",
-            "target_schemas": [
-                "tasks"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views"
-            ]
-        },
-        {
-            "seq": 21,
-            "migration_id": "crm:2026_04_06_000001_create_tasks_dag_templates_and_recurrence",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_06_000001_create_tasks_dag_templates_and_recurrence.php",
-            "checksum_sha256": "9799269ecf931f246117a3234e725e5ef35777ee4a416cec6304681eae69ff11",
-            "target_schemas": [
-                "tasks"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_05_000001_create_tasks_core_projects_sprints_and_timelogs"
-            ]
-        },
-        {
-            "seq": 22,
-            "migration_id": "crm:2026_04_07_000001_create_dynamic_processes_and_approvals",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_07_000001_create_dynamic_processes_and_approvals.php",
-            "checksum_sha256": "d8b40b71bf7e551f38204505d7e909dbfa06cadb927e82c7df836405ff0653d2",
-            "target_schemas": [
-                "tasks"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_06_000001_create_tasks_dag_templates_and_recurrence"
-            ]
-        },
-        {
-            "seq": 23,
-            "migration_id": "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_08_000001_create_smart_processes_strategy_c_and_projections.php",
-            "checksum_sha256": "89334adb2d8375104b48c834039794c25ee30ce671625297e4bb143e2ad5ca96",
-            "target_schemas": [
-                "tasks"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_07_000001_create_dynamic_processes_and_approvals"
-            ]
-        },
-        {
-            "seq": 24,
-            "migration_id": "crm:2026_04_09_000001_create_crm_marketing_consent",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_09_000001_create_crm_marketing_consent.php",
-            "checksum_sha256": "28a315c9e1b65fed9ba7abf427d93438a4358b95dc983c18952be5a01e23db35",
-            "target_schemas": [
-                "crm"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups"
-            ]
-        },
-        {
-            "seq": 25,
-            "migration_id": "crm:2026_04_09_000002_create_saved_view_commands",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_09_000002_create_saved_view_commands.php",
-            "checksum_sha256": "f64b1017d7802f4a24979fcd6618c04809e8efb9c5dfb7eb6e1ab76773be24fa",
-            "target_schemas": [
-                "tasks"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views"
-            ]
-        },
-        {
-            "seq": 26,
-            "migration_id": "crm:2026_04_09_000003_create_crm_quote_snapshots",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_04_09_000003_create_crm_quote_snapshots.php",
-            "checksum_sha256": "ae65f581407002b0d1ecc03c63dfeb3e87ab2f7401c190150ab494d7b56d067f",
-            "target_schemas": [
-                "crm"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_04_02_000001_create_crm_requests_leads_deals_and_relations"
-            ]
-        },
-        {
-            "seq": 27,
-            "migration_id": "files:2026_05_01_000001_create_vaulter_core_media_drive_documents_tables",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_05_01_000001_create_vaulter_core_media_drive_documents_tables.php",
-            "checksum_sha256": "fa703a97cdcf262074d07e65ab3a341901cbe5b4fe25031ab6026951d9ba0712",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000007_add_org_member_mutation_functions"
-            ]
-        },
-        {
-            "seq": 28,
-            "migration_id": "files:2026_05_01_000002_add_vaulter_core_concurrent_indexes",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_05_01_000002_add_vaulter_core_concurrent_indexes.php",
-            "checksum_sha256": "f80ce066c1abcff67c91017353a45e24b2d979bf54088f90f2ebd7804e694624",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": false,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 120000,
-            "depends_on": [
-                "files:2026_05_01_000001_create_vaulter_core_media_drive_documents_tables"
-            ]
-        },
-        {
-            "seq": 29,
-            "migration_id": "files:2026_05_02_000001_create_vaulter_closure_acl_refs_and_legal_holds",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_05_02_000001_create_vaulter_closure_acl_refs_and_legal_holds.php",
-            "checksum_sha256": "65e6cfbaf926d26658d0e9042ed1614ed4de83eb0c6d18c91e73dbbdd79f8942",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "files:2026_05_01_000002_add_vaulter_core_concurrent_indexes"
-            ]
-        },
-        {
-            "seq": 30,
-            "migration_id": "files:2026_05_03_000001_create_vaulter_collaboration_tables",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_05_03_000001_create_vaulter_collaboration_tables.php",
-            "checksum_sha256": "0169e39bef1d89447b407e5a41d71afdd730f74ed596b5bfbe638d9eb5cd4a99",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "files:2026_05_02_000001_create_vaulter_closure_acl_refs_and_legal_holds"
-            ]
-        },
-        {
-            "seq": 31,
-            "migration_id": "files:2026_05_04_000001_create_vaulter_sheets_and_projection_tables",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_05_04_000001_create_vaulter_sheets_and_projection_tables.php",
-            "checksum_sha256": "2fcaf51c9150e3e911208bb0be0d7b6c3896db71b3d8da9248b21d47d7b8ccd4",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "files:2026_05_03_000001_create_vaulter_collaboration_tables"
-            ]
-        },
-        {
-            "seq": 32,
-            "migration_id": "files:2026_05_05_000001_create_vaulter_editor_pro_tables",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_05_05_000001_create_vaulter_editor_pro_tables.php",
-            "checksum_sha256": "0a866b5077f8dc1287647c3f0a7af6c78c329b9765b0322a3c693676eec9fbd6",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "files:2026_05_04_000001_create_vaulter_sheets_and_projection_tables"
-            ]
-        },
-        {
-            "seq": 33,
-            "migration_id": "files:2026_05_06_000001_create_document_templates_and_render_jobs",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_05_06_000001_create_document_templates_and_render_jobs.php",
-            "checksum_sha256": "aa81b25bf649c0d979b33c79d088538ed1d355678af104d455e6dd6359a644cd",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "files:2026_05_05_000001_create_vaulter_editor_pro_tables"
-            ]
-        },
-        {
-            "seq": 34,
-            "migration_id": "messenger:2026_06_01_000001_create_comms_chatom_three_spaces_tables",
-            "cell": "messenger",
-            "phase": "core_cells",
-            "path": "apps/messenger/database/migrations/2026_06_01_000001_create_comms_chatom_three_spaces_tables.php",
-            "checksum_sha256": "c0776e257563fcbe05aac6d6d94197d54d39270457abe3c53f653052453a388e",
-            "target_schemas": [
-                "messenger"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000007_add_org_member_mutation_functions"
-            ]
-        },
-        {
-            "seq": 35,
-            "migration_id": "messenger:2026_06_01_000002_create_comms_host_msg_tables_and_rls",
-            "cell": "messenger",
-            "phase": "core_cells",
-            "path": "apps/messenger/database/migrations/2026_06_01_000002_create_comms_host_msg_tables_and_rls.php",
-            "checksum_sha256": "ef1093189b8bb48351c3dae68ccdd0c4537f4fba1f64aa3a6407942ee9c02aac",
-            "target_schemas": [
-                "messenger"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "messenger:2026_06_01_000001_create_comms_chatom_three_spaces_tables"
-            ]
-        },
-        {
-            "seq": 36,
-            "migration_id": "messenger:2026_06_02_000001_create_comms_entity_discussions_tables",
-            "cell": "messenger",
-            "phase": "core_cells",
-            "path": "apps/messenger/database/migrations/2026_06_02_000001_create_comms_entity_discussions_tables.php",
-            "checksum_sha256": "c69b186a97ccdea7944ed23ec95b0a67827565c7400110ec3b444b59be66b991",
-            "target_schemas": [
-                "messenger"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "messenger:2026_06_01_000002_create_comms_host_msg_tables_and_rls"
-            ]
-        },
-        {
-            "seq": 37,
-            "migration_id": "messenger:2026_06_05_000001_create_notifications_and_realtime_intents_tables",
-            "cell": "messenger",
-            "phase": "core_cells",
-            "path": "apps/messenger/database/migrations/2026_06_05_000001_create_notifications_and_realtime_intents_tables.php",
-            "checksum_sha256": "56fdcad203c4d51dd0d79fd71d60d617d75a0dab097c6aae623abe6f0415cdda",
-            "target_schemas": [
-                "notifications"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "messenger:2026_06_02_000001_create_comms_entity_discussions_tables"
-            ]
-        },
-        {
-            "seq": 38,
-            "migration_id": "messenger:2026_06_06_000001_create_messenger_erasure_executions_and_policies",
-            "cell": "messenger",
-            "phase": "core_cells",
-            "path": "apps/messenger/database/migrations/2026_06_06_000001_create_messenger_erasure_executions_and_policies.php",
-            "checksum_sha256": "cad47b6de95269d30e5b02edc493f61f6ff7747bc0d8a9317793be154acf1a09",
-            "target_schemas": [
-                "messenger"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "messenger:2026_06_05_000001_create_notifications_and_realtime_intents_tables"
-            ]
-        },
-        {
-            "seq": 39,
-            "migration_id": "feed:2026_06_03_000001_create_social_sockit_panel_tables",
-            "cell": "feed",
-            "phase": "core_cells",
-            "path": "apps/feed/database/migrations/2026_06_03_000001_create_social_sockit_panel_tables.php",
-            "checksum_sha256": "f20da0a305a2e9a2c45ea8d9d086a090c13fe8e3863e253dc74b45f62aa83f0b",
-            "target_schemas": [
-                "feed"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables",
-                "crm:2026_01_01_000007_add_org_member_mutation_functions"
-            ]
-        },
-        {
-            "seq": 40,
-            "migration_id": "feed:2026_06_03_000002_create_social_host_feed_polls_activity_and_rls",
-            "cell": "feed",
-            "phase": "core_cells",
-            "path": "apps/feed/database/migrations/2026_06_03_000002_create_social_host_feed_polls_activity_and_rls.php",
-            "checksum_sha256": "5d58d41436a4087d761ea1ce8665cfc672083dd4ae3b71c15a71202b09bb996d",
-            "target_schemas": [
-                "feed"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "feed:2026_06_03_000001_create_social_sockit_panel_tables"
-            ]
-        },
-        {
-            "seq": 41,
-            "migration_id": "feed:2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables",
-            "cell": "feed",
-            "phase": "core_cells",
-            "path": "apps/feed/database/migrations/2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables.php",
-            "checksum_sha256": "92d3ff780fd5e1b63fb1d415a300fcb3da69a7a4766461e0a83fdb3d76981fb2",
-            "target_schemas": [
-                "audit"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables"
-            ]
-        },
-        {
-            "seq": 42,
-            "migration_id": "feed:2026_06_06_000002_create_audit_outbound_webhooks_and_dlq_tables",
-            "cell": "feed",
-            "phase": "core_cells",
-            "path": "apps/feed/database/migrations/2026_06_06_000002_create_audit_outbound_webhooks_and_dlq_tables.php",
-            "checksum_sha256": "4c77a33774ae9470814f1c325d29bef2d22a02216c358df5c74592aa1fe254f6",
-            "target_schemas": [
-                "audit"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "feed:2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables"
-            ]
-        },
-        {
-            "seq": 43,
-            "migration_id": "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table.php",
-            "checksum_sha256": "fa2177f2053af66ad7b2b85dd84b446aab0fc31da0013b8968ba7ad4a7b11ebd",
-            "target_schemas": [
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000007_add_org_member_mutation_functions"
-            ]
-        },
-        {
-            "seq": 44,
-            "migration_id": "ai:2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php",
-            "checksum_sha256": "ad11d239c3818cf4fffdcca00dc33e38027d07b7619b7ddfd2f2424b401280f3",
-            "target_schemas": [
-                "ai_pxm"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table"
-            ]
-        },
-        {
-            "seq": 45,
-            "migration_id": "ai:2026_07_03_000001_create_tenant_ai_host_tables_and_rls",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_07_03_000001_create_tenant_ai_host_tables_and_rls.php",
-            "checksum_sha256": "82010c98cd2c456800366b6538f13709e7bf4a66e71163bebccad758b3c732c6",
-            "target_schemas": [
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table"
-            ]
-        },
-        {
-            "seq": 46,
-            "migration_id": "ai:2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls.php",
-            "checksum_sha256": "930fa26b45b654881703c1fb1042a18b41a417983dee6046a5111520e1884b56",
-            "target_schemas": [
-                "ai_agt"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_03_000001_create_tenant_ai_host_tables_and_rls"
-            ]
-        },
-        {
-            "seq": 47,
-            "migration_id": "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_07_05_000001_create_tenant_ai_run_delegations_table.php",
-            "checksum_sha256": "d3ddb2612d78cf12ccddb8fb656a8e175da96b2ecf63e10bef36ac0b5c8e904a",
-            "target_schemas": [
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "ai:2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls"
-            ]
-        },
-        {
-            "seq": 48,
-            "migration_id": "ai:2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables.php",
-            "checksum_sha256": "12ee5d0110d37c1a0d17dd30bd1afdb643a5d79ef61ba37ec713f51635889c8c",
-            "target_schemas": [
-                "ai_knk"
-            ],
-            "ddl_phase": "expand",
-            "transactional": false,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 180000,
-            "depends_on": [
-                "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table"
-            ]
-        },
-        {
-            "seq": 49,
-            "migration_id": "ai:2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts.php",
-            "checksum_sha256": "4b53397e458ca3d37c8a6f7cc166e6ec83f1ec36b139d7e31472373a6d9220c6",
-            "target_schemas": [
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables"
-            ]
-        },
-        {
-            "seq": 50,
-            "migration_id": "ai:2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1.php",
-            "checksum_sha256": "e6c5c8e9eea4d454fd026e9bd17166533dd1b27da3f6c53f6d4613e7793c0d7a",
-            "target_schemas": [
-                "ai_pxm"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "ai:2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables"
-            ]
-        },
-        {
-            "seq": 51,
-            "migration_id": "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views.php",
-            "checksum_sha256": "f677b04f4ec1ed8f7572dd5d09f81bd7d7d3113474885f08c6ae36e00de419c5",
-            "target_schemas": [
-                "org",
-                "access",
-                "crm",
-                "sales",
-                "tasks",
-                "smart_process",
-                "workflows",
-                "office_ops",
-                "calendar",
-                "attendance",
-                "commerce",
-                "mod"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_01_01_000005_wire_org_quota_custody",
-                "crm:2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables",
-                "crm:2026_01_01_000091_create_tenant_office_ops_attendance_tables",
-                "crm:2026_02_01_000001_align_vertical_registry_with_packman",
-                "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
-                "crm:2026_04_09_000001_create_crm_marketing_consent",
-                "crm:2026_04_09_000002_create_saved_view_commands",
-                "crm:2026_04_09_000003_create_crm_quote_snapshots"
-            ]
-        },
-        {
-            "seq": 52,
-            "migration_id": "files:2026_12_02_000001_rename_files_tables_and_add_security_invoker_views",
-            "cell": "files",
-            "phase": "core_cells",
-            "path": "apps/files/database/migrations/2026_12_02_000001_rename_files_tables_and_add_security_invoker_views.php",
-            "checksum_sha256": "6dd6509f07e9ee8fcb328c2ba329c097434b14d581766b1b9a3723678288b74c",
-            "target_schemas": [
-                "files"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "files:2026_05_06_000001_create_document_templates_and_render_jobs"
-            ]
-        },
-        {
-            "seq": 53,
-            "migration_id": "messenger:2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views",
-            "cell": "messenger",
-            "phase": "core_cells",
-            "path": "apps/messenger/database/migrations/2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views.php",
-            "checksum_sha256": "2b98c58f676d211cc5334de1f8986fd2b918303fef87c3232a239c01c5f8a3b5",
-            "target_schemas": [
-                "messenger",
-                "notifications"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "messenger:2026_06_06_000001_create_messenger_erasure_executions_and_policies"
-            ]
-        },
-        {
-            "seq": 54,
-            "migration_id": "feed:2026_12_02_000001_rename_feed_audit_tables_and_add_security_invoker_views",
-            "cell": "feed",
-            "phase": "core_cells",
-            "path": "apps/feed/database/migrations/2026_12_02_000001_rename_feed_audit_tables_and_add_security_invoker_views.php",
-            "checksum_sha256": "fe1cba4aae54956e6df3e21971faa27a87a8b979524cf4f19d7246eea321e7ac",
-            "target_schemas": [
-                "feed",
-                "audit"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "feed:2026_06_06_000002_create_audit_outbound_webhooks_and_dlq_tables"
-            ]
-        },
-        {
-            "seq": 55,
-            "migration_id": "crm:2026_12_03_000001_create_settings_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_03_000001_create_settings_schema.php",
-            "checksum_sha256": "5fb3a03a698d497611d06498de6e0190d512b73ca48cca0be81ff6e3f98b5a70",
-            "target_schemas": [
-                "settings"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
-            ]
-        },
-        {
-            "seq": 56,
-            "migration_id": "crm:2026_12_03_000002_create_entities_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_03_000002_create_entities_schema.php",
-            "checksum_sha256": "addd0a678381c75dd584f82e2b05ff2cc4f03b374a8b0642f30e4f463ec665c3",
-            "target_schemas": [
-                "entities"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_12_03_000001_create_settings_schema"
-            ]
-        },
-        {
-            "seq": 57,
-            "migration_id": "crm:2026_12_03_000002_create_views_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_03_000002_create_views_schema.php",
-            "checksum_sha256": "d019b1ca7f9bb4e27f8716a1417a2bd8fd1b817c2748b6da915822f1704d18b6",
-            "target_schemas": [
-                "views"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_12_03_000002_create_entities_schema"
-            ]
-        },
-        {
-            "seq": 58,
-            "migration_id": "messenger:2026_12_03_000001_alter_messenger_discussion_bindings_4state",
-            "cell": "messenger",
-            "phase": "core_cells",
-            "path": "apps/messenger/database/migrations/2026_12_03_000001_alter_messenger_discussion_bindings_4state.php",
-            "checksum_sha256": "04578cdce1dbdd9e1ba2f57ea0420afe48f72e5fed6dd3d00392b0f14d66460d",
-            "target_schemas": [
-                "messenger"
-            ],
-            "ddl_phase": "contract",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "messenger:2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views"
-            ]
-        },
-        {
-            "seq": 59,
-            "migration_id": "crm:2026_12_03_000003_create_smart_process_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_03_000003_create_smart_process_schema.php",
-            "checksum_sha256": "f98c6f1583d2f8261b202d9453f5dc0c315bca82682cbbec502095340a7e5a2a",
-            "target_schemas": [
-                "smart_process"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_03_000002_create_entities_schema"
-            ]
-        },
-        {
-            "seq": 60,
-            "migration_id": "crm:2026_12_03_000004_create_projects_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_03_000004_create_projects_schema.php",
-            "checksum_sha256": "3658a614d4f0b979d2532c37f38b229051af36d93107799206261be9127003c1",
-            "target_schemas": [
-                "projects"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_12_03_000001_create_settings_schema"
-            ]
-        },
-        {
-            "seq": 61,
-            "migration_id": "crm:2026_12_03_000005_create_boards_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_03_000005_create_boards_schema.php",
-            "checksum_sha256": "f710b255a8d8800f5371ebfd57d5fc23e86cdcbfc52c872c2f0feb7f4e9b4a6d",
-            "target_schemas": [
-                "boards"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_12_03_000004_create_projects_schema"
-            ]
-        },
-        {
-            "seq": 62,
-            "migration_id": "crm:2026_12_01_000601_create_access_role_preset_lineage_table",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_01_000601_create_access_role_preset_lineage_table.php",
-            "checksum_sha256": "c43a3726298ac65aac513c565f5fec26d7bcc34b4e29b0020df794436b1da0be",
-            "target_schemas": [
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
-            ]
-        },
-        {
-            "seq": 63,
-            "migration_id": "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout.php",
-            "checksum_sha256": "400f2fa97dbf26da9448201d8c95dd5ef8fc896124d30422f64933c67f271576",
-            "target_schemas": [
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_01_000601_create_access_role_preset_lineage_table"
-            ]
-        },
-        {
-            "seq": 64,
-            "migration_id": "crm:2026_12_01_000603_create_access_entity_field_search_index",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_01_000603_create_access_entity_field_search_index.php",
-            "checksum_sha256": "2daf074ccaf09251d092ada55b599a5a489cb3497dcd8961d4ebf8dd49f5e1d0",
-            "target_schemas": [
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout"
-            ]
-        },
-        {
-            "seq": 65,
-            "migration_id": "crm:2026_12_01_000604_create_access_app_seat_assignments_and_caps",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/2026_12_01_000604_create_access_app_seat_assignments_and_caps.php",
-            "checksum_sha256": "297c7827b5a5d9317b8254966a15a958ebbbe442f4ad6efc65e48fa0ea1b1069",
-            "target_schemas": [
-                "access"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout"
-            ]
-        },
-        {
-            "seq": 66,
-            "migration_id": "crm:2026_12_01_000701_polish_sales_schema_and_partitions",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "modules/crm/Sales/src/Infrastructure/Migrations/2026_12_01_000701_polish_sales_schema_and_partitions.php",
-            "checksum_sha256": "0c01625ccbb8dfc2608c4c1b1cccf2327c868adc1cde423ac49e3b5f3245bbf6",
-            "target_schemas": [
-                "sales"
-            ],
-            "ddl_phase": "contract",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
-            ]
-        },
-        {
-            "seq": 67,
-            "migration_id": "crm:2026_12_01_000702_polish_tasks_schema_no_kanban_rank",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "modules/crm/Tasks/src/Infrastructure/Migrations/2026_12_01_000702_polish_tasks_schema_no_kanban_rank.php",
-            "checksum_sha256": "c6815198f837eebe64539e3450e30aa29b0e136acec3dd4012159179691f0cf4",
-            "target_schemas": [
-                "tasks"
-            ],
-            "ddl_phase": "contract",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
-                "crm:2026_04_09_000002_create_saved_view_commands"
-            ]
-        },
-        {
-            "seq": 68,
-            "migration_id": "crm:2026_12_01_000704_polish_calendar_gist_and_ru_federal",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "modules/crm/Calendar/src/Infrastructure/Migrations/2026_12_01_000704_polish_calendar_gist_and_ru_federal.php",
-            "checksum_sha256": "8d48cf6a435b8ed947117da8b423eead9c6d9bb45e67616c72d4887e33f59789",
-            "target_schemas": [
-                "calendar"
-            ],
-            "ddl_phase": "contract",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
-            ]
-        },
-        {
-            "seq": 69,
-            "migration_id": "crm:2026_12_01_000705_polish_attendance_gist_and_t13_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "modules/crm/Attendance/src/Infrastructure/Migrations/2026_12_01_000705_polish_attendance_gist_and_t13_schema.php",
-            "checksum_sha256": "74cce73b5474180cf968f09d99e59095666d4359b763cc413fc382caa77d3047",
-            "target_schemas": [
-                "attendance"
-            ],
-            "ddl_phase": "contract",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_01_000704_polish_calendar_gist_and_ru_federal"
-            ]
-        },
-        {
-            "seq": 70,
-            "migration_id": "crm:2026_12_01_000706_polish_commerce_schema_and_vat_rational",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "modules/crm/Commerce/src/Infrastructure/Migrations/2026_12_01_000706_polish_commerce_schema_and_vat_rational.php",
-            "checksum_sha256": "a0fbefe71d05d10860068ff2438e2dbad8ad5c23c054db318a06568f9638cdee",
-            "target_schemas": [
-                "commerce"
-            ],
-            "ddl_phase": "contract",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
-            ]
-        },
-        {
-            "seq": 71,
-            "migration_id": "crm:2026_12_01_000703_polish_workflows_and_automation_schema",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "modules/crm/Workflows/src/Infrastructure/Migrations/2026_12_01_000703_polish_workflows_and_automation_schema.php",
-            "checksum_sha256": "4e3f7d885fddb9344527f2fca9cd357bda3507eeaebcd49fd3fda1b430b7401a",
-            "target_schemas": [
-                "workflows"
-            ],
-            "ddl_phase": "contract",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
-            ]
-        },
-        {
-            "seq": 72,
-            "migration_id": "crm:2026_09_01_000100_create_mod_schema_and_rls",
-            "cell": "crm",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/mod/2026_09_01_000100_create_mod_schema_and_rls.php",
-            "checksum_sha256": "5cd02e27cdf0f92edbbbb3d16ab352c51367eea6626187b97c4c7e0bee857c92",
-            "target_schemas": [
-                "mod"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_12_01_000604_create_access_app_seat_assignments_and_caps"
-            ]
-        },
-        {
-            "seq": 73,
-            "migration_id": "feed:2026_09_04_000100_create_integration_aifina_tables_and_rls",
-            "cell": "feed",
-            "phase": "core_cells",
-            "path": "apps/crm/database/migrations/integration/2026_09_04_000100_create_integration_aifina_tables_and_rls.php",
-            "checksum_sha256": "22f4bba503333f71d7e0305245144584306de5068219f495d9fa2c69fb1e85b7",
-            "target_schemas": [
-                "integration"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "feed:2026_01_01_000002_integration_schema_installer",
-                "crm:2026_09_01_000100_create_mod_schema_and_rls"
-            ]
-        },
-        {
-            "seq": 74,
-            "migration_id": "ai:2026_12_10_000100_create_ai_agt_schema_and_tables",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_12_10_000100_create_ai_agt_schema_and_tables.php",
-            "checksum_sha256": "edecf494d812582c7a7b603f23e1022e8edf2ecd52fd28a630852f4063be0e30",
-            "target_schemas": [
-                "ai_agt"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls"
-            ]
-        },
-        {
-            "seq": 75,
-            "migration_id": "ai:2026_12_10_000200_create_ai_llm_dispatch_guards_table",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_12_10_000200_create_ai_llm_dispatch_guards_table.php",
-            "checksum_sha256": "ffdf5c126c25672726cecd78ea42cf9acc2cc5d166efee3f8ef8a9864207b0bf",
-            "target_schemas": [
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table",
-                "ai:2026_12_10_000100_create_ai_agt_schema_and_tables"
-            ]
-        },
-        {
-            "seq": 76,
-            "migration_id": "ai:2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables.php",
-            "checksum_sha256": "2a2b56d4e860497a356aff6d017b70c3b8a6544bd3338d128bf56342f009edc9",
-            "target_schemas": [
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_03_000001_create_tenant_ai_host_tables_and_rls",
-                "ai:2026_12_10_000200_create_ai_llm_dispatch_guards_table"
-            ]
-        },
-        {
-            "seq": 77,
-            "migration_id": "ai:2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings.php",
-            "checksum_sha256": "332e249c31e47682ee370ee927f04d056c2d60b9af87b746f68b3f7555815449",
-            "target_schemas": [
-                "ai_knk",
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables",
-                "ai:2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts",
-                "ai:2026_12_10_000100_create_ai_agt_schema_and_tables"
-            ]
-        },
-        {
-            "seq": 78,
-            "migration_id": "ai:2026_12_12_000200_create_ai_knk_hnsw_index_concurrently",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_12_12_000200_create_ai_knk_hnsw_index_concurrently.php",
-            "checksum_sha256": "44b17c06b2c0bb4022ce7a2f11fd3ea282d83180c1be0ceac7f1bfaac9fc4d6a",
-            "target_schemas": [
-                "ai_knk"
-            ],
-            "ddl_phase": "expand",
-            "transactional": false,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 180000,
-            "depends_on": [
-                "ai:2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings"
-            ]
-        },
-        {
-            "seq": 79,
-            "migration_id": "ai:2026_12_12_000300_create_ai_run_delegations_table",
-            "cell": "ai",
-            "phase": "core_cells",
-            "path": "apps/ai/database/migrations/2026_12_12_000300_create_ai_run_delegations_table.php",
-            "checksum_sha256": "83e9033ea3dc78f128212f1dfcc93cebcc1428df29a5441502ec01fe92a3825f",
-            "target_schemas": [
-                "ai"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table"
-            ]
-        },
-        {
-            "seq": 80,
-            "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/database/migrations/2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers.php",
-            "checksum_sha256": "546c27c87487e53d3554a7c82e9b722800024f9bec28215c83e622d96b3799da",
-            "target_schemas": [
-                "vert_construction"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_04_09_000003_create_crm_quote_snapshots",
-                "crm:2026_09_01_000100_create_mod_schema_and_rls"
-            ]
-        },
-        {
-            "seq": 81,
-            "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/database/migrations/2026_12_01_000001_add_construction_estimate_validation_intent.php",
-            "checksum_sha256": "591ca8ae25b1b05cd1e9efc826d7763386e6695e5163c9f6b8d88ba557054d8f",
-            "target_schemas": [
-                "vert_construction"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 30000,
-            "depends_on": [
-                "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
-                "ai:2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1"
-            ]
-        },
-        {
-            "seq": 82,
-            "migration_id": "vertical:2026_01_01_000100_create_vert_construction_schema",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php",
-            "checksum_sha256": "a7aad2fbfb69317ea5198ffa831369dceba96733340860dd6063ba367952e2ce",
-            "target_schemas": [
-                "vert_construction"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_09_01_000100_create_mod_schema_and_rls"
-            ]
-        },
-        {
-            "seq": 83,
-            "migration_id": "vertical:2026_01_01_000200_apply_vert_construction_rls",
-            "cell": "vertical",
-            "vertical_slug": "construction",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php",
-            "checksum_sha256": "aaf94bb0e0d68fd9aa1b34c145fe59137cbc89e7db57b17d228e9d3171d74ded",
-            "target_schemas": [
-                "vert_construction"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "vertical:2026_01_01_000100_create_vert_construction_schema"
-            ]
-        },
-        {
-            "seq": 84,
-            "migration_id": "vertical:2026_01_01_000100_create_vert_hospitality_schema",
-            "cell": "vertical",
-            "vertical_slug": "hospitality",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php",
-            "checksum_sha256": "6fd70997d8ce37d64b3ec2118beb9da03d1173439252b7cc4c7f7fc0f5aef20f",
-            "target_schemas": [
-                "vert_hospitality"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "crm:2026_09_01_000100_create_mod_schema_and_rls"
-            ]
-        },
-        {
-            "seq": 85,
-            "migration_id": "vertical:2026_01_01_000200_apply_vert_hospitality_rls",
-            "cell": "vertical",
-            "vertical_slug": "hospitality",
-            "phase": "vertical_packs",
-            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php",
-            "checksum_sha256": "c5173865d39e74ae428746803806d7f2ec1fd83de52ca6f18f92490668d60c3b",
-            "target_schemas": [
-                "vert_hospitality"
-            ],
-            "ddl_phase": "expand",
-            "transactional": true,
-            "max_lock_timeout_ms": 2000,
-            "max_statement_timeout_ms": 60000,
-            "depends_on": [
-                "vertical:2026_01_01_000100_create_vert_hospitality_schema"
-            ]
-        }
-    ]
+    "messenger": {
+      "cells": [
+        "messenger"
+      ],
+      "owner": "messenger_owner",
+      "migrator": "messenger_migrator",
+      "maintenance": "messenger_maintenance",
+      "runtime": "messenger_runtime",
+      "worker": "messenger_worker",
+      "owned_schemas": [
+        "messenger",
+        "notifications"
+      ]
+    },
+    "feed": {
+      "cells": [
+        "feed"
+      ],
+      "owner": "feed_owner",
+      "migrator": "feed_migrator",
+      "maintenance": "feed_maintenance",
+      "runtime": "feed_runtime",
+      "worker": "feed_worker",
+      "owned_schemas": [
+        "feed",
+        "audit",
+        "integration"
+      ]
+    },
+    "ai_gateway": {
+      "cells": [
+        "ai"
+      ],
+      "owner": "ai_gateway_owner",
+      "migrator": "ai_gateway_migrator",
+      "maintenance": "ai_gateway_maintenance",
+      "runtime": "ai_gateway_runtime",
+      "worker": "ai_gateway_worker",
+      "owned_schemas": [
+        "ai",
+        "ai_agt",
+        "ai_knk",
+        "ai_pxm"
+      ]
+    }
+  },
+  "phases": [
+    "bootstrap_meta",
+    "kernel_infra",
+    "core_cells",
+    "vertical_packs"
+  ],
+  "migrations": [
+    {
+      "seq": 1,
+      "migration_id": "crm:2026_01_01_000001_create_tenant_meta_journal_and_binding",
+      "cell": "crm",
+      "phase": "bootstrap_meta",
+      "path": "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
+      "checksum_sha256": "fd8e66d220aab9cef633cc8b2713b7fc789b7f674a6502f8495d93ad026395e9",
+      "target_schemas": [
+        "meta",
+        "public"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": []
+    },
+    {
+      "seq": 2,
+      "migration_id": "feed:2026_01_01_000002_integration_schema_installer",
+      "cell": "feed",
+      "phase": "kernel_infra",
+      "path": "packages/outbox/database/migrations/integration_schema_installer.php",
+      "checksum_sha256": "afeee9fa3342cc0fbd495e3e86406d3101cf681d220a83ca025251b730cab4cf",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_01_01_000001_create_tenant_meta_journal_and_binding"
+      ]
+    },
+    {
+      "seq": 3,
+      "migration_id": "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables",
+      "cell": "feed",
+      "phase": "kernel_infra",
+      "path": "apps/feed/database/migrations/2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables.php",
+      "checksum_sha256": "3b73246713e2207e5d63bdcfb44e6969919eac013d550bbbe23038f8f8d150a0",
+      "target_schemas": [
+        "audit"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "feed:2026_01_01_000002_integration_schema_installer"
+      ]
+    },
+    {
+      "seq": 4,
+      "migration_id": "crm:2026_01_01_000002_create_tenant_org_and_rls_helpers",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php",
+      "checksum_sha256": "593f57b959a3f47e1ecb2c35c0a6b4e935a001e7fa914508640f7bd27aa7bf6c",
+      "target_schemas": [
+        "ext",
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables"
+      ]
+    },
+    {
+      "seq": 5,
+      "migration_id": "crm:2026_01_01_000003_allow_runtime_entitlement_cache_refresh",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000003_allow_runtime_entitlement_cache_refresh.php",
+      "checksum_sha256": "50e27ec198d47acb7097ecc31da3fdc070209398b6294780094a6c55328c6db7",
+      "target_schemas": [
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_01_01_000002_create_tenant_org_and_rls_helpers"
+      ]
+    },
+    {
+      "seq": 6,
+      "migration_id": "crm:2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas.php",
+      "checksum_sha256": "7f972b27765004c826ece9998072c333628d881a4af551adf22782027178b520",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000003_allow_runtime_entitlement_cache_refresh"
+      ]
+    },
+    {
+      "seq": 7,
+      "migration_id": "crm:2026_01_01_000004_create_tenant_entity_quota_counters",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000004_create_tenant_entity_quota_counters.php",
+      "checksum_sha256": "f688af3e5313f5cdb15de3e6ebad889a31578cbe738ce1419c28789a819a3701",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas"
+      ]
+    },
+    {
+      "seq": 8,
+      "migration_id": "crm:2026_01_01_000041_wrap_azguard_access_tables",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000041_wrap_azguard_access_tables.php",
+      "checksum_sha256": "26c6a9929a6314f50232d0e7bd55df9230941fb9cd747e716481958197fd2942",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000004_create_tenant_entity_quota_counters"
+      ]
+    },
+    {
+      "seq": 9,
+      "migration_id": "crm:2026_01_01_000005_wire_org_quota_custody",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000005_wire_org_quota_custody.php",
+      "checksum_sha256": "08dc712456bad037a214fcba28d70a873e6e5cc87f08494cc4bdcd672e9f3682",
+      "target_schemas": [
+        "org",
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_01_01_000041_wrap_azguard_access_tables"
+      ]
+    },
+    {
+      "seq": 10,
+      "migration_id": "crm:2026_01_01_000006_add_org_directory_search_columns",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000006_add_org_directory_search_columns.php",
+      "checksum_sha256": "98af6aac006dd5e76da5800b09488ec7cb0eba16314650380e1ccbf099e64980",
+      "target_schemas": [
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_01_01_000005_wire_org_quota_custody"
+      ]
+    },
+    {
+      "seq": 11,
+      "migration_id": "crm:2026_01_01_000007_add_org_member_mutation_functions",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000007_add_org_member_mutation_functions.php",
+      "checksum_sha256": "fff178ce91e73812f43a2dcdea8ad3128d334e838f53dd8043be44c46ecc5a0d",
+      "target_schemas": [
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_01_01_000006_add_org_directory_search_columns"
+      ]
+    },
+    {
+      "seq": 12,
+      "migration_id": "crm:2026_01_01_000008_create_tenant_office_ops_calendar_tables",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000008_create_tenant_office_ops_calendar_tables.php",
+      "checksum_sha256": "d38baa416be1d0bb3cf34421008642fdd522b09ee2f426f6e3c701d30bd7aba2",
+      "target_schemas": [
+        "office_ops"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000007_add_org_member_mutation_functions"
+      ]
+    },
+    {
+      "seq": 13,
+      "migration_id": "crm:2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables.php",
+      "checksum_sha256": "96566662fb63f51b287a027fd94cc0b44b8a3252406cce5d7d82f85fc621e701",
+      "target_schemas": [
+        "commerce"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000008_create_tenant_office_ops_calendar_tables"
+      ]
+    },
+    {
+      "seq": 14,
+      "migration_id": "crm:2026_01_01_000091_create_tenant_office_ops_attendance_tables",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_01_01_000091_create_tenant_office_ops_attendance_tables.php",
+      "checksum_sha256": "497bf6e793662cbafa5eb282b7e4d84d325f690a997b1864cb27bd757e492e41",
+      "target_schemas": [
+        "office_ops"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000008_create_tenant_office_ops_calendar_tables"
+      ]
+    },
+    {
+      "seq": 15,
+      "migration_id": "crm:2026_02_01_000001_align_vertical_registry_with_packman",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_02_01_000001_align_vertical_registry_with_packman.php",
+      "checksum_sha256": "f7d3f01c90d3157af15ecd3f65538400bc2f43170602669c0d69d91f73168f6c",
+      "target_schemas": [
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_01_01_000091_create_tenant_office_ops_attendance_tables"
+      ]
+    },
+    {
+      "seq": 16,
+      "migration_id": "crm:2026_04_01_000001_create_crm_base_counterparties_and_pipelines",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_01_000001_create_crm_base_counterparties_and_pipelines.php",
+      "checksum_sha256": "cd5bf47a4ebc1e2c5ecc20dbf23017d9f53bdd76e2f35530412d50c9befb9029",
+      "target_schemas": [
+        "crm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_02_01_000001_align_vertical_registry_with_packman"
+      ]
+    },
+    {
+      "seq": 17,
+      "migration_id": "crm:2026_04_02_000001_create_crm_requests_leads_deals_and_relations",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_02_000001_create_crm_requests_leads_deals_and_relations.php",
+      "checksum_sha256": "b6a80991a4b228b0bd232eb0ded24ff3529f9d3263bb384a6404bf736024280f",
+      "target_schemas": [
+        "crm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_01_000001_create_crm_base_counterparties_and_pipelines"
+      ]
+    },
+    {
+      "seq": 18,
+      "migration_id": "crm:2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups.php",
+      "checksum_sha256": "0a382ddcaf7ccfbd234567d5ee0e791ac32d803cbfeab0b20aa2107960b6f3aa",
+      "target_schemas": [
+        "crm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_02_000001_create_crm_requests_leads_deals_and_relations"
+      ]
+    },
+    {
+      "seq": 19,
+      "migration_id": "crm:2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views.php",
+      "checksum_sha256": "8f2895e9666c268d52d4b7d93c9bce6990d0f2e8eda87681f439693f415f4a17",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups"
+      ]
+    },
+    {
+      "seq": 20,
+      "migration_id": "crm:2026_04_05_000001_create_tasks_core_projects_sprints_and_timelogs",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_05_000001_create_tasks_core_projects_sprints_and_timelogs.php",
+      "checksum_sha256": "a90c00c10e809c8afd9a94e4aeb1a8dc18bfcb864f78c33ab0384e40bddabfee",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views"
+      ]
+    },
+    {
+      "seq": 21,
+      "migration_id": "crm:2026_04_06_000001_create_tasks_dag_templates_and_recurrence",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_06_000001_create_tasks_dag_templates_and_recurrence.php",
+      "checksum_sha256": "9799269ecf931f246117a3234e725e5ef35777ee4a416cec6304681eae69ff11",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_05_000001_create_tasks_core_projects_sprints_and_timelogs"
+      ]
+    },
+    {
+      "seq": 22,
+      "migration_id": "crm:2026_04_07_000001_create_dynamic_processes_and_approvals",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_07_000001_create_dynamic_processes_and_approvals.php",
+      "checksum_sha256": "d8b40b71bf7e551f38204505d7e909dbfa06cadb927e82c7df836405ff0653d2",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_06_000001_create_tasks_dag_templates_and_recurrence"
+      ]
+    },
+    {
+      "seq": 23,
+      "migration_id": "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_08_000001_create_smart_processes_strategy_c_and_projections.php",
+      "checksum_sha256": "89334adb2d8375104b48c834039794c25ee30ce671625297e4bb143e2ad5ca96",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_07_000001_create_dynamic_processes_and_approvals"
+      ]
+    },
+    {
+      "seq": 24,
+      "migration_id": "crm:2026_04_09_000001_create_crm_marketing_consent",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_09_000001_create_crm_marketing_consent.php",
+      "checksum_sha256": "28a315c9e1b65fed9ba7abf427d93438a4358b95dc983c18952be5a01e23db35",
+      "target_schemas": [
+        "crm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups"
+      ]
+    },
+    {
+      "seq": 25,
+      "migration_id": "crm:2026_04_09_000002_create_saved_view_commands",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_09_000002_create_saved_view_commands.php",
+      "checksum_sha256": "f64b1017d7802f4a24979fcd6618c04809e8efb9c5dfb7eb6e1ab76773be24fa",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views"
+      ]
+    },
+    {
+      "seq": 26,
+      "migration_id": "crm:2026_04_09_000003_create_crm_quote_snapshots",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_04_09_000003_create_crm_quote_snapshots.php",
+      "checksum_sha256": "ae65f581407002b0d1ecc03c63dfeb3e87ab2f7401c190150ab494d7b56d067f",
+      "target_schemas": [
+        "crm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_04_02_000001_create_crm_requests_leads_deals_and_relations"
+      ]
+    },
+    {
+      "seq": 27,
+      "migration_id": "files:2026_05_01_000001_create_vaulter_core_media_drive_documents_tables",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_05_01_000001_create_vaulter_core_media_drive_documents_tables.php",
+      "checksum_sha256": "636d9d365457c13ee57fedc2d7afef0c97693a52c7ef28fa71d8d4cd8590caeb",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000007_add_org_member_mutation_functions"
+      ]
+    },
+    {
+      "seq": 28,
+      "migration_id": "files:2026_05_01_000002_add_vaulter_core_concurrent_indexes",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_05_01_000002_add_vaulter_core_concurrent_indexes.php",
+      "checksum_sha256": "d790700c6429bed3f52e3f915c0809b3dd60fb40e21963317920ebe39982768d",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": false,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 120000,
+      "depends_on": [
+        "files:2026_05_01_000001_create_vaulter_core_media_drive_documents_tables"
+      ]
+    },
+    {
+      "seq": 29,
+      "migration_id": "files:2026_05_02_000001_create_vaulter_closure_acl_refs_and_legal_holds",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_05_02_000001_create_vaulter_closure_acl_refs_and_legal_holds.php",
+      "checksum_sha256": "59d631eef92712db166a4942e1b6e8d7bb66db9b33ed9e895797431cc981e8b2",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_05_01_000002_add_vaulter_core_concurrent_indexes"
+      ]
+    },
+    {
+      "seq": 30,
+      "migration_id": "files:2026_05_03_000001_create_vaulter_collaboration_tables",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_05_03_000001_create_vaulter_collaboration_tables.php",
+      "checksum_sha256": "c61ef3cf75048594c716174aa9b9b93bd819ced4d1a09489ab367f88febc66cd",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_05_02_000001_create_vaulter_closure_acl_refs_and_legal_holds"
+      ]
+    },
+    {
+      "seq": 31,
+      "migration_id": "files:2026_05_04_000001_create_vaulter_sheets_and_projection_tables",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_05_04_000001_create_vaulter_sheets_and_projection_tables.php",
+      "checksum_sha256": "cec32fef9470e29711ad827d0e9ad32dc56e19a407c6feb87c884f03b0342c6c",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_05_03_000001_create_vaulter_collaboration_tables"
+      ]
+    },
+    {
+      "seq": 32,
+      "migration_id": "files:2026_05_05_000001_create_vaulter_editor_pro_tables",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_05_05_000001_create_vaulter_editor_pro_tables.php",
+      "checksum_sha256": "2c9fb0721dd41fb8835d36ec563b7f488358a931b15361b932610f6c9f0066ae",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_05_04_000001_create_vaulter_sheets_and_projection_tables"
+      ]
+    },
+    {
+      "seq": 33,
+      "migration_id": "files:2026_05_06_000001_create_document_templates_and_render_jobs",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_05_06_000001_create_document_templates_and_render_jobs.php",
+      "checksum_sha256": "f0e3695459f3fa84f8c30308d32ff711cc0d798d2edc479a4daa94322c2877bb",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_05_05_000001_create_vaulter_editor_pro_tables"
+      ]
+    },
+    {
+      "seq": 34,
+      "migration_id": "messenger:2026_06_01_000001_create_comms_chatom_three_spaces_tables",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_06_01_000001_create_comms_chatom_three_spaces_tables.php",
+      "checksum_sha256": "c0776e257563fcbe05aac6d6d94197d54d39270457abe3c53f653052453a388e",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000007_add_org_member_mutation_functions"
+      ]
+    },
+    {
+      "seq": 35,
+      "migration_id": "messenger:2026_06_01_000002_create_comms_host_msg_tables_and_rls",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_06_01_000002_create_comms_host_msg_tables_and_rls.php",
+      "checksum_sha256": "ef1093189b8bb48351c3dae68ccdd0c4537f4fba1f64aa3a6407942ee9c02aac",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_06_01_000001_create_comms_chatom_three_spaces_tables"
+      ]
+    },
+    {
+      "seq": 36,
+      "migration_id": "messenger:2026_06_02_000001_create_comms_entity_discussions_tables",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_06_02_000001_create_comms_entity_discussions_tables.php",
+      "checksum_sha256": "c69b186a97ccdea7944ed23ec95b0a67827565c7400110ec3b444b59be66b991",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_06_01_000002_create_comms_host_msg_tables_and_rls"
+      ]
+    },
+    {
+      "seq": 37,
+      "migration_id": "messenger:2026_06_05_000001_create_notifications_and_realtime_intents_tables",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_06_05_000001_create_notifications_and_realtime_intents_tables.php",
+      "checksum_sha256": "56fdcad203c4d51dd0d79fd71d60d617d75a0dab097c6aae623abe6f0415cdda",
+      "target_schemas": [
+        "notifications"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_06_02_000001_create_comms_entity_discussions_tables"
+      ]
+    },
+    {
+      "seq": 38,
+      "migration_id": "messenger:2026_06_06_000001_create_messenger_erasure_executions_and_policies",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_06_06_000001_create_messenger_erasure_executions_and_policies.php",
+      "checksum_sha256": "cad47b6de95269d30e5b02edc493f61f6ff7747bc0d8a9317793be154acf1a09",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_06_05_000001_create_notifications_and_realtime_intents_tables"
+      ]
+    },
+    {
+      "seq": 39,
+      "migration_id": "feed:2026_06_03_000001_create_social_sockit_panel_tables",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_06_03_000001_create_social_sockit_panel_tables.php",
+      "checksum_sha256": "f20da0a305a2e9a2c45ea8d9d086a090c13fe8e3863e253dc74b45f62aa83f0b",
+      "target_schemas": [
+        "feed"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables",
+        "crm:2026_01_01_000007_add_org_member_mutation_functions"
+      ]
+    },
+    {
+      "seq": 40,
+      "migration_id": "feed:2026_06_03_000002_create_social_host_feed_polls_activity_and_rls",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_06_03_000002_create_social_host_feed_polls_activity_and_rls.php",
+      "checksum_sha256": "5d58d41436a4087d761ea1ce8665cfc672083dd4ae3b71c15a71202b09bb996d",
+      "target_schemas": [
+        "feed"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_06_03_000001_create_social_sockit_panel_tables"
+      ]
+    },
+    {
+      "seq": 41,
+      "migration_id": "feed:2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables.php",
+      "checksum_sha256": "92d3ff780fd5e1b63fb1d415a300fcb3da69a7a4766461e0a83fdb3d76981fb2",
+      "target_schemas": [
+        "audit"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables"
+      ]
+    },
+    {
+      "seq": 42,
+      "migration_id": "feed:2026_06_06_000002_create_audit_outbound_webhooks_and_dlq_tables",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_06_06_000002_create_audit_outbound_webhooks_and_dlq_tables.php",
+      "checksum_sha256": "4c77a33774ae9470814f1c325d29bef2d22a02216c358df5c74592aa1fe254f6",
+      "target_schemas": [
+        "audit"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables"
+      ]
+    },
+    {
+      "seq": 43,
+      "migration_id": "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table.php",
+      "checksum_sha256": "fa2177f2053af66ad7b2b85dd84b446aab0fc31da0013b8968ba7ad4a7b11ebd",
+      "target_schemas": [
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000007_add_org_member_mutation_functions"
+      ]
+    },
+    {
+      "seq": 44,
+      "migration_id": "ai:2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php",
+      "checksum_sha256": "ad11d239c3818cf4fffdcca00dc33e38027d07b7619b7ddfd2f2424b401280f3",
+      "target_schemas": [
+        "ai_pxm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table"
+      ]
+    },
+    {
+      "seq": 45,
+      "migration_id": "ai:2026_07_03_000001_create_tenant_ai_host_tables_and_rls",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_07_03_000001_create_tenant_ai_host_tables_and_rls.php",
+      "checksum_sha256": "82010c98cd2c456800366b6538f13709e7bf4a66e71163bebccad758b3c732c6",
+      "target_schemas": [
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table"
+      ]
+    },
+    {
+      "seq": 46,
+      "migration_id": "ai:2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls.php",
+      "checksum_sha256": "930fa26b45b654881703c1fb1042a18b41a417983dee6046a5111520e1884b56",
+      "target_schemas": [
+        "ai_agt"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_03_000001_create_tenant_ai_host_tables_and_rls"
+      ]
+    },
+    {
+      "seq": 47,
+      "migration_id": "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_07_05_000001_create_tenant_ai_run_delegations_table.php",
+      "checksum_sha256": "d3ddb2612d78cf12ccddb8fb656a8e175da96b2ecf63e10bef36ac0b5c8e904a",
+      "target_schemas": [
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "ai:2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls"
+      ]
+    },
+    {
+      "seq": 48,
+      "migration_id": "ai:2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables.php",
+      "checksum_sha256": "12ee5d0110d37c1a0d17dd30bd1afdb643a5d79ef61ba37ec713f51635889c8c",
+      "target_schemas": [
+        "ai_knk"
+      ],
+      "ddl_phase": "expand",
+      "transactional": false,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 180000,
+      "depends_on": [
+        "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table"
+      ]
+    },
+    {
+      "seq": 49,
+      "migration_id": "ai:2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts.php",
+      "checksum_sha256": "4b53397e458ca3d37c8a6f7cc166e6ec83f1ec36b139d7e31472373a6d9220c6",
+      "target_schemas": [
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables"
+      ]
+    },
+    {
+      "seq": 50,
+      "migration_id": "ai:2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1.php",
+      "checksum_sha256": "e6c5c8e9eea4d454fd026e9bd17166533dd1b27da3f6c53f6d4613e7793c0d7a",
+      "target_schemas": [
+        "ai_pxm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "ai:2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables"
+      ]
+    },
+    {
+      "seq": 51,
+      "migration_id": "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views.php",
+      "checksum_sha256": "f677b04f4ec1ed8f7572dd5d09f81bd7d7d3113474885f08c6ae36e00de419c5",
+      "target_schemas": [
+        "org",
+        "access",
+        "crm",
+        "sales",
+        "tasks",
+        "smart_process",
+        "workflows",
+        "office_ops",
+        "calendar",
+        "attendance",
+        "commerce",
+        "mod"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000005_wire_org_quota_custody",
+        "crm:2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables",
+        "crm:2026_01_01_000091_create_tenant_office_ops_attendance_tables",
+        "crm:2026_02_01_000001_align_vertical_registry_with_packman",
+        "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
+        "crm:2026_04_09_000001_create_crm_marketing_consent",
+        "crm:2026_04_09_000002_create_saved_view_commands",
+        "crm:2026_04_09_000003_create_crm_quote_snapshots"
+      ]
+    },
+    {
+      "seq": 52,
+      "migration_id": "files:2026_12_02_000001_rename_files_tables_and_add_security_invoker_views",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_02_000001_rename_files_tables_and_add_security_invoker_views.php",
+      "checksum_sha256": "6dd6509f07e9ee8fcb328c2ba329c097434b14d581766b1b9a3723678288b74c",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "files:2026_05_06_000001_create_document_templates_and_render_jobs"
+      ]
+    },
+    {
+      "seq": 53,
+      "migration_id": "messenger:2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views.php",
+      "checksum_sha256": "2b98c58f676d211cc5334de1f8986fd2b918303fef87c3232a239c01c5f8a3b5",
+      "target_schemas": [
+        "messenger",
+        "notifications"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "messenger:2026_06_06_000001_create_messenger_erasure_executions_and_policies"
+      ]
+    },
+    {
+      "seq": 54,
+      "migration_id": "feed:2026_12_02_000001_rename_feed_audit_tables_and_add_security_invoker_views",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_12_02_000001_rename_feed_audit_tables_and_add_security_invoker_views.php",
+      "checksum_sha256": "fe1cba4aae54956e6df3e21971faa27a87a8b979524cf4f19d7246eea321e7ac",
+      "target_schemas": [
+        "feed",
+        "audit"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "feed:2026_06_06_000002_create_audit_outbound_webhooks_and_dlq_tables"
+      ]
+    },
+    {
+      "seq": 55,
+      "migration_id": "crm:2026_12_03_000001_create_settings_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_03_000001_create_settings_schema.php",
+      "checksum_sha256": "5fb3a03a698d497611d06498de6e0190d512b73ca48cca0be81ff6e3f98b5a70",
+      "target_schemas": [
+        "settings"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 56,
+      "migration_id": "crm:2026_12_03_000002_create_entities_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_03_000002_create_entities_schema.php",
+      "checksum_sha256": "addd0a678381c75dd584f82e2b05ff2cc4f03b374a8b0642f30e4f463ec665c3",
+      "target_schemas": [
+        "entities"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_03_000001_create_settings_schema"
+      ]
+    },
+    {
+      "seq": 57,
+      "migration_id": "crm:2026_12_03_000002_create_views_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_03_000002_create_views_schema.php",
+      "checksum_sha256": "d019b1ca7f9bb4e27f8716a1417a2bd8fd1b817c2748b6da915822f1704d18b6",
+      "target_schemas": [
+        "views"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_03_000002_create_entities_schema"
+      ]
+    },
+    {
+      "seq": 58,
+      "migration_id": "messenger:2026_12_03_000001_alter_messenger_discussion_bindings_4state",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_12_03_000001_alter_messenger_discussion_bindings_4state.php",
+      "checksum_sha256": "04578cdce1dbdd9e1ba2f57ea0420afe48f72e5fed6dd3d00392b0f14d66460d",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "contract",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "messenger:2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 59,
+      "migration_id": "crm:2026_12_03_000003_create_smart_process_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_03_000003_create_smart_process_schema.php",
+      "checksum_sha256": "f98c6f1583d2f8261b202d9453f5dc0c315bca82682cbbec502095340a7e5a2a",
+      "target_schemas": [
+        "smart_process"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_03_000002_create_entities_schema"
+      ]
+    },
+    {
+      "seq": 60,
+      "migration_id": "crm:2026_12_03_000004_create_projects_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_03_000004_create_projects_schema.php",
+      "checksum_sha256": "3658a614d4f0b979d2532c37f38b229051af36d93107799206261be9127003c1",
+      "target_schemas": [
+        "projects"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_03_000001_create_settings_schema"
+      ]
+    },
+    {
+      "seq": 61,
+      "migration_id": "crm:2026_12_03_000005_create_boards_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_03_000005_create_boards_schema.php",
+      "checksum_sha256": "f710b255a8d8800f5371ebfd57d5fc23e86cdcbfc52c872c2f0feb7f4e9b4a6d",
+      "target_schemas": [
+        "boards"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_03_000004_create_projects_schema"
+      ]
+    },
+    {
+      "seq": 62,
+      "migration_id": "crm:2026_12_01_000601_create_access_role_preset_lineage_table",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_01_000601_create_access_role_preset_lineage_table.php",
+      "checksum_sha256": "c43a3726298ac65aac513c565f5fec26d7bcc34b4e29b0020df794436b1da0be",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 63,
+      "migration_id": "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout.php",
+      "checksum_sha256": "400f2fa97dbf26da9448201d8c95dd5ef8fc896124d30422f64933c67f271576",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_01_000601_create_access_role_preset_lineage_table"
+      ]
+    },
+    {
+      "seq": 64,
+      "migration_id": "crm:2026_12_01_000603_create_access_entity_field_search_index",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_01_000603_create_access_entity_field_search_index.php",
+      "checksum_sha256": "2daf074ccaf09251d092ada55b599a5a489cb3497dcd8961d4ebf8dd49f5e1d0",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout"
+      ]
+    },
+    {
+      "seq": 65,
+      "migration_id": "crm:2026_12_01_000604_create_access_app_seat_assignments_and_caps",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_01_000604_create_access_app_seat_assignments_and_caps.php",
+      "checksum_sha256": "297c7827b5a5d9317b8254966a15a958ebbbe442f4ad6efc65e48fa0ea1b1069",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout"
+      ]
+    },
+    {
+      "seq": 66,
+      "migration_id": "crm:2026_12_01_000701_polish_sales_schema_and_partitions",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "modules/crm/Sales/src/Infrastructure/Migrations/2026_12_01_000701_polish_sales_schema_and_partitions.php",
+      "checksum_sha256": "0c01625ccbb8dfc2608c4c1b1cccf2327c868adc1cde423ac49e3b5f3245bbf6",
+      "target_schemas": [
+        "sales"
+      ],
+      "ddl_phase": "contract",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 67,
+      "migration_id": "crm:2026_12_01_000702_polish_tasks_schema_no_kanban_rank",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "modules/crm/Tasks/src/Infrastructure/Migrations/2026_12_01_000702_polish_tasks_schema_no_kanban_rank.php",
+      "checksum_sha256": "c6815198f837eebe64539e3450e30aa29b0e136acec3dd4012159179691f0cf4",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "contract",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_08_000001_create_smart_processes_strategy_c_and_projections",
+        "crm:2026_04_09_000002_create_saved_view_commands"
+      ]
+    },
+    {
+      "seq": 68,
+      "migration_id": "crm:2026_12_01_000704_polish_calendar_gist_and_ru_federal",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "modules/crm/Calendar/src/Infrastructure/Migrations/2026_12_01_000704_polish_calendar_gist_and_ru_federal.php",
+      "checksum_sha256": "8d48cf6a435b8ed947117da8b423eead9c6d9bb45e67616c72d4887e33f59789",
+      "target_schemas": [
+        "calendar"
+      ],
+      "ddl_phase": "contract",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 69,
+      "migration_id": "crm:2026_12_01_000705_polish_attendance_gist_and_t13_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "modules/crm/Attendance/src/Infrastructure/Migrations/2026_12_01_000705_polish_attendance_gist_and_t13_schema.php",
+      "checksum_sha256": "74cce73b5474180cf968f09d99e59095666d4359b763cc413fc382caa77d3047",
+      "target_schemas": [
+        "attendance"
+      ],
+      "ddl_phase": "contract",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_01_000704_polish_calendar_gist_and_ru_federal"
+      ]
+    },
+    {
+      "seq": 70,
+      "migration_id": "crm:2026_12_01_000706_polish_commerce_schema_and_vat_rational",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "modules/crm/Commerce/src/Infrastructure/Migrations/2026_12_01_000706_polish_commerce_schema_and_vat_rational.php",
+      "checksum_sha256": "a0fbefe71d05d10860068ff2438e2dbad8ad5c23c054db318a06568f9638cdee",
+      "target_schemas": [
+        "commerce"
+      ],
+      "ddl_phase": "contract",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 71,
+      "migration_id": "crm:2026_12_01_000703_polish_workflows_and_automation_schema",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "modules/crm/Workflows/src/Infrastructure/Migrations/2026_12_01_000703_polish_workflows_and_automation_schema.php",
+      "checksum_sha256": "4e3f7d885fddb9344527f2fca9cd357bda3507eeaebcd49fd3fda1b430b7401a",
+      "target_schemas": [
+        "workflows"
+      ],
+      "ddl_phase": "contract",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 72,
+      "migration_id": "crm:2026_09_01_000100_create_mod_schema_and_rls",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/mod/2026_09_01_000100_create_mod_schema_and_rls.php",
+      "checksum_sha256": "9fcb33ad3d418c6790fc0e21eb37acab19975695551f8252ab77de495f140874",
+      "target_schemas": [
+        "mod"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_01_000604_create_access_app_seat_assignments_and_caps"
+      ]
+    },
+    {
+      "seq": 73,
+      "migration_id": "feed:2026_09_04_000100_create_integration_aifina_tables_and_rls",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_09_04_000100_create_integration_aifina_tables_and_rls.php",
+      "checksum_sha256": "22f4bba503333f71d7e0305245144584306de5068219f495d9fa2c69fb1e85b7",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_01_01_000002_integration_schema_installer",
+        "crm:2026_09_01_000100_create_mod_schema_and_rls"
+      ]
+    },
+    {
+      "seq": 74,
+      "migration_id": "ai:2026_12_10_000100_create_ai_agt_schema_and_tables",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_12_10_000100_create_ai_agt_schema_and_tables.php",
+      "checksum_sha256": "edecf494d812582c7a7b603f23e1022e8edf2ecd52fd28a630852f4063be0e30",
+      "target_schemas": [
+        "ai_agt"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls"
+      ]
+    },
+    {
+      "seq": 75,
+      "migration_id": "ai:2026_12_10_000200_create_ai_llm_dispatch_guards_table",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_12_10_000200_create_ai_llm_dispatch_guards_table.php",
+      "checksum_sha256": "ffdf5c126c25672726cecd78ea42cf9acc2cc5d166efee3f8ef8a9864207b0bf",
+      "target_schemas": [
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table",
+        "ai:2026_12_10_000100_create_ai_agt_schema_and_tables"
+      ]
+    },
+    {
+      "seq": 76,
+      "migration_id": "ai:2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables.php",
+      "checksum_sha256": "2a2b56d4e860497a356aff6d017b70c3b8a6544bd3338d128bf56342f009edc9",
+      "target_schemas": [
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_03_000001_create_tenant_ai_host_tables_and_rls",
+        "ai:2026_12_10_000200_create_ai_llm_dispatch_guards_table"
+      ]
+    },
+    {
+      "seq": 77,
+      "migration_id": "ai:2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings.php",
+      "checksum_sha256": "332e249c31e47682ee370ee927f04d056c2d60b9af87b746f68b3f7555815449",
+      "target_schemas": [
+        "ai_knk",
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables",
+        "ai:2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts",
+        "ai:2026_12_10_000100_create_ai_agt_schema_and_tables"
+      ]
+    },
+    {
+      "seq": 78,
+      "migration_id": "ai:2026_12_12_000200_create_ai_knk_hnsw_index_concurrently",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_12_12_000200_create_ai_knk_hnsw_index_concurrently.php",
+      "checksum_sha256": "44b17c06b2c0bb4022ce7a2f11fd3ea282d83180c1be0ceac7f1bfaac9fc4d6a",
+      "target_schemas": [
+        "ai_knk"
+      ],
+      "ddl_phase": "expand",
+      "transactional": false,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 180000,
+      "depends_on": [
+        "ai:2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings"
+      ]
+    },
+    {
+      "seq": 79,
+      "migration_id": "ai:2026_12_12_000300_create_ai_run_delegations_table",
+      "cell": "ai",
+      "phase": "core_cells",
+      "path": "apps/ai/database/migrations/2026_12_12_000300_create_ai_run_delegations_table.php",
+      "checksum_sha256": "83e9033ea3dc78f128212f1dfcc93cebcc1428df29a5441502ec01fe92a3825f",
+      "target_schemas": [
+        "ai"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "ai:2026_07_05_000001_create_tenant_ai_run_delegations_table"
+      ]
+    },
+    {
+      "seq": 80,
+      "migration_id": "files:2026_12_04_000001_create_files_legal_holds_erasure_and_blob_pointers",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_04_000001_create_files_legal_holds_erasure_and_blob_pointers.php",
+      "checksum_sha256": "2edd013f819a54e61ca5e2d7e1089d58db6be2f1db4258d1824ccd0035a7a6b7",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_02_000001_rename_files_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 81,
+      "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
+      "cell": "vertical",
+      "vertical_slug": "construction",
+      "phase": "vertical_packs",
+      "path": "modules/verticals/Construction/database/migrations/2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers.php",
+      "checksum_sha256": "546c27c87487e53d3554a7c82e9b722800024f9bec28215c83e622d96b3799da",
+      "target_schemas": [
+        "vert_construction"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_04_09_000003_create_crm_quote_snapshots",
+        "crm:2026_09_01_000100_create_mod_schema_and_rls"
+      ]
+    },
+    {
+      "seq": 82,
+      "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
+      "cell": "vertical",
+      "vertical_slug": "construction",
+      "phase": "vertical_packs",
+      "path": "modules/verticals/Construction/database/migrations/2026_12_01_000001_add_construction_estimate_validation_intent.php",
+      "checksum_sha256": "591ca8ae25b1b05cd1e9efc826d7763386e6695e5163c9f6b8d88ba557054d8f",
+      "target_schemas": [
+        "vert_construction"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
+        "ai:2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1"
+      ]
+    },
+    {
+      "seq": 83,
+      "migration_id": "vertical:2026_01_01_000100_create_vert_construction_schema",
+      "cell": "vertical",
+      "vertical_slug": "construction",
+      "phase": "vertical_packs",
+      "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php",
+      "checksum_sha256": "a7aad2fbfb69317ea5198ffa831369dceba96733340860dd6063ba367952e2ce",
+      "target_schemas": [
+        "vert_construction"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_09_01_000100_create_mod_schema_and_rls"
+      ]
+    },
+    {
+      "seq": 84,
+      "migration_id": "vertical:2026_01_01_000200_apply_vert_construction_rls",
+      "cell": "vertical",
+      "vertical_slug": "construction",
+      "phase": "vertical_packs",
+      "path": "modules/verticals/Construction/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php",
+      "checksum_sha256": "aaf94bb0e0d68fd9aa1b34c145fe59137cbc89e7db57b17d228e9d3171d74ded",
+      "target_schemas": [
+        "vert_construction"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "vertical:2026_01_01_000100_create_vert_construction_schema"
+      ]
+    },
+    {
+      "seq": 85,
+      "migration_id": "vertical:2026_01_01_000100_create_vert_hospitality_schema",
+      "cell": "vertical",
+      "vertical_slug": "hospitality",
+      "phase": "vertical_packs",
+      "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php",
+      "checksum_sha256": "6fd70997d8ce37d64b3ec2118beb9da03d1173439252b7cc4c7f7fc0f5aef20f",
+      "target_schemas": [
+        "vert_hospitality"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_09_01_000100_create_mod_schema_and_rls"
+      ]
+    },
+    {
+      "seq": 86,
+      "migration_id": "vertical:2026_01_01_000200_apply_vert_hospitality_rls",
+      "cell": "vertical",
+      "vertical_slug": "hospitality",
+      "phase": "vertical_packs",
+      "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php",
+      "checksum_sha256": "c5173865d39e74ae428746803806d7f2ec1fd83de52ca6f18f92490668d60c3b",
+      "target_schemas": [
+        "vert_hospitality"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "vertical:2026_01_01_000100_create_vert_hospitality_schema"
+      ]
+    }
+  ]
 }

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b3593a43bdc287553674b11bbb96e833",
+    "content-hash": "f856f655da278550d99c78574c6ffef7",
     "packages": [
         {
             "name": "axiomasoft/billium-contracts",
@@ -12,14 +12,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/contracts",
-                "reference": "a06ef797900c924519bc3304d255b4c9a9fe8776"
+                "reference": "ab88f480732bb7dfb9580671b244b7b72ab6bee8"
             },
             "require": {
-                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman": "^0.1",
                 "brick/math": "~0.15.0 || ~0.16.0 || ~0.17.0 || ~0.18.0 || ~0.19.0 || ~0.20.0 || ^1.0",
                 "brick/money": "^0.15",
                 "ext-mbstring": "*",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "type": "library",
             "extra": {
@@ -62,16 +62,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/core",
-                "reference": "2f27ab0e343fe95719b8ebf3a72220624ed9a8a6"
+                "reference": "242adb85e69b0b90137f868a88e5e88664b4e54a"
             },
             "require": {
                 "axiomasoft/billium-contracts": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
+                "axiomasoft/packman": "^0.1.1",
+                "axiomasoft/packman-plugins": "^0.1.1",
+                "axiomasoft/packman-schema": "^0.1.1",
                 "ext-pdo_pgsql": "*",
                 "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "replace": {
                 "axiomasoft/billium-collection": "self.version",
@@ -142,15 +142,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/server",
-                "reference": "14272cc2f0860ac1f0924fbf1b7c5040f80d88f6"
+                "reference": "2c5cf3218e87d69ebaaae78d8246717ff47c7055"
             },
             "require": {
                 "axiomasoft/billium-contracts": "^0.1",
                 "axiomasoft/billium-core": "^0.1",
                 "axiomasoft/billium-ledger": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman": "^0.1.1",
                 "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "suggest": {
                 "axiomasoft/billium-collection": "Core module for collection commands when enabled.",
@@ -538,7 +538,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/core",
-                "reference": "34e530b682079d2d825226bfc8982937cb87c234"
+                "reference": "f2b52eb61e3215e7b5cc9117f8681e92eea32814"
             },
             "require": {
                 "axiomasoft/controllm-contracts": "^0.1.0",
@@ -578,7 +578,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/contracts",
-                "reference": "973f7d4068152682e4d4480d41bc19b616d34cd9"
+                "reference": "0409609b33637351144926d2d6466212b419cf4b"
             },
             "require": {
                 "axiomasoft/packman": "0.1.2",
@@ -612,7 +612,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/laravel",
-                "reference": "190fa53b8fea1583c134c3c7acf7f22b3a4eb618"
+                "reference": "7381255047a47bed988dac051673acd679be1c52"
             },
             "require": {
                 "axiomasoft/controllm": "^0.1.0",
@@ -657,7 +657,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/controllm/packages/tariffler",
-                "reference": "70f44396db83d820e204e8d3274afecc0836b45e"
+                "reference": "93b134f2765ce391fd88290d2ed7bba2c2e23196"
             },
             "require": {
                 "axiomasoft/controllm": "^0.1.0",
@@ -705,13 +705,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/kernel",
-                "reference": "4a535404ef59301ddadddb91062e849d2e04e102"
+                "reference": "2af60dd2e5346e4361c16f6770c04927dac4ab1f"
             },
             "require": {
                 "brick/math": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "illuminate/database": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -742,7 +745,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/outbox",
-                "reference": "d3ba7e6f79b796ff49cae12cb02b08e8a56f4b2a"
+                "reference": "4b63aa7bddab3c24b01dc925520299fe66d9a86f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -752,8 +755,7 @@
                 "ext-pdo": "*",
                 "ext-redis": "*",
                 "illuminate/database": "^13.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0"
+                "php": "^8.6"
             },
             "type": "library",
             "autoload": {
@@ -781,22 +783,25 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "35128e42a974fa8440d5b77013e37d83b781bc18"
+                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant-laravel": "^1.0",
                 "ext-hash": "*",
                 "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
                 "ext-sodium": "*",
                 "laravel/framework": "^13.44",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
-                "phpunit/phpunit": "^11.5 || ^12.0"
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
@@ -822,24 +827,68 @@
             }
         },
         {
+            "name": "axiomasoft/flex-sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/sdk",
+                "reference": "aa6704fea8f46aa7a02912ecd50cf54c94da9bf1"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "@dev",
+                "ext-json": "*",
+                "php": "^8.4 || ^8.5 || ^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "axiomasoft/flex-wire",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "c5f72c5deba9675d82d31d9f21b5c483b087e845"
+                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "ext-curl": "*",
                 "ext-hash": "*",
+                "ext-json": "*",
                 "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
                 "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -857,10 +906,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -945,7 +994,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
+                "reference": "2b4f9ed5ca9da165601f9127c4322cad9cb5d94d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -953,7 +1002,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1011,7 +1060,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1019,7 +1068,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1078,7 +1127,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1086,7 +1135,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -1140,21 +1189,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/core",
-                "reference": "cbe40dc8723bacc473777cd3070b2eab69d0c08b"
+                "reference": "bdf49d4c42d13c9ee6efb939688721ba5b4faaa5"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
-                "illuminate/contracts": "^12.0 || ^13.0",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/contracts": "^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2).",
-                "ext-sodium": "Required for Ed25519 snapshot signing in SignedSnapshotExporter."
             },
             "type": "library",
             "extra": {
@@ -1184,19 +1229,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/quotas",
-                "reference": "01cc21e2315727a09895ed39c5881b57813ae33b"
+                "reference": "a052f02a126a9d9a67a3c84ef5f76739af73b511"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0 || dev-main",
                 "ext-bcmath": "*",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {
@@ -1226,18 +1268,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/sponsorship",
-                "reference": "1eacbd81e3c3f86e22b139d8275f0ac7e0a5d816"
+                "reference": "481e0bdab81e10a59660a292dbabe5b513076559"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {
@@ -2008,11 +2047,11 @@
         },
         {
             "name": "flexcrm/mod-ai-metering",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/AiMetering",
-                "reference": "d61218b98b2435337b78a9fdc0a077acafe7d6eb"
+                "reference": "75025ee5079946a98a38de8d3e70b2f3f98ae9d3"
             },
             "require": {
                 "axiomasoft/controllm": "0.1.0",
@@ -2047,12 +2086,58 @@
             }
         },
         {
+            "name": "flexcrm/mod-billing",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/central/Billing",
+                "reference": "f0d3c3659c3668da12818031b4575b98f2db2732"
+            },
+            "require": {
+                "axiomasoft/billium-contracts": "0.1.0",
+                "axiomasoft/billium-core": "0.1.0",
+                "axiomasoft/commerz": "0.1.0",
+                "axiomasoft/commerz-pricing": "0.1.0",
+                "axiomasoft/commerz-promotions": "0.1.0",
+                "axiomasoft/commerz-sales": "0.1.0",
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tariffler": "0.1.0",
+                "axiomasoft/tariffler-quotas": "0.1.0",
+                "brick/math": "^1.0",
+                "laravel/framework": "^13.44",
+                "php": "^8.6",
+                "psr/clock": "^1.0",
+                "symfony/clock": "^8.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Billing\\": "src/"
+                },
+                "files": [
+                    "src/Contracts/AiFinaExporter.php"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Control Plane SaaS billing and financial admission",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "flexcrm/mod-entitlements",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Entitlements",
-                "reference": "ef3fd6bd149fc3a5035b4b049dbe077b98e316ef"
+                "reference": "5fab52fa1739dc227e291332dadf36c13ac34d54"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2082,11 +2167,11 @@
         },
         {
             "name": "flexcrm/mod-identity",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Identity",
-                "reference": "17841f73804003b550b0dc36ea85887a3d2abcbf"
+                "reference": "bd7d648bf1328eabfe6618529e491c50ed3e8e7d"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2113,11 +2198,11 @@
         },
         {
             "name": "flexcrm/mod-provisioning",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Provisioning",
-                "reference": "2d749477d508dc465c13d548a17f4b609c874edb"
+                "reference": "ae95ebf6a5d366b44fbe86132da3d8d2f0f9c33e"
             },
             "require": {
                 "axiomasoft/flex-outbox": "^1.0",
@@ -2138,38 +2223,6 @@
             "license": [
                 "proprietary"
             ],
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/mod-billing",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/central/Billing",
-                "reference": "125c706961cd9c010338d4ed89303ab5a2271b25"
-            },
-            "require": {
-                "axiomasoft/billium-contracts": "0.1.0",
-                "axiomasoft/billium-core": "0.1.0",
-                "axiomasoft/flex-runtime": "^1.0",
-                "axiomasoft/flex-wire": "^1.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0",
-                "symfony/clock": "^8.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Billing\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Control Plane SaaS billing and financial admission",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -2310,16 +2363,16 @@
         },
         {
             "name": "guzzlehttp/guzzle",
-            "version": "8.6.0",
+            "version": "8.6.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/guzzle.git",
-                "reference": "ba6574fd975ab16f87dc356729a36777c03851e8"
+                "reference": "d55f64afcb060d98a911f6c078e87059092f2aea"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/ba6574fd975ab16f87dc356729a36777c03851e8",
-                "reference": "ba6574fd975ab16f87dc356729a36777c03851e8",
+                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/d55f64afcb060d98a911f6c078e87059092f2aea",
+                "reference": "d55f64afcb060d98a911f6c078e87059092f2aea",
                 "shasum": ""
             },
             "require": {
@@ -2417,7 +2470,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/guzzle/issues",
-                "source": "https://github.com/guzzle/guzzle/tree/8.6.0"
+                "source": "https://github.com/guzzle/guzzle/tree/8.6.2"
             },
             "funding": [
                 {
@@ -2433,7 +2486,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-22T16:48:13+00:00"
+            "time": "2026-12-01T23:28:28+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -2728,16 +2781,16 @@
         },
         {
             "name": "laravel/framework",
-            "version": "v13.44.1",
+            "version": "v13.45.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/framework.git",
-                "reference": "8a8c4a84852869e13190d89f9da873cd9a70f14c"
+                "reference": "d511e1f6376ba37d2de4bd30cefc4acbd1b800ea"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/framework/zipball/8a8c4a84852869e13190d89f9da873cd9a70f14c",
-                "reference": "8a8c4a84852869e13190d89f9da873cd9a70f14c",
+                "url": "https://api.github.com/repos/laravel/framework/zipball/d511e1f6376ba37d2de4bd30cefc4acbd1b800ea",
+                "reference": "d511e1f6376ba37d2de4bd30cefc4acbd1b800ea",
                 "shasum": ""
             },
             "require": {
@@ -2957,7 +3010,7 @@
                 "issues": "https://github.com/laravel/framework/issues",
                 "source": "https://github.com/laravel/framework"
             },
-            "time": "2026-11-24T16:10:06+00:00"
+            "time": "2026-12-01T17:10:21+00:00"
         },
         {
             "name": "laravel/prompts",
@@ -3144,16 +3197,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.10.10",
+            "version": "2.10.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "3e956235b26ea34ea721a302e27eae9a32cb9ef0"
+                "reference": "6b3e51fc89ef73ae5f0178ebe4e426492c230c07"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/3e956235b26ea34ea721a302e27eae9a32cb9ef0",
-                "reference": "3e956235b26ea34ea721a302e27eae9a32cb9ef0",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6b3e51fc89ef73ae5f0178ebe4e426492c230c07",
+                "reference": "6b3e51fc89ef73ae5f0178ebe4e426492c230c07",
                 "shasum": ""
             },
             "require": {
@@ -3247,7 +3300,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-26T14:08:53+00:00"
+            "time": "2026-12-01T12:13:14+00:00"
         },
         {
             "name": "league/config",
@@ -3809,16 +3862,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.15.1",
+            "version": "3.15.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "ce0e5636fae7d1e99856eb70cae4c719a284aa08"
+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/ce0e5636fae7d1e99856eb70cae4c719a284aa08",
-                "reference": "ce0e5636fae7d1e99856eb70cae4c719a284aa08",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
                 "shasum": ""
             },
             "require": {
@@ -3837,13 +3890,13 @@
             "require-dev": {
                 "doctrine/dbal": "^3.6.3 || ^4.0",
                 "doctrine/orm": "^2.15.2 || ^3.0",
-                "friendsofphp/php-cs-fixer": "^v3.87.1",
-                "kylekatarnls/multi-tester": "^2.5.3",
-                "phpmd/phpmd": "^3.0@dev",
+                "friendsofphp/php-cs-fixer": "^3.95.32",
+                "kylekatarnls/multi-tester": "^2.6.1",
+                "phpmd/phpmd": "^3.0.0",
                 "phpstan/extension-installer": "^1.4.3",
-                "phpstan/phpstan": "^2.1.22",
-                "phpunit/phpunit": "^10.5.53",
-                "squizlabs/php_codesniffer": "^3.13.4 || ^4.0.0"
+                "phpstan/phpstan": "^2.3.7",
+                "phpunit/phpunit": "^10.5.67",
+                "squizlabs/php_codesniffer": "^4.0.4"
             },
             "bin": [
                 "bin/carbon"
@@ -3911,7 +3964,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-25T14:32:48+00:00"
+            "time": "2026-12-02T10:25:43+00:00"
         },
         {
             "name": "nette/schema",
@@ -7726,7 +7779,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/testkit",
-                "reference": "ae33b7c72bebc6b17d3dbc02e89635036acf53f3"
+                "reference": "c3ea660a32a93b8914e45f6dc5b10bfba4ca0743"
             },
             "require": {
                 "axiomasoft/billium-collection": "^0.1",
@@ -7735,9 +7788,9 @@
                 "axiomasoft/billium-documents": "^0.1",
                 "axiomasoft/billium-execution": "^0.1",
                 "axiomasoft/billium-platform": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman": "^0.1",
                 "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "type": "library",
             "extra": {
@@ -7835,16 +7888,16 @@
         },
         {
             "name": "nikic/php-parser",
-            "version": "v5.9.0",
+            "version": "v5.10.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nikic/PHP-Parser.git",
-                "reference": "9e33da9553fe7786f0962b35f4e4ecf01be89def"
+                "reference": "95d3450d7b8421795182fb4e310aa3c949423fa7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nikic/PHP-Parser/zipball/9e33da9553fe7786f0962b35f4e4ecf01be89def",
-                "reference": "9e33da9553fe7786f0962b35f4e4ecf01be89def",
+                "url": "https://api.github.com/repos/nikic/PHP-Parser/zipball/95d3450d7b8421795182fb4e310aa3c949423fa7",
+                "reference": "95d3450d7b8421795182fb4e310aa3c949423fa7",
                 "shasum": ""
             },
             "require": {
@@ -7886,9 +7939,9 @@
             ],
             "support": {
                 "issues": "https://github.com/nikic/PHP-Parser/issues",
-                "source": "https://github.com/nikic/PHP-Parser/tree/v5.9.0"
+                "source": "https://github.com/nikic/PHP-Parser/tree/v5.10.0"
             },
-            "time": "2026-09-13T18:51:52+00:00"
+            "time": "2026-11-28T17:47:43+00:00"
         },
         {
             "name": "phar-io/manifest",
@@ -8010,16 +8063,16 @@
         },
         {
             "name": "phpunit/php-code-coverage",
-            "version": "14.5.2",
+            "version": "14.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/sebastianbergmann/php-code-coverage.git",
-                "reference": "2f122b9b48af71ad9b4448368febc26af86534c9"
+                "reference": "49ea4372ef9e87b61f2ce19b22e068ec4ce7cd69"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/2f122b9b48af71ad9b4448368febc26af86534c9",
-                "reference": "2f122b9b48af71ad9b4448368febc26af86534c9",
+                "url": "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/49ea4372ef9e87b61f2ce19b22e068ec4ce7cd69",
+                "reference": "49ea4372ef9e87b61f2ce19b22e068ec4ce7cd69",
                 "shasum": ""
             },
             "require": {
@@ -8027,17 +8080,17 @@
                 "ext-libxml": "*",
                 "ext-mbstring": "*",
                 "ext-xmlwriter": "*",
-                "nikic/php-parser": "^5.9.0",
+                "nikic/php-parser": "^5.10.0",
                 "php": ">=8.4",
                 "phpunit/php-text-template": "^6.0.1",
                 "sebastian/complexity": "^6.0",
                 "sebastian/environment": "^9.3.3",
                 "sebastian/git-state": "^1.1.0",
                 "sebastian/lines-of-code": "^5.0.2",
-                "sebastian/version": "^7.0.1"
+                "sebastian/version": "^7.1.0"
             },
             "require-dev": {
-                "phpunit/phpunit": "^13.4.6"
+                "phpunit/phpunit": "^13.4.8"
             },
             "suggest": {
                 "ext-pcov": "PHP extension that provides line coverage",
@@ -8046,7 +8099,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "14.5.x-dev"
+                    "dev-main": "14.6.x-dev"
                 }
             },
             "autoload": {
@@ -8075,7 +8128,7 @@
             "support": {
                 "issues": "https://github.com/sebastianbergmann/php-code-coverage/issues",
                 "security": "https://github.com/sebastianbergmann/php-code-coverage/security/policy",
-                "source": "https://github.com/sebastianbergmann/php-code-coverage/tree/14.5.2"
+                "source": "https://github.com/sebastianbergmann/php-code-coverage/tree/14.6.0"
             },
             "funding": [
                 {
@@ -8089,13 +8142,9 @@
                 {
                     "url": "https://thanks.dev/u/gh/sebastianbergmann",
                     "type": "thanks_dev"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/phpunit/php-code-coverage",
-                    "type": "tidelift"
                 }
             ],
-            "time": "2026-11-09T05:24:08+00:00"
+            "time": "2026-12-04T04:04:35+00:00"
         },
         {
             "name": "phpunit/php-file-iterator",
@@ -8392,16 +8441,16 @@
         },
         {
             "name": "phpunit/phpunit",
-            "version": "13.4.7",
+            "version": "13.5.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/sebastianbergmann/phpunit.git",
-                "reference": "e6458d44279e3b4fc492d4c41fe8e677efed7a2c"
+                "reference": "ede8276846c273958e0ba99365099573ddaa8a39"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/sebastianbergmann/phpunit/zipball/e6458d44279e3b4fc492d4c41fe8e677efed7a2c",
-                "reference": "e6458d44279e3b4fc492d4c41fe8e677efed7a2c",
+                "url": "https://api.github.com/repos/sebastianbergmann/phpunit/zipball/ede8276846c273958e0ba99365099573ddaa8a39",
+                "reference": "ede8276846c273958e0ba99365099573ddaa8a39",
                 "shasum": ""
             },
             "require": {
@@ -8415,7 +8464,7 @@
                 "phar-io/manifest": "^2.0.4",
                 "phar-io/version": "^3.2.1",
                 "php": ">=8.4.1",
-                "phpunit/php-code-coverage": "^14.5.2",
+                "phpunit/php-code-coverage": "^14.6.0",
                 "phpunit/php-file-iterator": "^7.0.2",
                 "phpunit/php-invoker": "^7.0.0",
                 "phpunit/php-text-template": "^6.0.1",
@@ -8432,6 +8481,7 @@
                 "sebastian/recursion-context": "^8.0.1",
                 "sebastian/type": "^7.0.2",
                 "sebastian/version": "^7.1.0",
+                "sebastian/version-requirement": "^1.0.0",
                 "staabm/side-effects-detector": "^1.0.5"
             },
             "bin": [
@@ -8440,7 +8490,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "13.4-dev"
+                    "dev-main": "13.5-dev"
                 }
             },
             "autoload": {
@@ -8472,7 +8522,7 @@
             "support": {
                 "issues": "https://github.com/sebastianbergmann/phpunit/issues",
                 "security": "https://github.com/sebastianbergmann/phpunit/security/policy",
-                "source": "https://github.com/sebastianbergmann/phpunit/tree/13.4.7"
+                "source": "https://github.com/sebastianbergmann/phpunit/tree/13.5.1"
             },
             "funding": [
                 {
@@ -8480,7 +8530,7 @@
                     "type": "other"
                 }
             ],
-            "time": "2026-11-13T11:10:10+00:00"
+            "time": "2026-12-04T09:37:08+00:00"
         },
         {
             "name": "sebastian/cli-parser",
@@ -9589,6 +9639,75 @@
             "time": "2026-11-09T06:31:27+00:00"
         },
         {
+            "name": "sebastian/version-requirement",
+            "version": "1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/sebastianbergmann/version-requirement.git",
+                "reference": "890c5d66baec71e3b3c0b9f7fdd162122b9216aa"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/sebastianbergmann/version-requirement/zipball/890c5d66baec71e3b3c0b9f7fdd162122b9216aa",
+                "reference": "890c5d66baec71e3b3c0b9f7fdd162122b9216aa",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.4"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^13.4.5"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "1.0-dev"
+                }
+            },
+            "autoload": {
+                "classmap": [
+                    "src/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "BSD-3-Clause"
+            ],
+            "authors": [
+                {
+                    "name": "Sebastian Bergmann",
+                    "email": "sebastian@phpunit.de",
+                    "role": "lead"
+                }
+            ],
+            "description": "Library for working with version requirements",
+            "homepage": "https://github.com/sebastianbergmann/version-requirement",
+            "support": {
+                "issues": "https://github.com/sebastianbergmann/version-requirement/issues",
+                "security": "https://github.com/sebastianbergmann/version-requirement/security/policy",
+                "source": "https://github.com/sebastianbergmann/version-requirement/tree/1.0.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/sebastianbergmann",
+                    "type": "github"
+                },
+                {
+                    "url": "https://liberapay.com/sebastianbergmann",
+                    "type": "liberapay"
+                },
+                {
+                    "url": "https://thanks.dev/u/gh/sebastianbergmann",
+                    "type": "thanks_dev"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/sebastian/version-requirement",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-10-30T08:44:29+00:00"
+        },
+        {
             "name": "staabm/side-effects-detector",
             "version": "1.0.5",
             "source": {
@@ -9644,19 +9763,19 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "flexcrm/ai-metering": 20,
+        "flexcrm/mod-ai-metering": 20,
+        "flexcrm/mod-billing": 20,
         "flexcrm/mod-entitlements": 20,
-        "flexcrm/mod-global-identity": 20,
-        "flexcrm/mod-provisioning": 20,
-        "flexcrm/saas-billing": 20
+        "flexcrm/mod-identity": 20,
+        "flexcrm/mod-provisioning": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.6",
         "ext-bcmath": "*",
-        "ext-sodium": "*"
+        "ext-sodium": "*",
+        "php": "^8.6"
     },
-    "platform-dev": [],
+    "platform-dev": {},
     "plugin-api-version": "2.6.0"
 }

@@ -71,10 +71,10 @@ final readonly class AiMeteringWireController
             $call = $this->wire->verifyRequest(new WireRequest($request->method(), $path, $request->headers->all(), $body),
                 new WireOperation('cp.ai_metering.'.str_replace('-', '_', $operation), 'POST', $path));
             $context = $call->context;
-            if ($context->issuerCell !== 'ai' || $context->companyMode->isSystem() || $context->companyId === null) {
+            if ($context->issuerCell !== 'ai' || $context->scopeMode->isSystem() || $context->scopeId === null) {
                 throw new WireError('forbidden_issuer', 403, 'AI metering requires the AI cell and a signed company binding.');
             }
-            $scope = new MeteringScope($context->accountId, $context->companyId, $context->incarnation);
+            $scope = new MeteringScope($context->accountId, $context->scopeId, $context->incarnation);
             $call->deadline->statementTimeoutMs();
             $this->ledger->assertBinding($scope);
             if (!$this->nonces->claim($context->nonce)) {

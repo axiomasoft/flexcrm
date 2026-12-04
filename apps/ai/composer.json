@@ -4,7 +4,7 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "agentools/platform-chatom": "0.1.0",
+        "agentools/chatom": "0.1.0",
         "agentools/platform-core": "0.1.0",
         "agentools/platform-knowledge": "0.1.0",
         "agentools/platform-laravel": "0.1.0",
@@ -81,7 +81,11 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "flexcrm/mod-mcp-hub": "1.0.0"
+                    "flexcrm/mod-agent-runtime": "0.1.0",
+                    "flexcrm/mod-external-egress": "0.1.0",
+                    "flexcrm/mod-knowledge-rag": "0.1.0",
+                    "flexcrm/mod-mcp-hub": "0.1.0",
+                    "flexcrm/mod-office-ai-bridge": "0.1.0"
                 }
             }
         },

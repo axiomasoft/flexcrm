@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b7d168773e32dc7e762da6c19ddc8b92",
+    "content-hash": "ed74e6da7da924d414f8d437f4db123c",
     "packages": [
         {
             "name": "axiomasoft/azguard",
@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/core",
-                "reference": "7747acd5d6609f2512a2703fa2ac7d789517ed75"
+                "reference": "7c1adcc81a3577e747c29b7d9f48f34329d75d72"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -29,7 +29,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "suggest": {
                 "dragonmantank/cron-expression": "Required to validate cron expressions and run Laravel scheduled maintenance without laravel/framework."
@@ -124,7 +124,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/audit",
-                "reference": "423f99c856f5cda0456ef9cd1e8fcd0f4d0288ca"
+                "reference": "65aac58a70459ea182acd56459c135a77f4bf341"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -136,7 +136,7 @@
                 "illuminate/database": "^13.0",
                 "illuminate/filesystem": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "type": "library",
             "extra": {
@@ -198,7 +198,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/scopes",
-                "reference": "b76fde48e6391f1b8b4a67a797c63363e82fa31c"
+                "reference": "2eeddae9626f0ca7a0cc7f3c48867e0b0f24c480"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -206,7 +206,7 @@
                 "axiomasoft/packman-plugins": "^0.1.1",
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "type": "library",
             "extra": {
@@ -1085,13 +1085,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/kernel",
-                "reference": "4a535404ef59301ddadddb91062e849d2e04e102"
+                "reference": "2af60dd2e5346e4361c16f6770c04927dac4ab1f"
             },
             "require": {
                 "brick/math": "^1.0",
+                "ext-hash": "*",
+                "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "illuminate/database": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5"
@@ -1122,7 +1125,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/outbox",
-                "reference": "d3ba7e6f79b796ff49cae12cb02b08e8a56f4b2a"
+                "reference": "4b63aa7bddab3c24b01dc925520299fe66d9a86f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -1132,8 +1135,7 @@
                 "ext-pdo": "*",
                 "ext-redis": "*",
                 "illuminate/database": "^13.0",
-                "php": "^8.6",
-                "psr/clock": "^1.0"
+                "php": "^8.6"
             },
             "type": "library",
             "autoload": {
@@ -1161,22 +1163,25 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "35128e42a974fa8440d5b77013e37d83b781bc18"
+                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant-laravel": "^1.0",
                 "ext-hash": "*",
                 "ext-json": "*",
+                "ext-mbstring": "*",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
                 "ext-sodium": "*",
                 "laravel/framework": "^13.44",
-                "php": ">=8.4 <8.7"
+                "php": "^8.6"
             },
             "require-dev": {
-                "phpunit/phpunit": "^11.5 || ^12.0"
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
@@ -1202,24 +1207,68 @@
             }
         },
         {
+            "name": "axiomasoft/flex-sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/sdk",
+                "reference": "aa6704fea8f46aa7a02912ecd50cf54c94da9bf1"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "@dev",
+                "ext-json": "*",
+                "php": "^8.4 || ^8.5 || ^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Sdk\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Ring 1 zero-I/O product SDK: module manifests, PHP 8.6 operation attributes, operation and event contracts, pure value objects.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "axiomasoft/flex-wire",
             "version": "1.0.0",
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "c5f72c5deba9675d82d31d9f21b5c483b087e845"
+                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "ext-curl": "*",
                 "ext-hash": "*",
+                "ext-json": "*",
                 "ext-mbstring": "*",
+                "ext-pdo": "*",
+                "illuminate/database": "^13.0",
                 "php": "^8.6"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexChassis\\Wire\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -1237,10 +1286,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1325,7 +1374,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/modules",
-                "reference": "5fc7f4447649e6f36d014d4972fef419c10bb6c7"
+                "reference": "a9c8b6d0dd1a36a48f873c028668aed49d27f2d0"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1337,7 +1386,7 @@
                 "illuminate/events": "^12.0|^13.0",
                 "illuminate/queue": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -1396,7 +1445,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
+                "reference": "2b4f9ed5ca9da165601f9127c4322cad9cb5d94d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1404,7 +1453,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1462,7 +1511,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1470,7 +1519,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": "^8.4"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1529,7 +1578,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1537,7 +1586,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -2213,17 +2262,59 @@
             "time": "2026-11-22T16:52:20+00:00"
         },
         {
+            "name": "flexcrm/mod-access",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Access",
+                "reference": "08e90ea096510289f411505776e5e04dcb634556"
+            },
+            "require": {
+                "axiomasoft/azguard": "2.0.0",
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/packman-plugins": "0.1.2",
+                "axiomasoft/tenant": "1.0.0",
+                "axiomasoft/tenant-laravel": "1.0.0",
+                "brick/math": "^1.0",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Access\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Access\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "flexcrm/mod-attendance",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Attendance",
-                "reference": "df9af216e3e79f377c36e670ccef2bfe7acce5d8"
+                "reference": "1876828e395b28edf0efd3345d877ef3533d10fa"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-sodium": "*",
                 "laravel/framework": "^13.44",
@@ -2233,6 +2324,11 @@
             "autoload": {
                 "psr-4": {
                     "FlexCrm\\Modules\\Attendance\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Attendance\\Tests\\": "tests/"
                 }
             },
             "license": [
@@ -2245,17 +2341,53 @@
             }
         },
         {
+            "name": "flexcrm/mod-boards",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Boards",
+                "reference": "86dc0d52bc63104cb2e64c876db5f5658a89c021"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Boards\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Boards\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM universal Boards engine with LexoRank Base-62, FS/SS/FF/SF DAG, and FLS-safe column aggregates",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "flexcrm/mod-calendar",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Calendar",
-                "reference": "57ce85f6f29ac692123c5b79fb31002c689a7f60"
+                "reference": "18c2ed9a5dfaf43c9f735b7e2a4336caeb92c2e8"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-curl": "*",
                 "ext-sodium": "*",
@@ -2271,6 +2403,11 @@
                     "FlexCrm\\Modules\\Calendar\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Calendar\\Tests\\": "tests/"
+                }
+            },
             "license": [
                 "proprietary"
             ],
@@ -2281,79 +2418,19 @@
             }
         },
         {
-            "name": "flexcrm/vertical-construction",
-            "version": "1.0.0",
+            "name": "flexcrm/mod-commerce",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
-                "url": "../../modules/verticals/Construction",
-                "reference": "f1e04119e446324e416e339bc2315059d5528cae"
+                "url": "../../modules/crm/Commerce",
+                "reference": "cadb85ea2fa26f279f4743f8934b4972b22deb1d"
             },
             "require": {
-                "brick/math": "^1.0",
-                "laravel/framework": "^13.44",
-                "php": "^8.6"
-            },
-            "type": "packman-module",
-            "extra": {
-                "packman": {
-                    "module": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionVerticalModule",
-                    "plugin": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionExtensionPlugin"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Verticals\\Construction\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "FlexCRM reference construction vertical",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/mod-sales",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/crm/Sales",
-                "reference": "bbfe2bcc8c6134a87661372e3327fad086f287ea"
-            },
-            "require": {
+                "axiomasoft/commerz": "0.1.0",
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
-                "axiomasoft/flex-wire": "^1.0",
-                "ext-mbstring": "*",
-                "laravel/framework": "^13.0",
-                "php": "^8.6"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Sales\\": "src/"
-                }
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/mod-workflows",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/crm/Workflows",
-                "reference": "8342650dbb773c1118c58a86d8f9587abd259071"
-            },
-            "require": {
-                "axiomasoft/flex-kernel": "^1.0",
-                "axiomasoft/flex-outbox": "^1.0",
-                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "brick/math": "^1.0",
                 "ext-mbstring": "*",
@@ -2363,47 +2440,53 @@
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\Workflows\\": "src/"
+                    "FlexCrm\\Modules\\Commerce\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Commerce\\Tests\\": "tests/"
                 }
             },
             "license": [
                 "proprietary"
             ],
+            "description": "FlexCRM Commerce module: B2B quotes, RF 2026 rational VAT on BigDecimal, Sales deal sync, Commerz 5-contract ACL, and 11 MCP tools",
             "transport-options": {
                 "symlink": true,
                 "relative": true
             }
         },
         {
-            "name": "flexcrm/mod-access",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "name": "flexcrm/mod-entity-directory",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/Access",
-                "reference": "69910f51768a83e4c0ebc45273b32e54c5859cf8"
+                "url": "../../modules/crm/EntityDirectory",
+                "reference": "92e0aae0b68ec2b8be361af287009bb635c9a387"
             },
             "require": {
-                "axiomasoft/azguard": "2.0.0",
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
-                "axiomasoft/flex-wire": "^1.0",
-                "axiomasoft/packman-plugins": "0.1.2",
-                "axiomasoft/tenant": "1.0.0",
-                "axiomasoft/tenant-laravel": "1.0.0",
-                "brick/math": "^1.0",
-                "laravel/framework": "^13.44",
+                "axiomasoft/flex-sdk": "^1.0",
                 "php": "^8.6"
             },
             "type": "library",
             "autoload": {
                 "psr-4": {
-                    "FlexCrm\\Modules\\Access\\": "src/"
+                    "FlexCrm\\Modules\\EntityDirectory\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\EntityDirectory\\Tests\\": "tests/"
                 }
             },
             "license": [
                 "proprietary"
             ],
+            "description": "FlexCRM EntityDirectory module: two-tier EntityTypeRegistry (AOT + runtime sp.<slug>), entity relation graph, BitmapOr search projection, idempotency store and the EntityAuthority Wire batch contract",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -2411,11 +2494,11 @@
         },
         {
             "name": "flexcrm/mod-organization",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Organization",
-                "reference": "6d63693d04567152c86ebc996de9fc74f1354e7f"
+                "reference": "cd5f85fda0ecc09fc1a7c1410856334ee968d44e"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2444,22 +2527,211 @@
             }
         },
         {
-            "name": "flexcrm/mod-tasks",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "name": "flexcrm/mod-projects",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/Tasks",
-                "reference": "72ec572c04ec28af522f01bdd772315e40454a89"
+                "url": "../../modules/crm/Projects",
+                "reference": "6d6cfc378eb1e38b0caa228ec8405d1a082309d3"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "flexcrm/mod-tasks": "*@dev",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Projects\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Projects\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Projects collaboration spaces with Principal-Group URN and Outbox Wire provisioning",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-sales",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Sales",
+                "reference": "2cdf32573554a933a584568b6719bdf416200b02"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "ext-mbstring": "*",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Sales\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Sales\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Sales module: pipelines, deals, requests, leads, counterparties, timeline partitions, deduplication merge, and MCP tools",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-saved-views",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/SavedViews",
+                "reference": "e980fab426e52890d82d013e9ae5e15e42146e59"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\SavedViews\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\SavedViews\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Core SavedViews Module (schema views, FilterQuerySpec AST, anti-oracle FLS sanitizer, 6 views_* MCP tools, and universal WakeupEngine)",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-settings",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Settings",
+                "reference": "9251e611d2ff7adadaac7f61364a2f150d97e79a"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "ext-sodium": "*",
+                "opis/json-schema": "^2.6",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Settings\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Settings\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Core Settings Module with 7-level cascade, XChaCha20-Poly1305 PAE secrets, and Redis epoch cache",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-smart-processes",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/SmartProcesses",
+                "reference": "b550eb81835aa6cfd062490468b516722805e75f"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "brick/math": "^1.0",
+                "ext-mbstring": "*",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\SmartProcesses\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\SmartProcesses\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM SmartProcesses, ConstructorSDK, CardLayout, leakproof FORCE-RLS sidecar indexes, and Blueprints module",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-tasks",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Tasks",
+                "reference": "c31052284078163fb95dd4f976996ea35cf83106"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/packman-plugins": "0.1.2",
                 "axiomasoft/tenant": "1.0.0",
                 "axiomasoft/tenant-laravel": "1.0.0",
                 "brick/math": "^1.0",
+                "flexcrm/mod-saved-views": "*@dev",
                 "laravel/framework": "^13.44",
                 "php": "^8.6",
                 "rlanvin/php-rrule": "^3.0"
@@ -2484,47 +2756,21 @@
             }
         },
         {
-            "name": "flexcrm/mod-commerce",
-            "version": "dev-flexcrm/candidate-E0.3",
+            "name": "flexcrm/mod-vertical-host",
+            "version": "0.1.0",
             "dist": {
                 "type": "path",
-                "url": "../../modules/crm/Commerce",
-                "reference": "912781d97ad813a117f9579ac2d56860f6bab095"
+                "url": "../../modules/crm/VerticalHost",
+                "reference": "3ce9c3ad784ee9ff11d3cfeefc9b36ad2d61557a"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
-                "axiomasoft/flex-wire": "^1.0",
-                "brick/math": "^1.0",
-                "laravel/framework": "^13.44",
-                "php": "^8.6"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Commerce\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "FlexCRM tenant catalog, B2B quotes and order accounting",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "flexcrm/mod-vertical-host",
-            "version": "dev-flexcrm/candidate-E0.3",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/crm/VerticalHost",
-                "reference": "c129db9fc43aa649db59d5311e8a53ea780d4bfc"
-            },
-            "require": {
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/packman": "0.1.2",
                 "axiomasoft/packman-modules": "0.1.2",
+                "axiomasoft/packman-panels": "0.1.2",
                 "axiomasoft/packman-plugins": "0.1.2",
                 "opis/json-schema": "^2.6",
                 "php": "^8.6"
@@ -2535,9 +2781,130 @@
                     "FlexCrm\\Modules\\VerticalHost\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\VerticalHost\\Tests\\": "tests/"
+                }
+            },
             "license": [
                 "proprietary"
             ],
+            "description": "FlexCRM VerticalHost platform module: app-manifest v2 registry, mod.* lifecycle, 3-way SHA-256 seeding, AppPlacements, and finance outbox bridge.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/mod-workflows",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Workflows",
+                "reference": "e03e3e3d36a4341e7e6b3882666acc7426f02e0c"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
+                "brick/math": "^1.0",
+                "ext-mbstring": "*",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "suggest": {
+                "temporal/sdk": "^2.12"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Workflows\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Workflows\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM Workflows DAG approvals engine (PgDag + Temporal seam), Automation stage robots & triggers, and 13 MCP tools",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/vertical-construction",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/verticals/Construction",
+                "reference": "5b9796fae44cf5152b8d08d85483e7360ba4f051"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "1.0.0",
+                "axiomasoft/flex-sdk": "1.0.0",
+                "brick/math": "^1.0",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Verticals\\Construction\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Verticals\\Construction\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM reference native Construction vertical (421/pr, KS-2/KS-3, FNS 691@, per-seat external contractor isolation, MCP)",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "flexcrm/vertical-hospitality",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/verticals/Hospitality",
+                "reference": "0e6076bfc30b8966b15bde92b63489fb4249150c"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "brick/math": "^1.0",
+                "php": "^8.6"
+            },
+            "type": "packman-module",
+            "extra": {
+                "packman": {
+                    "module": "FlexCrm\\Verticals\\Hospitality\\HospitalityModule"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Verticals\\Hospitality\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCrm\\Verticals\\Hospitality\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "FlexCRM native Hospitality PMS vertical (PG 19 WITHOUT OVERLAPS, GiST no-overlap, folio, and MCP Apps)",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -2678,16 +3045,16 @@
         },
         {
             "name": "guzzlehttp/guzzle",
-            "version": "8.6.1",
+            "version": "8.6.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/guzzle.git",
-                "reference": "5ce735a0c60d27cf1ad683d8c644119a228bcad7"
+                "reference": "d55f64afcb060d98a911f6c078e87059092f2aea"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/5ce735a0c60d27cf1ad683d8c644119a228bcad7",
-                "reference": "5ce735a0c60d27cf1ad683d8c644119a228bcad7",
+                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/d55f64afcb060d98a911f6c078e87059092f2aea",
+                "reference": "d55f64afcb060d98a911f6c078e87059092f2aea",
                 "shasum": ""
             },
             "require": {
@@ -2785,7 +3152,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/guzzle/issues",
-                "source": "https://github.com/guzzle/guzzle/tree/8.6.1"
+                "source": "https://github.com/guzzle/guzzle/tree/8.6.2"
             },
             "funding": [
                 {
@@ -2801,7 +3168,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-01T16:51:01+00:00"
+            "time": "2026-12-01T23:28:28+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -3096,16 +3463,16 @@
         },
         {
             "name": "laravel/framework",
-            "version": "v13.44.1",
+            "version": "v13.45.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/framework.git",
-                "reference": "8a8c4a84852869e13190d89f9da873cd9a70f14c"
+                "reference": "d511e1f6376ba37d2de4bd30cefc4acbd1b800ea"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/framework/zipball/8a8c4a84852869e13190d89f9da873cd9a70f14c",
-                "reference": "8a8c4a84852869e13190d89f9da873cd9a70f14c",
+                "url": "https://api.github.com/repos/laravel/framework/zipball/d511e1f6376ba37d2de4bd30cefc4acbd1b800ea",
+                "reference": "d511e1f6376ba37d2de4bd30cefc4acbd1b800ea",
                 "shasum": ""
             },
             "require": {
@@ -3325,7 +3692,7 @@
                 "issues": "https://github.com/laravel/framework/issues",
                 "source": "https://github.com/laravel/framework"
             },
-            "time": "2026-11-24T16:10:06+00:00"
+            "time": "2026-12-01T17:10:21+00:00"
         },
         {
             "name": "laravel/prompts",
@@ -3448,16 +3815,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.10.10",
+            "version": "2.10.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "3e956235b26ea34ea721a302e27eae9a32cb9ef0"
+                "reference": "6b3e51fc89ef73ae5f0178ebe4e426492c230c07"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/3e956235b26ea34ea721a302e27eae9a32cb9ef0",
-                "reference": "3e956235b26ea34ea721a302e27eae9a32cb9ef0",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6b3e51fc89ef73ae5f0178ebe4e426492c230c07",
+                "reference": "6b3e51fc89ef73ae5f0178ebe4e426492c230c07",
                 "shasum": ""
             },
             "require": {
@@ -3551,7 +3918,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-26T14:08:53+00:00"
+            "time": "2026-12-01T12:13:14+00:00"
         },
         {
             "name": "league/config",
@@ -4113,16 +4480,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.15.1",
+            "version": "3.15.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "ce0e5636fae7d1e99856eb70cae4c719a284aa08"
+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/ce0e5636fae7d1e99856eb70cae4c719a284aa08",
-                "reference": "ce0e5636fae7d1e99856eb70cae4c719a284aa08",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
                 "shasum": ""
             },
             "require": {
@@ -4141,13 +4508,13 @@
             "require-dev": {
                 "doctrine/dbal": "^3.6.3 || ^4.0",
                 "doctrine/orm": "^2.15.2 || ^3.0",
-                "friendsofphp/php-cs-fixer": "^v3.87.1",
-                "kylekatarnls/multi-tester": "^2.5.3",
-                "phpmd/phpmd": "^3.0@dev",
+                "friendsofphp/php-cs-fixer": "^3.95.32",
+                "kylekatarnls/multi-tester": "^2.6.1",
+                "phpmd/phpmd": "^3.0.0",
                 "phpstan/extension-installer": "^1.4.3",
-                "phpstan/phpstan": "^2.1.22",
-                "phpunit/phpunit": "^10.5.53",
-                "squizlabs/php_codesniffer": "^3.13.4 || ^4.0.0"
+                "phpstan/phpstan": "^2.3.7",
+                "phpunit/phpunit": "^10.5.67",
+                "squizlabs/php_codesniffer": "^4.0.4"
             },
             "bin": [
                 "bin/carbon"
@@ -4215,7 +4582,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-25T14:32:48+00:00"
+            "time": "2026-12-02T10:25:43+00:00"
         },
         {
             "name": "nette/schema",
@@ -5337,8 +5704,10 @@
                 "rrule"
             ],
             "support": {
+                "issues": "https://github.com/rlanvin/php-rrule/issues",
                 "source": "https://github.com/rlanvin/php-rrule/tree/v3.0.0"
-            }
+            },
+            "time": "2026-07-29T06:25:26+00:00"
         },
         {
             "name": "sabre/dav",
@@ -5412,14 +5781,16 @@
             "keywords": [
                 "CalDAV",
                 "CardDAV",
-                "Framework",
                 "WebDAV",
+                "framework",
                 "iCalendar"
             ],
             "support": {
                 "forum": "https://groups.google.com/group/sabredav-discuss",
-                "source": "https://github.com/sabre-io/dav/tree/4.7.1"
-            }
+                "issues": "https://github.com/sabre-io/dav/issues",
+                "source": "https://github.com/fruux/sabre-dav"
+            },
+            "time": "2026-07-07T08:39:09+00:00"
         },
         {
             "name": "sabre/event",
@@ -5445,14 +5816,14 @@
             },
             "type": "library",
             "autoload": {
-                "psr-4": {
-                    "Sabre\\Event\\": "lib/"
-                },
                 "files": [
                     "lib/coroutine.php",
                     "lib/Loop/functions.php",
                     "lib/Promise/functions.php"
-                ]
+                ],
+                "psr-4": {
+                    "Sabre\\Event\\": "lib/"
+                }
             },
             "notification-url": "https://packagist.org/downloads/",
             "license": [
@@ -5469,21 +5840,23 @@
             "description": "sabre/event is a library for lightweight event-based programming",
             "homepage": "http://sabre.io/event/",
             "keywords": [
-                "Async",
-                "Coroutine",
                 "EventEmitter",
-                "EventLoop",
-                "Events",
-                "Hooks",
-                "Plugin",
-                "Promise",
-                "Reactor",
-                "Signal"
+                "async",
+                "coroutine",
+                "eventloop",
+                "events",
+                "hooks",
+                "plugin",
+                "promise",
+                "reactor",
+                "signal"
             ],
             "support": {
                 "forum": "https://groups.google.com/group/sabredav-discuss",
-                "source": "https://github.com/sabre-io/event/tree/5.1.9"
-            }
+                "issues": "https://github.com/sabre-io/event/issues",
+                "source": "https://github.com/fruux/sabre-event"
+            },
+            "time": "2026-07-07T09:13:04+00:00"
         },
         {
             "name": "sabre/http",
@@ -5539,12 +5912,14 @@
             "description": "The sabre/http library provides utilities for dealing with http requests and responses. ",
             "homepage": "https://github.com/fruux/sabre-http",
             "keywords": [
-                "HTTP"
+                "http"
             ],
             "support": {
                 "forum": "https://groups.google.com/group/sabredav-discuss",
-                "source": "https://github.com/sabre-io/http/tree/5.1.13"
-            }
+                "issues": "https://github.com/sabre-io/http/issues",
+                "source": "https://github.com/fruux/sabre-http"
+            },
+            "time": "2025-09-09T10:21:47+00:00"
         },
         {
             "name": "sabre/uri",
@@ -5595,14 +5970,16 @@
             "description": "Functions for making sense out of URIs.",
             "homepage": "http://sabre.io/uri/",
             "keywords": [
-                "URI",
-                "URL",
-                "rfc3986"
+                "rfc3986",
+                "uri",
+                "url"
             ],
             "support": {
                 "forum": "https://groups.google.com/group/sabredav-discuss",
-                "source": "https://github.com/sabre-io/uri/tree/2.3.4"
-            }
+                "issues": "https://github.com/sabre-io/uri/issues",
+                "source": "https://github.com/fruux/sabre-uri"
+            },
+            "time": "2024-08-27T12:18:16+00:00"
         },
         {
             "name": "sabre/vobject",
@@ -5637,6 +6014,11 @@
                 "bin/generate_vcards"
             ],
             "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "4.0.x-dev"
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "Sabre\\VObject\\": "lib/"
@@ -5671,8 +6053,8 @@
             "keywords": [
                 "availability",
                 "freebusy",
-                "iCal",
                 "iCalendar",
+                "ical",
                 "ics",
                 "jCal",
                 "jCard",
@@ -5698,8 +6080,10 @@
             ],
             "support": {
                 "forum": "https://groups.google.com/group/sabredav-discuss",
-                "source": "https://github.com/sabre-io/vobject/tree/4.6.1"
-            }
+                "issues": "https://github.com/sabre-io/vobject/issues",
+                "source": "https://github.com/fruux/sabre-vobject"
+            },
+            "time": "2026-07-07T03:20:17+00:00"
         },
         {
             "name": "sabre/xml",
@@ -5730,13 +6114,13 @@
             },
             "type": "library",
             "autoload": {
-                "psr-4": {
-                    "Sabre\\Xml\\": "lib/"
-                },
                 "files": [
                     "lib/Deserializer/functions.php",
                     "lib/Serializer/functions.php"
-                ]
+                ],
+                "psr-4": {
+                    "Sabre\\Xml\\": "lib/"
+                }
             },
             "notification-url": "https://packagist.org/downloads/",
             "license": [
@@ -5758,15 +6142,17 @@
             "description": "sabre/xml is an XML library that you may not hate.",
             "homepage": "https://sabre.io/xml/",
             "keywords": [
-                "DOM",
-                "XML",
                 "XMLReader",
-                "XMLWriter"
+                "XMLWriter",
+                "dom",
+                "xml"
             ],
             "support": {
                 "forum": "https://groups.google.com/group/sabredav-discuss",
-                "source": "https://github.com/sabre-io/xml/tree/2.2.11"
-            }
+                "issues": "https://github.com/sabre-io/xml/issues",
+                "source": "https://github.com/fruux/sabre-xml"
+            },
+            "time": "2024-09-06T07:37:46+00:00"
         },
         {
             "name": "symfony/clock",
@@ -8693,23 +9079,30 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "flexcrm/attendance-module": 20,
-        "flexcrm/calendar-module": 20,
-        "flexcrm/construction": 20,
-        "flexcrm/crm-module": 20,
-        "flexcrm/dynamic-processes": 20,
-        "flexcrm/mod-access-control": 20,
-        "flexcrm/mod-org-structure": 20,
+        "flexcrm/mod-access": 20,
+        "flexcrm/mod-attendance": 20,
+        "flexcrm/mod-boards": 20,
+        "flexcrm/mod-calendar": 20,
+        "flexcrm/mod-commerce": 20,
+        "flexcrm/mod-entity-directory": 20,
+        "flexcrm/mod-organization": 20,
+        "flexcrm/mod-projects": 20,
+        "flexcrm/mod-sales": 20,
+        "flexcrm/mod-saved-views": 20,
+        "flexcrm/mod-settings": 20,
+        "flexcrm/mod-smart-processes": 20,
         "flexcrm/mod-tasks": 20,
-        "flexcrm/tenant-commerce": 20,
-        "flexcrm/vertical-host": 20
+        "flexcrm/mod-vertical-host": 20,
+        "flexcrm/mod-workflows": 20,
+        "flexcrm/vertical-construction": 20,
+        "flexcrm/vertical-hospitality": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.6",
-        "ext-sodium": "*"
+        "ext-sodium": "*",
+        "php": "^8.6"
     },
-    "platform-dev": [],
+    "platform-dev": {},
     "plugin-api-version": "2.6.0"
 }

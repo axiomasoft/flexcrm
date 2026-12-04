@@ -37,7 +37,7 @@ final class StageTransitionRulesTest extends TestCase
             (new StageTransitionRules())->dealChanges($changes + self::deal(), $target + self::openStage(), $reason, null, $authorized);
             self::fail('Expected the stage gate to reject the transition.');
         } catch (DomainProblem $error) {
-            self::assertSame($expected, $error->errorCode);
+            self::assertSame($expected, $error->legacyV1Code());
         }
     }
 

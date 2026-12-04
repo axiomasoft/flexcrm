@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
-use DocumentVault\Infrastructure\Vaulter\FlexCrmSubjectEnumerator;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmSubjectEnumerator;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\EnumeratingAzGuardPermissionDriver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclActor;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmDrivePermissionGuard;
@@ -18,7 +19,6 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Auth\User;
 use PHPUnit\Framework\TestCase;
-use Vaulter\AzGuard\EnumeratingAzGuardPermissionDriver;
 use Vaulter\Contracts\Tenancy\TenantResolver;
 use Vaulter\Drive\Profiles\Profile;
 use Vaulter\Drive\Profiles\ProfileRegistry;

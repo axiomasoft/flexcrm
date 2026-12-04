@@ -60,12 +60,12 @@ final readonly class WakeupScheduleWireController
                 new WireOperation(self::OPERATION, 'POST', self::PATH),
             );
             $ctx = $call->context;
-            if ($ctx->issuerCell !== 'comms' || $ctx->companyMode->isSystem()
-                || $ctx->companyId === null || $ctx->activeRoleId === null || $ctx->activeRoleSlug === null) {
+            if ($ctx->issuerCell !== 'comms' || $ctx->scopeMode->isSystem()
+                || $ctx->scopeId === null || $ctx->activeRoleId === null || $ctx->activeRoleSlug === null) {
                 throw new WireError('issuer_forbidden', 403, 'Wakeup scheduling requires admitted comms company scope.');
             }
             $selection = $this->selection->resolve($ctx->accountId, [
-                'companyId' => $ctx->companyId, 'companyMode' => $ctx->companyMode->value,
+                'companyId' => $ctx->scopeId, 'companyMode' => $ctx->scopeMode->value,
                 'activeRoleId' => $ctx->activeRoleId, 'activeRoleSlug' => $ctx->activeRoleSlug,
                 'orgEpoch' => (string) $ctx->orgEpoch, 'actorId' => $ctx->actorId,
             ], $ctx->incarnation);
