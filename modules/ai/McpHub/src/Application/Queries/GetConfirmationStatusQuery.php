@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\McpHub\Application\Queries;
+
+use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
+use FlexCrm\Sdk\Attributes\HitlPolicy;
+use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
+use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
+use FlexCrm\Sdk\Attributes\RequiresPermission;
+use FlexCrm\Sdk\Operations\OperationContext;
+
+final readonly class GetConfirmationStatusInput
+{
+    public function __construct(
+        public string $gateId,
+    ) {}
+}
+
+final readonly class GetConfirmationStatusOutput
+{
+    public function __construct(
+        public string $gateId,
+        public string $status,
+        public int $remainingTtlSeconds,
+        public string $toolName,
+        public ?string $outcomeJson = null,
+    ) {}
+}
+
+#[Operation(
+    id: 'mcp.hitl.get_confirmation_status',
+    mutation: false,
+    idempotency: IdempotencyPolicy::NONE,
+    hitl: HitlPolicy::NONE,
+    transactional: false,
+    summary: 'Read 2-phase ConfirmationGate status, remaining TTL, and outcome without state mutation (mcp.confirmation_status)',
+)]
+#[ExposeMcp(
+    name: 'mcp_confirmation_status',
+    description: 'Inspect 2-phase ConfirmationGate status, remaining TTL, and outcome by gate_id without mutating state.',
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+    pinnedDiscovery: true,
+)]
+#[RequiresEntitlement(featureKey: 'ai.mcp.enabled', appSlot: 'plan:base')]
+#[RequiresPermission('ai.mcp.discover')]
+final readonly class GetConfirmationStatusQuery
+{
+    public const string LOGICAL_TOOL = 'mcp.confirmation_status';
+
+    /**
+     * @param ?Closure(FlexMcpScopeContext, string): ?array<string, mixed> $gateReader
+     * @param ?Closure(OperationContext): FlexMcpScopeContext $scopeResolver
+     */
+    public function __construct(
+        private ?Closure $gateReader = null,
+        private ?Closure $scopeResolver = null,
+    ) {}
+
+    #[\NoDiscard]
+    public function execute(GetConfirmationStatusInput $input, OperationContext $ctx): GetConfirmationStatusOutput
+    {
+        $scope = $this->resolveScope($ctx);
+
+        return $this->executeWithScope($input, $scope);
+    }
+
+    #[\NoDiscard]
+    public function executeWithScope(
+        GetConfirmationStatusInput $input,
+        FlexMcpScopeContext $scope,
+    ): GetConfirmationStatusOutput {
+        $gate = $this->gateReader !== null ? ($this->gateReader)($scope, $input->gateId) : null;
+        if ($gate === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::NotFound,
+                errorCode: 'ai.confirmation_gate_not_found',
+                detail: sprintf('ConfirmationGate "%s" was not found.', $input->gateId),
+                httpStatusOverride: 404,
+            );
+        }
+
+        $outcomeJson = isset($gate['outcome']) && is_array($gate['outcome'])
+            ? json_encode($gate['outcome'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            : null;
+
+        return new GetConfirmationStatusOutput(
+            gateId: (string) ($gate['gate_id'] ?? $input->gateId),
+            status: (string) ($gate['status'] ?? 'pending'),
+            remainingTtlSeconds: isset($gate['remaining_ttl_seconds']) ? (int) $gate['remaining_ttl_seconds'] : 0,
+            toolName: (string) ($gate['tool_name'] ?? ''),
+            outcomeJson: $outcomeJson,
+        );
+    }
+
+    private function resolveScope(OperationContext $ctx): FlexMcpScopeContext
+    {
+        if ($this->scopeResolver !== null) {
+            return ($this->scopeResolver)($ctx);
+        }
+
+        $accountId = $ctx->accountId->value;
+        $companyId = $ctx->activeCompanyId?->value ?? ($ctx->visibleCompanyIds[0] ?? $accountId);
+        $actorId = $ctx->actorUserId->value;
+        $roleId = $ctx->activeRoleId?->value ?? $actorId;
+        $hash = FlexMcpScopeContext::computeHostScopeHash(
+            accountId: $accountId,
+            companyId: $companyId,
+            actorId: $actorId,
+            activeRoleId: $roleId,
+            userAppSeats: [],
+            tariffSnapshotId: 'snap_ctx',
+            policyEpoch: $ctx->policyEpoch,
+            roleEpoch: 1,
+            appSeatEpoch: 1,
+        );
+
+        return new FlexMcpScopeContext(
+            accountId: $accountId,
+            tenantDbName: 'acc_'.substr(str_replace('-', '', $accountId), 0, 16),
+            companyId: $companyId,
+            actorId: $actorId,
+            activeRoleId: $roleId,
+            accountTariffSlots: $ctx->licensedAppSlots,
+            accountTariffFeatures: ['ai.mcp.enabled'],
+            userAppSeats: [],
+            activeRoleCapabilities: ['ai.mcp.discover'],
+            agentAllowlist: null,
+            revocationEpoch: 1,
+            policyEpoch: $ctx->policyEpoch,
+            roleEpoch: 1,
+            appSeatEpoch: 1,
+            tariffSnapshotId: 'snap_ctx',
+            hostScopeHash: $hash,
+            authTransport: 'ed25519_assertion',
+        );
+    }
+}

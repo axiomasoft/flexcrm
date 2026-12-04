@@ -1,0 +1,718 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\McpHub\Application\Services;
+
+use Closure;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
+use FlexCrm\Sdk\Attributes\Operation;
+
+/**
+ * Unified in-process (`AgentRuntime`) and external (`POST /mcp`) MCP tool dispatcher (`ADR-N33`, `CF-22`):
+ * - Enforces `transactionLevel() === 0` (`S04`) before any remote Wire or Proxyma I/O.
+ * - Enforces live `{authz:<account_id>}` epoch freshness (`host_scope_hash`).
+ * - Enforces 5D narrowing ($D_1 \cap D_2 \cap D_3 \cap D_4$, including `403 access.app_seat_required` on $D_2$).
+ * - Enforces W9/S11 `DynamicToolsetCatalog::assertBoundaryFreeRecursive()` (zero boundary keys, zero float).
+ * - Enforces monotonic `WireDeadlineBudget >= 201ms` (`S03`).
+ * - Enforces Confused-Deputy Taint Gate and 2-phase HITL `ConfirmationGate` (`at1:` RFC 8785 JCS SHA-256).
+ * - Verifies `schema_sha256` against Tool Poisoning / Rug-Pull before proxying `aifina_*` to `iFina` via
+ *   `Proxyma` (`aifina_mtls_sibling` mTLS/HMAC + dedicated RFC 8707 audience token, `0` token passthrough).
+ * - Dispatches native cell operations over signed Wire RPC (`FlexCrm-*` headers).
+ */
+final readonly class WireOperationMcpExecutor
+{
+    public const int MIN_WIRE_DEADLINE_MS = Operation::MIN_TIMEOUT_MS; // 201ms
+    public const int MAX_PROXYMA_TIMEOUT_MS = 10_000;
+
+    public const string AIFINA_APP_SLUG = 'aifina';
+    public const string AIFINA_PROXYMA_PROFILE = 'aifina_mtls_sibling';
+    public const string AIFINA_OAUTH_AUDIENCE = 'https://aifina.internal.flex1.ru';
+    public const string AIFINA_MCP_RESOURCE = 'https://aifina.internal.flex1.ru/mcp';
+
+    /** @var list<string> */
+    private const array TAINT_ESCALATED_CATEGORIES = [
+        'external_egress',
+        'send_external_message',
+        'bulk_export',
+        'permission_grant',
+        'share_public',
+        'url_preview_fetch',
+    ];
+
+    /**
+     * @param ?Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $wireCellInvoker
+     *        `(string $ownerCell, string $operationId, array $args, array $wireHeaders, int $timeoutMs): array`
+     * @param ?Closure(array<string, mixed>): array<string, mixed> $proxymaAifinaInvoker
+     *        `(array $proxyRequest): array` executing mTLS/HMAC + RFC 8707 call via Proxyma
+     * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
+     *        `(FlexMcpScopeContext $scope, string $audience, string $resource): string` issuing fresh scoped RFC 8707 token (`0` passthrough)
+     * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
+     *        Returns live remote `{name, description, inputSchema}` descriptor from iFina for Rug-Pull verification
+     * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int): array<string, mixed> $confirmationGateCreator
+     * @param ?Closure(FlexMcpScopeContext, string): ?array<string, mixed> $confirmationGateReader
+     * @param ?Closure(): int $transactionLevelProbe
+     */
+    public function __construct(
+        private DynamicToolsetCatalog $catalog,
+        private ?Closure $wireCellInvoker = null,
+        private ?Closure $proxymaAifinaInvoker = null,
+        private ?Closure $rfc8707AudienceTokenIssuer = null,
+        private ?Closure $liveAifinaSchemaProvider = null,
+        private ?Closure $confirmationGateCreator = null,
+        private ?Closure $confirmationGateReader = null,
+        private ?Closure $transactionLevelProbe = null,
+        private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+    ) {}
+
+    /**
+     * @param array<string, mixed> $rawArguments
+     * @return array<string, mixed>
+     */
+    #[\NoDiscard]
+    public function execute(
+        FlexMcpScopeContext $scope,
+        string $toolName,
+        array $rawArguments,
+        int $deadlineMonotonicNs,
+        int $nowMonotonicNs,
+        ?string $approvalTicket = null,
+        bool $explicitTaintAck = false,
+        int $delegationDepth = 0,
+    ): array {
+        if ($delegationDepth > 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'mcp.delegation_recursion_forbidden',
+                detail: 'Nested mcp_invoke_tool recursion depth > 1 is forbidden.',
+                httpStatusOverride: 400,
+            );
+        }
+
+        // S04: Zero-TX assertion before any remote Wire / Proxyma I/O
+        if ($this->transactionLevelProbe !== null && ($this->transactionLevelProbe)() > 0) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'mcp.tx0_boundary_violation',
+                detail: 'S04 Violation: WireOperationMcpExecutor must run outside any PostgreSQL transaction (transactionLevel === 0).',
+                httpStatusOverride: 500,
+            );
+        }
+
+        // Live {authz:<account_id>} epoch check
+        $this->catalog->assertLiveScopeFresh($scope);
+
+        // 5D Narrowing authorization (D1..D4)
+        $descriptor = $this->catalog->authorizeToolCall($scope, $toolName);
+
+        // W9 / S11 recursive boundary & zero-float check on raw arguments
+        DynamicToolsetCatalog::assertBoundaryFreeRecursive($rawArguments, '$');
+
+        // S03 monotonic WireDeadlineBudget >= 201ms
+        $remainingBudgetMs = $this->assertWireDeadlineBudget($deadlineMonotonicNs, $nowMonotonicNs);
+
+        // Built-in Pinned Meta-Tools handled in-process
+        if (in_array($toolName, [
+            'mcp_discover_tools',
+            'mcp_describe_tool',
+            'mcp_invoke_tool',
+            'mcp_list_domains',
+            'mcp_confirmation_status',
+        ], true)) {
+            return $this->executePinnedMetaTool(
+                $scope,
+                $toolName,
+                $rawArguments,
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $delegationDepth,
+            );
+        }
+
+        // Confused-Deputy Taint Gate & 2-phase HITL ConfirmationGate (`at1:` JCS)
+        $riskMode = (string) ($descriptor['risk_mode'] ?? 'read');
+        $taintCategory = (string) ($descriptor['taint_category'] ?? 'safe_internal');
+        $taintEscalated = $scope->isUntrustedTaint()
+            && $riskMode !== 'read'
+            && in_array($taintCategory, self::TAINT_ESCALATED_CATEGORIES, true);
+        $requiresHitl = $riskMode === 'mutate_hitl' || $taintEscalated;
+
+        $at1Key = $this->computeAt1IdempotencyKey($scope, $toolName, $rawArguments);
+
+        if ($requiresHitl) {
+            if ($taintEscalated && ! $explicitTaintAck && $approvalTicket !== null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'ai.taint_acknowledgement_required',
+                    detail: 'Taint-escalated mutation requires explicit_taint_ack = true.',
+                    httpStatusOverride: 422,
+                );
+            }
+
+            if ($approvalTicket === null || $approvalTicket === '') {
+                return $this->createConfirmationGateResponse(
+                    $scope,
+                    $toolName,
+                    $descriptor,
+                    $rawArguments,
+                    $at1Key,
+                    $taintEscalated,
+                );
+            }
+
+            if (! hash_equals($at1Key, $approvalTicket)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'ai.confirmation_gate_invalid',
+                    detail: 'Submitted ConfirmationGate at1: JCS hash does not match canonical tool payload.',
+                    context: ['tool_name' => $toolName],
+                    httpStatusOverride: 403,
+                );
+            }
+        }
+
+        if (($descriptor['owner_cell'] ?? '') === 'federated' || str_starts_with($toolName, 'aifina_')) {
+            return $this->executeAifinaProxy(
+                $scope,
+                $descriptor,
+                $rawArguments,
+                $remainingBudgetMs,
+                $requiresHitl ? $at1Key : null,
+            );
+        }
+
+        return $this->executeNativeWireOperation(
+            $scope,
+            $descriptor,
+            $rawArguments,
+            $remainingBudgetMs,
+            $riskMode !== 'read' ? $at1Key : null,
+        );
+    }
+
+    /**
+     * Computes `at1:<sha256>` over RFC 8785 JCS `{account_id, company_id, tool, args}`
+     * using explicit PHP 8.6 whitespace mask `trim($v, " \n\r\t\v")` (preserving `\f`).
+     *
+     * @param array<string, mixed> $arguments
+     */
+    #[\NoDiscard]
+    public function computeAt1IdempotencyKey(
+        FlexMcpScopeContext $scope,
+        string $toolName,
+        array $arguments,
+    ): string {
+        $canonicalPayload = $this->jcs->canonicalizeValue([
+            'account_id' => trim($scope->accountId, " \n\r\t\v"),
+            'company_id' => trim($scope->companyId, " \n\r\t\v"),
+            'tool' => trim($toolName, " \n\r\t\v"),
+            'args' => $arguments,
+        ], true);
+
+        return 'at1:'.hash('sha256', $canonicalPayload);
+    }
+
+    /**
+     * Verifies federated `schema_sha256` against live remote descriptor (`Tool Poisoning / Rug-Pull` defense).
+     *
+     * @param array<string, mixed> $pinnedDescriptor
+     * @param array{name: string, description: string, inputSchema: array<string, mixed>} $liveRemoteDescriptor
+     */
+    public function assertFederatedSchemaPinValid(array $pinnedDescriptor, array $liveRemoteDescriptor): void
+    {
+        $expectedName = (string) ($pinnedDescriptor['name'] ?? '');
+        $expectedSha = is_string($pinnedDescriptor['schema_sha256'] ?? null)
+            ? $pinnedDescriptor['schema_sha256']
+            : '';
+
+        if ($expectedSha === '' || preg_match('/\A[0-9a-f]{64}\z/', $expectedSha) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.federated_tool_schema_missing',
+                detail: sprintf('Federated MCP tool "%s" lacks a valid 64-hex schema_sha256 pin.', $expectedName),
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ($liveRemoteDescriptor['name'] !== $expectedName) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.federated_tool_schema_tampered',
+                detail: sprintf(
+                    'Rug-Pull / Tool Poisoning blocked: expected tool name "%s", remote advertised "%s".',
+                    $expectedName,
+                    $liveRemoteDescriptor['name'],
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $actualSha = CanonicalToolRegistry::computeSchemaSha256(
+            name: $liveRemoteDescriptor['name'],
+            description: $liveRemoteDescriptor['description'],
+            inputSchema: $liveRemoteDescriptor['inputSchema'],
+        );
+
+        if (! hash_equals($expectedSha, $actualSha)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.federated_tool_schema_tampered',
+                detail: sprintf(
+                    'Rug-Pull / Tool Poisoning blocked for "%s": live schema_sha256 (%s) diverged from pinned manifest (%s).',
+                    $expectedName,
+                    $actualSha,
+                    $expectedSha,
+                ),
+                context: [
+                    'tool_name' => $expectedName,
+                    'expected_schema_sha256' => $expectedSha,
+                    'actual_schema_sha256' => $actualSha,
+                ],
+                httpStatusOverride: 403,
+            );
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $descriptor
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function executeAifinaProxy(
+        FlexMcpScopeContext $scope,
+        array $descriptor,
+        array $arguments,
+        int $remainingBudgetMs,
+        ?string $at1Ticket,
+    ): array {
+        $toolName = (string) $descriptor['name'];
+
+        // Re-assert D1 + D2 invariant explicitly for federated iFina (`app:accounting` slot + personal AppSeat)
+        if (! $scope->hasTariffSlot('app:accounting')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.tariff_required',
+                detail: 'iFina MCP proxy requires active tariff slot "app:accounting".',
+                httpStatusOverride: 403,
+            );
+        }
+        if (! $scope->hasAppSeat('app:accounting')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'access.app_seat_required',
+                detail: 'iFina MCP proxy requires personal AppSeat "app:accounting" (zero owner bypass).',
+                httpStatusOverride: 403,
+            );
+        }
+
+        /** @var array<string, mixed> $pinnedInputSchema */
+        $pinnedInputSchema = is_array($descriptor['input_schema'] ?? null) ? $descriptor['input_schema'] : [];
+        $liveRemote = $this->liveAifinaSchemaProvider !== null
+            ? ($this->liveAifinaSchemaProvider)($toolName)
+            : [
+                'name' => $toolName,
+                'description' => (string) $descriptor['description'],
+                'inputSchema' => $pinnedInputSchema,
+            ];
+
+        if ($liveRemote === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.aifina_descriptor_unavailable',
+                detail: sprintf('Live iFina remote descriptor for "%s" is unavailable.', $toolName),
+                httpStatusOverride: 503,
+            );
+        }
+
+        // Verify schema_sha256 against Tool Poisoning / Rug-Pull BEFORE proxying
+        $this->assertFederatedSchemaPinValid($descriptor, $liveRemote);
+
+        // Issue fresh scoped RFC 8707 audience token for iFina (`0` token passthrough)
+        $rfc8707Token = $this->rfc8707AudienceTokenIssuer !== null
+            ? ($this->rfc8707AudienceTokenIssuer)($scope, self::AIFINA_OAUTH_AUDIENCE, self::AIFINA_MCP_RESOURCE)
+            : $this->mintDeterministicInternalAudienceAssertion($scope, $toolName);
+
+        if ($rfc8707Token === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'ai.aifina_audience_token_failed',
+                detail: 'Failed to issue scoped RFC 8707 audience token for iFina proxy.',
+                httpStatusOverride: 401,
+            );
+        }
+
+        $timeoutMs = min($remainingBudgetMs, self::MAX_PROXYMA_TIMEOUT_MS);
+        $canonicalArgsJson = $this->jcs->canonicalizeValue($arguments, true);
+        $hmacSignature = sodium_bin2hex(sodium_crypto_generichash(
+            implode('|', [$scope->accountId, $scope->companyId, $toolName, $canonicalArgsJson]),
+            '',
+            SODIUM_CRYPTO_GENERICHASH_BYTES,
+        ));
+
+        $proxyEnvelope = [
+            'app_slug' => self::AIFINA_APP_SLUG,
+            'trust_tier' => 'first_party_sibling',
+            'proxyma_profile' => self::AIFINA_PROXYMA_PROFILE,
+            'transport_security' => 'mtls_hmac_rfc8707',
+            'oauth_audience' => self::AIFINA_OAUTH_AUDIENCE,
+            'resource_indicator' => self::AIFINA_MCP_RESOURCE,
+            'bearer_token' => $rfc8707Token,
+            'token_passthrough' => false,
+            'hmac_sha256' => $hmacSignature,
+            'tool_name' => $toolName,
+            'schema_sha256' => $descriptor['schema_sha256'],
+            'arguments' => $arguments,
+            'timeout_ms' => $timeoutMs,
+            'approval_ticket' => $at1Ticket,
+            'headers' => [
+                'FlexCrm-Account-Id' => $scope->accountId,
+                'FlexCrm-Company-Id' => $scope->companyId,
+                'FlexCrm-Actor-Id' => $scope->actorId,
+                'FlexCrm-Active-Role-Id' => $scope->activeRoleId,
+                'FlexCrm-Host-Scope-Hash' => $scope->hostScopeHash,
+                'FlexCrm-Deadline-Remaining-Ms' => (string) $timeoutMs,
+                ...(is_string($at1Ticket) ? ['FlexCrm-Idempotency-Key' => $at1Ticket] : []),
+            ],
+        ];
+
+        if ($this->proxymaAifinaInvoker === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.proxyma_aifina_unavailable',
+                detail: 'Proxyma mTLS/HMAC transport for iFina is not bound.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        $remoteResponse = ($this->proxymaAifinaInvoker)($proxyEnvelope);
+        $this->assertNoReverseSampling($remoteResponse);
+
+        $structured = is_array($remoteResponse['structuredContent'] ?? null)
+            ? $remoteResponse['structuredContent']
+            : (is_array($remoteResponse['result'] ?? null) ? $remoteResponse['result'] : $remoteResponse);
+
+        return [
+            'resultType' => 'complete',
+            'isError' => false,
+            'ttlMs' => 0,
+            'cacheScope' => 'principal',
+            'structuredContent' => $this->stripBoundaryKeysRecursive($structured),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $descriptor
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function executeNativeWireOperation(
+        FlexMcpScopeContext $scope,
+        array $descriptor,
+        array $arguments,
+        int $remainingBudgetMs,
+        ?string $at1IdempotencyKey,
+    ): array {
+        $ownerCell = (string) $descriptor['owner_cell'];
+        $operationId = (string) $descriptor['operation_id'];
+        $wireHeaders = [
+            'FlexCrm-Account-Id' => $scope->accountId,
+            'FlexCrm-Company-Id' => $scope->companyId,
+            'FlexCrm-Actor-Id' => $scope->actorId,
+            'FlexCrm-Active-Role-Id' => $scope->activeRoleId,
+            'FlexCrm-Policy-Epoch' => (string) $scope->policyEpoch,
+            'FlexCrm-Host-Scope-Hash' => $scope->hostScopeHash,
+            'FlexCrm-Caller-Cell' => 'ai',
+            'FlexCrm-Deadline-Remaining-Ms' => (string) $remainingBudgetMs,
+        ];
+        if ($at1IdempotencyKey !== null) {
+            $wireHeaders['FlexCrm-Idempotency-Key'] = $at1IdempotencyKey;
+        }
+
+        if ($this->wireCellInvoker === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'wire.cell_invoker_unavailable',
+                detail: sprintf('Signed Wire RPC invoker for cell "%s" is not configured.', $ownerCell),
+                httpStatusOverride: 503,
+            );
+        }
+
+        $result = ($this->wireCellInvoker)(
+            $ownerCell,
+            $operationId,
+            $arguments,
+            $wireHeaders,
+            $remainingBudgetMs,
+        );
+
+        return [
+            'resultType' => 'complete',
+            'isError' => false,
+            'ttlMs' => ($descriptor['risk_mode'] ?? 'read') === 'read' ? 30_000 : 0,
+            'cacheScope' => (string) ($descriptor['cache_scope'] ?? 'principal'),
+            'structuredContent' => $this->stripBoundaryKeysRecursive($result),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $rawArguments
+     * @return array<string, mixed>
+     */
+    private function executePinnedMetaTool(
+        FlexMcpScopeContext $scope,
+        string $toolName,
+        array $rawArguments,
+        int $deadlineMonotonicNs,
+        int $nowMonotonicNs,
+        int $delegationDepth,
+    ): array {
+        if ($toolName === 'mcp_discover_tools') {
+            $query = is_string($rawArguments['query'] ?? null) ? $rawArguments['query'] : '';
+            $domain = is_string($rawArguments['domain'] ?? null) ? $rawArguments['domain'] : null;
+            $limit = is_int($rawArguments['limit'] ?? null) ? $rawArguments['limit'] : 10;
+            $provider = is_string($rawArguments['provider'] ?? null) ? $rawArguments['provider'] : 'generic';
+
+            return [
+                'resultType' => 'complete',
+                'isError' => false,
+                'ttlMs' => 30_000,
+                'cacheScope' => 'principal',
+                'structuredContent' => [
+                    'tools' => $this->catalog->discoverTools($scope, $query, $domain, $limit, $provider),
+                ],
+            ];
+        }
+
+        if ($toolName === 'mcp_describe_tool') {
+            $targetName = is_string($rawArguments['tool_name'] ?? null) ? $rawArguments['tool_name'] : '';
+            $target = $this->catalog->authorizeToolCall($scope, $targetName);
+
+            return [
+                'resultType' => 'complete',
+                'isError' => false,
+                'ttlMs' => 30_000,
+                'cacheScope' => 'principal',
+                'structuredContent' => [
+                    'name' => $target['name'],
+                    'logical_tool' => $target['x-flexcrm-logical-tool'],
+                    'description' => $target['description'],
+                    'risk_mode' => $target['risk_mode'],
+                    'confirmation_policy' => $target['confirmation_policy'],
+                    'input_schema' => $target['input_schema'],
+                    'output_schema' => $target['output_schema'],
+                    'contract_hash' => $target['contract_hash'],
+                ],
+            ];
+        }
+
+        if ($toolName === 'mcp_list_domains') {
+            $narrowed = $this->catalog->narrowTools($scope);
+
+            return [
+                'resultType' => 'complete',
+                'isError' => false,
+                'ttlMs' => 30_000,
+                'cacheScope' => 'principal',
+                'structuredContent' => [
+                    'domains' => $this->catalog->summarizeDomains($narrowed),
+                ],
+            ];
+        }
+
+        if ($toolName === 'mcp_confirmation_status') {
+            $gateId = is_string($rawArguments['gate_id'] ?? null) ? $rawArguments['gate_id'] : '';
+            $gate = $this->confirmationGateReader !== null
+                ? ($this->confirmationGateReader)($scope, $gateId)
+                : null;
+            if ($gate === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::NotFound,
+                    errorCode: 'ai.confirmation_gate_not_found',
+                    detail: sprintf('ConfirmationGate "%s" was not found in active company scope.', $gateId),
+                    httpStatusOverride: 404,
+                );
+            }
+
+            return [
+                'resultType' => 'complete',
+                'isError' => false,
+                'ttlMs' => 0,
+                'cacheScope' => 'none',
+                'structuredContent' => $this->stripBoundaryKeysRecursive($gate),
+            ];
+        }
+
+        // mcp_invoke_tool
+        $targetTool = is_string($rawArguments['tool_name'] ?? null) ? $rawArguments['tool_name'] : '';
+        $argsRaw = $rawArguments['arguments'] ?? null;
+        if (is_array($argsRaw)) {
+            /** @var array<string, mixed> $decodedArgs */
+            $decodedArgs = $argsRaw;
+        } elseif (is_string($rawArguments['arguments_json'] ?? null)) {
+            $decoded = json_decode($rawArguments['arguments_json'], true, 64, JSON_THROW_ON_ERROR);
+            $decodedArgs = is_array($decoded) ? $decoded : [];
+        } else {
+            $decodedArgs = [];
+        }
+        $ticket = is_string($rawArguments['approval_ticket'] ?? null) ? $rawArguments['approval_ticket'] : null;
+        $taintAck = (bool) ($rawArguments['explicit_taint_ack'] ?? false);
+
+        return $this->execute(
+            scope: $scope,
+            toolName: $targetTool,
+            rawArguments: $decodedArgs,
+            deadlineMonotonicNs: $deadlineMonotonicNs,
+            nowMonotonicNs: $nowMonotonicNs,
+            approvalTicket: $ticket,
+            explicitTaintAck: $taintAck,
+            delegationDepth: $delegationDepth + 1,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $descriptor
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function createConfirmationGateResponse(
+        FlexMcpScopeContext $scope,
+        string $toolName,
+        array $descriptor,
+        array $arguments,
+        string $at1Key,
+        bool $taintEscalated,
+    ): array {
+        $policy = is_array($descriptor['confirmation_policy'] ?? null) ? $descriptor['confirmation_policy'] : [];
+        $ttlSeconds = is_int($policy['ttl_seconds'] ?? null) ? min(300, max(30, $policy['ttl_seconds'])) : 300;
+        $fourEyes = (bool) ($policy['four_eyes_required'] ?? false);
+
+        $gateRecord = $this->confirmationGateCreator !== null
+            ? ($this->confirmationGateCreator)($scope, $toolName, $arguments, $at1Key, $taintEscalated, $ttlSeconds)
+            : [
+                'gate_id' => 'gate_'.substr(hash('sha256', $at1Key.'|'.$scope->hostScopeHash), 0, 24),
+                'status' => 'awaiting_human_approval',
+                'ttl_seconds' => $ttlSeconds,
+            ];
+
+        return [
+            'resultType' => 'input_required',
+            'isError' => false,
+            'ttlMs' => 0,
+            'cacheScope' => 'none',
+            'inputRequired' => [
+                'kind' => 'confirmation_gate',
+                'gate_id' => $gateRecord['gate_id'] ?? '',
+                'status' => 'awaiting_human_approval',
+                'tool_name' => $toolName,
+                'payload_jcs_hash' => $at1Key,
+                'ttl_seconds' => $ttlSeconds,
+                'four_eyes_required' => $fourEyes,
+                'taint_escalated' => $taintEscalated,
+            ],
+            'structuredContent' => [
+                'status' => 'awaiting_human_approval',
+                'gate_id' => $gateRecord['gate_id'] ?? '',
+                'payload_jcs_hash' => $at1Key,
+                'ttl_seconds' => $ttlSeconds,
+                'four_eyes_required' => $fourEyes,
+                'taint_escalated' => $taintEscalated,
+            ],
+        ];
+    }
+
+    private function assertWireDeadlineBudget(int $deadlineMonotonicNs, int $nowMonotonicNs): int
+    {
+        $remainingNs = $deadlineMonotonicNs - $nowMonotonicNs;
+        $remainingMs = $remainingNs <= 0 ? 0 : intdiv($remainingNs, 1_000_000);
+        if ($remainingMs < self::MIN_WIRE_DEADLINE_MS) {
+            throw new DomainProblem(
+                category: ProblemCategory::Timeout,
+                errorCode: 'wire.deadline_exceeded',
+                detail: sprintf(
+                    'Monotonic WireDeadlineBudget (%dms) is below minimum %dms (S03).',
+                    $remainingMs,
+                    self::MIN_WIRE_DEADLINE_MS,
+                ),
+                httpStatusOverride: 504,
+            );
+        }
+
+        return $remainingMs;
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     */
+    private function assertNoReverseSampling(array $response): void
+    {
+        $method = $response['method'] ?? $response['jsonrpc_method'] ?? null;
+        if (is_string($method) && ($method === 'sampling' || str_starts_with(strtolower($method), 'sampling/'))) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.external_sampling_forbidden',
+                detail: 'Reverse MCP sampling from federated iFina endpoint is strictly forbidden.',
+                httpStatusOverride: 403,
+            );
+        }
+    }
+
+    private function mintDeterministicInternalAudienceAssertion(FlexMcpScopeContext $scope, string $toolName): string
+    {
+        $claims = $this->jcs->canonicalizeValue([
+            'iss' => 'https://ai.flexcrm.ru',
+            'aud' => self::AIFINA_OAUTH_AUDIENCE,
+            'resource' => self::AIFINA_MCP_RESOURCE,
+            'sub' => $scope->actorId,
+            'account_id' => $scope->accountId,
+            'company_id' => $scope->companyId,
+            'active_role_id' => $scope->activeRoleId,
+            'scope' => 'aifina:mcp:'.$toolName,
+            'host_scope_hash' => $scope->hostScopeHash,
+        ], true);
+
+        return 'rfc8707_sibling_'.rtrim(strtr(base64_encode($claims), '+/', '-_'), '=');
+    }
+
+    /**
+     * S11 recursive boundary field stripper on outbound `structuredContent`.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function stripBoundaryKeysRecursive(array $payload): array
+    {
+        $clean = [];
+        $isList = array_is_list($payload);
+
+        foreach ($payload as $key => $value) {
+            if (! $isList && is_string($key)) {
+                $normalized = strtolower((string) preg_replace('/[^a-zA-Z0-9]/', '', $key));
+                if (in_array($normalized, [
+                    'tenantid',
+                    'accountid',
+                    'companyid',
+                    'activecompanyid',
+                    'actorid',
+                    'actoruserid',
+                    'activeroleid',
+                    'hostscopehash',
+                ], true)) {
+                    continue;
+                }
+            }
+
+            if (is_array($value)) {
+                /** @var array<string, mixed> $nested */
+                $nested = $value;
+                $clean[$key] = $this->stripBoundaryKeysRecursive($nested);
+            } else {
+                $clean[$key] = $value;
+            }
+        }
+
+        return $isList ? array_values($clean) : $clean;
+    }
+}

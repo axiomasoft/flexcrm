@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.flexcrm.internal/_shared/v2/mcp-tool-descriptor.v2.schema.json",
+  "title": "McpToolDescriptorV2",
+  "description": "Автогенерированный AOT-дескриптор MCP-тула (профиль 2026-03-26 + 2025-11-25/2026-07-28). Рекурсивный W9/S11 Boundary-Free фильтр и 0 float на любой глубине.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "name",
+    "x-flexcrm-logical-tool",
+    "operation_id",
+    "handler_fqcn",
+    "module",
+    "owner_cell",
+    "description",
+    "pinned",
+    "deferred",
+    "cache_scope",
+    "risk_mode",
+    "annotations",
+    "confirmation_policy",
+    "required_tariff_slot",
+    "required_tariff_feature",
+    "required_app_seat",
+    "required_permissions",
+    "taint_category",
+    "input_schema",
+    "output_schema",
+    "contract_hash"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 2
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64,
+      "pattern": "^(?!mcp__)[a-z][a-z0-9_]{2,63}$",
+      "description": "Единое протокольное имя без точек и без префикса mcp__ (<domain>_<verb>_<noun>)."
+    },
+    "x-flexcrm-logical-tool": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[a-z][a-z0-9_]{1,23}\\.[a-z][a-z0-9_]{2,55}$"
+    },
+    "operation_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+    },
+    "handler_fqcn": {
+      "type": "string",
+      "pattern": "^FlexCrm\\\\(?:Modules|Verticals)\\\\[A-Z][A-Za-z0-9]+\\\\Application\\\\(?:Actions|Queries)\\\\[A-Z][A-Za-z0-9]+(?:Action|Query)$"
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,31}$"
+    },
+    "owner_cell": {
+      "type": "string",
+      "enum": ["central", "crm", "files", "messenger", "feed", "ai", "federated"]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 1000
+    },
+    "pinned": {
+      "type": "boolean"
+    },
+    "deferred": {
+      "type": "boolean"
+    },
+    "cache_scope": {
+      "type": "string",
+      "enum": ["none", "principal", "role", "company", "tenant", "public"]
+    },
+    "risk_mode": {
+      "type": "string",
+      "enum": ["read", "mutate_auto", "mutate_hitl"]
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"],
+      "properties": {
+        "readOnlyHint": { "type": "boolean" },
+        "destructiveHint": { "type": "boolean" },
+        "idempotentHint": { "type": "boolean" },
+        "openWorldHint": { "type": "boolean" }
+      }
+    },
+    "confirmation_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "ttl_seconds", "four_eyes_required"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["none", "required", "always_two_phase"] },
+        "ttl_seconds": { "type": ["integer", "null"], "minimum": 30, "maximum": 300 },
+        "four_eyes_required": { "type": "boolean" }
+      }
+    },
+    "required_tariff_slot": {
+      "type": "string",
+      "pattern": "^(?:plan|app|addon|pack):[a-z][a-z0-9_]+$",
+      "maxLength": 64
+    },
+    "required_tariff_feature": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_]+\\.[a-z][a-z0-9_]+\\.(?:enabled|limit|days)$"
+    },
+    "required_app_seat": {
+      "type": ["string", "null"],
+      "pattern": "^app:[a-z][a-z0-9_]+$"
+    },
+    "required_permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]+\\.[a-z][a-z0-9_]+\\.[a-z][a-z0-9_]+$"
+      }
+    },
+    "taint_category": {
+      "type": "string",
+      "enum": [
+        "safe_internal",
+        "external_egress",
+        "send_external_message",
+        "bulk_export",
+        "permission_grant",
+        "share_public",
+        "url_preview_fetch"
+      ]
+    },
+    "ui_resource_uri": {
+      "type": ["string", "null"],
+      "pattern": "^ui://[a-z0-9_.-]+/[a-z0-9_./-]+$"
+    },
+    "schema_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Обязателен для federated external_app (iFina) против Tool Poisoning / Rug-Pull."
+    },
+    "input_schema": {
+      "$ref": "#/$defs/BoundaryFreeObjectSchema"
+    },
+    "output_schema": {
+      "$ref": "#/$defs/NoFloatSchemaNode"
+    },
+    "contract_hash": {
+      "type": "string",
+      "pattern": "^jcs-sha256-v1:[0-9a-f]{64}$"
+    }
+  },
+  "$defs": {
+    "ForbiddenBoundaryPropertyNames": {
+      "not": {
+        "pattern": "^(?:(?:[tT][eE][nN][aA][nN][tT]|[aA][cC][cC][oO][uU][nN][tT]|[aA][cC][tT][iI][vV][eE]_?[cC][oO][mM][pP][aA][nN][yY]|[cC][oO][mM][pP][aA][nN][yY]|[aA][cC][tT][oO][rR](?:_?[uU][sS][eE][rR])?|[aA][cC][tT][iI][vV][eE]_?[rR][oO][lL][eE])_?[iI][dD]|[sS][cC][oO][pP][eE]|[gG][rR][aA][nN][tT][sS]|[hH][oO][sS][tT]_?[sS][cC][oO][pP][eE]_?[hH][aA][sS][hH])$"
+      }
+    },
+    "BoundaryFreeObjectSchema": {
+      "type": "object",
+      "required": ["type", "additionalProperties"],
+      "properties": {
+        "type": { "const": "object" },
+        "additionalProperties": { "const": false },
+        "properties": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/ForbiddenBoundaryPropertyNames" },
+          "additionalProperties": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" }
+        },
+        "$defs": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" }
+        },
+        "oneOf": { "type": "array", "items": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" } },
+        "anyOf": { "type": "array", "items": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" } },
+        "allOf": { "type": "array", "items": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" } }
+      }
+    },
+    "RecursiveBoundaryFreeNode": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "not": {
+            "anyOf": [
+              { "const": "number" },
+              { "type": "array", "contains": { "const": "number" } }
+            ]
+          }
+        },
+        "properties": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/ForbiddenBoundaryPropertyNames" },
+          "additionalProperties": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" }
+        },
+        "items": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" },
+        "$defs": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" }
+        },
+        "oneOf": { "type": "array", "items": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" } },
+        "anyOf": { "type": "array", "items": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" } },
+        "allOf": { "type": "array", "items": { "$ref": "#/$defs/RecursiveBoundaryFreeNode" } }
+      }
+    },
+    "NoFloatSchemaNode": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "not": {
+            "anyOf": [
+              { "const": "number" },
+              { "type": "array", "contains": { "const": "number" } }
+            ]
+          }
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/NoFloatSchemaNode" }
+        },
+        "items": { "$ref": "#/$defs/NoFloatSchemaNode" },
+        "$defs": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/NoFloatSchemaNode" }
+        },
+        "oneOf": { "type": "array", "items": { "$ref": "#/$defs/NoFloatSchemaNode" } },
+        "anyOf": { "type": "array", "items": { "$ref": "#/$defs/NoFloatSchemaNode" } },
+        "allOf": { "type": "array", "items": { "$ref": "#/$defs/NoFloatSchemaNode" } }
+      }
+    }
+  }
+}
