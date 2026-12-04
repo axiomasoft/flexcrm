@@ -12,6 +12,8 @@ use FlexCrm\Modules\Commerce\Application\Actions\AutoIssueOrderOnDealWonAction;
 use FlexCrm\Modules\Commerce\Application\Actions\AutoIssueOrderOnDealWonInput;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealAction;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealInput;
+use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfAction;
+use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfInput;
 use FlexCrm\Modules\Commerce\Application\Actions\QuoteLineInput;
 use FlexCrm\Modules\Commerce\Application\Actions\SyncDealQuoteItemsAction;
 use FlexCrm\Modules\Commerce\Application\Actions\SyncDealQuoteItemsInput;
@@ -67,6 +69,7 @@ foreach ([
     '/modules/crm/Commerce/src/Application/Services/DealQuoteSnapshotSyncService.php',
     '/modules/crm/Commerce/src/Application/Actions/CreateQuoteFromDealAction.php',
     '/modules/crm/Commerce/src/Application/Actions/SyncDealQuoteItemsAction.php',
+    '/modules/crm/Commerce/src/Application/Actions/GenerateInvoicePdfAction.php',
     '/modules/crm/Commerce/src/Application/Actions/AutoIssueOrderOnDealWonAction.php',
     '/modules/crm/Sales/src/Domain/Contracts/DealRepository.php',
     '/modules/crm/Sales/src/Domain/Entities/DealQuoteSnapshot.php',
@@ -219,6 +222,105 @@ final class CommerceDealSyncAndOrderFlowTest extends TestCase
         self::assertCount(1, $db->publishedEvents);
     }
 
+    public function testGenerateInvoicePdfDefersInsideOpenTxAndRendersOutsideTxWithNonNullPdfNodeId(): void
+    {
+        $ctx = $this->makeContext();
+        $companyId = (string) $ctx->activeCompanyId?->value;
+        $db = new RecordingOutboxConnection();
+        $publisher = new CommerceOutboxPublisher($db);
+        $orderRepo = new FlowOrderRepository();
+
+        $totals = new \FlexCrm\Modules\Commerce\Domain\ValueObjects\MoneyLineTotals(100_000, 22_000, 122_000, 'RUB');
+        $order = new CommercialOrder(
+            id: UuidV7::generate(),
+            companyId: $companyId,
+            dealId: UuidV7::generate(),
+            quoteId: null,
+            orderNumber: 'ORD-PDF-1',
+            status: 'issued',
+            shipmentTaxDate: '2026-07-10',
+            currency: 'RUB',
+            totals: $totals,
+        );
+        $orderRepo->saveOrder($order);
+
+        $invoice = new CommercialInvoice(
+            id: UuidV7::generate(),
+            companyId: $companyId,
+            orderId: $order->id,
+            invoiceNumber: 'INV-PDF-1',
+            status: 'draft',
+            shipmentTaxDate: '2026-07-10',
+            currency: 'RUB',
+            totals: $totals,
+            pdfFileNodeId: null,
+        );
+        $orderRepo->saveInvoice($invoice);
+
+        $exportCalls = 0;
+        $txStateDuringExport = null;
+        $exporter = new class($db, $exportCalls, $txStateDuringExport) implements InvoiceDocumentExporter {
+            public function __construct(
+                private RecordingOutboxConnection $db,
+                private int &$exportCalls,
+                private ?bool &$txStateDuringExport,
+            ) {}
+
+            public function exportInvoicePdf(CommercialInvoice $invoice, CommercialOrder $order, ?string $correlationId = null): array
+            {
+                ++$this->exportCalls;
+                $this->txStateDuringExport = $this->db->transactionLevel() > 0;
+                $inner = new WireInvoiceTypstExporter($this->db);
+
+                return $inner->exportInvoicePdf($invoice, $order, $correlationId);
+            }
+        };
+
+        $action = new GenerateInvoicePdfAction(
+            orders: $orderRepo,
+            exporter: $exporter,
+            outbox: $publisher,
+            connection: $db,
+        );
+
+        // Inside OperationPipeline Tx1: defer Typst render, withhold core.finance.document_ready.v1 until pdf_file_node_id exists
+        $db->beginTransaction();
+        $deferred = $action->execute(new GenerateInvoicePdfInput($invoice->id), $ctx);
+        $db->commit();
+
+        self::assertSame(0, $exportCalls);
+        self::assertFalse($deferred->renderedSynchronously);
+        self::assertNull($deferred->pdfFileNodeId);
+        self::assertCount(1, $db->publishedEvents);
+        self::assertSame(GenerateInvoicePdfAction::EVENT_PDF_RENDER_REQUESTED, $db->publishedEvents[0]['event_type']);
+
+        // Outbox consumer / outside PG TX: renders Typst outside TX and emits document_ready with non-null pdf_file_node_id
+        $rendered = $action->execute(new GenerateInvoicePdfInput($invoice->id), $ctx);
+
+        self::assertSame(1, $exportCalls);
+        self::assertFalse($txStateDuringExport, 'WireInvoiceTypstExporter MUST run outside open PG TX (TransactionState::isOpen === false).');
+        self::assertTrue($rendered->renderedSynchronously);
+        self::assertNotNull($rendered->pdfFileNodeId);
+        self::assertNotSame('', $rendered->pdfFileNodeId);
+
+        $persisted = $orderRepo->findInvoiceById($companyId, $invoice->id);
+        self::assertNotNull($persisted);
+        self::assertSame($rendered->pdfFileNodeId, $persisted->pdfFileNodeId);
+
+        self::assertCount(3, $db->publishedEvents);
+        self::assertSame('commerce.invoice.issued.v1', $db->publishedEvents[1]['event_type']);
+        self::assertSame(CommercialDocumentPostedEvent::EVENT_TYPE, $db->publishedEvents[2]['event_type']);
+
+        $readyPayload = json_decode((string) $db->publishedEvents[2]['payload_json'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($rendered->pdfFileNodeId, $readyPayload['pdf_file_node_id']);
+
+        // Idempotent replay when pdf_file_node_id is already stored
+        $replay = $action->execute(new GenerateInvoicePdfInput($invoice->id), $ctx);
+        self::assertSame(1, $exportCalls);
+        self::assertFalse($replay->renderedSynchronously);
+        self::assertSame($rendered->pdfFileNodeId, $replay->pdfFileNodeId);
+    }
+
     public function testWireInvoiceTypstExporterBlocksCallInsideOpenPgTransaction(): void
     {
         $db = new RecordingOutboxConnection();
@@ -302,6 +404,12 @@ final class CommerceDealSyncAndOrderFlowTest extends TestCase
             self::assertStringContainsString("\"{$table}_update\"", $joinedSql);
             self::assertStringContainsString("\"{$table}_delete\"", $joinedSql);
         }
+
+        // S08: quote_line_items permits company-scoped DELETE for PgQuoteRepository::replaceLines(),
+        // while quotes/orders/invoices/subscriptions deny DELETE for runtime roles.
+        self::assertStringContainsString('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "commerce"."quote_line_items" TO "crm_core_runtime", "crm_core_worker";', $joinedSql);
+        self::assertStringContainsString('GRANT SELECT, INSERT, UPDATE ON TABLE "commerce"."quotes" TO "crm_core_runtime", "crm_core_worker";', $joinedSql);
+        self::assertMatchesRegularExpression('/CREATE POLICY "quote_line_items_delete" ON "commerce"\."quote_line_items" AS PERMISSIVE FOR DELETE TO "crm_core_runtime", "crm_core_worker" USING \(\(SELECT NULLIF\(pg_catalog\.current_setting\(\'flexcrm\.account_id\'/', $joinedSql);
     }
 
     private function makeContext(): OperationContext

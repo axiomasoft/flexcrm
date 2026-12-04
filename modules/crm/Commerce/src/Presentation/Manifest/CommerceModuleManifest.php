@@ -22,6 +22,7 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
     public function permissionCatalogContributors(): array { return [self::class]; }
     public function settingsContributors(): array { return [self::class]; }
     public function placements(): array { return []; }
+    public function rolePresetGrants(): array { return []; }
 
     public function operationClasses(): array
     {
@@ -47,6 +48,13 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
                 consumerName: 'commerce.deal_won_auto_issue',
                 eventType: 'sales.deal.won.v1',
                 handlerClass: AutoIssueOrderOnDealWonAction::class,
+                maxBatchSize: 50,
+                orderedByAggregate: true,
+            ),
+            new ConsumerRegistration(
+                consumerName: 'commerce.invoice_pdf_render',
+                eventType: GenerateInvoicePdfAction::EVENT_PDF_RENDER_REQUESTED,
+                handlerClass: GenerateInvoicePdfAction::class,
                 maxBatchSize: 50,
                 orderedByAggregate: true,
             ),

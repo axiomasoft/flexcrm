@@ -155,7 +155,7 @@ return new class extends FlexTenantMigration
                 ->forRuntimeRoles(['crm_core_runtime', 'crm_core_worker'])
                 ->withMaintenanceRole('crm_core_maintenance')
                 ->withDenyGuardGuc('flexcrm.account_id')
-                ->allowDelete(false)
+                ->allowDelete($table === 'quote_line_items')
                 ->withCustomPredicates(
                     select: $readScope,
                     insert: $writeScope,

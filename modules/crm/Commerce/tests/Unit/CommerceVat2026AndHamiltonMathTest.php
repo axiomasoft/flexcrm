@@ -173,7 +173,7 @@ final class CommerceVat2026AndHamiltonMathTest extends TestCase
                     unitMinor: 100_000,
                 ),
             ],
-            shipmentTaxDate: '2025-12-01',
+            shipmentTaxDate: '2026-06-01',
             preserveHistoricalRates: true,
         ), $ctx);
 

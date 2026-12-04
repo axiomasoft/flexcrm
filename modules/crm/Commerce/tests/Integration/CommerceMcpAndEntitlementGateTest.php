@@ -87,8 +87,9 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
         self::assertSame('crm', $spec->cellId);
         self::assertSame(['commerce'], $spec->ownedSchemas);
         self::assertCount(11, $spec->operations);
-        self::assertCount(1, $spec->eventConsumers);
+        self::assertCount(2, $spec->eventConsumers);
         self::assertSame('sales.deal.won.v1', $spec->eventConsumers[0]['eventType']);
+        self::assertSame('commerce.invoice.pdf_render_requested.v1', $spec->eventConsumers[1]['eventType']);
 
         $expectedMcpTools = [
             'commerce_search_catalog',

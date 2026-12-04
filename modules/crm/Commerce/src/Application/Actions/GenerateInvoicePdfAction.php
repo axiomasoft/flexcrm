@@ -69,6 +69,8 @@ final readonly class GenerateInvoicePdfOutput
 #[RequiresEntitlement(featureKey: 'commerce.core.enabled', appSlot: 'app:commerce', requiresUserSeat: true)]
 final readonly class GenerateInvoicePdfAction
 {
+    public const string EVENT_PDF_RENDER_REQUESTED = 'commerce.invoice.pdf_render_requested.v1';
+
     /** @var (Closure(): ConnectionInterface)|null */
     private ?Closure $connection;
 
@@ -138,8 +140,9 @@ final readonly class GenerateInvoicePdfAction
                 : $persistAndPublish();
             $renderedSynchronously = true;
         } else {
-            // Inside OperationPipeline Tx1: defer remote Wire Typst rendering strictly to outbox worker (S04).
-            $this->publishInvoiceEvents($invoice, $order, $companyId, $ctx);
+            // Inside OperationPipeline Tx1: defer remote Wire Typst rendering strictly to outbox worker (S04),
+            // withholding `commerce.invoice.issued.v1` and `core.finance.document_ready.v1` until `pdf_file_node_id` is stored.
+            $this->publishPdfRenderRequest($invoice, $order, $companyId, $ctx);
         }
 
         return new GenerateInvoicePdfOutput(
@@ -181,5 +184,35 @@ final readonly class GenerateInvoicePdfAction
 
         $_r1 = $this->outbox->publishDomainEvent($event, $ctx, 'commerce.invoice.issued.v1', revision: 1);
         $_r2 = $this->outbox->publishDomainEvent($event, $ctx, CommercialDocumentPostedEvent::EVENT_TYPE, revision: 1);
+    }
+
+    private function publishPdfRenderRequest(
+        \FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice $invoice,
+        \FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder $order,
+        string $companyId,
+        OperationContext $ctx,
+    ): void {
+        if ($this->outbox === null) {
+            return;
+        }
+
+        $event = new CommercialDocumentPostedEvent(
+            accountId: $ctx->accountId->value,
+            companyId: $companyId,
+            documentKind: 'invoice',
+            documentId: $invoice->id,
+            documentNumber: $invoice->invoiceNumber,
+            orderId: $order->id,
+            quoteId: $order->quoteId,
+            dealId: $order->dealId,
+            shipmentTaxDate: $invoice->shipmentTaxDate,
+            totalNetMinor: $invoice->totals->netMinor,
+            totalVatMinor: $invoice->totals->vatMinor,
+            totalGrossMinor: $invoice->totals->grossMinor,
+            currency: $invoice->currency,
+            pdfFileNodeId: null,
+        );
+
+        $_queued = $this->outbox->publishDomainEvent($event, $ctx, self::EVENT_PDF_RENDER_REQUESTED, revision: 1);
     }
 }
