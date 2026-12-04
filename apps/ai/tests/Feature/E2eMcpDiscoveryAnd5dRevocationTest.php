@@ -9,12 +9,10 @@ use FlexChassis\Kernel\Json\StreamingJsonLexer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\AgentRuntime\Application\Services\StrictHitlGateAuthorizer;
-use FlexCrm\Modules\AgentRuntime\Infrastructure\ActionJournal;
 use FlexCrm\Modules\McpHub\Application\Queries\DescribeToolInput;
 use FlexCrm\Modules\McpHub\Application\Queries\DescribeToolQuery;
 use FlexCrm\Modules\McpHub\Application\Queries\DiscoverToolsInput;
 use FlexCrm\Modules\McpHub\Application\Queries\DiscoverToolsQuery;
-use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusQuery;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
@@ -23,8 +21,18 @@ use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use FlexCrm\Modules\McpHub\Infrastructure\FlexMcpScopeAuthenticator;
 use FlexCrm\Modules\McpHub\Presentation\McpStreamableHttpController;
+use FlexCrm\Modules\OfficeAiBridge\Domain\Contracts\RealtimeBroker;
+use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreaker;
+use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Illuminate\Contracts\Config\Repository as ConfigContract;
+use Illuminate\Contracts\Foundation\Application as ApplicationContract;
+use Illuminate\Contracts\Redis\Connection as RedisConnection;
+use Illuminate\Contracts\Redis\Factory as RedisFactory;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -156,13 +164,13 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
             proxymaHmacSecret: 'e105-proxyma-hmac-secret',
         );
 
-        // company_owner has account slots app:accounting + app:construction & capabilities, but NO personal AppSeat
+        // company_owner has account slots app:accounting + app:construction_external & capabilities, but NO personal AppSeat
         $ownerWithoutSeat = $this->makeScope(
             actorId: self::REQUESTER_ID,
-            slots: ['plan:base', 'app:accounting', 'app:construction'],
+            slots: ['plan:base', 'app:accounting', 'app:construction', 'app:construction_external'],
             features: ['ai.mcp.enabled', 'aifina.core.enabled', 'construction.core.enabled'],
             seats: [],
-            capabilities: ['ai.mcp.discover', 'aifina.ledger.view', 'construction.site.view'],
+            capabilities: ['ai.mcp.discover', 'aifina.ledger.view', 'construction.sites.view'],
         );
 
         // D2: 403 access.app_seat_required on aifina_* AND construction_*
@@ -346,17 +354,26 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
             self::assertSame(409, $problem->httpStatus());
         }
 
-        // Verify all 5 AI modules are composed in apps/ai/bootstrap/providers.php
-        $providersSource = (string) file_get_contents(dirname(__DIR__, 4).'/apps/ai/bootstrap/providers.php');
+        // Verify all 5 AI modules are composed via apps/ai/bootstrap/providers.php + FlexCrm\Ai\Providers\AppServiceProvider
+        $providersPath = dirname(__DIR__, 4).'/apps/ai/bootstrap/providers.php';
+        $providersSource = (string) file_get_contents($providersPath);
+        self::assertDoesNotMatchRegularExpression('/\bclass\s+\w+/i', $providersSource, 'providers.php must contain zero class declarations');
         foreach ([
             'ExternalEgressServiceProvider',
             'AgentRuntimeServiceProvider',
             'McpHubServiceProvider',
             'KnowledgeRagServiceProvider',
-            'OfficeAiBridgeServiceProvider',
+            'AppServiceProvider',
         ] as $providerClass) {
             self::assertStringContainsString($providerClass, $providersSource);
         }
+        $providerList = require $providersPath;
+        self::assertIsArray($providerList);
+        self::assertContains(\FlexCrm\Ai\Providers\AppServiceProvider::class, $providerList);
+
+        $appProviderSource = (string) file_get_contents(dirname(__DIR__, 4).'/apps/ai/app/Providers/AppServiceProvider.php');
+        self::assertStringContainsString('namespace FlexCrm\\Ai\\Providers;', $appProviderSource);
+        self::assertStringContainsString('RealtimeBroker::class', $appProviderSource);
 
         // Verify POST /mcp stateless HTTP controller rejects GET /mcp with 405
         $authKeypair = sodium_crypto_sign_keypair();
@@ -376,6 +393,143 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
             executor: new WireOperationMcpExecutor($catalog),
         );
         self::assertSame(405, $controller->rejectGetWith405()->getStatusCode());
+    }
+
+    #[Test]
+    public function appServiceProviderComposesRealtimeBrokerWithExclusiveXrangeCursorAndFailClosedConfig(): void
+    {
+        $providers = require dirname(__DIR__, 4).'/apps/ai/bootstrap/providers.php';
+        self::assertContains(\FlexCrm\Ai\Providers\AppServiceProvider::class, $providers);
+
+        /** @var list<array{method: string, parameters: array<int|string, mixed>}> $redisCommands */
+        $redisCommands = [];
+        $redisConn = new class($redisCommands) implements RedisConnection {
+            /** @param list<array{method: string, parameters: array<int|string, mixed>}> $commands */
+            public function __construct(private array &$commands) {}
+
+            public function subscribe($channels, \Closure $callback): void {}
+
+            public function psubscribe($channels, \Closure $callback): void {}
+
+            public function command($method, array $parameters = []): mixed
+            {
+                $this->commands[] = ['method' => (string) $method, 'parameters' => $parameters];
+                if (strtoupper((string) $method) === 'XRANGE') {
+                    return [
+                        '1700000000001-0' => [
+                            'event' => 'office.suggestion.created',
+                            'payload' => json_encode(['text' => 'Decoded payload', 'cursor_seq' => 2], JSON_THROW_ON_ERROR),
+                        ],
+                    ];
+                }
+
+                return 'closed';
+            }
+        };
+        $redisFactory = new class($redisConn) implements RedisFactory {
+            public function __construct(private readonly RedisConnection $conn) {}
+
+            public function connection($name = null): RedisConnection
+            {
+                return $this->conn;
+            }
+        };
+
+        $dbConn = $this->createStub(ConnectionInterface::class);
+        $dbConn->method('transactionLevel')->willReturn(0);
+        $dbManager = $this->createStub(DatabaseManager::class);
+        $dbManager->method('connection')->willReturn($dbConn);
+
+        $config = new class(['vaulter-ai.reverb.origin' => 'http://reverb:8081']) implements ConfigContract {
+            /** @param array<string, mixed> $items */
+            public function __construct(private array $items) {}
+
+            public function has($key): bool
+            {
+                return array_key_exists((string) $key, $this->items);
+            }
+
+            public function get($key, $default = null): mixed
+            {
+                return $this->items[(string) $key] ?? $default;
+            }
+
+            public function all(): array
+            {
+                return $this->items;
+            }
+
+            public function set($key, $value = null): void
+            {
+                if (is_array($key)) {
+                    foreach ($key as $k => $v) {
+                        $this->items[(string) $k] = $v;
+                    }
+
+                    return;
+                }
+                $this->items[(string) $key] = $value;
+            }
+
+            public function prepend($key, $value): void {}
+
+            public function push($key, $value): void {}
+        };
+        /** @var array<string, mixed> $bindings */
+        $bindings = [
+            RedisFactory::class => static fn (): RedisFactory => $redisFactory,
+            DatabaseManager::class => static fn (): DatabaseManager => $dbManager,
+            HttpFactory::class => static fn (): HttpFactory => new HttpFactory(),
+            ConfigContract::class => static fn (): ConfigContract => $config,
+        ];
+        $app = $this->createStub(ApplicationContract::class);
+        $app->method('bind')->willReturnCallback(static function (string $abstract, mixed $concrete) use (&$bindings): void {
+            $bindings[$abstract] = $concrete;
+        });
+        $app->method('make')->willReturnCallback(static function (string $abstract) use (&$bindings, $app): mixed {
+            $entry = $bindings[$abstract] ?? null;
+
+            return $entry instanceof \Closure ? $entry($app) : $entry;
+        });
+
+        $provider = new \FlexCrm\Ai\Providers\AppServiceProvider($app);
+        $provider->register();
+
+        self::assertInstanceOf(RedisLuaThreePhaseCircuitBreaker::class, $app->make(RedisLuaThreePhaseCircuitBreaker::class));
+
+        // 1. Missing Reverb credentials must fail closed (zero hardcoded fallback secrets)
+        try {
+            $_ = $app->make(RealtimeBroker::class);
+            self::fail('Expected missing vaulter-ai.reverb credentials to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('office_ai.invalid_reverb_config', $problem->errorCode);
+        }
+
+        // 2. With valid ConfigRepository credentials, readSinceCursor uses '-' for 0-0 and '(' . $cursor otherwise, decoding JSON payloads
+        $config->set([
+            'vaulter-ai.reverb.origin' => 'http://reverb:8081',
+            'vaulter-ai.reverb.app_id' => 'test-reverb-app',
+            'vaulter-ai.reverb.key' => 'test-reverb-key',
+            'vaulter-ai.reverb.secret' => 'test-reverb-secret',
+        ]);
+        $broker = $app->make(RealtimeBroker::class);
+        self::assertInstanceOf(RedisStreamsReverbBroker::class, $broker);
+
+        $initial = $broker->readSinceCursor(self::ACCOUNT_ID, '01950000-0000-7000-8000-000000000044', '0-0', 50);
+        $after = $broker->readSinceCursor(self::ACCOUNT_ID, '01950000-0000-7000-8000-000000000044', '1700000000000-0', 50);
+
+        self::assertCount(2, $redisCommands);
+        self::assertSame('XRANGE', $redisCommands[0]['method']);
+        self::assertSame('-', $redisCommands[0]['parameters'][1]);
+        self::assertSame('XRANGE', $redisCommands[1]['method']);
+        self::assertSame('(1700000000000-0', $redisCommands[1]['parameters'][1]);
+
+        self::assertSame([[
+            'cursor' => '1700000000001-0',
+            'event_type' => 'office.suggestion.created',
+            'payload' => ['text' => 'Decoded payload', 'cursor_seq' => 2],
+        ]], $after);
+        self::assertSame('Decoded payload', $initial[0]['payload']['text']);
     }
 
     private function loadFull262PlusAifinaRegistry(): CanonicalToolRegistry

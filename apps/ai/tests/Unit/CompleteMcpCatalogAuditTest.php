@@ -8,6 +8,9 @@ use FilesystemIterator;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\StreamingJsonLexer;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCrm\Modules\Billing\Application\Actions\SyncAifinaAccountingFactsAction;
+use FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
@@ -16,7 +19,11 @@ use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 use FlexCrm\Modules\McpHub\Infrastructure\RecursiveBoundarySchemaValidator;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
+use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
+use FlexCrm\Sdk\Attributes\RequiresPermission;
+use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use NoDiscard;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -74,6 +81,9 @@ final class CompleteMcpCatalogAuditTest extends TestCase
     public function auditsAll262McpToolsAcross6CellsAnd2VerticalsWithV2SchemaAndEd25519Signatures(): void
     {
         $root = dirname(__DIR__, 4);
+        if (! class_exists(SdkManifestBridge::class)) {
+            require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
+        }
         $v2Schema = StrictJsonLexicalGuard::decodeStrictObject(
             (string) file_get_contents($root.'/contracts/_shared/mcp-tool-descriptor.v2.schema.json'),
         );
@@ -83,6 +93,8 @@ final class CompleteMcpCatalogAuditTest extends TestCase
         $canonicalJson = $this->makeCanonicalJson($jcs);
         $registry = new CanonicalToolRegistry(new ToolSchemaValidator(), $canonicalJson);
         $boundaryValidator = new RecursiveBoundarySchemaValidator();
+        $bridge = new SdkManifestBridge();
+        $compiler = new ManifestCompiler();
 
         $cellTotals = [];
         $cellRiskTotals = [];
@@ -95,13 +107,21 @@ final class CompleteMcpCatalogAuditTest extends TestCase
         $allToolNames = [];
         $allOperationIds = [];
         $pinnedTools = [];
+        $observedAuthoritativeKeys = [];
         $reflectedHandlerCount = 0;
 
         foreach (self::CANONICAL_CELLS as $cell) {
-            $path = $root.'/contracts/'.$cell.'/mcp-tools.json';
+            $contractsDir = $root.'/contracts/'.$cell;
+            $path = $contractsDir.'/mcp-tools.json';
             self::assertFileExists($path);
 
             $raw = (string) file_get_contents($path);
+            $compiled = $compiler->compile(
+                $bridge->discoverCellManifests($root, $cell),
+                $bridge->makeCompilerConfig($cell, $contractsDir, $root.'/apps/'.$cell.'/bootstrap/cache/flex_manifest.php'),
+            );
+            self::assertSame($raw, $compiled->mcpToolsJson, "ManifestCompiler drift detected on contracts/{$cell}/mcp-tools.json");
+
             $_ = StreamingJsonLexer::scan($raw, zeroFloat: true);
             /** @var object $catalogObj */
             $catalogObj = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
@@ -115,25 +135,29 @@ final class CompleteMcpCatalogAuditTest extends TestCase
 
             /** @var list<array<string, mixed>> $tools */
             $tools = $catalog['tools'];
-            $coreObj = (object) [
-                'schema_version' => 2,
-                'cell' => $cell,
-                'protocol_version' => '2026-03-26',
-                'tools' => $catalogObj->tools,
-            ];
-            $expectedManifestHash = 'jcs-sha256-v1:'.hash('sha256', $jcs->canonicalize(json_encode($coreObj, JSON_THROW_ON_ERROR), true));
-            self::assertSame($expectedManifestHash, $catalog['manifest_hash']);
+            self::assertSame($compiled->manifestJcsHash, $catalog['manifest_hash']);
+            self::assertMatchesRegularExpression('/\Ajcs-sha256-v1:[0-9a-f]{64}\z/', (string) $catalog['manifest_hash']);
 
-            // Verify Ed25519 detached signature over manifest_hash
-            self::assertTrue(is_string($catalog['ed25519_public_key'] ?? null));
+            // Pin Ed25519 key_id & public key against SdkManifestBridge authoritative AOT keyring BEFORE verifying signature
+            $keyId = $catalog['ed25519_key_id'] ?? null;
+            self::assertIsString($keyId);
+            self::assertSame(SdkManifestBridge::AOT_ED25519_KEY_ID, $keyId);
+            self::assertArrayHasKey($keyId, SdkManifestBridge::AOT_ED25519_PUBLIC_KEYRING);
+            $authoritativePubKeyB64 = SdkManifestBridge::AOT_ED25519_PUBLIC_KEYRING[$keyId];
+            self::assertSame($authoritativePubKeyB64, $catalog['ed25519_public_key'] ?? null);
+            $observedAuthoritativeKeys[] = $authoritativePubKeyB64;
+
             self::assertTrue(is_string($catalog['ed25519_signature'] ?? null));
-            $pubBytes = base64_decode((string) $catalog['ed25519_public_key'], true);
+            $pubBytes = base64_decode($authoritativePubKeyB64, true);
             $sigBytes = base64_decode((string) $catalog['ed25519_signature'], true);
             self::assertIsString($pubBytes);
             self::assertIsString($sigBytes);
+            $unsignedCatalogObj = clone $catalogObj;
+            unset($unsignedCatalogObj->ed25519_signature);
+            $canonicalUnsignedCatalog = $jcs->canonicalizeValue($unsignedCatalogObj, true);
             self::assertTrue(sodium_crypto_sign_verify_detached(
                 $sigBytes,
-                "flexcrm-mcp-catalog-v2\0".$expectedManifestHash,
+                $canonicalUnsignedCatalog,
                 $pubBytes,
             ));
 
@@ -177,21 +201,19 @@ final class CompleteMcpCatalogAuditTest extends TestCase
                 $expectedContractHash = 'jcs-sha256-v1:'.hash('sha256', $jcs->canonicalize(json_encode($unsignedObj, JSON_THROW_ON_ERROR), true));
                 self::assertSame($expectedContractHash, $tool['contract_hash']);
 
-                // Verify recursive schema invariants (0 boundary fields, 0 float/number)
+                // Verify recursive schema invariants (0 boundary fields, 0 float/number) on BOTH input_schema and output_schema
                 $this->assertSchemaTreeSafe($tool['input_schema'], true);
-                $this->assertSchemaTreeSafe($tool['output_schema'], false);
+                $this->assertSchemaTreeSafe($tool['output_schema'], true);
 
-                // Verify PHP handler reflection whenever class exists in autoload
-                if (class_exists($fqcn)) {
-                    ++$reflectedHandlerCount;
-                    $ref = new ReflectionClass($fqcn);
-                    self::assertTrue($ref->hasMethod('execute'), "Missing execute() on {$fqcn}");
-                    if ($ref->getAttributes(ExposeMcp::class) !== []) {
-                        self::assertNotEmpty($ref->getAttributes(Operation::class), "Missing #[Operation] on {$fqcn}");
-                        $execMethod = $ref->getMethod('execute');
-                        self::assertNotEmpty($execMethod->getAttributes(NoDiscard::class), "Missing #[\\NoDiscard] on {$fqcn}::execute()");
-                    }
-                }
+                // Unconditionally reflect all 262 handler classes
+                self::assertTrue(class_exists($fqcn), "Missing handler {$fqcn}");
+                ++$reflectedHandlerCount;
+                $ref = new ReflectionClass($fqcn);
+                self::assertNotEmpty($ref->getAttributes(Operation::class), "Missing #[Operation] on {$fqcn}");
+                self::assertNotEmpty($ref->getAttributes(ExposeMcp::class), "Missing #[ExposeMcp] on {$fqcn}");
+                self::assertTrue($ref->hasMethod('execute'), "Missing execute() on {$fqcn}");
+                $execMethod = $ref->getMethod('execute');
+                self::assertNotEmpty($execMethod->getAttributes(NoDiscard::class), "Missing #[\\NoDiscard] on {$fqcn}::execute()");
 
                 ++$cellRiskTotals[$cell][$riskMode];
 
@@ -239,10 +261,11 @@ final class CompleteMcpCatalogAuditTest extends TestCase
         self::assertSame(60, array_sum(array_column($cellRiskTotals, 'mutate_auto')));
         self::assertSame(74, array_sum(array_column($cellRiskTotals, 'mutate_hitl')));
 
-        // Exactly 8 pinned meta-tools
+        // Exactly 8 pinned meta-tools, 1 identical authoritative AOT Ed25519 key across all 6 cells, and all 262 handlers reflected
+        self::assertCount(1, array_unique($observedAuthoritativeKeys));
         sort($pinnedTools, SORT_STRING);
         self::assertSame(DynamicToolsetCatalog::PINNED_META_TOOLS, $pinnedTools);
-        self::assertGreaterThanOrEqual(200, $reflectedHandlerCount);
+        self::assertSame(262, $reflectedHandlerCount);
 
         // Zero manual *McpTool.php files across apps/ai and modules/ (ADR-N03)
         self::assertSame([], $this->findManualMcpToolFiles($root.'/apps/ai'));
@@ -282,7 +305,49 @@ final class CompleteMcpCatalogAuditTest extends TestCase
         }
 
         // 9th iFina seam tool: aifina_sync_accounting_facts in central/Billing (Mutate Auto)
-        self::assertFileExists(dirname(__DIR__, 4).'/modules/central/Billing/src/Application/ExportAiFinaFactsHandler.php');
+        $root = dirname(__DIR__, 4);
+        if (! class_exists(SdkManifestBridge::class)) {
+            require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
+        }
+        self::assertTrue(class_exists(AiFinaFederatedManifest::class));
+        $aifinaManifest = new AiFinaFederatedManifest();
+        self::assertSame('app:accounting', $aifinaManifest->tariffSlot());
+        self::assertTrue($aifinaManifest->requiresPersonalAppSeat());
+        self::assertCount(4, $aifinaManifest->pinnedMcpTools());
+
+        self::assertTrue(class_exists(SyncAifinaAccountingFactsAction::class));
+        $syncRef = new ReflectionClass(SyncAifinaAccountingFactsAction::class);
+        $opAttrs = $syncRef->getAttributes(Operation::class);
+        $mcpAttrs = $syncRef->getAttributes(ExposeMcp::class);
+        $entAttrs = $syncRef->getAttributes(RequiresEntitlement::class);
+        $permAttrs = $syncRef->getAttributes(RequiresPermission::class);
+        self::assertCount(1, $opAttrs);
+        self::assertCount(1, $mcpAttrs);
+        self::assertCount(1, $entAttrs);
+        self::assertCount(1, $permAttrs);
+        self::assertNotEmpty($syncRef->getMethod('execute')->getAttributes(NoDiscard::class));
+
+        /** @var Operation $opAttr */
+        $opAttr = $opAttrs[0]->newInstance();
+        /** @var ExposeMcp $mcpAttr */
+        $mcpAttr = $mcpAttrs[0]->newInstance();
+        /** @var RequiresEntitlement $entAttr */
+        $entAttr = $entAttrs[0]->newInstance();
+        /** @var RequiresPermission $permAttr */
+        $permAttr = $permAttrs[0]->newInstance();
+
+        self::assertSame('aifina.facts.sync', $opAttr->id);
+        self::assertTrue($opAttr->mutation);
+        self::assertNotSame(HitlPolicy::REQUIRED_CONFIRMATION_GATE, $opAttr->hitl);
+        self::assertSame('aifina_sync_accounting_facts', $mcpAttr->name);
+        self::assertFalse($mcpAttr->readOnlyHint);
+        self::assertSame('app:accounting', $entAttr->appSlot);
+        self::assertTrue($entAttr->requiresUserSeat);
+        self::assertSame('aifina.facts.sync', $permAttr->permissionKey);
+
+        $syncSpec = (new SdkManifestBridge())->reflectOperationClass(SyncAifinaAccountingFactsAction::class);
+        $this->assertSchemaTreeSafe($syncSpec->inputSchema, true);
+        $this->assertSchemaTreeSafe($syncSpec->outputSchema, true);
         ++$modes['mutate_auto'];
 
         self::assertSame(['read' => 5, 'mutate_auto' => 1, 'mutate_hitl' => 3], $modes);
@@ -369,18 +434,48 @@ final class CompleteMcpCatalogAuditTest extends TestCase
             @rmdir($tempDir);
         }
 
-        // 4. Negative: Tampered Ed25519 signature over manifest_hash fails verification
+        // 4. Negative: Tampered Ed25519 signature & self-signed attacker keypair both fail authoritative keyring pinning
         $root = dirname(__DIR__, 4);
-        $aiCatalog = StrictJsonLexicalGuard::decodeStrictObject(
-            (string) file_get_contents($root.'/contracts/ai/mcp-tools.json'),
-        );
-        $pubBytes = base64_decode((string) $aiCatalog['ed25519_public_key'], true);
+        if (! class_exists(SdkManifestBridge::class)) {
+            require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
+        }
+        $aiRaw = (string) file_get_contents($root.'/contracts/ai/mcp-tools.json');
+        $_ = StreamingJsonLexer::scan($aiRaw, zeroFloat: true);
+        /** @var object $aiCatalogObj */
+        $aiCatalogObj = json_decode($aiRaw, false, 512, JSON_THROW_ON_ERROR);
+        /** @var array<string, mixed> $aiCatalog */
+        $aiCatalog = json_decode($aiRaw, true, 512, JSON_THROW_ON_ERROR);
+
+        $authoritativePubKeyB64 = SdkManifestBridge::AOT_ED25519_PUBLIC_KEYRING[SdkManifestBridge::AOT_ED25519_KEY_ID];
+        $pubBytes = base64_decode($authoritativePubKeyB64, true);
         $sigBytes = base64_decode((string) $aiCatalog['ed25519_signature'], true);
         self::assertIsString($pubBytes);
         self::assertIsString($sigBytes);
+
+        $tamperedObj = clone $aiCatalogObj;
+        unset($tamperedObj->ed25519_signature);
+        $tamperedObj->manifest_hash = 'jcs-sha256-v1:'.str_repeat('0', 64);
         self::assertFalse(sodium_crypto_sign_verify_detached(
             $sigBytes,
-            "flexcrm-mcp-catalog-v2\0jcs-sha256-v1:".str_repeat('0', 64),
+            $jcs->canonicalizeValue($tamperedObj, true),
+            $pubBytes,
+        ));
+
+        // Attacker re-signs canonical catalog using their own Ed25519 keypair and swaps ed25519_public_key
+        $attackerKp = sodium_crypto_sign_keypair();
+        $attackerPubB64 = base64_encode(sodium_crypto_sign_publickey($attackerKp));
+        $attackerUnsignedObj = clone $aiCatalogObj;
+        unset($attackerUnsignedObj->ed25519_signature);
+        $attackerUnsignedObj->ed25519_public_key = $attackerPubB64;
+        $attackerCanonical = $jcs->canonicalizeValue($attackerUnsignedObj, true);
+        $attackerSigBytes = sodium_crypto_sign_detached(
+            $attackerCanonical,
+            sodium_crypto_sign_secretkey($attackerKp),
+        );
+        self::assertFalse(hash_equals($authoritativePubKeyB64, $attackerPubB64));
+        self::assertFalse(sodium_crypto_sign_verify_detached(
+            $attackerSigBytes,
+            $attackerCanonical,
             $pubBytes,
         ));
     }

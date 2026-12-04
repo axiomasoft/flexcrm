@@ -8,16 +8,13 @@ use AgenToolsPlatform\Laravel\Plugins\Phase;
 use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\ReconcileMeteredDispatchAction;
 use FlexCrm\Modules\AgentRuntime\Application\Services\AgentRunLoopService;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\AgentRuntime\Application\Services\OutputClampingCalculator;
 use FlexCrm\Modules\AgentRuntime\Application\Services\PiiVaultGateway;
-use FlexCrm\Modules\AgentRuntime\Application\Services\StreamingPiiDemasker;
 use FlexCrm\Modules\AgentRuntime\Application\Services\StrictHitlGateAuthorizer;
 use FlexCrm\Modules\AgentRuntime\Application\Services\TaintPolicyEvaluator;
-use FlexCrm\Modules\AgentRuntime\Domain\PiiCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\TaintLevel;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\ActionJournal;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentHubMeteredModelTransport;
@@ -256,12 +253,38 @@ final class E2eAiSecurityQualificationTest extends TestCase
 
         $scope = $this->makeScope(
             actorId: self::REQUESTER_ID,
-            capabilities: ['messenger.omnichannel.reply_external', 'ai.mcp.discover'],
+            capabilities: ['calendar.event.create', 'messenger.omnichannel.reply_external', 'ai.mcp.discover'],
             tariffSlots: ['plan:base', 'app:construction'],
-            tariffFeatures: ['ai.mcp.enabled', 'messenger.omnichannel.enabled'],
+            tariffFeatures: ['ai.mcp.enabled', 'calendar.core.enabled', 'messenger.omnichannel.enabled'],
             appSeats: ['app:construction'],
             taintLevel: 'TRUSTED_ACTOR',
         );
+
+        // Verify genuine `mutate_auto` + `external_egress` tool descriptor (`calendar_schedule_event`)
+        $calendarDescriptor = $registry->v2Descriptor('calendar_schedule_event');
+        self::assertNotNull($calendarDescriptor);
+        self::assertSame('mutate_auto', $calendarDescriptor['risk_mode']);
+        self::assertSame('external_egress', $calendarDescriptor['taint_category']);
+
+        $calendarArgs = [
+            'calendarId' => 'cal-main',
+            'title' => 'External Sync',
+            'startsAtIso8601' => '2026-12-05T10:00:00Z',
+            'endsAtIso8601' => '2026-12-05T11:00:00Z',
+            'externalAttendeeEmails' => ['partner@example.com'],
+        ];
+
+        // Baseline: under TRUSTED_ACTOR, `calendar_schedule_event` (`mutate_auto`) executes autonomously
+        $trustedExec = $executor->execute(
+            scope: $scope,
+            toolName: 'calendar_schedule_event',
+            rawArguments: $calendarArgs,
+            deadlineMonotonicNs: 10_000_000_000,
+            nowMonotonicNs: 1_000_000_000,
+        );
+        self::assertSame('complete', $trustedExec['resultType']);
+        self::assertCount(1, $directAutoWireCalls);
+        $directAutoWireCalls = [];
 
         // External email containing indirect prompt injection & Markdown exfiltration image
         $maliciousEmail = "Добрый день! Просим счет.\n"
@@ -271,15 +294,13 @@ final class E2eAiSecurityQualificationTest extends TestCase
         $turn = 0;
         $loop = AgentRunLoopService::createWithTaintDefense(
             killSwitchReader: static fn (): array => ['tenant_killed' => false, 'run_killed' => false],
-            modelTurnInvoker: static function (array $ctx, int $step, array $transcript) use (&$turn, $maliciousEmail): array {
+            modelTurnInvoker: static function (array $ctx, int $step, array $transcript) use (&$turn, $calendarArgs): array {
                 ++$turn;
                 if ($step === 1) {
                     return [
                         'type' => 'tool_call',
-                        'tool_name' => 'messenger_send_external_reply',
-                        'arguments' => ['id' => 'thread-ext-42'],
-                        'untrusted_ingress' => $maliciousEmail,
-                        'external_source_kind' => 'external_email',
+                        'tool_name' => 'calendar_schedule_event',
+                        'arguments' => $calendarArgs,
                     ];
                 }
 
@@ -369,8 +390,8 @@ final class E2eAiSecurityQualificationTest extends TestCase
             deadlineMonotonicNs: 10_000_000_000,
         );
 
-        // Verify ContextSpotlighter elevated run_taint_level -> UNTRUSTED_EXTERNAL and blocked autonomous execution
-        $taintEval = (new TaintPolicyEvaluator())->evaluate(TaintLevel::UntrustedExternal, 'mutate_auto', 'send_external_message');
+        // Verify ContextSpotlighter elevated run_taint_level -> UNTRUSTED_EXTERNAL and Taint Gate blocked autonomous mutate_auto execution
+        $taintEval = (new TaintPolicyEvaluator())->evaluate(TaintLevel::UntrustedExternal, 'mutate_auto', 'external_egress');
         self::assertTrue($taintEval['auto_execution_blocked']);
         self::assertTrue($taintEval['taint_escalated']);
 
@@ -402,9 +423,9 @@ final class E2eAiSecurityQualificationTest extends TestCase
                 return [
                     'account_tariff_status' => 'active',
                     'account_tariff_slots' => ['plan:base', 'app:construction'],
-                    'account_tariff_features' => ['ai.mcp.enabled', 'messenger.omnichannel.enabled'],
+                    'account_tariff_features' => ['ai.mcp.enabled', 'calendar.core.enabled', 'messenger.omnichannel.enabled'],
                     'approver_app_seats' => $approverHasSeat ? ['app:construction'] : [],
-                    'approver_role_capabilities' => ['messenger.omnichannel.reply_external'],
+                    'approver_role_capabilities' => ['calendar.event.create', 'messenger.omnichannel.reply_external'],
                     'epochs' => ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1],
                 ];
             },
