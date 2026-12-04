@@ -129,7 +129,7 @@ final class HospitalityFinanceDocumentMapperTest extends TestCase
         self::assertSame(FinanceDocumentReadyV1::EVENT_TYPE, 'core.finance.document_ready.v1');
         self::assertSame(FinanceDocumentKind::HospitalityFolio, $doc->documentKind);
         self::assertSame('hospitality', $doc->sourceModuleSlug);
-        self::assertSame('sales.company:'.self::PAYER_COMPANY_ID, $doc->counterpartyCompanyRef->toUrn());
+        self::assertSame('urn:flex:entity:sales.company:'.self::PAYER_COMPANY_ID, $doc->counterpartyCompanyRef->toUrn());
         self::assertSame(4_500_000, $doc->totalNetMinor);
         self::assertSame(110_000, $doc->totalVatMinor);
         self::assertSame(4_610_000, $doc->totalGrossMinor);

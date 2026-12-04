@@ -62,14 +62,14 @@ return new class extends FlexTenantMigration
         foreach (self::TABLES as $table) {
             $db->unprepared(sprintf(
                 <<<'SQL'
-                DROP POLICY IF EXISTS "p_%1$s_org_sel" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "p_%1$s_org_ins" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "p_%1$s_org_upd" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "p_%1$s_org_del" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_sel" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_ins" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_upd" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_del" ON vert_hospitality.%1$I;
+                DROP POLICY IF EXISTS "p_%1$s_org_sel" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "p_%1$s_org_ins" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "p_%1$s_org_upd" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "p_%1$s_org_del" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_sel" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_ins" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_upd" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_del" ON vert_hospitality."%1$s";
                 SQL,
                 $table,
             ));
@@ -88,10 +88,10 @@ return new class extends FlexTenantMigration
 
             $db->unprepared(sprintf(
                 <<<'SQL'
-                REVOKE ALL ON TABLE vert_hospitality.%1$I FROM PUBLIC;
-                GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE vert_hospitality.%1$I TO crm_core_runtime, crm_core_worker;
-                GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE vert_hospitality.%1$I TO crm_core_maintenance;
-                GRANT SELECT ON TABLE vert_hospitality.%1$I TO flexcrm_archiver, flexcrm_replicator;
+                REVOKE ALL ON TABLE vert_hospitality."%1$s" FROM PUBLIC;
+                GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE vert_hospitality."%1$s" TO crm_core_runtime, crm_core_worker;
+                GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLE vert_hospitality."%1$s" TO crm_core_maintenance;
+                GRANT SELECT ON TABLE vert_hospitality."%1$s" TO flexcrm_archiver, flexcrm_replicator;
                 SQL,
                 $table,
             ));
@@ -103,15 +103,15 @@ return new class extends FlexTenantMigration
         foreach (array_reverse(self::TABLES) as $table) {
             $db->unprepared(sprintf(
                 <<<'SQL'
-                DROP POLICY IF EXISTS "p_%1$s_org_sel" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "p_%1$s_org_ins" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "p_%1$s_org_upd" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "p_%1$s_org_del" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_sel" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_ins" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_upd" ON vert_hospitality.%1$I;
-                DROP POLICY IF EXISTS "r_%1$s_vert_del" ON vert_hospitality.%1$I;
-                ALTER TABLE vert_hospitality.%1$I DISABLE ROW LEVEL SECURITY;
+                DROP POLICY IF EXISTS "p_%1$s_org_sel" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "p_%1$s_org_ins" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "p_%1$s_org_upd" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "p_%1$s_org_del" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_sel" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_ins" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_upd" ON vert_hospitality."%1$s";
+                DROP POLICY IF EXISTS "r_%1$s_vert_del" ON vert_hospitality."%1$s";
+                ALTER TABLE vert_hospitality."%1$s" DISABLE ROW LEVEL SECURITY;
                 SQL,
                 $table,
             ));

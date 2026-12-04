@@ -1,86 +1,141 @@
 deptrac:
   paths:
-    - ../../modules/verticals/Construction/src
+  - ../../modules/verticals/Construction/src
+  - ../../modules/verticals/Hospitality/src
   exclude_files:
-    - '#/(?:tests|vendor|\.private-vendor|storage|database|migrations|bootstrap/cache)/#'
-    - '#/src/Application/[^/]+Handler\.php$#'
-    - '#/src/Contracts/#'
-    - '#/src/Domain/ConstructionVerticalModule\.php$#'
-    - '#/src/Domain/ConstructionExtensionPlugin\.php$#'
-    - '#/src/Domain/ConstructionStateMachine\.php$#'
-    - '#/src/Domain/Ks3CumulativeCalculator\.php$#'
-    - '#/src/Domain/Problems/#'
-    - '#/src/Domain/Smeta/#'
-    - '#/src/Domain/SubcontractorDtoStripper\.php$#'
-    - '#/src/Infrastructure/Eloquent/#'
-    - '#/src/Infrastructure/Smeta/#'
-    - '#/src/Infrastructure/Egress/#'
-    - '#/src/Infrastructure/ConstructionServiceProvider\.php$#'
-    - '#/src/Infrastructure/ChatomVerticalDiscussionAdapter\.php$#'
-    - '#/src/Infrastructure/VaulterObjectDriveAdapter\.php$#'
-    - '#/src/Infrastructure/DynamicProcessApprovalAdapter\.php$#'
-    - '#/src/Presentation/Http/#'
+  - '#/(?:tests|vendor|\.private-vendor|storage|database|migrations|bootstrap/cache)/#'
+  - '#/Construction/src/Application/[^/]+Handler\.php$#'
+  - '#/Construction/src/Contracts/#'
+  - '#/Construction/src/Domain/ConstructionVerticalModule\.php$#'
+  - '#/Construction/src/Domain/ConstructionExtensionPlugin\.php$#'
+  - '#/Construction/src/Domain/ConstructionStateMachine\.php$#'
+  - '#/Construction/src/Domain/Ks3CumulativeCalculator\.php$#'
+  - '#/Construction/src/Domain/Problems/#'
+  - '#/Construction/src/Domain/Smeta/#'
+  - '#/Construction/src/Domain/SubcontractorDtoStripper\.php$#'
+  - '#/Construction/src/Infrastructure/Eloquent/#'
+  - '#/Construction/src/Infrastructure/Smeta/#'
+  - '#/Construction/src/Infrastructure/Egress/#'
+  - '#/Construction/src/Infrastructure/ConstructionServiceProvider\.php$#'
+  - '#/Construction/src/Infrastructure/ChatomVerticalDiscussionAdapter\.php$#'
+  - '#/Construction/src/Infrastructure/VaulterObjectDriveAdapter\.php$#'
+  - '#/Construction/src/Infrastructure/DynamicProcessApprovalAdapter\.php$#'
+  - '#/Construction/src/Presentation/Http/#'
   layers:
-    - name: PhpInternal
-      collectors:
-        - { type: classLike, value: '^(?:NoDiscard|Override|SensitiveParameter|Deprecated|Attribute|DateTime|DOM|InvalidArgumentException|RuntimeException|Stringable|Closure)' }
-    - name: ChassisKernel
-      collectors:
-        - { type: classLike, value: '^FlexChassis\\Kernel\\' }
-    - name: FlexCrmSdk
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Sdk\\' }
-    - name: BrickMath
-      collectors:
-        - { type: classLike, value: '^Brick\\Math\\' }
-    - name: FrameworkDb
-      collectors:
-        - { type: classLike, value: '^Illuminate\\Database\\ConnectionInterface$' }
-    - name: Vertical_Construction_Contracts
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Domain\\Contracts\\' }
-    - name: Vertical_Construction_Domain
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Domain\\(?:Entities|ValueObjects|Policies)\\' }
-    - name: Vertical_Construction_Application
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Application\\' }
-    - name: Vertical_Construction_Infrastructure
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Infrastructure\\' }
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\ConstructionModule$' }
-    - name: Vertical_Construction_Presentation
-      collectors:
-        - { type: classLike, value: '^FlexCrm\\Verticals\\Construction\\Presentation\\' }
+  - name: PhpInternal
+    collectors:
+    - type: classLike
+      value: ^(?:NoDiscard|Override|SensitiveParameter|Deprecated|Attribute|Closure|DOM|DateInterval|DateTime|DateTimeImmutable|DateTimeInterface|DateTimeZone|InvalidArgumentException|JsonException|PDOException|RuntimeException|Stringable|Throwable|stdClass)
+  - name: ChassisKernel
+    collectors:
+    - type: classLike
+      value: ^FlexChassis\\Kernel\\
+  - name: FlexCrmSdk
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Sdk\\
+  - name: BrickMath
+    collectors:
+    - type: classLike
+      value: ^Brick\\Math\\
+  - name: FrameworkDb
+    collectors:
+    - type: classLike
+      value: ^Illuminate\\Database\\(?:ConnectionInterface|QueryException)$
+  - name: Vertical_Construction_Contracts
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Construction\\Domain\\Contracts\\
+  - name: Vertical_Construction_Domain
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Construction\\Domain\\(?:Entities|ValueObjects|Policies)\\
+  - name: Vertical_Construction_Application
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Construction\\Application\\
+  - name: Vertical_Construction_Infrastructure
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Construction\\Infrastructure\\
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Construction\\ConstructionModule$
+  - name: Vertical_Construction_Presentation
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Construction\\Presentation\\
+  - name: Vertical_Hospitality_Contracts
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Hospitality\\Domain\\Contracts\\
+  - name: Vertical_Hospitality_Domain
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Hospitality\\Domain\\(?:Entities|ValueObjects|Policies)\\
+  - name: Vertical_Hospitality_Application
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Hospitality\\Application\\
+  - name: Vertical_Hospitality_Infrastructure
+    collectors:
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Hospitality\\Infrastructure\\
+    - type: classLike
+      value: ^FlexCrm\\Verticals\\Hospitality\\HospitalityModule$
   ruleset:
     Vertical_Construction_Contracts:
-      - PhpInternal
-      - Vertical_Construction_Domain
+    - PhpInternal
+    - Vertical_Construction_Domain
     Vertical_Construction_Domain:
-      - PhpInternal
-      - ChassisKernel
-      - FlexCrmSdk
-      - BrickMath
-      - Vertical_Construction_Domain
+    - PhpInternal
+    - ChassisKernel
+    - FlexCrmSdk
+    - BrickMath
+    - Vertical_Construction_Domain
     Vertical_Construction_Application:
-      - PhpInternal
-      - ChassisKernel
-      - FlexCrmSdk
-      - BrickMath
-      - FrameworkDb
-      - Vertical_Construction_Contracts
-      - Vertical_Construction_Domain
-      - Vertical_Construction_Presentation
+    - PhpInternal
+    - ChassisKernel
+    - FlexCrmSdk
+    - BrickMath
+    - FrameworkDb
+    - Vertical_Construction_Contracts
+    - Vertical_Construction_Domain
+    - Vertical_Construction_Presentation
     Vertical_Construction_Infrastructure:
-      - PhpInternal
-      - ChassisKernel
-      - FlexCrmSdk
-      - BrickMath
-      - FrameworkDb
-      - Vertical_Construction_Contracts
-      - Vertical_Construction_Domain
+    - PhpInternal
+    - ChassisKernel
+    - FlexCrmSdk
+    - BrickMath
+    - FrameworkDb
+    - Vertical_Construction_Contracts
+    - Vertical_Construction_Domain
     Vertical_Construction_Presentation:
-      - PhpInternal
-      - BrickMath
-      - Vertical_Construction_Domain
+    - PhpInternal
+    - BrickMath
+    - Vertical_Construction_Domain
+    Vertical_Hospitality_Contracts:
+    - PhpInternal
+    - Vertical_Hospitality_Domain
+    Vertical_Hospitality_Domain:
+    - PhpInternal
+    - ChassisKernel
+    - FlexCrmSdk
+    - BrickMath
+    - Vertical_Hospitality_Domain
+    Vertical_Hospitality_Application:
+    - PhpInternal
+    - ChassisKernel
+    - FlexCrmSdk
+    - BrickMath
+    - FrameworkDb
+    - Vertical_Hospitality_Contracts
+    - Vertical_Hospitality_Domain
+    Vertical_Hospitality_Infrastructure:
+    - PhpInternal
+    - ChassisKernel
+    - FlexCrmSdk
+    - BrickMath
+    - FrameworkDb
+    - Vertical_Hospitality_Contracts
+    - Vertical_Hospitality_Domain
   skip_violations: {}

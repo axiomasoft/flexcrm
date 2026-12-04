@@ -96,12 +96,11 @@ final readonly class CheckoutFolioAction
     #[\NoDiscard]
     public function execute(CheckoutFolioInput $in, OperationContext $ctx): CheckoutFolioOutput
     {
-        if ($ctx->channel === 'mcp' && ($ctx->idempotencyKey === null || ! str_starts_with($ctx->idempotencyKey, 'at1:'))) {
+        if ($this->financePublisher === null && $this->outboxWriter === null) {
             throw new DomainProblem(
-                category: ProblemCategory::PreconditionFailed,
-                errorCode: 'hospitality.confirmation_required',
-                detail: 'Checking out a folio via MCP requires a valid ConfirmationGate ticket (at1:).',
-                httpStatusOverride: 428,
+                category: ProblemCategory::Internal,
+                errorCode: 'hospitality.finance_outbox_unconfigured',
+                detail: 'CheckoutFolioAction requires a finance publisher or transactional outbox writer to emit core.finance.document_ready.v1.',
             );
         }
 
@@ -239,9 +238,15 @@ final readonly class CheckoutFolioAction
             payload: $payload,
         );
 
-        if ($this->outboxWriter !== null) {
-            ($this->outboxWriter)($envelope);
+        if ($this->outboxWriter === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'hospitality.finance_outbox_unconfigured',
+                detail: 'CheckoutFolioAction requires a finance publisher or transactional outbox writer to emit core.finance.document_ready.v1.',
+            );
         }
+
+        ($this->outboxWriter)($envelope);
 
         return $envelope;
     }

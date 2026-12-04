@@ -141,6 +141,17 @@
       "options": {
         "symlink": true
       }
+    },
+    {
+      "type": "path",
+      "url": "modules/verticals/Hospitality",
+      "options": {
+        "symlink": true,
+        "reference": "config",
+        "versions": {
+          "flexcrm/vertical-hospitality": "1.0.0"
+        }
+      }
     }
   ],
   "config": {

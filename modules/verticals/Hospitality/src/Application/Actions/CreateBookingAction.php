@@ -98,15 +98,6 @@ final readonly class CreateBookingAction
     #[\NoDiscard]
     public function execute(CreateBookingInput $in, OperationContext $ctx): CreateBookingOutput
     {
-        if ($ctx->channel === 'mcp' && ($ctx->idempotencyKey === null || ! str_starts_with($ctx->idempotencyKey, 'at1:'))) {
-            throw new DomainProblem(
-                category: ProblemCategory::PreconditionFailed,
-                errorCode: 'hospitality.confirmation_required',
-                detail: 'Creating a booking via MCP requires a valid ConfirmationGate ticket (at1:).',
-                httpStatusOverride: 428,
-            );
-        }
-
         $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'hospitality.active_company_required',

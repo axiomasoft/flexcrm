@@ -170,14 +170,15 @@ final readonly class HospitalityLifecycleHook implements VerticalLifecycleHook
         string $companyId,
         string $guestContactId,
     ): array {
+        // Count preserved folios before overwriting reservation.guest_contact_id with ANONYMIZED_GUEST_CONTACT_UUID.
+        $preservedFolios = $this->folios?->countByGuestContact($accountId, $companyId, $guestContactId) ?? 0;
+
         $pseudonymized = $this->reservations?->pseudonymizeGuestContact(
             $accountId,
             $companyId,
             $guestContactId,
             self::ANONYMIZED_GUEST_CONTACT_UUID,
         ) ?? 0;
-
-        $preservedFolios = $this->folios?->countByGuestContact($accountId, $companyId, $guestContactId) ?? 0;
 
         return [
             'erasure_strategy' => 'pseudonymize_pii_keep_ledger',

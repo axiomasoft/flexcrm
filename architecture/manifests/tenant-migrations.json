@@ -1505,6 +1505,44 @@
             "depends_on": [
                 "vertical:2026_01_01_000100_create_vert_construction_schema"
             ]
+        },
+        {
+            "seq": 77,
+            "migration_id": "vertical:2026_01_01_000100_create_vert_hospitality_schema",
+            "cell": "vertical",
+            "vertical_slug": "hospitality",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php",
+            "checksum_sha256": "6fd70997d8ce37d64b3ec2118beb9da03d1173439252b7cc4c7f7fc0f5aef20f",
+            "target_schemas": [
+                "vert_hospitality"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_09_01_000100_create_mod_schema_and_rls"
+            ]
+        },
+        {
+            "seq": 78,
+            "migration_id": "vertical:2026_01_01_000200_apply_vert_hospitality_rls",
+            "cell": "vertical",
+            "vertical_slug": "hospitality",
+            "phase": "vertical_packs",
+            "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php",
+            "checksum_sha256": "c5173865d39e74ae428746803806d7f2ec1fd83de52ca6f18f92490668d60c3b",
+            "target_schemas": [
+                "vert_hospitality"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "vertical:2026_01_01_000100_create_vert_hospitality_schema"
+            ]
         }
     ]
 }

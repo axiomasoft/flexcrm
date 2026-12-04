@@ -126,7 +126,7 @@ final class StayQuoteCalculatorTest extends TestCase
     public function testRejectsInvertedOrEmptyStayPeriod(): void
     {
         $this->expectException(DomainProblem::class);
-        StayPeriod::fromDates('2026-06-05', '2026-06-05');
+        $_ = StayPeriod::fromDates('2026-06-05', '2026-06-05');
     }
 
     public function testRejectsOccupancyExceedingMax(): void
@@ -153,7 +153,7 @@ final class StayQuoteCalculatorTest extends TestCase
 
         $this->expectException(DomainProblem::class);
         $this->expectExceptionMessage('exceed max occupancy');
-        $calculator->calculateStayQuote(
+        $_ = $calculator->calculateStayQuote(
             stayPeriod: StayPeriod::fromDates('2026-06-01', '2026-06-03'),
             roomType: $roomType,
             ratePlan: $ratePlan,
