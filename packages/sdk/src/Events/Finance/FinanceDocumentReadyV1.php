@@ -15,9 +15,15 @@ final readonly class FinanceDocumentReadyV1
     public const string EVENT_TYPE = 'core.finance.document_ready.v1';
     public const string SCHEMA_VERSION = '1.0';
 
+    /** @var non-empty-list<FinanceDocumentLineV1> */
+    public array $lines;
+
+    /** @var array<array-key, EntityRef> */
+    public array $relatedEntityRefs;
+
     /**
-     * @param non-empty-list<FinanceDocumentLineV1> $lines
-     * @param list<EntityRef> $relatedEntityRefs
+     * @param array<array-key, mixed> $lines
+     * @param array<array-key, mixed> $relatedEntityRefs
      */
     public function __construct(
         public string $operationId,
@@ -39,8 +45,8 @@ final readonly class FinanceDocumentReadyV1
         public int $totalNetMinor,
         public int $totalVatMinor,
         public int $totalGrossMinor,
-        public array $lines,
-        public array $relatedEntityRefs = [],
+        array $lines,
+        array $relatedEntityRefs = [],
         public ?string $signedXmlVaultFileRef = null,
         public ?string $documentJcsSha256 = null,
     ) {
@@ -87,7 +93,7 @@ final readonly class FinanceDocumentReadyV1
             );
         }
 
-        if ($this->lines === [] || ! array_is_list($this->lines)) {
+        if ($lines === [] || ! array_is_list($lines)) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
                 errorCode: 'finance.empty_document_lines',
@@ -99,7 +105,7 @@ final readonly class FinanceDocumentReadyV1
         $sumVat = 0;
         $sumGross = 0;
 
-        foreach ($this->lines as $line) {
+        foreach ($lines as $line) {
             if (! $line instanceof FinanceDocumentLineV1) {
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
@@ -111,6 +117,7 @@ final readonly class FinanceDocumentReadyV1
             $sumVat += $line->vatMinor;
             $sumGross += $line->grossMinor;
         }
+        $this->lines = $lines;
 
         if (
             $this->totalGrossMinor !== $this->totalNetMinor + $this->totalVatMinor
@@ -141,7 +148,7 @@ final readonly class FinanceDocumentReadyV1
             );
         }
 
-        foreach ($this->relatedEntityRefs as $ref) {
+        foreach ($relatedEntityRefs as $ref) {
             if (! $ref instanceof EntityRef) {
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
@@ -150,6 +157,7 @@ final readonly class FinanceDocumentReadyV1
                 );
             }
         }
+        $this->relatedEntityRefs = $relatedEntityRefs;
 
         if ($this->documentJcsSha256 !== null && preg_match('/\A[0-9a-f]{64}\z/', $this->documentJcsSha256) !== 1) {
             throw new DomainProblem(
