@@ -451,13 +451,17 @@ final readonly class ConfirmationGate
     }
 
     /**
-     * Verifies whether a submitted `at1:` approval ticket belongs to an approved gate for the exact scope and payload.
+     * Verifies whether a submitted `at1:` approval ticket belongs to an approved gate for the exact scope, tool, and payload.
+     *
+     * @param array<string, mixed> $rawArguments
      */
     #[\NoDiscard]
     public function verifyApprovedTicket(
         string $accountId,
         string $companyId,
         string $gateId,
+        string $toolName,
+        array $rawArguments,
         string $submittedAt1Key,
     ): bool {
         $gate = $this->loadGate($accountId, $companyId, $gateId);
@@ -466,10 +470,29 @@ final readonly class ConfirmationGate
         }
 
         $status = (string) ($gate['status'] ?? '');
+        $gateToolName = (string) ($gate['tool_name'] ?? '');
         $expectedHash = (string) ($gate['payload_jcs_hash'] ?? '');
+        if ($status !== 'approved' || $expectedHash === '' || $gateToolName !== self::trimSafe($toolName)) {
+            return false;
+        }
 
-        return $status === 'approved'
-            && $expectedHash !== ''
+        $entityId = is_string($gate['entity_id'] ?? null) ? $gate['entity_id'] : null;
+        $rawVersion = $gate['expected_entity_version'] ?? null;
+        $expectedEntityVersion = is_int($rawVersion)
+            ? $rawVersion
+            : (is_string($rawVersion) && preg_match('/\A-?[0-9]+\z/', $rawVersion) === 1 ? (int) $rawVersion : null);
+
+        $recomputedHash = self::computePayloadJcsHash(
+            accountId: $accountId,
+            companyId: $companyId,
+            tool: $toolName,
+            args: $rawArguments,
+            entityId: $entityId,
+            expectedVersion: $expectedEntityVersion,
+            jcs: $this->jcs,
+        );
+
+        return hash_equals($recomputedHash, $expectedHash)
             && hash_equals($expectedHash, $submittedAt1Key);
     }
 

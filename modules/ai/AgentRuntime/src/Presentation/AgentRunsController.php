@@ -29,6 +29,12 @@ final readonly class AgentRunsController
     public const string AGENT_TURNS_QUEUE = 'ai-agent-turns';
 
     /** @var list<string> */
+    private const array READONLY_TARIFF_STATUSES = [
+        'suspended_readonly',
+        'blocked_over_quota',
+    ];
+
+    /** @var list<string> */
     private const array FORBIDDEN_BODY_BOUNDARY_KEYS = [
         'tenantid',
         'accountid',
@@ -50,7 +56,8 @@ final readonly class AgentRunsController
      *   host_scope_hash: string,
      *   active_role_capabilities: list<string>,
      *   account_tariff_slots: list<string>,
-     *   account_tariff_features: list<string>
+     *   account_tariff_features: list<string>,
+     *   account_tariff_status?: string
      * } $scopeAuthenticator
      * @param Closure(array<string, mixed>): void $runRegistrar
      * @param Closure(string, array<string, mixed>): void $queueEnqueuer `(string $queueName, array $jobPayload): void`
@@ -118,10 +125,11 @@ final readonly class AgentRunsController
             $runId = UuidV7::generate();
             $accountId = $scope['account_id'];
             $companyId = $scope['company_id'];
+            $cleanPrompt = trim($prompt, " \n\r\t\v");
             $threadId = is_string($decoded['thread_id'] ?? null) && $decoded['thread_id'] !== ''
                 ? $decoded['thread_id']
                 : $runId;
-            $reverbChannel = sprintf('private-ai.runs.{%s}.%s', $accountId, $runId);
+            $reverbChannel = sprintf('private-ai.runs.%s.%s', $accountId, $runId);
 
             // 3. Register run in ai_agt in a short TX
             ($this->runRegistrar)([
@@ -132,7 +140,7 @@ final readonly class AgentRunsController
                 'active_role_id' => $scope['active_role_id'],
                 'host_scope_hash' => $scope['host_scope_hash'],
                 'thread_id' => $threadId,
-                'prompt' => trim($prompt, " \n\r\t\v"),
+                'prompt' => $cleanPrompt,
                 'max_steps' => $maxSteps,
                 'status' => 'accepted',
                 'reverb_channel' => $reverbChannel,
@@ -153,6 +161,7 @@ final readonly class AgentRunsController
                 'active_role_id' => $scope['active_role_id'],
                 'host_scope_hash' => $scope['host_scope_hash'],
                 'thread_id' => $threadId,
+                'prompt' => $cleanPrompt,
                 'max_steps' => $maxSteps,
             ]);
 
@@ -213,7 +222,8 @@ final readonly class AgentRunsController
      *   host_scope_hash: string,
      *   active_role_capabilities: list<string>,
      *   account_tariff_slots: list<string>,
-     *   account_tariff_features: list<string>
+     *   account_tariff_features: list<string>,
+     *   account_tariff_status?: string
      * } $scope
      */
     private function assertScopeValid(array $scope): void
@@ -229,6 +239,16 @@ final readonly class AgentRunsController
             );
         }
 
+        $tariffStatus = $scope['account_tariff_status'] ?? 'active';
+        if (in_array($tariffStatus, self::READONLY_TARIFF_STATUSES, true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.tariff_readonly',
+                detail: sprintf('Account tariff status "%s" blocks creating new AgentRuntime runs.', $tariffStatus),
+                httpStatusOverride: 403,
+            );
+        }
+
         if (! in_array('plan:base', $scope['account_tariff_slots'], true)
             || ! in_array('ai.agents.enabled', $scope['account_tariff_features'], true)
         ) {
@@ -236,6 +256,15 @@ final readonly class AgentRunsController
                 category: ProblemCategory::Authorization,
                 errorCode: 'entitlements.tariff_required',
                 detail: 'Account tariff lacks active plan:base / ai.agents.enabled entitlement.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ($scope['active_role_capabilities'] === []) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'access.permission_denied',
+                detail: 'Active role lacks any granted capabilities to start an AgentRuntime run.',
                 httpStatusOverride: 403,
             );
         }

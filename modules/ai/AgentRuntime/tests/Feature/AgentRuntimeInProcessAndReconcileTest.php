@@ -77,16 +77,59 @@ final class AgentRuntimeInProcessAndReconcileTest extends TestCase
         $runId = (string) $body['run_id'];
         self::assertSame('accepted', $body['status']);
         self::assertSame('ai-agent-turns', $body['queue']);
-        self::assertStringContainsString('{'.self::ACCOUNT_ID.'}', (string) $body['reverb_channel']);
+        self::assertSame(sprintf('private-ai.runs.%s.%s', self::ACCOUNT_ID, $runId), $body['reverb_channel']);
         self::assertStringStartsWith('reverb_sig_', (string) $body['reverb_token']);
         self::assertCount(1, $enqueuedJobs);
         self::assertSame('ai-agent-turns', $enqueuedJobs[0]['queue']);
+        self::assertSame('Find deal #10 and cite it', $runsDb[$runId]['prompt']);
+        self::assertSame('Find deal #10 and cite it', $enqueuedJobs[0]['payload']['prompt']);
 
         // Reject duplicate JSON key & boundary override on POST /v1/runs
         $dupResp = $controller->handleCreateRaw([], '{"prompt":"a","prompt":"b"}');
         self::assertSame(400, $dupResp->getStatusCode());
         $boundaryResp = $controller->handleCreateRaw([], '{"prompt":"ok","account_id":"spoof"}');
         self::assertSame(422, $boundaryResp->getStatusCode());
+
+        // Reject readonly/blocked tariff statuses and empty active_role_capabilities with 403
+        foreach (['suspended_readonly', 'blocked_over_quota'] as $blockedStatus) {
+            $readonlyController = new AgentRunsController(
+                scopeAuthenticator: static fn (): array => [
+                    'account_id' => self::ACCOUNT_ID,
+                    'company_id' => self::COMPANY_ID,
+                    'actor_id' => self::ACTOR_ID,
+                    'active_role_id' => self::ROLE_ID,
+                    'host_scope_hash' => str_repeat('c', 64),
+                    'active_role_capabilities' => ['ai.mcp.discover'],
+                    'account_tariff_slots' => ['plan:base'],
+                    'account_tariff_features' => ['ai.agents.enabled'],
+                    'account_tariff_status' => $blockedStatus,
+                ],
+                runRegistrar: static function (): void {},
+                queueEnqueuer: static function (): void {},
+                reverbTokenSigner: static fn (): string => 'tok',
+                transactionLevelProbe: static fn (): int => 0,
+            );
+            $roResp = $readonlyController->handleCreateRaw([], '{"prompt":"ok"}');
+            self::assertSame(403, $roResp->getStatusCode());
+        }
+
+        $emptyCapsController = new AgentRunsController(
+            scopeAuthenticator: static fn (): array => [
+                'account_id' => self::ACCOUNT_ID,
+                'company_id' => self::COMPANY_ID,
+                'actor_id' => self::ACTOR_ID,
+                'active_role_id' => self::ROLE_ID,
+                'host_scope_hash' => str_repeat('c', 64),
+                'active_role_capabilities' => [],
+                'account_tariff_slots' => ['plan:base'],
+                'account_tariff_features' => ['ai.agents.enabled'],
+            ],
+            runRegistrar: static function (): void {},
+            queueEnqueuer: static function (): void {},
+            reverbTokenSigner: static fn (): string => 'tok',
+            transactionLevelProbe: static fn (): int => 0,
+        );
+        self::assertSame(403, $emptyCapsController->handleCreateRaw([], '{"prompt":"ok"}')->getStatusCode());
 
         // 2. Worker executes AgentRunLoopService calling WireOperationMcpExecutor IN-PROCESS (0 HTTP to /mcp)
         //    and delivering AST blocks via ChatomWireBridgeAdapter (0 SQL in messenger.*)

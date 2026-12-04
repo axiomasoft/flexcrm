@@ -437,6 +437,131 @@ final class StrictHitlGateAuthorizerAndJcsTest extends TestCase
         }
     }
 
+    #[Test]
+    public function enforcesTtlWildcardsEpochsAndRequesterOrApproverGrantsOnReject(): void
+    {
+        $now = 1_760_000_000;
+        $wireCommitCalls = 0;
+        $liveSeats = [];
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+        $harness = $this->createHarness($now, $wireCommitCalls, $liveSeats, $liveEpochs);
+
+        // 1. Expired gate cannot be rejected; it transitions to 'expired' with 409 ai.confirmation_gate_expired
+        $expiredGate = $harness['gate']->createGate(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            requesterActorId: self::REQUESTER_ID,
+            requesterRoleId: self::ROLE_ID,
+            toolName: 'aifina_create_payment_draft',
+            operationId: 'aifina.payments.create_draft',
+            ownerCell: 'federated',
+            args: ['amount_minor' => 10_000],
+            hostScopeHash: self::HOST_SCOPE_HASH,
+            requiredTariffSlot: 'app:accounting',
+            requiredTariffFeature: 'aifina.core.enabled',
+            requiredAppSeat: 'app:accounting',
+            requiredPermissions: ['aifina.payment.create'],
+            epochsAtCreate: ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1],
+            ttlSeconds: 60,
+        );
+        $now += 61;
+        try {
+            $_ = $harness['authorizer']->reject(
+                accountId: self::ACCOUNT_ID,
+                companyId: self::COMPANY_ID,
+                gateId: (string) $expiredGate['gate_id'],
+                approverActorId: self::REQUESTER_ID,
+                approverActiveRoleId: self::ROLE_ID,
+            );
+            self::fail('Expected expired gate reject to fail closed with 409 ai.confirmation_gate_expired.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame('ai.confirmation_gate_expired', $problem->errorCode);
+        }
+        $expiredStatus = $harness['gate']->getGateStatus(self::ACCOUNT_ID, self::COMPANY_ID, (string) $expiredGate['gate_id']);
+        self::assertSame('expired', $expiredStatus['status'] ?? null);
+        self::assertCount(0, $harness['journal']->listByGate(self::ACCOUNT_ID, self::COMPANY_ID, (string) $expiredGate['gate_id']));
+
+        // 2. Non-requester lacking personal AppSeat (D2) cannot reject another actor's gate
+        $activeGate = $harness['gate']->createGate(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            requesterActorId: self::REQUESTER_ID,
+            requesterRoleId: self::ROLE_ID,
+            toolName: 'aifina_create_payment_draft',
+            operationId: 'aifina.payments.create_draft',
+            ownerCell: 'federated',
+            args: ['amount_minor' => 20_000],
+            hostScopeHash: self::HOST_SCOPE_HASH,
+            requiredTariffSlot: 'app:accounting',
+            requiredTariffFeature: 'aifina.core.enabled',
+            requiredAppSeat: 'app:accounting',
+            requiredPermissions: ['aifina.payment.create'],
+            epochsAtCreate: ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1],
+            ttlSeconds: 300,
+        );
+        try {
+            $_ = $harness['authorizer']->reject(
+                accountId: self::ACCOUNT_ID,
+                companyId: self::COMPANY_ID,
+                gateId: (string) $activeGate['gate_id'],
+                approverActorId: self::APPROVER_ID,
+                approverActiveRoleId: self::ROLE_ID,
+            );
+            self::fail('Expected non-requester lacking AppSeat to fail reject with 403 access.app_seat_required.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.app_seat_required', $problem->errorCode);
+        }
+
+        // 3. Requester self-rejection succeeds with matching epochs & zero wildcards even without approver AppSeat
+        $selfRejected = $harness['authorizer']->reject(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            gateId: (string) $activeGate['gate_id'],
+            approverActorId: self::REQUESTER_ID,
+            approverActiveRoleId: self::ROLE_ID,
+            reason: 'requester_cancelled',
+        );
+        self::assertSame('rejected', $selfRejected['status']);
+        self::assertSame('requester_cancelled', $selfRejected['reason']);
+
+        // 4. Drifted Redis epoch invalidates pending gate on reject with 409 ai.confirmation_scope_epoch_drift
+        $driftGate = $harness['gate']->createGate(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            requesterActorId: self::REQUESTER_ID,
+            requesterRoleId: self::ROLE_ID,
+            toolName: 'aifina_create_payment_draft',
+            operationId: 'aifina.payments.create_draft',
+            ownerCell: 'federated',
+            args: ['amount_minor' => 30_000],
+            hostScopeHash: self::HOST_SCOPE_HASH,
+            requiredTariffSlot: 'app:accounting',
+            requiredTariffFeature: 'aifina.core.enabled',
+            requiredAppSeat: 'app:accounting',
+            requiredPermissions: ['aifina.payment.create'],
+            epochsAtCreate: ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1],
+            ttlSeconds: 300,
+        );
+        $liveEpochs['rol'] = 2;
+        try {
+            $_ = $harness['authorizer']->reject(
+                accountId: self::ACCOUNT_ID,
+                companyId: self::COMPANY_ID,
+                gateId: (string) $driftGate['gate_id'],
+                approverActorId: self::REQUESTER_ID,
+                approverActiveRoleId: self::ROLE_ID,
+            );
+            self::fail('Expected epoch drift on reject to fail closed with 409 ai.confirmation_scope_epoch_drift.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame('ai.confirmation_scope_epoch_drift', $problem->errorCode);
+        }
+        $driftStatus = $harness['gate']->getGateStatus(self::ACCOUNT_ID, self::COMPANY_ID, (string) $driftGate['gate_id']);
+        self::assertSame('invalidated_epoch_drift', $driftStatus['status'] ?? null);
+    }
+
     /**
      * @param list<string> $liveSeats
      * @param array{pol: int, rev: int, rol: int, seat: int} $liveEpochs

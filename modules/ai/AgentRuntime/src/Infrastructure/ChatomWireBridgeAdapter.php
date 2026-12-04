@@ -12,6 +12,7 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
 use FlexCrm\Sdk\Attributes\Operation;
 use PDO;
+use Throwable;
 
 /**
  * Isolation bridge for `agentools/platform-chatom` AST blocks (`agentools.ai-citation`,
@@ -68,84 +69,113 @@ final readonly class ChatomWireBridgeAdapter
             string $messageId,
             array $blocks,
         ) use ($pdo): array {
-            $persistedIds = [];
-
-            foreach ($blocks as $block) {
-                $id = UuidV7::generate();
-                $blockType = (string) ($block['type'] ?? '');
-                $instanceId = (string) ($block['instance_id'] ?? $id);
-                $dataJson = json_encode($block['data'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-                if ($blockType === 'agentools.ai-citation') {
-                    $stmt = $pdo->prepare(<<<'SQL'
-                        INSERT INTO ai_agt.chatom_ast_citations (
-                            id, account_id, company_id, run_id, thread_id, message_id,
-                            instance_id, block_type, source_ref, source_revision
-                        ) VALUES (
-                            :id, :account_id, :company_id, :run_id, :thread_id, :message_id,
-                            :instance_id, :block_type, :source_ref::jsonb, :source_revision
-                        )
-                        SQL);
-                    $stmt->execute([
-                        ':id' => $id,
-                        ':account_id' => $accountId,
-                        ':company_id' => $companyId,
-                        ':run_id' => $runId,
-                        ':thread_id' => $threadId,
-                        ':message_id' => $messageId,
-                        ':instance_id' => $instanceId,
-                        ':block_type' => $blockType,
-                        ':source_ref' => $dataJson,
-                        ':source_revision' => is_int($block['source_revision'] ?? null) ? $block['source_revision'] : 1,
-                    ]);
-                } elseif ($blockType === 'artifact-ref' || $blockType === 'agentools.artifact-ref') {
-                    $stmt = $pdo->prepare(<<<'SQL'
-                        INSERT INTO ai_agt.chatom_ast_artifact_refs (
-                            id, account_id, company_id, run_id, thread_id, message_id,
-                            instance_id, block_type, artifact_ref
-                        ) VALUES (
-                            :id, :account_id, :company_id, :run_id, :thread_id, :message_id,
-                            :instance_id, :block_type, :artifact_ref::jsonb
-                        )
-                        SQL);
-                    $stmt->execute([
-                        ':id' => $id,
-                        ':account_id' => $accountId,
-                        ':company_id' => $companyId,
-                        ':run_id' => $runId,
-                        ':thread_id' => $threadId,
-                        ':message_id' => $messageId,
-                        ':instance_id' => $instanceId,
-                        ':block_type' => $blockType,
-                        ':artifact_ref' => $dataJson,
-                    ]);
-                } else {
-                    $stmt = $pdo->prepare(<<<'SQL'
-                        INSERT INTO ai_agt.chatom_ast_action_refs (
-                            id, account_id, company_id, run_id, thread_id, message_id,
-                            instance_id, block_type, action_ref, wire_delivery_status
-                        ) VALUES (
-                            :id, :account_id, :company_id, :run_id, :thread_id, :message_id,
-                            :instance_id, :block_type, :action_ref::jsonb, 'pending'
-                        )
-                        SQL);
-                    $stmt->execute([
-                        ':id' => $id,
-                        ':account_id' => $accountId,
-                        ':company_id' => $companyId,
-                        ':run_id' => $runId,
-                        ':thread_id' => $threadId,
-                        ':message_id' => $messageId,
-                        ':instance_id' => $instanceId,
-                        ':block_type' => $blockType,
-                        ':action_ref' => $dataJson,
-                    ]);
-                }
-
-                $persistedIds[] = $id;
+            $startedTx = false;
+            if (! $pdo->inTransaction()) {
+                $pdo->beginTransaction();
+                $startedTx = true;
             }
 
-            return $persistedIds;
+            try {
+                $gucStmt = $pdo->prepare(<<<'SQL'
+                    SELECT
+                        pg_catalog.set_config('flexcrm.account_id', :account_id, true),
+                        pg_catalog.set_config('flexcrm.active_company_id', :company_id, true)
+                    SQL);
+                $gucStmt->execute([
+                    ':account_id' => $accountId,
+                    ':company_id' => $companyId,
+                ]);
+                $gucStmt->closeCursor();
+
+                $persistedIds = [];
+
+                foreach ($blocks as $block) {
+                    $id = UuidV7::generate();
+                    $blockType = (string) ($block['type'] ?? '');
+                    $instanceId = (string) ($block['instance_id'] ?? $id);
+                    $dataJson = json_encode($block['data'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+                    if ($blockType === 'agentools.ai-citation') {
+                        $stmt = $pdo->prepare(<<<'SQL'
+                            INSERT INTO ai_agt.chatom_ast_citations (
+                                id, account_id, company_id, run_id, thread_id, message_id,
+                                instance_id, block_type, source_ref, source_revision
+                            ) VALUES (
+                                :id, :account_id, :company_id, :run_id, :thread_id, :message_id,
+                                :instance_id, :block_type, :source_ref::jsonb, :source_revision
+                            )
+                            SQL);
+                        $stmt->execute([
+                            ':id' => $id,
+                            ':account_id' => $accountId,
+                            ':company_id' => $companyId,
+                            ':run_id' => $runId,
+                            ':thread_id' => $threadId,
+                            ':message_id' => $messageId,
+                            ':instance_id' => $instanceId,
+                            ':block_type' => $blockType,
+                            ':source_ref' => $dataJson,
+                            ':source_revision' => is_int($block['source_revision'] ?? null) ? $block['source_revision'] : 1,
+                        ]);
+                    } elseif ($blockType === 'artifact-ref' || $blockType === 'agentools.artifact-ref') {
+                        $stmt = $pdo->prepare(<<<'SQL'
+                            INSERT INTO ai_agt.chatom_ast_artifact_refs (
+                                id, account_id, company_id, run_id, thread_id, message_id,
+                                instance_id, block_type, artifact_ref
+                            ) VALUES (
+                                :id, :account_id, :company_id, :run_id, :thread_id, :message_id,
+                                :instance_id, :block_type, :artifact_ref::jsonb
+                            )
+                            SQL);
+                        $stmt->execute([
+                            ':id' => $id,
+                            ':account_id' => $accountId,
+                            ':company_id' => $companyId,
+                            ':run_id' => $runId,
+                            ':thread_id' => $threadId,
+                            ':message_id' => $messageId,
+                            ':instance_id' => $instanceId,
+                            ':block_type' => $blockType,
+                            ':artifact_ref' => $dataJson,
+                        ]);
+                    } else {
+                        $stmt = $pdo->prepare(<<<'SQL'
+                            INSERT INTO ai_agt.chatom_ast_action_refs (
+                                id, account_id, company_id, run_id, thread_id, message_id,
+                                instance_id, block_type, action_ref, wire_delivery_status
+                            ) VALUES (
+                                :id, :account_id, :company_id, :run_id, :thread_id, :message_id,
+                                :instance_id, :block_type, :action_ref::jsonb, 'pending'
+                            )
+                            SQL);
+                        $stmt->execute([
+                            ':id' => $id,
+                            ':account_id' => $accountId,
+                            ':company_id' => $companyId,
+                            ':run_id' => $runId,
+                            ':thread_id' => $threadId,
+                            ':message_id' => $messageId,
+                            ':instance_id' => $instanceId,
+                            ':block_type' => $blockType,
+                            ':action_ref' => $dataJson,
+                        ]);
+                    }
+
+                    $persistedIds[] = $id;
+                }
+
+                if ($startedTx) {
+                    $pdo->commit();
+                }
+
+                return $persistedIds;
+            } catch (Throwable $exception) {
+                if ($startedTx && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+
+                throw $exception;
+            }
         };
     }
 

@@ -9,9 +9,13 @@ use FlexCrm\Modules\AgentRuntime\Application\Actions\ReconcileMeteredDispatchAct
 use FlexCrm\Modules\AgentRuntime\Application\Services\OutputClampingCalculator;
 use FlexCrm\Modules\AgentRuntime\Domain\DispatchReplayDetectedException;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\ActionJournal;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentHubMeteredModelTransport;
+use FlexCrm\Modules\AgentRuntime\Infrastructure\ChatomWireBridgeAdapter;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\ControLlmWireMeteringAdapter;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\ReceiptStore;
+use PDO;
+use PDOStatement;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -387,6 +391,177 @@ final class SevenStepMeteringBarrierTest extends TestCase
             self::assertSame(504, $problem->httpStatus());
             self::assertSame('wire.deadline_exceeded', $problem->errorCode);
         }
+    }
+
+    #[Test]
+    public function pdoAdaptersRunInShortAutonomousTxWithTenantGucsOnConflictDoNothingAndRecordedAt(): void
+    {
+        $pdo = new class extends PDO {
+            public bool $txOpen = false;
+            /** @var list<array{sql: string, params: array<string, mixed>, in_tx: bool}> */
+            public array $executed = [];
+            public int $commits = 0;
+            public int $rollbacks = 0;
+            public int $nextRowCount = 1;
+
+            public function __construct() {}
+
+            public function inTransaction(): bool
+            {
+                return $this->txOpen;
+            }
+
+            public function beginTransaction(): bool
+            {
+                $this->txOpen = true;
+
+                return true;
+            }
+
+            public function commit(): bool
+            {
+                $this->txOpen = false;
+                ++$this->commits;
+
+                return true;
+            }
+
+            public function rollBack(): bool
+            {
+                $this->txOpen = false;
+                ++$this->rollbacks;
+
+                return true;
+            }
+
+            public function prepare(string $query, array $options = []): PDOStatement|false
+            {
+                $_ = $options;
+                $parent = $this;
+                $rowCount = $this->nextRowCount;
+
+                return new class($parent, $query, $rowCount) extends PDOStatement {
+                    /** @param list<mixed> $calls */
+                    public array $calls = [];
+
+                    public function __construct(
+                        private readonly object $parent,
+                        private readonly string $sql,
+                        private readonly int $rows,
+                    ) {}
+
+                    public function execute(?array $params = null): bool
+                    {
+                        $this->parent->executed[] = [
+                            'sql' => $this->sql,
+                            'params' => $params ?? [],
+                            'in_tx' => $this->parent->txOpen,
+                        ];
+
+                        return true;
+                    }
+
+                    public function rowCount(): int
+                    {
+                        return $this->rows;
+                    }
+
+                    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+                    {
+                        $_ = [$mode, $args];
+
+                        return [];
+                    }
+
+                    public function fetchColumn(int $column = 0): mixed
+                    {
+                        $_ = $column;
+
+                        return false;
+                    }
+
+                    public function closeCursor(): bool
+                    {
+                        return true;
+                    }
+                };
+            }
+        };
+
+        // 1. pdoCasGuardStore: ON CONFLICT DO NOTHING + set_config GUCs inside autonomous TX -> back to Tx0
+        $store = AgentHubMeteredModelTransport::pdoCasGuardStore($pdo);
+        $acquired = ($store['acquire'])(self::COMPANY_ID, '01950000-0000-7000-8000-000000000299', self::RUN_ID, 'res-1', 'attempt-1', self::ACCOUNT_ID);
+        self::assertTrue($acquired);
+        self::assertFalse($pdo->inTransaction());
+        self::assertSame(1, $pdo->commits);
+
+        $pdo->nextRowCount = 0; // simulate conflict on either (company_id, dispatch_id) or (company_id, attempt_key)
+        self::assertFalse(($store['acquire'])(self::COMPANY_ID, '01950000-0000-7000-8000-000000000299', self::RUN_ID, 'res-1', 'attempt-1', self::ACCOUNT_ID));
+        ($store['markReleased'])(self::COMPANY_ID, '01950000-0000-7000-8000-000000000299', 'test_release', self::ACCOUNT_ID);
+        ($store['markCaptured'])(self::COMPANY_ID, '01950000-0000-7000-8000-000000000299', str_repeat('a', 64), null, self::ACCOUNT_ID);
+        self::assertFalse($pdo->inTransaction());
+        self::assertSame(4, $pdo->commits);
+
+        // 2. ActionJournal::forPdo: set_config GUCs + explicit recorded_at binding matching entry_hash
+        $journal = ActionJournal::forPdo($pdo);
+        $appended = $journal->append([
+            'account_id' => self::ACCOUNT_ID,
+            'company_id' => self::COMPANY_ID,
+            'gate_id' => '01950000-0000-7000-8000-000000000399',
+            'requester_actor_id' => self::ACTOR_ID,
+            'approver_actor_id' => self::ACTOR_ID,
+            'approver_role_id' => self::ROLE_ID,
+            'tool_name' => 'aifina_create_payment_draft',
+            'payload_jcs_hash' => 'at1:'.str_repeat('b', 64),
+            'decision' => 'approved',
+            'recorded_at' => 1_760_000_123,
+        ]);
+        self::assertNotSame('', $appended['id']);
+        self::assertFalse($pdo->inTransaction());
+        self::assertSame([], $journal->listByGate(self::ACCOUNT_ID, self::COMPANY_ID, '01950000-0000-7000-8000-000000000399'));
+        self::assertFalse($pdo->inTransaction());
+
+        // 3. ChatomWireBridgeAdapter::pdoAiAgtPersister: set_config GUCs inside autonomous TX -> back to Tx0
+        $persister = ChatomWireBridgeAdapter::pdoAiAgtPersister($pdo);
+        $ids = $persister(
+            self::ACCOUNT_ID,
+            self::COMPANY_ID,
+            self::RUN_ID,
+            '01950000-0000-7000-8000-000000000499',
+            '01950000-0000-7000-8000-000000000599',
+            [['type' => 'agentools.ai-citation', 'data' => ['entity' => 'D-10']]],
+        );
+        self::assertCount(1, $ids);
+        self::assertFalse($pdo->inTransaction());
+
+        // Verify all executed SQL statements ran inside TX with tenant GUCs, ON CONFLICT DO NOTHING, and to_timestamp(:recorded_at)
+        $gucExecutions = array_values(array_filter(
+            $pdo->executed,
+            static fn (array $e): bool => str_contains($e['sql'], "pg_catalog.set_config('flexcrm.account_id'")
+                && str_contains($e['sql'], "pg_catalog.set_config('flexcrm.active_company_id'"),
+        ));
+        self::assertGreaterThanOrEqual(7, count($gucExecutions));
+        foreach ($gucExecutions as $guc) {
+            self::assertTrue($guc['in_tx']);
+            self::assertSame(self::ACCOUNT_ID, $guc['params'][':account_id']);
+            self::assertSame(self::COMPANY_ID, $guc['params'][':company_id']);
+        }
+
+        $casInserts = array_values(array_filter(
+            $pdo->executed,
+            static fn (array $e): bool => str_contains($e['sql'], 'INSERT INTO ai.ai_llm_dispatch_guards'),
+        ));
+        self::assertNotEmpty($casInserts);
+        self::assertStringContainsString('ON CONFLICT DO NOTHING', $casInserts[0]['sql']);
+        self::assertStringNotContainsString('ON CONFLICT (company_id, dispatch_id)', $casInserts[0]['sql']);
+
+        $journalInserts = array_values(array_filter(
+            $pdo->executed,
+            static fn (array $e): bool => str_contains($e['sql'], 'INSERT INTO ai_agt.action_journal'),
+        ));
+        self::assertCount(1, $journalInserts);
+        self::assertStringContainsString('pg_catalog.to_timestamp(:recorded_at)', $journalInserts[0]['sql']);
+        self::assertSame(1_760_000_123, $journalInserts[0]['params'][':recorded_at']);
     }
 
     /**

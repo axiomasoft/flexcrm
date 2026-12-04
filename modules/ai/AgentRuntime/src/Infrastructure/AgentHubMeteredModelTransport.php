@@ -72,6 +72,7 @@ final readonly class AgentHubMeteredModelTransport
     public static function passThroughPiiMasker(): PiiMasker
     {
         return new class implements PiiMasker {
+            #[\NoDiscard]
             public function maskModelRequest(array $modelRequest, array $scopeContext): array
             {
                 $_ = $scopeContext;
@@ -89,21 +90,16 @@ final readonly class AgentHubMeteredModelTransport
      * Real PostgreSQL 19 CAS guard adapter over `ai.ai_llm_dispatch_guards` (`INSERT ... ON CONFLICT DO NOTHING` + `COMMIT`).
      *
      * @return array{
-     *   acquire: Closure(string, string, string, string, string): bool,
-     *   markReleased: Closure(string, string, string): void,
-     *   markCaptured: Closure(string, string, string, ?string): void
+     *   acquire: Closure(string, string, string, string, string, string=): bool,
+     *   markReleased: Closure(string, string, string, string=): void,
+     *   markCaptured: Closure(string, string, string, ?string, string=): void
      * }
      */
     #[\NoDiscard]
-    public static function pdoCasGuardStore(PDO $pdo): array
+    public static function pdoCasGuardStore(PDO $pdo, ?string $defaultAccountId = null): array
     {
-        $acquire = static function (
-            string $companyId,
-            string $dispatchId,
-            string $runId,
-            string $reservationId,
-            string $attemptKey,
-        ) use ($pdo): bool {
+        $runInTenantTx = static function (string $accountId, string $companyId, Closure $operation) use ($pdo, $defaultAccountId): mixed {
+            $effectiveAccountId = $accountId !== '' ? $accountId : ($defaultAccountId ?? '');
             $startedTx = false;
             if (! $pdo->inTransaction()) {
                 $pdo->beginTransaction();
@@ -111,6 +107,48 @@ final readonly class AgentHubMeteredModelTransport
             }
 
             try {
+                $gucStmt = $pdo->prepare(<<<'SQL'
+                    SELECT
+                        pg_catalog.set_config('flexcrm.account_id', :account_id, true),
+                        pg_catalog.set_config('flexcrm.active_company_id', :company_id, true)
+                    SQL);
+                $gucStmt->execute([
+                    ':account_id' => $effectiveAccountId,
+                    ':company_id' => $companyId,
+                ]);
+                $gucStmt->closeCursor();
+
+                $result = $operation($pdo);
+
+                if ($startedTx) {
+                    $pdo->commit();
+                }
+
+                return $result;
+            } catch (Throwable $exception) {
+                if ($startedTx && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+
+                throw $exception;
+            }
+        };
+
+        $acquire = static function (
+            string $companyId,
+            string $dispatchId,
+            string $runId,
+            string $reservationId,
+            string $attemptKey,
+            string $accountId = '',
+        ) use ($runInTenantTx): bool {
+            return (bool) $runInTenantTx($accountId, $companyId, static function (PDO $pdo) use (
+                $companyId,
+                $dispatchId,
+                $runId,
+                $reservationId,
+                $attemptKey,
+            ): bool {
                 $stmt = $pdo->prepare(<<<'SQL'
                     INSERT INTO ai.ai_llm_dispatch_guards (
                         id, company_id, run_id, dispatch_id, attempt_key,
@@ -121,7 +159,7 @@ final readonly class AgentHubMeteredModelTransport
                         :metering_record_id, :reservation_id,
                         'dispatching', 'guarded'
                     )
-                    ON CONFLICT (company_id, dispatch_id) WHERE dispatch_id IS NOT NULL DO NOTHING
+                    ON CONFLICT DO NOTHING
                     SQL);
                 $stmt->execute([
                     ':id' => UuidV7::generate(),
@@ -132,36 +170,27 @@ final readonly class AgentHubMeteredModelTransport
                     ':metering_record_id' => $dispatchId,
                     ':reservation_id' => $reservationId,
                 ]);
-                $inserted = $stmt->rowCount() === 1;
 
-                if ($startedTx) {
-                    $pdo->commit();
-                }
-
-                return $inserted;
-            } catch (Throwable $exception) {
-                if ($startedTx && $pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
-
-                throw $exception;
-            }
+                return $stmt->rowCount() === 1;
+            });
         };
 
-        $markReleased = static function (string $companyId, string $dispatchId, string $reason) use ($pdo): void {
+        $markReleased = static function (string $companyId, string $dispatchId, string $reason, string $accountId = '') use ($runInTenantTx): void {
             $_ = $reason;
-            $stmt = $pdo->prepare(<<<'SQL'
-                UPDATE ai.ai_llm_dispatch_guards
-                SET guard_state = 'released',
-                    dispatch_state = 'denied',
-                    released_at = pg_catalog.clock_timestamp(),
-                    updated_at = pg_catalog.clock_timestamp()
-                WHERE company_id = :company_id AND dispatch_id = :dispatch_id
-                SQL);
-            $stmt->execute([
-                ':company_id' => $companyId,
-                ':dispatch_id' => $dispatchId,
-            ]);
+            $runInTenantTx($accountId, $companyId, static function (PDO $pdo) use ($companyId, $dispatchId): void {
+                $stmt = $pdo->prepare(<<<'SQL'
+                    UPDATE ai.ai_llm_dispatch_guards
+                    SET guard_state = 'released',
+                        dispatch_state = 'denied',
+                        released_at = pg_catalog.clock_timestamp(),
+                        updated_at = pg_catalog.clock_timestamp()
+                    WHERE company_id = :company_id AND dispatch_id = :dispatch_id
+                    SQL);
+                $stmt->execute([
+                    ':company_id' => $companyId,
+                    ':dispatch_id' => $dispatchId,
+                ]);
+            });
         };
 
         $markCaptured = static function (
@@ -169,23 +198,31 @@ final readonly class AgentHubMeteredModelTransport
             string $dispatchId,
             string $receiptSha256,
             ?string $providerCallId,
-        ) use ($pdo): void {
-            $stmt = $pdo->prepare(<<<'SQL'
-                UPDATE ai.ai_llm_dispatch_guards
-                SET guard_state = 'captured',
-                    dispatch_state = 'settled',
-                    receipt_sha256 = :receipt_sha256,
-                    provider_job_id = COALESCE(:provider_job_id, provider_job_id),
-                    captured_at = pg_catalog.clock_timestamp(),
-                    updated_at = pg_catalog.clock_timestamp()
-                WHERE company_id = :company_id AND dispatch_id = :dispatch_id
-                SQL);
-            $stmt->execute([
-                ':company_id' => $companyId,
-                ':dispatch_id' => $dispatchId,
-                ':receipt_sha256' => $receiptSha256,
-                ':provider_job_id' => $providerCallId,
-            ]);
+            string $accountId = '',
+        ) use ($runInTenantTx): void {
+            $runInTenantTx($accountId, $companyId, static function (PDO $pdo) use (
+                $companyId,
+                $dispatchId,
+                $receiptSha256,
+                $providerCallId,
+            ): void {
+                $stmt = $pdo->prepare(<<<'SQL'
+                    UPDATE ai.ai_llm_dispatch_guards
+                    SET guard_state = 'captured',
+                        dispatch_state = 'settled',
+                        receipt_sha256 = :receipt_sha256,
+                        provider_job_id = COALESCE(:provider_job_id, provider_job_id),
+                        captured_at = pg_catalog.clock_timestamp(),
+                        updated_at = pg_catalog.clock_timestamp()
+                    WHERE company_id = :company_id AND dispatch_id = :dispatch_id
+                    SQL);
+                $stmt->execute([
+                    ':company_id' => $companyId,
+                    ':dispatch_id' => $dispatchId,
+                    ':receipt_sha256' => $receiptSha256,
+                    ':provider_job_id' => $providerCallId,
+                ]);
+            });
         };
 
         return [
@@ -289,6 +326,7 @@ final readonly class AgentHubMeteredModelTransport
             $runId,
             $reservationId,
             $attemptKey,
+            $accountId,
         );
         if (! $casAcquired) {
             throw new DispatchReplayDetectedException(
@@ -348,7 +386,7 @@ final readonly class AgentHubMeteredModelTransport
             $providerResponse = ($this->agentHubSocketTransport)($agentHubEnvelope, $onDelta, $remainingMs);
         } catch (Throwable $failure) {
             if ($streamState->started !== true) {
-                ($this->markGuardReleased)($companyId, $dispatchId, 'pre_generation_transport_failure');
+                ($this->markGuardReleased)($companyId, $dispatchId, 'pre_generation_transport_failure', $accountId);
                 $_ = $this->meteringAdapter->releaseV2(
                     scope: $scope,
                     dispatchId: $dispatchId,
@@ -431,6 +469,7 @@ final readonly class AgentHubMeteredModelTransport
             $dispatchId,
             $persistedReceipt['receipt_sha256'],
             $providerCallId,
+            $accountId,
         );
         $this->receiptStore->markFinalized($dispatchId);
 

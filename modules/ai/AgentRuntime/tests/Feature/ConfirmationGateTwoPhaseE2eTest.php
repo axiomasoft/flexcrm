@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Tests\Feature;
 
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunAction;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunInput;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
@@ -46,6 +47,10 @@ final class ConfirmationGateTwoPhaseE2eTest extends TestCase
         $dryRunCalls = [];
         /** @var list<array{cell: string, op: string, headers: array<string, string>, args: array<string, mixed>}> $wireCommitCalls */
         $wireCommitCalls = [];
+        /** @var list<array{cell: string, op: string, args: array<string, mixed>}> $directMcpWireCalls */
+        $directMcpWireCalls = [];
+        /** @var list<array<string, mixed>> $proxymaCalls */
+        $proxymaCalls = [];
 
         $confirmationGate = ConfirmationGate::forTwoPhase(
             saveGate: static function (array $record) use (&$gates): void {
@@ -108,7 +113,11 @@ final class ConfirmationGateTwoPhaseE2eTest extends TestCase
 
         $executor = WireOperationMcpExecutor::createStrictWithConfirmationGate(
             catalog: $catalog,
-            wireCellInvoker: static fn (string $cell, string $op, array $args): array => ['cell' => $cell, 'op' => $op, 'args' => $args],
+            wireCellInvoker: static function (string $cell, string $op, array $args) use (&$directMcpWireCalls): array {
+                $directMcpWireCalls[] = ['cell' => $cell, 'op' => $op, 'args' => $args];
+
+                return ['cell' => $cell, 'op' => $op, 'args' => $args];
+            },
             dryRunCellInvoker: static function (string $cell, string $op, array $args, array $headers) use (&$dryRunCalls): array {
                 $dryRunCalls[] = ['cell' => $cell, 'op' => $op, 'headers' => $headers];
 
@@ -165,22 +174,70 @@ final class ConfirmationGateTwoPhaseE2eTest extends TestCase
                 );
             },
             confirmationStatusQuery: $statusQuery,
-            confirmationGateVerifier: static fn (): bool => true,
+            confirmationGateVerifier: static function (
+                FlexMcpScopeContext $scope,
+                string $toolName,
+                array $rawArguments,
+                string $approvalTicket,
+            ) use (&$gates, $confirmationGate): bool {
+                foreach ($gates as $gate) {
+                    if (($gate['account_id'] ?? null) === $scope->accountId
+                        && ($gate['company_id'] ?? null) === $scope->companyId
+                        && is_string($gate['payload_jcs_hash'] ?? null)
+                        && hash_equals($gate['payload_jcs_hash'], $approvalTicket)
+                    ) {
+                        if ($confirmationGate->verifyApprovedTicket(
+                            accountId: $scope->accountId,
+                            companyId: $scope->companyId,
+                            gateId: (string) $gate['gate_id'],
+                            toolName: $toolName,
+                            rawArguments: $rawArguments,
+                            submittedAt1Key: $approvalTicket,
+                        )) {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            },
             transactionLevelProbe: static fn (): int => 0,
+            proxymaAifinaInvoker: static function (array $envelope) use (&$proxymaCalls): array {
+                $proxymaCalls[] = $envelope;
+
+                return ['structuredContent' => ['payment_draft_id' => 'pay-draft-42', 'status' => 'created']];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:hitl_e2e',
+            liveAifinaSchemaProvider: static function (string $toolName) use ($registry): ?array {
+                $descriptor = $registry->v2Descriptor($toolName);
+                if ($descriptor === null) {
+                    return null;
+                }
+                /** @var array<string, mixed> $inputSchema */
+                $inputSchema = is_array($descriptor['input_schema'] ?? null) ? $descriptor['input_schema'] : [];
+
+                return [
+                    'name' => (string) $descriptor['name'],
+                    'description' => (string) $descriptor['description'],
+                    'inputSchema' => $inputSchema,
+                ];
+            },
+            proxymaHmacSecret: 'test-e2e-proxyma-hmac-secret',
         );
 
         // Phase 1: Untrusted taint triggers taintEscalated=true + Wire Dry-Run + ConfirmationGate::createGate()
         $requesterScope = $this->makeScope(actorId: self::REQUESTER_ID, taintLevel: 'UNTRUSTED_EXTERNAL');
+        $originalArgs = [
+            'counterparty_ref' => 'cp-42',
+            'amount_minor' => 250_000,
+            'vat_rate' => 'VAT_20',
+            'purpose' => "\fInvoice 42\f",
+            'due_date' => '2026-12-20',
+        ];
         $phase1 = $executor->execute(
             scope: $requesterScope,
             toolName: 'aifina_create_payment_draft',
-            rawArguments: [
-                'counterparty_ref' => 'cp-42',
-                'amount_minor' => 250_000,
-                'vat_rate' => 'VAT_20',
-                'purpose' => "\fInvoice 42\f",
-                'due_date' => '2026-12-20',
-            ],
+            rawArguments: $originalArgs,
             deadlineMonotonicNs: 10_000_000_000,
             nowMonotonicNs: 1_000_000_000,
         );
@@ -313,23 +370,60 @@ final class ConfirmationGateTwoPhaseE2eTest extends TestCase
         $approvedStructured = $approvedStatus['structuredContent'];
         self::assertSame('approved', $approvedStructured['status']);
 
+        // Negative test: replaying an approved at1: ticket with tampered rawArguments MUST fail closed (403 ai.confirmation_gate_invalid)
+        $tamperedArgs = $originalArgs;
+        $tamperedArgs['amount_minor'] = 999_999_999;
+        try {
+            $_ = $executor->execute(
+                scope: $requesterScope,
+                toolName: 'aifina_create_payment_draft',
+                rawArguments: $tamperedArgs,
+                deadlineMonotonicNs: 10_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+                approvalTicket: $payloadJcsHash,
+                explicitTaintAck: true,
+            );
+            self::fail('Expected replaying approved at1: ticket with modified rawArguments to fail with 403 ai.confirmation_gate_invalid.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('ai.confirmation_gate_invalid', $problem->errorCode);
+        }
+        self::assertCount(0, $directMcpWireCalls);
+        self::assertCount(0, $proxymaCalls);
+
+        // Positive replay with the exact approved payload succeeds via ConfirmationGate::verifyApprovedTicket
+        $replayedResult = $executor->execute(
+            scope: $requesterScope,
+            toolName: 'aifina_create_payment_draft',
+            rawArguments: $originalArgs,
+            deadlineMonotonicNs: 10_000_000_000,
+            nowMonotonicNs: 1_000_000_000,
+            approvalTicket: $payloadJcsHash,
+            explicitTaintAck: true,
+        );
+        self::assertSame('complete', $replayedResult['resultType']);
+        self::assertCount(1, $proxymaCalls);
+        self::assertSame($payloadJcsHash, $proxymaCalls[0]['approval_ticket']);
+
         // Reject endpoint test on a second pending gate
+        $secondArgs = [
+            'counterparty_ref' => 'cp-88',
+            'amount_minor' => 10_000,
+            'vat_rate' => 'VAT_20',
+            'purpose' => 'Second draft',
+            'due_date' => '2026-12-21',
+        ];
         $phase1Second = $executor->execute(
             scope: $requesterScope,
             toolName: 'aifina_create_payment_draft',
-            rawArguments: [
-                'counterparty_ref' => 'cp-88',
-                'amount_minor' => 10_000,
-                'vat_rate' => 'VAT_20',
-                'purpose' => 'Second draft',
-                'due_date' => '2026-12-21',
-            ],
+            rawArguments: $secondArgs,
             deadlineMonotonicNs: 10_000_000_000,
             nowMonotonicNs: 1_000_000_000,
         );
         /** @var array<string, mixed> $secondInputRequired */
         $secondInputRequired = $phase1Second['inputRequired'];
         $secondGateId = (string) $secondInputRequired['gate_id'];
+        $secondPayloadHash = (string) $secondInputRequired['payload_jcs_hash'];
         $rejectResp = $controller->handleRejectRaw(
             gateId: $secondGateId,
             headers: [],
@@ -339,6 +433,23 @@ final class ConfirmationGateTwoPhaseE2eTest extends TestCase
         /** @var array<string, mixed> $rejectBody */
         $rejectBody = json_decode((string) $rejectResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
         self::assertSame('rejected', $rejectBody['status']);
+
+        // Replaying rejected gate's ticket MUST also fail closed with 403 ai.confirmation_gate_invalid
+        try {
+            $_ = $executor->execute(
+                scope: $requesterScope,
+                toolName: 'aifina_create_payment_draft',
+                rawArguments: $secondArgs,
+                deadlineMonotonicNs: 10_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+                approvalTicket: $secondPayloadHash,
+                explicitTaintAck: true,
+            );
+            self::fail('Expected rejected gate ticket to fail closed with 403 ai.confirmation_gate_invalid.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('ai.confirmation_gate_invalid', $problem->errorCode);
+        }
     }
 
     #[Test]

@@ -1453,7 +1453,7 @@
             "cell": "ai",
             "phase": "core_cells",
             "path": "apps/ai/database/migrations/2026_12_10_000100_create_ai_agt_schema_and_tables.php",
-            "checksum_sha256": "783556f567d345b9b2da50fb62ad8711857faab0e9dcc80fa22b5bff7cbb63c6",
+            "checksum_sha256": "edecf494d812582c7a7b603f23e1022e8edf2ecd52fd28a630852f4063be0e30",
             "target_schemas": [
                 "ai_agt"
             ],

@@ -119,7 +119,7 @@ final readonly class ReconcileMeteredDispatchAction
                     $isOverdraft,
                 );
 
-                ($this->markGuardCaptured)($companyId, $dispatchId, $receiptSha256, $providerCallId);
+                ($this->markGuardCaptured)($companyId, $dispatchId, $receiptSha256, $providerCallId, $scope['account_id']);
                 ($this->markReceiptFinalized)($dispatchId);
                 $reconciledIds[] = $dispatchId;
             } catch (Throwable $exception) {

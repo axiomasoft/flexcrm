@@ -68,7 +68,7 @@ final readonly class WireOperationMcpExecutor
      * @param ?Closure(string, FlexMcpScopeContext, string): string $proxymaHmacSigner
      * @param ?Closure(): int $clockUnix
      * @param ?Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $dryRunCellInvoker
-     * @param ?Closure(FlexMcpScopeContext, string, string): bool $confirmationGateVerifier
+     * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string): bool $confirmationGateVerifier
      */
     public function __construct(
         private DynamicToolsetCatalog $catalog,
@@ -97,7 +97,7 @@ final readonly class WireOperationMcpExecutor
      * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $wireCellInvoker
      * @param Closure(string, string, array<string, mixed>, array<string, string>, int): array<string, mixed> $dryRunCellInvoker
      * @param Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int, ?array<string, mixed>, array<string, mixed>): array<string, mixed> $confirmationGateCreator
-     * @param Closure(FlexMcpScopeContext, string, string): bool $confirmationGateVerifier
+     * @param Closure(FlexMcpScopeContext, string, array<string, mixed>, string): bool $confirmationGateVerifier
      * @param Closure(): int $transactionLevelProbe
      * @param ?Closure(array<string, mixed>): array<string, mixed> $proxymaAifinaInvoker
      * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
@@ -240,7 +240,7 @@ final readonly class WireOperationMcpExecutor
             }
 
             if ($this->confirmationGateVerifier !== null) {
-                $verified = ($this->confirmationGateVerifier)($scope, $toolName, $approvalTicket);
+                $verified = ($this->confirmationGateVerifier)($scope, $toolName, $rawArguments, $approvalTicket);
                 if (! $verified) {
                     throw new DomainProblem(
                         category: ProblemCategory::Authorization,

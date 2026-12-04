@@ -97,146 +97,15 @@ final readonly class StrictHitlGateAuthorizer
         }
 
         // Step 1: Gate lookup, status === 'pending', TTL <= 300s and not expired
-        $gate = $this->confirmationGate->loadGate($accountId, $companyId, $gateId);
-        if ($gate === null) {
-            throw new DomainProblem(
-                category: ProblemCategory::NotFound,
-                errorCode: 'ai.confirmation_gate_not_found',
-                detail: sprintf('ConfirmationGate "%s" was not found in active company scope.', $gateId),
-                httpStatusOverride: 404,
-            );
-        }
-
-        $status = (string) ($gate['status'] ?? '');
-        if ($status !== 'pending') {
-            throw new DomainProblem(
-                category: ProblemCategory::Conflict,
-                errorCode: 'ai.confirmation_gate_not_pending',
-                detail: sprintf('ConfirmationGate "%s" is in status "%s" and cannot be approved.', $gateId, $status),
-                context: ['gate_id' => $gateId, 'status' => $status],
-                httpStatusOverride: 409,
-            );
-        }
-
-        $ttlSeconds = is_int($gate['ttl_seconds'] ?? null) ? $gate['ttl_seconds'] : 0;
-        $createdAt = is_int($gate['created_at'] ?? null) ? $gate['created_at'] : 0;
-        $ttlExpiresAt = is_int($gate['ttl_expires_at'] ?? null) ? $gate['ttl_expires_at'] : 0;
-        $now = ($this->clockUnix)();
-
-        if ($ttlSeconds < ConfirmationGate::MIN_TTL_SECONDS
-            || $ttlSeconds > ConfirmationGate::MAX_TTL_SECONDS
-            || ($ttlExpiresAt - $createdAt) > ConfirmationGate::MAX_TTL_SECONDS
-        ) {
-            throw new DomainProblem(
-                category: ProblemCategory::Validation,
-                errorCode: 'ai.confirmation_ttl_exceeded',
-                detail: sprintf('ConfirmationGate "%s" violates maximum TTL <= %ds invariant.', $gateId, ConfirmationGate::MAX_TTL_SECONDS),
-                httpStatusOverride: 422,
-            );
-        }
-
-        if ($now > $ttlExpiresAt) {
-            $this->confirmationGate->markExpired($accountId, $companyId, $gateId);
-
-            throw new DomainProblem(
-                category: ProblemCategory::Conflict,
-                errorCode: 'ai.confirmation_gate_expired',
-                detail: sprintf('ConfirmationGate "%s" TTL expired at %d (now=%d).', $gateId, $ttlExpiresAt, $now),
-                context: ['gate_id' => $gateId],
-                httpStatusOverride: 409,
-            );
-        }
+        $gate = $this->loadGateOrThrow($accountId, $companyId, $gateId);
+        $this->assertGatePendingAndNotExpired($accountId, $companyId, $gateId, $gate, 'approved');
 
         // Step 2: Live Tx0 re-verification of D1 tariff, personal AppSeat of approver (D2), D3 capability (no wildcard), and 4 Redis epochs
         $live = ($this->liveApproverContextResolver)($accountId, $companyId, $approverActorId, $approverActiveRoleId);
 
-        foreach ($live['approver_role_capabilities'] as $cap) {
-            if ($cap === '' || str_contains($cap, '*')) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Authorization,
-                    errorCode: 'ai.wildcard_capability_forbidden',
-                    detail: sprintf('S11 Violation: wildcard capability "%s" is forbidden for approver.', $cap),
-                    httpStatusOverride: 403,
-                );
-            }
-        }
-
-        if (in_array($live['account_tariff_status'], self::READONLY_TARIFF_STATUSES, true)) {
-            throw new DomainProblem(
-                category: ProblemCategory::Authorization,
-                errorCode: 'entitlements.tariff_readonly',
-                detail: sprintf('Account tariff status "%s" blocks mutating ConfirmationGate commits.', $live['account_tariff_status']),
-                httpStatusOverride: 403,
-            );
-        }
-
-        $requiredSlot = (string) ($gate['required_tariff_slot'] ?? '');
-        if ($requiredSlot === '' || ! in_array($requiredSlot, $live['account_tariff_slots'], true)) {
-            throw new DomainProblem(
-                category: ProblemCategory::Authorization,
-                errorCode: 'entitlements.tariff_required',
-                detail: sprintf('Approver account lacks active tariff slot "%s" (D1).', $requiredSlot),
-                httpStatusOverride: 403,
-            );
-        }
-
-        $requiredFeature = is_string($gate['required_tariff_feature'] ?? null) ? $gate['required_tariff_feature'] : null;
-        if ($requiredFeature !== null && ! in_array($requiredFeature, $live['account_tariff_features'], true)) {
-            throw new DomainProblem(
-                category: ProblemCategory::Authorization,
-                errorCode: 'entitlements.tariff_required',
-                detail: sprintf('Approver account lacks active tariff feature "%s" (D1).', $requiredFeature),
-                httpStatusOverride: 403,
-            );
-        }
-
-        $requiredSeat = is_string($gate['required_app_seat'] ?? null) ? $gate['required_app_seat'] : null;
-        if ($requiredSeat !== null && ! in_array($requiredSeat, $live['approver_app_seats'], true)) {
-            throw new DomainProblem(
-                category: ProblemCategory::Authorization,
-                errorCode: 'access.app_seat_required',
-                detail: sprintf('Approver "%s" lacks personal AppSeat "%s" (D2, zero owner bypass).', $approverActorId, $requiredSeat),
-                context: ['required_app_seat' => $requiredSeat],
-                httpStatusOverride: 403,
-            );
-        }
-
-        /** @var list<string> $requiredPermissions */
-        $requiredPermissions = is_array($gate['required_permissions'] ?? null) ? array_values($gate['required_permissions']) : [];
-        foreach ($requiredPermissions as $permission) {
-            if (! in_array($permission, $live['approver_role_capabilities'], true)) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Authorization,
-                    errorCode: 'access.permission_denied',
-                    detail: sprintf('Approver active role "%s" lacks required capability "%s" (D3).', $approverActiveRoleId, $permission),
-                    context: ['missing_capability' => $permission],
-                    httpStatusOverride: 403,
-                );
-            }
-        }
-
-        /** @var array<string, mixed> $recordedEpochs */
-        $recordedEpochs = is_array($gate['epochs_at_create'] ?? null) ? $gate['epochs_at_create'] : [];
-        foreach (['pol', 'rev', 'rol', 'seat'] as $epochKey) {
-            $expectedEpoch = is_int($recordedEpochs[$epochKey] ?? null) ? $recordedEpochs[$epochKey] : -1;
-            $liveEpoch = $live['epochs'][$epochKey];
-            if ($expectedEpoch !== $liveEpoch) {
-                $this->confirmationGate->markInvalidatedEpochDrift($accountId, $companyId, $gateId);
-
-                throw new DomainProblem(
-                    category: ProblemCategory::Conflict,
-                    errorCode: 'ai.confirmation_scope_epoch_drift',
-                    detail: sprintf(
-                        'Authz Redis epoch "%s" drifted since ConfirmationGate creation (%d -> %d); gate invalidated.',
-                        $epochKey,
-                        $expectedEpoch,
-                        $liveEpoch,
-                    ),
-                    context: ['gate_id' => $gateId, 'drifted_epoch' => $epochKey],
-                    httpStatusOverride: 409,
-                );
-            }
-        }
+        $this->assertNoWildcardCapabilities($live['approver_role_capabilities']);
+        $this->assertApproverLiveGrants($gate, $live, $approverActorId, $approverActiveRoleId);
+        $this->assertEpochsFresh($accountId, $companyId, $gateId, $gate, $live['epochs']);
 
         // Step 3: 4-eyes SoD for always_two_phase / four_eyes_required
         $confirmationMode = (string) ($gate['confirmation_mode'] ?? 'required');
@@ -425,24 +294,16 @@ final readonly class StrictHitlGateAuthorizer
             throw new TransactionBoundaryViolationException('tenant', $txLevel);
         }
 
-        $gate = $this->confirmationGate->loadGate($accountId, $companyId, $gateId);
-        if ($gate === null) {
-            throw new DomainProblem(
-                category: ProblemCategory::NotFound,
-                errorCode: 'ai.confirmation_gate_not_found',
-                detail: sprintf('ConfirmationGate "%s" was not found in active company scope.', $gateId),
-                httpStatusOverride: 404,
-            );
-        }
+        $gate = $this->loadGateOrThrow($accountId, $companyId, $gateId);
+        $this->assertGatePendingAndNotExpired($accountId, $companyId, $gateId, $gate, 'rejected');
 
-        $status = (string) ($gate['status'] ?? '');
-        if ($status !== 'pending') {
-            throw new DomainProblem(
-                category: ProblemCategory::Conflict,
-                errorCode: 'ai.confirmation_gate_not_pending',
-                detail: sprintf('ConfirmationGate "%s" is in status "%s" and cannot be rejected.', $gateId, $status),
-                httpStatusOverride: 409,
-            );
+        $live = ($this->liveApproverContextResolver)($accountId, $companyId, $approverActorId, $approverActiveRoleId);
+        $this->assertNoWildcardCapabilities($live['approver_role_capabilities']);
+        $this->assertEpochsFresh($accountId, $companyId, $gateId, $gate, $live['epochs']);
+
+        $requesterActorId = (string) ($gate['requester_actor_id'] ?? '');
+        if ($approverActorId !== $requesterActorId) {
+            $this->assertApproverLiveGrants($gate, $live, $approverActorId, $approverActiveRoleId);
         }
 
         $cleanReason = ConfirmationGate::trimSafe($reason);
@@ -482,6 +343,199 @@ final readonly class StrictHitlGateAuthorizer
             'journal_entry_id' => $journalEntryId,
             'reason' => $cleanReason,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loadGateOrThrow(string $accountId, string $companyId, string $gateId): array
+    {
+        $gate = $this->confirmationGate->loadGate($accountId, $companyId, $gateId);
+        if ($gate === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::NotFound,
+                errorCode: 'ai.confirmation_gate_not_found',
+                detail: sprintf('ConfirmationGate "%s" was not found in active company scope.', $gateId),
+                httpStatusOverride: 404,
+            );
+        }
+
+        return $gate;
+    }
+
+    /**
+     * @param array<string, mixed> $gate
+     */
+    private function assertGatePendingAndNotExpired(
+        string $accountId,
+        string $companyId,
+        string $gateId,
+        array $gate,
+        string $actionVerb,
+    ): void {
+        $status = (string) ($gate['status'] ?? '');
+        if ($status !== 'pending') {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'ai.confirmation_gate_not_pending',
+                detail: sprintf('ConfirmationGate "%s" is in status "%s" and cannot be %s.', $gateId, $status, $actionVerb),
+                context: ['gate_id' => $gateId, 'status' => $status],
+                httpStatusOverride: 409,
+            );
+        }
+
+        $ttlSeconds = is_int($gate['ttl_seconds'] ?? null) ? $gate['ttl_seconds'] : 0;
+        $createdAt = is_int($gate['created_at'] ?? null) ? $gate['created_at'] : 0;
+        $ttlExpiresAt = is_int($gate['ttl_expires_at'] ?? null) ? $gate['ttl_expires_at'] : 0;
+        $now = ($this->clockUnix)();
+
+        if ($ttlSeconds < ConfirmationGate::MIN_TTL_SECONDS
+            || $ttlSeconds > ConfirmationGate::MAX_TTL_SECONDS
+            || ($ttlExpiresAt - $createdAt) > ConfirmationGate::MAX_TTL_SECONDS
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'ai.confirmation_ttl_exceeded',
+                detail: sprintf('ConfirmationGate "%s" violates maximum TTL <= %ds invariant.', $gateId, ConfirmationGate::MAX_TTL_SECONDS),
+                httpStatusOverride: 422,
+            );
+        }
+
+        if ($now > $ttlExpiresAt) {
+            $this->confirmationGate->markExpired($accountId, $companyId, $gateId);
+
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'ai.confirmation_gate_expired',
+                detail: sprintf('ConfirmationGate "%s" TTL expired at %d (now=%d).', $gateId, $ttlExpiresAt, $now),
+                context: ['gate_id' => $gateId],
+                httpStatusOverride: 409,
+            );
+        }
+    }
+
+    /**
+     * @param list<string> $capabilities
+     */
+    private function assertNoWildcardCapabilities(array $capabilities): void
+    {
+        foreach ($capabilities as $cap) {
+            if ($cap === '' || str_contains($cap, '*')) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'ai.wildcard_capability_forbidden',
+                    detail: sprintf('S11 Violation: wildcard capability "%s" is forbidden for approver.', $cap),
+                    httpStatusOverride: 403,
+                );
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $gate
+     * @param array{
+     *   account_tariff_status: string,
+     *   account_tariff_slots: list<string>,
+     *   account_tariff_features: list<string>,
+     *   approver_app_seats: list<string>,
+     *   approver_role_capabilities: list<string>,
+     *   epochs: array{pol: int, rev: int, rol: int, seat: int}
+     * } $live
+     */
+    private function assertApproverLiveGrants(
+        array $gate,
+        array $live,
+        string $approverActorId,
+        string $approverActiveRoleId,
+    ): void {
+        if (in_array($live['account_tariff_status'], self::READONLY_TARIFF_STATUSES, true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.tariff_readonly',
+                detail: sprintf('Account tariff status "%s" blocks mutating ConfirmationGate commits.', $live['account_tariff_status']),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $requiredSlot = (string) ($gate['required_tariff_slot'] ?? '');
+        if ($requiredSlot === '' || ! in_array($requiredSlot, $live['account_tariff_slots'], true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.tariff_required',
+                detail: sprintf('Approver account lacks active tariff slot "%s" (D1).', $requiredSlot),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $requiredFeature = is_string($gate['required_tariff_feature'] ?? null) ? $gate['required_tariff_feature'] : null;
+        if ($requiredFeature !== null && ! in_array($requiredFeature, $live['account_tariff_features'], true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.tariff_required',
+                detail: sprintf('Approver account lacks active tariff feature "%s" (D1).', $requiredFeature),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $requiredSeat = is_string($gate['required_app_seat'] ?? null) ? $gate['required_app_seat'] : null;
+        if ($requiredSeat !== null && ! in_array($requiredSeat, $live['approver_app_seats'], true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'access.app_seat_required',
+                detail: sprintf('Approver "%s" lacks personal AppSeat "%s" (D2, zero owner bypass).', $approverActorId, $requiredSeat),
+                context: ['required_app_seat' => $requiredSeat],
+                httpStatusOverride: 403,
+            );
+        }
+
+        /** @var list<string> $requiredPermissions */
+        $requiredPermissions = is_array($gate['required_permissions'] ?? null) ? array_values($gate['required_permissions']) : [];
+        foreach ($requiredPermissions as $permission) {
+            if (! in_array($permission, $live['approver_role_capabilities'], true)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'access.permission_denied',
+                    detail: sprintf('Approver active role "%s" lacks required capability "%s" (D3).', $approverActiveRoleId, $permission),
+                    context: ['missing_capability' => $permission],
+                    httpStatusOverride: 403,
+                );
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $gate
+     * @param array{pol: int, rev: int, rol: int, seat: int} $liveEpochs
+     */
+    private function assertEpochsFresh(
+        string $accountId,
+        string $companyId,
+        string $gateId,
+        array $gate,
+        array $liveEpochs,
+    ): void {
+        /** @var array<string, mixed> $recordedEpochs */
+        $recordedEpochs = is_array($gate['epochs_at_create'] ?? null) ? $gate['epochs_at_create'] : [];
+        foreach (['pol', 'rev', 'rol', 'seat'] as $epochKey) {
+            $expectedEpoch = is_int($recordedEpochs[$epochKey] ?? null) ? $recordedEpochs[$epochKey] : -1;
+            $liveEpoch = $liveEpochs[$epochKey];
+            if ($expectedEpoch !== $liveEpoch) {
+                $this->confirmationGate->markInvalidatedEpochDrift($accountId, $companyId, $gateId);
+
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'ai.confirmation_scope_epoch_drift',
+                    detail: sprintf(
+                        'Authz Redis epoch "%s" drifted since ConfirmationGate creation (%d -> %d); gate invalidated.',
+                        $epochKey,
+                        $expectedEpoch,
+                        $liveEpoch,
+                    ),
+                    context: ['gate_id' => $gateId, 'drifted_epoch' => $epochKey],
+                    httpStatusOverride: 409,
+                );
+            }
+        }
     }
 
     private function assertDeadlineBudget(int $deadlineMonotonicNs, int $nowMonotonicNs): int
