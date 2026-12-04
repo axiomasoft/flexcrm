@@ -3,7 +3,79 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Tools\Bin;
+namespace {
+    if (! function_exists('mb_convert_encoding')) {
+        function mb_convert_encoding(string $string, string $to_encoding, array|string|null $from_encoding = null): string
+        {
+            $from = is_string($from_encoding) ? $from_encoding : 'UTF-8';
+            $converted = @iconv($from, $to_encoding.'//IGNORE', $string);
+
+            return $converted === false ? $string : $converted;
+        }
+    }
+
+    if (! function_exists('mb_check_encoding')) {
+        function mb_check_encoding(array|string|null $value = null, ?string $encoding = null): bool
+        {
+            if ($value === null) {
+                return true;
+            }
+            if (is_array($value)) {
+                foreach ($value as $k => $v) {
+                    if ((is_string($k) && preg_match('//u', $k) !== 1) || ! mb_check_encoding($v, $encoding)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            return preg_match('//u', $value) === 1;
+        }
+    }
+
+    if (! function_exists('mb_chr')) {
+        function mb_chr(int $codepoint, ?string $encoding = null): string|false
+        {
+            if ($codepoint < 0 || $codepoint > 0x10FFFF || ($codepoint >= 0xD800 && $codepoint <= 0xDFFF)) {
+                return false;
+            }
+            if ($codepoint < 0x80) {
+                return chr($codepoint);
+            }
+            if ($codepoint < 0x800) {
+                return chr(0xC0 | ($codepoint >> 6)).chr(0x80 | ($codepoint & 0x3F));
+            }
+            if ($codepoint < 0x10000) {
+                return chr(0xE0 | ($codepoint >> 12)).chr(0x80 | (($codepoint >> 6) & 0x3F)).chr(0x80 | ($codepoint & 0x3F));
+            }
+
+            return chr(0xF0 | ($codepoint >> 18)).chr(0x80 | (($codepoint >> 12) & 0x3F)).chr(0x80 | (($codepoint >> 6) & 0x3F)).chr(0x80 | ($codepoint & 0x3F));
+        }
+    }
+
+    if (! function_exists('mb_strlen')) {
+        function mb_strlen(string $string, ?string $encoding = null): int
+        {
+            $len = @iconv_strlen($string, $encoding ?? 'UTF-8');
+
+            return $len === false ? strlen($string) : $len;
+        }
+    }
+
+    if (! function_exists('mb_substr')) {
+        function mb_substr(string $string, int $start, ?int $length = null, ?string $encoding = null): string
+        {
+            $enc = $encoding ?? 'UTF-8';
+            $len = $length ?? (@iconv_strlen($string, $enc) ?: strlen($string));
+            $sub = @iconv_substr($string, $start, $len, $enc);
+
+            return $sub === false ? '' : $sub;
+        }
+    }
+}
+
+namespace FlexCrm\Tools\Bin {
 
 use Composer\Autoload\ClassLoader;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
@@ -81,6 +153,13 @@ $repoRoot = dirname(__DIR__, 2);
         $root.'/packages/sdk/src/ModuleManifest.php',
         $root.'/packages/sdk/src/VerticalModuleContract.php',
         $root.'/packages/sdk/src/FederatedModuleContract.php',
+        $root.'/packages/sdk/src/Access/PermissionCatalogContributor.php',
+        $root.'/packages/sdk/src/Entity/EntityTypeContributor.php',
+        $root.'/packages/sdk/src/Settings/ModuleSettingsContributor.php',
+        $root.'/packages/sdk/src/Verticals/VerticalEntityTypeContributor.php',
+        $root.'/packages/sdk/src/Verticals/VerticalLifecycleHook.php',
+        $root.'/packages/sdk/src/Verticals/VerticalModule.php',
+        $root.'/packages/sdk/src/Federation/FederatedModule.php',
     ] as $sdkInterfaceFile) {
         require_once $sdkInterfaceFile;
     }
@@ -218,4 +297,5 @@ try {
 } catch (Throwable $exception) {
     fwrite(STDERR, '[manifest-compile] ERROR: '.$exception->getMessage()."\n");
     exit(1);
+}
 }

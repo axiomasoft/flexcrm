@@ -102,7 +102,16 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         self::assertTrue($commercial['owner_bypass_forbidden']);
 
         $verticalHostManifest = new VerticalHostModule();
-        self::assertCount(10, $verticalHostManifest->operationClasses());
+        $operationClasses = $verticalHostManifest->operationClasses();
+        self::assertCount(12, $operationClasses);
+        foreach ([
+            IssueSiblingLaunchTokenAction::class,
+            RedeemSiblingLaunchTokenAction::class,
+            RevokeSiblingSessionsAction::class,
+            ResolveExternalEntityLinksQuery::class,
+        ] as $siblingOperationClass) {
+            self::assertContains($siblingOperationClass, $operationClasses);
+        }
         self::assertCount(5, $verticalHostManifest->eventConsumers());
 
         $bridge = new SdkManifestBridge();
