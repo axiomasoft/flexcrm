@@ -36,7 +36,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 )]
 #[ExposeMcp(
     name: 'templates_list_templates',
-    description: 'List available system (KS-2, KS-3, T-13, UPD, Invoice) and company document templates.',
+    description: 'List system (KS-2, KS-3, T-13, UPD, Invoice) and company document templates.',
     readOnlyHint: true,
     idempotentHint: true,
 )]
@@ -79,10 +79,11 @@ final readonly class ListTemplatesQuery
                 $limit,
             );
             foreach ($companyRows as $row) {
-                if ($input->engine !== null && ($row['engine'] ?? null) !== $input->engine) {
+                $normalized = $this->normalizeTemplateRow($row);
+                if ($input->engine !== null && $normalized['engine'] !== $input->engine) {
                     continue;
                 }
-                $items[] = $row;
+                $items[] = $normalized;
             }
         }
 
@@ -92,6 +93,32 @@ final readonly class ListTemplatesQuery
             templates: $items,
             totalReturned: count($items),
         );
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{id: string, code: string, title: string, engine: string, entity_scope: string, is_system: bool, output_formats: list<string>}
+     */
+    private function normalizeTemplateRow(array $row): array
+    {
+        $formats = [];
+        if (is_array($row['output_formats'] ?? null)) {
+            foreach ($row['output_formats'] as $fmt) {
+                if (is_string($fmt) && $fmt !== '') {
+                    $formats[] = $fmt;
+                }
+            }
+        }
+
+        return [
+            'id' => is_string($row['id'] ?? null) ? $row['id'] : '',
+            'code' => is_string($row['code'] ?? null) ? $row['code'] : '',
+            'title' => is_string($row['title'] ?? null) ? $row['title'] : '',
+            'engine' => is_string($row['engine'] ?? null) ? $row['engine'] : '',
+            'entity_scope' => is_string($row['entity_scope'] ?? null) ? $row['entity_scope'] : '',
+            'is_system' => (bool) ($row['is_system'] ?? false),
+            'output_formats' => $formats !== [] ? $formats : ['pdf_a2b'],
+        ];
     }
 
     /**

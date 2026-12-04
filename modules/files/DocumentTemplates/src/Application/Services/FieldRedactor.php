@@ -76,12 +76,12 @@ final readonly class FieldRedactor
             /** @var array<array-key, mixed> $delegated */
             $delegated = ($this->externalEnforcer)($entityType, $payload, $flsPolicy, true, false);
 
-            return $this->stripAnyRemainingHidden($delegated, $normalized, '');
+            return $this->stripAnyRemainingHidden($delegated, $normalized, '', true);
         }
 
         $sanitized = $this->sanitizeNode($payload, $normalized, '');
 
-        return $this->stripAnyRemainingHidden($sanitized, $normalized, '');
+        return $this->stripAnyRemainingHidden($sanitized, $normalized, '', false);
     }
 
     /**
@@ -118,9 +118,7 @@ final readonly class FieldRedactor
      */
     public function assertTemplateVariablesAllowed(array $variableNames, array $flsPolicyOrNormalized): void
     {
-        $normalized = $this->isNormalizedPolicy($flsPolicyOrNormalized)
-            ? $flsPolicyOrNormalized
-            : $this->normalizePolicy($flsPolicyOrNormalized);
+        $normalized = $this->ensureNormalizedPolicy($flsPolicyOrNormalized);
 
         foreach ($variableNames as $fieldKey) {
             if (! is_string($fieldKey) || trim($fieldKey) === '') {
@@ -167,16 +165,30 @@ final readonly class FieldRedactor
 
     /**
      * @param array<string, mixed> $policy
+     * @return array<string, array{mode: string, mask_pattern: ?string}>
      */
-    private function isNormalizedPolicy(array $policy): bool
+    private function ensureNormalizedPolicy(array $policy): array
     {
-        foreach ($policy as $value) {
-            if (! is_array($value) || ! isset($value['mode']) || ! is_string($value['mode']) || ! array_key_exists('mask_pattern', $value)) {
-                return false;
-            }
+        if ($policy === []) {
+            return [];
         }
 
-        return $policy !== [];
+        $out = [];
+        foreach ($policy as $key => $value) {
+            if (! is_array($value) || ! isset($value['mode']) || ! is_string($value['mode']) || ! array_key_exists('mask_pattern', $value)) {
+                return $this->normalizePolicy($policy);
+            }
+            $mask = $value['mask_pattern'];
+            if ($mask !== null && ! is_string($mask)) {
+                return $this->normalizePolicy($policy);
+            }
+            $out[(string) $key] = [
+                'mode' => $value['mode'],
+                'mask_pattern' => $mask,
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -287,7 +299,7 @@ final readonly class FieldRedactor
                 $isRecordCollection = $value !== [] && array_is_list($value) && $this->containsStructuredEntries($value);
                 $isNestedMap = $value !== [] && ! array_is_list($value);
 
-                if ($isRecordCollection || ($isNestedMap && ($this->hasChildRules($fullPath, $normalized) || $this->isStructuralContainer($keyStr, $fullPath, $normalized)))) {
+                if ($isRecordCollection || $isNestedMap) {
                     $childPrefix = $isRecordCollection ? '' : $fullPath;
                     $sanitizedChildren = $this->sanitizeNode($value, $normalized, $childPrefix);
                     if ($sanitizedChildren !== [] || $hasExplicitFull) {
@@ -322,14 +334,14 @@ final readonly class FieldRedactor
      * @param array<string, array{mode: string, mask_pattern: ?string}> $normalized
      * @return array<array-key, mixed>
      */
-    private function stripAnyRemainingHidden(array $node, array $normalized, string $prefix): array
+    private function stripAnyRemainingHidden(array $node, array $normalized, string $prefix, bool $applyMask = true): array
     {
         $isList = array_is_list($node);
         $out = [];
 
         foreach ($node as $k => $v) {
             if (is_int($k)) {
-                $out[] = is_array($v) ? $this->stripAnyRemainingHidden($v, $normalized, $prefix) : $v;
+                $out[] = is_array($v) ? $this->stripAnyRemainingHidden($v, $normalized, $prefix, $applyMask) : $v;
                 continue;
             }
 
@@ -343,9 +355,16 @@ final readonly class FieldRedactor
                 continue;
             }
 
+            if ($applyMask && $mode === 'masked') {
+                $resolvedKey = $hasExplicitFull ? $fullPath : ($hasExplicitLeaf ? $keyStr : $fullPath);
+                $pattern = $normalized[$resolvedKey]['mask_pattern'] ?? null;
+                $out[$keyStr] = $this->maskValue($v, $pattern, $keyStr);
+                continue;
+            }
+
             if (is_array($v)) {
                 $childPrefix = array_is_list($v) && $this->containsStructuredEntries($v) ? '' : $fullPath;
-                $out[$keyStr] = $this->stripAnyRemainingHidden($v, $normalized, $childPrefix);
+                $out[$keyStr] = $this->stripAnyRemainingHidden($v, $normalized, $childPrefix, $applyMask);
             } else {
                 $out[$keyStr] = $v;
             }

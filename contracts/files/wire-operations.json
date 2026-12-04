@@ -2158,12 +2158,10 @@
       "method": "POST",
       "path": "/internal/v1/files/revisions/commit-rendered",
       "callers": [
-        "templates",
         "files",
         "messenger",
         "feed",
-        "crm",
-        "verticals"
+        "crm"
       ],
       "request": {
         "type": "object",
@@ -2263,7 +2261,7 @@
       "path": "/internal/v1/files/templates/render-to-folder",
       "callers": [
         "crm",
-        "verticals"
+        "files"
       ],
       "request": {
         "type": "object",
@@ -2290,8 +2288,8 @@
               "pdf"
             ]
           },
-          "payload": {
-            "type": "object"
+          "payload_json": {
+            "type": "string"
           },
           "source_entity_type": {
             "type": [
@@ -2522,8 +2520,8 @@
               "docx"
             ]
           },
-          "payload": {
-            "type": "object"
+          "payload_json": {
+            "type": "string"
           }
         },
         "required": [

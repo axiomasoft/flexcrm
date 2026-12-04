@@ -20,12 +20,15 @@ use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Services\FieldRedactor;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Sandbox\RendererSandbox;
+use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Lint\NamingLintRunner;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionMethod;
 
 $repoRoot = dirname(__DIR__, 5);
 if (! class_exists(NamingLintRunner::class)) {
@@ -75,12 +78,30 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
             },
         );
 
+        $ctx = $this->makeContext('wire');
+
+        // Unbound RenderTemplateToFolderAction must fail closed (503), never fabricate stub PDF/refs
+        $unboundRenderToFolder = new RenderTemplateToFolderAction();
+        try {
+            (void) $unboundRenderToFolder->execute(RenderTemplateToFolderInput::withArrayPayload(
+                templateCode: 'ks-2',
+                targetDriveId: self::DRIVE_ID,
+                targetFolderNodeId: self::FOLDER_ID,
+                outputFormat: 'pdf_a2b',
+                payload: ['number' => 'KS2-42'],
+            ), $ctx);
+            self::fail('Expected unbound RenderTemplateToFolderAction to fail closed with 503.');
+        } catch (DomainProblem $p) {
+            self::assertSame(503, $p->httpStatus());
+            self::assertSame('templates.renderer_unavailable', $p->errorCode);
+        }
+
         $renderToFolder = new RenderTemplateToFolderAction(
             redactor: new FieldRedactor(),
             sandboxRenderer: static function (string $code, string $fmt, array $redacted) use ($sandbox, &$currentTxLevel, &$txLevelDuringRender): array {
                 $txLevelDuringRender = $currentTxLevel;
                 self::assertArrayNotHasKey('secret_margin', $redacted);
-                $sandbox->buildTypstCommand('/work/render-root', $code.'.typ', json_encode($redacted, JSON_THROW_ON_ERROR));
+                (void) $sandbox->buildTypstCommand('/work/render-root', $code.'.typ', json_encode($redacted, JSON_THROW_ON_ERROR));
 
                 return ['status' => 'completed', 'http_status' => 200, 'bytes' => '%PDF-1.7-artifact'];
             },
@@ -101,24 +122,27 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
                     blobId: (string) $data['blob_id'],
                     targetDriveId: (string) $data['target_drive_id'],
                     expectedSha256: (string) $data['sha256'],
-                    byteSize: (int) $data['byte_size'],
                 ), $ctx);
 
                 return ['vaulter_ref' => $res->vaulterRef];
             },
+            idleTxAsserter: static function () use (&$currentTxLevel): void {
+                self::assertSame(0, $currentTxLevel);
+            },
+            flsPolicyResolver: static fn (): array => [
+                'fls_policy' => ['number' => 'read_only', 'secret_margin' => 'hidden'],
+                'requested_fields' => [],
+            ],
         );
 
-        $ctx = $this->makeContext('wire');
         $out = $renderToFolder->execute(RenderTemplateToFolderInput::withArrayPayload(
             templateCode: 'ks-2',
             targetDriveId: self::DRIVE_ID,
             targetFolderNodeId: self::FOLDER_ID,
             outputFormat: 'pdf_a2b',
             payload: ['number' => 'KS2-42', 'secret_margin' => '99%'],
-            flsPolicy: ['number' => 'read_only', 'secret_margin' => 'hidden'],
             sourceEntityType: 'construction.act',
             sourceEntityId: self::FOLDER_ID,
-            renderJobId: self::JOB_ID,
         ), $ctx);
 
         self::assertSame(0, $txLevelDuringRender);
@@ -132,11 +156,30 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
     public function testCommitRenderedRevisionNegativeCasesLegalHoldDirtyBlobOccAndBadApproval(): void
     {
         $ctx = $this->makeContext('wire');
+        $allowContext = static fn (): bool => true;
+        $noHold = static fn (): bool => false;
+        $cleanBlob = static fn (): array => ['scan_status' => 'clean', 'sha256_plain' => hash('sha256', '%PDF'), 'byte_size' => 4];
+        $okCommit = static fn (): array => ['revision_id' => self::JOB_ID, 'vaulter_ref' => 'vaulter:1:2:3', 'tx_duration_ms' => 2];
+
+        // 0. Unbound CommitRenderedRevisionAction must fail closed (503)
+        $unboundAction = new CommitRenderedRevisionAction();
+        try {
+            (void) $unboundAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
+            self::fail('Expected unbound CommitRenderedRevisionAction to fail closed with 503.');
+        } catch (DomainProblem $p) {
+            self::assertSame(503, $p->httpStatus());
+            self::assertSame('templates.dependency_unavailable', $p->errorCode);
+        }
 
         // 1. LegalHold -> 423 blocked_by_legal_hold
-        $holdAction = new CommitRenderedRevisionAction(legalHoldChecker: static fn (): bool => true);
+        $holdAction = new CommitRenderedRevisionAction(
+            approvedContextChecker: $allowContext,
+            legalHoldChecker: static fn (): bool => true,
+            blobLoader: $cleanBlob,
+            revisionCommitter: $okCommit,
+        );
         try {
-            $holdAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
+            (void) $holdAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
             self::fail('Expected 423 LegalHold block.');
         } catch (DomainProblem $p) {
             self::assertSame(423, $p->httpStatus());
@@ -145,10 +188,13 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
 
         // 2. Dirty blob -> 422 blob_not_clean
         $dirtyAction = new CommitRenderedRevisionAction(
+            approvedContextChecker: $allowContext,
+            legalHoldChecker: $noHold,
             blobLoader: static fn (): array => ['scan_status' => 'infected'],
+            revisionCommitter: $okCommit,
         );
         try {
-            $dirtyAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
+            (void) $dirtyAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
             self::fail('Expected 422 dirty blob block.');
         } catch (DomainProblem $p) {
             self::assertSame(422, $p->httpStatus());
@@ -157,10 +203,13 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
 
         // 3. OCC conflict -> 409 occ_conflict
         $occAction = new CommitRenderedRevisionAction(
+            approvedContextChecker: $allowContext,
+            legalHoldChecker: $noHold,
+            blobLoader: $cleanBlob,
             revisionCommitter: static fn (): array => ['occ_conflict' => true],
         );
         try {
-            $occAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
+            (void) $occAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
             self::fail('Expected 409 OCC conflict.');
         } catch (DomainProblem $p) {
             self::assertSame(409, $p->httpStatus());
@@ -168,44 +217,85 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
         }
 
         // 4. ApprovedCommandContextResolver mismatch -> 403
-        $badCtxAction = new CommitRenderedRevisionAction(approvedContextChecker: static fn (): bool => false);
+        $badCtxAction = new CommitRenderedRevisionAction(
+            approvedContextChecker: static fn (): bool => false,
+            legalHoldChecker: $noHold,
+            blobLoader: $cleanBlob,
+            revisionCommitter: $okCommit,
+        );
         try {
-            $badCtxAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
+            (void) $badCtxAction->execute(new CommitRenderedRevisionInput(self::JOB_ID, self::FOLDER_ID, self::BLOB_ID), $ctx);
             self::fail('Expected 403 context mismatch.');
         } catch (DomainProblem $p) {
             self::assertSame(403, $p->httpStatus());
+            self::assertSame('files.approved_context_mismatch', $p->errorCode);
         }
     }
 
     public function testListDescribeAndRenderFromEntityHitlQueries(): void
     {
-        $ctx = $this->makeContext('mcp', confirmationToken: null);
+        $ctx = $this->makeContext('mcp', idempotencyKey: null);
         $list = (new ListTemplatesQuery())->execute(new ListTemplatesInput(), $ctx);
         $codes = array_column($list->templates, 'code');
         foreach (['ks-2', 'ks-3', 't-13', 'upd-5.03', 'invoice'] as $reqCode) {
             self::assertContains($reqCode, $codes);
         }
 
-        $describe = (new DescribeTemplateVariablesQuery())->execute(
-            DescribeTemplateVariablesInput::withFlsPolicy('ks-2', ['number' => 'read_only', 'total' => 'hidden']),
-            $ctx,
+        $describeQuery = new DescribeTemplateVariablesQuery(
+            flsPolicyResolver: static fn (): array => ['number' => 'read_only', 'total' => 'hidden'],
         );
+        $describe = $describeQuery->execute(new DescribeTemplateVariablesInput('ks-2'), $ctx);
         self::assertArrayHasKey('number', $describe->variablesSchema['properties']);
         self::assertArrayNotHasKey('total', $describe->variablesSchema['properties']);
 
-        // RenderTemplateFromEntityAction via MCP requires ConfirmationGate token
-        $renderEntity = new RenderTemplateFromEntityAction();
+        // Unbound RenderTemplateFromEntityAction must fail closed (503) even when confirmed
+        $confirmedCtx = $this->makeContext('mcp', idempotencyKey: 'at1:approved-render-1');
+        $unboundEntityRender = new RenderTemplateFromEntityAction();
         try {
-            $renderEntity->execute(new RenderTemplateFromEntityInput('ks-2', 'construction.act', self::FOLDER_ID), $ctx);
+            (void) $unboundEntityRender->execute(new RenderTemplateFromEntityInput('ks-2', 'construction.act', self::FOLDER_ID), $confirmedCtx);
+            self::fail('Expected unbound RenderTemplateFromEntityAction to fail closed with 503.');
+        } catch (DomainProblem $p) {
+            self::assertSame(503, $p->httpStatus());
+            self::assertSame('templates.renderer_unavailable', $p->errorCode);
+        }
+
+        // RenderTemplateFromEntityAction via MCP requires ConfirmationGate token
+        $renderEntity = new RenderTemplateFromEntityAction(
+            redactor: new FieldRedactor(),
+            entityDataLoader: static fn (): array => [
+                'payload' => ['number' => 'KS2-100', 'secret_margin' => '55%'],
+                'fls_policy' => ['number' => 'read_only', 'secret_margin' => 'hidden'],
+                'requested_fields' => [],
+            ],
+            sandboxRenderer: static function (string $templateId, string $format, array $redacted): array {
+                self::assertArrayNotHasKey('secret_margin', $redacted);
+
+                return ['status' => 'completed', 'http_status' => 200, 'bytes' => '%PDF-1.7-entity'];
+            },
+            streamEncryptor: static fn (string $bytes): array => [
+                'blob_id' => self::BLOB_ID,
+                'sha256_plain' => hash('sha256', $bytes),
+                'byte_size' => strlen($bytes),
+                'scan_status' => 'clean',
+            ],
+            entityDriveCommitter: static fn (array $commit): array => [
+                'node_id' => self::FOLDER_ID,
+                'revision_id' => self::JOB_ID,
+                'vaulter_ref' => 'vaulter:'.self::FOLDER_ID.':'.self::JOB_ID.':'.$commit['blob_id'],
+            ],
+            idleTxAsserter: static function (): void {},
+        );
+        try {
+            (void) $renderEntity->execute(new RenderTemplateFromEntityInput('ks-2', 'construction.act', self::FOLDER_ID), $ctx);
             self::fail('Expected HITL confirmation gate error when confirmationToken is null.');
         } catch (DomainProblem $p) {
             self::assertSame(428, $p->httpStatus());
         }
 
-        $confirmedCtx = $this->makeContext('mcp', confirmationToken: 'at1:approved-render-1');
         $ok = $renderEntity->execute(new RenderTemplateFromEntityInput('ks-2', 'construction.act', self::FOLDER_ID, 'pdf_a2b'), $confirmedCtx);
         self::assertSame(1024, $ok->maxOutputTokens);
         self::assertSame('completed', $ok->status);
+        self::assertSame('vaulter:'.self::FOLDER_ID.':'.self::JOB_ID.':'.self::BLOB_ID, $ok->vaulterRef);
     }
 
     public function testContractsCatalogsHave25McpTools7HitlZeroDotsZeroCommsAndRlsPolicies(): void
@@ -222,9 +312,11 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
         $hitlCount = 0;
         $schemaChars = 0;
         $names = [];
+        $toolsByName = [];
         foreach ($tools as $tool) {
             $name = (string) $tool['name'];
             $names[] = $name;
+            $toolsByName[$name] = $tool;
             self::assertStringNotContainsString('.', $name);
             self::assertMatchesRegularExpression('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $name);
             if ($tool['requires_confirmation'] === true) {
@@ -247,7 +339,13 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
         self::assertContains('templates_describe_template_variables', $names);
         self::assertContains('templates_render_template_from_entity', $names);
 
-        // 2. Wire catalog verification (all 13+ Wire ops + 3 EntityAuthority, 0 comms)
+        // Aligned descriptions & DTO schemas in mcp-tools.json
+        self::assertFalse($toolsByName['files_create_folder']['requires_confirmation']);
+        self::assertStringNotContainsStringIgnoringCase('human confirmation', (string) $toolsByName['files_create_folder']['description']);
+        self::assertArrayHasKey('payload_json', $toolsByName['templates_render_template_from_entity']['input_schema']['properties']);
+        self::assertArrayNotHasKey('payload', $toolsByName['templates_render_template_from_entity']['input_schema']['properties']);
+
+        // 2. Wire catalog verification (all 13+ Wire ops + 3 EntityAuthority, 0 comms, exact PHP #[ExposeWire] caller match)
         $wireRaw = (string) file_get_contents($root.'/contracts/files/wire-operations.json');
         self::assertStringNotContainsString('"comms"', $wireRaw);
         $wire = json_decode($wireRaw, true, flags: JSON_THROW_ON_ERROR);
@@ -279,11 +377,47 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
             self::assertArrayHasKey($wireOp, $wire['operations']);
         }
 
-        // 3. Events AsyncAPI must have zero comms consumer cells
+        $wireClassMap = [
+            'files.revisions.commit_rendered' => CommitRenderedRevisionAction::class,
+            'files.templates.render_to_folder' => RenderTemplateToFolderAction::class,
+            'templates.templates.list' => ListTemplatesQuery::class,
+            'templates.templates.describe_variables' => DescribeTemplateVariablesQuery::class,
+            'templates.templates.render_from_entity' => RenderTemplateFromEntityAction::class,
+        ];
+        foreach ($wireClassMap as $opId => $cls) {
+            $wireAttrs = (new ReflectionClass($cls))->getAttributes(ExposeWire::class);
+            self::assertCount(1, $wireAttrs, 'Expected #[ExposeWire] on '.$cls);
+            /** @var ExposeWire $wireAttr */
+            $wireAttr = $wireAttrs[0]->newInstance();
+            $expectedCallers = $wireAttr->allowedCallers;
+            $actualCallers = $wire['operations'][$opId]['callers'] ?? [];
+            sort($expectedCallers);
+            sort($actualCallers);
+            self::assertSame($expectedCallers, $actualCallers, 'Wire caller drift for '.$opId);
+        }
+        self::assertArrayHasKey('payload_json', $wire['operations']['templates.templates.render_from_entity']['request']['properties']);
+        self::assertArrayHasKey('payload_json', $wire['operations']['files.templates.render_to_folder']['request']['properties']);
+
+        // 3. OpenAPI, AsyncAPI, and compiled AOT flex_manifest.php checks
+        $openapiRaw = (string) file_get_contents($root.'/contracts/files/openapi.yaml');
+        self::assertStringContainsString('/api/v1/templates', $openapiRaw);
+        self::assertStringContainsString('/api/v1/templates/{templateId}/variables', $openapiRaw);
+        self::assertStringContainsString('/api/v1/templates/{templateId}/render', $openapiRaw);
+
+        $cellAsyncRaw = (string) file_get_contents($root.'/contracts/files/asyncapi.yaml');
+        self::assertStringContainsString('x-cell: "files"', $cellAsyncRaw);
+
         $asyncRaw = (string) file_get_contents($root.'/contracts/files/events.asyncapi.yaml');
         self::assertStringNotContainsString('- comms', $asyncRaw);
         self::assertStringContainsString('- messenger', $asyncRaw);
         self::assertStringContainsString('- feed', $asyncRaw);
+
+        /** @var array<string, mixed> $compiledManifest */
+        $compiledManifest = require $root.'/apps/files/bootstrap/cache/flex_manifest.php';
+        self::assertSame('files', $compiledManifest['cell']);
+        foreach (array_keys($wireClassMap) as $opId) {
+            self::assertArrayHasKey($opId, $compiledManifest['operations']);
+        }
 
         // 4. Negative check: NamingLintRunner rejects dotted MCP names
         $linter = new NamingLintRunner();
@@ -319,33 +453,112 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
         );
         self::assertSame(5, $compiled->operationsCount);
         self::assertSame(3, $compiled->mcpToolsCount);
-
-        // 6. Verify 4-policy InitPlan RlsPolicyBuilder statements for doc_templates, doc_template_versions, doc_render_jobs
-        $dummyConn = $this->createStub(ConnectionInterface::class);
-        $rls = new RlsPolicyBuilder($dummyConn, 'files');
-        foreach (['doc_templates', 'doc_template_versions', 'doc_render_jobs'] as $tbl) {
-            $stmts = $rls->forTable($tbl)
-                ->forRuntimeRoles(['office_files_runtime', 'office_files_worker'])
-                ->withMaintenanceRole('office_files_maintenance')
-                ->withDenyGuardGuc('flexcrm.account_id')
-                ->companyScoped(
-                    scopeColumn: 'company_id',
-                    activeScopeGuc: 'flexcrm.active_company_id',
-                    visibleScopesGuc: 'flexcrm.visible_company_ids',
-                    modeGuc: 'flexcrm.company_mode',
-                    activeScopeFallbackGuc: 'flexcrm.company_id',
-                )
-                ->buildTableStatements();
-            $joined = implode("\n", $stmts);
-            self::assertStringContainsString("FOR SELECT TO", $joined);
-            self::assertStringContainsString("FOR INSERT TO", $joined);
-            self::assertStringContainsString("FOR UPDATE TO", $joined);
-            self::assertStringContainsString("FOR DELETE TO", $joined);
-            self::assertStringContainsString("pg_catalog.current_setting('flexcrm.", $joined);
-        }
     }
 
-    private function makeContext(string $channel, ?string $confirmationToken = 'at1:ok'): OperationContext
+    public function testActualMigrationUpTenantEmits4PolicyInitPlanRlsAndRejectsCrossTenantWrites(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $migration = require $root.'/apps/files/database/migrations/2026_05_06_000001_create_document_templates_and_render_jobs.php';
+
+        $spyDb = new class implements ConnectionInterface {
+            /** @var list<string> */
+            public array $statements = [];
+
+            public function getDriverName(): string
+            {
+                return 'pgsql';
+            }
+
+            public function transactionLevel(): int
+            {
+                return 1;
+            }
+
+            public function table($table, $as = null) { return null; }
+            public function raw($value) { return $value; }
+            public function selectOne($query, $bindings = [], $useReadPdo = true) { return null; }
+            public function scalar($query, $bindings = [], $useReadPdo = true)
+            {
+                return str_contains((string) $query, 'server_version_num') ? 190000 : null;
+            }
+            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { return []; }
+            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []) { yield from []; }
+            public function insert($query, $bindings = []) { return true; }
+            public function update($query, $bindings = []) { return 0; }
+            public function delete($query, $bindings = []) { return 0; }
+            public function statement($query, $bindings = []): bool
+            {
+                $this->statements[] = (string) $query;
+
+                return true;
+            }
+            public function affectingStatement($query, $bindings = []) { return 0; }
+            public function unprepared($query): bool
+            {
+                $this->statements[] = (string) $query;
+
+                return true;
+            }
+            public function prepareBindings(array $bindings) { return $bindings; }
+            public function transaction(\Closure $callback, $attempts = 1) { return $callback($this); }
+            public function beginTransaction(): void {}
+            public function commit(): void {}
+            public function rollBack(): void {}
+            public function pretend(\Closure $callback) { return []; }
+            public function getDatabaseName(): string { return 'acc_01950000000070008000000000000001'; }
+        };
+
+        $upTenant = new ReflectionMethod($migration, 'upTenant');
+        $upTenant->invoke($migration, $spyDb, new RlsPolicyBuilder($spyDb, 'files'));
+
+        $allSql = implode("\n", $spyDb->statements);
+        self::assertStringContainsString('SET LOCAL ROLE office_files_owner', $allSql);
+
+        // 1. All 3 tables have ENABLE + FORCE RLS and 4 InitPlan policies (SELECT, INSERT, UPDATE, DELETE)
+        foreach (['doc_templates', 'doc_template_versions', 'doc_render_jobs'] as $tbl) {
+            self::assertStringContainsString(sprintf('ALTER TABLE "files"."%s" ENABLE ROW LEVEL SECURITY;', $tbl), $allSql);
+            self::assertStringContainsString(sprintf('ALTER TABLE "files"."%s" FORCE ROW LEVEL SECURITY;', $tbl), $allSql);
+            self::assertStringContainsString(sprintf('CREATE POLICY "%s_select" ON "files"."%s" AS PERMISSIVE FOR SELECT TO "office_files_runtime", "office_files_worker"', $tbl, $tbl), $allSql);
+            self::assertStringContainsString(sprintf('CREATE POLICY "%s_insert" ON "files"."%s" AS PERMISSIVE FOR INSERT TO "office_files_runtime", "office_files_worker"', $tbl, $tbl), $allSql);
+            self::assertStringContainsString(sprintf('CREATE POLICY "%s_update" ON "files"."%s" AS PERMISSIVE FOR UPDATE TO "office_files_runtime", "office_files_worker"', $tbl, $tbl), $allSql);
+            self::assertStringContainsString(sprintf('CREATE POLICY "%s_delete" ON "files"."%s" AS PERMISSIVE FOR DELETE TO "office_files_runtime", "office_files_worker"', $tbl, $tbl), $allSql);
+        }
+
+        // 2. doc_templates FOR UPDATE & FOR DELETE bind company_id to active company InitPlan + account_id deny guard (blocks cross-tenant UPDATE/DELETE)
+        self::assertMatchesRegularExpression(
+            '/CREATE POLICY "doc_templates_update" ON "files"\."doc_templates" AS PERMISSIVE FOR UPDATE TO "office_files_runtime", "office_files_worker" USING \(.*?"company_id" = \(SELECT COALESCE\(NULLIF\(pg_catalog\.current_setting\(\'flexcrm\.active_company_id\', true\), \'\'\), NULLIF\(pg_catalog\.current_setting\(\'flexcrm\.company_id\', true\), \'\'\)\)::uuid\).*?\) WITH CHECK \(.*?"company_id" = \(SELECT COALESCE/s',
+            $allSql,
+        );
+        self::assertMatchesRegularExpression(
+            '/CREATE POLICY "doc_templates_delete" ON "files"\."doc_templates" AS PERMISSIVE FOR DELETE TO "office_files_runtime", "office_files_worker" USING \(.*?"company_id" = \(SELECT COALESCE\(NULLIF\(pg_catalog\.current_setting\(\'flexcrm\.active_company_id\', true\), \'\'\), NULLIF\(pg_catalog\.current_setting\(\'flexcrm\.company_id\', true\), \'\'\)\)::uuid\).*?\)/s',
+            $allSql,
+        );
+
+        // 3. doc_template_versions uses appendOnlyWorm(): SELECT+INSERT grants only, fail-closed deny on FOR UPDATE and FOR DELETE
+        self::assertStringContainsString('GRANT SELECT, INSERT ON TABLE "files"."doc_template_versions" TO "office_files_runtime", "office_files_worker";', $allSql);
+        $denySql = preg_quote("false AND (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid) IS NOT NULL", '/');
+        self::assertMatchesRegularExpression(
+            '/CREATE POLICY "doc_template_versions_update" ON "files"\."doc_template_versions" AS PERMISSIVE FOR UPDATE TO "office_files_runtime", "office_files_worker" USING \('.$denySql.'\) WITH CHECK \('.$denySql.'\);/',
+            $allSql,
+        );
+        self::assertMatchesRegularExpression(
+            '/CREATE POLICY "doc_template_versions_delete" ON "files"\."doc_template_versions" AS PERMISSIVE FOR DELETE TO "office_files_runtime", "office_files_worker" USING \('.$denySql.'\);/',
+            $allSql,
+        );
+
+        // 4. doc_render_jobs uses allowDelete(false): SELECT+INSERT+UPDATE grants only, company-scoped FOR UPDATE, fail-closed deny on FOR DELETE
+        self::assertStringContainsString('GRANT SELECT, INSERT, UPDATE ON TABLE "files"."doc_render_jobs" TO "office_files_runtime", "office_files_worker";', $allSql);
+        self::assertMatchesRegularExpression(
+            '/CREATE POLICY "doc_render_jobs_update" ON "files"\."doc_render_jobs" AS PERMISSIVE FOR UPDATE TO "office_files_runtime", "office_files_worker" USING \(.*?"company_id" = \(SELECT COALESCE/s',
+            $allSql,
+        );
+        self::assertMatchesRegularExpression(
+            '/CREATE POLICY "doc_render_jobs_delete" ON "files"\."doc_render_jobs" AS PERMISSIVE FOR DELETE TO "office_files_runtime", "office_files_worker" USING \('.$denySql.'\);/',
+            $allSql,
+        );
+    }
+
+    private function makeContext(string $channel, ?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
@@ -358,12 +571,11 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(self::JOB_ID),
-            idempotencyKey: 'jcs-sha256-v1:'.hash('sha256', self::JOB_ID),
+            idempotencyKey: $idempotencyKey ?? 'jcs-sha256-v1:'.hash('sha256', self::JOB_ID),
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
             deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
             channel: $channel,
             callerCell: $channel === 'wire' ? 'crm' : null,
-            confirmationToken: $confirmationToken,
         );
     }
 }

@@ -1,0 +1,1461 @@
+openapi: "3.1.0"
+info:
+  title: "Cell files HTTP API"
+  version: "1.0.0"
+  x-cell: "files"
+  x-header-prefix: "FlexCrm-"
+  x-manifest-hash: "jcs-sha256-v1:61e624294076877611bea71317f168b7ea25117f21d099bcc3fda7b222df5b7c"
+paths:
+  "/api/v1/collab/documents":
+    post:
+      operationId: "files.nodes.create_collab_document"
+      summary: "Create a collaborative Hocuspocus document node with create-only collab_rooms seeding."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:e709571370ba161ebb73f0c17bf1b687df2a5c7e17476ebd2685cc4a5841bd63"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                driveId:
+                  type: "string"
+                name:
+                  type: "string"
+                nodeId:
+                  type:
+                    - "string"
+                    - "null"
+                parentId:
+                  type:
+                    - "string"
+                    - "null"
+                roomName:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "driveId"
+                - "name"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  driveId:
+                    type: "string"
+                  jcsDigest:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  roomGeneration:
+                    type: "integer"
+                  roomName:
+                    type: "string"
+                required:
+                  - "nodeId"
+                  - "driveId"
+                  - "roomName"
+                  - "roomGeneration"
+                  - "jcsDigest"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/collab/documents/{nodeId}/excerpt":
+    get:
+      operationId: "collab.documents.read_excerpt"
+      summary: "Read a document excerpt (<= 4000 tokens) and issue a 900s AEAD read_token."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:d8c9dbde20a9403b1a8bdc3a46d1179580a9b59521506942238bfa2471092b92"
+      parameters:
+        - name: "blockId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "nodeId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  estimatedTokens:
+                    type: "integer"
+                  excerpt:
+                    type: "string"
+                  expiresAt:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  readToken:
+                    type: "string"
+                  revisionId:
+                    type: "string"
+                required:
+                  - "nodeId"
+                  - "excerpt"
+                  - "readToken"
+                  - "expiresAt"
+                  - "revisionId"
+                  - "estimatedTokens"
+                type: "object"
+  "/api/v1/collab/proposals/{proposalId}":
+    get:
+      operationId: "collab.proposals.get_status"
+      summary: "Read the state of an authorized proposal and its optimistic concurrency marker."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:284585e95d63e62fee57e8831959180ed58fedea6198b6389911181e377984a1"
+      parameters:
+        - name: "nodeId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "proposalId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  anchorStatus:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  occRevisionId:
+                    type: "string"
+                  proposalId:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "nodeId"
+                  - "proposalId"
+                  - "status"
+                  - "occRevisionId"
+                  - "anchorStatus"
+                type: "object"
+  "/api/v1/collab/proposals/{proposalId}/commit":
+    post:
+      operationId: "collab.proposals.commit"
+      summary: "Commit an approved document proposal with one-time server clientID and HITL gate."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:b5bb2a2745dfdfc95eec437fe26e6610d185be66bc1789375b9a3221e97d2b56"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                confirmationToken:
+                  type:
+                    - "string"
+                    - "null"
+                digest:
+                  type:
+                    - "string"
+                    - "null"
+                proposalId:
+                  type: "string"
+              required:
+                - "proposalId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  journalId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  proposalId:
+                    type: "string"
+                  revisionId:
+                    type: "string"
+                  serverClientId:
+                    type: "integer"
+                required:
+                  - "proposalId"
+                  - "revisionId"
+                  - "journalId"
+                  - "serverClientId"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/blobs/bind-pointer":
+    post:
+      operationId: "files.blobs.bind_pointer"
+      summary: "Bind a malware-scanned clean blob pointer to a Vault node and revision."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:bbced88aa39e94f372587a3df22110a99b6412375662a8796ce3ea1e218b7711"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                expectedSha256:
+                  type:
+                    - "string"
+                    - "null"
+                nodeId:
+                  type: "string"
+                ownerCell:
+                  type: "string"
+                ownerEntityId:
+                  type: "string"
+                ownerEntityType:
+                  type: "string"
+                revisionId:
+                  type: "string"
+                uploadId:
+                  type: "string"
+              required:
+                - "uploadId"
+                - "nodeId"
+                - "revisionId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  nodeId:
+                    type: "string"
+                  outboxEvents:
+                    items:
+                      type: "string"
+                    type: "array"
+                  revisionId:
+                    type: "string"
+                  scanStatus:
+                    type: "string"
+                  vaulterRef:
+                    type: "string"
+                required:
+                  - "vaulterRef"
+                  - "nodeId"
+                  - "revisionId"
+                  - "scanStatus"
+                  - "outboxEvents"
+                type: "object"
+  "/api/v1/files/drives/ensure-entity":
+    post:
+      operationId: "files.drives.ensure_entity_drive"
+      summary: "Idempotently ensure an entity drive exists for Company/Personal/Project/Entity DriveProfile."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:a6c50eafd5285b49490bfc029ef7e113d0f450cd3b8fc2ff161bd771593acd23"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                aclSeq:
+                  type: "integer"
+                entityArchived:
+                  type: "boolean"
+                entityId:
+                  type: "string"
+                entityType:
+                  type: "string"
+                includeGuestAccess:
+                  type: "boolean"
+                principalUrns:
+                  items:
+                    type: "string"
+                  type: "array"
+                profile:
+                  type: "string"
+                seedFolders:
+                  items:
+                    type: "string"
+                  type: "array"
+              required:
+                - "profile"
+                - "entityType"
+                - "entityId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  driveId:
+                    type: "string"
+                  jcsDigest:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  profileCode:
+                    type: "string"
+                  rootNodeId:
+                    type: "string"
+                  seedFolders:
+                    items:
+                      type: "string"
+                    type: "array"
+                required:
+                  - "driveId"
+                  - "rootNodeId"
+                  - "profileCode"
+                  - "seedFolders"
+                  - "jcsDigest"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/erasure-jobs":
+    post:
+      operationId: "files.nodes.request_erasure"
+      summary: "Evaluate LegalHolds and perform Phase 1 DEK crypto-shredding for 152-FZ erasure."
+      x-idempotency-policy: "required_jcs_30d"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:acda38c61b97db9b33690e08f0514f3683fdd1333a5a899727b68d6a296ddf61"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                legalBasis:
+                  type: "string"
+                nodeIds:
+                  items:
+                    type: "string"
+                  type: "array"
+                orchestratorRunId:
+                  type: "string"
+                pitrHorizonHours:
+                  type:
+                    - "integer"
+                    - "null"
+                statutoryDeadlineAt:
+                  type: "string"
+                subjectPersonId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "orchestratorRunId"
+                - "legalBasis"
+                - "statutoryDeadlineAt"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  blockedTargetIds:
+                    items:
+                      type: "string"
+                    type: "array"
+                  dekShredLsn:
+                    type:
+                      - "string"
+                      - "null"
+                  erasureJobId:
+                    type: "string"
+                  jcsDigest:
+                    type: "string"
+                  pitrSafeAfterIso:
+                    type:
+                      - "string"
+                      - "null"
+                  shreddedTargetIds:
+                    items:
+                      type: "string"
+                    type: "array"
+                  state:
+                    type: "string"
+                required:
+                  - "erasureJobId"
+                  - "state"
+                  - "shreddedTargetIds"
+                  - "blockedTargetIds"
+                  - "jcsDigest"
+                type: "object"
+  "/api/v1/files/folders":
+    post:
+      operationId: "files.folders.create"
+      summary: "Create a folder inside an authorized DocumentVault drive."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:5d8d08e4a5ee2919b80845e504048c399e7e2dc29de2801cff773d741bdcc087"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                driveId:
+                  type: "string"
+                name:
+                  type: "string"
+                parentId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "driveId"
+                - "name"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  driveId:
+                    type: "string"
+                  name:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  parentId:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "nodeId"
+                  - "driveId"
+                  - "name"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/folders/{folderId}/nodes":
+    get:
+      operationId: "files.folders.list"
+      summary: "List up to 100 visible entries inside a DocumentVault folder (RLS + ACL filtered)."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:03827adde4ebe02c9953500f249077f0a0ed2dccfa6f47a7d4c2d7180c3156a2"
+      parameters:
+        - name: "after"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "driveId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "folderId"
+          in: "path"
+          required: true
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/FolderChildDto"
+                    type: "array"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/files/legal-holds":
+    post:
+      operationId: "files.legal_hold.place"
+      summary: "Place a statutory 402-FZ or litigation legal hold with mandatory HITL confirmation."
+      x-idempotency-policy: "required_jcs_7d"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:6bdf176483f76e717b5e6e48338e7b39cbbf03fef1209d39385e30a00dc02d8e"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                confirmationToken:
+                  type:
+                    - "string"
+                    - "null"
+                externalRef:
+                  type:
+                    - "string"
+                    - "null"
+                hasComplianceCapability:
+                  type: "boolean"
+                holdCategory:
+                  type: "string"
+                isPledgeContract:
+                  type: "boolean"
+                legalBasisCode:
+                  type: "string"
+                reason:
+                  type: "string"
+                retainUntilIso:
+                  type:
+                    - "string"
+                    - "null"
+                retentionYears:
+                  type:
+                    - "integer"
+                    - "null"
+                scopeId:
+                  type: "string"
+                scopeType:
+                  type: "string"
+              required:
+                - "scopeType"
+                - "scopeId"
+                - "holdCategory"
+                - "legalBasisCode"
+                - "reason"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  holdCategory:
+                    type: "string"
+                  jcsDigest:
+                    type: "string"
+                  legalHoldId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  retainUntilIso:
+                    type:
+                      - "string"
+                      - "null"
+                  status:
+                    type: "string"
+                required:
+                  - "legalHoldId"
+                  - "status"
+                  - "holdCategory"
+                  - "jcsDigest"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/legal-holds/{holdId}/release":
+    post:
+      operationId: "files.legal_hold.release"
+      summary: "Release an active legal hold with 4-eyes SoD and HITL confirmation."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:2bb16290f67fc7ddbbbf31950faa41f62069ed6b678b24d12fc7124aa1a26981"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                confirmationToken:
+                  type:
+                    - "string"
+                    - "null"
+                dualControlApproverId:
+                  type: "string"
+                holdId:
+                  type: "string"
+                releaseReason:
+                  type: "string"
+              required:
+                - "holdId"
+                - "dualControlApproverId"
+                - "releaseReason"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  jcsDigest:
+                    type: "string"
+                  legalHoldId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  releasedAtIso:
+                    type: "string"
+                  status:
+                    type: "string"
+                required:
+                  - "legalHoldId"
+                  - "status"
+                  - "releasedAtIso"
+                  - "jcsDigest"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/nodes/search":
+    get:
+      operationId: "files.nodes.search"
+      summary: "Search visible nodes up to 50 items with keyset pagination and <= 2500 token budget."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:9e92ac6f5b48e729e71f46028dcf7573c12b8562633f9eca31ffd1536cf79f10"
+      parameters:
+        - name: "after"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "driveId"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "query"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    items:
+                      "$ref": "#/components/schemas/SearchNodeItemDto"
+                    type: "array"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "items"
+                type: "object"
+  "/api/v1/files/nodes/{nodeId}":
+    get:
+      operationId: "files.nodes.get_meta"
+      summary: "Read metadata, SHA-256, and LegalHold status of one visible Vault node (0 S3 I/O)."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:a7a6dcfa245677659651fd12811666cba36aad5088747139566af8b0055bc88e"
+      parameters:
+        - name: "nodeId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  byteSize:
+                    type:
+                      - "integer"
+                      - "null"
+                  driveId:
+                    type: "string"
+                  kind:
+                    type: "string"
+                  legalHoldActive:
+                    type: "boolean"
+                  mimeType:
+                    type:
+                      - "string"
+                      - "null"
+                  name:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  sha256:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "nodeId"
+                  - "driveId"
+                  - "name"
+                  - "kind"
+                  - "legalHoldActive"
+                type: "object"
+  "/api/v1/files/nodes/{nodeId}/copy-to-entity-drive":
+    post:
+      operationId: "files.nodes.copy_to_entity_drive"
+      summary: "Copy a readable Vault node into an EntityDrive via CoW blob_id reference (0 S3 copy)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:ce8b4c872f00548a6cebc27820ef6e24425e6baf33f8755afab9fee3077e157d"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                newName:
+                  type:
+                    - "string"
+                    - "null"
+                nodeId:
+                  type: "string"
+                quotaRemainingBytes:
+                  type:
+                    - "integer"
+                    - "null"
+                targetDriveId:
+                  type: "string"
+                targetParentId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "nodeId"
+                - "targetDriveId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  blobId:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  s3CopiesPerformed:
+                    type: "integer"
+                  targetDriveId:
+                    type: "string"
+                required:
+                  - "nodeId"
+                  - "targetDriveId"
+                  - "blobId"
+                  - "s3CopiesPerformed"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/nodes/{nodeId}/grants":
+    patch:
+      operationId: "files.nodes.update_grant"
+      summary: "Update a node ACL grant or TTL-bounded external share link with mandatory HITL confirmation."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:16ec0773a5108d05eb46c3fcacf55521320f055e5cb7b3b2fd77d5ad67e04276"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                confirmationToken:
+                  type:
+                    - "string"
+                    - "null"
+                externalShareTtlIso:
+                  type:
+                    - "string"
+                    - "null"
+                grantRole:
+                  type: "string"
+                nodeId:
+                  type: "string"
+                subjectId:
+                  type: "string"
+                subjectKind:
+                  type: "string"
+              required:
+                - "nodeId"
+                - "subjectKind"
+                - "subjectId"
+                - "grantRole"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  externalShareTtlIso:
+                    type:
+                      - "string"
+                      - "null"
+                  grantRole:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  outboxEvents:
+                    items:
+                      type: "string"
+                    type: "array"
+                  subjectId:
+                    type: "string"
+                  subjectKind:
+                    type: "string"
+                required:
+                  - "nodeId"
+                  - "subjectKind"
+                  - "subjectId"
+                  - "grantRole"
+                  - "outboxEvents"
+                type: "object"
+  "/api/v1/files/nodes/{nodeId}/move":
+    post:
+      operationId: "files.nodes.move"
+      summary: "Move a Vault node to another folder/drive with HITL confirmation and LegalHold enforcement."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:5cc051bb73826282c4b600ae348cec7e4a3810f286c3276362b68851271c6ebc"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                confirmationToken:
+                  type:
+                    - "string"
+                    - "null"
+                newName:
+                  type:
+                    - "string"
+                    - "null"
+                nodeId:
+                  type: "string"
+                targetDriveId:
+                  type: "string"
+                targetParentId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "nodeId"
+                - "targetDriveId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  nodeId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  targetDriveId:
+                    type: "string"
+                  targetParentId:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "nodeId"
+                  - "targetDriveId"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/nodes/{nodeId}/promote":
+    post:
+      operationId: "files.nodes.promote_from_personal_drive"
+      summary: "Promote a node from PersonalDrive to ProjectDrive or EntityDrive without copying S3 blobs."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:9684ad2fd881bf1d3c8cbef7fd7cc4410a9dbe154b1aa421559cacba18ef919a"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                newName:
+                  type:
+                    - "string"
+                    - "null"
+                nodeId:
+                  type: "string"
+                targetDriveId:
+                  type: "string"
+                targetParentId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "nodeId"
+                - "targetDriveId"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  blobId:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  s3CopiesPerformed:
+                    type: "integer"
+                  targetDriveId:
+                    type: "string"
+                  targetProfile:
+                    type: "string"
+                required:
+                  - "nodeId"
+                  - "targetDriveId"
+                  - "targetProfile"
+                  - "blobId"
+                  - "s3CopiesPerformed"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/files/uploads/sessions":
+    post:
+      operationId: "files.uploads.create_session"
+      summary: "Create a 4 MiB chunked TUS 1.0.0 upload session (0 S3/ClamAV I/O)."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:28aa3faf0a4a88b1cee117be262c0e060268e8f2c267ee19f95acdf799e54b56"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                byteSize:
+                  type: "integer"
+                callerService:
+                  type: "string"
+                clientUploadKey:
+                  type: "string"
+                driveId:
+                  type: "string"
+                mimeType:
+                  type: "string"
+                name:
+                  type: "string"
+                parentId:
+                  type:
+                    - "string"
+                    - "null"
+                quotaRemainingBytes:
+                  type:
+                    - "integer"
+                    - "null"
+                sha256:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "driveId"
+                - "byteSize"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  chunkSizeBytes:
+                    type: "integer"
+                  expiresAt:
+                    type: "string"
+                  jcsDigest:
+                    type: "string"
+                  uploadId:
+                    type: "string"
+                  uploadToken:
+                    type: "string"
+                required:
+                  - "uploadId"
+                  - "uploadToken"
+                  - "expiresAt"
+                  - "chunkSizeBytes"
+                  - "jcsDigest"
+                type: "object"
+  "/api/v1/sheets/workbooks":
+    post:
+      operationId: "files.nodes.create_univer_sheet"
+      summary: "Create a Univer spreadsheet workbook node with unitId."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:44df4aa7ba6621b2d08308c513849fea00a219748ab263ccd4df6d38e1d8e2a4"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                driveId:
+                  type: "string"
+                name:
+                  type: "string"
+                parentId:
+                  type:
+                    - "string"
+                    - "null"
+                unitId:
+                  type:
+                    - "string"
+                    - "null"
+              required:
+                - "driveId"
+                - "name"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  jcsDigest:
+                    type: "string"
+                  loadMethod:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  outboxEvents:
+                    items:
+                      type: "string"
+                    type: "array"
+                  unitId:
+                    type: "string"
+                required:
+                  - "nodeId"
+                  - "unitId"
+                  - "loadMethod"
+                  - "jcsDigest"
+                  - "outboxEvents"
+                type: "object"
+  "/api/v1/sheets/workbooks/{nodeId}/export-csv":
+    post:
+      operationId: "sheets.ranges.export_csv"
+      summary: "Export up to 2,000 spreadsheet rows to CSV with CWE-1236 formula neutralization."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "optional_elicitation"
+      x-contract-hash: "jcs-sha256-v1:92275c93e69283dae9ce2bfe2b054f82e274a528da0ea01ce39140cf74756b79"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                nodeId:
+                  type: "string"
+                range:
+                  type: "string"
+                sheetId:
+                  type: "string"
+              required:
+                - "nodeId"
+                - "sheetId"
+                - "range"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  csvContent:
+                    type: "string"
+                  nodeId:
+                    type: "string"
+                  outboxEvent:
+                    type: "string"
+                  rowCount:
+                    type: "integer"
+                required:
+                  - "nodeId"
+                  - "rowCount"
+                  - "csvContent"
+                  - "outboxEvent"
+                type: "object"
+  "/api/v1/templates":
+    get:
+      operationId: "templates.templates.list"
+      summary: "List system (KS-2, KS-3, T-13, UPD, Invoice) and company document templates."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:6aded9e1728679d2c0fe31d097f4a773d9f50f3989ce40e7f0fa29d6cda9c143"
+      parameters:
+        - name: "after"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "engine"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "entityType"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "includeSystem"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  templates:
+                    items:
+                      additionalProperties:
+                        anyOf:
+                          - type: "string"
+                          - type: "boolean"
+                          - items:
+                              type: "string"
+                            type: "array"
+                      type: "object"
+                    type: "array"
+                  totalReturned:
+                    type: "integer"
+                required:
+                  - "templates"
+                  - "totalReturned"
+                type: "object"
+  "/api/v1/templates/{templateId}/render":
+    post:
+      operationId: "templates.templates.render_from_entity"
+      summary: "Render a document template from an entity into EntityDrive in pdf_a2b or docx format."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "required_confirmation_gate"
+      x-contract-hash: "jcs-sha256-v1:bf4f406a41f155b9080145bd7da5c3d62f2fd1f30725885a2269e9ffb6e6ce24"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                entityId:
+                  type: "string"
+                entityType:
+                  type: "string"
+                outputFormat:
+                  type: "string"
+                payloadJson:
+                  type: "string"
+                templateId:
+                  type: "string"
+              required:
+                - "templateId"
+                - "entityType"
+                - "entityId"
+              type: "object"
+      responses:
+        "202":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  byteSize:
+                    type: "integer"
+                  httpStatus:
+                    type: "integer"
+                  maxOutputTokens:
+                    type: "integer"
+                  nodeId:
+                    type:
+                      - "string"
+                      - "null"
+                  outboxEvents:
+                    items:
+                      type: "string"
+                    type: "array"
+                  outputFormat:
+                    type: "string"
+                  renderJobId:
+                    type: "string"
+                  revisionId:
+                    type:
+                      - "string"
+                      - "null"
+                  sha256:
+                    type:
+                      - "string"
+                      - "null"
+                  status:
+                    type: "string"
+                  vaulterRef:
+                    type:
+                      - "string"
+                      - "null"
+                required:
+                  - "renderJobId"
+                  - "status"
+                  - "httpStatus"
+                  - "outputFormat"
+                  - "byteSize"
+                  - "maxOutputTokens"
+                  - "outboxEvents"
+                type: "object"
+  "/api/v1/templates/{templateId}/variables":
+    get:
+      operationId: "templates.templates.describe_variables"
+      summary: "Return JSON Schema of template variables and EntityRegistry auto-mapping."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:0378d567dc817bad819fede4e7f9cf7fa45ba86bd57662c76b3a1d0ac48d61c0"
+      parameters:
+        - name: "templateId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  code:
+                    type: "string"
+                  engine:
+                    type: "string"
+                  entityMapping:
+                    additionalProperties:
+                      type: "string"
+                    type: "object"
+                  entityScope:
+                    type: "string"
+                  templateId:
+                    type: "string"
+                  variablesSchema:
+                    additionalProperties:
+                      anyOf:
+                        - type: "string"
+                        - type: "boolean"
+                        - items:
+                            type: "string"
+                          type: "array"
+                        - additionalProperties:
+                            additionalProperties:
+                              anyOf:
+                                - type: "string"
+                                - type: "integer"
+                                - items:
+                                    type: "string"
+                                  type: "array"
+                                - additionalProperties:
+                                    type: "string"
+                                  type: "object"
+                            type: "object"
+                          type: "object"
+                    type: "object"
+                required:
+                  - "templateId"
+                  - "code"
+                  - "engine"
+                  - "entityScope"
+                  - "variablesSchema"
+                  - "entityMapping"
+                type: "object"
+components:
+  schemas:
+    FolderChildDto:
+      additionalProperties: false
+      properties:
+        byteSize:
+          type:
+            - "integer"
+            - "null"
+        kind:
+          type: "string"
+        mimeType:
+          type:
+            - "string"
+            - "null"
+        name:
+          type: "string"
+        nodeId:
+          type: "string"
+      required:
+        - "nodeId"
+        - "name"
+        - "kind"
+      type: "object"
+    SearchNodeItemDto:
+      additionalProperties: false
+      properties:
+        byteSize:
+          type:
+            - "integer"
+            - "null"
+        driveId:
+          type: "string"
+        kind:
+          type: "string"
+        mimeType:
+          type:
+            - "string"
+            - "null"
+        name:
+          type: "string"
+        nodeId:
+          type: "string"
+      required:
+        - "nodeId"
+        - "driveId"
+        - "name"
+        - "kind"
+      type: "object"

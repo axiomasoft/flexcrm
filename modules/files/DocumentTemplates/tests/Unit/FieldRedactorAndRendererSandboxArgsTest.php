@@ -65,12 +65,63 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
         }
     }
 
+    public function testFieldRedactorMasksNestedAssociativeMapLeavesWithoutLeakingPii(): void
+    {
+        $redactor = new FieldRedactor();
+
+        // Case A: Nested associative map outside STRUCTURAL_CONTAINERS with explicit read_only rule and no dotted child rules
+        $policy = [
+            'number' => 'read_only',
+            'metadata' => 'read_only',
+            'phone' => ['mode' => 'masked', 'mask_pattern' => 'phone_last4'],
+            'email' => ['mode' => 'masked', 'mask_pattern' => 'email_domain'],
+            'secret_margin' => 'hidden',
+            'contact' => 'read_write',
+            'contact.mobile' => ['mode' => 'masked', 'mask_pattern' => 'phone_last4'],
+            'contact.internal_note' => 'hidden',
+            'contact.label' => 'read_only',
+        ];
+
+        $payload = [
+            'number' => 'ACT-77',
+            'metadata' => [
+                'phone' => '+7 (916) 555-88-99',
+                'email' => 'boss@secret-corp.ru',
+                'secret_margin' => '42%',
+                'number' => 'META-1',
+            ],
+            'contact' => [
+                'mobile' => '+7 (903) 111-22-33',
+                'internal_note' => 'TOP_SECRET_NOTE',
+                'label' => 'Primary',
+            ],
+        ];
+
+        $redacted = $redactor->redactPayload('commerce.invoice', $payload, $policy);
+
+        self::assertSame('***8899', $redacted['metadata']['phone']);
+        self::assertSame('***@secret-corp.ru', $redacted['metadata']['email']);
+        self::assertSame('META-1', $redacted['metadata']['number']);
+        self::assertArrayNotHasKey('secret_margin', $redacted['metadata']);
+
+        self::assertSame('***2233', $redacted['contact']['mobile']);
+        self::assertSame('Primary', $redacted['contact']['label']);
+        self::assertArrayNotHasKey('internal_note', $redacted['contact']);
+
+        $encoded = $redactor->encodeTypstPayloadInput('commerce.invoice', $payload, $policy);
+        self::assertStringNotContainsString('555-88-99', $encoded);
+        self::assertStringNotContainsString('boss@secret-corp.ru', $encoded);
+        self::assertStringNotContainsString('42%', $encoded);
+        self::assertStringNotContainsString('111-22-33', $encoded);
+        self::assertStringNotContainsString('TOP_SECRET_NOTE', $encoded);
+    }
+
     public function testFieldRedactorBlocksExplicitHiddenFieldInjectionIntoTypst(): void
     {
         $redactor = new FieldRedactor();
 
         try {
-            $redactor->encodeTypstPayloadInput(
+            (void) $redactor->encodeTypstPayloadInput(
                 'sales.deal',
                 ['number' => 'D-1', 'salary' => '250000.00'],
                 ['number' => 'read_only', 'salary' => 'hidden'],
@@ -85,8 +136,24 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
 
     public function testRendererSandboxBuildsHardenedBwrapCommandsAndVerifiesCgroupV2Limits(): void
     {
+        $cgroupReader = static fn (string $p): string => match ($p) {
+            '/sys/fs/cgroup/flexcrm_render.slice/memory.max' => "6442450944\n",
+            '/sys/fs/cgroup/flexcrm_render.slice/memory.swap.max' => "0\n",
+            '/sys/fs/cgroup/flexcrm_render.slice/typst-1/memory.max',
+            '/sys/fs/cgroup/flexcrm_render.slice/typst-2/memory.max' => "268435456\n",
+            '/sys/fs/cgroup/flexcrm_render.slice/typst-1/memory.swap.max',
+            '/sys/fs/cgroup/flexcrm_render.slice/typst-2/memory.swap.max' => "0\n",
+            '/sys/fs/cgroup/flexcrm_render.slice/typst-1/pids.max',
+            '/sys/fs/cgroup/flexcrm_render.slice/typst-2/pids.max' => "32\n",
+            '/sys/fs/cgroup/flexcrm_render.slice/lo-3/memory.max' => "805306368\n",
+            '/sys/fs/cgroup/flexcrm_render.slice/lo-3/memory.swap.max' => "0\n",
+            '/sys/fs/cgroup/flexcrm_render.slice/lo-3/pids.max' => "64\n",
+            default => '0',
+        };
+
         $sandbox = new RendererSandbox(
             idleTxGuard: static fn (?ConnectionInterface $db): null => IdleTxGuard::assertZeroTransactions($db),
+            cgroupFileReader: $cgroupReader,
         );
 
         $typstCmd = $sandbox->buildTypstCommand(
@@ -98,14 +165,23 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
 
         self::assertSame('env', $typstCmd[0]);
         self::assertSame('-i', $typstCmd[1]);
-        self::assertContains('bwrap', $typstCmd);
+        self::assertSame('bwrap', $typstCmd[2]);
         self::assertContains('--unshare-all', $typstCmd);
         self::assertContains('--new-session', $typstCmd);
         self::assertContains('--die-with-parent', $typstCmd);
+        self::assertContains('--clearenv', $typstCmd);
+        self::assertContains('--setenv', $typstCmd);
+        self::assertContains('C.UTF-8', $typstCmd);
+        self::assertContains('--tmpfs', $typstCmd);
         self::assertContains('--pdf-standard', $typstCmd);
         self::assertContains('a-2b', $typstCmd);
         self::assertContains('--root', $typstCmd);
         self::assertContains('payload={"number":"KS-1"}', $typstCmd);
+        // --setenv must come AFTER --clearenv so env vars survive inside bwrap
+        self::assertGreaterThan(
+            array_search('--clearenv', $typstCmd, true),
+            array_search('--setenv', $typstCmd, true),
+        );
 
         $typstCgroup = $sandbox->cgroupSpec('typst', 8);
         self::assertSame('/sys/fs/cgroup/flexcrm_render.slice', $typstCgroup['slice']);
@@ -120,26 +196,90 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
             '/work/render-root',
             ['batch/a.docx', 'batch/b.docx', 'batch/c.docx', 'batch/d.docx'],
             slotId: 4,
+            outDir: '/tmp/lo_out',
+            hostOutDir: '/tmp/host_lo_out_4',
         );
         self::assertSame('env', $loCmd[0]);
         self::assertSame('-i', $loCmd[1]);
-        self::assertContains('bwrap', $loCmd);
+        self::assertSame('bwrap', $loCmd[2]);
+        self::assertContains('--clearenv', $loCmd);
+        self::assertContains('--tmpfs', $loCmd);
+        self::assertContains('--dir', $loCmd);
+        self::assertContains('/tmp/lo_profile_4', $loCmd);
+        self::assertContains('--bind', $loCmd);
+        self::assertContains('/tmp/host_lo_out_4', $loCmd);
+        self::assertContains('/tmp/lo_out', $loCmd);
         self::assertContains('-env:UserInstallation=file:///tmp/lo_profile_4', $loCmd);
+        self::assertGreaterThan(
+            array_search('--clearenv', $loCmd, true),
+            array_search('--setenv', $loCmd, true),
+        );
 
         $loCgroup = $sandbox->cgroupSpec('libreoffice', 4);
         self::assertSame(805_306_368, $loCgroup['memory_max']);
         self::assertSame(64, $loCgroup['pids_max']);
         self::assertSame(45, $loCgroup['timeout_seconds']);
 
-        $verified = $sandbox->verifyCgroupLimits('typst', 1, static fn (string $p): string => match ($p) {
-            '/sys/fs/cgroup/flexcrm_render.slice/memory.max' => "6442450944\n",
-            '/sys/fs/cgroup/flexcrm_render.slice/memory.swap.max' => "0\n",
-            '/sys/fs/cgroup/flexcrm_render.slice/typst-1/memory.max' => "268435456\n",
-            '/sys/fs/cgroup/flexcrm_render.slice/typst-1/memory.swap.max' => "0\n",
-            '/sys/fs/cgroup/flexcrm_render.slice/typst-1/pids.max' => "32\n",
-            default => '0',
-        });
+        $verified = $sandbox->verifyCgroupLimits('typst', 1, $cgroupReader);
         self::assertSame(0, $verified['memory_swap_max']);
+
+        // renderTypst attaches process to cgroup v2 slot and strips FLS-hidden fields
+        $capturedTypstExec = null;
+        $typstOut = $sandbox->renderTypst(
+            'construction.act',
+            '/work/render-root',
+            'ks-2.typ',
+            ['number' => 'KS-9', 'secret_margin' => '42%'],
+            ['number' => 'read_only', 'secret_margin' => 'hidden'],
+            executor: static function (array $cmd, int $timeout, string $slotCgroup) use (&$capturedTypstExec): string {
+                $capturedTypstExec = ['cmd' => $cmd, 'timeout' => $timeout, 'slot' => $slotCgroup];
+
+                return '%PDF-1.7';
+            },
+            slotId: 2,
+        );
+        self::assertSame('%PDF-1.7', $typstOut);
+        self::assertNotNull($capturedTypstExec);
+        self::assertSame('/sys/fs/cgroup/flexcrm_render.slice/typst-2', $capturedTypstExec['slot']);
+        self::assertSame('/bin/sh', $capturedTypstExec['cmd'][0]);
+        self::assertStringContainsString('cgroup.procs', $capturedTypstExec['cmd'][2]);
+        self::assertSame('/sys/fs/cgroup/flexcrm_render.slice/typst-2', $capturedTypstExec['cmd'][4]);
+        self::assertContains('--clearenv', $capturedTypstExec['cmd']);
+
+        // renderLibreOfficeBatch verifies cgroup limits and executes inside lo-3 cgroup
+        $capturedLoExec = null;
+        $loResult = $sandbox->renderLibreOfficeBatch(
+            '/work/render-root',
+            ['batch/a.docx'],
+            pendingQueueDepth: 0,
+            executor: static function (array $cmd, int $timeout, string $slotCgroup) use (&$capturedLoExec): string {
+                $capturedLoExec = ['cmd' => $cmd, 'timeout' => $timeout, 'slot' => $slotCgroup];
+
+                return '%PDF-LO';
+            },
+            slotId: 3,
+        );
+        self::assertSame('completed', $loResult['status']);
+        self::assertNotNull($capturedLoExec);
+        self::assertSame('/sys/fs/cgroup/flexcrm_render.slice/lo-3', $capturedLoExec['slot']);
+        self::assertSame('/sys/fs/cgroup/flexcrm_render.slice/lo-3', $capturedLoExec['cmd'][4]);
+
+        // Unbounded or missing cgroup control file must fail closed with 503
+        try {
+            (void) $sandbox->renderTypst(
+                'construction.act',
+                '/work/render-root',
+                'ks-2.typ',
+                ['number' => 'KS-9'],
+                ['number' => 'read_only'],
+                executor: static fn (): string => '%PDF',
+                slotId: 1,
+                cgroupReader: static fn (string $p): string|false => str_ends_with($p, 'memory.swap.max') ? "max\n" : false,
+            );
+            self::fail('Expected missing/unbounded cgroup limits to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(503, $problem->httpStatus());
+        }
     }
 
     public function testRendererSandboxRejectsPathEscapeActiveTxAndQueueOverflow(): void
@@ -149,7 +289,7 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
         // 1. Path traversal outside --root must fail closed
         foreach (['../etc/passwd', 'sub/../../secret.typ', '/etc/passwd'] as $badPath) {
             try {
-                $sandbox->buildTypstCommand('/work/render-root', $badPath, '{}');
+                (void) $sandbox->buildTypstCommand('/work/render-root', $badPath, '{}');
                 self::fail('Expected path traversal outside --root to fail: '.$badPath);
             } catch (DomainProblem $problem) {
                 self::assertSame('templates.template_security_violation', $problem->errorCode);
@@ -174,7 +314,7 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
 
         // 3. Batch > 4 .docx fails closed
         try {
-            $sandbox->buildLibreOfficeCommand('/work/render-root', ['1.docx', '2.docx', '3.docx', '4.docx', '5.docx']);
+            (void) $sandbox->buildLibreOfficeCommand('/work/render-root', ['1.docx', '2.docx', '3.docx', '4.docx', '5.docx']);
             self::fail('Expected batch > 4 to fail.');
         } catch (DomainProblem $problem) {
             self::assertSame(422, $problem->httpStatus());
@@ -209,7 +349,7 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
         );
         self::assertTrue(TransactionState::isOpen($activeDb));
         try {
-            $txSandbox->renderTypst('sales.deal', '/work/render-root', 'ks-2.typ', ['number' => '1'], ['number' => 'read_only']);
+            (void) $txSandbox->renderTypst('sales.deal', '/work/render-root', 'ks-2.typ', ['number' => '1'], ['number' => 'read_only']);
             self::fail('Expected active TX to fail S04 guard.');
         } catch (DomainProblem $problem) {
             self::assertSame(503, $problem->httpStatus());
@@ -223,9 +363,15 @@ final class FieldRedactorAndRendererSandboxArgsTest extends TestCase
 
         self::assertStringContainsString('ARG TYPST_VERSION=0.13.1', $dockerfile);
         self::assertStringContainsString('ARG LIBREOFFICE_VERSION=26.2.7.2', $dockerfile);
+        self::assertMatchesRegularExpression('/ARG LIBREOFFICE_SHA256_AMD64=[0-9a-f]{64}/', $dockerfile);
+        self::assertMatchesRegularExpression('/ARG LIBREOFFICE_SHA256_ARM64=[0-9a-f]{64}/', $dockerfile);
+        self::assertMatchesRegularExpression('/ARG NODE_SHA256_AMD64=[0-9a-f]{64}/', $dockerfile);
+        self::assertMatchesRegularExpression('/ARG NODE_SHA256_ARM64=[0-9a-f]{64}/', $dockerfile);
         self::assertStringContainsString('downloadarchive.documentfoundation.org', $dockerfile);
         self::assertStringContainsString('sha256sum --check --strict', $dockerfile);
         self::assertStringContainsString('bubblewrap', $dockerfile);
+        self::assertStringNotContainsString('${LO_URL}.sha256', $dockerfile);
+        self::assertStringNotContainsString('SHASUMS256.txt', $dockerfile);
         self::assertStringNotContainsString('libreoffice-core-nogui', $dockerfile);
         self::assertStringNotContainsString('libreoffice-writer-nogui', $dockerfile);
         self::assertStringNotContainsString('libreoffice-calc-nogui', $dockerfile);

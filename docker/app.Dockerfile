@@ -277,12 +277,14 @@ BUILD
 # ── 6. Files Embedded Renderer Worker / cell-files-heavy (Node >= 26.13.1 + libatomic1 + Typst + LO >= 26.2.7) ─
 FROM php-base AS files-worker
 ARG NODE_VERSION=26.13.1
+ARG NODE_SHA256_AMD64=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+ARG NODE_SHA256_ARM64=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
 ARG TYPST_VERSION=0.13.1
 ARG TYPST_SHA256_AMD64=7d214bfeffc2e585dc422d1a09d2b144969421281e8c7f5d784b65fc69b5673f
-ARG TYPST_SHA256_ARM64=5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee
+ARG TYPST_SHA256_ARM64=4f5b7ee6e57fb639019ee0f6bffcf940edad228ede6ff5269a9f05a1544ceed4
 ARG LIBREOFFICE_VERSION=26.2.7.2
-ARG LIBREOFFICE_SHA256_AMD64=
-ARG LIBREOFFICE_SHA256_ARM64=
+ARG LIBREOFFICE_SHA256_AMD64=f57b3451b77f7b417ee654346acd77478800f2ea9685ea9ee4d1f15476f12958
+ARG LIBREOFFICE_SHA256_ARM64=0d0791e902e7d87f59b0461944b8b949569027f26137b68493d2be08b614e89c
 ENV FLEXCRM_CELL=files \
     FLEXCRM_PHP_MEMORY_LIMIT=256M \
     FLEXCRM_MAX_CONCURRENT_RENDERERS=2
@@ -298,15 +300,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xz-utils \
     && ARCH="$(dpkg --print-architecture)" \
     && case "$ARCH" in \
-         amd64) LO_ARCH=x86_64; LO_PLATFORM=x86-64; LO_SHA256="${LIBREOFFICE_SHA256_AMD64}"; TYPST_ARCH=x86_64-unknown-linux-musl; TYPST_SHA256="${TYPST_SHA256_AMD64}"; NODE_ARCH=x64 ;; \
-         arm64) LO_ARCH=aarch64; LO_PLATFORM=aarch64; LO_SHA256="${LIBREOFFICE_SHA256_ARM64}"; TYPST_ARCH=aarch64-unknown-linux-musl; TYPST_SHA256="${TYPST_SHA256_ARM64}"; NODE_ARCH=arm64 ;; \
+         amd64) LO_ARCH=x86_64; LO_PLATFORM=x86-64; LO_SHA256="${LIBREOFFICE_SHA256_AMD64}"; TYPST_ARCH=x86_64-unknown-linux-musl; TYPST_SHA256="${TYPST_SHA256_AMD64}"; NODE_ARCH=x64; NODE_SHA256="${NODE_SHA256_AMD64}" ;; \
+         arm64) LO_ARCH=aarch64; LO_PLATFORM=aarch64; LO_SHA256="${LIBREOFFICE_SHA256_ARM64}"; TYPST_ARCH=aarch64-unknown-linux-musl; TYPST_SHA256="${TYPST_SHA256_ARM64}"; NODE_ARCH=arm64; NODE_SHA256="${NODE_SHA256_ARM64}" ;; \
          *) exit 1 ;; \
        esac \
+    && printf '%s' "$LO_SHA256" | grep -Eq '^[0-9a-f]{64}$' \
+    && printf '%s' "$NODE_SHA256" | grep -Eq '^[0-9a-f]{64}$' \
+    && printf '%s' "$TYPST_SHA256" | grep -Eq '^[0-9a-f]{64}$' \
     && LO_TAR="LibreOffice_${LIBREOFFICE_VERSION}_Linux_${LO_PLATFORM}_deb.tar.gz" \
     && LO_URL="https://downloadarchive.documentfoundation.org/libreoffice/old/${LIBREOFFICE_VERSION}/deb/${LO_ARCH}/${LO_TAR}" \
     && curl -fsSL --retry 3 "$LO_URL" -o /tmp/libreoffice.tar.gz \
-    && if [ -z "$LO_SHA256" ]; then LO_SHA256="$(curl -fsSL --retry 3 "${LO_URL}.sha256" | awk 'NR==1 {print $1}')"; fi \
-    && test -n "$LO_SHA256" \
     && printf '%s  /tmp/libreoffice.tar.gz\n' "$LO_SHA256" | sha256sum --check --strict \
     && mkdir /tmp/libreoffice \
     && tar -xzf /tmp/libreoffice.tar.gz --strip-components=1 -C /tmp/libreoffice \
@@ -315,9 +318,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && INSTALLED_LO="$(/usr/local/libexec/libreoffice --version | awk '/^LibreOffice / {print $2}')" \
     && test -n "$INSTALLED_LO" && dpkg --compare-versions "$INSTALLED_LO" ge 26.2.7 \
     && rm -rf /tmp/libreoffice /tmp/libreoffice.tar.gz \
-    && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o /tmp/node.tar.xz \
-    && NODE_SHA256="$(curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" | awk -v f="node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" '$2 == f {print $1; exit}')" \
-    && test -n "$NODE_SHA256" \
+    && curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o /tmp/node.tar.xz \
     && printf '%s  /tmp/node.tar.xz\n' "$NODE_SHA256" | sha256sum --check --strict \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm -f /tmp/node.tar.xz \

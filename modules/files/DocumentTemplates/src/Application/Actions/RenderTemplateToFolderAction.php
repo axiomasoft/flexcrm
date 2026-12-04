@@ -47,6 +47,9 @@ final readonly class RenderTemplateToFolderAction
      * @param ?Closure(string, string, string): array<string, mixed> $streamEncryptor
      * @param ?Closure(array<string, mixed>, OperationContext): array<string, mixed> $revisionCommitter
      * @param ?Closure(string, string, OperationContext): void $failureRecorder
+     * @param ?Closure(): void $idleTxAsserter
+     * @param ?Closure(string, string, string, ?string, OperationContext): array{fls_policy?: array<string, mixed>, requested_fields?: list<string>} $flsPolicyResolver
+     * @param ?Closure(): int $queueDepthProvider
      */
     public function __construct(
         private FieldRedactor $redactor = new FieldRedactor(),
@@ -54,6 +57,9 @@ final readonly class RenderTemplateToFolderAction
         private ?Closure $streamEncryptor = null,
         private ?Closure $revisionCommitter = null,
         private ?Closure $failureRecorder = null,
+        private ?Closure $idleTxAsserter = null,
+        private ?Closure $flsPolicyResolver = null,
+        private ?Closure $queueDepthProvider = null,
     ) {}
 
     #[\NoDiscard]
@@ -69,34 +75,50 @@ final readonly class RenderTemplateToFolderAction
             throw DocumentTemplatesProblems::fromCode('unsupported_render_format', 422, 'Output format must be pdf_a2b, docx, or pdf.');
         }
 
+        if ($this->idleTxAsserter === null
+            || $this->sandboxRenderer === null
+            || $this->streamEncryptor === null
+            || $this->revisionCommitter === null) {
+            throw DocumentTemplatesProblems::fromCode(
+                'renderer_unavailable',
+                503,
+                'RenderTemplateToFolderAction requires idleTxAsserter, sandboxRenderer, streamEncryptor, and revisionCommitter.',
+            );
+        }
+
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentTemplatesProblems::fromCode('scope_required', 403);
         $entityType = $input->sourceEntityType ?? 'crm.entity';
+
+        $flsSpec = $this->flsPolicyResolver !== null
+            ? ($this->flsPolicyResolver)($ctx->accountId->value, $companyId, $entityType, $input->sourceEntityId, $ctx)
+            : [];
+        /** @var array<string, mixed> $flsPolicy */
+        $flsPolicy = is_array($flsSpec['fls_policy'] ?? null) ? $flsSpec['fls_policy'] : [];
+        /** @var list<string> $requestedFields */
+        $requestedFields = is_array($flsSpec['requested_fields'] ?? null)
+            ? array_values(array_filter($flsSpec['requested_fields'], is_string(...)))
+            : [];
 
         $redactedPayload = $this->redactor->redactPayload(
             $entityType,
             $input->decodedPayload(),
-            $input->decodedFlsPolicy(),
-            $input->requestedFields,
+            $flsPolicy,
+            $requestedFields,
         );
 
-        $renderJobId = $input->renderJobId ?? $ctx->operationId->value;
+        $renderJobId = $ctx->operationId->value;
+        $queueDepth = $this->queueDepthProvider !== null ? ($this->queueDepthProvider)() : 0;
 
         try {
-            if ($this->sandboxRenderer !== null) {
-                $rendered = ($this->sandboxRenderer)(
-                    $input->templateCode,
-                    $input->outputFormat,
-                    $redactedPayload,
-                    $input->decodedFlsPolicy(),
-                    $input->pendingQueueDepth,
-                );
-            } else {
-                $rendered = [
-                    'status' => $input->pendingQueueDepth > 16 ? 'queued_async' : 'completed',
-                    'http_status' => $input->pendingQueueDepth > 16 ? 202 : 200,
-                    'bytes' => '%PDF-1.7',
-                ];
-            }
+            ($this->idleTxAsserter)();
+
+            $rendered = ($this->sandboxRenderer)(
+                $input->templateCode,
+                $input->outputFormat,
+                $redactedPayload,
+                $flsPolicy,
+                $queueDepth,
+            );
 
             if (($rendered['status'] ?? null) === 'queued_async' || ($rendered['http_status'] ?? 200) === 202) {
                 return new RenderTemplateToFolderOutput(
@@ -113,36 +135,37 @@ final readonly class RenderTemplateToFolderAction
                 );
             }
 
-            $rawBytes = (string) ($rendered['bytes'] ?? '%PDF-1.7');
-            $encrypted = $this->streamEncryptor !== null
-                ? ($this->streamEncryptor)($rawBytes, $ctx->accountId->value.':'.$companyId.':'.$renderJobId, $input->outputFormat)
-                : [
-                    'blob_id' => $renderJobId,
-                    'sha256_plain' => hash('sha256', $rawBytes),
-                    'byte_size' => strlen($rawBytes),
-                    'scan_status' => 'clean',
-                ];
+            if (! is_string($rendered['bytes'] ?? null) || $rendered['bytes'] === '') {
+                throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503, 'RendererSandbox returned empty output.');
+            }
+            $rawBytes = $rendered['bytes'];
+
+            ($this->idleTxAsserter)();
+
+            $encrypted = ($this->streamEncryptor)($rawBytes, $ctx->accountId->value.':'.$companyId.':'.$renderJobId, $input->outputFormat);
+            if (($encrypted['scan_status'] ?? 'pending') !== 'clean') {
+                throw DocumentTemplatesProblems::fromCode('blob_not_clean', 422, 'Encrypted render artifact did not pass malware scan.');
+            }
 
             $sha256 = (string) ($encrypted['sha256_plain'] ?? hash('sha256', $rawBytes));
             $byteSize = max(1, (int) ($encrypted['byte_size'] ?? strlen($rawBytes)));
             $blobId = (string) ($encrypted['blob_id'] ?? $renderJobId);
 
-            if ($this->revisionCommitter !== null) {
-                $commitResult = ($this->revisionCommitter)([
-                    'account_id' => $ctx->accountId->value,
-                    'company_id' => $companyId,
-                    'render_job_id' => $renderJobId,
-                    'target_drive_id' => strtolower($input->targetDriveId),
-                    'target_folder_node_id' => strtolower($input->targetFolderNodeId),
-                    'blob_id' => $blobId,
-                    'sha256' => $sha256,
-                    'byte_size' => $byteSize,
-                    'output_format' => $input->outputFormat,
-                    'file_name' => $input->fileName ?? ($input->templateCode.'.'.($input->outputFormat === 'docx' ? 'docx' : 'pdf')),
-                ], $ctx);
-                $vaulterRef = (string) ($commitResult['vaulter_ref'] ?? sprintf('vaulter:%s:%s:%s', $input->targetFolderNodeId, $renderJobId, $blobId));
-            } else {
-                $vaulterRef = sprintf('vaulter:%s:%s:%s', strtolower($input->targetFolderNodeId), $renderJobId, $blobId);
+            $commitResult = ($this->revisionCommitter)([
+                'account_id' => $ctx->accountId->value,
+                'company_id' => $companyId,
+                'render_job_id' => $renderJobId,
+                'target_drive_id' => strtolower($input->targetDriveId),
+                'target_folder_node_id' => strtolower($input->targetFolderNodeId),
+                'blob_id' => $blobId,
+                'sha256' => $sha256,
+                'byte_size' => $byteSize,
+                'output_format' => $input->outputFormat,
+                'file_name' => $input->templateCode.'.'.($input->outputFormat === 'docx' ? 'docx' : 'pdf'),
+            ], $ctx);
+            $vaulterRef = (string) ($commitResult['vaulter_ref'] ?? '');
+            if ($vaulterRef === '') {
+                throw DocumentTemplatesProblems::fromCode('commit_failed', 503, 'Revision committer did not return vaulter_ref.');
             }
 
             return new RenderTemplateToFolderOutput(
@@ -168,28 +191,18 @@ final readonly class RenderTemplateToFolderAction
 
 final readonly class RenderTemplateToFolderInput
 {
-    /**
-     * @param list<string> $requestedFields
-     */
     public function __construct(
         public string $templateCode,
         public string $targetDriveId,
         public string $targetFolderNodeId,
         public string $outputFormat = 'pdf_a2b',
         public string $payloadJson = '{}',
-        public string $flsPolicyJson = '{}',
-        public array $requestedFields = [],
         public ?string $sourceEntityType = null,
         public ?string $sourceEntityId = null,
-        public ?string $fileName = null,
-        public ?string $renderJobId = null,
-        public int $pendingQueueDepth = 0,
     ) {}
 
     /**
      * @param array<string, mixed> $payload
-     * @param array<string, mixed> $flsPolicy
-     * @param list<string> $requestedFields
      */
     public static function withArrayPayload(
         string $templateCode,
@@ -197,13 +210,8 @@ final readonly class RenderTemplateToFolderInput
         string $targetFolderNodeId,
         string $outputFormat = 'pdf_a2b',
         array $payload = [],
-        array $flsPolicy = [],
-        array $requestedFields = [],
         ?string $sourceEntityType = null,
         ?string $sourceEntityId = null,
-        ?string $fileName = null,
-        ?string $renderJobId = null,
-        int $pendingQueueDepth = 0,
     ): self {
         return new self(
             templateCode: $templateCode,
@@ -211,13 +219,8 @@ final readonly class RenderTemplateToFolderInput
             targetFolderNodeId: $targetFolderNodeId,
             outputFormat: $outputFormat,
             payloadJson: json_encode($payload === [] ? new \stdClass() : $payload, JSON_THROW_ON_ERROR),
-            flsPolicyJson: json_encode($flsPolicy === [] ? new \stdClass() : $flsPolicy, JSON_THROW_ON_ERROR),
-            requestedFields: $requestedFields,
             sourceEntityType: $sourceEntityType,
             sourceEntityId: $sourceEntityId,
-            fileName: $fileName,
-            renderJobId: $renderJobId,
-            pendingQueueDepth: $pendingQueueDepth,
         );
     }
 
@@ -227,16 +230,6 @@ final readonly class RenderTemplateToFolderInput
     public function decodedPayload(): array
     {
         $decoded = json_decode($this->payloadJson, true, flags: JSON_THROW_ON_ERROR);
-
-        return is_array($decoded) ? $decoded : [];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public function decodedFlsPolicy(): array
-    {
-        $decoded = json_decode($this->flsPolicyJson, true, flags: JSON_THROW_ON_ERROR);
 
         return is_array($decoded) ? $decoded : [];
     }

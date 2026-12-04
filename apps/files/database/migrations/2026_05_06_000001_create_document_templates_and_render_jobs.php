@@ -6,8 +6,6 @@ declare(strict_types=1);
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\Connection;
-use Illuminate\Support\Facades\DB;
 
 return new class extends FlexTenantMigration
 {
@@ -39,7 +37,9 @@ return new class extends FlexTenantMigration
 
     protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
     {
-        $db = $this->connection();
+        $this->prepareMigrationTransaction($db);
+        $rls = new RlsPolicyBuilder($db, 'files');
+
         $db->unprepared(<<<'SQL'
             CREATE TABLE files.doc_templates (
                 id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
@@ -190,21 +190,21 @@ return new class extends FlexTenantMigration
 
     protected function downTenant(ConnectionInterface $db): void
     {
-        $this->connection()->unprepared(
+        $this->prepareMigrationTransaction($db);
+        $db->unprepared(
             'DROP TABLE files.doc_render_jobs; DROP TABLE files.doc_templates, files.doc_template_versions;'
         );
     }
 
-    private function connection(): Connection
+    private function prepareMigrationTransaction(ConnectionInterface $db): void
     {
-        $db = DB::connection($this->getConnection());
-        if ($db->getDriverName() !== 'pgsql' || $db->transactionLevel() < 1
+        $driver = method_exists($db, 'getDriverName') ? $db->getDriverName() : 'pgsql';
+        $txLevel = method_exists($db, 'transactionLevel') ? $db->transactionLevel() : 0;
+        if ($driver !== 'pgsql' || $txLevel < 1
             || (int) $db->scalar("SELECT pg_catalog.current_setting('server_version_num')") < 190000) {
             throw new RuntimeException('Template migrations require a PostgreSQL 19 migration transaction.');
         }
         $db->statement('SET LOCAL ROLE office_files_owner');
         $db->statement('SET LOCAL search_path TO pg_catalog, files, ext, pg_temp');
-
-        return $db;
     }
 };

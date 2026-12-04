@@ -44,11 +44,13 @@ final readonly class RendererSandbox
 
     /**
      * @param ?Closure(?ConnectionInterface): void $idleTxGuard
+     * @param ?Closure(string): (string|false) $cgroupFileReader
      */
     public function __construct(
         private ?ConnectionHygiene $hygiene = null,
         private ?ConnectionInterface $db = null,
         private ?Closure $idleTxGuard = null,
+        private ?Closure $cgroupFileReader = null,
     ) {}
 
     /**
@@ -226,7 +228,7 @@ final readonly class RendererSandbox
         int $slotId = 1,
         string $outputPath = '-',
     ): array {
-        $this->cgroupSpec('typst', $slotId);
+        (void) $this->cgroupSpec('typst', $slotId);
         $normalizedRoot = $this->normalizePosixPath($rootDir);
         $relativeSource = $this->assertPathWithinRoot($normalizedRoot, $sourcePath);
 
@@ -240,18 +242,19 @@ final readonly class RendererSandbox
         return [
             'env',
             '-i',
-            'PATH=/usr/local/bin:/usr/bin:/bin',
-            'LANG=C.UTF-8',
             'bwrap',
             '--unshare-all',
             '--new-session',
             '--die-with-parent',
             '--clearenv',
+            '--setenv', 'PATH', '/usr/local/bin:/usr/bin:/bin',
+            '--setenv', 'LANG', 'C.UTF-8',
             '--ro-bind', '/usr', '/usr',
             '--ro-bind', '/bin', '/bin',
             '--ro-bind-try', '/lib', '/lib',
             '--ro-bind-try', '/lib64', '/lib64',
             '--ro-bind', $normalizedRoot, '/work/root',
+            '--tmpfs', '/tmp',
             '--proc', '/proc',
             '--dev', '/dev',
             '--chdir', '/work/root',
@@ -281,8 +284,9 @@ final readonly class RendererSandbox
         array $docxPaths,
         int $slotId = 1,
         string $outDir = '/tmp/lo_out',
+        ?string $hostOutDir = null,
     ): array {
-        $this->cgroupSpec('libreoffice', $slotId);
+        (void) $this->cgroupSpec('libreoffice', $slotId);
         if ($docxPaths === [] || count($docxPaths) > self::LIBREOFFICE_MAX_BATCH_SIZE) {
             throw DocumentTemplatesProblems::fromCode(
                 'invalid_render_request',
@@ -290,6 +294,11 @@ final readonly class RendererSandbox
                 sprintf('LibreOffice batch size must be between 1 and %d .docx files.', self::LIBREOFFICE_MAX_BATCH_SIZE),
             );
         }
+
+        if (str_contains($outDir, "\0") || ! str_starts_with($outDir, '/tmp/')) {
+            throw DocumentTemplatesProblems::fromCode('template_security_violation', 422, 'LibreOffice outdir must reside under /tmp/.');
+        }
+        $normalizedSandboxOutDir = $this->normalizePosixPath($outDir);
 
         $normalizedRoot = $this->normalizePosixPath($rootDir);
         $sandboxInputs = [];
@@ -301,25 +310,40 @@ final readonly class RendererSandbox
             $sandboxInputs[] = '/work/root/'.$rel;
         }
 
-        $profileUri = sprintf('file:///tmp/lo_profile_%d', $slotId);
+        $profileDir = '/tmp/lo_profile_'.$slotId;
+        $profileUri = 'file://'.$profileDir;
+        $officePath = @realpath('/usr/local/libexec/libreoffice');
+        $officeMount = [];
+        if (is_string($officePath) && preg_match('~\A(/opt/libreoffice[0-9.]+)/program/soffice\z~', $officePath, $match) === 1) {
+            $officeMount = ['--ro-bind', $match[1], $match[1]];
+        }
+
+        $outMount = $hostOutDir !== null
+            ? ['--bind', $this->normalizePosixPath($hostOutDir), $normalizedSandboxOutDir]
+            : ['--dir', $normalizedSandboxOutDir];
 
         return [
             'env',
             '-i',
-            'PATH=/usr/local/bin:/usr/bin:/bin',
-            'HOME=/tmp/lo_profile_'.$slotId,
-            'TMPDIR=/tmp/lo_profile_'.$slotId,
-            'LANG=C.UTF-8',
             'bwrap',
             '--unshare-all',
             '--new-session',
             '--die-with-parent',
             '--clearenv',
+            '--setenv', 'PATH', '/usr/local/bin:/usr/bin:/bin',
+            '--setenv', 'HOME', $profileDir,
+            '--setenv', 'TMPDIR', $profileDir,
+            '--setenv', 'LANG', 'C.UTF-8',
             '--ro-bind', '/usr', '/usr',
             '--ro-bind', '/bin', '/bin',
             '--ro-bind-try', '/lib', '/lib',
             '--ro-bind-try', '/lib64', '/lib64',
+            ...$officeMount,
+            '--ro-bind-try', '/etc/fonts', '/etc/fonts',
             '--ro-bind', $normalizedRoot, '/work/root',
+            '--tmpfs', '/tmp',
+            '--dir', $profileDir,
+            ...$outMount,
             '--proc', '/proc',
             '--dev', '/dev',
             '--chdir', '/work/root',
@@ -333,18 +357,19 @@ final readonly class RendererSandbox
             '--nodefault',
             '--norestore',
             '--convert-to', 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"2"}}',
-            '--outdir', $outDir,
+            '--outdir', $normalizedSandboxOutDir,
             ...$sandboxInputs,
         ];
     }
 
     /**
-     * Executes Typst render after S04 zero-tx check and mandatory FLS redaction via `FieldRedactor`.
+     * Executes Typst render after S04 zero-tx check, cgroup v2 verification, and mandatory FLS redaction via `FieldRedactor`.
      *
      * @param array<array-key, mixed> $payload
      * @param array<string, mixed> $flsPolicy
      * @param list<string> $requestedFields
-     * @param ?callable(list<string>, int): string $executor
+     * @param ?callable(list<string>, int, string): string $executor
+     * @param ?callable(string): (string|false) $cgroupReader
      */
     #[\NoDiscard]
     public function renderTypst(
@@ -357,14 +382,16 @@ final readonly class RendererSandbox
         ?callable $executor = null,
         int $slotId = 1,
         array $requestedFields = [],
+        ?callable $cgroupReader = null,
     ): string {
         $this->assertZeroTransactions();
 
+        $cgroup = $this->verifyCgroupLimits('typst', $slotId, $cgroupReader ?? $this->cgroupFileReader);
         $activeRedactor = $redactor ?? new FieldRedactor();
         $payloadJson = $activeRedactor->encodeTypstPayloadInput($entityType, $payload, $flsPolicy, $requestedFields);
         $command = $this->buildTypstCommand($rootDir, $sourcePath, $payloadJson, $slotId);
 
-        return $this->runCommand($command, self::TYPST_TIMEOUT_SECONDS, $executor);
+        return $this->runCommand($command, $cgroup['slot_cgroup'], self::TYPST_TIMEOUT_SECONDS, $executor);
     }
 
     /**
@@ -372,7 +399,8 @@ final readonly class RendererSandbox
      * without blocking FPM workers when pending queue depth `> 16`.
      *
      * @param list<string> $docxPaths
-     * @param ?callable(list<string>, int): string $executor
+     * @param ?callable(list<string>, int, string): string $executor
+     * @param ?callable(string): (string|false) $cgroupReader
      * @return array{
      *   status: string,
      *   http_status: int,
@@ -388,6 +416,7 @@ final readonly class RendererSandbox
         int $pendingQueueDepth = 0,
         ?callable $executor = null,
         int $slotId = 1,
+        ?callable $cgroupReader = null,
     ): array {
         $this->assertZeroTransactions();
 
@@ -409,29 +438,64 @@ final readonly class RendererSandbox
             ];
         }
 
-        $command = $this->buildLibreOfficeCommand($rootDir, $docxPaths, $slotId);
-        $output = $this->runCommand($command, self::LIBREOFFICE_TIMEOUT_SECONDS, $executor);
+        $cgroup = $this->verifyCgroupLimits('libreoffice', $slotId, $cgroupReader ?? $this->cgroupFileReader);
 
-        return [
-            'status' => 'completed',
-            'http_status' => 200,
-            'queued_depth' => $pendingQueueDepth,
-            'command' => $command,
-            'output' => $output,
-        ];
+        if ($executor !== null) {
+            $command = $this->buildLibreOfficeCommand($rootDir, $docxPaths, $slotId);
+            $output = $this->runCommand($command, $cgroup['slot_cgroup'], self::LIBREOFFICE_TIMEOUT_SECONDS, $executor);
+
+            return [
+                'status' => 'completed',
+                'http_status' => 200,
+                'queued_depth' => $pendingQueueDepth,
+                'command' => $command,
+                'output' => $output,
+            ];
+        }
+
+        $hostOutDir = sys_get_temp_dir().'/flexcrm_lo_out_'.bin2hex(random_bytes(8));
+        if (! mkdir($hostOutDir, 0700, true)) {
+            throw DocumentTemplatesProblems::fromCode('renderer_unavailable', 503, 'Unable to allocate LibreOffice sandbox output directory.');
+        }
+
+        try {
+            $command = $this->buildLibreOfficeCommand($rootDir, $docxPaths, $slotId, '/tmp/lo_out', $hostOutDir);
+            $stdout = $this->runCommand($command, $cgroup['slot_cgroup'], self::LIBREOFFICE_TIMEOUT_SECONDS, null);
+            $pdfs = glob($hostOutDir.'/*.pdf') ?: [];
+            $renderedBytes = $pdfs !== [] ? (string) file_get_contents($pdfs[0]) : $stdout;
+
+            return [
+                'status' => 'completed',
+                'http_status' => 200,
+                'queued_depth' => $pendingQueueDepth,
+                'command' => $command,
+                'output' => $renderedBytes,
+            ];
+        } finally {
+            $this->removeDirectory($hostOutDir);
+        }
     }
 
     /**
      * @param list<string> $command
-     * @param ?callable(list<string>, int): string $executor
+     * @param ?callable(list<string>, int, string): string $executor
      */
-    private function runCommand(array $command, int $timeoutSeconds, ?callable $executor): string
+    private function runCommand(array $command, string $slotCgroup, int $timeoutSeconds, ?callable $executor): string
     {
+        $cgroupCommand = [
+            '/bin/sh',
+            '-ec',
+            'printf "%s\n" "$$" > "$1/cgroup.procs"; shift; exec "$@"',
+            '--',
+            $slotCgroup,
+            ...$command,
+        ];
+
         if ($executor !== null) {
-            return (string) $executor($command, $timeoutSeconds);
+            return (string) $executor($cgroupCommand, $timeoutSeconds, $slotCgroup);
         }
 
-        $process = new Process($command, timeout: $timeoutSeconds);
+        $process = new Process($cgroupCommand, timeout: $timeoutSeconds);
         try {
             $process->run();
         } catch (ProcessTimedOutException) {
@@ -443,6 +507,25 @@ final readonly class RendererSandbox
         }
 
         return $process->getOutput();
+    }
+
+    private function removeDirectory(string $dir): void
+    {
+        if (! is_dir($dir) || is_link($dir)) {
+            return;
+        }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $dir.'/'.$entry;
+            if (is_dir($path) && ! is_link($path)) {
+                $this->removeDirectory($path);
+            } else {
+                @unlink($path);
+            }
+        }
+        @rmdir($dir);
     }
 
     private function validateSlot(string $poolPrefix, int $slotId, int $maxWorkers): string

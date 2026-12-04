@@ -1,0 +1,7 @@
+asyncapi: "2.6.0"
+info:
+  title: "Cell files Event Contracts"
+  version: "1.0.0"
+  x-cell: "files"
+  x-manifest-hash: "jcs-sha256-v1:61e624294076877611bea71317f168b7ea25117f21d099bcc3fda7b222df5b7c"
+channels: {}

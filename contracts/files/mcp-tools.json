@@ -46,8 +46,8 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": null,
-        "contract_hash": "sha-256:f066501b8143a18f9c93d2f3bac373fa8cb84bbf738d2080a092af99a9dafdba",
-        "description": "Create a folder in an authorized destination following human confirmation.",
+        "contract_hash": "sha-256:d9a5c0d0f2572cf3a8e8fff76cc9287f59fe8c79524f16ce73857cc0562e69d5",
+        "description": "Create a folder inside an authorized DocumentVault drive.",
         "idempotency_required": true,
         "input_schema": {
             "additionalProperties": false,
@@ -1049,7 +1049,7 @@
     {
         "cache_scope": "principal",
         "confirmation_ttl_seconds": 300,
-        "contract_hash": "sha-256:e03d0ebd8ad9620f761059623783fb768eefc665b5c8150d8e1546031f12d1b9",
+        "contract_hash": "sha-256:0f971a13dded8d67afce710eb9b75ce7fc1db73c9287fdd55c7449eb636c64a4",
         "description": "Render a document template from a CRM entity into EntityDrive as pdf_a2b or docx after confirmation.",
         "idempotency_required": true,
         "input_schema": {
@@ -1060,8 +1060,8 @@
                     "type": "string"
                 },
                 "entity_type": {
-                    "minLength": 1,
                     "maxLength": 64,
+                    "minLength": 1,
                     "type": "string"
                 },
                 "output_format": {
@@ -1071,12 +1071,12 @@
                     ],
                     "type": "string"
                 },
-                "payload": {
-                    "type": "object"
+                "payload_json": {
+                    "type": "string"
                 },
                 "template_id": {
-                    "minLength": 1,
                     "maxLength": 128,
+                    "minLength": 1,
                     "type": "string"
                 }
             },

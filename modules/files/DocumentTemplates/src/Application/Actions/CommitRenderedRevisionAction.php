@@ -74,7 +74,18 @@ final readonly class CommitRenderedRevisionAction
         $companyId = $ctx->activeCompanyId?->value ?? throw DocumentTemplatesProblems::fromCode('scope_required', 403);
         $accountId = $ctx->accountId->value;
 
-        if ($this->approvedContextChecker !== null && ! ($this->approvedContextChecker)($accountId, $input->approvedProposalId, $ctx)) {
+        if ($this->approvedContextChecker === null
+            || $this->legalHoldChecker === null
+            || $this->blobLoader === null
+            || $this->revisionCommitter === null) {
+            throw DocumentTemplatesProblems::fromCode(
+                'dependency_unavailable',
+                503,
+                'CommitRenderedRevisionAction requires approvedContextChecker, legalHoldChecker, blobLoader, and revisionCommitter.',
+            );
+        }
+
+        if (! ($this->approvedContextChecker)($accountId, $input->approvedProposalId, $ctx)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'files.approved_context_mismatch',
@@ -82,7 +93,7 @@ final readonly class CommitRenderedRevisionAction
             );
         }
 
-        if ($this->legalHoldChecker !== null && ($this->legalHoldChecker)($accountId, $companyId, $input->targetNodeId, $input->targetDriveId)) {
+        if (($this->legalHoldChecker)($accountId, $companyId, $input->targetNodeId, $input->targetDriveId)) {
             throw new DomainProblem(
                 category: ProblemCategory::Conflict,
                 errorCode: 'files.blocked_by_legal_hold',
@@ -92,12 +103,12 @@ final readonly class CommitRenderedRevisionAction
             );
         }
 
-        $blobMeta = $this->blobLoader !== null ? ($this->blobLoader)($accountId, $companyId, $input->blobId) : null;
-        if ($this->blobLoader !== null && $blobMeta === null) {
+        $blobMeta = ($this->blobLoader)($accountId, $companyId, $input->blobId);
+        if ($blobMeta === null) {
             throw DocumentTemplatesProblems::fromCode('blob_not_found', 404, 'Rendered blob pointer not found.');
         }
 
-        $scanStatus = strtolower((string) ($blobMeta['scan_status'] ?? $input->scanStatus));
+        $scanStatus = strtolower((string) ($blobMeta['scan_status'] ?? 'pending'));
         if ($scanStatus !== 'clean') {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
@@ -122,31 +133,23 @@ final readonly class CommitRenderedRevisionAction
             'blob_id' => strtolower($input->blobId),
             'expected_version' => $input->expectedVersion,
             'sha256' => strtolower((string) ($blobMeta['sha256_plain'] ?? $input->expectedSha256 ?? hash('sha256', $input->blobId))),
-            'byte_size' => (int) ($blobMeta['byte_size'] ?? $input->byteSize),
-            'file_name' => $input->fileName,
-            'mime_type' => $input->mimeType,
+            'byte_size' => (int) ($blobMeta['byte_size'] ?? 1),
             'target_cells' => self::OUTBOX_TARGET_CELLS,
         ];
 
-        if ($this->revisionCommitter !== null) {
-            $committed = ($this->revisionCommitter)($commitPayload, $ctx);
-            if (($committed['occ_conflict'] ?? false) === true) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Conflict,
-                    errorCode: 'files.occ_conflict',
-                    detail: 'Optimistic concurrency conflict while committing rendered node revision.',
-                    httpStatusOverride: 409,
-                    legacyCode: 'occ_conflict',
-                );
-            }
-            $revisionId = (string) ($committed['revision_id'] ?? $input->renderJobId);
-            $vaulterRef = (string) ($committed['vaulter_ref'] ?? sprintf('vaulter:%s:%s:%s', $input->targetNodeId, $revisionId, $input->blobId));
-            $txMs = (int) ($committed['tx_duration_ms'] ?? 1);
-        } else {
-            $revisionId = strtolower($input->renderJobId);
-            $vaulterRef = sprintf('vaulter:%s:%s:%s', strtolower($input->targetNodeId), $revisionId, strtolower($input->blobId));
-            $txMs = 1;
+        $committed = ($this->revisionCommitter)($commitPayload, $ctx);
+        if (($committed['occ_conflict'] ?? false) === true) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'files.occ_conflict',
+                detail: 'Optimistic concurrency conflict while committing rendered node revision.',
+                httpStatusOverride: 409,
+                legacyCode: 'occ_conflict',
+            );
         }
+        $revisionId = (string) ($committed['revision_id'] ?? $input->renderJobId);
+        $vaulterRef = (string) ($committed['vaulter_ref'] ?? sprintf('vaulter:%s:%s:%s', $input->targetNodeId, $revisionId, $input->blobId));
+        $txMs = (int) ($committed['tx_duration_ms'] ?? 1);
 
         return new CommitRenderedRevisionOutput(
             renderJobId: strtolower($input->renderJobId),
@@ -169,11 +172,7 @@ final readonly class CommitRenderedRevisionInput
         public string $blobId,
         public string $targetDriveId = '00000000-0000-7000-8000-000000000000',
         public int $expectedVersion = 0,
-        public string $scanStatus = 'clean',
         public ?string $expectedSha256 = null,
-        public int $byteSize = 1,
-        public string $fileName = 'rendered.pdf',
-        public string $mimeType = 'application/pdf',
         public ?string $approvedProposalId = null,
     ) {}
 }
