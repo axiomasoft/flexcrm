@@ -7,6 +7,7 @@ namespace App\Tenancy;
 use FlexChassis\Kernel\Database\IsolationLevel;
 use FlexChassis\Kernel\Database\TenantBindingMismatchException;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -143,6 +144,17 @@ final readonly class FlexCrmTenantSqlTransaction
             throw new ContextDenied();
         }
 
+        $verticalGucs = $this->initializeVerticalGucs(
+            pdo: $pdo,
+            accountId: $account,
+            actorId: $scope['actorId'],
+            companyId: $scope['companyId'],
+            extensions: $extensions,
+        );
+        $extensions['flexcrm.active_company_id'] = $scope['companyId'];
+        $extensions['flexcrm.read_verticals'] = $verticalGucs['read_verticals'];
+        $extensions['flexcrm.write_verticals'] = $verticalGucs['write_verticals'];
+
         $rawPid = $row['backend_pid'] ?? null;
         if (is_int($rawPid) && $rawPid >= 1) {
             $backendPid = $rawPid;
@@ -157,6 +169,222 @@ final readonly class FlexCrmTenantSqlTransaction
         return [
             'context' => $this->buildScopeContext($frame, $ids, $path, $extensions, $scope),
             'backendPid' => $backendPid,
+        ];
+    }
+
+    /**
+     * Deterministically resolves `flexcrm.read_verticals` and `flexcrm.write_verticals` CSV lists
+     * from `mod.installed_apps`, `access.acc_app_seat_assignments`, and `EntitlementSnapshot v2`.
+     *
+     * When an installation or tariff pool is in `read_only_over_quota` / `over_quota_enforced` /
+     * `suspended_readonly`, or when the actor's personal seat is `read_only_excess`, the vertical
+     * slug is included ONLY in `read_verticals` and NEVER in `write_verticals`.
+     *
+     * @param list<array{
+     *   slug: string,
+     *   tariff_slot: string,
+     *   companion_external_slot?: string|null,
+     *   lifecycle_state: string,
+     *   delivery_tier?: string
+     * }> $installedApps
+     * @param list<array{slot_key: string, status: string, pool_state?: string|null}> $seatAssignments
+     * @param array<string, array{read_allowed: bool, write_allowed: bool, state?: string}> $entitlementStates
+     * @return array{read_verticals: string, write_verticals: string}
+     */
+    #[\NoDiscard]
+    public static function computeVerticalGucs(
+        array $installedApps,
+        array $seatAssignments,
+        array $entitlementStates = [],
+    ): array {
+        /** @var array<string, list<array{status: string, pool_state: string}>> $seatsBySlot */
+        $seatsBySlot = [];
+        foreach ($seatAssignments as $seat) {
+            $slotKey = $seat['slot_key'];
+            $seatsBySlot[$slotKey][] = [
+                'status' => $seat['status'],
+                'pool_state' => (string) ($seat['pool_state'] ?? 'active'),
+            ];
+        }
+
+        $readableStates = ['active', 'grace_over_quota', 'read_only_over_quota', 'suspended_readonly'];
+        $writableStates = ['active', 'grace_over_quota'];
+        $readOnlyPoolStates = ['read_only_over_quota', 'over_quota_enforced', 'suspended_readonly', 'suspended_unpaid'];
+
+        $readSlugs = [];
+        $writeSlugs = [];
+
+        foreach ($installedApps as $app) {
+            $slug = $app['slug'];
+            if (preg_match('/\A[a-z][a-z0-9_]{1,30}\z/', $slug) !== 1) {
+                continue;
+            }
+            $deliveryTier = $app['delivery_tier'] ?? 'native_vertical';
+            if ($deliveryTier !== 'native_vertical') {
+                continue;
+            }
+
+            $lifecycleState = $app['lifecycle_state'];
+            if (!in_array($lifecycleState, $readableStates, true)) {
+                continue;
+            }
+
+            $candidateSlots = [$app['tariff_slot']];
+            $companion = $app['companion_external_slot'] ?? null;
+            if (is_string($companion) && $companion !== '') {
+                $candidateSlots[] = $companion;
+            }
+
+            $canReadViaSeat = false;
+            $canWriteViaSeat = false;
+
+            foreach ($candidateSlots as $slot) {
+                $slotSeats = $seatsBySlot[$slot] ?? [];
+                if ($slotSeats === []) {
+                    continue;
+                }
+
+                $entState = $entitlementStates[$slot] ?? null;
+                if ($entState !== null && $entState['read_allowed'] === false) {
+                    continue;
+                }
+
+                foreach ($slotSeats as $seatInfo) {
+                    if (!in_array($seatInfo['status'], ['active', 'read_only_excess'], true)) {
+                        continue;
+                    }
+                    $canReadViaSeat = true;
+
+                    $entSubState = $entState['state'] ?? 'active';
+                    $entAllowsWrite = $entState === null ? true : $entState['write_allowed'];
+
+                    if (
+                        in_array($lifecycleState, $writableStates, true)
+                        && $seatInfo['status'] === 'active'
+                        && !in_array($seatInfo['pool_state'], $readOnlyPoolStates, true)
+                        && !in_array($entSubState, $readOnlyPoolStates, true)
+                        && $entAllowsWrite
+                    ) {
+                        $canWriteViaSeat = true;
+                    }
+                }
+            }
+
+            if ($canReadViaSeat) {
+                $readSlugs[$slug] = true;
+            }
+            if ($canWriteViaSeat) {
+                $writeSlugs[$slug] = true;
+            }
+        }
+
+        $readList = array_keys($readSlugs);
+        $writeList = array_keys($writeSlugs);
+        sort($readList, SORT_STRING);
+        sort($writeList, SORT_STRING);
+
+        return [
+            'read_verticals' => implode(',', $readList),
+            'write_verticals' => implode(',', $writeList),
+        ];
+    }
+
+    /**
+     * @param array<string, ?string> $extensions
+     * @return array{read_verticals: string, write_verticals: string}
+     */
+    private function initializeVerticalGucs(
+        PDO $pdo,
+        string $accountId,
+        string $actorId,
+        string $companyId,
+        array $extensions,
+    ): array {
+        $regCheck = $pdo->query(
+            "SELECT pg_catalog.to_regclass('mod.installed_apps') IS NOT NULL"
+            ." AND pg_catalog.to_regclass('access.acc_app_seat_assignments') IS NOT NULL AS has_vertical_tables",
+        );
+        $hasTablesRow = $regCheck !== false ? $regCheck->fetch(PDO::FETCH_ASSOC) : false;
+        $hasVerticalTables = is_array($hasTablesRow)
+            && in_array($hasTablesRow['has_vertical_tables'] ?? false, [true, 1, '1', 't'], true);
+
+        $readCsv = (string) ($extensions['flexcrm.read_verticals'] ?? '');
+        $writeCsv = (string) ($extensions['flexcrm.write_verticals'] ?? '');
+
+        if ($hasVerticalTables) {
+            $appsStmt = $pdo->prepare(<<<'SQL'
+                SELECT slug, tariff_slot, companion_external_slot, lifecycle_state, delivery_tier
+                  FROM mod.installed_apps
+                 WHERE account_id = ? AND delivery_tier = 'native_vertical'
+                SQL);
+            $installedApps = [];
+            if ($appsStmt !== false && $appsStmt->execute([$accountId])) {
+                /** @var list<array<string, mixed>> $appRows */
+                $appRows = $appsStmt->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($appRows as $r) {
+                    $installedApps[] = [
+                        'slug' => (string) ($r['slug'] ?? ''),
+                        'tariff_slot' => (string) ($r['tariff_slot'] ?? ''),
+                        'companion_external_slot' => isset($r['companion_external_slot']) ? (string) $r['companion_external_slot'] : null,
+                        'lifecycle_state' => (string) ($r['lifecycle_state'] ?? ''),
+                        'delivery_tier' => (string) ($r['delivery_tier'] ?? 'native_vertical'),
+                    ];
+                }
+            }
+
+            $seatsStmt = $pdo->prepare(<<<'SQL'
+                SELECT a.slot_key, a.status, COALESCE(c.pool_state, 'active') AS pool_state
+                  FROM access.acc_app_seat_assignments a
+                  LEFT JOIN access.acc_seat_pool_caps c
+                    ON c.account_id = a.account_id AND c.slot_key = a.slot_key
+                 WHERE a.account_id = ? AND a.user_id = ? AND a.status IN ('active', 'read_only_excess')
+                SQL);
+            $seatAssignments = [];
+            if ($seatsStmt !== false && $seatsStmt->execute([$accountId, $actorId])) {
+                /** @var list<array<string, mixed>> $seatRows */
+                $seatRows = $seatsStmt->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($seatRows as $s) {
+                    $seatAssignments[] = [
+                        'slot_key' => (string) ($s['slot_key'] ?? ''),
+                        'status' => (string) ($s['status'] ?? ''),
+                        'pool_state' => (string) ($s['pool_state'] ?? 'active'),
+                    ];
+                }
+            }
+
+            $entitlementStates = [];
+            if ($this->app->bound(TariffGatePort::class) && $installedApps !== []) {
+                /** @var TariffGatePort $gate */
+                $gate = $this->app->make(TariffGatePort::class);
+                foreach ($installedApps as $app) {
+                    foreach (array_filter([$app['tariff_slot'], $app['companion_external_slot']]) as $slotKey) {
+                        if (!isset($entitlementStates[$slotKey])) {
+                            $entitlementStates[$slotKey] = [
+                                'read_allowed' => $gate->hasFeature($accountId, $slotKey, false),
+                                'write_allowed' => $gate->hasFeature($accountId, $slotKey, true),
+                            ];
+                        }
+                    }
+                }
+            }
+
+            $computed = self::computeVerticalGucs($installedApps, $seatAssignments, $entitlementStates);
+            $readCsv = $computed['read_verticals'];
+            $writeCsv = $computed['write_verticals'];
+        }
+
+        $gucStmt = $pdo->prepare(<<<'SQL'
+            SELECT pg_catalog.set_config('flexcrm.active_company_id', ?, true),
+                   pg_catalog.set_config('flexcrm.read_verticals', ?, true),
+                   pg_catalog.set_config('flexcrm.write_verticals', ?, true)
+            SQL);
+        if ($gucStmt === false || !$gucStmt->execute([$companyId, $readCsv, $writeCsv])) {
+            throw new TenantBindingMismatchException('Unable to initialize local vertical GUC context.');
+        }
+
+        return [
+            'read_verticals' => $readCsv,
+            'write_verticals' => $writeCsv,
         ];
     }
 
@@ -199,7 +427,12 @@ final readonly class FlexCrmTenantSqlTransaction
     {
         $values = $frame->resource->options['transaction_gucs'] ?? [];
         if (!is_array($values) || array_diff(array_keys($values), [
-            'vaulter.tenant_id', 'flexcrm.knowkit_tenant_ulid', 'flexcrm.actor_crm_company_id',
+            'vaulter.tenant_id',
+            'flexcrm.knowkit_tenant_ulid',
+            'flexcrm.actor_crm_company_id',
+            'flexcrm.active_company_id',
+            'flexcrm.read_verticals',
+            'flexcrm.write_verticals',
         ]) !== []) {
             throw new ContextDenied();
         }
@@ -209,6 +442,8 @@ final readonly class FlexCrmTenantSqlTransaction
             }
             if (!is_string($value) || !match ($name) {
                 'flexcrm.knowkit_tenant_ulid' => preg_match('/\A[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $value) === 1,
+                'flexcrm.read_verticals', 'flexcrm.write_verticals' => $value === ''
+                    || preg_match('/\A[a-z][a-z0-9_]{1,30}(?:,[a-z][a-z0-9_]{1,30})*\z/', $value) === 1,
                 default => UuidV7::isValid($value),
             }) {
                 throw new ContextDenied();

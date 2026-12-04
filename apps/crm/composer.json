@@ -78,6 +78,13 @@
         },
         {
             "type": "path",
+            "url": "../../modules/crm/VerticalHost",
+            "options": {
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
             "url": "../../modules/crm/*",
             "options": {
                 "symlink": true

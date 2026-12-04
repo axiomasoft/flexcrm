@@ -44,6 +44,7 @@ deptrac:
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\Infrastructure\\' }
         - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\[^\\]+ServiceProvider$' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\[^\\]+\\[^\\]+(?:Module|Manifest)$' }
         - { type: classLike, value: '^DocumentVault\\Infrastructure\\' }
     - name: ModulePresentation
       collectors:
@@ -61,6 +62,7 @@ deptrac:
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Infrastructure\\' }
         - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\[^\\]+ServiceProvider$' }
+        - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\[^\\]+(?:Module|Manifest)$' }
     - name: VerticalPresentation
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\[^\\]+\\Presentation\\' }
@@ -95,6 +97,7 @@ deptrac:
       - FrameworkAndVendor
     FlexCrmSdk:
       - PhpInternal
+      - ChassisKernel
     ModuleContracts:
       - PhpInternal
       - SharedContracts

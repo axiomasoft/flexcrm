@@ -1,0 +1,505 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.flex1.ru/contracts/_shared/app-manifest.v2.schema.json",
+  "title": "FlexCRM Unified Vertical & App Manifest v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest_schema_version",
+    "app_code",
+    "slug",
+    "version",
+    "delivery_tier",
+    "trust_tier",
+    "tariff_slot",
+    "licensing",
+    "display",
+    "permissions",
+    "entity_types",
+    "operations"
+  ],
+  "properties": {
+    "manifest_schema_version": {
+      "type": "string",
+      "const": "2.0"
+    },
+    "app_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,31}\\.[a-z][a-z0-9_]{1,47}$"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,30}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "delivery_tier": {
+      "type": "string",
+      "enum": ["blueprint_pack", "native_vertical", "external_app"]
+    },
+    "trust_tier": {
+      "type": "string",
+      "enum": ["first_party_native", "first_party_sibling", "verified_partner"]
+    },
+    "tariff_slot": {
+      "type": "string",
+      "pattern": "^(plan:base|app:[a-z0-9_]{2,31})$"
+    },
+    "companion_external_slot": {
+      "type": ["string", "null"],
+      "pattern": "^app:[a-z0-9_]{2,31}_external$"
+    },
+    "rest_prefix": {
+      "type": ["string", "null"],
+      "pattern": "^/api/v1/apps/[a-z][a-z0-9-]{1,30}$"
+    },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title_i18n_key", "category", "icon"],
+      "properties": {
+        "title_i18n_key": { "type": "string", "minLength": 1 },
+        "description_i18n_key": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": [
+            "construction",
+            "hospitality",
+            "finance_accounting",
+            "healthcare",
+            "real_estate",
+            "logistics",
+            "services"
+          ]
+        },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "licensing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "min_seats", "grace_period_days", "owner_bypass_forbidden"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "free",
+            "included_in_tariff",
+            "per_seat_subset",
+            "per_seat_standalone",
+            "account_flat",
+            "hybrid_base_plus_seats"
+          ]
+        },
+        "min_seats": { "type": "integer", "minimum": 0 },
+        "max_seats": { "type": ["integer", "null"], "minimum": 1 },
+        "grace_period_days": { "type": "integer", "minimum": 0, "maximum": 90, "default": 14 },
+        "owner_bypass_forbidden": { "const": true }
+      }
+    },
+    "database": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["schema_name", "schema_set_name", "table_prefix", "rls_posture", "zero_runtime_ddl"],
+      "properties": {
+        "schema_name": {
+          "type": "string",
+          "pattern": "^vert_[a-z][a-z0-9_]{1,30}$"
+        },
+        "schema_set_name": {
+          "type": "string",
+          "pattern": "^vert-[a-z][a-z0-9-]{1,30}$"
+        },
+        "table_prefix": {
+          "type": "string",
+          "pattern": "^[a-z]{3,6}_$"
+        },
+        "rls_posture": {
+          "const": "enable_force_rls_4_permissive_4_restrictive"
+        },
+        "zero_runtime_ddl": {
+          "const": true
+        },
+        "required_pg_extensions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["btree_gist", "ltree", "pgcrypto"]
+          },
+          "default": []
+        }
+      }
+    },
+    "php_entrypoints": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["module_class", "packman_adapter_class", "composition_over_inheritance"],
+      "properties": {
+        "module_class": {
+          "type": "string",
+          "pattern": "^FlexCrm\\\\Verticals\\\\[A-Z][A-Za-z0-9]*\\\\.+Module$"
+        },
+        "packman_adapter_class": {
+          "type": "string",
+          "minLength": 1
+        },
+        "composition_over_inheritance": {
+          "const": true
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requires_app_seat", "catalog", "role_presets"],
+      "properties": {
+        "requires_app_seat": { "type": "boolean" },
+        "catalog": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "scope_support", "fls_fields"],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+              },
+              "scope_support": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "own",
+                    "coassignee",
+                    "department",
+                    "department_tree",
+                    "company",
+                    "holding_subtree",
+                    "holding_all",
+                    "assigned_object"
+                  ]
+                }
+              },
+              "fls_fields": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "risk_class": {
+                "type": "string",
+                "enum": ["standard", "sensitive", "critical"],
+                "default": "standard"
+              }
+            }
+          }
+        },
+        "role_presets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "seat_kind", "grants"],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+              },
+              "seat_kind": {
+                "type": "string",
+                "enum": ["internal_crm_user", "external_standalone"]
+              },
+              "grants": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "entity_types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type_key",
+          "acl_authority_permission",
+          "drive_profile",
+          "discussion_profile",
+          "privacy_retention"
+        ],
+        "properties": {
+          "type_key": {
+            "type": "string",
+            "pattern": "^(?!vert_|cns_)[a-z][a-z0-9_]{1,23}\\.(?!vert_|cns_)[a-z][a-z0-9_]{1,39}$"
+          },
+          "acl_authority_permission": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+          },
+          "searchable": { "type": "boolean", "default": true },
+          "auditable": { "type": "boolean", "default": true },
+          "supports_saved_views": { "type": "boolean", "default": true },
+          "supports_approvals": { "type": "boolean", "default": false },
+          "drive_profile": { "type": ["object", "null"] },
+          "discussion_profile": { "type": ["object", "null"] },
+          "privacy_retention": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["erasure_strategy", "statutory_retention_days"],
+            "properties": {
+              "erasure_strategy": {
+                "type": "string",
+                "enum": [
+                  "cascade_delete",
+                  "pseudonymize_pii_keep_ledger",
+                  "immutable_statutory_hold"
+                ]
+              },
+              "statutory_retention_days": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "operations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mcp_protocol_revision", "mcp_tools"],
+      "properties": {
+        "mcp_protocol_revision": { "const": "2026-03-26" },
+        "mcp_tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "required_permission",
+              "read_only",
+              "destructive",
+              "idempotent",
+              "boundary_free_w9"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^(?!mcp__)[a-z][a-z0-9_]{2,63}$"
+              },
+              "required_permission": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+              },
+              "read_only": { "type": "boolean" },
+              "destructive": { "type": "boolean" },
+              "idempotent": { "type": "boolean" },
+              "boundary_free_w9": { "const": true },
+              "ui_resource_uri": {
+                "type": ["string", "null"],
+                "pattern": "^ui://[a-z0-9_.-]+/[a-z0-9_./-]+$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["placement_code", "slot", "i18n_title_key", "render_mode", "access_gate"],
+        "properties": {
+          "placement_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,47}$"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "entity.card.tab",
+              "entity.card.sidebar",
+              "board.toolbar.action",
+              "navigation.sidebar.item",
+              "settings.module.panel",
+              "automation.robot.provider",
+              "messenger.slash_command",
+              "mcp.toolset"
+            ]
+          },
+          "i18n_title_key": { "type": "string", "minLength": 1 },
+          "icon": { "type": "string", "maxLength": 64 },
+          "priority": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 100 },
+          "target_filter": { "type": "object" },
+          "access_gate": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["require_app_seat", "required_capabilities"],
+            "properties": {
+              "require_app_seat": { "type": "boolean", "default": true },
+              "required_capabilities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+                }
+              },
+              "min_tariff_feature": { "type": "string" }
+            }
+          },
+          "render_mode": {
+            "type": "string",
+            "enum": ["declarative_sdui", "native_packman_panel", "sandboxed_frame", "headless_action"]
+          },
+          "sdui_source": { "type": "object" },
+          "frame_source": { "type": "object" },
+          "robot_spec": { "type": "object" },
+          "slash_command_spec": { "type": "object" }
+        }
+      },
+      "default": []
+    },
+    "event_wiring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publishes_core_contracts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "subscribes_core_contracts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        }
+      }
+    },
+    "blueprint_pack": {
+      "type": ["object", "null"]
+    },
+    "external_runtime": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["auth_strategy", "webhook_endpoint_profile", "pii_policy", "external_mcp"],
+      "properties": {
+        "auth_strategy": {
+          "type": "string",
+          "enum": ["oauth2_1_pkce_rfc8707", "mtls_hmac_proxyma", "ed25519_sibling_assertion"]
+        },
+        "webhook_endpoint_profile": { "type": "string", "minLength": 1 },
+        "pii_policy": {
+          "type": "string",
+          "enum": ["mask_strict_152fz", "deny_pii_fields", "certified_ru_processor_dpa"],
+          "default": "mask_strict_152fz"
+        },
+        "external_mcp": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": [
+            "transport",
+            "endpoint_url",
+            "resource_indicator",
+            "namespace_prefix",
+            "pinned_tools"
+          ],
+          "properties": {
+            "transport": { "const": "streamable_http" },
+            "endpoint_url": { "type": "string", "format": "uri", "pattern": "^https://" },
+            "resource_indicator": { "type": "string", "format": "uri" },
+            "namespace_prefix": { "type": "string", "pattern": "^(aifina|ext_[a-z0-9_]+)$" },
+            "max_call_timeout_ms": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 25000,
+              "default": 10000
+            },
+            "pinned_tools": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "schema_sha256", "effective_hitl_policy"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^(?!mcp__)[a-z][a-z0-9_]{2,63}$"
+                  },
+                  "schema_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "declared_read_only": { "type": "boolean", "default": false },
+                  "effective_hitl_policy": {
+                    "type": "string",
+                    "enum": ["always_confirm", "confirm_on_write", "auto_read_only_verified"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "delivery_tier": { "const": "native_vertical" }
+        },
+        "required": ["delivery_tier"]
+      },
+      "then": {
+        "required": ["database", "php_entrypoints", "rest_prefix"],
+        "properties": {
+          "database": { "type": "object" },
+          "php_entrypoints": { "type": "object" },
+          "rest_prefix": { "type": "string" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "delivery_tier": { "const": "blueprint_pack" }
+        },
+        "required": ["delivery_tier"]
+      },
+      "then": {
+        "required": ["blueprint_pack"],
+        "properties": {
+          "blueprint_pack": { "type": "object" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "delivery_tier": { "const": "external_app" }
+        },
+        "required": ["delivery_tier"]
+      },
+      "then": {
+        "required": ["external_runtime"],
+        "properties": {
+          "external_runtime": {
+            "type": "object",
+            "required": ["auth_strategy", "webhook_endpoint_profile", "pii_policy", "external_mcp"],
+            "properties": {
+              "external_mcp": { "type": "object" }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -74,3 +74,6 @@ services:
     -
         class: FlexCrm\Analysis\NoFloatInBillingRule
         tags: [phpstan.rules.rule]
+    -
+        class: FlexCrm\Analysis\ForbidVerticalInheritanceAndCrossImportRule
+        tags: [phpstan.rules.rule]

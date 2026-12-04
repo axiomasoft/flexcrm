@@ -1,16 +1,29 @@
 {
     "name": "flexcrm/mod-vertical-host",
+    "description": "FlexCRM VerticalHost platform module: app-manifest v2 registry, mod.* lifecycle, 3-way SHA-256 seeding, AppPlacements, and finance outbox bridge.",
     "type": "library",
     "license": "proprietary",
+    "version": "1.0.0",
     "require": {
         "php": "^8.6",
+        "axiomasoft/flex-kernel": "^1.0",
+        "axiomasoft/flex-outbox": "^1.0",
+        "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
+        "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-modules": "0.1.2",
+        "axiomasoft/packman-panels": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "opis/json-schema": "^2.6"
     },
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\VerticalHost\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Modules\\VerticalHost\\Tests\\": "tests/"
         }
     }
 }

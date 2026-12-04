@@ -387,6 +387,271 @@ final readonly class ManifestCompiler
     }
 
     /**
+     * Validates a single unified v2 app/vertical manifest against the JSON Schema Draft 2020-12
+     * contract and semantic cross-field invariants (S02, ADR-N21, ADR-N24).
+     *
+     * @param array<string, mixed>|string $rawManifest Raw JSON string or decoded associative array
+     * @return array<string, mixed> Canonicalized associative manifest array
+     */
+    #[\NoDiscard]
+    public function validateAppManifestV2(array|string $rawManifest, ?string $schemaJson = null): array
+    {
+        if (is_string($rawManifest)) {
+            $canonicalRaw = $this->canonicalizer->canonicalize($rawManifest, true);
+            $decodedObj = json_decode($canonicalRaw, false, 512, JSON_THROW_ON_ERROR);
+            /** @var mixed $decodedAssoc */
+            $decodedAssoc = json_decode($canonicalRaw, true, 512, JSON_THROW_ON_ERROR);
+        } else {
+            $canonicalRaw = $this->canonicalizer->canonicalizeValue(
+                $this->prepareAppManifestForJson($rawManifest),
+                true,
+            );
+            $decodedObj = json_decode($canonicalRaw, false, 512, JSON_THROW_ON_ERROR);
+            /** @var mixed $decodedAssoc */
+            $decodedAssoc = json_decode($canonicalRaw, true, 512, JSON_THROW_ON_ERROR);
+        }
+
+        if (! $decodedObj instanceof stdClass || ! is_array($decodedAssoc)) {
+            throw new InvalidArgumentException('App manifest v2 must decode to a JSON object.');
+        }
+
+        $resolvedSchemaJson = $schemaJson ?? $this->resolveDefaultAppManifestV2SchemaJson();
+        /** @var mixed $schemaNode */
+        $schemaNode = json_decode($resolvedSchemaJson, true, 512, JSON_THROW_ON_ERROR);
+        if (! is_array($schemaNode)) {
+            throw new InvalidArgumentException('App manifest v2 schema JSON must decode to an object.');
+        }
+
+        if (class_exists(\Opis\JsonSchema\Validator::class)) {
+            $result = (new \Opis\JsonSchema\Validator())->validate($decodedObj, $resolvedSchemaJson);
+            if (! $result->isValid()) {
+                $detail = $result->error()?->message() ?? 'schema mismatch';
+                throw new InvalidArgumentException(sprintf('App manifest v2 failed JSON Schema validation: %s', $detail));
+            }
+        }
+
+        $this->assertDraft202012Node($decodedObj, $schemaNode, '$');
+        $this->assertAppManifestV2Semantics($decodedAssoc);
+
+        return $decodedAssoc;
+    }
+
+    /**
+     * Validates a set of v2 app/vertical manifests, verifies zero cross-manifest identifier collisions,
+     * and optionally writes the OPcache-friendly static array to `$outputCachePath` (e.g. `bootstrap/cache/verticals.php`).
+     *
+     * @param list<array<string, mixed>|string> $manifests
+     * @return array{
+     *   schema_version: string,
+     *   registry_jcs_sha256: string,
+     *   apps: array<string, array<string, mixed>>
+     * }
+     */
+    #[\NoDiscard]
+    public function compileVerticalManifests(
+        array $manifests,
+        ?string $outputCachePath = null,
+        ?string $schemaJson = null,
+    ): array {
+        $resolvedSchema = $schemaJson ?? $this->resolveDefaultAppManifestV2SchemaJson();
+
+        /** @var array<string, string> $seenAppCodes */
+        $seenAppCodes = [];
+        /** @var array<string, string> $seenSlugs */
+        $seenSlugs = [];
+        /** @var array<string, string> $seenSchemas */
+        $seenSchemas = [];
+        /** @var array<string, string> $seenTypeKeys */
+        $seenTypeKeys = [];
+        /** @var array<string, string> $seenPermissions */
+        $seenPermissions = [];
+        /** @var array<string, string> $seenPlacements */
+        $seenPlacements = [];
+        /** @var array<string, string> $seenMcpTools */
+        $seenMcpTools = [];
+
+        /** @var array<string, array<string, mixed>> $compiledApps */
+        $compiledApps = [];
+
+        foreach ($manifests as $raw) {
+            $manifest = $this->validateAppManifestV2($raw, $resolvedSchema);
+            $appCode = self::stringField($manifest, 'app_code');
+            $slug = self::stringField($manifest, 'slug');
+
+            if (isset($seenAppCodes[$appCode])) {
+                throw new InvalidArgumentException(sprintf(
+                    'App manifest collision on app_code "%s" between "%s" and "%s".',
+                    $appCode,
+                    $seenAppCodes[$appCode],
+                    $slug,
+                ));
+            }
+            $seenAppCodes[$appCode] = $slug;
+
+            if (isset($seenSlugs[$slug])) {
+                throw new InvalidArgumentException(sprintf(
+                    'App manifest collision on slug "%s" between "%s" and "%s".',
+                    $slug,
+                    $seenSlugs[$slug],
+                    $appCode,
+                ));
+            }
+            $seenSlugs[$slug] = $appCode;
+
+            $dbBlock = $manifest['database'] ?? null;
+            if (is_array($dbBlock)) {
+                $dbSchema = self::stringField($dbBlock, 'schema_name');
+                if ($dbSchema !== '') {
+                    if (isset($seenSchemas[$dbSchema])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'Database schema collision on "%s" between "%s" and "%s".',
+                            $dbSchema,
+                            $seenSchemas[$dbSchema],
+                            $slug,
+                        ));
+                    }
+                    $seenSchemas[$dbSchema] = $slug;
+                }
+            }
+
+            foreach (($manifest['entity_types'] ?? []) as $entitySpec) {
+                if (! is_array($entitySpec)) {
+                    continue;
+                }
+                $typeKey = self::stringField($entitySpec, 'type_key');
+                if (isset($seenTypeKeys[$typeKey])) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Entity type_key collision on "%s" between "%s" and "%s".',
+                        $typeKey,
+                        $seenTypeKeys[$typeKey],
+                        $slug,
+                    ));
+                }
+                $seenTypeKeys[$typeKey] = $slug;
+            }
+
+            $permBlock = $manifest['permissions'] ?? null;
+            if (is_array($permBlock) && is_array($permBlock['catalog'] ?? null)) {
+                foreach ($permBlock['catalog'] as $permSpec) {
+                    if (! is_array($permSpec)) {
+                        continue;
+                    }
+                    $permKey = self::stringField($permSpec, 'key');
+                    if (isset($seenPermissions[$permKey])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'Permission key collision on "%s" between "%s" and "%s".',
+                            $permKey,
+                            $seenPermissions[$permKey],
+                            $slug,
+                        ));
+                    }
+                    $seenPermissions[$permKey] = $slug;
+                }
+            }
+
+            foreach (($manifest['placements'] ?? []) as $placementSpec) {
+                if (! is_array($placementSpec)) {
+                    continue;
+                }
+                $placementCode = self::stringField($placementSpec, 'placement_code');
+                if (isset($seenPlacements[$placementCode])) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Placement code collision on "%s" between "%s" and "%s".',
+                        $placementCode,
+                        $seenPlacements[$placementCode],
+                        $slug,
+                    ));
+                }
+                $seenPlacements[$placementCode] = $slug;
+            }
+
+            $opsBlock = $manifest['operations'] ?? null;
+            if (is_array($opsBlock) && is_array($opsBlock['mcp_tools'] ?? null)) {
+                foreach ($opsBlock['mcp_tools'] as $toolSpec) {
+                    if (! is_array($toolSpec)) {
+                        continue;
+                    }
+                    $toolName = self::stringField($toolSpec, 'name');
+                    if (isset($seenMcpTools[$toolName])) {
+                        throw new InvalidArgumentException(sprintf(
+                            'MCP tool collision on "%s" between "%s" and "%s".',
+                            $toolName,
+                            $seenMcpTools[$toolName],
+                            $slug,
+                        ));
+                    }
+                    $seenMcpTools[$toolName] = $slug;
+                }
+            }
+
+            $extBlock = $manifest['external_runtime'] ?? null;
+            if (is_array($extBlock) && is_array($extBlock['external_mcp'] ?? null)) {
+                $pinned = $extBlock['external_mcp']['pinned_tools'] ?? [];
+                if (is_array($pinned)) {
+                    foreach ($pinned as $pinnedSpec) {
+                        if (! is_array($pinnedSpec)) {
+                            continue;
+                        }
+                        $pinnedName = self::stringField($pinnedSpec, 'name');
+                        if (isset($seenMcpTools[$pinnedName]) && $seenMcpTools[$pinnedName] !== $slug) {
+                            throw new InvalidArgumentException(sprintf(
+                                'Pinned MCP tool collision on "%s" between "%s" and "%s".',
+                                $pinnedName,
+                                $seenMcpTools[$pinnedName],
+                                $slug,
+                            ));
+                        }
+                        $seenMcpTools[$pinnedName] = $slug;
+                    }
+                }
+            }
+
+            $canonicalManifest = $this->canonicalizer->canonicalizeValue(
+                $this->prepareAppManifestForJson($manifest),
+                true,
+            );
+            $manifestDigest = hash('sha256', $canonicalManifest);
+
+            $compiledApps[$slug] = [
+                'manifest' => $manifest,
+                'manifest_sha256' => $manifestDigest,
+                'manifest_jcs_digest' => JcsDigest::ofCanonical($canonicalManifest)->value,
+            ];
+        }
+
+        ksort($compiledApps, SORT_STRING);
+
+        $registryCore = [
+            'schema_version' => '2.0',
+            'apps' => $compiledApps,
+        ];
+        $canonicalRegistry = $this->canonicalizer->canonicalizeValue(
+            $this->prepareAppManifestForJson($registryCore),
+            true,
+        );
+        $registryHash = hash('sha256', $canonicalRegistry);
+
+        $compiledPayload = [
+            'schema_version' => '2.0',
+            'registry_jcs_sha256' => $registryHash,
+            'apps' => $compiledApps,
+        ];
+
+        if ($outputCachePath !== null) {
+            $cacheDir = dirname($outputCachePath);
+            if (! is_dir($cacheDir) && ! mkdir($cacheDir, 0755, true) && ! is_dir($cacheDir)) {
+                throw new RuntimeException(sprintf('Unable to create vertical cache directory "%s".', $cacheDir));
+            }
+            $phpCode = "<?php\n\ndeclare(strict_types=1);\n\nreturn ".$this->exportPhpValue($compiledPayload, 0).";\n";
+            if (file_put_contents($outputCachePath, $phpCode) === false) {
+                throw new RuntimeException(sprintf('Unable to write vertical registry cache "%s".', $outputCachePath));
+            }
+        }
+
+        return $compiledPayload;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function normalizeOperation(CompiledOperationSpec $op, string $moduleSlug): array
@@ -1331,5 +1596,345 @@ final readonly class ManifestCompiler
         }
 
         return $out;
+    }
+
+    private function resolveDefaultAppManifestV2SchemaJson(): string
+    {
+        $schemaPath = dirname(__DIR__, 4).'/contracts/_shared/app-manifest.v2.schema.json';
+        if (! is_file($schemaPath)) {
+            throw new RuntimeException(sprintf('App manifest v2 schema file not found at "%s".', $schemaPath));
+        }
+        $raw = file_get_contents($schemaPath);
+        if (! is_string($raw) || trim($raw) === '') {
+            throw new RuntimeException('Unable to read app-manifest.v2.schema.json.');
+        }
+
+        return $raw;
+    }
+
+    private function prepareAppManifestForJson(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        if ($value === []) {
+            return [];
+        }
+        if (array_is_list($value)) {
+            return array_map(
+                fn (mixed $item): mixed => $this->prepareAppManifestForJson($item),
+                $value,
+            );
+        }
+
+        ksort($value, SORT_STRING);
+        $obj = new stdClass();
+        foreach ($value as $k => $v) {
+            $obj->{(string) $k} = $this->prepareAppManifestForJson($v);
+        }
+
+        return $obj;
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    private function assertDraft202012Node(mixed $instance, array $schema, string $path): void
+    {
+        if (array_key_exists('const', $schema) && $instance !== $schema['const']) {
+            throw new InvalidArgumentException(sprintf(
+                'Manifest validation failed at %s: value does not match required constant.',
+                $path,
+            ));
+        }
+
+        if (isset($schema['enum']) && is_array($schema['enum']) && ! in_array($instance, $schema['enum'], true)) {
+            throw new InvalidArgumentException(sprintf(
+                'Manifest validation failed at %s: value is outside allowed enum.',
+                $path,
+            ));
+        }
+
+        if (isset($schema['type'])) {
+            $types = is_array($schema['type']) ? $schema['type'] : [$schema['type']];
+            $matchedType = false;
+            foreach ($types as $t) {
+                if (
+                    ($t === 'null' && $instance === null)
+                    || ($t === 'boolean' && is_bool($instance))
+                    || ($t === 'integer' && is_int($instance))
+                    || ($t === 'number' && (is_int($instance) || is_float($instance)))
+                    || ($t === 'string' && is_string($instance))
+                    || ($t === 'array' && is_array($instance) && array_is_list($instance))
+                    || ($t === 'object' && $instance instanceof stdClass)
+                ) {
+                    $matchedType = true;
+                    break;
+                }
+            }
+            if (! $matchedType) {
+                throw new InvalidArgumentException(sprintf(
+                    'Manifest validation failed at %s: unexpected JSON type.',
+                    $path,
+                ));
+            }
+        }
+
+        if (is_string($instance)) {
+            if (isset($schema['minLength']) && is_int($schema['minLength']) && mb_strlen($instance) < $schema['minLength']) {
+                throw new InvalidArgumentException(sprintf('Manifest validation failed at %s: string shorter than minLength.', $path));
+            }
+            if (isset($schema['maxLength']) && is_int($schema['maxLength']) && mb_strlen($instance) > $schema['maxLength']) {
+                throw new InvalidArgumentException(sprintf('Manifest validation failed at %s: string exceeds maxLength.', $path));
+            }
+            if (isset($schema['pattern']) && is_string($schema['pattern'])) {
+                $delim = '~';
+                $escaped = str_replace($delim, '\\'.$delim, $schema['pattern']);
+                if (preg_match($delim.$escaped.$delim.'u', $instance) !== 1) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Manifest validation failed at %s: string "%s" does not match pattern %s.',
+                        $path,
+                        $instance,
+                        $schema['pattern'],
+                    ));
+                }
+            }
+        }
+
+        if (is_int($instance)) {
+            if (isset($schema['minimum']) && is_int($schema['minimum']) && $instance < $schema['minimum']) {
+                throw new InvalidArgumentException(sprintf('Manifest validation failed at %s: integer below minimum.', $path));
+            }
+            if (isset($schema['maximum']) && is_int($schema['maximum']) && $instance > $schema['maximum']) {
+                throw new InvalidArgumentException(sprintf('Manifest validation failed at %s: integer above maximum.', $path));
+            }
+        }
+
+        if (is_array($instance) && array_is_list($instance)) {
+            if (isset($schema['minItems']) && is_int($schema['minItems']) && count($instance) < $schema['minItems']) {
+                throw new InvalidArgumentException(sprintf('Manifest validation failed at %s: array below minItems.', $path));
+            }
+            if (isset($schema['maxItems']) && is_int($schema['maxItems']) && count($instance) > $schema['maxItems']) {
+                throw new InvalidArgumentException(sprintf('Manifest validation failed at %s: array above maxItems.', $path));
+            }
+            if (isset($schema['items']) && is_array($schema['items'])) {
+                /** @var array<string, mixed> $itemSchema */
+                $itemSchema = $schema['items'];
+                foreach ($instance as $idx => $itemVal) {
+                    $this->assertDraft202012Node($itemVal, $itemSchema, sprintf('%s[%d]', $path, $idx));
+                }
+            }
+        }
+
+        if ($instance instanceof stdClass) {
+            /** @var array<string, mixed> $objVars */
+            $objVars = get_object_vars($instance);
+
+            if (isset($schema['required']) && is_array($schema['required'])) {
+                foreach ($schema['required'] as $reqProp) {
+                    if (is_string($reqProp) && ! array_key_exists($reqProp, $objVars)) {
+                        throw new InvalidArgumentException(sprintf(
+                            'Manifest validation failed at %s: missing required property "%s".',
+                            $path,
+                            $reqProp,
+                        ));
+                    }
+                }
+            }
+
+            /** @var array<string, mixed> $propsSchema */
+            $propsSchema = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+
+            if (($schema['additionalProperties'] ?? true) === false) {
+                foreach (array_keys($objVars) as $propKey) {
+                    if (! array_key_exists($propKey, $propsSchema)) {
+                        throw new InvalidArgumentException(sprintf(
+                            'Manifest validation failed at %s: additional property "%s" is forbidden.',
+                            $path,
+                            $propKey,
+                        ));
+                    }
+                }
+            }
+
+            foreach ($propsSchema as $propName => $propSubSchema) {
+                if (array_key_exists($propName, $objVars) && is_array($propSubSchema)) {
+                    /** @var array<string, mixed> $typedSub */
+                    $typedSub = $propSubSchema;
+                    $this->assertDraft202012Node($objVars[$propName], $typedSub, $path.'.'.$propName);
+                }
+            }
+        }
+
+        if (isset($schema['allOf']) && is_array($schema['allOf'])) {
+            foreach ($schema['allOf'] as $idx => $branch) {
+                if (! is_array($branch)) {
+                    continue;
+                }
+                /** @var array<string, mixed> $typedBranch */
+                $typedBranch = $branch;
+                if (isset($typedBranch['if']) && is_array($typedBranch['if'])) {
+                    /** @var array<string, mixed> $ifSchema */
+                    $ifSchema = $typedBranch['if'];
+                    if ($this->matchesDraft202012Node($instance, $ifSchema)) {
+                        if (isset($typedBranch['then']) && is_array($typedBranch['then'])) {
+                            /** @var array<string, mixed> $thenSchema */
+                            $thenSchema = $typedBranch['then'];
+                            $this->assertDraft202012Node($instance, $thenSchema, sprintf('%s.allOf[%d].then', $path, $idx));
+                        }
+                    } elseif (isset($typedBranch['else']) && is_array($typedBranch['else'])) {
+                        /** @var array<string, mixed> $elseSchema */
+                        $elseSchema = $typedBranch['else'];
+                        $this->assertDraft202012Node($instance, $elseSchema, sprintf('%s.allOf[%d].else', $path, $idx));
+                    }
+
+                    continue;
+                }
+                $this->assertDraft202012Node($instance, $typedBranch, sprintf('%s.allOf[%d]', $path, $idx));
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    private function matchesDraft202012Node(mixed $instance, array $schema): bool
+    {
+        try {
+            $this->assertDraft202012Node($instance, $schema, '$if');
+
+            return true;
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $manifest
+     */
+    private function assertAppManifestV2Semantics(array $manifest): void
+    {
+        $slug = self::stringField($manifest, 'slug');
+        $deliveryTier = self::stringField($manifest, 'delivery_tier');
+        $kebabSlug = str_replace('_', '-', $slug);
+
+        /** @var array<string, mixed>|null $licensing */
+        $licensing = is_array($manifest['licensing'] ?? null) ? $manifest['licensing'] : null;
+        if ($licensing === null || ($licensing['owner_bypass_forbidden'] ?? null) !== true) {
+            throw new InvalidArgumentException('App manifest v2 must enforce licensing.owner_bypass_forbidden === true.');
+        }
+
+        $tablePrefix = null;
+        if ($deliveryTier === 'native_vertical') {
+            /** @var array<string, mixed>|null $dbBlock */
+            $dbBlock = is_array($manifest['database'] ?? null) ? $manifest['database'] : null;
+            if ($dbBlock === null) {
+                throw new InvalidArgumentException('native_vertical manifest must declare a database object.');
+            }
+            $expectedSchema = 'vert_'.$slug;
+            if (self::stringField($dbBlock, 'schema_name') !== $expectedSchema) {
+                throw new InvalidArgumentException(sprintf(
+                    'native_vertical "%s" must declare database.schema_name === "%s".',
+                    $slug,
+                    $expectedSchema,
+                ));
+            }
+            $expectedSchemaSet = 'vert-'.$kebabSlug;
+            if (self::stringField($dbBlock, 'schema_set_name') !== $expectedSchemaSet) {
+                throw new InvalidArgumentException(sprintf(
+                    'native_vertical "%s" must declare database.schema_set_name === "%s".',
+                    $slug,
+                    $expectedSchemaSet,
+                ));
+            }
+            if (($dbBlock['zero_runtime_ddl'] ?? null) !== true) {
+                throw new InvalidArgumentException('native_vertical manifest must enforce database.zero_runtime_ddl === true.');
+            }
+            $tablePrefix = self::stringField($dbBlock, 'table_prefix');
+
+            $expectedRestPrefix = '/api/v1/apps/'.$kebabSlug;
+            if (self::stringField($manifest, 'rest_prefix') !== $expectedRestPrefix) {
+                throw new InvalidArgumentException(sprintf(
+                    'native_vertical "%s" must declare rest_prefix === "%s".',
+                    $slug,
+                    $expectedRestPrefix,
+                ));
+            }
+        }
+
+        $localTypeKeys = [];
+        foreach (($manifest['entity_types'] ?? []) as $entitySpec) {
+            if (! is_array($entitySpec)) {
+                continue;
+            }
+            $typeKey = self::stringField($entitySpec, 'type_key');
+            $parts = explode('.', $typeKey, 2);
+            if (count($parts) !== 2 || $parts[0] !== $slug) {
+                throw new InvalidArgumentException(sprintf(
+                    'entity_types[*].type_key "%s" must use canonical prefix "%s.<entity>".',
+                    $typeKey,
+                    $slug,
+                ));
+            }
+            if (str_starts_with($parts[0], 'vert_') || str_starts_with($parts[1], 'vert_')) {
+                throw new InvalidArgumentException(sprintf(
+                    'entity_types[*].type_key "%s" must not leak schema prefix "vert_".',
+                    $typeKey,
+                ));
+            }
+            if ($tablePrefix !== null && $tablePrefix !== '' && str_starts_with($parts[1], $tablePrefix)) {
+                throw new InvalidArgumentException(sprintf(
+                    'entity_types[*].type_key "%s" must not leak table_prefix "%s".',
+                    $typeKey,
+                    $tablePrefix,
+                ));
+            }
+            if (isset($localTypeKeys[$typeKey])) {
+                throw new InvalidArgumentException(sprintf('Duplicate entity type_key "%s" inside manifest "%s".', $typeKey, $slug));
+            }
+            $localTypeKeys[$typeKey] = true;
+        }
+
+        $localPerms = [];
+        $permBlock = $manifest['permissions'] ?? null;
+        if (is_array($permBlock) && is_array($permBlock['catalog'] ?? null)) {
+            foreach ($permBlock['catalog'] as $permSpec) {
+                if (! is_array($permSpec)) {
+                    continue;
+                }
+                $permKey = self::stringField($permSpec, 'key');
+                if (isset($localPerms[$permKey])) {
+                    throw new InvalidArgumentException(sprintf('Duplicate permission key "%s" inside manifest "%s".', $permKey, $slug));
+                }
+                $localPerms[$permKey] = true;
+            }
+        }
+
+        $localPlacements = [];
+        foreach (($manifest['placements'] ?? []) as $placementSpec) {
+            if (! is_array($placementSpec)) {
+                continue;
+            }
+            $placementCode = self::stringField($placementSpec, 'placement_code');
+            if (isset($localPlacements[$placementCode])) {
+                throw new InvalidArgumentException(sprintf('Duplicate placement_code "%s" inside manifest "%s".', $placementCode, $slug));
+            }
+            $localPlacements[$placementCode] = true;
+        }
+
+        $localTools = [];
+        $opsBlock = $manifest['operations'] ?? null;
+        if (is_array($opsBlock) && is_array($opsBlock['mcp_tools'] ?? null)) {
+            foreach ($opsBlock['mcp_tools'] as $toolSpec) {
+                if (! is_array($toolSpec)) {
+                    continue;
+                }
+                $toolName = self::stringField($toolSpec, 'name');
+                if (isset($localTools[$toolName])) {
+                    throw new InvalidArgumentException(sprintf('Duplicate mcp_tool "%s" inside manifest "%s".', $toolName, $slug));
+                }
+                $localTools[$toolName] = true;
+            }
+        }
     }
 }

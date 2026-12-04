@@ -704,6 +704,120 @@ final readonly class RlsPolicyBuilder
         }
     }
 
+    /**
+     * Generates and optionally applies PostgreSQL 19 4+4 InitPlan FORCE RLS policies
+     * for a vertical-owned table: 4 PERMISSIVE tenant/scope policies + 4 RESTRICTIVE
+     * vertical-entitlement GUC policies (`<prefix>.read_verticals` / `<prefix>.write_verticals`).
+     *
+     * Strictly product-neutral (S17): callers pass explicit `$runtimeRole`, `$gucPrefix`, and `$scopeGucNoun`.
+     *
+     * @return list<string>
+     */
+    #[\NoDiscard]
+    public function applyVerticalPolicies(
+        string $schema,
+        string $table,
+        string $verticalSlug,
+        string $runtimeRole = 'tenant_runtime',
+        string $gucPrefix = 'tenant',
+        string $scopeGucNoun = 'scope',
+        string $accountColumn = 'account_id',
+        ?string $accountFunctionCall = null,
+        ?string $visibleScopesFunctionCall = null,
+        bool $execute = true,
+    ): array {
+        $validSchema = self::assertIdentifier($schema, 'schema');
+        $validTable = self::assertIdentifier($table, 'table');
+        $validSlug = self::assertIdentifier($verticalSlug, 'verticalSlug');
+        $validRole = self::assertNonPrivilegedRole($runtimeRole, 'runtimeRole');
+        $validPrefix = self::assertIdentifier($gucPrefix, 'gucPrefix');
+        $validScopeNoun = self::assertIdentifier($scopeGucNoun, 'scopeGucNoun');
+        $validAccountCol = self::assertIdentifier($accountColumn, 'accountColumn');
+        $validScopeCol = self::assertIdentifier($validScopeNoun.'_id', 'scopeColumn');
+
+        self::assertPolicyPrefixLength('p_'.$validTable);
+        self::assertPolicyPrefixLength('r_'.$validTable);
+
+        $accountExpr = $accountFunctionCall !== null
+            ? sprintf('(SELECT %s)', self::assertFunctionCall($accountFunctionCall))
+            : self::gucUuidExpr($validPrefix.'.account_id');
+
+        $visibleScopesExpr = $visibleScopesFunctionCall !== null
+            ? sprintf('(SELECT %s)', self::assertFunctionCall($visibleScopesFunctionCall))
+            : self::gucUuidArrayExpr($validPrefix.'.visible_'.$validScopeNoun.'_ids');
+
+        $activeScopeExpr = self::gucUuidFallbackExpr(
+            $validPrefix.'.active_'.$validScopeNoun.'_id',
+            $validPrefix.'.'.$validScopeNoun.'_id',
+        );
+
+        $readVerticalsGuc = self::assertGucName($validPrefix.'.read_verticals');
+        $writeVerticalsGuc = self::assertGucName($validPrefix.'.write_verticals');
+
+        $qualifiedTable = sprintf('"%s"."%s"', $validSchema, $validTable);
+        $quotedAccountCol = sprintf('"%s"', $validAccountCol);
+        $quotedScopeCol = sprintf('"%s"', $validScopeCol);
+
+        $orgReadPred = sprintf(
+            '(%s = %s AND (%s = %s OR %s = ANY(%s::uuid[])))',
+            $quotedAccountCol,
+            $accountExpr,
+            $quotedScopeCol,
+            $activeScopeExpr,
+            $quotedScopeCol,
+            $visibleScopesExpr,
+        );
+        $orgWriteCheckPred = sprintf(
+            '(%s = %s AND %s = %s)',
+            $quotedAccountCol,
+            $accountExpr,
+            $quotedScopeCol,
+            $activeScopeExpr,
+        );
+
+        $vertReadPred = sprintf(
+            "'%s' = ANY((SELECT pg_catalog.string_to_array(COALESCE(pg_catalog.current_setting('%s', true), ''), ',')))",
+            $validSlug,
+            $readVerticalsGuc,
+        );
+        $vertWritePred = sprintf(
+            "'%s' = ANY((SELECT pg_catalog.string_to_array(COALESCE(pg_catalog.current_setting('%s', true), ''), ',')))",
+            $validSlug,
+            $writeVerticalsGuc,
+        );
+
+        $pSel = self::assertIdentifier('p_'.$validTable.'_org_sel', 'permissiveSelectPolicy');
+        $pIns = self::assertIdentifier('p_'.$validTable.'_org_ins', 'permissiveInsertPolicy');
+        $pUpd = self::assertIdentifier('p_'.$validTable.'_org_upd', 'permissiveUpdatePolicy');
+        $pDel = self::assertIdentifier('p_'.$validTable.'_org_del', 'permissiveDeletePolicy');
+
+        $rSel = self::assertIdentifier('r_'.$validTable.'_vert_sel', 'restrictiveSelectPolicy');
+        $rIns = self::assertIdentifier('r_'.$validTable.'_vert_ins', 'restrictiveInsertPolicy');
+        $rUpd = self::assertIdentifier('r_'.$validTable.'_vert_upd', 'restrictiveUpdatePolicy');
+        $rDel = self::assertIdentifier('r_'.$validTable.'_vert_del', 'restrictiveDeletePolicy');
+
+        $statements = [
+            sprintf('ALTER TABLE %s ENABLE ROW LEVEL SECURITY;', $qualifiedTable),
+            sprintf('ALTER TABLE %s FORCE ROW LEVEL SECURITY;', $qualifiedTable),
+            sprintf('REVOKE ALL ON TABLE %s FROM PUBLIC;', $qualifiedTable),
+            sprintf('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %s TO "%s";', $qualifiedTable, $validRole),
+            sprintf('CREATE POLICY "%s" ON %s AS PERMISSIVE FOR SELECT TO "%s" USING (%s);', $pSel, $qualifiedTable, $validRole, $orgReadPred),
+            sprintf('CREATE POLICY "%s" ON %s AS PERMISSIVE FOR INSERT TO "%s" WITH CHECK (%s);', $pIns, $qualifiedTable, $validRole, $orgWriteCheckPred),
+            sprintf('CREATE POLICY "%s" ON %s AS PERMISSIVE FOR UPDATE TO "%s" USING (%s) WITH CHECK (%s);', $pUpd, $qualifiedTable, $validRole, $orgReadPred, $orgWriteCheckPred),
+            sprintf('CREATE POLICY "%s" ON %s AS PERMISSIVE FOR DELETE TO "%s" USING (%s);', $pDel, $qualifiedTable, $validRole, $orgReadPred),
+            sprintf('CREATE POLICY "%s" ON %s AS RESTRICTIVE FOR SELECT TO "%s" USING (%s);', $rSel, $qualifiedTable, $validRole, $vertReadPred),
+            sprintf('CREATE POLICY "%s" ON %s AS RESTRICTIVE FOR INSERT TO "%s" WITH CHECK (%s);', $rIns, $qualifiedTable, $validRole, $vertWritePred),
+            sprintf('CREATE POLICY "%s" ON %s AS RESTRICTIVE FOR UPDATE TO "%s" USING (%s) WITH CHECK (%s);', $rUpd, $qualifiedTable, $validRole, $vertWritePred, $vertWritePred),
+            sprintf('CREATE POLICY "%s" ON %s AS RESTRICTIVE FOR DELETE TO "%s" USING (%s);', $rDel, $qualifiedTable, $validRole, $vertWritePred),
+        ];
+
+        if ($execute) {
+            $this->apply($statements);
+        }
+
+        return $statements;
+    }
+
     private function denyPredicate(): string
     {
         if ($this->denyGuardGuc !== null) {

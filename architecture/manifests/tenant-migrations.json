@@ -1412,6 +1412,24 @@
         },
         {
             "seq": 72,
+            "migration_id": "crm:2026_09_01_000100_create_mod_schema_and_rls",
+            "cell": "crm",
+            "phase": "core_cells",
+            "path": "apps/crm/database/migrations/mod/2026_09_01_000100_create_mod_schema_and_rls.php",
+            "checksum_sha256": "5cd02e27cdf0f92edbbbb3d16ab352c51367eea6626187b97c4c7e0bee857c92",
+            "target_schemas": [
+                "mod"
+            ],
+            "ddl_phase": "expand",
+            "transactional": true,
+            "max_lock_timeout_ms": 2000,
+            "max_statement_timeout_ms": 60000,
+            "depends_on": [
+                "crm:2026_12_01_000604_create_access_app_seat_assignments_and_caps"
+            ]
+        },
+        {
+            "seq": 73,
             "migration_id": "vertical:2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers",
             "cell": "vertical",
             "vertical_slug": "construction",
@@ -1426,11 +1444,12 @@
             "max_lock_timeout_ms": 2000,
             "max_statement_timeout_ms": 60000,
             "depends_on": [
-                "crm:2026_04_09_000003_create_crm_quote_snapshots"
+                "crm:2026_04_09_000003_create_crm_quote_snapshots",
+                "crm:2026_09_01_000100_create_mod_schema_and_rls"
             ]
         },
         {
-            "seq": 73,
+            "seq": 74,
             "migration_id": "vertical:2026_12_01_000001_add_construction_estimate_validation_intent",
             "cell": "vertical",
             "vertical_slug": "construction",

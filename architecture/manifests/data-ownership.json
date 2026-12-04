@@ -1063,12 +1063,13 @@
                     "owner_modules": [
                         "VerticalHost"
                     ],
+                    "owner_module_path": "modules/crm/VerticalHost",
                     "migration_order": 11,
                     "rls_mode": "enable_and_force",
                     "key_tables": [
                         "installed_apps",
-                        "records",
-                        "lifecycle_log"
+                        "seeded_artifacts",
+                        "lifecycle_events"
                     ]
                 },
                 {
