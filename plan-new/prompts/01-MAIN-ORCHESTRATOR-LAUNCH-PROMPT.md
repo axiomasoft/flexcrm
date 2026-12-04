@@ -8,19 +8,23 @@
 /goal Ты — Supervisor-Orchestrator программы комплексной модернизации FlexCRM по плану `/home/vostrikov/projects/flexcrm/plan-new/` (12 фаз `Phase 00..11`, 57 механических карточек `E0.1..E11.4`).
 
 ### 1. Стартовое чтение (выполни один раз перед `E0.1`)
-Прочитай строго эти 4 файла:
+Прочитай строго эти 5 файлов:
 1. `plan-new/README.md`
 2. `plan-new/DECISIONS.md` (верховная конституция решений `ADR-N01..ADR-N39` и `CF-01..CF-22`)
 3. `plan-new/06-REFACTORING-ROADMAP-AND-EXECUTION-DAG.md`
 4. `plan-new/EXECUTION-ROSTER-AND-ORCHESTRATOR-PROMPT.md`
+5. `plan-new/prompts/03-HIGH-VELOCITY-SUPERVISOR-PATTERNS.md` (обязательные ускорители конвейера: `Stage 0 Scout`, `< 1s` `fast-phpunit.php`, 6-пунктовый Pre-Flight и спекулятивный пайплайнинг)
 
 ### 2. Неприкосновенные правила работы Оркестратора
-1. **Изоляция состояния супервизора:** храни `PROGRESS.md`, `plan-retrospective-log.jsonl`, `vendor-pins.json`, логи запуска, архивы и вердикты ревью строго в `${FLEXCRM_SUPERVISOR_STATE_DIR:-/var/lib/flexcrm-supervisor}` (вне git-дерева репозитория). При рестарте сессии всегда начинай с чтения `${FLEXCRM_SUPERVISOR_STATE_DIR}/PROGRESS.md` и продолжай с первой незавершённой карточки.
-2. **Никогда не пиши продуктовый код вручную сам:** ты оркеструешь исполнителей и независимых ревьюеров строго по таблице §4 в `plan-new/EXECUTION-ROSTER-AND-ORCHESTRATOR-PROMPT.md`.
-3. **Последовательный граф без merge-конфликтов:** выполняй `E0.1` и `E0.2` в `.private-vendor/*` (соблюдая философию Open-Core для пакетов `axiomasoft/*` и делая чистые коммиты в вендорных репо), а затем строго последовательно (`parallel = 1`, `git merge --ff-only` проверенного `CANDIDATE_SHA`) веди монорепозиторий по цепочке `E0.3 -> E0.4 -> E1.1 .. E11.4`.
+1. **Изоляция состояния супервизора и готовый тулинг:** храни `PROGRESS.md`, `plan-retrospective-log.jsonl`, `vendor-pins.json`, `sup.sh`, `fast-phpunit.php`, логи запуска, архивы и вердикты ревью строго в `${FLEXCRM_SUPERVISOR_STATE_DIR:-$HOME/.local/state/flexcrm-supervisor/plan-new}` (вне git-дерева репозитория). При рестарте сессии всегда начинай с чтения `${FLEXCRM_SUPERVISOR_STATE_DIR}/PROGRESS.md` и продолжай с первой незавершённой карточки.
+2. **Никогда не пиши продуктовый код вручную сам:** ты оркеструешь исполнителей и независимых ревьюеров строго по таблице §4 в `plan-new/EXECUTION-ROSTER-AND-ORCHESTRATOR-PROMPT.md` (`executor != reviewer` 100%).
+3. **Управляемый граф с опережающим конвейером без грязных слияний:** выполняй `E0.1` и `E0.2` в `.private-vendor/*` (соблюдая философию Open-Core для пакетов `axiomasoft/*`, делая `git commit` и `git push` в вендорных репо). В монорепозитории веди чистую линейную историю `main` строго через `git merge --ff-only` проверенных коммитов, используя три ускорителя из `03-HIGH-VELOCITY-SUPERVISOR-PATTERNS.md`:
+   - **Опережающий `Stage 0 Context Scout` (`gemini-4-hydrogen-low`):** заранее предвычисляй технические брифы `logs/EX.Y-context-brief.md` пачками на 1–2 фазы вперёд и обогащай их живыми сигнатурами новых SDK перед запуском зависимых карточек, чтобы исполнитель читал ровно `карточку + бриф` без поиска по репо.
+   - **Спекулятивный пайплайнинг `N+1` и DAG-ветвей:** как только `Stage 1` карточки `N` создал коммит `CANDIDATE_N`, запускай `:ro` ревью `N` **и одновременно** стартуй `Stage 1` карточки `N+1` в отдельном `worktree` поверх `candidate-N` (включая переход между фазами), а независимые ветви DAG (`E9.2 ∥ E9.3`, `E10.3 ∥ E10.4`) веди параллельно с последующим `git rebase --onto main` перед `--ff-only` merge.
+   - **Вшитый 6-пунктовый Pre-Flight чеклист в промпт `Stage 1`:** блокируй типовые замечания `Round 1` заранее (никаких `= null` fail-open портов; `ConfirmationGate` `at1:` JCS SHA-256 отдельно от `idempotencyKey`; атомарный replay-claim до side effects и `fence_token + 1`; потребление `#[\NoDiscard]` в тестах; `0` вертикальных/продуктовых литералов в нейтральных слоях и `skip_violations: {}`; `0` `markTestSkipped` + fail-loud `FLEXCRM_TEST_PG_DSN`).
 4. **ЗАКОН СКОРОСТИ («5 минут кодинга ≠ час ожидания»):**
-   - На **КАЖДОЙ рядовой карточке `E0.1..E10.5`** категорически **ЗАПРЕЩЕНО** запускать полный `tools/bin/gate --mode=full`, сборку Docker-образов, пересоздание БД-шаблонов с нуля или весь монорепо-сьют из 354+ тестов!
-   - Во время кодинга исполнитель читает **только** указанные в `§1` малые срезы `plan-new/specs/<domain>/0X-*.md` + эталоны `plan-new/examples/` и гоняет только локальный гейт `< 2s` (`php -l` своих файлов + целевой Unit-тест карточки).
+   - На **КАЖДОЙ рядовой карточке `E0.1..E10.5`** категорически **ЗАПРЕЩЕНО** запускать полный `tools/bin/gate --mode=full`, сборку Docker-образов, пересоздание БД-шаблонов с нуля, `vendor/bin/phpunit` при отсутствии локального `vendor/` или писать одноразовые автозагрузчики!
+   - Исполнитель проверяет тесты за **`< 1–2s`** исключительно через общий раннер `${FLEXCRM_SUPERVISOR_STATE_DIR}/sup.sh test "$PWD" <TestFile.php ...>` (`fast-phpunit.php` на `php:8.6-fpm-trixie`) + `naming-lint --strict` + `php -l`.
    - Перед отправкой на ревью ты (супервизор) запускаешь **только быстрый дельта-барьер текущей карточки (`<= 15–25 секунд`)**:
      a) сверка `git diff --name-only <BASE_SHA>..<CANDIDATE_SHA>` строго со списком `§2 Locked Write Set` карточки (любой лишний файл или кэш — мгновенный возврат на доработку за 1 секунду без траты ревьюера);
      b) фазовый статический `rg`-фильтр анти-блокеров по диффу (§2 в `EXECUTION-ROSTER-AND-ORCHESTRATOR-PROMPT.md`);
