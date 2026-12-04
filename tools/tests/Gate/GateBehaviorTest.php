@@ -85,6 +85,19 @@ final class GateBehaviorTest extends TestCase
         self::assertLessThan(150_000_000, hrtime(true) - $started);
     }
 
+    public function testCtxSliceFindsPackageTestsInBothSuites(): void
+    {
+        foreach ([
+            'packages/kernel/tests/Unit/LocalPortTransactionGuardTest.php',
+            'packages/kernel/tests/Integration/TenantTxIsolationOrderLivePgTest.php',
+        ] as $path) {
+            [$status, $out] = run([ROOT.'/tools/bin/ctx', 'slice', $path, '--compact']);
+            self::assertSame(0, $status, $out);
+            $matches = json_decode($out, true, flags: JSON_THROW_ON_ERROR)['matches'];
+            self::assertSame('tier4_test_invariant', array_column($matches, 'evidence_tier', 'path')[$path] ?? null);
+        }
+    }
+
     public function testImpactEscalatesSharedAndStaleFacts(): void
     {
         $repo = $this->temp;
