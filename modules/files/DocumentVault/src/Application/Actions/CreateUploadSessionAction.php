@@ -34,6 +34,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Create a 4 MiB chunked TUS 1.0.0 upload session (0 S3/ClamAV I/O).',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/files/uploads/sessions', successStatus: 201)]
+// Sub-cell logical caller (verticals) maps to canonical macro-cell (crm) per ExposeWire::ALLOWED_CALLER_CELLS; 2h TTL enforced via SESSION_TTL_SECONDS (IdempotencyPolicy lacks a 2h case).
 #[ExposeWire(
     path: '/internal/v1/files/uploads/create-session',
     allowedCallers: ['messenger', 'feed', 'crm', 'ai', 'files'],

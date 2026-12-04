@@ -82,7 +82,8 @@
         "feed",
         "crm",
         "ai",
-        "files"
+        "files",
+        "verticals"
       ],
       "request": {
         "type": "object",
@@ -162,7 +163,9 @@
         "messenger",
         "feed",
         "crm",
-        "files"
+        "files",
+        "templates",
+        "verticals"
       ],
       "request": {
         "type": "object",
@@ -268,7 +271,10 @@
         "messenger",
         "feed",
         "crm",
-        "ai"
+        "ai",
+        "search",
+        "audit",
+        "verticals"
       ],
       "request": {
         "type": "object",
@@ -1245,7 +1251,10 @@
         "messenger",
         "feed",
         "crm",
-        "ai"
+        "ai",
+        "search",
+        "audit",
+        "verticals"
       ],
       "request": {
         "type": "object",
@@ -1332,7 +1341,8 @@
       "callers": [
         "messenger",
         "feed",
-        "crm"
+        "crm",
+        "verticals"
       ],
       "request": {
         "type": "object",
@@ -1345,7 +1355,8 @@
               "feed",
               "crm",
               "files",
-              "ai"
+              "ai",
+              "verticals"
             ]
           },
           "owner_entity_id": {
@@ -1396,7 +1407,8 @@
         "feed",
         "crm",
         "ai",
-        "files"
+        "files",
+        "templates"
       ],
       "request": {
         "type": "object",

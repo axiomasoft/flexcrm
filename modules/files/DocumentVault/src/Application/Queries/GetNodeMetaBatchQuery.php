@@ -26,6 +26,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     hitl: HitlPolicy::NONE,
     summary: 'Batch read metadata for 1..100 Vault nodes filtered by ACL and RLS (0 S3 I/O).',
 )]
+// Sub-cell logical callers (search, audit, verticals) map to canonical macro-cells (crm, ai, feed) per ExposeWire::ALLOWED_CALLER_CELLS.
 #[ExposeWire(
     path: '/internal/v1/files/nodes/get-meta-batch',
     allowedCallers: ['messenger', 'feed', 'crm', 'ai'],

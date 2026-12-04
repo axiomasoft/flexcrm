@@ -49,6 +49,8 @@ interface UploadSessionRepository
         int $expectedOffset,
         int $nextOffset,
         ?string $hashState = null,
+        ?string $dekWrappedB64 = null,
+        ?string $partStorageKey = null,
     ): void;
 
     /**
@@ -65,6 +67,7 @@ interface UploadSessionRepository
         string $storageKey,
         ?string $dekWrappedB64 = null,
         ?string $keyId = null,
+        ?string $cryptoIdentity = null,
     ): array;
 
     /**

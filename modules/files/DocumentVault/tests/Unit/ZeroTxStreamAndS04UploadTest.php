@@ -9,6 +9,8 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerInput;
 use FlexCrm\Modules\DocumentVault\Application\Services\SegmentedSecretStreamCipher;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
@@ -225,7 +227,7 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
         ]), $token);
         self::assertSame((string) strlen($chunk1), $head2->headers->get('Upload-Offset'));
 
-        // 4. Negative: oversized chunk exceeding byte_size fails with 413 payload_too_large
+        // 4. Negative: oversized chunk exceeding byte_size fails with 413 payload_too_large BEFORE ClamAV or S3 I/O
         $oversizeReq = $this->makeAuthorizedRequest(
             '/api/v1/files/tus/'.$token,
             'PATCH',
@@ -236,13 +238,20 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
                 'Upload-Offset' => (string) strlen($chunk1),
             ],
         );
+        $clamCalledOnOverflow = false;
+        $s3ChunksOnOverflow = [];
         try {
             $controller->patch(
                 $oversizeReq,
                 $token,
-                static fn (string $frame, bool $isFinal): ?string => $isFinal ? "stream: OK\0" : null,
-                static function (string $key, Closure $nextChunk): array {
-                    while ($nextChunk() !== null) {
+                static function (string $frame, bool $isFinal) use (&$clamCalledOnOverflow): ?string {
+                    $clamCalledOnOverflow = true;
+
+                    return $isFinal ? "stream: OK\0" : null;
+                },
+                static function (string $key, Closure $nextChunk) use (&$s3ChunksOnOverflow): array {
+                    while (($part = $nextChunk()) !== null) {
+                        $s3ChunksOnOverflow[] = $part;
                     }
 
                     return [];
@@ -252,6 +261,8 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
         } catch (DomainProblem $problem) {
             self::assertSame('files.payload_too_large', $problem->errorCode);
             self::assertSame(413, $problem->httpStatus());
+            self::assertFalse($clamCalledOnOverflow, 'ClamAV must not receive bytes from an overflowing PATCH chunk.');
+            self::assertSame([], $s3ChunksOnOverflow, 'S3 must not receive ciphertext from an overflowing PATCH chunk.');
         }
 
         // 5. PATCH #2 (remaining 131072 bytes): verifies full SHA-256 and marks scan_status = 'clean'
@@ -284,11 +295,53 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
         self::assertSame((string) $totalSize, $patch2Resp->headers->get('Upload-Offset'));
         self::assertSame('clean', $repo->sessions[$token]['scan_status']);
         self::assertSame($fullSha, $repo->sessions[$token]['sha256_plain']);
+        self::assertNotEmpty($repo->sessions[$token]['dek_wrapped'] ?? null);
         self::assertSame(1, $repo->scanCompletedCalls);
         self::assertCount(2, $s3Parts);
         foreach ($s3Parts as $part) {
             self::assertSame('*', $part['headers']['If-None-Match'] ?? null);
         }
+
+        // 6. Round-trip multi-PATCH upload -> StreamVaultFileController download decryption assertion
+        $repo->drives[self::DRIVE_ID] = [
+            'id' => self::DRIVE_ID,
+            'account_id' => self::ACCOUNT_ID,
+            'company_id' => self::COMPANY_ID,
+            'drive_profile' => FlexCrmDrivePermissionGuard::PROFILE_ENTITY,
+        ];
+        $repo->nodes[self::NODE_ID] = [
+            'id' => self::NODE_ID,
+            'account_id' => self::ACCOUNT_ID,
+            'company_id' => self::COMPANY_ID,
+            'drive_id' => self::DRIVE_ID,
+            'name' => 'archive.bin',
+            'drive_profile' => FlexCrmDrivePermissionGuard::PROFILE_ENTITY,
+            'crypto_identity' => (string) $repo->sessions[$token]['crypto_identity'],
+            'dek_wrapped' => (string) $repo->sessions[$token]['dek_wrapped'],
+            'storage_key' => (string) $repo->sessions[$token]['storage_key'],
+            'mime_type' => 'application/octet-stream',
+        ];
+
+        $downloadController = new StreamVaultFileController($repo, $repo, $cipher, new FlexCrmDrivePermissionGuard());
+        $downloadResp = $downloadController->download(
+            request: $this->makeAuthorizedRequest('/api/v1/files/nodes/'.self::NODE_ID.'/download', 'GET'),
+            nodeId: self::NODE_ID,
+            dekUnwrapper: static fn (string $wrapped): string => (string) base64_decode($wrapped, true),
+            s3Reader: static function (string $key) use ($s3Parts) {
+                self::assertArrayHasKey($key, $s3Parts);
+                $r = fopen('php://temp', 'w+b');
+                self::assertIsResource($r);
+                fwrite($r, $s3Parts[$key]['cipher']);
+                rewind($r);
+
+                return $r;
+            },
+        );
+        self::assertInstanceOf(StreamedResponse::class, $downloadResp);
+        ob_start();
+        $downloadResp->sendContent();
+        $downloaded = (string) ob_get_clean();
+        self::assertSame($fullBytes, $downloaded);
     }
 
     public function testStreamPipelineFailsClosedInsideOpenDbTransactionBeforeClamAvOrS3(): void
@@ -383,14 +436,29 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
             self::assertSame('files.access_denied', $problem->errorCode);
         }
 
-        // 3. Frozen/offboarded PersonalDrive allows explicit custodian read, NEVER non-owner writes
+        // 3. Frozen/offboarded PersonalDrive allows explicit custodian read, NEVER non-owner writes (including BindBlobPointerAction)
         $frozenDrive = $repo->drives[self::DRIVE_ID] + ['frozen' => true, 'custodian_read' => true];
+        $repo->drives[self::DRIVE_ID] = $frozenDrive;
         $guard->assertPersonalDriveIsolation($frozenDrive, $complianceCtx, custodianRead: true, isWrite: false);
         try {
             $guard->assertCanWriteDrive($frozenDrive, $complianceCtx);
             self::fail('Non-owner custodian must never write to PersonalDrive.');
         } catch (DomainProblem $problem) {
             self::assertSame('files.access_denied', $problem->errorCode);
+        }
+
+        $sess = $repo->createSession(self::ACCOUNT_ID, self::COMPANY_ID, self::DRIVE_ID, null, 'custodian.pdf', 64, 'application/pdf', str_repeat('a', 64), 'files', 'k-custodian', self::OTHER_USER_ID);
+        $repo->markScanCompleted(self::ACCOUNT_ID, self::COMPANY_ID, (string) $sess['upload_id'], 'clean', str_repeat('a', 64), (string) $sess['upload_id'], 'blobs/cust.enc');
+        $bindAction = new BindBlobPointerAction($repo, $repo, $guard);
+        try {
+            $_ = $bindAction->execute(
+                new BindBlobPointerInput((string) $sess['upload_id'], self::NODE_ID, '01950000-0000-7000-8000-000000000077', 'files', 'org.user', self::USER_ID, str_repeat('a', 64)),
+                $complianceCtx,
+            );
+            self::fail('Non-owner custodian must never write via BindBlobPointerAction on frozen PersonalDrive.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.access_denied', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
         }
     }
 
@@ -722,19 +790,52 @@ final class S04UnitVaultRepo implements DriveRepository, NodeRepository, UploadS
         return $this->sessions[$uploadToken] ?? null;
     }
 
-    public function advanceOffset(string $accountId, string $companyId, string $uploadId, int $expectedOffset, int $nextOffset, ?string $hashState = null): void
-    {
+    public function advanceOffset(
+        string $accountId,
+        string $companyId,
+        string $uploadId,
+        int $expectedOffset,
+        int $nextOffset,
+        ?string $hashState = null,
+        ?string $dekWrappedB64 = null,
+        ?string $partStorageKey = null,
+    ): void {
         $this->sessions[$uploadId]['received_bytes'] = $nextOffset;
         $this->sessions[$uploadId]['hash_state'] = $hashState;
+        if ($dekWrappedB64 !== null) {
+            $this->sessions[$uploadId]['dek_wrapped'] = $dekWrappedB64;
+        }
+        if ($partStorageKey !== null) {
+            $this->sessions[$uploadId]['part_storage_keys'] ??= [];
+            $this->sessions[$uploadId]['part_storage_keys'][] = $partStorageKey;
+            $this->sessions[$uploadId]['part_storage_entries'] ??= [];
+            $this->sessions[$uploadId]['part_storage_entries'][] = ['key' => $partStorageKey, 'offset' => $expectedOffset];
+        }
     }
 
-    public function markScanCompleted(string $accountId, string $companyId, string $uploadId, string $scanStatus, string $sha256Plain, string $blobId, string $storageKey, ?string $dekWrappedB64 = null, ?string $keyId = null): array
-    {
+    public function markScanCompleted(
+        string $accountId,
+        string $companyId,
+        string $uploadId,
+        string $scanStatus,
+        string $sha256Plain,
+        string $blobId,
+        string $storageKey,
+        ?string $dekWrappedB64 = null,
+        ?string $keyId = null,
+        ?string $cryptoIdentity = null,
+    ): array {
         ++$this->scanCompletedCalls;
         $this->sessions[$uploadId]['scan_status'] = $scanStatus;
         $this->sessions[$uploadId]['sha256_plain'] = $sha256Plain;
         $this->sessions[$uploadId]['blob_id'] = $blobId;
         $this->sessions[$uploadId]['storage_key'] = $storageKey;
+        if ($dekWrappedB64 !== null) {
+            $this->sessions[$uploadId]['dek_wrapped'] = $dekWrappedB64;
+        }
+        if ($cryptoIdentity !== null) {
+            $this->sessions[$uploadId]['crypto_identity'] = $cryptoIdentity;
+        }
 
         return $this->sessions[$uploadId];
     }

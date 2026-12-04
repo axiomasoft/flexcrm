@@ -79,33 +79,37 @@ final readonly class StreamVaultFileController
 
         $identity = (string) ($node['crypto_identity'] ?? sprintf('%s:%s:%s', $ctx->accountId->value, $companyId, $nodeId));
         $storageKey = (string) ($node['storage_key'] ?? '');
+        $partEntries = self::resolvePartEntries($node, $storageKey);
         $mimeType = (string) ($node['mime_type'] ?? 'application/octet-stream');
         $dek = $dekUnwrapper($dekWrapped);
 
         IdleTxGuard::assertZeroTransactions($db);
 
         return new StreamedResponse(
-            function () use ($db, $identity, $dek, $storageKey, $s3Reader): void {
+            function () use ($db, $identity, $dek, $partEntries, $s3Reader): void {
                 $out = fopen('php://output', 'wb');
                 if ($out === false) {
                     sodium_memzero($dek);
                     throw DocumentVaultProblems::fromCode('stream_unavailable', 503, retryable: true);
                 }
 
-                $cipherStream = null;
                 try {
-                    IdleTxGuard::assertZeroTransactions($db);
-                    $cipherStream = $s3Reader($storageKey);
-                    if (! is_resource($cipherStream)) {
-                        throw DocumentVaultProblems::fromCode('blob_not_found', 404);
+                    foreach ($partEntries as $part) {
+                        $partIdentity = $part['offset'] === 0 ? $identity : $identity.'|part:'.$part['offset'];
+                        IdleTxGuard::assertZeroTransactions($db);
+                        $cipherStream = $s3Reader($part['key']);
+                        if (! is_resource($cipherStream)) {
+                            throw DocumentVaultProblems::fromCode('blob_not_found', 404);
+                        }
+                        try {
+                            IdleTxGuard::assertZeroTransactions($db);
+                            $_ = $this->cipher->decryptStream($cipherStream, $out, $partIdentity, $dek);
+                        } finally {
+                            fclose($cipherStream);
+                        }
                     }
-                    IdleTxGuard::assertZeroTransactions($db);
-                    $_ = $this->cipher->decryptStream($cipherStream, $out, $identity, $dek);
                 } finally {
                     sodium_memzero($dek);
-                    if (is_resource($cipherStream)) {
-                        fclose($cipherStream);
-                    }
                     fclose($out);
                 }
             },
@@ -117,5 +121,59 @@ final readonly class StreamVaultFileController
                 'Content-Security-Policy' => "default-src 'none'; sandbox",
             ],
         );
+    }
+
+    /**
+     * @param array<string, mixed> $node
+     * @return non-empty-list<array{key: string, offset: int}>
+     */
+    private static function resolvePartEntries(array $node, string $storageKey): array
+    {
+        if (isset($node['part_storage_entries']) && is_array($node['part_storage_entries']) && $node['part_storage_entries'] !== []) {
+            $entries = [];
+            foreach ($node['part_storage_entries'] as $entry) {
+                if (! is_array($entry) || ! isset($entry['key'], $entry['offset']) || ! is_string($entry['key']) || ! is_int($entry['offset'])) {
+                    throw DocumentVaultProblems::fromCode('blob_not_found', 404);
+                }
+                $entries[] = ['key' => $entry['key'], 'offset' => $entry['offset']];
+            }
+
+            return $entries;
+        }
+
+        if (str_starts_with($storageKey, 'vaulter-parts:')) {
+            $decoded = json_decode(substr($storageKey, strlen('vaulter-parts:')), true);
+            if (! is_array($decoded) || $decoded === []) {
+                throw DocumentVaultProblems::fromCode('blob_not_found', 404);
+            }
+            $entries = [];
+            foreach ($decoded as $entry) {
+                if (! is_array($entry) || ! isset($entry['key'], $entry['offset']) || ! is_string($entry['key']) || $entry['key'] === '' || ! is_int($entry['offset']) || $entry['offset'] < 0) {
+                    throw DocumentVaultProblems::fromCode('blob_not_found', 404);
+                }
+                $entries[] = ['key' => $entry['key'], 'offset' => $entry['offset']];
+            }
+
+            return $entries;
+        }
+
+        if (isset($node['part_storage_keys']) && is_array($node['part_storage_keys']) && $node['part_storage_keys'] !== []) {
+            $entries = [];
+            foreach ($node['part_storage_keys'] as $index => $key) {
+                if (! is_string($key) || $key === '') {
+                    throw DocumentVaultProblems::fromCode('blob_not_found', 404);
+                }
+                $offset = preg_match('/\/part-([0-9]+)\.enc\z/', $key, $m) === 1 ? (int) $m[1] : $index;
+                $entries[] = ['key' => $key, 'offset' => $offset];
+            }
+
+            return $entries;
+        }
+
+        if ($storageKey === '') {
+            throw DocumentVaultProblems::fromCode('blob_not_found', 404);
+        }
+
+        return [['key' => $storageKey, 'offset' => 0]];
     }
 }

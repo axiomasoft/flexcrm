@@ -31,6 +31,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Bind a malware-scanned clean blob pointer to a Vault node and revision.',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/files/blobs/bind-pointer')]
+// Sub-cell logical callers (templates, verticals) map to canonical macro-cells (files, crm) per ExposeWire::ALLOWED_CALLER_CELLS.
 #[ExposeWire(
     path: '/internal/v1/files/blobs/bind-pointer',
     allowedCallers: ['messenger', 'feed', 'crm', 'files'],
@@ -82,7 +83,7 @@ final readonly class BindBlobPointerAction
             if ($drive === null) {
                 throw DocumentVaultProblems::fromCode('drive_not_found', 404, detail: 'Session drive not found.');
             }
-            $this->guard->assertPersonalDriveIsolation($drive, $ctx, $input->ownerEntityType);
+            $this->guard->assertPersonalDriveIsolation($drive, $ctx, $input->ownerEntityType, isWrite: true);
         }
 
         $scanStatus = (string) ($session['scan_status'] ?? 'pending');

@@ -7,7 +7,21 @@ namespace FlexCrm\Modules\DocumentVault\Tests\Feature;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Client\WireDeadlineClass;
+use FlexChassis\Wire\Signing\KeyRingInterface;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\Signing\WireKey;
+use FlexChassis\Wire\Signing\WireSignatureVerifier;
+use FlexChassis\Wire\WireError;
+use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireOutcome;
+use FlexChassis\Wire\WireProtocol;
+use FlexChassis\Wire\WireRequest;
+use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerInput;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CopyNodeToEntityDriveAction;
@@ -50,11 +64,15 @@ use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\UploadSessionRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
+use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmNodeDeletionGuard;
+use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesDomainProblemMapper;
+use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 
 final class DocumentVaultWireOperationsTest extends TestCase
 {
@@ -66,6 +84,7 @@ final class DocumentVaultWireOperationsTest extends TestCase
     private const string ENTITY_ID = '01950000-0000-7000-8000-000000000020';
     private const string PROJECT_ID = '01950000-0000-7000-8000-000000000021';
     private const string DEPT_ID = '01950000-0000-7000-8000-000000000022';
+    private const string HITL_SECRET = 'e81-hitl-test-signing-secret-32b';
 
     public function testEnsureEntityDriveIdempotencyForAllFourProfilesAndProjectDefaults(): void
     {
@@ -205,8 +224,8 @@ final class DocumentVaultWireOperationsTest extends TestCase
         self::assertSame($blobId, $copied->blobId);
         self::assertSame('files.node.created.v1', $copied->outboxEvent);
 
-        // HITL negative tests: MoveNodeAction and UpdateNodeGrantAction without at1: fail
-        $move = new MoveNodeAction($repo, $repo);
+        // HITL negative tests: MoveNodeAction and UpdateNodeGrantAction without valid signed at1: fail closed (428)
+        $move = new MoveNodeAction($repo, $repo, confirmationSecret: self::HITL_SECRET);
         try {
             $_ = $move->execute(new MoveNodeInput($persNodeId, $ent->driveId), $userCtx);
             self::fail('Expected HITL confirmation requirement on MoveNodeAction.');
@@ -215,17 +234,31 @@ final class DocumentVaultWireOperationsTest extends TestCase
             self::assertSame(428, $problem->httpStatus());
         }
 
-        $grant = new UpdateNodeGrantAction($repo, $repo);
-        try {
-            $_ = $grant->execute(new UpdateNodeGrantInput($persNodeId, 'org_user', self::OTHER_USER_ID, 'viewer'), $userCtx);
-            self::fail('Expected HITL confirmation requirement on UpdateNodeGrantAction.');
-        } catch (DomainProblem $problem) {
-            self::assertSame('files.confirmation_required', $problem->errorCode);
-            self::assertSame(428, $problem->httpStatus());
+        $grant = new UpdateNodeGrantAction($repo, $repo, confirmationSecret: self::HITL_SECRET);
+        foreach ([null, 'at1:approval-123456'] as $badToken) {
+            try {
+                $_ = $grant->execute(new UpdateNodeGrantInput($persNodeId, 'org_user', self::OTHER_USER_ID, 'viewer', null, $badToken), $userCtx);
+                self::fail('Expected HITL confirmation requirement on UpdateNodeGrantAction.');
+            } catch (DomainProblem $problem) {
+                self::assertSame('files.confirmation_required', $problem->errorCode);
+                self::assertSame(428, $problem->httpStatus());
+            }
         }
 
-        // Valid at1: passes HITL
-        $grantResult = $grant->execute(new UpdateNodeGrantInput($persNodeId, 'org_user', self::OTHER_USER_ID, 'viewer', null, 'at1:approval-123456'), $userCtx);
+        // Valid signed at1: ticket passes HITL
+        $grantTicket = FlexCrmDrivePermissionGuard::issueSignedConfirmationTicket(
+            ctx: $userCtx,
+            operationId: UpdateNodeGrantAction::OPERATION_ID,
+            payload: [
+                'node_id' => strtolower($persNodeId),
+                'subject_kind' => 'org_user',
+                'subject_id' => strtolower(self::OTHER_USER_ID),
+                'grant_role' => 'viewer',
+                'external_share_ttl_iso' => null,
+            ],
+            signingSecret: self::HITL_SECRET,
+        );
+        $grantResult = $grant->execute(new UpdateNodeGrantInput($persNodeId, 'org_user', self::OTHER_USER_ID, 'viewer', null, $grantTicket), $userCtx);
         self::assertSame(['files.acl.effective_permissions_changed.v1', 'files.inheritance.changed.v1'], $grantResult->outboxEvents);
 
         // DetachNodePointers negative tests: wrong caller_cell -> 403; LegalHold -> 423
@@ -285,13 +318,23 @@ final class DocumentVaultWireOperationsTest extends TestCase
         self::assertSame($accessOut->results[60]->aclVersion, $accessOut->results[90]->aclVersion);
         self::assertSame($accessOut->results[60]->lifecycleState, $accessOut->results[90]->lifecycleState);
 
-        // RedactedEntityBadge when forceRedactedBadge / missing addon slot
+        // RedactedEntityBadge automatically applied for plan:base-only caller (without forceRedactedBadge: true)
         $summaryQuery = new GetFilesSummaryBatchQuery($repo);
-        $summaryOut = $summaryQuery->execute(new GetFilesSummaryBatchInput($summaryItems, forceRedactedBadge: true), $ctx);
-        self::assertCount(50, $summaryOut->items);
-        self::assertTrue($summaryOut->items[0]->redactedBadge);
-        self::assertNull($summaryOut->items[0]->subtitle);
-        self::assertNull($summaryOut->items[0]->statusBadge);
+        $baseSummaryOut = $summaryQuery->execute(new GetFilesSummaryBatchInput($summaryItems), $ctx);
+        self::assertCount(50, $baseSummaryOut->items);
+        self::assertTrue($baseSummaryOut->items[0]->redactedBadge);
+        self::assertSame('Protected File', $baseSummaryOut->items[0]->title);
+        self::assertNull($baseSummaryOut->items[0]->subtitle);
+        self::assertNull($baseSummaryOut->items[0]->statusBadge);
+
+        // Caller with addon:storage receives unredacted preview card
+        $fullCtx = $this->makeContext('wire', 'crm', slots: ['plan:base', 'addon:storage']);
+        $fullSummaryOut = $summaryQuery->execute(new GetFilesSummaryBatchInput($summaryItems), $fullCtx);
+        self::assertCount(50, $fullSummaryOut->items);
+        self::assertFalse($fullSummaryOut->items[0]->redactedBadge);
+        self::assertSame('file-1.pdf', $fullSummaryOut->items[0]->title);
+        self::assertSame('application/pdf', $fullSummaryOut->items[0]->subtitle);
+        self::assertSame('active', $fullSummaryOut->items[0]->statusBadge);
 
         $existsQuery = new CheckFilesExistBatchQuery($repo);
         $existsOut = $existsQuery->execute(new CheckFilesExistBatchInput($existIds), $ctx);
@@ -346,7 +389,7 @@ final class DocumentVaultWireOperationsTest extends TestCase
         $projDrive = $repo->findByEntity(self::ACCOUNT_ID, self::COMPANY_ID, 'projects.project', self::PROJECT_ID);
         self::assertNotNull($projDrive);
         $repo->legalHolds[(string) $projDrive['drive_id']] = true;
-        $transferConsumer = new FilesEntityCompanyTransferConsumer($repo);
+        $transferConsumer = new FilesEntityCompanyTransferConsumer($repo, $repo);
         try {
             $transferConsumer->handle($this->makeDelivery('core.entity.company_transferred.v1', [
                 'from_company_id' => self::COMPANY_ID,
@@ -368,7 +411,7 @@ final class DocumentVaultWireOperationsTest extends TestCase
             'source_entity_id' => self::ENTITY_ID,
             'target_entity_id' => self::PROJECT_ID,
         ]));
-        $archivedConsumer = new FilesEntityArchivedConsumer($repo);
+        $archivedConsumer = new FilesEntityArchivedConsumer($repo, $repo);
         $archivedConsumer->handle($this->makeDelivery('org.employee.offboarded.v1', [
             'company_id' => self::COMPANY_ID,
             'user_id' => self::USER_ID,
@@ -384,10 +427,325 @@ final class DocumentVaultWireOperationsTest extends TestCase
         self::assertSame('application/problem+json', $resp->headers->get('Content-Type'));
     }
 
+    public function testWireProtocolFlexCrmHeadersSignedErrorsAndDeadlineBudget(): void
+    {
+        $nowMs = 1_795_975_200_000;
+        $headers = new WireHeaderConfig(
+            prefix: 'FlexCrm',
+            localCell: 'files',
+            cells: ExposeWire::ALLOWED_CALLER_CELLS,
+            controlPlaneCell: 'central',
+        );
+        $keys = new class implements KeyRingInterface {
+            public function signingKey(string $issuerCell): WireKey
+            {
+                return $this->verificationKey($issuerCell, 'active');
+            }
+
+            public function verificationKey(string $issuerCell, string $kid): ?WireKey
+            {
+                return $kid === 'active'
+                    ? new WireKey('active', hash('sha256', 'wire-test-key/'.$issuerCell, true))
+                    : null;
+            }
+        };
+        $callerProtocol = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'crm', ExposeWire::ALLOWED_CALLER_CELLS, 'central'),
+            $keys,
+            static fn (): int => $nowMs,
+        );
+        $receiverProtocol = new WireProtocol(
+            $headers,
+            $keys,
+            static fn (): int => $nowMs,
+        );
+        $op = new WireOperation('files.nodes.get_meta_batch', 'POST', '/internal/v1/files/nodes/get-meta-batch', mutation: false);
+
+        // 1. Caller WireDeadlineBudget >= 201ms (CF-14)
+        try {
+            $_ = WireDeadlineBudget::start(200)->outboundMs(WireDeadlineClass::FAST_READ);
+            self::fail('Caller Wire budget < 201ms must fail.');
+        } catch (WireError $error) {
+            self::assertSame('deadline_exceeded', $error->errorCode);
+            self::assertSame(504, $error->status);
+        }
+        self::assertSame(151, WireDeadlineBudget::start(201)->outboundMs(WireDeadlineClass::FAST_READ));
+
+        // 2. Signed request with FlexCrm-* headers verifies cleanly
+        $ctx = WireContext::fromClaims([
+            'account_id' => self::ACCOUNT_ID,
+            'incarnation' => 'inc-1',
+            'scope_id' => self::COMPANY_ID,
+            'scope_mode' => ScopeMode::Scoped->value,
+            'actor_id' => self::USER_ID,
+            'active_role_id' => self::ROLE_ID,
+            'active_role_slug' => 'files_user',
+            'role_revision' => 1,
+            'policy_epoch' => 1,
+            'access_epoch' => 1,
+            'org_epoch' => 1,
+            'issuer_cell' => 'crm',
+            'audience_cell' => 'files',
+            'issued_at_unix_ms' => $nowMs,
+            'nonce' => '0000000000000001',
+            'hop_count' => 0,
+        ], $headers);
+
+        $signedReq = $callerProtocol->request(
+            $op,
+            $ctx,
+            '01950000-0000-7000-8000-000000000301',
+            null,
+            '{"node_ids":["01950000-0000-7000-8000-000000000070"]}',
+            201,
+            '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+        );
+        self::assertArrayHasKey('FlexCrm-Signature', $signedReq->headers);
+        self::assertArrayHasKey('FlexCrm-Context', $signedReq->headers);
+        $verifiedCall = $receiverProtocol->verifyRequest($signedReq, $op);
+        self::assertSame('crm', $verifiedCall->context->issuerCell);
+
+        // 3. Unsigned request -> 401 invalid_signature with signed Wire rejection (FlexCrm-Signature)
+        $unsignedHeaders = $signedReq->headers;
+        unset($unsignedHeaders['FlexCrm-Signature']);
+        $unsignedReq = new WireRequest($signedReq->method, $signedReq->path, $unsignedHeaders, $signedReq->body);
+        try {
+            $_ = $receiverProtocol->verifyRequest($unsignedReq, $op);
+            self::fail('Unsigned Wire request must be rejected.');
+        } catch (WireError $error) {
+            self::assertSame(401, $error->status);
+            $rejection = $receiverProtocol->rejectRequest($unsignedReq, $error);
+            self::assertSame(401, $rejection->status);
+            self::assertNotEmpty($rejection->headers['FlexCrm-Signature'] ?? null);
+            $receipt = $callerProtocol->verifyResponse($unsignedReq, 'files', $rejection);
+            self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
+        }
+
+        // 4. Stale/expired Wire context -> 401 stale_context with signed rejection
+        $staleReceiver = new WireProtocol(
+            $headers,
+            $keys,
+            static fn (): int => $nowMs + WireSignatureVerifier::MAX_SKEW_MS + 5_000,
+        );
+        $freshReqForStale = $callerProtocol->request(
+            $op,
+            $ctx,
+            '01950000-0000-7000-8000-000000000302',
+            null,
+            '{"node_ids":["01950000-0000-7000-8000-000000000070"]}',
+            201,
+            '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+        );
+        try {
+            $_ = $staleReceiver->verifyRequest($freshReqForStale, $op);
+            self::fail('Expired Wire context must be rejected.');
+        } catch (WireError $error) {
+            self::assertSame('stale_context', $error->errorCode);
+            $rejection = $staleReceiver->rejectRequest($freshReqForStale, $error);
+            self::assertSame(401, $rejection->status);
+            self::assertNotEmpty($rejection->headers['FlexCrm-Signature'] ?? null);
+        }
+
+        // 5. Signed 4xx and 5xx Wire responses carry FlexCrm-Signature and verify cleanly
+        foreach ([
+            new WireError('blocked_by_legal_hold', 423, 'Active 402-FZ LegalHold.'),
+            new WireError('wire_unavailable', 503, 'Temporary downstream fault.', true, 5),
+        ] as $idx => $err) {
+            $req = $callerProtocol->request(
+                $op,
+                $ctx,
+                sprintf('01950000-0000-7000-8000-00000000031%d', $idx),
+                null,
+                '{"node_ids":["01950000-0000-7000-8000-000000000070"]}',
+                250,
+                '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+            );
+            $call = $receiverProtocol->verifyRequest($req, $op);
+            $resp = $receiverProtocol->response($call, $receiverProtocol->failure($err, $call->traceparent));
+            self::assertSame($err->status, $resp->status);
+            self::assertNotEmpty($resp->headers['FlexCrm-Signature'] ?? null);
+            $receipt = $callerProtocol->verifyResponse($req, 'files', $resp);
+            self::assertSame($err->status, $receipt->result->status);
+            self::assertSame($err->errorCode, $receipt->result->problem?->error_code ?? null);
+        }
+
+        // 6. ExposeWire attributes on all 5 DocumentVault operations instantiate cleanly
+        foreach ([
+            GetNodeMetaBatchQuery::class,
+            DetachNodePointersAction::class,
+            CopyNodeToEntityDriveAction::class,
+            CreateUploadSessionAction::class,
+            BindBlobPointerAction::class,
+        ] as $opClass) {
+            $attrs = (new ReflectionClass($opClass))->getAttributes(ExposeWire::class);
+            self::assertCount(1, $attrs);
+            self::assertInstanceOf(ExposeWire::class, $attrs[0]->newInstance());
+        }
+    }
+
+    public function testJcsIdempotencyReplayAndConflictForSessionBindAndCopy(): void
+    {
+        $repo = new InMemoryVaultRepo();
+        $driveAction = new EnsureEntityDriveAction($repo);
+        $wireCtx = $this->makeContext('wire', 'messenger', idempotencyKey: 'idem-bind-1');
+        $ent = $driveAction->execute(new EnsureEntityDriveInput('entity_drive', 'crm.deal', self::ENTITY_ID), $wireCtx);
+        $sha = str_repeat('c', 64);
+
+        // 1. create_session JCS replay & conflict
+        $createSession = new CreateUploadSessionAction($repo, $repo);
+        $s1 = $createSession->execute(new CreateUploadSessionInput($ent->driveId, 4096, 'doc.pdf', 'application/pdf', null, $sha, 'messenger', 'client-key-1'), $wireCtx);
+        $s2 = $createSession->execute(new CreateUploadSessionInput($ent->driveId, 4096, 'doc.pdf', 'application/pdf', null, $sha, 'messenger', 'client-key-1'), $wireCtx);
+        self::assertSame($s1->uploadId, $s2->uploadId);
+        self::assertSame($s1->uploadToken, $s2->uploadToken);
+        try {
+            $_ = $createSession->execute(new CreateUploadSessionInput($ent->driveId, 8192, 'doc.pdf', 'application/pdf', null, $sha, 'messenger', 'client-key-1'), $wireCtx);
+            self::fail('Expected 409 idempotency_conflict on mismatched create_session payload.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.idempotency_conflict', $problem->errorCode);
+            self::assertSame(409, $problem->httpStatus());
+        }
+
+        // 2. bind_pointer JCS replay & conflict
+        $repo->markScanCompleted(self::ACCOUNT_ID, self::COMPANY_ID, $s1->uploadId, 'clean', $sha, '01950000-0000-7000-8000-000000000401', 'blobs/doc.enc');
+        $bind = new BindBlobPointerAction($repo, $repo);
+        $nodeId = '01950000-0000-7000-8000-000000000402';
+        $revId = '01950000-0000-7000-8000-000000000403';
+        $b1 = $bind->execute(new BindBlobPointerInput($s1->uploadId, $nodeId, $revId, 'messenger', 'messenger.message', self::ENTITY_ID, $sha), $wireCtx);
+        $b2 = $bind->execute(new BindBlobPointerInput($s1->uploadId, $nodeId, $revId, 'messenger', 'messenger.message', self::ENTITY_ID, $sha), $wireCtx);
+        self::assertSame($b1->vaulterRef, $b2->vaulterRef);
+        try {
+            $_ = $bind->execute(new BindBlobPointerInput($s1->uploadId, '01950000-0000-7000-8000-000000000404', $revId, 'messenger', 'messenger.message', self::ENTITY_ID, $sha), $wireCtx);
+            self::fail('Expected 409 idempotency_conflict on mismatched bind_pointer payload.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.idempotency_conflict', $problem->errorCode);
+            self::assertSame(409, $problem->httpStatus());
+        }
+
+        // 3. copy_to_entity_drive JCS replay & conflict
+        $srcNodeId = '01950000-0000-7000-8000-000000000405';
+        $repo->seedFileNode($ent->driveId, $srcNodeId, 'source.pdf', '01950000-0000-7000-8000-000000000406', 'messenger', self::ENTITY_ID, 'entity_drive');
+        $targetDrive = $driveAction->execute(new EnsureEntityDriveInput('project_drive', 'projects.project', self::PROJECT_ID), $wireCtx);
+        $copy = new CopyNodeToEntityDriveAction($repo, $repo);
+        $copyCtx = $this->makeContext('wire', 'messenger', idempotencyKey: 'idem-copy-1');
+        $c1 = $copy->execute(new CopyNodeToEntityDriveInput($srcNodeId, $targetDrive->driveId, newName: 'copy.pdf'), $copyCtx);
+        $c2 = $copy->execute(new CopyNodeToEntityDriveInput($srcNodeId, $targetDrive->driveId, newName: 'copy.pdf'), $copyCtx);
+        self::assertSame($c1->nodeId, $c2->nodeId);
+        try {
+            $_ = $copy->execute(new CopyNodeToEntityDriveInput($srcNodeId, $targetDrive->driveId, newName: 'other.pdf'), $copyCtx);
+            self::fail('Expected 409 idempotency_conflict on mismatched copy_to_entity_drive payload.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.idempotency_conflict', $problem->errorCode);
+            self::assertSame(409, $problem->httpStatus());
+        }
+    }
+
+    public function testPromotePersonalNodeConditionalOnTaintMergedPaginationAndDeletionGuardFailClosed(): void
+    {
+        $repo = new InMemoryVaultRepo();
+        $driveAction = new EnsureEntityDriveAction($repo);
+        $userCtx = $this->makeContext('rest');
+        $pers = $driveAction->execute(new EnsureEntityDriveInput('personal_drive', 'org.user', self::USER_ID), $userCtx);
+        $proj = $driveAction->execute(new EnsureEntityDriveInput('project_drive', 'projects.project', self::PROJECT_ID), $userCtx);
+
+        // 1. PromotePersonalNodeAction ConditionalOnTaint
+        $cleanNode = '01950000-0000-7000-8000-000000000501';
+        $taintedNode = '01950000-0000-7000-8000-000000000502';
+        $repo->seedFileNode($pers->driveId, $cleanNode, 'clean.pdf', '01950000-0000-7000-8000-000000000511', 'files', self::USER_ID, 'personal_drive', self::USER_ID);
+        $repo->seedFileNode($pers->driveId, $taintedNode, 'tainted.pdf', '01950000-0000-7000-8000-000000000512', 'files', self::USER_ID, 'personal_drive', self::USER_ID);
+
+        $promote = new PromotePersonalNodeAction($repo, $repo, confirmationSecret: self::HITL_SECRET);
+        $cleanOut = $promote->execute(new PromotePersonalNodeInput($cleanNode, $proj->driveId, tainted: false), $userCtx);
+        self::assertSame('files.node.moved.v1', $cleanOut->outboxEvent);
+
+        try {
+            $_ = $promote->execute(new PromotePersonalNodeInput($taintedNode, $proj->driveId, tainted: true), $userCtx);
+            self::fail('Expected 428 confirmation_required when tainted=true without ticket.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.confirmation_required', $problem->errorCode);
+            self::assertSame(428, $problem->httpStatus());
+        }
+
+        $promoteTicket = FlexCrmDrivePermissionGuard::issueSignedConfirmationTicket(
+            ctx: $userCtx,
+            operationId: PromotePersonalNodeAction::OPERATION_ID,
+            payload: [
+                'node_id' => strtolower($taintedNode),
+                'target_drive_id' => strtolower($proj->driveId),
+                'target_parent_id' => null,
+                'new_name' => null,
+            ],
+            signingSecret: self::HITL_SECRET,
+        );
+        $taintedOut = $promote->execute(new PromotePersonalNodeInput($taintedNode, $proj->driveId, confirmationToken: $promoteTicket, tainted: true), $userCtx);
+        self::assertSame(0, $taintedOut->s3CopiesPerformed);
+
+        // 2. FilesEntityMergedConsumer cursor pagination (> 100 items -> 250 items)
+        $srcDealId = '01950000-0000-7000-8000-000000000520';
+        $dstDealId = '01950000-0000-7000-8000-000000000521';
+        $srcDealDrive = $driveAction->execute(new EnsureEntityDriveInput('entity_drive', 'crm.deal', $srcDealId), $userCtx);
+        $dstDealDrive = $driveAction->execute(new EnsureEntityDriveInput('entity_drive', 'crm.deal', $dstDealId), $userCtx);
+
+        $seededIds = [];
+        for ($i = 1; $i <= 250; ++$i) {
+            $nid = sprintf('01950000-0000-7000-8000-000000001%03x', $i);
+            $repo->seedFileNode($srcDealDrive->driveId, $nid, "merged-{$i}.pdf", '01950000-0000-7000-8000-000000000599', 'crm', $srcDealId, 'entity_drive');
+            $seededIds[] = $nid;
+        }
+        (new FilesEntityMergedConsumer($repo, $repo))->handle($this->makeDelivery('core.entity.merged.v1', [
+            'company_id' => self::COMPANY_ID,
+            'entity_type' => 'crm.deal',
+            'source_entity_id' => $srcDealId,
+            'target_entity_id' => $dstDealId,
+        ]));
+        foreach ($seededIds as $nid) {
+            self::assertSame($dstDealDrive->driveId, $repo->nodes[$nid]['drive_id']);
+        }
+
+        // 3. FlexCrmNodeDeletionGuard fails closed when repositories are null
+        $guard = new FlexCrmNodeDeletionGuard();
+        try {
+            $guard->assertCanDelete(self::ACCOUNT_ID, self::COMPANY_ID, $dstDealDrive->driveId, [$seededIds[0]]);
+            self::fail('Expected FlexCrmNodeDeletionGuard to fail closed when repositories are null.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.legal_hold_custody_unavailable', $problem->errorCode);
+            self::assertSame(423, $problem->httpStatus());
+        }
+
+        try {
+            (new FilesEntityArchivedConsumer($repo))->handle($this->makeDelivery('core.entity.deleted.v1', [
+                'company_id' => self::COMPANY_ID,
+                'entity_type' => 'crm.deal',
+                'entity_id' => $dstDealId,
+            ]));
+            self::fail('Expected FilesEntityArchivedConsumer to fail closed when repositories are null.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.legal_hold_custody_unavailable', $problem->errorCode);
+            self::assertSame(423, $problem->httpStatus());
+        }
+
+        try {
+            (new FilesEntityCompanyTransferConsumer($repo))->handle($this->makeDelivery('core.entity.company_transferred.v1', [
+                'from_company_id' => self::COMPANY_ID,
+                'to_company_id' => '01950000-0000-7000-8000-000000000088',
+                'entity_type' => 'crm.deal',
+                'entity_id' => $dstDealId,
+            ]));
+            self::fail('Expected FilesEntityCompanyTransferConsumer to fail closed when repositories are null.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('files.legal_hold_custody_unavailable', $problem->errorCode);
+            self::assertSame(423, $problem->httpStatus());
+        }
+    }
+
+    /**
+     * @param list<string> $slots
+     */
     private function makeContext(
         string $channel = 'rest',
         ?string $callerCell = null,
         ?int $deadlineNs = null,
+        array $slots = ['plan:base'],
+        ?string $idempotencyKey = null,
     ): OperationContext {
         return new OperationContext(
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
@@ -397,10 +755,10 @@ final class DocumentVaultWireOperationsTest extends TestCase
             actorUserId: UuidV7::fromString(self::USER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
             orgScopeLtree: 'root.sales',
-            licensedAppSlots: ['plan:base'],
+            licensedAppSlots: $slots,
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000010'),
-            idempotencyKey: null,
+            idempotencyKey: $idempotencyKey,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
             deadlineMonotonicNs: $deadlineNs ?? ((int) hrtime(true) + 10_000_000_000),
             channel: $channel,
@@ -462,6 +820,15 @@ final class InMemoryVaultRepo implements DriveRepository, NodeRepository, Upload
 
     /** @var array<string, bool> */
     public array $legalHolds = [];
+
+    /** @var array<string, array{jcs: string, result: array<string, mixed>}> */
+    private array $sessionIdempotency = [];
+
+    /** @var array<string, array{jcs: string, result: array<string, mixed>}> */
+    private array $bindIdempotency = [];
+
+    /** @var array<string, array{jcs: string, result: array<string, mixed>}> */
+    private array $copyIdempotency = [];
 
     private int $seq = 100;
 
@@ -593,8 +960,19 @@ final class InMemoryVaultRepo implements DriveRepository, NodeRepository, Upload
             $this->nodes,
             static fn (array $n): bool => $n['drive_id'] === $driveId && ($folderId === null || ($n['parent_id'] ?? null) === $folderId),
         ));
+        usort($items, static fn (array $a, array $b): int => strcmp((string) $a['id'], (string) $b['id']));
 
-        return ['items' => array_slice($items, 0, $limit), 'next_cursor' => null];
+        if ($afterId !== null && $afterId !== '') {
+            $items = array_values(array_filter(
+                $items,
+                static fn (array $n): bool => strcmp((string) $n['id'], $afterId) > 0,
+            ));
+        }
+
+        $page = array_slice($items, 0, $limit);
+        $nextCursor = count($items) > $limit && $page !== [] ? (string) $page[count($page) - 1]['id'] : null;
+
+        return ['items' => $page, 'next_cursor' => $nextCursor];
     }
 
     public function search(string $accountId, string $companyId, ?string $driveId, string $query, ?string $afterId, int $limit): array
@@ -626,8 +1004,28 @@ final class InMemoryVaultRepo implements DriveRepository, NodeRepository, Upload
         return $folder;
     }
 
-    public function copyCowNode(string $accountId, string $companyId, string $sourceNodeId, string $targetDriveId, ?string $targetParentId, string $actorUserId, ?string $newName = null): array
-    {
+    public function copyCowNode(
+        string $accountId,
+        string $companyId,
+        string $sourceNodeId,
+        string $targetDriveId,
+        ?string $targetParentId,
+        string $actorUserId,
+        ?string $newName = null,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
+    ): array {
+        if ($idempotencyKey !== null && $jcsDigest !== null) {
+            $cacheKey = $accountId.':'.$idempotencyKey;
+            if (isset($this->copyIdempotency[$cacheKey])) {
+                if ($this->copyIdempotency[$cacheKey]['jcs'] !== $jcsDigest) {
+                    throw DocumentVaultProblems::fromCode('idempotency_conflict', 409, detail: 'Idempotency key reused with different copy_to_entity_drive payload.');
+                }
+
+                return $this->copyIdempotency[$cacheKey]['result'];
+            }
+        }
+
         $src = $this->nodes[$sourceNodeId];
         $id = sprintf('01950000-0000-7000-8000-%012x', ++$this->seq);
         $copy = $src;
@@ -636,7 +1034,14 @@ final class InMemoryVaultRepo implements DriveRepository, NodeRepository, Upload
         $copy['drive_id'] = $targetDriveId;
         $copy['parent_id'] = $targetParentId;
         $copy['drive_profile'] = $this->drives[$targetDriveId]['drive_profile'] ?? 'entity_drive';
+        if ($newName !== null) {
+            $copy['name'] = $newName;
+        }
         $this->nodes[$id] = $copy;
+
+        if ($idempotencyKey !== null && $jcsDigest !== null) {
+            $this->copyIdempotency[$accountId.':'.$idempotencyKey] = ['jcs' => $jcsDigest, 'result' => $copy];
+        }
 
         return $copy;
     }
@@ -700,7 +1105,18 @@ final class InMemoryVaultRepo implements DriveRepository, NodeRepository, Upload
         string $clientUploadKey,
         string $actorUserId,
         int $chunkSizeBytes = 4_194_304,
+        ?string $jcsDigest = null,
+        int $ttlSeconds = 7_200,
     ): array {
+        $idemKey = $accountId.':'.$callerService.':'.$clientUploadKey;
+        if ($jcsDigest !== null && isset($this->sessionIdempotency[$idemKey])) {
+            if ($this->sessionIdempotency[$idemKey]['jcs'] !== $jcsDigest) {
+                throw DocumentVaultProblems::fromCode('idempotency_conflict', 409, detail: 'Idempotency key reused with different create_session payload.');
+            }
+
+            return $this->sessionIdempotency[$idemKey]['result'];
+        }
+
         $id = sprintf('01950000-0000-7000-8000-%012x', ++$this->seq);
         $record = [
             'upload_id' => $id,
@@ -713,9 +1129,12 @@ final class InMemoryVaultRepo implements DriveRepository, NodeRepository, Upload
             'expected_sha256' => $expectedSha256,
             'caller_service' => $callerService,
             'scan_status' => 'pending',
-            'expires_at' => '2026-12-04T08:00:00Z',
+            'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time() + $ttlSeconds),
         ];
         $this->sessions[$id] = $record;
+        if ($jcsDigest !== null) {
+            $this->sessionIdempotency[$idemKey] = ['jcs' => $jcsDigest, 'result' => $record];
+        }
 
         return $record;
     }
@@ -725,33 +1144,89 @@ final class InMemoryVaultRepo implements DriveRepository, NodeRepository, Upload
         return $this->sessions[$uploadToken] ?? null;
     }
 
-    public function findSessionById(string $id): ?array
-    {
-        return $this->sessions[$id] ?? null;
-    }
-
-    public function advanceOffset(string $accountId, string $companyId, string $uploadId, int $expectedOffset, int $nextOffset): void
-    {
+    public function advanceOffset(
+        string $accountId,
+        string $companyId,
+        string $uploadId,
+        int $expectedOffset,
+        int $nextOffset,
+        ?string $hashState = null,
+        ?string $dekWrappedB64 = null,
+        ?string $partStorageKey = null,
+    ): void {
         $this->sessions[$uploadId]['received_bytes'] = $nextOffset;
+        $this->sessions[$uploadId]['hash_state'] = $hashState;
+        if ($dekWrappedB64 !== null) {
+            $this->sessions[$uploadId]['dek_wrapped'] = $dekWrappedB64;
+        }
+        if ($partStorageKey !== null) {
+            $this->sessions[$uploadId]['part_storage_keys'] ??= [];
+            $this->sessions[$uploadId]['part_storage_keys'][] = $partStorageKey;
+            $this->sessions[$uploadId]['part_storage_entries'] ??= [];
+            $this->sessions[$uploadId]['part_storage_entries'][] = ['key' => $partStorageKey, 'offset' => $expectedOffset];
+        }
     }
 
-    public function markScanCompleted(string $accountId, string $companyId, string $uploadId, string $scanStatus, string $sha256Plain, string $blobId, string $storageKey, ?string $dekWrappedB64 = null, ?string $keyId = null): array
-    {
+    public function markScanCompleted(
+        string $accountId,
+        string $companyId,
+        string $uploadId,
+        string $scanStatus,
+        string $sha256Plain,
+        string $blobId,
+        string $storageKey,
+        ?string $dekWrappedB64 = null,
+        ?string $keyId = null,
+        ?string $cryptoIdentity = null,
+    ): array {
         $this->sessions[$uploadId]['scan_status'] = $scanStatus;
         $this->sessions[$uploadId]['sha256_plain'] = $sha256Plain;
         $this->sessions[$uploadId]['blob_id'] = $blobId;
         $this->sessions[$uploadId]['storage_key'] = $storageKey;
+        if ($dekWrappedB64 !== null) {
+            $this->sessions[$uploadId]['dek_wrapped'] = $dekWrappedB64;
+        }
+        if ($cryptoIdentity !== null) {
+            $this->sessions[$uploadId]['crypto_identity'] = $cryptoIdentity;
+        }
 
         return $this->sessions[$uploadId];
     }
 
-    public function bindPointer(string $accountId, string $companyId, string $uploadId, string $nodeId, string $revisionId, string $ownerCell, string $ownerEntityType, string $ownerEntityId, ?string $expectedSha256 = null): array
-    {
-        $blobId = (string) ($this->sessions[$uploadId]['blob_id'] ?? $uploadId);
+    public function bindPointer(
+        string $accountId,
+        string $companyId,
+        string $uploadId,
+        string $nodeId,
+        string $revisionId,
+        string $ownerCell,
+        string $ownerEntityType,
+        string $ownerEntityId,
+        ?string $expectedSha256 = null,
+        ?string $idempotencyKey = null,
+        ?string $jcsDigest = null,
+    ): array {
+        if ($idempotencyKey !== null && $jcsDigest !== null) {
+            $cacheKey = $accountId.':'.$idempotencyKey;
+            if (isset($this->bindIdempotency[$cacheKey])) {
+                if ($this->bindIdempotency[$cacheKey]['jcs'] !== $jcsDigest) {
+                    throw DocumentVaultProblems::fromCode('idempotency_conflict', 409, detail: 'Idempotency key reused with different bind_pointer payload.');
+                }
 
-        return [
+                return $this->bindIdempotency[$cacheKey]['result'];
+            }
+        }
+
+        $blobId = (string) ($this->sessions[$uploadId]['blob_id'] ?? $uploadId);
+        $result = [
             'blob_id' => $blobId,
             'vaulter_ref' => sprintf('vaulter:%s:%s:%s', $accountId, $blobId, $nodeId),
         ];
+
+        if ($idempotencyKey !== null && $jcsDigest !== null) {
+            $this->bindIdempotency[$accountId.':'.$idempotencyKey] = ['jcs' => $jcsDigest, 'result' => $result];
+        }
+
+        return $result;
     }
 }

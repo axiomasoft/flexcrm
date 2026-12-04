@@ -31,6 +31,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Copy a readable Vault node into an EntityDrive via CoW blob_id reference (0 S3 copy).',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/files/nodes/{nodeId}/copy-to-entity-drive')]
+// Sub-cell logical caller (templates) maps to canonical macro-cell (files) per ExposeWire::ALLOWED_CALLER_CELLS.
 #[ExposeWire(
     path: '/internal/v1/files/nodes/copy-to-entity-drive',
     allowedCallers: ['messenger', 'feed', 'crm', 'ai', 'files'],

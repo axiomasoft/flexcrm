@@ -58,6 +58,7 @@ final readonly class HandleTusUploadController
      * @param Closure(string, bool): ?string $clamAvTransport Incremental ClamAV `zINSTREAM\0` transport
      * @param Closure(string, Closure(): ?string, array<string, string>): array<string, mixed> $s3ConditionalWriter Pull-based S3 writer (`If-None-Match: "*"`)
      * @param ?Closure(string): string $dekWrapper Optional KMS/KEK wrapper for generated 256-bit DEK
+     * @param ?Closure(string): string $dekUnwrapper Optional KMS/KEK unwrapper for resumed multi-PATCH uploads
      */
     public function patch(
         Request $request,
@@ -65,6 +66,7 @@ final readonly class HandleTusUploadController
         Closure $clamAvTransport,
         Closure $s3ConditionalWriter,
         ?Closure $dekWrapper = null,
+        ?Closure $dekUnwrapper = null,
     ): Response {
         $db = $this->database?->connection('pgsql');
         IdleTxGuard::assertZeroTransactions($db);
@@ -118,6 +120,7 @@ final readonly class HandleTusUploadController
             }
 
             $initialHash = null;
+            $sessionDek = null;
             if ($offset > 0) {
                 $encodedState = $session['hash_state'] ?? null;
                 if (! is_string($encodedState) || $encodedState === '') {
@@ -129,6 +132,22 @@ final readonly class HandleTusUploadController
                     throw DocumentVaultProblems::fromCode('invalid_upload_chunk', 422, detail: 'Corrupt incremental hash state for resumed TUS PATCH.');
                 }
                 $initialHash = $restored;
+
+                $encodedDek = $session['dek_wrapped'] ?? null;
+                if (! is_string($encodedDek) || $encodedDek === '') {
+                    throw DocumentVaultProblems::fromCode('invalid_upload_chunk', 422, detail: 'Missing wrapped session DEK for resumed TUS PATCH.');
+                }
+                if ($dekUnwrapper !== null) {
+                    $sessionDek = $dekUnwrapper($encodedDek);
+                } elseif ($dekWrapper !== null) {
+                    throw DocumentVaultProblems::fromCode('invalid_upload_chunk', 422, detail: 'DEK unwrapper is required when a custom KMS wrapper is used.');
+                } else {
+                    $rawDek = base64_decode($encodedDek, true);
+                    $sessionDek = is_string($rawDek) ? $rawDek : '';
+                }
+                if (! is_string($sessionDek) || strlen($sessionDek) !== SegmentedSecretStreamCipher::KEY_BYTES) {
+                    throw DocumentVaultProblems::fromCode('invalid_upload_chunk', 422, detail: 'Corrupt wrapped session DEK for resumed TUS PATCH.');
+                }
             }
 
             IdleTxGuard::assertZeroTransactions($db);
@@ -138,23 +157,33 @@ final readonly class HandleTusUploadController
                 ? $session['expected_sha256']
                 : null;
             $identity = sprintf('%s:%s:%s', $accountId, $companyId, $uploadId);
-            $partStorageKey = (string) ($session['storage_key'] ?? sprintf('blobs/%s/part-%d.enc', $uploadId, $offset));
+            $partIdentity = $offset === 0 ? $identity : $identity.'|part:'.$offset;
+            $partStorageKey = $offset === 0 && isset($session['storage_key']) && is_string($session['storage_key']) && $session['storage_key'] !== ''
+                ? $session['storage_key']
+                : sprintf('blobs/%s/part-%d.enc', $uploadId, $offset);
 
-            $result = $this->cipher->streamSinglePass4MiB(
-                sourceStream: $bodyStream,
-                identity: $identity,
-                storageKey: $partStorageKey,
-                clamAvTransport: $clamAvTransport,
-                s3ConditionalWriter: $s3ConditionalWriter,
-                beforeChunkIo: static fn () => IdleTxGuard::assertZeroTransactions($db),
-                expectedSha256: $expectedSha256,
-                dekWrapper: $dekWrapper,
-                maxChunkBytes: $remainingBytes,
-                totalExpectedBytes: $byteSize,
-                baseOffset: $offset,
-                initialHashContext: $initialHash,
-                extraS3Headers: ['X-Tus-Offset' => (string) $offset],
-            );
+            try {
+                $result = $this->cipher->streamSinglePass4MiB(
+                    sourceStream: $bodyStream,
+                    identity: $partIdentity,
+                    storageKey: $partStorageKey,
+                    clamAvTransport: $clamAvTransport,
+                    s3ConditionalWriter: $s3ConditionalWriter,
+                    beforeChunkIo: static fn () => IdleTxGuard::assertZeroTransactions($db),
+                    expectedSha256: $expectedSha256,
+                    dekWrapper: $dekWrapper,
+                    maxChunkBytes: $remainingBytes,
+                    totalExpectedBytes: $byteSize,
+                    baseOffset: $offset,
+                    initialHashContext: $initialHash,
+                    extraS3Headers: ['X-Tus-Offset' => (string) $offset],
+                    sessionDek: $sessionDek,
+                );
+            } finally {
+                if (is_string($sessionDek) && $sessionDek !== '') {
+                    sodium_memzero($sessionDek);
+                }
+            }
 
             $nextOffset = $offset + $result['plaintext_bytes'];
             if ($nextOffset > $byteSize) {
@@ -168,11 +197,19 @@ final readonly class HandleTusUploadController
                 expectedOffset: $offset,
                 nextOffset: $nextOffset,
                 hashState: $result['hash_state'],
+                dekWrappedB64: $offset === 0 ? $result['dek_wrapped'] : null,
+                partStorageKey: $partStorageKey,
             );
 
             if ($nextOffset === $byteSize && $result['sha256_plain'] !== null) {
                 $blobId = (string) ($session['blob_id'] ?? $uploadId);
-                $finalStorageKey = (string) ($session['storage_key'] ?? ('blobs/'.$result['sha256_plain'].'.enc'));
+                $partEntries = self::collectPartEntries($session, $partStorageKey, $offset);
+                $finalStorageKey = count($partEntries) === 1
+                    ? $partEntries[0]['key']
+                    : 'vaulter-parts:'.json_encode($partEntries, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $finalDekWrapped = $offset === 0
+                    ? $result['dek_wrapped']
+                    : (string) $session['dek_wrapped'];
 
                 $_ = $this->sessions->markScanCompleted(
                     accountId: $accountId,
@@ -182,7 +219,8 @@ final readonly class HandleTusUploadController
                     sha256Plain: $result['sha256_plain'],
                     blobId: $blobId,
                     storageKey: $finalStorageKey,
-                    dekWrappedB64: $result['dek_wrapped'],
+                    dekWrappedB64: $finalDekWrapped,
+                    cryptoIdentity: $identity,
                 );
             }
 
@@ -192,5 +230,32 @@ final readonly class HandleTusUploadController
         } finally {
             fclose($bodyStream);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $session
+     * @return non-empty-list<array{key: string, offset: int}>
+     */
+    private static function collectPartEntries(array $session, string $currentKey, int $currentOffset): array
+    {
+        $entries = [];
+        if (isset($session['part_storage_entries']) && is_array($session['part_storage_entries'])) {
+            foreach ($session['part_storage_entries'] as $entry) {
+                if (is_array($entry) && isset($entry['key'], $entry['offset']) && is_string($entry['key']) && is_int($entry['offset'])) {
+                    $entries[] = ['key' => $entry['key'], 'offset' => $entry['offset']];
+                }
+            }
+        } elseif (isset($session['part_storage_keys']) && is_array($session['part_storage_keys'])) {
+            foreach ($session['part_storage_keys'] as $index => $key) {
+                if (is_string($key) && $key !== '') {
+                    $partOffset = preg_match('/\/part-([0-9]+)\.enc\z/', $key, $m) === 1 ? (int) $m[1] : $index;
+                    $entries[] = ['key' => $key, 'offset' => $partOffset];
+                }
+            }
+        }
+
+        $entries[] = ['key' => $currentKey, 'offset' => $currentOffset];
+
+        return $entries;
     }
 }

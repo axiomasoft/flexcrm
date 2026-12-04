@@ -79,6 +79,7 @@ final readonly class SegmentedSecretStreamCipher
         int $baseOffset = 0,
         ?HashContext $initialHashContext = null,
         array $extraS3Headers = [],
+        #[SensitiveParameter] ?string $sessionDek = null,
     ): array {
         if (! is_resource($sourceStream)) {
             throw DocumentVaultProblems::fromCode('invalid_upload_chunk', 422, detail: 'Upload body must be a readable stream resource.');
@@ -88,7 +89,12 @@ final readonly class SegmentedSecretStreamCipher
             $beforeChunkIo();
         }
 
-        $dek = $this->generateKey();
+        if ($sessionDek !== null) {
+            self::assertKey($sessionDek);
+            $dek = $sessionDek;
+        } else {
+            $dek = $this->generateKey();
+        }
         $shaCtx = $initialHashContext !== null ? hash_copy($initialHashContext) : hash_init('sha256');
         $encryptor = $this->createIncrementalEncryptor($identity, $dek);
 
@@ -151,13 +157,14 @@ final readonly class SegmentedSecretStreamCipher
                 }
 
                 if ($pending !== '') {
-                    $remainingBudget = $maxChunkBytes !== null ? max(0, $maxChunkBytes - $plaintextBytes) : null;
+                    $accountedRead = $plaintextBytes + strlen($pending);
+                    $remainingBudget = $maxChunkBytes !== null ? max(0, $maxChunkBytes - $accountedRead) : null;
                     $next = $remainingBudget === 0
                         ? self::assertNoOverflow($sourceStream, $maxChunkBytes)
-                        : self::readBoundedChunk($sourceStream, self::SEGMENT_BYTES, $maxChunkBytes, $plaintextBytes);
+                        : self::readBoundedChunk($sourceStream, self::SEGMENT_BYTES, $maxChunkBytes, $accountedRead);
 
                     $isLastChunkInStream = $next === '';
-                    if ($isLastChunkInStream && $maxChunkBytes !== null && $plaintextBytes >= $maxChunkBytes) {
+                    if ($isLastChunkInStream && $maxChunkBytes !== null && ($accountedRead + strlen($next)) >= $maxChunkBytes) {
                         self::assertNoOverflow($sourceStream, $maxChunkBytes);
                     }
 
@@ -218,9 +225,7 @@ final readonly class SegmentedSecretStreamCipher
                 }
             }
 
-            $dekWrapped = $isFinalUpload
-                ? ($dekWrapper !== null ? $dekWrapper($dek) : base64_encode($dek))
-                : null;
+            $dekWrapped = $dekWrapper !== null ? $dekWrapper($dek) : base64_encode($dek);
 
             return [
                 'sha256_plain' => $finalSha256,

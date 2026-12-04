@@ -57,6 +57,7 @@ return new class extends FlexTenantMigration
         $db->statement('ALTER TABLE files.doc_legal_holds ADD CONSTRAINT chk_legal_hold_sod CHECK (released_by_user_id <> placed_by_user_id)');
         LegalHoldSchema::createLifecycle($db);
         $eventsCompany = "company_id = ".RlsPolicyBuilder::gucUuidFallbackExpr('flexcrm.active_company_id', 'flexcrm.company_id');
+        $deny = sprintf('false AND %s IS NOT NULL', RlsPolicyBuilder::gucUuidExpr('flexcrm.account_id'));
         $rls->forTable('doc_legal_holds_events', 'p_doc_legal_hold_events')
             ->forRuntimeRoles(['office_files_runtime', 'office_files_worker'])
             ->withMaintenanceRole('office_files_maintenance')
@@ -65,9 +66,9 @@ return new class extends FlexTenantMigration
             ->withCustomPredicates(
                 select: $eventsCompany,
                 insert: $eventsCompany,
-                updateUsing: $eventsCompany,
-                updateCheck: $eventsCompany,
-                delete: $eventsCompany,
+                updateUsing: $deny,
+                updateCheck: $deny,
+                delete: $deny,
             )
             ->applyToTable();
         $db->statement('GRANT SELECT ON TABLE files.doc_legal_holds_events TO flexcrm_archiver, flexcrm_replicator');
