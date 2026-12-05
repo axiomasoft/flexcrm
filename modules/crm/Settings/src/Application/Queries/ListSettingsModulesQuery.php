@@ -66,11 +66,7 @@ final readonly class ListSettingsModulesQuery
     #[\NoDiscard]
     public function execute(ListSettingsModulesInput $in, OperationContext $ctx): ListSettingsModulesOutput
     {
-        $counts = [];
-        foreach ($this->definitions->all($in->filterPrefix) as $definition) {
-            $prefix = explode('.', $definition->key, 2)[0];
-            $counts[$prefix] = ($counts[$prefix] ?? 0) + 1;
-        }
+        $counts = $this->definitions->moduleCounts($in->filterPrefix);
         ksort($counts, SORT_STRING);
 
         $modules = [];

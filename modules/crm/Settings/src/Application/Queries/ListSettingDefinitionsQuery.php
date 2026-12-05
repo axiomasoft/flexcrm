@@ -45,19 +45,10 @@ final readonly class ListSettingDefinitionsQuery
     public function execute(ListSettingDefinitionsInput $input, OperationContext $ctx): ListSettingDefinitionsOutput
     {
         $limit = max(1, min(50, $input->limit));
-        $all = $this->definitions->all($input->modulePrefix);
-        usort($all, static fn (SettingDefinition $a, SettingDefinition $b): int => strcmp($a->key, $b->key));
-
-        if ($input->cursor !== null && $input->cursor !== '') {
-            $cursor = $input->cursor;
-            $all = array_values(array_filter(
-                $all,
-                static fn (SettingDefinition $def): bool => strcmp($def->key, $cursor) > 0,
-            ));
-        }
-
-        $hasMore = count($all) > $limit;
-        $slice = array_slice($all, 0, $limit);
+        $cursor = ($input->cursor !== null && $input->cursor !== '') ? $input->cursor : null;
+        $page = $this->definitions->page($input->modulePrefix, $cursor, $limit);
+        $hasMore = $page['has_more'];
+        $slice = $page['items'];
 
         $items = array_map(
             static fn (SettingDefinition $def): array => [

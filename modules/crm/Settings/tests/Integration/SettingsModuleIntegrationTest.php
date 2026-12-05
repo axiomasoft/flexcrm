@@ -22,6 +22,8 @@ use FlexCrm\Modules\Settings\Application\Queries\ExplainSettingsCascadeInput;
 use FlexCrm\Modules\Settings\Application\Queries\ExplainSettingsCascadeQuery;
 use FlexCrm\Modules\Settings\Application\Queries\ListSettingDefinitionsInput;
 use FlexCrm\Modules\Settings\Application\Queries\ListSettingDefinitionsQuery;
+use FlexCrm\Modules\Settings\Application\Queries\ListSettingsModulesInput;
+use FlexCrm\Modules\Settings\Application\Queries\ListSettingsModulesQuery;
 use FlexCrm\Modules\Settings\Application\Queries\ResolveEffectiveSettingInput;
 use FlexCrm\Modules\Settings\Application\Queries\ResolveEffectiveSettingQuery;
 use FlexCrm\Modules\Settings\Application\Services\SettingsWarmupService;
@@ -913,6 +915,69 @@ final class SettingsModuleIntegrationTest extends TestCase
         self::assertSame('kk', $third->value());
     }
 
+    public function test_definition_pages_are_keyset_bounded_and_module_counts_do_not_dump_values(): void
+    {
+        $contributor = new class implements ModuleSettingsContributor {
+            public function settings(): array
+            {
+                $definitions = [];
+                foreach (['a.one', 'a.two', 'b.three'] as $key) {
+                    $definitions[] = new SettingDefinition(
+                        key: $key,
+                        jsonSchema202012: ['type' => 'string'],
+                        defaultValue: $key.'-default',
+                        minEditableLevel: SettingsScopeLevel::ACCOUNT,
+                        maxOverrideLevel: SettingsScopeLevel::USER,
+                    );
+                }
+
+                return $definitions;
+            }
+        };
+
+        $txDepth = 0;
+        /** @var list<string> $statements */
+        $statements = [];
+        $conn = $this->createRecordingConnection($txDepth, $statements);
+        $repo = new PgSettingDefinitionRepository([$contributor], $conn);
+        $list = new ListSettingDefinitionsQuery($repo);
+        $ctx = $this->makeContext(
+            accountId: '0194f3a0-8101-7000-8000-000000000001',
+            companyId: '0194f3a0-8102-7000-8000-000000000002',
+            actorId: '0194f3a0-8103-7000-8000-000000000003',
+            channel: 'rest',
+        );
+
+        $first = $list->execute(new ListSettingDefinitionsInput(limit: 1), $ctx);
+        self::assertCount(1, $first->items);
+        self::assertSame('a.one', $first->items[0]['setting_key']);
+        self::assertSame('"a.one-default"', $first->items[0]['default_value_json']);
+        self::assertSame('a.one', $first->nextCursor);
+        self::assertStringContainsString('LIMIT ?', implode("\n", $statements));
+        self::assertStringContainsString('BINDINGS [null,null,null,null,2]', implode("\n", $statements));
+        self::assertStringNotContainsString('FROM settings.setting_definitions'."\n".' ORDER BY setting_key ASC', implode("\n", $statements));
+
+        $statements = [];
+        $second = $list->execute(new ListSettingDefinitionsInput(limit: 1, cursor: $first->nextCursor), $ctx);
+        self::assertSame('a.two', $second->items[0]['setting_key']);
+        self::assertSame('a.two', $second->nextCursor);
+        self::assertStringContainsString('BINDINGS [null,null,"a.one","a.one",2]', implode("\n", $statements));
+
+        $statements = [];
+        $modules = (new ListSettingsModulesQuery($repo))->execute(new ListSettingsModulesInput(), $ctx);
+        self::assertSame(2, $modules->totalModules);
+        self::assertSame('a', $modules->modules[0]->modulePrefix);
+        self::assertSame(2, $modules->modules[0]->definitionsCount);
+        self::assertSame('b', $modules->modules[1]->modulePrefix);
+        self::assertSame(1, $modules->modules[1]->definitionsCount);
+        $moduleSql = implode("\n", $statements);
+        self::assertStringContainsString('GROUP BY 1', $moduleSql);
+        self::assertStringContainsString('COUNT(*)::int', $moduleSql);
+        self::assertStringNotContainsString('json_schema', $moduleSql);
+        self::assertStringNotContainsString('default_value', $moduleSql);
+        self::assertStringNotContainsString('LIMIT', $moduleSql);
+    }
+
     private function makeContext(
         string $accountId,
         string $companyId,
@@ -1269,6 +1334,9 @@ final class SettingsModuleIntegrationTest extends TestCase
             public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $this->statementsRef[] = (string) $query;
+                if ($bindings !== []) {
+                    $this->statementsRef[] = 'BINDINGS '.json_encode(array_values($bindings), JSON_THROW_ON_ERROR);
+                }
 
                 return [];
             }

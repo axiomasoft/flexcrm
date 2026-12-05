@@ -19,6 +19,11 @@ use Illuminate\Database\ConnectionInterface;
 
 final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
 {
+    /**
+     * Cap for {@see all()}, which has no caller-supplied page size. Past this, callers must use {@see page()}.
+     */
+    private const int MAX_UNPAGED_CATALOG = 200;
+
     /** @var array<string, SettingDefinition> */
     private array $aotDefinitions = [];
 
@@ -43,67 +48,115 @@ final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
 
     public function all(?string $modulePrefix = null): array
     {
+        $page = $this->page($modulePrefix, null, self::MAX_UNPAGED_CATALOG);
+        if ($page['has_more']) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'settings.catalog_unbounded',
+                detail: 'Setting definition catalog is too large to load without a bounded page.',
+            );
+        }
+
+        return $page['items'];
+    }
+
+    public function page(?string $modulePrefix, ?string $afterKey, int $limit): array
+    {
+        if ($limit < 1 || $limit > self::MAX_UNPAGED_CATALOG) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'settings.catalog_unbounded',
+                detail: sprintf('Setting definition page size must be between 1 and %d.', self::MAX_UNPAGED_CATALOG),
+            );
+        }
+
         $this->assertWireDeadlineBudget();
 
-        /** @var array<string, SettingDefinition> $merged */
-        $merged = $this->aotDefinitions;
+        $after = ($afterKey !== null && $afterKey !== '') ? $afterKey : null;
+        $window = $limit + 1;
+        $merged = array_slice($this->filteredAot($modulePrefix, $after), 0, $window);
 
         $conn = $this->resolveConnection();
         if ($conn !== null) {
-            $scope = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
-            $rows = ($scope instanceof ScopeContext && ! TransactionState::isOpen($conn))
-                ? TenantSqlTransaction::readOnly(
-                    $conn,
-                    $scope,
-                    static function (ConnectionInterface $txDb) use ($modulePrefix): array {
-                        if ($modulePrefix !== null && $modulePrefix !== '') {
-                            return $txDb->select(
-                                <<<'SQL'
-                                SELECT setting_key, owner_module, json_schema::text AS json_schema,
-                                       allowed_scopes::text AS allowed_scopes, is_secret, default_value::text AS default_value
-                                  FROM settings.setting_definitions
-                                 WHERE setting_key LIKE ?
-                                 ORDER BY setting_key ASC
-                                SQL,
-                                [$modulePrefix.'.%'],
-                                false,
-                            );
-                        }
-
-                        return $txDb->select(
-                            <<<'SQL'
-                            SELECT setting_key, owner_module, json_schema::text AS json_schema,
-                                   allowed_scopes::text AS allowed_scopes, is_secret, default_value::text AS default_value
-                              FROM settings.setting_definitions
-                             ORDER BY setting_key ASC
-                            SQL,
-                            [],
-                            false,
-                        );
-                    },
-                )
-                : $this->queryAllRows($conn, $modulePrefix);
+            $like = self::likePrefixPattern($modulePrefix);
+            $rows = $this->selectRows(
+                $conn,
+                <<<'SQL'
+                SELECT setting_key, owner_module, json_schema::text AS json_schema,
+                       allowed_scopes::text AS allowed_scopes, is_secret, default_value::text AS default_value
+                  FROM settings.setting_definitions
+                 WHERE (?::text IS NULL OR setting_key LIKE ? ESCAPE '\')
+                   AND (?::text IS NULL OR (setting_key COLLATE "C") > (?::text COLLATE "C"))
+                 ORDER BY setting_key COLLATE "C" ASC
+                 LIMIT ?::int
+                SQL,
+                [$like, $like, $after, $after, $window],
+            );
 
             foreach ($rows as $row) {
                 $hydrated = self::hydrateDefinition($row);
-                if ($hydrated !== null && ! isset($merged[$hydrated->key])) {
-                    $merged[$hydrated->key] = $hydrated;
+                if (
+                    $hydrated === null
+                    || isset($this->aotDefinitions[$hydrated->key])
+                    || ! self::matchesPrefix($hydrated->key, $modulePrefix)
+                    || ($after !== null && strcmp($hydrated->key, $after) <= 0)
+                ) {
+                    continue;
                 }
+                $merged[] = $hydrated;
             }
         }
 
-        $items = array_values($merged);
-        if ($modulePrefix !== null && $modulePrefix !== '') {
-            $prefixWithDot = rtrim($modulePrefix, '.').'.';
-            $items = array_values(array_filter(
-                $items,
-                static fn (SettingDefinition $def): bool => str_starts_with($def->key, $prefixWithDot),
-            ));
+        usort($merged, static fn (SettingDefinition $a, SettingDefinition $b): int => strcmp($a->key, $b->key));
+
+        return [
+            'items' => array_slice($merged, 0, $limit),
+            'has_more' => count($merged) > $limit,
+        ];
+    }
+
+    public function moduleCounts(?string $filterPrefix = null): array
+    {
+        $this->assertWireDeadlineBudget();
+
+        $counts = [];
+        foreach ($this->filteredAot($filterPrefix, null) as $definition) {
+            $prefix = explode('.', $definition->key, 2)[0];
+            $counts[$prefix] = ($counts[$prefix] ?? 0) + 1;
         }
 
-        usort($items, static fn (SettingDefinition $a, SettingDefinition $b): int => strcmp($a->key, $b->key));
+        $conn = $this->resolveConnection();
+        if ($conn === null) {
+            return $counts;
+        }
 
-        return $items;
+        $like = self::likePrefixPattern($filterPrefix);
+        $rows = $this->selectRows(
+            $conn,
+            <<<'SQL'
+            SELECT split_part(setting_key, '.', 1) AS module_prefix,
+                   COUNT(*)::int AS definitions_count
+              FROM settings.setting_definitions
+             WHERE NOT (setting_key = ANY(?::text[]))
+               AND (?::text IS NULL OR setting_key LIKE ? ESCAPE '\')
+             GROUP BY 1
+            SQL,
+            [self::pgTextArray(array_keys($this->aotDefinitions)), $like, $like],
+        );
+
+        foreach ($rows as $row) {
+            $data = is_object($row) ? get_object_vars($row) : (is_array($row) ? $row : null);
+            if ($data === null) {
+                continue;
+            }
+            $prefix = $data['module_prefix'] ?? null;
+            if (! is_string($prefix) || $prefix === '') {
+                continue;
+            }
+            $counts[$prefix] = ($counts[$prefix] ?? 0) + (int) ($data['definitions_count'] ?? 0);
+        }
+
+        return $counts;
     }
 
     public function find(string $key): ?SettingDefinition
@@ -191,34 +244,79 @@ final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
     }
 
     /**
+     * @return list<SettingDefinition>
+     */
+    private function filteredAot(?string $modulePrefix, ?string $afterKey): array
+    {
+        $items = [];
+        foreach ($this->aotDefinitions as $definition) {
+            if (! self::matchesPrefix($definition->key, $modulePrefix)) {
+                continue;
+            }
+            if ($afterKey !== null && strcmp($definition->key, $afterKey) <= 0) {
+                continue;
+            }
+            $items[] = $definition;
+        }
+
+        usort($items, static fn (SettingDefinition $a, SettingDefinition $b): int => strcmp($a->key, $b->key));
+
+        return $items;
+    }
+
+    private static function matchesPrefix(string $key, ?string $modulePrefix): bool
+    {
+        if ($modulePrefix === null || $modulePrefix === '') {
+            return true;
+        }
+
+        return str_starts_with($key, rtrim($modulePrefix, '.').'.');
+    }
+
+    private static function likePrefixPattern(?string $modulePrefix): ?string
+    {
+        if ($modulePrefix === null || $modulePrefix === '') {
+            return null;
+        }
+
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], rtrim($modulePrefix, '.'));
+
+        return $escaped.'.%';
+    }
+
+    /**
+     * @param list<string> $values
+     */
+    private static function pgTextArray(array $values): string
+    {
+        if ($values === []) {
+            return '{}';
+        }
+
+        $encoded = [];
+        foreach ($values as $value) {
+            $encoded[] = '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], $value).'"';
+        }
+
+        return '{'.implode(',', $encoded).'}';
+    }
+
+    /**
+     * @param list<mixed> $bindings
      * @return list<mixed>
      */
-    private function queryAllRows(ConnectionInterface $conn, ?string $modulePrefix): array
+    private function selectRows(ConnectionInterface $conn, string $sql, array $bindings): array
     {
-        if ($modulePrefix !== null && $modulePrefix !== '') {
-            return $conn->select(
-                <<<'SQL'
-                SELECT setting_key, owner_module, json_schema::text AS json_schema,
-                       allowed_scopes::text AS allowed_scopes, is_secret, default_value::text AS default_value
-                  FROM settings.setting_definitions
-                 WHERE setting_key LIKE ?
-                 ORDER BY setting_key ASC
-                SQL,
-                [$modulePrefix.'.%'],
-                false,
+        $scope = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
+        if ($scope instanceof ScopeContext && ! TransactionState::isOpen($conn)) {
+            return TenantSqlTransaction::readOnly(
+                $conn,
+                $scope,
+                static fn (ConnectionInterface $txDb): array => $txDb->select($sql, $bindings, false),
             );
         }
 
-        return $conn->select(
-            <<<'SQL'
-            SELECT setting_key, owner_module, json_schema::text AS json_schema,
-                   allowed_scopes::text AS allowed_scopes, is_secret, default_value::text AS default_value
-              FROM settings.setting_definitions
-             ORDER BY setting_key ASC
-            SQL,
-            [],
-            false,
-        );
+        return $conn->select($sql, $bindings, false);
     }
 
     private static function upsertDefinitionRow(ConnectionInterface $db, SettingDefinition $def): void

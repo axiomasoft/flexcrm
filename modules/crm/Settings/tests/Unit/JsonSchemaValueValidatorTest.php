@@ -151,6 +151,33 @@ final class JsonSchemaValueValidatorTest extends TestCase
                 return [$this->def];
             }
 
+            public function page(?string $modulePrefix, ?string $afterKey, int $limit): array
+            {
+                $items = $this->all($modulePrefix);
+                if ($afterKey !== null && $afterKey !== '') {
+                    $items = array_values(array_filter(
+                        $items,
+                        static fn (SettingDefinition $def): bool => strcmp($def->key, $afterKey) > 0,
+                    ));
+                }
+
+                return [
+                    'items' => array_slice($items, 0, max(1, $limit)),
+                    'has_more' => count($items) > max(1, $limit),
+                ];
+            }
+
+            public function moduleCounts(?string $filterPrefix = null): array
+            {
+                $counts = [];
+                foreach ($this->all($filterPrefix) as $definition) {
+                    $prefix = explode('.', $definition->key, 2)[0];
+                    $counts[$prefix] = ($counts[$prefix] ?? 0) + 1;
+                }
+
+                return $counts;
+            }
+
             public function find(string $key): ?SettingDefinition
             {
                 return $key === $this->def->key ? $this->def : null;
