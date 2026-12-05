@@ -775,16 +775,16 @@ final readonly class RlsPolicyBuilder
             $activeScopeExpr,
         );
 
-        $vertReadPred = sprintf(
-            "'%s' = ANY((SELECT pg_catalog.string_to_array(COALESCE(pg_catalog.current_setting('%s', true), ''), ',')))",
-            $validSlug,
-            $readVerticalsGuc,
+        // The comparison stays inside the scalar subquery. ANY((SELECT text[])) is a
+        // subquery of an array, and PostgreSQL then casts the slug to text[] and
+        // rejects CREATE POLICY with "malformed array literal".
+        $verticalMembership = static fn (string $slug, string $guc): string => sprintf(
+            "(SELECT '%s' = ANY(pg_catalog.string_to_array(COALESCE(pg_catalog.current_setting('%s', true), ''), ',')))",
+            $slug,
+            $guc,
         );
-        $vertWritePred = sprintf(
-            "'%s' = ANY((SELECT pg_catalog.string_to_array(COALESCE(pg_catalog.current_setting('%s', true), ''), ',')))",
-            $validSlug,
-            $writeVerticalsGuc,
-        );
+        $vertReadPred = $verticalMembership($validSlug, $readVerticalsGuc);
+        $vertWritePred = $verticalMembership($validSlug, $writeVerticalsGuc);
 
         $pSel = self::assertIdentifier('p_'.$validTable.'_org_sel', 'permissiveSelectPolicy');
         $pIns = self::assertIdentifier('p_'.$validTable.'_org_ins', 'permissiveInsertPolicy');

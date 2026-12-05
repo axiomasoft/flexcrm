@@ -147,8 +147,14 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
         foreach ([...$permissive, ...$restrictive] as $sql) {
             self::assertStringContainsString('(SELECT ', $sql);
         }
-        self::assertStringContainsString("current_setting('flexcrm.read_verticals'", implode("\n", $restrictive));
-        self::assertStringContainsString("current_setting('flexcrm.write_verticals'", implode("\n", $restrictive));
+        $restrictiveSql = implode("\n", $restrictive);
+        self::assertStringContainsString("current_setting('flexcrm.read_verticals'", $restrictiveSql);
+        self::assertStringContainsString("current_setting('flexcrm.write_verticals'", $restrictiveSql);
+        self::assertStringNotContainsString("= ANY((SELECT pg_catalog.string_to_array", $restrictiveSql);
+        self::assertStringContainsString(
+            "(SELECT 'hospitality' = ANY(pg_catalog.string_to_array(COALESCE(pg_catalog.current_setting('flexcrm.read_verticals', true), ''), ',')))",
+            $restrictiveSql,
+        );
 
         // 3. Verify InstallAppAction + UpgradeAppAction execute strictly DML (0 runtime DDL!)
         $dmlConn = new ModInMemoryRuntimeConnection();
@@ -301,6 +307,28 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
         }
     }
 
+    private static function explainUsesInitPlan(string $explainJson): bool
+    {
+        $decoded = json_decode($explainJson, true, 512, JSON_THROW_ON_ERROR);
+        $stack = [$decoded];
+        while ($stack !== []) {
+            $node = array_pop($stack);
+            if (!is_array($node)) {
+                continue;
+            }
+            if (($node['Parent Relationship'] ?? null) === 'InitPlan') {
+                return true;
+            }
+            foreach ($node as $child) {
+                if (is_array($child)) {
+                    $stack[] = $child;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private function connectLivePg19OrNull(): ?PDO
     {
         $dsn = getenv('FLEXCRM_PG19_TEST_DSN');
@@ -358,10 +386,10 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
             self::assertSame('1.1.0', $upg->installedVersion);
 
             $explainMod = (string) $pdo->query('EXPLAIN (FORMAT JSON) SELECT id FROM mod.installed_apps')->fetchColumn();
-            self::assertStringContainsString('InitPlan', $explainMod);
+            self::assertTrue(self::explainUsesInitPlan($explainMod), $explainMod);
 
             $explainVert = (string) $pdo->query('EXPLAIN (FORMAT JSON) SELECT id FROM vert_hospitality.htl_reservations')->fetchColumn();
-            self::assertStringContainsString('InitPlan', $explainVert);
+            self::assertTrue(self::explainUsesInitPlan($explainVert), $explainVert);
         } finally {
             $pdo->rollBack();
         }
@@ -396,14 +424,19 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
             // SELECT still succeeds
             self::assertSame(1, (int) $pdo->query('SELECT count(*) FROM vert_hospitality.htl_reservations')->fetchColumn());
 
-            // INSERT under `write_verticals = ''` is rejected by RESTRICTIVE FORCE RLS!
+            // INSERT under `write_verticals = ''` is rejected by RESTRICTIVE FORCE RLS.
+            // PostgreSQL aborts the transaction on that error, so the denial is fenced
+            // by a savepoint and the later zero-row UPDATE/DELETE still run.
+            $pdo->exec('SAVEPOINT write_denied');
             try {
                 $ins2 = $pdo->prepare('INSERT INTO vert_hospitality.htl_reservations (id, account_id, company_id, guest_ref) VALUES (?, ?, ?, ?)');
                 $ins2->execute([UuidV7::generate(), self::ACCOUNT_A, self::COMPANY_A, 'GUEST-BLOCKED']);
                 self::fail('Expected PG 19 RLS denial when flexcrm.write_verticals is empty.');
             } catch (PDOException $e) {
                 self::assertSame('42501', $e->getCode());
+                $pdo->exec('ROLLBACK TO SAVEPOINT write_denied');
             }
+            $pdo->exec('RELEASE SAVEPOINT write_denied');
 
             // UPDATE under `write_verticals = ''` affects 0 rows and preserves original guest_ref
             $upd = $pdo->prepare('UPDATE vert_hospitality.htl_reservations SET guest_ref = ? WHERE id = ?');
