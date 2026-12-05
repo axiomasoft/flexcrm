@@ -42,15 +42,49 @@ final readonly class PgCalendarRepository implements CalendarQuery, CalendarDire
         if (count($calendars) > 20 || $from >= $until || $until->getTimestamp() - $from->getTimestamp() > 62 * 86400) {
             throw CalendarProblems::invalid();
         }
-        $result = [];
-        foreach (array_unique($calendars) as $calendar) {
-            $this->calendar($db, $scope, $calendar, CalendarAclResolver::BUSY);
-            $result[$calendar] = $db->table('office_ops.cal_event_instances')->useWritePdo()->where('calendar_id', $calendar)
-                ->where('status', '<>', 'cancelled')->where('transparency', 'opaque')
-                ->whereRaw("buffered_slot && pg_catalog.tstzrange(?::timestamptz, ?::timestamptz, '[)')",
-                    [$from->format(DATE_ATOM), $until->format(DATE_ATOM)])
-                ->selectRaw('buffered_slot AS slot, transparency, status')
-                ->get()->all();
+        $calendars = array_values(array_unique($calendars));
+        if ($calendars === []) {
+            return [];
+        }
+        $rows = $this->visibleCalendars($db, $scope)->whereIn('id', $calendars)->get();
+        if ($rows->count() !== count($calendars)) {
+            throw CalendarProblems::missing();
+        }
+        $pairs = [];
+        foreach ($rows as $row) {
+            if ($this->rank($row, $scope) < CalendarAclResolver::BUSY) {
+                throw CalendarProblems::missing();
+            }
+            // Shared calendars keep the owning company, not the caller's active company.
+            $pairs[(string) $row->id] = (string) $row->company_id;
+        }
+        $result = array_fill_keys($calendars, []);
+        $placeholders = implode(', ', array_fill(0, count($pairs), '(?::uuid, ?::uuid)'));
+        $bindings = [];
+        foreach ($calendars as $calendar) {
+            if (!isset($pairs[$calendar])) {
+                throw CalendarProblems::missing();
+            }
+            $bindings[] = $pairs[$calendar];
+            $bindings[] = $calendar;
+        }
+        $bindings[] = $from->format(DATE_ATOM);
+        $bindings[] = $until->format(DATE_ATOM);
+        $instances = $db->select(<<<SQL
+            SELECT calendar_id, buffered_slot AS slot, transparency, status
+              FROM office_ops.cal_event_instances
+             WHERE (company_id, calendar_id) IN ($placeholders)
+               AND status <> 'cancelled'
+               AND transparency = 'opaque'
+               AND buffered_slot && pg_catalog.tstzrange(?::timestamptz, ?::timestamptz, '[)')
+            SQL, $bindings, false);
+        foreach ($instances as $instance) {
+            $calendar = (string) $instance->calendar_id;
+            if (!isset($result[$calendar])) {
+                continue;
+            }
+            unset($instance->calendar_id);
+            $result[$calendar][] = $instance;
         }
 
         return $result;
