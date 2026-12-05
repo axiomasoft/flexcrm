@@ -171,35 +171,49 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
 
     public function assignSprintBatch(string $boardId, string $companyId, string $columnId, string $sprintId, array $cards): int
     {
+        if ($cards === []) {
+            return 0;
+        }
+
+        // One statement for the whole column membership. A per-card INSERT is an N+1 on sprint planning.
+        $payload = [];
+        foreach ($cards as $card) {
+            $payload[] = [
+                'entity_type' => $card['entityType'],
+                'entity_id' => $card['entityId'],
+                'rank_key' => $card['rankKey'],
+            ];
+        }
+        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $conn = $this->connection();
 
-        $work = static function (ConnectionInterface $tx) use ($boardId, $companyId, $columnId, $sprintId, $cards): int {
-            $count = 0;
-            foreach ($cards as $card) {
-                $tx->statement(
-                    'INSERT INTO boards.board_card_positions (
-                        board_id, entity_type, entity_id, company_id, column_id, sprint_id, rank_key
-                    ) VALUES (
-                        ?::uuid, ?, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?
-                    ) ON CONFLICT (board_id, entity_type, entity_id) DO UPDATE
-                        SET column_id = EXCLUDED.column_id,
-                            sprint_id = EXCLUDED.sprint_id,
-                            rank_key = EXCLUDED.rank_key,
-                            updated_at = pg_catalog.clock_timestamp()',
-                    [
-                        $boardId,
-                        $card['entityType'],
-                        $card['entityId'],
-                        $companyId,
-                        $columnId,
-                        $sprintId,
-                        $card['rankKey'],
-                    ],
-                );
-                ++$count;
-            }
+        $work = static function (ConnectionInterface $tx) use ($boardId, $companyId, $columnId, $sprintId, $json, $payload): int {
+            $tx->statement(
+                'INSERT INTO boards.board_card_positions (
+                    board_id, entity_type, entity_id, company_id, column_id, sprint_id, rank_key
+                )
+                SELECT
+                    ?::uuid,
+                    src.entity_type,
+                    src.entity_id,
+                    ?::uuid,
+                    ?::uuid,
+                    ?::uuid,
+                    src.rank_key
+                FROM pg_catalog.jsonb_to_recordset(?::jsonb) AS src(
+                    entity_type text,
+                    entity_id uuid,
+                    rank_key text
+                )
+                ON CONFLICT (board_id, entity_type, entity_id) DO UPDATE
+                    SET column_id = EXCLUDED.column_id,
+                        sprint_id = EXCLUDED.sprint_id,
+                        rank_key = EXCLUDED.rank_key,
+                        updated_at = pg_catalog.clock_timestamp()',
+                [$boardId, $companyId, $columnId, $sprintId, $json],
+            );
 
-            return $count;
+            return count($payload);
         };
 
         return TransactionState::isOpen($conn)
