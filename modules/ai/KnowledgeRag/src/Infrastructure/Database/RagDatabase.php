@@ -52,7 +52,7 @@ final readonly class RagDatabase
             ), statementTimeoutMs: min(2000, $deadline),
         );
 
-        return $this->runtime->run($db, static function ($db) use ($work): mixed {
+        return $this->runtime->run($db, $scope, static function ($db) use ($work): mixed {
             // A fresh primary read fences local tombstones without standby replay lag.
             if ($db->scalar("SELECT NOT pg_is_in_recovery() AND current_setting('server_version_num')::int / 10000 = 19", [], false) !== true) {
                 throw new RuntimeException('RAG requires the PostgreSQL 19 primary.');
