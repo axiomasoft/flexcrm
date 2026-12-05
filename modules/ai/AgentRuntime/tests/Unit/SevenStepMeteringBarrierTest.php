@@ -125,6 +125,43 @@ final class SevenStepMeteringBarrierTest extends TestCase
     }
 
     #[Test]
+    public function refusesModelSocketWhenAuthorizeDispatchOmitsQuotaProof(): void
+    {
+        $txLevel = 0;
+        $wireCalls = [];
+        $socketCalls = 0;
+        $casCalls = 0;
+
+        $transport = $this->makeTransport(
+            txLevel: $txLevel,
+            wireCalls: $wireCalls,
+            socketCalls: $socketCalls,
+            casCalls: $casCalls,
+            authorizeProofMissing: true,
+        );
+
+        try {
+            $_ = $transport->executeMeteredDispatch(
+                scope: $this->makeScope(),
+                runId: self::RUN_ID,
+                dispatchId: '01950000-0000-7000-8000-000000000206',
+                attemptKey: 'attempt-missing-proof',
+                modelRequest: ['messages' => [['role' => 'user', 'content' => 'Hello']]],
+                clampingInput: $this->defaultClampingInput(),
+                deadlineMonotonicNs: 10_000_000_000,
+            );
+            self::fail('Expected missing quota proof to fail closed before the model socket.');
+        } catch (DomainProblem $exception) {
+            self::assertSame('ai.metering_dispatch_proof_missing', $exception->errorCode);
+            self::assertSame(503, $exception->httpStatus());
+        }
+
+        self::assertSame(['controllm.reserve_v2', 'controllm.authorize_dispatch'], array_column($wireCalls, 'operation'));
+        self::assertSame(0, $casCalls);
+        self::assertSame(0, $socketCalls);
+    }
+
+    #[Test]
     public function blocksDuplicateAgentHubSocketOpenWhenStep5LocalPgCasConflictsForSameDispatchId(): void
     {
         $txLevel = 0;
@@ -576,19 +613,25 @@ final class SevenStepMeteringBarrierTest extends TestCase
         array &$casStore = [],
         bool $authorizeReplayed = false,
         bool $failSocketBeforeGeneration = false,
+        bool $authorizeProofMissing = false,
     ): AgentHubMeteredModelTransport {
         $meteringAdapter = new ControLlmWireMeteringAdapter(
-            wireRpcTransport: static function (string $endpoint, string $operation, array $payload) use (&$wireCalls, $authorizeReplayed): array {
+            wireRpcTransport: static function (string $endpoint, string $operation, array $payload) use (&$wireCalls, $authorizeReplayed, $authorizeProofMissing): array {
                 $wireCalls[] = ['endpoint' => $endpoint, 'operation' => $operation, 'payload' => $payload];
+
+                $authorization = [
+                    'dispatch_authorized' => true,
+                    'replayed' => $authorizeReplayed,
+                    'external_effect_key' => hash('sha256', 'eff:unit'),
+                    'dispatch_fence' => 1,
+                ];
+                if ($authorizeProofMissing) {
+                    unset($authorization['external_effect_key'], $authorization['dispatch_fence']);
+                }
 
                 return match ($operation) {
                     'controllm.reserve_v2' => ['reservation_id' => 'res-unit-001', 'state' => 'reserved'],
-                    'controllm.authorize_dispatch' => [
-                        'dispatch_authorized' => true,
-                        'replayed' => $authorizeReplayed,
-                        'external_effect_key' => hash('sha256', 'eff:unit'),
-                        'dispatch_fence' => 1,
-                    ],
+                    'controllm.authorize_dispatch' => $authorization,
                     'controllm.release_v2' => ['state' => 'released'],
                     'controllm.capture_v2' => ['state' => 'settled'],
                     default => ['state' => 'ok'],

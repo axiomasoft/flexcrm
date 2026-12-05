@@ -117,27 +117,21 @@ final readonly class ControLlmWireMeteringAdapter
             $remainingMs,
         );
 
-        $replayed = ($response['replayed'] ?? false) === true;
-        $authorized = ($response['dispatch_authorized'] ?? false) === true;
-        $externalEffectKey = is_string($response['external_effect_key'] ?? null)
-            ? $response['external_effect_key']
-            : hash('sha256', $dispatchId.'|'.$reservationId.'|'.$attemptKey);
-        $dispatchFence = is_int($response['dispatch_fence'] ?? null) ? $response['dispatch_fence'] : 1;
-
-        $authResult = (object) [
-            'dispatchAuthorized' => $authorized,
-            'replayed' => $replayed,
-            'dispatchId' => $dispatchId,
-            'reservationId' => $reservationId,
-            'externalEffectKey' => $externalEffectKey,
-            'dispatchFence' => $dispatchFence,
-        ];
-
-        if ($authResult->replayed === true) {
+        $replayed = $response['replayed'] ?? null;
+        if ($replayed === true) {
             throw new DispatchReplayDetectedException($dispatchId, $reservationId);
         }
+        if ($replayed !== false) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.metering_dispatch_proof_missing',
+                detail: 'ControLLM authorize_dispatch omitted a boolean replay proof.',
+                httpStatusOverride: 503,
+            );
+        }
 
-        if ($authResult->dispatchAuthorized !== true) {
+        $authorized = ($response['dispatch_authorized'] ?? false) === true;
+        if ($authorized !== true) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'ai.metering_dispatch_denied',
@@ -146,7 +140,26 @@ final readonly class ControLlmWireMeteringAdapter
             );
         }
 
-        return $authResult;
+        $externalEffectKey = $response['external_effect_key'] ?? null;
+        $dispatchFence = $response['dispatch_fence'] ?? null;
+        if (! is_string($externalEffectKey) || preg_match('/\A[a-f0-9]{64}\z/', $externalEffectKey) !== 1
+            || ! is_int($dispatchFence) || $dispatchFence < 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.metering_dispatch_proof_missing',
+                detail: 'ControLLM authorize_dispatch omitted the quota effect key or dispatch fence.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        return (object) [
+            'dispatchAuthorized' => true,
+            'replayed' => false,
+            'dispatchId' => $dispatchId,
+            'reservationId' => $reservationId,
+            'externalEffectKey' => $externalEffectKey,
+            'dispatchFence' => $dispatchFence,
+        ];
     }
 
     /**
