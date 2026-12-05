@@ -124,26 +124,44 @@ final class AiHttpTenantResolver
 
     public static function principalSelection(Application $app, Request $request, CellTenantBinding $deployed): ?Selection
     {
-        if ($request->method() === 'POST' && in_array($request->getPathInfo(), ['/mcp', '/api/mcp'], true)
-            && $app->bound(FlexMcpScopeAuthenticator::class)) {
-            try {
-                $scope = $app->make(FlexMcpScopeAuthenticator::class)->authenticate(
-                    $request->getRequestUri(),
-                    $request->headers->all(),
-                );
-
-                return Selection::tenant(
-                    new IsolationIdentity('account', $scope->accountId),
-                    new ProfileRef(CellTenantBinding::DEFAULT_PROFILE, 1),
-                    [],
-                    new BindingExpectation($deployed->resourceRef, $deployed->incarnation, $deployed->recoveryGeneration),
-                );
-            } catch (Throwable) {
-                return null;
-            }
+        if ($request->method() !== 'POST' || !in_array($request->getPathInfo(), ['/mcp', '/api/mcp'], true)
+            || !$app->bound(FlexMcpScopeAuthenticator::class)) {
+            return null;
         }
 
-        return null;
+        try {
+            $scope = $app->make(FlexMcpScopeAuthenticator::class)->authenticate(
+                $request->getRequestUri(),
+                $request->headers->all(),
+            );
+        } catch (Throwable) {
+            return null;
+        }
+
+        $resourceRef = self::proofString($scope, 'resourceRef');
+        $incarnation = self::proofString($scope, 'incarnation');
+        $generation = self::proofString($scope, 'recoveryGeneration');
+        // $deployed is checked later by SafeTenantRuntime. Do not copy it when this proof omitted recovery generation.
+        if ($resourceRef === null || $incarnation === null || $generation === null) {
+            return null;
+        }
+
+        return Selection::tenant(
+            new IsolationIdentity('account', $scope->accountId),
+            new ProfileRef(CellTenantBinding::DEFAULT_PROFILE, 1),
+            [],
+            new BindingExpectation($resourceRef, $incarnation, $generation),
+        );
+    }
+
+    private static function proofString(object $scope, string $field): ?string
+    {
+        if (!property_exists($scope, $field)) {
+            return null;
+        }
+        $value = $scope->{$field};
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     private static function wireProtocol(
