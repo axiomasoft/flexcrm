@@ -15,6 +15,8 @@ use FlexCrm\Modules\Attendance\Application\Services\TkRfHolidayRuleService;
 use FlexCrm\Modules\Attendance\Domain\Contracts\AbsenceRequestRepository;
 use FlexCrm\Modules\Attendance\Domain\Contracts\DayOverrideRepository;
 use FlexCrm\Modules\Attendance\Domain\Contracts\LegalHoldGateway;
+use FlexCrm\Modules\Attendance\Domain\Entities\AbsenceRequest;
+use FlexCrm\Modules\Attendance\Domain\Entities\DayOverride;
 use FlexCrm\Modules\Attendance\Domain\Contracts\T13PdfRenderer;
 use FlexCrm\Modules\Attendance\Domain\Contracts\TimesheetRepository;
 use FlexCrm\Modules\Attendance\Domain\Contracts\WorkCalendarReader;
@@ -148,13 +150,16 @@ final readonly class LockAndExportT13Action
             $period = $this->timesheets->findOrCreatePeriod($companyId, $monthStart, forUpdate: true);
             $lockedPeriod = $this->timesheets->lockPeriod($companyId, $period->id, new DateTimeImmutable('now', new DateTimeZone('UTC')));
             $tsRows = $this->timesheets->listRowsForPeriod($companyId, $lockedPeriod->id);
+            // One company-range read per table. A query per employee is an N+1 on export.
+            $absencesByEmployee = self::groupAbsences($this->absences->listForCompanyInRange($companyId, $monthStart, $monthEnd));
+            $overridesByEmployee = self::groupOverrides($this->overrides->listForCompanyInRange($companyId, $monthStart, $monthEnd));
 
             $t13RowsForPdf = [];
             $t13RowsForOutput = [];
             $rowNum = 1;
             foreach ($tsRows as $tsRow) {
-                $empAbsences = $this->absences->listForEmployeeInRange($companyId, $tsRow->employeeMemberId, $monthStart, $monthEnd);
-                $empOverrides = $this->overrides->listForEmployeeInRange($companyId, $tsRow->employeeMemberId, $monthStart, $monthEnd);
+                $empAbsences = $absencesByEmployee[$tsRow->employeeMemberId] ?? [];
+                $empOverrides = $overridesByEmployee[$tsRow->employeeMemberId] ?? [];
                 $currentRowNum = $rowNum++;
                 $pdfRow = $this->deviationService->computeEmployeeT13Columns(
                     rowNumber: $currentRowNum,
@@ -263,5 +268,33 @@ final readonly class LockAndExportT13Action
         }
 
         return null;
+    }
+
+    /**
+     * @param list<AbsenceRequest> $absences
+     * @return array<string, list<AbsenceRequest>>
+     */
+    private static function groupAbsences(array $absences): array
+    {
+        $grouped = [];
+        foreach ($absences as $absence) {
+            $grouped[$absence->employeeMemberId][] = $absence;
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * @param list<DayOverride> $overrides
+     * @return array<string, list<DayOverride>>
+     */
+    private static function groupOverrides(array $overrides): array
+    {
+        $grouped = [];
+        foreach ($overrides as $override) {
+            $grouped[$override->employeeMemberId][] = $override;
+        }
+
+        return $grouped;
     }
 }

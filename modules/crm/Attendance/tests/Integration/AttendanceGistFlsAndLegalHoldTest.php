@@ -98,9 +98,21 @@ final class AttendanceGistFlsAndLegalHoldTest extends TestCase
             workedMinutes: WorkMinutes::zero(),
         );
 
+        $otherEmployeeId = '0194f3a0-1000-7000-8000-000000000046';
+        $otherRow = new TimesheetRow(
+            id: KernelUuidV7::generate(),
+            companyId: self::COMPANY_ID,
+            periodId: $periodId,
+            employeeMemberId: $otherEmployeeId,
+            employeeFullName: 'Сидорова Анна',
+            employeePosition: 'Аналитик',
+            personnelNumber: 'TN-0102',
+            workedMinutes: WorkMinutes::zero(),
+        );
+
         $tsRepo = $this->createStub(TimesheetRepository::class);
         $tsRepo->method('findOrCreatePeriod')->willReturn($period);
-        $tsRepo->method('listRowsForPeriod')->willReturn([$row]);
+        $tsRepo->method('listRowsForPeriod')->willReturn([$row, $otherRow]);
         $tsRepo->method('lockPeriod')->willReturn(new TimesheetPeriod(
             id: $periodId,
             companyId: self::COMPANY_ID,
@@ -118,21 +130,40 @@ final class AttendanceGistFlsAndLegalHoldTest extends TestCase
             ),
         );
 
+        $absenceRangeReads = 0;
+        $overrideRangeReads = 0;
+        $sickLeave = new AbsenceRequest(
+            id: KernelUuidV7::generate(),
+            companyId: self::COMPANY_ID,
+            employeeMemberId: self::EMPLOYEE_ID,
+            kind: 'sick_leave',
+            t13Code: AbsenceRequest::CODE_SICK_LEAVE,
+            startsOn: new DateTimeImmutable('2026-04-06', new DateTimeZone('UTC')),
+            endsOnExclusive: new DateTimeImmutable('2026-04-07', new DateTimeZone('UTC')),
+            status: 'approved',
+        );
         $absRepo = $this->createStub(AbsenceRequestRepository::class);
-        $absRepo->method('listForEmployeeInRange')->willReturn([
-            new AbsenceRequest(
-                id: KernelUuidV7::generate(),
-                companyId: self::COMPANY_ID,
-                employeeMemberId: self::EMPLOYEE_ID,
-                kind: 'sick_leave',
-                t13Code: AbsenceRequest::CODE_SICK_LEAVE,
-                startsOn: new DateTimeImmutable('2026-04-06', new DateTimeZone('UTC')),
-                endsOnExclusive: new DateTimeImmutable('2026-04-07', new DateTimeZone('UTC')),
-                status: 'approved',
-            ),
-        ]);
+        $absRepo->method('listForCompanyInRange')->willReturnCallback(
+            static function (string $companyId, DateTimeImmutable $fromDate, DateTimeImmutable $toDate) use (&$absenceRangeReads, $sickLeave): array {
+                ++$absenceRangeReads;
+                self::assertSame(self::COMPANY_ID, $companyId);
+                self::assertSame('2026-04-01', $fromDate->format('Y-m-d'));
+                self::assertSame('2026-04-30', $toDate->format('Y-m-d'));
+
+                return [$sickLeave];
+            },
+        );
         $ovRepo = $this->createStub(DayOverrideRepository::class);
-        $ovRepo->method('listForEmployeeInRange')->willReturn([]);
+        $ovRepo->method('listForCompanyInRange')->willReturnCallback(
+            static function (string $companyId, DateTimeImmutable $fromDate, DateTimeImmutable $toDate) use (&$overrideRangeReads): array {
+                ++$overrideRangeReads;
+                self::assertSame(self::COMPANY_ID, $companyId);
+                self::assertSame('2026-04-01', $fromDate->format('Y-m-d'));
+                self::assertSame('2026-04-30', $toDate->format('Y-m-d'));
+
+                return [];
+            },
+        );
 
         $wireCalls = [];
         $exporter = new WireT13VaulterExporter(
@@ -156,9 +187,10 @@ final class AttendanceGistFlsAndLegalHoldTest extends TestCase
         // PreviewT13SummaryQuery
         $preview = (new PreviewT13SummaryQuery($tsRepo, $absRepo, $ovRepo, $calendarReader))
             ->execute(new PreviewT13SummaryInput('2026-04-01'), $this->makeContext(['plan:base', 'app:attendance']));
-        self::assertCount(1, $preview->rows);
+        self::assertCount(2, $preview->rows);
         self::assertSame('***', $preview->rows[0]->col4FirstHalfCodes[5]);
         self::assertContains('medical_code', $preview->rows[0]->flsMaskedFields);
+        self::assertNotContains('medical_code', $preview->rows[1]->flsMaskedFields);
 
         // LockAndExportT13Action without AlwaysTwoPhase HITL => 428 confirmation_required
         $lockAction = new LockAndExportT13Action(
@@ -211,6 +243,9 @@ final class AttendanceGistFlsAndLegalHoldTest extends TestCase
         self::assertCount(2, $publishedEvents);
         self::assertSame('attendance.t13.locked.v1', $publishedEvents[0]['type']);
         self::assertSame('core.finance.document_ready.v1', $publishedEvents[1]['type']);
+        // Preview plus export, not once per employee (two rows would be four reads).
+        self::assertSame(2, $absenceRangeReads);
+        self::assertSame(2, $overrideRangeReads);
     }
 
     public function test_overlapping_daterange_schedule_assignment_maps_gist_23p01_to_409_schedule_overlap(): void
@@ -397,6 +432,11 @@ final class AttendanceGistFlsAndLegalHoldTest extends TestCase
     {
         $ovRepo = new class implements DayOverrideRepository {
             public function listForEmployeeInRange(string $companyId, string $employeeMemberId, DateTimeImmutable $fromDate, DateTimeImmutable $toDate): array
+            {
+                return [];
+            }
+
+            public function listForCompanyInRange(string $companyId, DateTimeImmutable $fromDate, DateTimeImmutable $toDate): array
             {
                 return [];
             }

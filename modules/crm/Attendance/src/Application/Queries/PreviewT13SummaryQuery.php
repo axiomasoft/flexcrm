@@ -14,6 +14,8 @@ use FlexCrm\Modules\Attendance\Application\Services\TkRfHolidayRuleService;
 use FlexCrm\Modules\Attendance\Domain\Contracts\AbsenceRequestRepository;
 use FlexCrm\Modules\Attendance\Domain\Contracts\DayOverrideRepository;
 use FlexCrm\Modules\Attendance\Domain\Contracts\TimesheetRepository;
+use FlexCrm\Modules\Attendance\Domain\Entities\AbsenceRequest;
+use FlexCrm\Modules\Attendance\Domain\Entities\DayOverride;
 use FlexCrm\Modules\Attendance\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Attendance\Domain\ValueObjects\T13FormColumns;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -111,12 +113,15 @@ final readonly class PreviewT13SummaryQuery
         $period = $this->timesheets->findOrCreatePeriod($companyId, $monthStart);
         $tsRows = $this->timesheets->listRowsForPeriod($companyId, $period->id);
         $canViewMedical = $this->medicalCodeFlsResolver !== null && ($this->medicalCodeFlsResolver)($ctx);
+        // One company-range read per table. A query per employee is an N+1 on the T-13 page.
+        $absencesByEmployee = self::groupAbsences($this->absences->listForCompanyInRange($companyId, $monthStart, $monthEnd));
+        $overridesByEmployee = self::groupOverrides($this->overrides->listForCompanyInRange($companyId, $monthStart, $monthEnd));
 
         $t13Rows = [];
         $rowNum = 1;
         foreach ($tsRows as $tsRow) {
-            $empAbsences = $this->absences->listForEmployeeInRange($companyId, $tsRow->employeeMemberId, $monthStart, $monthEnd);
-            $empOverrides = $this->overrides->listForEmployeeInRange($companyId, $tsRow->employeeMemberId, $monthStart, $monthEnd);
+            $empAbsences = $absencesByEmployee[$tsRow->employeeMemberId] ?? [];
+            $empOverrides = $overridesByEmployee[$tsRow->employeeMemberId] ?? [];
             $t13Rows[] = $this->deviationService->computeEmployeeT13Columns(
                 rowNumber: $rowNum++,
                 row: $tsRow,
@@ -135,5 +140,33 @@ final readonly class PreviewT13SummaryQuery
             periodStatus: $period->status,
             rows: $t13Rows,
         );
+    }
+
+    /**
+     * @param list<AbsenceRequest> $absences
+     * @return array<string, list<AbsenceRequest>>
+     */
+    private static function groupAbsences(array $absences): array
+    {
+        $grouped = [];
+        foreach ($absences as $absence) {
+            $grouped[$absence->employeeMemberId][] = $absence;
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * @param list<DayOverride> $overrides
+     * @return array<string, list<DayOverride>>
+     */
+    private static function groupOverrides(array $overrides): array
+    {
+        $grouped = [];
+        foreach ($overrides as $override) {
+            $grouped[$override->employeeMemberId][] = $override;
+        }
+
+        return $grouped;
     }
 }

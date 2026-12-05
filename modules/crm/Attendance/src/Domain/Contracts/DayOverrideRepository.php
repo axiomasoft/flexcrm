@@ -23,6 +23,18 @@ interface DayOverrideRepository
         DateTimeImmutable $toDate,
     ): array;
 
+    /**
+     * Company-scoped day overrides in the range. One read for the T-13 page.
+     *
+     * @return list<DayOverride>
+     */
+    #[\NoDiscard]
+    public function listForCompanyInRange(
+        string $companyId,
+        DateTimeImmutable $fromDate,
+        DateTimeImmutable $toDate,
+    ): array;
+
     #[\NoDiscard]
     public function upsert(DayOverride $override): DayOverride;
 }

@@ -60,6 +60,25 @@ final readonly class PgAbsenceRequestRepository implements AbsenceRequestReposit
         return array_map(self::hydrate(...), $rows);
     }
 
+    public function listForCompanyInRange(
+        string $companyId,
+        DateTimeImmutable $fromDate,
+        DateTimeImmutable $toDate,
+    ): array {
+        $rows = $this->conn()->select(
+            "SELECT id, company_id, employee_member_id, kind, t13_code,
+                    lower(period) AS starts_on, upper(period) AS ends_on_exclusive,
+                    status, reason, version
+             FROM attendance.absence_requests
+             WHERE company_id = ?::uuid
+               AND period && daterange(?::date, ?::date, '[]')
+             ORDER BY employee_member_id ASC, lower(period) ASC, id ASC",
+            [$companyId, $fromDate->format('Y-m-d'), $toDate->format('Y-m-d')],
+        );
+
+        return array_map(self::hydrate(...), $rows);
+    }
+
     public function save(AbsenceRequest $absence): AbsenceRequest
     {
         $range = sprintf('[%s,%s)', $absence->startsOn->format('Y-m-d'), $absence->endsOnExclusive->format('Y-m-d'));

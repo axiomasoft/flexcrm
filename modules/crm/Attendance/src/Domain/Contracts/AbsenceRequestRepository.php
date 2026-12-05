@@ -26,6 +26,18 @@ interface AbsenceRequestRepository
         DateTimeImmutable $toDate,
     ): array;
 
+    /**
+     * Company-scoped absences overlapping the range. One read for the T-13 page.
+     *
+     * @return list<AbsenceRequest>
+     */
+    #[\NoDiscard]
+    public function listForCompanyInRange(
+        string $companyId,
+        DateTimeImmutable $fromDate,
+        DateTimeImmutable $toDate,
+    ): array;
+
     #[\NoDiscard]
     public function save(AbsenceRequest $absence): AbsenceRequest;
 }

@@ -41,19 +41,31 @@ final readonly class PgDayOverrideRepository implements DayOverrideRepository
             [$companyId, $employeeMemberId, $fromDate->format('Y-m-d'), $toDate->format('Y-m-d')],
         );
 
-        $utc = new DateTimeZone('UTC');
         $out = [];
         foreach ($rows as $row) {
-            $d = $row instanceof stdClass ? (array) $row : (array) $row;
-            $out[] = new DayOverride(
-                id: (string) ($d['id'] ?? ''),
-                companyId: (string) ($d['company_id'] ?? $companyId),
-                employeeMemberId: (string) ($d['employee_member_id'] ?? $employeeMemberId),
-                workDate: new DateTimeImmutable((string) ($d['work_date'] ?? '2026-01-01'), $utc),
-                t13Code: (string) ($d['t13_code'] ?? 'Я/01'),
-                workedMinutes: WorkMinutes::fromInt((int) ($d['worked_minutes'] ?? 0)),
-                note: isset($d['note']) && is_string($d['note']) ? $d['note'] : null,
-            );
+            $out[] = self::hydrate($row, $companyId, $employeeMemberId);
+        }
+
+        return $out;
+    }
+
+    public function listForCompanyInRange(
+        string $companyId,
+        DateTimeImmutable $fromDate,
+        DateTimeImmutable $toDate,
+    ): array {
+        $rows = $this->conn()->select(
+            'SELECT * FROM attendance.day_overrides
+             WHERE company_id = ?::uuid
+               AND work_date >= ?::date
+               AND work_date <= ?::date
+             ORDER BY employee_member_id ASC, work_date ASC',
+            [$companyId, $fromDate->format('Y-m-d'), $toDate->format('Y-m-d')],
+        );
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = self::hydrate($row, $companyId);
         }
 
         return $out;
@@ -83,6 +95,22 @@ final readonly class PgDayOverrideRepository implements DayOverrideRepository
         );
 
         return $override;
+    }
+
+    private static function hydrate(mixed $row, string $companyId, string $employeeFallback = ''): DayOverride
+    {
+        $d = $row instanceof stdClass ? (array) $row : (array) $row;
+        $utc = new DateTimeZone('UTC');
+
+        return new DayOverride(
+            id: (string) ($d['id'] ?? ''),
+            companyId: (string) ($d['company_id'] ?? $companyId),
+            employeeMemberId: (string) ($d['employee_member_id'] ?? $employeeFallback),
+            workDate: new DateTimeImmutable((string) ($d['work_date'] ?? '2026-01-01'), $utc),
+            t13Code: (string) ($d['t13_code'] ?? 'Я/01'),
+            workedMinutes: WorkMinutes::fromInt((int) ($d['worked_minutes'] ?? 0)),
+            note: isset($d['note']) && is_string($d['note']) ? $d['note'] : null,
+        );
     }
 
     private function conn(): ConnectionInterface
