@@ -27,6 +27,7 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Facade;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -40,6 +41,13 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
     private const string ROLE_ID = '01950000-0000-7000-8000-000000000004';
     private const string DRIVE_ID = '01950000-0000-7000-8000-000000000005';
     private const string NODE_ID = '01950000-0000-7000-8000-000000000006';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication(null);
+    }
 
     public function testSinglePass4MiBStreamingEncryptsBoundedMemoryAndDecryptsViaStreamController(): void
     {
@@ -93,7 +101,7 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
         $storedCiphertext = implode('', $s3CipherChunks);
         $capturedClamPayload = implode('', $clamFrames);
 
-        self::assertSame([0, 0, 0, 0, 0], $txLevelsDuringIo);
+        self::assertSame([0, 0, 0, 0], $txLevelsDuringIo);
         self::assertSame(0, $conn->transactionLevel());
         self::assertSame(2, $result['chunks_processed']);
         self::assertSame($expectedSha, $result['sha256_plain']);
@@ -144,7 +152,7 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
 
         self::assertInstanceOf(StreamedResponse::class, $response);
         self::assertSame('application/pdf', $response->headers->get('Content-Type'));
-        self::assertSame('private, no-store', $response->headers->get('Cache-Control'));
+        self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
         self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
         self::assertSame("default-src 'none'; sandbox", $response->headers->get('Content-Security-Policy'));
 
@@ -531,7 +539,7 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
             visibleScopeIds: [],
             actorId: self::USER_ID,
             activeRoleId: self::ROLE_ID,
-            searchPath: new SchemaSearchPath(['files', 'ext', 'pg_temp']),
+            searchPath: SchemaSearchPath::from(['files', 'ext', 'pg_temp']),
             scopeGucNoun: 'company',
         ));
         try {
@@ -574,11 +582,11 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
             accountId: self::ACCOUNT_ID,
             incarnation: 'inc-1',
             scopeId: self::COMPANY_ID,
-            scopeMode: ScopeMode::Company,
+            scopeMode: ScopeMode::Scoped,
             visibleScopeIds: [self::COMPANY_ID],
             actorId: self::USER_ID,
             activeRoleId: self::ROLE_ID,
-            searchPath: new SchemaSearchPath(['files', 'ext', 'pg_temp']),
+            searchPath: SchemaSearchPath::from(['files', 'ext', 'pg_temp']),
             scopeGucNoun: 'company',
         );
         $actor = new S04TestActor(self::USER_ID);

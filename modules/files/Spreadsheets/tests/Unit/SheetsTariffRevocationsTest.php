@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FilesSheetsTariffCommand;
+use FlexCrm\Modules\Spreadsheets\Presentation\Console\SyncSpreadsheetsTariffCommand;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;
@@ -105,7 +105,7 @@ final class SheetsTariffRevocationsTest extends TestCase
             $container->instance(SignedSheetEntitlements::class, new SignedSheetEntitlements($redis, $jcs, new FileSecrets($keyDirectory)));
             $container->instance(FourVectorPermissionVersionService::class, new FourVectorPermissionVersionService($versions, $control));
 
-            $command = new FilesSheetsTariffCommand();
+            $command = new SyncSpreadsheetsTariffCommand();
             $command->setLaravel($container);
             self::assertSame(0, $command->run(new ArrayInput([]), new BufferedOutput()));
         } finally {
