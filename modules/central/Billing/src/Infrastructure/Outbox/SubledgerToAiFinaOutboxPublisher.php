@@ -14,7 +14,6 @@ use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Billing\Contracts\AiFinaExporter;
 use FlexCrm\Modules\Billing\Domain\Events\SubledgerJournalReadyV1;
 use Illuminate\Database\ConnectionInterface;
-use stdClass;
 
 /**
  * Transactional Outbox publisher for `billing.subledger.journal_ready.v1` -> `iFina` (`ADR-N22`, `ADR-N24`, `CF-22`, `S04`, `S05`, `S06`).
@@ -130,6 +129,30 @@ final readonly class SubledgerToAiFinaOutboxPublisher
             ],
         );
 
+        $row = $db->selectOne(
+            <<<'SQL'
+            SELECT id, payload_sha256
+              FROM billing.billium_subledger_outbox
+             WHERE account_id = CAST(? AS uuid)
+               AND operation_id = ?
+            SQL,
+            [$event->accountId, $event->operationId],
+            false,
+        );
+        $stored = self::storedJournal($row);
+        if ($stored === null || !hash_equals($payloadSha256, $stored['payload_sha256'])) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'billing.subledger_journal_unproven',
+                detail: 'Subledger journal proof is missing or does not match this settlement.',
+                context: [
+                    'account_id' => $event->accountId,
+                    'operation_id' => $event->operationId,
+                ],
+                httpStatusOverride: 409,
+            );
+        }
+
         $chassisReceipt = null;
         if ($this->chassisPublisher !== null) {
             $envelope = $this->outboxWriter->buildEnvelope(
@@ -155,27 +178,35 @@ final readonly class SubledgerToAiFinaOutboxPublisher
             $chassisReceipt = $this->chassisPublisher->publish($db, $envelope, [self::CONSUMER_ID]);
         }
 
-        $row = $db->selectOne(
-            <<<'SQL'
-            SELECT id, payload_sha256
-              FROM billing.billium_subledger_outbox
-             WHERE account_id = CAST(? AS uuid)
-               AND operation_id = ?
-            SQL,
-            [$event->accountId, $event->operationId],
-            false,
-        );
-
-        $persistedId = $row instanceof stdClass ? (string) $row->id : $event->eventId;
-        $persistedHash = $row instanceof stdClass ? (string) $row->payload_sha256 : $payloadSha256;
-
         return [
-            'event_id' => $persistedId,
+            'event_id' => $stored['id'],
             'event_type' => SubledgerJournalReadyV1::EVENT_NAME,
             'operation_id' => $event->operationId,
-            'payload_sha256' => $persistedHash,
+            'payload_sha256' => $stored['payload_sha256'],
             'chassis_receipt' => $chassisReceipt,
         ];
+    }
+
+    /**
+     * @return array{id: string, payload_sha256: string}|null
+     */
+    private static function storedJournal(mixed $row): ?array
+    {
+        $data = match (true) {
+            $row instanceof \stdClass => get_object_vars($row),
+            is_array($row) => $row,
+            default => null,
+        };
+        if (!is_array($data)) {
+            return null;
+        }
+        $id = $data['id'] ?? null;
+        $hash = $data['payload_sha256'] ?? null;
+        if (!is_string($id) || $id === '' || !is_string($hash) || $hash === '') {
+            return null;
+        }
+
+        return ['id' => $id, 'payload_sha256' => $hash];
     }
 
     private function db(): ConnectionInterface
