@@ -36,25 +36,39 @@ final readonly class PgFeedStream implements FeedStreamQuery
         $after = $cursor === null ? null : FeedCursor::decode($cursor);
         $limit = min(max($limit, 1), 100);
         $db = $this->database->connection();
-        $bindings = [$access->actorId()];
         $cursorFilter = '';
+        $cursorBindings = [];
         if ($after !== null) {
             $cursorFilter = 'AND (e.published_at, e.post_id) < (?::timestamptz, ?::uuid)';
-            $bindings[] = $after->timestamp;
-            $bindings[] = $after->id;
+            $cursorBindings = [$after->timestamp, $after->id];
         }
-        $bindings[] = $limit + 1;
+        // company_id equality uses feed_stream_chronology. ANY(visible) seq-scans the table.
+        $pageLimit = $limit + 1;
+        $bindings = array_merge([$access->actorId()], $cursorBindings, [$pageLimit], $cursorBindings, [$pageLimit, $pageLimit]);
+        $where = 'NOT e.is_erased AND NOT EXISTS (SELECT 1 FROM mandatory m WHERE m.post_id = e.post_id)
+                    AND NOT EXISTS (SELECT 1 FROM pinned p WHERE p.post_id = e.post_id) '.$cursorFilter;
         $sticky = $after === null ? "
             UNION ALL SELECT 'sticky_mandatory_ack', ".self::COLUMNS." FROM mandatory m
                 JOIN feed.feed_stream_entries e ON e.post_id = m.post_id
             UNION ALL SELECT 'sticky_pinned', ".self::COLUMNS." FROM pinned p
                 JOIN feed.feed_stream_entries e ON e.post_id = p.post_id" : '';
-        $rows = $db->select(self::STICKIES.', page_items AS (
-                SELECT '.self::COLUMNS.' FROM feed.feed_stream_entries e
-                WHERE NOT e.is_erased AND NOT EXISTS (SELECT 1 FROM mandatory m WHERE m.post_id = e.post_id)
-                    AND NOT EXISTS (SELECT 1 FROM pinned p WHERE p.post_id = e.post_id)
-                '.$cursorFilter."
-                ORDER BY e.published_at DESC, e.post_id DESC LIMIT ?
+        $rows = $db->select(self::STICKIES.", page_items AS (
+                SELECT post_id, company_id, kind, title, body_plain, published_at, requires_ack, pinned_until FROM (
+                    SELECT ".self::COLUMNS."
+                    FROM unnest(COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[]) AS scope(company_id)
+                    JOIN LATERAL (
+                        SELECT ".self::COLUMNS." FROM feed.feed_stream_entries e
+                        WHERE e.company_id = scope.company_id AND {$where}
+                        ORDER BY e.published_at DESC, e.post_id DESC LIMIT ?
+                    ) e ON true
+                    UNION ALL (
+                        SELECT ".self::COLUMNS." FROM feed.feed_stream_entries e
+                        WHERE pg_catalog.current_setting('flexcrm.company_mode', true) = 'holding_all'
+                          AND e.company_id IS NULL AND {$where}
+                        ORDER BY e.published_at DESC, e.post_id DESC LIMIT ?
+                    )
+                ) merged
+                ORDER BY published_at DESC, post_id DESC LIMIT ?
             )
             SELECT * FROM (SELECT 'items' AS section, w.* FROM page_items w
                 {$sticky}) sections
