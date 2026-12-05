@@ -105,12 +105,12 @@ final readonly class ListSitesQuery
 
         $rows = [];
         if ($isExternalOnly) {
-            $assignments = $this->contractors->listActiveForUser($ctx->accountId->value, $ctx->actorUserId->value);
+            $assignments = $this->contractors->listActiveForUser($ctx->accountId->value, $companyId, $ctx->actorUserId->value);
             $bySiteId = [];
             foreach ($assignments as $a) {
                 $bySiteId[$a->siteId] = $a;
             }
-            $candidates = $this->sites->listByIds($ctx->accountId->value, array_keys($bySiteId), $input->status);
+            $candidates = $this->sites->listByIds($ctx->accountId->value, $companyId, array_keys($bySiteId), $input->status);
             foreach ($candidates as $site) {
                 $assignment = $bySiteId[$site->id] ?? null;
                 if ($assignment !== null && $assignment->allowsWbsPath($site->wbsPath)) {

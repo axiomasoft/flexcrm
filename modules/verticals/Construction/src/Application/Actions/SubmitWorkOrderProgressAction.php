@@ -109,6 +109,7 @@ final readonly class SubmitWorkOrderProgressAction
         if (! $hasInternal && $hasExternal) {
             $assignment = $this->contractors->findActiveAssignment(
                 $ctx->accountId->value,
+                $companyId,
                 $workOrder->siteId,
                 $ctx->actorUserId->value,
             );

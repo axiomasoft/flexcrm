@@ -19,12 +19,13 @@ interface SiteRepository
 
     /**
      * Lists sites matching an explicit set of assigned site IDs (used for `DataScope::AssignedObject`).
+     * The company predicate matches `findById` and `listForCompany`; assigned ids alone are not a company proof.
      *
      * @param list<string> $siteIds
      * @return list<ConstructionSite>
      */
     #[\NoDiscard]
-    public function listByIds(string $accountId, array $siteIds, ?string $status = null): array;
+    public function listByIds(string $accountId, string $companyId, array $siteIds, ?string $status = null): array;
 
     public function save(ConstructionSite $site): void;
 }

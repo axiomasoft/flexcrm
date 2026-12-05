@@ -9,13 +9,16 @@ use FlexCrm\Verticals\Construction\Domain\Entities\SiteContractorAssignment;
 interface SiteContractorRepository
 {
     #[\NoDiscard]
-    public function findActiveAssignment(string $accountId, string $siteId, string $externalUserId): ?SiteContractorAssignment;
+    public function findActiveAssignment(string $accountId, string $companyId, string $siteId, string $externalUserId): ?SiteContractorAssignment;
 
     /**
+     * Active assignments for one external user inside the active company.
+     * `listBySite` already binds `company_id`; this read must too.
+     *
      * @return list<SiteContractorAssignment>
      */
     #[\NoDiscard]
-    public function listActiveForUser(string $accountId, string $externalUserId): array;
+    public function listActiveForUser(string $accountId, string $companyId, string $externalUserId): array;
 
     /**
      * @return list<SiteContractorAssignment>

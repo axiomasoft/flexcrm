@@ -135,7 +135,7 @@ final readonly class GetKs2Ks3SummaryQuery
 
         $contractorCompanyId = null;
         if ($isExternalOnly) {
-            $assignment = $this->contractors->findActiveAssignment($ctx->accountId->value, $site->id, $ctx->actorUserId->value);
+            $assignment = $this->contractors->findActiveAssignment($ctx->accountId->value, $companyId, $site->id, $ctx->actorUserId->value);
             if ($assignment === null || ! $assignment->allowsWbsPath($site->wbsPath)) {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,

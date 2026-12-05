@@ -34,10 +34,14 @@ use FlexCrm\Verticals\Construction\Application\Queries\ListSitesInput;
 use FlexCrm\Verticals\Construction\Application\Queries\ListSitesQuery;
 use FlexCrm\Verticals\Construction\Application\Queries\ListWorkOrdersInput;
 use FlexCrm\Verticals\Construction\Application\Queries\ListWorkOrdersQuery;
+use FlexCrm\Verticals\Construction\Domain\Entities\ConstructionSite;
 use FlexCrm\Verticals\Construction\Domain\Entities\Ks2Act;
+use FlexCrm\Verticals\Construction\Domain\Entities\SiteContractorAssignment;
 use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
+use FlexCrm\Verticals\Construction\Domain\ValueObjects\ContractorRoleKind;
 use FlexCrm\Verticals\Construction\Domain\ValueObjects\EstimateMethodology;
 use FlexCrm\Verticals\Construction\Domain\ValueObjects\KsDocumentStatus;
+use FlexCrm\Verticals\Construction\Domain\ValueObjects\SiteWbsPath;
 use FlexCrm\Verticals\Construction\Infrastructure\Persistence\PgEstimateRepository;
 use FlexCrm\Verticals\Construction\Infrastructure\Persistence\PgKs2ActRepository;
 use FlexCrm\Verticals\Construction\Infrastructure\Persistence\PgKs3CertificateRepository;
@@ -332,6 +336,42 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
     }
 
     #[Test]
+    public function externalSiteListDropsAssignmentsFromAnotherCompany(): void
+    {
+        $conn = new ExternalIsolationConnection();
+        $sites = new PgSiteRepository($conn);
+        $contractors = new PgSiteContractorRepository($conn);
+        $now = new DateTimeImmutable('2026-11-05T10:00:00Z', new DateTimeZone('UTC'));
+        $ownSiteId = UuidV7::generate();
+        $foreignSiteId = UuidV7::generate();
+        $foreignCompanyId = UuidV7::generate();
+
+        $sites->save($this->storedSite($ownSiteId, $this->companyId, 'OWN', 11_000_00, $now));
+        $sites->save($this->storedSite($foreignSiteId, $foreignCompanyId, 'FOREIGN', 99_000_00, $now));
+        $contractors->save($this->storedAssignment($ownSiteId, $this->companyId, $now));
+        $contractors->save($this->storedAssignment($foreignSiteId, $foreignCompanyId, $now));
+
+        $visible = (new ListSitesQuery($sites, $contractors))->execute(
+            new ListSitesInput(),
+            $this->makeContext($this->externalUserId, ['app:construction_external']),
+        );
+
+        self::assertSame(1, $visible->totalCount);
+        self::assertSame($ownSiteId, $visible->sites[0]['id']);
+        self::assertSame('OWN', $visible->sites[0]['code']);
+        self::assertNull($visible->sites[0]['internal_cost_cap_minor']);
+
+        $contractorRead = $this->selectFor($conn, 'FROM vert_construction.cns_site_contractors');
+        $siteRead = $this->selectFor($conn, 'FROM vert_construction.cns_sites');
+        self::assertStringContainsString('company_id = ?', $contractorRead[0]);
+        self::assertContains($this->companyId, $contractorRead[1]);
+        self::assertNotContains($foreignCompanyId, $contractorRead[1]);
+        self::assertStringContainsString('company_id = ?', $siteRead[0]);
+        self::assertContains($this->companyId, $siteRead[1]);
+        self::assertNotContains($foreignCompanyId, $siteRead[1]);
+    }
+
+    #[Test]
     public function hidesUnassignedSitesAndBlocksFlsOracleOnInternalMargin(): void
     {
         $conn = $this->createConnection();
@@ -615,6 +655,69 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
         return $conn;
     }
 
+    private function storedSite(string $id, string $companyId, string $code, int $internalCostCapMinor, DateTimeImmutable $now): ConstructionSite
+    {
+        return new ConstructionSite(
+            id: $id,
+            accountId: $this->accountId,
+            companyId: $companyId,
+            parentSiteId: null,
+            wbsPath: SiteWbsPath::fromString(strtolower($code)),
+            code: $code,
+            name: $code.' site',
+            siteKind: 'project_site',
+            status: 'active',
+            addressText: null,
+            cadastralNumber: null,
+            customerCompanyId: null,
+            dealId: null,
+            projectSpaceId: null,
+            contractBudgetMinor: 1_000_00,
+            internalCostCapMinor: $internalCostCapMinor,
+            currency: 'RUB',
+            plannedStartDate: null,
+            plannedEndDate: null,
+            ownerUserId: $this->internalUserId,
+            departmentId: null,
+            deptPath: null,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+    }
+
+    private function storedAssignment(string $siteId, string $companyId, DateTimeImmutable $now): SiteContractorAssignment
+    {
+        return new SiteContractorAssignment(
+            id: UuidV7::generate(),
+            accountId: $this->accountId,
+            companyId: $companyId,
+            siteId: $siteId,
+            contractorCompanyId: $this->contractorCompanyId,
+            externalUserId: $this->externalUserId,
+            contractorRoleKind: ContractorRoleKind::Subcontractor,
+            allowedWbsSubtree: null,
+            status: 'active',
+            assignedBy: $this->internalUserId,
+            assignedAt: $now,
+        );
+    }
+
+    /**
+     * @return array{0: string, 1: list<mixed>}
+     */
+    private function selectFor(ExternalIsolationConnection $conn, string $needle): array
+    {
+        foreach ($conn->selects as [$sql, $bindings]) {
+            if (str_contains($sql, $needle)) {
+                return [$sql, $bindings];
+            }
+        }
+
+        self::fail('Expected a select containing '.$needle);
+
+        return ['', []];
+    }
+
     /**
      * @param list<string> $slots
      */
@@ -657,6 +760,8 @@ final class ExternalIsolationConnection implements ConnectionInterface
     private array $ks3Certs = [];
     /** @var array<string, array<string, mixed>> */
     private array $contractors = [];
+    /** @var list<array{0: string, 1: list<mixed>}> */
+    public array $selects = [];
 
     public function table($table, $as = null) { throw new \BadMethodCallException(); }
     public function raw($value) { return $value; }
@@ -666,36 +771,57 @@ final class ExternalIsolationConnection implements ConnectionInterface
     public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
     {
         $sql = (string) $query;
+        $this->selects[] = [$sql, $bindings];
 
         if (str_contains($sql, 'FROM vert_construction.cns_sites')) {
             if (str_contains($sql, 'AND id = ?')) {
                 $id = (string) ($bindings[2] ?? '');
-                return isset($this->sites[$id]) ? [(object) $this->sites[$id]] : [];
+                $row = $this->sites[$id] ?? null;
+                if ($row === null || (string) $row['company_id'] !== (string) ($bindings[1] ?? '')) {
+                    return [];
+                }
+
+                return [(object) $row];
             }
             if (str_contains($sql, 'AND id IN')) {
-                $ids = array_slice($bindings, 1);
+                $companyId = (string) ($bindings[1] ?? '');
                 $out = [];
-                foreach ($ids as $id) {
-                    if (isset($this->sites[(string) $id])) {
-                        $out[] = (object) $this->sites[(string) $id];
+                foreach (array_slice($bindings, 2) as $id) {
+                    $row = $this->sites[(string) $id] ?? null;
+                    if ($row !== null && (string) $row['company_id'] === $companyId) {
+                        $out[] = (object) $row;
                     }
                 }
                 return $out;
             }
-            return array_values(array_map(static fn (array $r): object => (object) $r, $this->sites));
+            $companyId = (string) ($bindings[1] ?? '');
+            $out = [];
+            foreach ($this->sites as $row) {
+                if ((string) $row['company_id'] === $companyId) {
+                    $out[] = (object) $row;
+                }
+            }
+
+            return $out;
         }
 
         if (str_contains($sql, 'FROM vert_construction.cns_site_contractors')) {
             if (str_contains($sql, 'AND site_id = ? AND external_user_id = ?')) {
-                $key = $bindings[0].'|'.$bindings[1].'|'.$bindings[2];
-                return isset($this->contractors[$key]) ? [(object) $this->contractors[$key]] : [];
+                $key = $bindings[0].'|'.$bindings[2].'|'.$bindings[3];
+                $row = $this->contractors[$key] ?? null;
+                if ($row === null || (string) $row['company_id'] !== (string) ($bindings[1] ?? '')) {
+                    return [];
+                }
+
+                return [(object) $row];
             }
-            if (str_contains($sql, 'WHERE account_id = ? AND external_user_id = ?')) {
+            if (str_contains($sql, 'WHERE account_id = ? AND company_id = ? AND external_user_id = ?')) {
                 $acc = (string) ($bindings[0] ?? '');
-                $usr = (string) ($bindings[1] ?? '');
+                $companyId = (string) ($bindings[1] ?? '');
+                $usr = (string) ($bindings[2] ?? '');
                 $out = [];
                 foreach ($this->contractors as $row) {
-                    if ($row['account_id'] === $acc && $row['external_user_id'] === $usr && $row['status'] === 'active') {
+                    if ($row['account_id'] === $acc && (string) $row['company_id'] === $companyId && $row['external_user_id'] === $usr && $row['status'] === 'active') {
                         $out[] = (object) $row;
                     }
                 }

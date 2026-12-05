@@ -258,7 +258,7 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
                     return [];
                 }
 
-                public function listByIds(string $accountId, array $siteIds, ?string $status = null): array
+                public function listByIds(string $accountId, string $companyId, array $siteIds, ?string $status = null): array
                 {
                     return [];
                 }
@@ -267,12 +267,12 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
             },
             contractors: new class implements SiteContractorRepository
             {
-                public function findActiveAssignment(string $accountId, string $siteId, string $externalUserId): ?SiteContractorAssignment
+                public function findActiveAssignment(string $accountId, string $companyId, string $siteId, string $externalUserId): ?SiteContractorAssignment
                 {
                     return null;
                 }
 
-                public function listActiveForUser(string $accountId, string $externalUserId): array
+                public function listActiveForUser(string $accountId, string $companyId, string $externalUserId): array
                 {
                     return [];
                 }

@@ -66,7 +66,7 @@ final readonly class PgSiteRepository implements SiteRepository
         return $out;
     }
 
-    public function listByIds(string $accountId, array $siteIds, ?string $status = null): array
+    public function listByIds(string $accountId, string $companyId, array $siteIds, ?string $status = null): array
     {
         if ($siteIds === []) {
             return [];
@@ -81,10 +81,10 @@ final readonly class PgSiteRepository implements SiteRepository
                    planned_start_date, planned_end_date, owner_user_id,
                    department_id, dept_path::text AS dept_path, created_at, updated_at
               FROM vert_construction.cns_sites
-             WHERE account_id = ? AND id IN (%s)
+             WHERE account_id = ? AND company_id = ? AND id IN (%s)
             SQL, $placeholders);
 
-        $params = [$accountId, ...$siteIds];
+        $params = [$accountId, $companyId, ...$siteIds];
         if ($status !== null && $status !== '') {
             $sql .= ' AND status = ?';
             $params[] = $status;

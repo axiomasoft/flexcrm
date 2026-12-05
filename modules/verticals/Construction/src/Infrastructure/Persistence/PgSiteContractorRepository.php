@@ -16,7 +16,7 @@ final readonly class PgSiteContractorRepository implements SiteContractorReposit
 {
     public function __construct(private ConnectionInterface $db) {}
 
-    public function findActiveAssignment(string $accountId, string $siteId, string $externalUserId): ?SiteContractorAssignment
+    public function findActiveAssignment(string $accountId, string $companyId, string $siteId, string $externalUserId): ?SiteContractorAssignment
     {
         $row = $this->db->selectOne(<<<'SQL'
             SELECT id, account_id, company_id, site_id, contractor_company_id,
@@ -24,13 +24,13 @@ final readonly class PgSiteContractorRepository implements SiteContractorReposit
                    allowed_wbs_subtree::text AS allowed_wbs_subtree,
                    status, assigned_by, assigned_at, revoked_at
               FROM vert_construction.cns_site_contractors
-             WHERE account_id = ? AND site_id = ? AND external_user_id = ? AND status = 'active'
-            SQL, [$accountId, $siteId, $externalUserId]);
+             WHERE account_id = ? AND company_id = ? AND site_id = ? AND external_user_id = ? AND status = 'active'
+            SQL, [$accountId, $companyId, $siteId, $externalUserId]);
 
         return $row !== null ? $this->hydrate((array) $row) : null;
     }
 
-    public function listActiveForUser(string $accountId, string $externalUserId): array
+    public function listActiveForUser(string $accountId, string $companyId, string $externalUserId): array
     {
         $rows = $this->db->select(<<<'SQL'
             SELECT id, account_id, company_id, site_id, contractor_company_id,
@@ -38,9 +38,9 @@ final readonly class PgSiteContractorRepository implements SiteContractorReposit
                    allowed_wbs_subtree::text AS allowed_wbs_subtree,
                    status, assigned_by, assigned_at, revoked_at
               FROM vert_construction.cns_site_contractors
-             WHERE account_id = ? AND external_user_id = ? AND status = 'active'
+             WHERE account_id = ? AND company_id = ? AND external_user_id = ? AND status = 'active'
              ORDER BY assigned_at ASC
-            SQL, [$accountId, $externalUserId]);
+            SQL, [$accountId, $companyId, $externalUserId]);
 
         $out = [];
         foreach ($rows as $row) {
