@@ -18,6 +18,7 @@ use PHPUnit\Framework\TestCase;
  *   deliveries remain so `sweep_unpublished_events_v1()` returns 0 rows.
  * - Expired `leased` deliveries with `attempts >= 12` swept in `claim_deliveries_v1()` also
  *   close `events.published_at`.
+ * - One claim sweeps at most its batch limit of those expired rows; the rest stay leased until a later claim.
  * - When a second `pending` delivery still exists for the same event, `events.published_at` remains NULL.
  */
 final class OutOfOrderDlqMarksEventPublishedTest extends TestCase
@@ -123,6 +124,77 @@ final class OutOfOrderDlqMarksEventPublishedTest extends TestCase
                 [$ev2->eventId],
             );
             $this->assertNotNull($evRow2Closed->published_at, 'claim_deliveries_v1 expired DLQ sweep MUST close events.published_at.');
+
+            // 3. A claim must dead-letter at most `limit` expired max-attempt rows, then close only those events.
+            $capLimit = 10;
+            $capTotal = 25;
+            for ($i = 1; $i <= $capTotal; $i++) {
+                $ev = OutboxFixture::envelope(orderingKey: 'stream:cap:'.$i, orderingSeq: 1, payload: ['cap' => $i]);
+                $db->transaction(static fn () => $writer->write($db, $ev, ['consumer_cap']));
+            }
+            $db->update(
+                "UPDATE integration.deliveries
+                    SET state = 'leased',
+                        attempts = 12,
+                        lease_expires_at = pg_catalog.clock_timestamp() - interval '5 seconds',
+                        lease_token = uuidv7(),
+                        lease_holder = 'crashed-worker'
+                  WHERE consumer_name = 'consumer_cap'",
+            );
+
+            $capLease = $leaseMgr->acquire($db, 'test:claim:sweep:cap', 'worker-cap', 30);
+            $this->assertNotNull($capLease);
+            $this->assertCount(0, $consumer->claimBatch($db, 'consumer_cap', 'worker-cap', $capLimit, $capLease));
+
+            $dead = (int) $db->selectOne(
+                "SELECT count(*) AS c FROM integration.deliveries WHERE consumer_name = 'consumer_cap' AND state = 'dead_letter'",
+            )->c;
+            $stillLeased = (int) $db->selectOne(
+                "SELECT count(*) AS c FROM integration.deliveries WHERE consumer_name = 'consumer_cap' AND state = 'leased'",
+            )->c;
+            $this->assertSame($capLimit, $dead, 'One claim must not dead-letter the whole expired backlog.');
+            $this->assertSame($capTotal - $capLimit, $stillLeased);
+
+            $closedEvents = (int) $db->selectOne(
+                "SELECT count(*) AS c
+                   FROM integration.events e
+                   JOIN integration.deliveries d
+                     ON d.event_created_at = e.created_at
+                    AND d.event_id = e.event_id
+                  WHERE d.consumer_name = 'consumer_cap'
+                    AND d.state = 'dead_letter'
+                    AND e.published_at IS NOT NULL",
+            )->c;
+            $openEvents = (int) $db->selectOne(
+                "SELECT count(*) AS c
+                   FROM integration.events e
+                   JOIN integration.deliveries d
+                     ON d.event_created_at = e.created_at
+                    AND d.event_id = e.event_id
+                  WHERE d.consumer_name = 'consumer_cap'
+                    AND d.state = 'leased'
+                    AND e.published_at IS NULL",
+            )->c;
+            $this->assertSame($capLimit, $closedEvents, 'Swept events with no active deliveries must be marked published.');
+            $this->assertSame($capTotal - $capLimit, $openEvents, 'Unswept expired leases must leave events unpublished.');
+
+            $this->assertCount(0, $consumer->claimBatch($db, 'consumer_cap', 'worker-cap', $capLimit, $capLease));
+            $this->assertCount(0, $consumer->claimBatch($db, 'consumer_cap', 'worker-cap', $capLimit, $capLease));
+            $deadAfter = (int) $db->selectOne(
+                "SELECT count(*) AS c FROM integration.deliveries WHERE consumer_name = 'consumer_cap' AND state = 'dead_letter'",
+            )->c;
+            $unpublished = (int) $db->selectOne(
+                "SELECT count(*) AS c
+                   FROM integration.events e
+                   JOIN integration.deliveries d
+                     ON d.event_created_at = e.created_at
+                    AND d.event_id = e.event_id
+                  WHERE d.consumer_name = 'consumer_cap'
+                    AND e.published_at IS NULL",
+            )->c;
+            $this->assertSame($capTotal, $deadAfter);
+            $this->assertSame(0, $unpublished);
+            $leaseMgr->release($db, $capLease);
         } finally {
             $db?->disconnect();
             $db = null;

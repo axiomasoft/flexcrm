@@ -9,8 +9,10 @@ namespace FlexChassis\Outbox\Schema;
  *
  * Invariants enforced:
  * - S07: Every SECURITY DEFINER routine pins `search_path = pg_catalog, "<schema>", pg_temp`.
- * - Bug #14: `release_delivery_v1()` and expired-lease sweep in `claim_deliveries_v1()` close
- *   `events.published_at` under parent event row lock when no `pending`/`leased` deliveries remain.
+ * - Bug #14: `release_delivery_v1()` and the expired-lease sweep in `claim_deliveries_v1()` close
+ *   `events.published_at` under a parent event row lock when no `pending`/`leased` deliveries remain.
+ *   The sweep locks at most `v_safe_limit` rows in `lease_expires_at` order (`SKIP LOCKED`) so a claim
+ *   cannot rewrite the whole expired backlog, then closes events in a later statement that sees those updates.
  * - Bug #15: `consumer_diagnostics_v1()` is `STABLE SECURITY DEFINER SET statement_timeout = '2s'`.
  * - Bug #16 + #13: `transition_intent_v1()` uses lock-then-clock CTE and preserves SQL `NULL`
  *   for `last_error_redacted`; `claim_intents_v1()` computes `is_expired` via PG `clock_timestamp()`.
@@ -494,7 +496,8 @@ DECLARE
     v_now timestamptz(6);
     v_expires timestamptz(6);
     v_safe_limit integer;
-    v_dlq_event record;
+    v_event_created_at timestamptz(6)[];
+    v_event_id uuid[];
 BEGIN
     PERFORM 1
        FROM {$qSchema}.worker_leases wl
@@ -511,47 +514,71 @@ BEGIN
     v_expires := v_now + pg_catalog.make_interval(secs => GREATEST(1, COALESCE(p_lease_ttl_seconds, 30)));
     v_safe_limit := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 200);
 
-    FOR v_dlq_event IN
-        WITH dlq_expired AS (
-            UPDATE {$qSchema}.deliveries d
-               SET state = 'dead_letter',
-                   dead_lettered_at = v_now,
-                   dlq_reason = 'max_attempts_exceeded',
-                   lease_token = NULL,
-                   lease_expires_at = NULL,
-                   lease_holder = NULL,
-                   worker_lease_key = NULL,
-                   worker_fencing_token = NULL,
-                   updated_at = v_now
-             WHERE d.consumer_name = p_consumer_name
-               AND d.state = 'leased'
-               AND d.lease_expires_at <= v_now
-               AND d.attempts >= {$maxAttempts}
-            RETURNING d.event_created_at, d.event_id
-        )
+    -- Bound the sweep to the claim batch. ORDER BY lease_expires_at matches
+    -- idx_*_deliveries_leased so the index scan stops at LIMIT instead of sorting the backlog.
+    -- Event closure is a following statement: data-modifying CTEs share a snapshot and would
+    -- still see these rows as leased.
+    WITH picked AS MATERIALIZED (
+        SELECT d.created_at, d.id
+          FROM {$qSchema}.deliveries d
+         WHERE d.consumer_name = p_consumer_name
+           AND d.state = 'leased'
+           AND d.lease_expires_at <= v_now
+           AND d.attempts >= {$maxAttempts}
+         ORDER BY d.lease_expires_at ASC
+         LIMIT v_safe_limit
+           FOR UPDATE OF d SKIP LOCKED
+    ),
+    dlq_expired AS (
+        UPDATE {$qSchema}.deliveries d
+           SET state = 'dead_letter',
+               dead_lettered_at = v_now,
+               dlq_reason = 'max_attempts_exceeded',
+               lease_token = NULL,
+               lease_expires_at = NULL,
+               lease_holder = NULL,
+               worker_lease_key = NULL,
+               worker_fencing_token = NULL,
+               updated_at = v_now
+          FROM picked p
+         WHERE d.created_at = p.created_at
+           AND d.id = p.id
+        RETURNING d.event_created_at, d.event_id
+    ),
+    distinct_events AS (
         SELECT DISTINCT dlq_expired.event_created_at, dlq_expired.event_id
           FROM dlq_expired
-         ORDER BY dlq_expired.event_created_at ASC, dlq_expired.event_id ASC
-    LOOP
-        PERFORM 1
-          FROM {$qSchema}.events e
-         WHERE e.created_at = v_dlq_event.event_created_at
-           AND e.event_id = v_dlq_event.event_id
-           FOR UPDATE;
+    )
+    SELECT
+        COALESCE(array_agg(distinct_events.event_created_at ORDER BY distinct_events.event_created_at ASC, distinct_events.event_id ASC), '{}'),
+        COALESCE(array_agg(distinct_events.event_id ORDER BY distinct_events.event_created_at ASC, distinct_events.event_id ASC), '{}')
+      INTO v_event_created_at, v_event_id
+      FROM distinct_events;
 
+    IF v_event_id IS NOT NULL AND pg_catalog.cardinality(v_event_id) > 0 THEN
+        WITH locked_events AS MATERIALIZED (
+            SELECT e.created_at, e.event_id
+              FROM pg_catalog.generate_series(1, pg_catalog.cardinality(v_event_id)) AS gs(i)
+              JOIN {$qSchema}.events e
+                ON e.created_at = v_event_created_at[gs.i]
+               AND e.event_id = v_event_id[gs.i]
+             ORDER BY e.created_at ASC, e.event_id ASC
+               FOR UPDATE OF e
+        )
         UPDATE {$qSchema}.events e
            SET published_at = COALESCE(e.published_at, v_now)
-         WHERE e.created_at = v_dlq_event.event_created_at
-           AND e.event_id = v_dlq_event.event_id
+          FROM locked_events le
+         WHERE e.created_at = le.created_at
+           AND e.event_id = le.event_id
            AND e.published_at IS NULL
            AND NOT EXISTS (
                SELECT 1
                  FROM {$qSchema}.deliveries rem
-                WHERE rem.event_created_at = v_dlq_event.event_created_at
-                  AND rem.event_id = v_dlq_event.event_id
+                WHERE rem.event_created_at = e.created_at
+                  AND rem.event_id = e.event_id
                   AND rem.state IN ('pending', 'leased')
            );
-    END LOOP;
+    END IF;
 
     RETURN QUERY
     WITH candidates AS (

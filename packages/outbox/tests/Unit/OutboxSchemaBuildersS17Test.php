@@ -81,12 +81,18 @@ final class OutboxSchemaBuildersS17Test extends TestCase
         $this->assertStringNotContainsString('mark_recorded', $tablesSql.$routinesSql);
         $this->assertStringNotContainsString('archive_completed', $tablesSql.$routinesSql);
 
-        // Bug #14: release_delivery_v1 & claim_deliveries_v1 close events.published_at + custom maxAttempts = 9
+        // Bug #14: release_delivery_v1 & claim_deliveries_v1 close events.published_at.
+        // The claim sweep is capped at v_safe_limit in lease_expires_at order (existing leased index)
+        // and must not loop one event lock per backlog row. maxAttempts is parameterized (9 here).
         $this->assertStringContainsString('release_delivery_v1(', $routinesSql);
-        $this->assertStringContainsString('WITH dlq_expired AS', $routinesSql);
+        $this->assertStringContainsString('WITH picked AS MATERIALIZED', $routinesSql);
+        $this->assertStringContainsString('ORDER BY d.lease_expires_at ASC', $routinesSql);
+        $this->assertStringContainsString('LIMIT v_safe_limit', $routinesSql);
+        $this->assertStringContainsString('FOR UPDATE OF d SKIP LOCKED', $routinesSql);
         $this->assertStringContainsString('SELECT DISTINCT dlq_expired.event_created_at, dlq_expired.event_id', $routinesSql);
-        $this->assertStringContainsString('ORDER BY dlq_expired.event_created_at ASC, dlq_expired.event_id ASC', $routinesSql);
+        $this->assertStringContainsString('ORDER BY e.created_at ASC, e.event_id ASC', $routinesSql);
         $this->assertStringContainsString('AND d.attempts >= 9', $routinesSql);
+        $this->assertStringNotContainsString('FOR v_dlq_event IN', $routinesSql);
 
         // Upgrade-safe DROP FUNCTION IF EXISTS before CREATE OR REPLACE for changed signatures / RETURNS TABLE
         foreach ([
