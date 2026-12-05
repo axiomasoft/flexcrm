@@ -200,6 +200,14 @@ final class CellsManifestSyncTest extends TestCase
         ] as $file) {
             copy(ROOT.'/'.$file, $dst.'/'.$file);
         }
+        foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $cell) {
+            $rel = "modules/{$cell}/deploy/compose.yaml";
+            if (!is_file(ROOT.'/'.$rel)) {
+                continue;
+            }
+            mkdir($dst.'/'.dirname($rel), 0700, true);
+            copy(ROOT.'/'.$rel, $dst.'/'.$rel);
+        }
 
         return $dst;
     }

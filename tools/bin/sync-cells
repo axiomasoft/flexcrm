@@ -492,6 +492,16 @@ if (!is_file($composePath)) {
     $errors[] = 'Missing compose.prod.yaml.';
 } else {
     $composeRaw = (string) file_get_contents($composePath);
+    if (preg_match_all('/^[ \t]*-[ \t]*path:[ \t]*(\S+)[ \t]*$/m', $composeRaw, $includeMatch) > 0) {
+        foreach ($includeMatch[1] as $rel) {
+            $abs = str_starts_with($rel, '/') ? $rel : $root.'/'.$rel;
+            if (!is_file($abs)) {
+                $errors[] = "compose.prod.yaml include does not exist: {$rel}";
+                continue;
+            }
+            $composeRaw .= "\n".(string) file_get_contents($abs);
+        }
+    }
     if (str_contains($composeRaw, 'comms_social_') || str_contains($composeRaw, '/run/secrets/comms') || str_contains($composeRaw, '--queue=comms:')) {
         $errors[] = 'compose.prod.yaml still contains legacy comms_social_* / /run/secrets/comms / comms:* queues.';
     }

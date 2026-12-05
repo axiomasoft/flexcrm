@@ -382,6 +382,21 @@ if ($prodScanRoots !== [] && $trackedFiles === []) {
         }
     }
 }
+$composeManifest = $repoRoot.'/compose.prod.yaml';
+if (is_file($composeManifest)) {
+    $composeRaw = (string) file_get_contents($composeManifest);
+    if (preg_match_all('/^[ \t]*-[ \t]*path:[ \t]*(\S+)[ \t]*$/m', $composeRaw, $includeMatch) > 0) {
+        foreach ($includeMatch[1] as $rel) {
+            if (str_starts_with($rel, '/') || !is_file($repoRoot.'/'.$rel)) {
+                $errors[] = "compose.prod.yaml include is not a repository file: {$rel}";
+                continue;
+            }
+            if (!in_array($rel, $trackedFiles, true)) {
+                $trackedFiles[] = $rel;
+            }
+        }
+    }
+}
 $checks['prod_scan_files'] = count($trackedFiles);
 if ($trackedFiles === []) {
     $errors[] = 'Production reference scanner matched zero tracked files (fail-closed).';

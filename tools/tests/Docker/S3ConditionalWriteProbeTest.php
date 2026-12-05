@@ -128,6 +128,13 @@ final class S3ConditionalWriteProbeTest extends TestCase
         self::assertTrue(self::isValidGcRetentionHours(217, $pitrWindowHours));
 
         $composeProd = (string) file_get_contents($this->repoRoot . '/compose.prod.yaml');
+        $rootDir = dirname($this->repoRoot . '/compose.prod.yaml');
+        if (preg_match_all('/^[ \t]*-[ \t]*path:[ \t]*(\S+)[ \t]*$/m', $composeProd, $includes) > 0) {
+            foreach ($includes[1] as $relativePath) {
+                $fragment = str_starts_with($relativePath, '/') ? $relativePath : $rootDir . '/' . $relativePath;
+                $composeProd .= "\n" . (string) file_get_contents($fragment);
+            }
+        }
         self::assertMatchesRegularExpression('/S3_GC_RETENTION_HOURS:\s*\$\{S3_GC_RETENTION_HOURS:-217\}/', $composeProd);
     }
 

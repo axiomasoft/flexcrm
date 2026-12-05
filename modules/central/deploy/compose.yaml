@@ -1,0 +1,186 @@
+# Control-plane cell (central-http, central-worker, central-scheduler).
+# Included by the root compose.prod.yaml. Not a production manifest:
+# networks and chassis (edge, Postgres, PgBouncer, Redis, ClamAV, Reverb) stay in the root file.
+
+x-hardened-common: &hardened-common
+  pull_policy: never
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  pids_limit: 256
+
+x-php-tmpfs: &php-http-tmpfs
+  - /tmp:rw,noexec,nosuid,nodev,size=128m
+  - /run:rw,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=32m
+  - /var/cache/nginx:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=32m
+
+x-worker-tmpfs: &php-worker-tmpfs
+  - /tmp:rw,noexec,nosuid,nodev,size=256m
+  - /run:rw,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=32m
+  - /var/run/flexcrm-progress:rw,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=4m
+
+x-scheduler-tmpfs: &php-scheduler-tmpfs
+  - /tmp:rw,nosuid,nodev,size=64m
+  - /var/run/flexcrm-progress:rw,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=4m
+
+x-php-env-base: &php-env-base
+  APP_ENV: production
+  APP_DEBUG: "false"
+  TRUSTED_PROXY: local
+  DB_CONNECTION: pgsql
+  DB_HOST: pgbouncer
+  DB_PORT: "6432"
+  DB_PGBOUNCER_HOST: pgbouncer
+  DB_PGBOUNCER_PORT: "6432"
+  DB_DIRECT_HOST: postgres
+  DB_DIRECT_PORT: "5432"
+  DB_SSLMODE: verify-full
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  CACHE_SERIALIZABLE_CLASSES: "false"
+  FLEXCRM_STORAGE_ROOT: /var/lib/flexcrm/storage
+  FLEXCRM_WIRE_INTERNAL_PORT: "8080"
+
+x-http-healthcheck: &http-healthcheck
+  test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
+  interval: 15s
+  timeout: 5s
+  retries: 3
+
+x-worker-healthcheck: &worker-healthcheck
+  test: ["CMD", "php", "-r", "exit(0);"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+
+x-scheduler-healthcheck: &scheduler-healthcheck
+  test: ["CMD", "php", "artisan", "runtime:progress-check", "scheduler"]
+  interval: 15s
+  timeout: 5s
+  retries: 3
+
+
+services:
+
+  # ── 1-3. central (HTTP + Worker + Scheduler) ─────────────────────────────────────
+  central-http:
+    <<: *hardened-common
+    image: ${CENTRAL_SLIM_IMAGE:-${FLEXCRM_IMAGE_PREFIX:-flexcrm}/central-slim:${FLEXCRM_IMAGE_TAG:-latest}}
+    user: "10001:10001"
+    mem_limit: 1280M
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    networks:
+      - net-mesh
+      - net-data
+    expose:
+      - "8080"
+    tmpfs: *php-http-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: central
+      FLEXCRM_FPM_MAX_CHILDREN: "8"
+      FLEXCRM_PHP_MEMORY_LIMIT: 128M
+      DB_DATABASE: flexcrm_control
+      DB_USERNAME: cp_runtime
+      DB_SSLROOTCERT: /run/secrets/central/pg-ca.crt
+      FLEXCRM_SECRETS_DIR: /run/secrets/central
+    volumes:
+      - type: volume
+        source: central-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/central
+        target: /run/secrets/central
+        read_only: true
+    healthcheck: *http-healthcheck
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  central-worker:
+    <<: *hardened-common
+    image: ${CENTRAL_SLIM_IMAGE:-${FLEXCRM_IMAGE_PREFIX:-flexcrm}/central-slim:${FLEXCRM_IMAGE_TAG:-latest}}
+    user: "10001:10001"
+    mem_limit: 768M
+    entrypoint: ["php", "/app/artisan"]
+    command: ["queue:work", "--tries=3"]
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    networks:
+      - net-mesh
+      - net-data
+    tmpfs: *php-worker-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: central
+      FLEXCRM_PHP_MEMORY_LIMIT: 256M
+      DB_DATABASE: flexcrm_control
+      DB_USERNAME: cp_worker
+      DB_SSLROOTCERT: /run/secrets/central/pg-ca.crt
+      FLEXCRM_SECRETS_DIR: /run/secrets/central
+    volumes:
+      - type: volume
+        source: central-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/central
+        target: /run/secrets/central
+        read_only: true
+    healthcheck: *worker-healthcheck
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  central-scheduler:
+    <<: *hardened-common
+    image: ${CENTRAL_SLIM_IMAGE:-${FLEXCRM_IMAGE_PREFIX:-flexcrm}/central-slim:${FLEXCRM_IMAGE_TAG:-latest}}
+    user: "10001:10001"
+    init: true
+    mem_limit: 256M
+    entrypoint: ["php", "/app/artisan"]
+    command: ["schedule:work"]
+    stop_signal: SIGTERM
+    stop_grace_period: 75s
+    networks:
+      - net-mesh
+      - net-data
+    tmpfs: *php-scheduler-tmpfs
+    environment:
+      <<: *php-env-base
+      FLEXCRM_CELL: central
+      FLEXCRM_PHP_MEMORY_LIMIT: 192M
+      DB_DATABASE: flexcrm_control
+      DB_USERNAME: cp_worker
+      DB_SSLROOTCERT: /run/secrets/central/pg-ca.crt
+      FLEXCRM_SECRETS_DIR: /run/secrets/central
+    volumes:
+      - type: volume
+        source: central-storage
+        target: /var/lib/flexcrm/storage
+        volume:
+          nocopy: true
+      - type: bind
+        source: ${FLEXCRM_SECRETS_DIR:-./secrets}/central
+        target: /run/secrets/central
+        read_only: true
+    healthcheck: *scheduler-healthcheck
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  central-storage:

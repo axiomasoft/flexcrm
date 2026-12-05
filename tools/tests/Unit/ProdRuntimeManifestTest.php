@@ -247,7 +247,7 @@ final class ProdRuntimeManifestTest extends TestCase
         self::assertFileExists($composePath);
 
         /** @var array<string, mixed> $compose */
-        $compose = Yaml::parseFile($composePath);
+        $compose = $this->parseComposeProject($composePath);
         $networks = $compose['networks'] ?? [];
         self::assertIsArray($networks);
         self::assertArrayNotHasKey('flexcrm-internal', $networks);
@@ -261,7 +261,7 @@ final class ProdRuntimeManifestTest extends TestCase
 
         $services = $compose['services'] ?? [];
         self::assertIsArray($services);
-        $rawCompose = (string) file_get_contents($composePath);
+        $rawCompose = $this->composeProjectText($composePath);
         self::assertStringNotContainsString('dev-tools', $rawCompose);
         self::assertStringNotContainsString('centrifugo', strtolower($rawCompose));
 
@@ -455,6 +455,50 @@ final class ProdRuntimeManifestTest extends TestCase
             self::assertFalse($connections[$connName]['options'][PDO::ATTR_EMULATE_PREPARES]);
             self::assertTrue($connections[$connName]['options'][$disablePreparesKey]);
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function parseComposeProject(string $composePath): array
+    {
+        /** @var array<string, mixed> $parsed */
+        $parsed = Yaml::parseFile($composePath);
+        $baseDir = dirname($composePath);
+        foreach ($parsed['include'] ?? [] as $include) {
+            if (!is_array($include)) {
+                continue;
+            }
+            $path = (string) ($include['path'] ?? '');
+            if ($path === '') {
+                continue;
+            }
+            $full = str_starts_with($path, '/') ? $path : $baseDir.'/'.$path;
+            /** @var array<string, mixed> $fragment */
+            $fragment = Yaml::parseFile($full);
+            foreach (['services', 'volumes', 'networks'] as $section) {
+                if (!isset($fragment[$section]) || !is_array($fragment[$section])) {
+                    continue;
+                }
+                $existing = $parsed[$section] ?? [];
+                $parsed[$section] = array_merge(is_array($existing) ? $existing : [], $fragment[$section]);
+            }
+        }
+
+        return $parsed;
+    }
+
+    private function composeProjectText(string $composePath): string
+    {
+        $raw = (string) file_get_contents($composePath);
+        $baseDir = dirname($composePath);
+        if (preg_match_all('/^[ \t]*-[ \t]*path:[ \t]*(\S+)[ \t]*$/m', $raw, $matches) < 1) {
+            return $raw;
+        }
+        foreach ($matches[1] as $path) {
+            $full = str_starts_with($path, '/') ? $path : $baseDir.'/'.$path;
+            $raw .= "\n".(string) file_get_contents($full);
+        }
+
+        return $raw;
     }
 
     private function buildKernelProbeScript(string $vendorAutoload, ?string $shims, string $kernelPath, ?string $cellAutoload = null): string

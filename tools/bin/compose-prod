@@ -37,7 +37,22 @@ foreach ($args as $arg) {
     }
 }
 
-$compose = ['docker', 'compose', '-f', $composeFile, ...$projectArgs];
+try {
+    [$composeFileForDocker, $projectDirectory] = prepareComposeProjectFile($composeFile, $repoRoot);
+} catch (RuntimeException $e) {
+    fwrite(STDERR, "[compose-prod] ERROR: {$e->getMessage()}\n");
+    exit(1);
+}
+$compose = ['docker', 'compose'];
+if ($projectDirectory !== null) {
+    array_push($compose, '--project-directory', $projectDirectory);
+    register_shutdown_function(static function () use ($composeFileForDocker): void {
+        if (is_file($composeFileForDocker)) {
+            unlink($composeFileForDocker);
+        }
+    });
+}
+array_push($compose, '-f', $composeFileForDocker, ...$projectArgs);
 if (!$checkMode) {
     $command = $passthrough[0] ?? '';
     if (in_array($command, ['up', 'bootstrap'], true)) {
@@ -141,7 +156,9 @@ foreach ($expectedNetworks as $netName => $mustBeInternal) {
     }
 }
 
-// 2. Verify required production inventory
+// 2. Verify required production inventory.
+// Chassis is always required. A cell's services are required only when that cell's
+// fragment is included, so omitting a module drops only that module.
 $cells = [
     'central' => 'cp',
     'crm' => 'crm_core',
@@ -150,26 +167,30 @@ $cells = [
     'feed' => 'feed',
     'ai' => 'ai_gateway',
 ];
+$moduleServices = [
+    'central' => ['central-http', 'central-worker', 'central-scheduler'],
+    'crm' => ['crm-http', 'crm-worker', 'crm-scheduler'],
+    'files' => [
+        'files-http', 'files-worker', 'files-worker-heavy', 'files-scheduler',
+        'vaulter-collab-hub', 'vaulter-sheets-runtime', 'vaulter-sheets-realtime',
+    ],
+    'messenger' => ['messenger-http', 'messenger-worker', 'messenger-scheduler'],
+    'feed' => ['feed-http', 'feed-worker', 'feed-scheduler'],
+    'ai' => ['ai-http', 'ai-worker', 'ai-scheduler', 'agent-hub', 'knowkit-docling', 'proxyma'],
+];
 $requiredServices = [
     'edge-proxy',
-    'files-worker-heavy',
     'pgbouncer',
     'reverb',
-    'proxyma',
     'clamav',
     'clamav-freshclam',
     'postgres',
     'redis',
-    'vaulter-collab-hub',
-    'vaulter-sheets-runtime',
-    'vaulter-sheets-realtime',
-    'agent-hub',
-    'knowkit-docling',
 ];
-foreach (array_keys($cells) as $cell) {
-    $requiredServices[] = $cell.'-http';
-    $requiredServices[] = $cell.'-worker';
-    $requiredServices[] = $cell.'-scheduler';
+foreach (enabledModuleIds($composeFile) as $moduleId) {
+    foreach ($moduleServices[$moduleId] ?? [] as $moduleService) {
+        $requiredServices[] = $moduleService;
+    }
 }
 foreach ($requiredServices as $reqSvc) {
     if (!array_key_exists($reqSvc, $services)) {
@@ -466,6 +487,78 @@ if ($errors !== []) {
 
 fwrite(STDOUT, sprintf("[compose-prod] OK: %d Zero-Trust services and 4 networks verified.\n", count($services)));
 exit(0);
+
+/**
+ * A copied manifest (the read_only fail-closed probe writes one outside the repo)
+ * still lists includes as paths relative to the original root. Resolve those
+ * against the repo and pin project_directory so ./secrets stays the repo root.
+ *
+ * @return array{0: string, 1: ?string}
+ */
+function prepareComposeProjectFile(string $composeFile, string $repoRoot): array
+{
+    $raw = (string) file_get_contents($composeFile);
+    $baseDir = dirname($composeFile);
+    $needsRewrite = false;
+    $rewritten = preg_replace_callback(
+        '/^([ \t]*-[ \t]*path:[ \t]*)(\S+)([ \t]*)$/m',
+        static function (array $match) use ($baseDir, $repoRoot, &$needsRewrite): string {
+            $path = $match[2];
+            if (str_starts_with($path, '/')) {
+                return $match[0];
+            }
+            if (is_file($baseDir.'/'.$path)) {
+                return $match[0];
+            }
+            if (is_file($repoRoot.'/'.$path)) {
+                $needsRewrite = true;
+
+                return $match[1].$repoRoot.'/'.$path.$match[3];
+            }
+
+            return $match[0];
+        },
+        $raw,
+    );
+    if ($needsRewrite !== true || !is_string($rewritten)) {
+        return [$composeFile, null];
+    }
+    $rewritten = preg_replace_callback(
+        '/^([ \t]*project_directory:[ \t]*)\.[ \t]*$/m',
+        static fn (array $match): string => $match[1].$repoRoot,
+        $rewritten,
+    );
+    if (!is_string($rewritten)) {
+        throw new RuntimeException('Failed to pin include project_directory to the repository root.');
+    }
+    $temporary = tempnam(sys_get_temp_dir(), 'flexcrm-compose-');
+    if ($temporary === false || file_put_contents($temporary, $rewritten) === false) {
+        throw new RuntimeException('Failed to write the resolved compose project.');
+    }
+
+    return [$temporary, $repoRoot];
+}
+
+/** @return list<string> */
+function enabledModuleIds(string $composeFile): array
+{
+    $raw = (string) file_get_contents($composeFile);
+    $all = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+    if (preg_match('/^include:[ \t]*$/m', $raw) !== 1) {
+        return $all;
+    }
+    if (preg_match_all('/^[ \t]*-[ \t]*path:[ \t]*(\S+)[ \t]*$/m', $raw, $matches) < 1) {
+        return [];
+    }
+    $enabled = [];
+    foreach ($matches[1] as $path) {
+        if (preg_match('#(?:^|/)modules/([a-z0-9_-]+)/deploy/compose\.yaml$#', $path, $module) === 1) {
+            $enabled[] = $module[1];
+        }
+    }
+
+    return $enabled;
+}
 
 function provisionVolumes(array $compose, string $repoRoot): void
 {

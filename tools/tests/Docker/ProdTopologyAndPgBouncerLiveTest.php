@@ -476,7 +476,7 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
     private function buildResolvedComposeConfig(string $composePath): array
     {
         /** @var array<string, mixed> $parsed */
-        $parsed = Yaml::parseFile($composePath);
+        $parsed = $this->parseComposeProject($composePath);
         $expand = static function (mixed $value) use (&$expand): mixed {
             if (is_string($value)) {
                 return preg_replace_callback(
@@ -527,6 +527,35 @@ final class ProdTopologyAndPgBouncerLiveTest extends TestCase
             $resolved['services'][$name] = $svc;
         }
         return $resolved;
+    }
+
+    /** @return array<string, mixed> */
+    private function parseComposeProject(string $composePath): array
+    {
+        /** @var array<string, mixed> $parsed */
+        $parsed = Yaml::parseFile($composePath);
+        $baseDir = dirname($composePath);
+        foreach ($parsed['include'] ?? [] as $include) {
+            if (!is_array($include)) {
+                continue;
+            }
+            $path = (string) ($include['path'] ?? '');
+            if ($path === '') {
+                continue;
+            }
+            $full = str_starts_with($path, '/') ? $path : $baseDir.'/'.$path;
+            /** @var array<string, mixed> $fragment */
+            $fragment = Yaml::parseFile($full);
+            foreach (['services', 'volumes', 'networks'] as $section) {
+                if (!isset($fragment[$section]) || !is_array($fragment[$section])) {
+                    continue;
+                }
+                $existing = $parsed[$section] ?? [];
+                $parsed[$section] = array_merge(is_array($existing) ? $existing : [], $fragment[$section]);
+            }
+        }
+
+        return $parsed;
     }
 
     private function installMockCurl(string $binDir, string $responseBody): void
