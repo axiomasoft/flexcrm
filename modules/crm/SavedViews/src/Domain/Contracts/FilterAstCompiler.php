@@ -12,11 +12,15 @@ use FlexCrm\Sdk\Entity\EntityTypeKey;
  */
 interface FilterAstCompiler
 {
+    /**
+     * @param list<string> $companyIds View company scope. Empty omits the predicate for callers that are not the execute path.
+     */
     #[\NoDiscard]
     public function compile(
         EntityTypeKey $entityType,
         SanitizedViewQuery $sanitized,
         ?CursorPage $page = null,
         ?DateTimeImmutable $clock = null,
+        array $companyIds = [],
     ): CompiledFilterQuery;
 }

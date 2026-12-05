@@ -48,11 +48,15 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
         private EntityFieldCatalog $catalog,
     ) {}
 
+    /**
+     * @param list<string> $companyIds
+     */
     public function compile(
         EntityTypeKey $entityType,
         SanitizedViewQuery $sanitized,
         ?CursorPage $page = null,
         ?DateTimeImmutable $clock = null,
+        array $companyIds = [],
     ): CompiledFilterQuery {
         $table = $this->catalog->tableFor($entityType);
         if ($table === null || preg_match(self::TABLE_PATTERN, $table) !== 1) {
@@ -124,6 +128,11 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
 
         $limit = $page !== null ? $page->limit : 50;
         $limitParam = $this->addBinding($bindings, $limit);
+        // company_id equality uses the entity index; an unscoped filter seq-scans every company.
+        $companyPredicate = $this->compileCompanyPredicate($companyIds, $bindings);
+        if ($companyPredicate !== null) {
+            $combinedWhere = sprintf('(%s) AND %s', $combinedWhere, $companyPredicate);
+        }
 
         $sql = sprintf(
             'SELECT %s FROM %s r WHERE %s ORDER BY %s LIMIT %s',
@@ -541,6 +550,44 @@ final readonly class PgFilterAstCompiler implements FilterAstCompiler
                 detail: sprintf('Unsupported PG type "%s".', $pgType),
             ),
         };
+    }
+
+    /**
+     * @param list<mixed> $companyIds
+     * @param list<string|int|bool|null> $bindings
+     */
+    private function compileCompanyPredicate(array $companyIds, array &$bindings): ?string
+    {
+        if ($companyIds === []) {
+            return null;
+        }
+
+        $ids = [];
+        foreach ($companyIds as $companyId) {
+            if (! is_string($companyId)) {
+                continue;
+            }
+            $companyId = strtolower(trim($companyId));
+            if (preg_match(self::UUID_PATTERN, $companyId) !== 1) {
+                continue;
+            }
+            $ids[$companyId] = true;
+        }
+
+        if ($ids === []) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'views.company_context_required',
+                detail: 'Executing a saved view requires at least one visible company.',
+            );
+        }
+
+        $scoped = array_keys($ids);
+        if (count($scoped) === 1) {
+            return sprintf('r."company_id" = %s::uuid', $this->addBinding($bindings, $scoped[0]));
+        }
+
+        return sprintf('r."company_id" = ANY(%s::uuid[])', $this->addBinding($bindings, '{'.implode(',', $scoped).'}'));
     }
 
     /**

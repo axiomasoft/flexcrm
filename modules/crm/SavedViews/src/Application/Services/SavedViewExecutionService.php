@@ -82,7 +82,12 @@ final readonly class SavedViewExecutionService
         // Enforce FLS AST sanitization strictly BEFORE compiling SQL
         $sanitized = $this->sanitizer->sanitize($spec, $fieldModes, $mode);
         $clampedPage = $page->clampLimit(50);
-        $compiled = $this->compiler->compile($view->entityType, $sanitized, $clampedPage);
+        $compiled = $this->compiler->compile(
+            $view->entityType,
+            $sanitized,
+            $clampedPage,
+            companyIds: [$view->companyId],
+        );
 
         $executor = $this->executors->resolve($view->entityType);
         $result = $executor->execute($view->entityType, $compiled, $clampedPage, $ctx);

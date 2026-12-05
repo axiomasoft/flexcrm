@@ -54,11 +54,16 @@ final class PgFilterAstCompilerTest extends TestCase
 
         $sanitized = new SanitizedViewQuery($spec);
         $cursorId = '0194f3a0-1000-7000-8000-000000000042';
+        $companyId = '0194f3a0-2000-7000-8000-0000000000aa';
         $page = new CursorPage(limit: 25, afterId: $cursorId, sortValues: [25000]);
 
         // 2026-06-15 22:30 UTC == 2026-06-16 01:30 Europe/Moscow (+03:00)
         $clock = new DateTimeImmutable('2026-06-15T22:30:00Z', new DateTimeZone('UTC'));
-        $compiled = $compiler->compile($dealType, $sanitized, $page, $clock);
+        $compiled = $compiler->compile($dealType, $sanitized, $page, $clock, companyIds: [
+            strtoupper($companyId),
+            $companyId,
+            'not-a-uuid',
+        ]);
 
         self::assertStringContainsString('FROM "sales"."deals" r', $compiled->sql);
         self::assertStringContainsString('ILIKE $1::text', $compiled->sql);
@@ -67,6 +72,8 @@ final class PgFilterAstCompilerTest extends TestCase
         self::assertStringContainsString('CASE WHEN r.owner_user_id = current_user_id() THEN r."amount_minor" ELSE NULL END', $compiled->sql);
         self::assertStringContainsString('ORDER BY (CASE WHEN r.owner_user_id = current_user_id() THEN r."amount_minor" ELSE NULL END) DESC NULLS LAST, r."id" ASC', $compiled->sql);
         self::assertStringContainsString('LIMIT $12', $compiled->sql);
+        self::assertStringContainsString('r."company_id" = $13::uuid', $compiled->sql);
+        self::assertStringNotContainsString('company_id = ANY', $compiled->sql);
 
         // Verify exact Moscow midnight bounds converted to UTC ('2026-06-15T21:00:00.000000Z' .. '2026-06-16T21:00:00.000000Z')
         self::assertSame('%Alpha\\_100\\%%', $compiled->bindings[0]);
@@ -81,6 +88,35 @@ final class PgFilterAstCompilerTest extends TestCase
         self::assertSame($cursorId, $compiled->bindings[9]);
         self::assertSame($cursorId, $compiled->bindings[10]);
         self::assertSame(25, $compiled->bindings[11]);
+        self::assertSame($companyId, $compiled->bindings[12]);
+    }
+
+    public function test_several_companies_use_any_and_a_proof_without_a_uuid_is_refused(): void
+    {
+        $dealType = EntityTypeKey::fromString('sales.deal');
+        $catalog = new InMemoryEntityFieldCatalog();
+        $catalog->registerEntity($dealType, 'sales.deals', [
+            new EntityFieldDefinition('title', 'title', 'text'),
+        ]);
+        $compiler = new PgFilterAstCompiler($catalog);
+        $spec = new SanitizedViewQuery(FilterQuerySpec::fromArrays(
+            filterAst: ['combinator' => 'and', 'items' => [['field' => 'title', 'op' => 'eq', 'value' => 'x']]],
+        ));
+        $first = '0194f3a0-2000-7000-8000-0000000000aa';
+        $second = '0194f3a0-2000-7000-8000-0000000000bb';
+
+        $compiled = $compiler->compile($dealType, $spec, companyIds: [$second, $first]);
+
+        self::assertStringContainsString('r."company_id" = ANY($3::uuid[])', $compiled->sql);
+        self::assertSame('{'.$second.','.$first.'}', $compiled->bindings[2]);
+
+        try {
+            $ignored = $compiler->compile($dealType, $spec, companyIds: ['not-a-uuid']);
+            unset($ignored);
+            self::fail('Expected a missing company proof to be refused.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('views.company_context_required', $problem->errorCode);
+        }
     }
 
     public function test_rejects_unknown_operator_and_unregistered_field_identifier(): void
