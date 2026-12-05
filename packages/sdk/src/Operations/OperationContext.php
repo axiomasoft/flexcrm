@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Sdk\Operations;
 
+use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
@@ -21,8 +22,6 @@ final readonly class OperationContext
     public const array CHANNELS = ['rest', 'wire', 'mcp', 'in_process'];
 
     private const string COMPANY_MODE_PATTERN = '/^[a-z][a-z_]{0,31}$/D';
-
-    private const string LTREE_PATTERN = '/^[A-Za-z0-9_]{1,256}(\.[A-Za-z0-9_]{1,256})*$/D';
 
     private const string IDEMPOTENCY_KEY_PATTERN = '/^[A-Za-z0-9._:\-]{1,255}$/D';
 
@@ -75,8 +74,8 @@ final readonly class OperationContext
             throw new InvalidArgumentException('OperationContext activeCompanyId must be one of visibleCompanyIds.');
         }
 
-        if ($orgScopeLtree !== null && preg_match(self::LTREE_PATTERN, $orgScopeLtree) !== 1) {
-            throw new InvalidArgumentException('OperationContext orgScopeLtree must be a valid ltree path.');
+        if ($orgScopeLtree !== null) {
+            self::assertOrgScopeLtree($orgScopeLtree);
         }
 
         $slots = self::canonicalList($licensedAppSlots, 'licensedAppSlots');
@@ -177,6 +176,25 @@ final readonly class OperationContext
     {
         if ($nowMonotonicNs < 0) {
             throw new InvalidArgumentException('Monotonic clock reading must be >= 0.');
+        }
+    }
+
+    /**
+     * Product ltree limits match LtreePathCodec (label <= 255, depth <= 64).
+     * The byte cap runs first so an unbounded path is rejected before decode explodes it.
+     */
+    private static function assertOrgScopeLtree(string $orgScopeLtree): void
+    {
+        $maxBytes = LtreePathCodec::DEFAULT_MAX_DEPTH * LtreePathCodec::MAX_LABEL_LENGTH
+            + LtreePathCodec::DEFAULT_MAX_DEPTH - 1;
+        if (strlen($orgScopeLtree) > $maxBytes) {
+            throw new InvalidArgumentException('OperationContext orgScopeLtree must be a valid ltree path.');
+        }
+
+        try {
+            LtreePathCodec::validatePath($orgScopeLtree);
+        } catch (InvalidArgumentException $error) {
+            throw new InvalidArgumentException('OperationContext orgScopeLtree must be a valid ltree path.', 0, $error);
         }
     }
 }

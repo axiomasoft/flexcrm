@@ -202,6 +202,11 @@ final class OperationAttributesValidationTest extends TestCase
         self::assertSame(0, $context->remainingBudgetMs(3_000_000_000));
         self::assertFalse($context->isExpired(1_999_999_999));
         self::assertTrue($context->isExpired(2_000_000_000));
+
+        $maxLabel = str_repeat('a', 255);
+        $maxDepth = implode('.', array_fill(0, 64, 'n'));
+        self::assertSame($maxLabel, self::context([], [], orgScopeLtree: $maxLabel)->orgScopeLtree);
+        self::assertSame($maxDepth, self::context([], [], orgScopeLtree: $maxDepth)->orgScopeLtree);
     }
 
     public function test_operation_context_requires_active_company_to_be_visible(): void
@@ -356,6 +361,9 @@ final class OperationAttributesValidationTest extends TestCase
         yield 'context wire without caller' => [static fn (): mixed => self::context([], [], channel: 'wire')];
         yield 'context comms caller' => [static fn (): mixed => self::context([], [], channel: 'wire', callerCell: 'comms')];
         yield 'context verticals caller' => [static fn (): mixed => self::context([], [], channel: 'wire', callerCell: 'verticals')];
+        yield 'context ltree label too long' => [static fn (): mixed => self::context([], [], orgScopeLtree: str_repeat('a', 256))];
+        yield 'context ltree too deep' => [static fn (): mixed => self::context([], [], orgScopeLtree: implode('.', array_fill(0, 65, 'n')))];
+        yield 'context ltree unbounded' => [static fn (): mixed => self::context([], [], orgScopeLtree: str_repeat('a.', 20000).'a')];
         yield 'context bad slot' => [static fn (): mixed => self::context([], ['app:construction:external_seat'])];
         yield 'context bad traceparent' => [static fn (): mixed => self::context([], [], traceparent: '00-00000000000000000000000000000000-00f067aa0ba902b7-01')];
         yield 'context negative clock' => [static fn (): mixed => self::context([], [])->remainingBudgetMs(-1)];
@@ -382,6 +390,7 @@ final class OperationAttributesValidationTest extends TestCase
         ?string $callerCell = null,
         string $traceparent = self::TRACEPARENT,
         ?UuidV7 $activeCompanyId = null,
+        ?string $orgScopeLtree = null,
     ): OperationContext {
         return new OperationContext(
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
@@ -390,7 +399,7 @@ final class OperationAttributesValidationTest extends TestCase
             visibleCompanyIds: $visibleCompanyIds,
             actorUserId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: null,
+            orgScopeLtree: $orgScopeLtree,
             licensedAppSlots: $licensedAppSlots,
             policyEpoch: 1,
             operationId: UuidV7::fromString(self::OPERATION_ID),
