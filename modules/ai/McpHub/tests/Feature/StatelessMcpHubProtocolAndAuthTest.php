@@ -616,6 +616,32 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
     }
 
     #[Test]
+    public function rejectsAuthenticationWhenLiveAuthzEpochProofIsMissing(): void
+    {
+        $liveEpochs = [];
+        /** @var ?array<string, mixed> $liveSnapshot */
+        $liveSnapshot = null;
+        $controller = $this->makeControllerWithHooks(
+            liveEpochsRef: $liveEpochs,
+            liveSnapshotRef: $liveSnapshot,
+        );
+
+        $response = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true),
+            ],
+            rawBody: '{"jsonrpc":"2.0","id":40,"method":"tools/list"}',
+        );
+
+        self::assertSame(409, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame('mcp.scope_epoch_stale', $body['error_code']);
+        self::assertSame('pol', $body['error']['data']['missing_epoch'] ?? null);
+    }
+
+    #[Test]
     public function publishedToolCatalogVerifiesV2Ed25519SignaturesAndFailsClosedOnTampering(): void
     {
         $root = dirname(__DIR__, 5);

@@ -78,7 +78,7 @@ final readonly class DynamicToolsetCatalog
     ];
 
     /**
-     * @param ?Closure(string, string): array{pol?: int, rev?: int, rol?: int, seat?: int} $liveAuthzEpochReader Reads `{authz:<account_id>}` epochs
+     * @param ?Closure(string, string): array{pol: int, rev: int, rol: int, seat: int} $liveAuthzEpochReader Reads `{authz:<account_id>}`. A bound reader must return all four integer epochs; a missing key fails closed.
      * @param ?Closure(string): ?array<string, mixed> $liveEntitlementReader Reads `{ent:<accountId>}` snapshot
      * @param ?Closure(array<string, mixed>): void $mcpNotificationSink Receives outbound JSON-RPC notifications (`notifications/tools/list_changed`)
      */
@@ -782,13 +782,18 @@ final readonly class DynamicToolsetCatalog
             ];
         }
 
-        $epochs = $this->liveAuthzEpochReader !== null
-            ? ($this->liveAuthzEpochReader)($scope->accountId, $scope->actorId)
-            : [];
-        $livePol = isset($epochs['pol']) ? (int) $epochs['pol'] : $scope->policyEpoch;
-        $liveRev = isset($epochs['rev']) ? (int) $epochs['rev'] : $scope->revocationEpoch;
-        $liveRol = isset($epochs['rol']) ? (int) $epochs['rol'] : $scope->roleEpoch;
-        $liveSeat = isset($epochs['seat']) ? (int) $epochs['seat'] : $scope->appSeatEpoch;
+        if ($this->liveAuthzEpochReader !== null) {
+            $epochs = ($this->liveAuthzEpochReader)($scope->accountId, $scope->actorId);
+            $livePol = self::requireLiveEpoch($epochs, 'pol');
+            $liveRev = self::requireLiveEpoch($epochs, 'rev');
+            $liveRol = self::requireLiveEpoch($epochs, 'rol');
+            $liveSeat = self::requireLiveEpoch($epochs, 'seat');
+        } else {
+            $livePol = $scope->policyEpoch;
+            $liveRev = $scope->revocationEpoch;
+            $liveRol = $scope->roleEpoch;
+            $liveSeat = $scope->appSeatEpoch;
+        }
 
         $snapshot = $this->liveEntitlementReader !== null
             ? ($this->liveEntitlementReader)($scope->accountId)
@@ -901,6 +906,25 @@ final readonly class DynamicToolsetCatalog
         }
 
         return $scope->isAllowedByAgent((string) $descriptor['name']);
+    }
+
+    /**
+     * @param array<string, mixed> $epochs
+     */
+    private static function requireLiveEpoch(array $epochs, string $key): int
+    {
+        $value = $epochs[$key] ?? null;
+        if (! is_int($value)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'mcp.scope_epoch_stale',
+                detail: 'Live {authz:<account_id>} epoch proof is incomplete; refusing to reuse the caller epoch.',
+                context: ['missing_epoch' => $key],
+                httpStatusOverride: 409,
+            );
+        }
+
+        return $value;
     }
 
     private function decodeCursor(?string $cursor): ?string

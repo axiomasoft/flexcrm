@@ -42,7 +42,7 @@ final readonly class FlexMcpScopeAuthenticator
      * @param list<string> $allowedOrigins
      * @param string|array<string, string> $centralEd25519PublicKeys Raw 32-byte or base64/hex Ed25519 public key(s) of `apps/central`
      * @param string|array<string, string> $oauthEd25519PublicKeys   Raw 32-byte or base64/hex Ed25519 public key(s) of OAuth 2.1 AS
-     * @param ?Closure(string, string): array{pol?: int, rev?: int, rol?: int, seat?: int} $redisAuthzEpochReader Reads `{authz:<account_id>}` (`pol`, `rev:{actor}`, `rol:{actor}`, `seat:{actor}`)
+     * @param ?Closure(string, string): array{pol: int, rev: int, rol: int, seat: int} $redisAuthzEpochReader Reads `{authz:<account_id>}` (`pol`, `rev:{actor}`, `rol:{actor}`, `seat:{actor}`). A bound reader must return all four integer epochs; a missing key fails closed.
      * @param ?Closure(string): ?array<string, mixed> $redisEntitlementSnapshotReader Reads `{ent:<accountId>}` `EntitlementSnapshot v2`
      * @param ?Closure(string, string): array<string, mixed> $patWireVerifier Invokes `POST /internal/v1/identity/tokens/verify-pat` on `apps/central`
      * @param ?Closure(): int $transactionLevelProbe Returns active DB transaction level (`0` required by `S04`)
@@ -175,12 +175,31 @@ final readonly class FlexMcpScopeAuthenticator
         $raw = ($this->redisAuthzEpochReader)($accountId, $actorId);
 
         return [
-            'pol' => isset($raw['pol']) ? (int) $raw['pol'] : ($fallback?->policyEpoch ?? 1),
-            'rev' => isset($raw['rev']) ? (int) $raw['rev'] : ($fallback?->revocationEpoch ?? 1),
-            'rol' => isset($raw['rol']) ? (int) $raw['rol'] : ($fallback?->roleEpoch ?? 1),
-            'seat' => isset($raw['seat']) ? (int) $raw['seat'] : ($fallback?->appSeatEpoch ?? 1),
+            'pol' => self::requireLiveEpoch($raw, 'pol'),
+            'rev' => self::requireLiveEpoch($raw, 'rev'),
+            'rol' => self::requireLiveEpoch($raw, 'rol'),
+            'seat' => self::requireLiveEpoch($raw, 'seat'),
             'hash_tag' => $hashTag,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $epochs
+     */
+    private static function requireLiveEpoch(array $epochs, string $key): int
+    {
+        $value = $epochs[$key] ?? null;
+        if (! is_int($value)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'mcp.scope_epoch_stale',
+                detail: 'Live {authz:<account_id>} epoch proof is incomplete; refusing to reuse the caller epoch.',
+                context: ['missing_epoch' => $key],
+                httpStatusOverride: 409,
+            );
+        }
+
+        return $value;
     }
 
     private function assertZeroTransactionLevel(): void

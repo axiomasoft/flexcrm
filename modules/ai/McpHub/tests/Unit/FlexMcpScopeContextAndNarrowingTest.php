@@ -368,6 +368,31 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
     }
 
     #[Test]
+    public function refusesToolDispatchWhenLiveAuthzEpochProofIsMissing(): void
+    {
+        $catalog = new DynamicToolsetCatalog(
+            registry: $this->makeRegistryWithExtraTools(0),
+            liveAuthzEpochReader: static fn (): array => [],
+        );
+        $executor = new WireOperationMcpExecutor($catalog);
+
+        try {
+            (void) $executor->execute(
+                scope: $this->makeScope(),
+                toolName: 'mcp_list_domains',
+                rawArguments: [],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected a missing live authz epoch proof to fail closed before tool dispatch.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame('mcp.scope_epoch_stale', $problem->errorCode);
+            self::assertSame('pol', $problem->context['missing_epoch'] ?? null);
+        }
+    }
+
+    #[Test]
     public function executesFivePinnedMetaQueryClassesEndToEnd(): void
     {
         $registry = $this->makeRegistryWithExtraTools(3);
