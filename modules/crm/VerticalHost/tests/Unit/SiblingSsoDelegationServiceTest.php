@@ -139,6 +139,67 @@ final class SiblingSsoDelegationServiceTest extends TestCase
     }
 
     #[Test]
+    public function refusesLaunchAndRedeemWhenCompanyProofIsMissing(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
+        $ctx = $this->makeContext(
+            self::ACCOUNTANT_ID,
+            ['plan:base', 'app:accounting'],
+            companyId: null,
+        );
+
+        try {
+            $_ = $sso->issueLaunchToken(
+                ctx: $ctx,
+                appSlug: 'aifina',
+                placementCode: 'aifina_main_nav',
+                activeCapabilities: ['aifina.ledger.read'],
+                seatAllocationId: self::SEAT_ALLOC_ID,
+            );
+            self::fail('Expected a missing company proof to fail closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('vertical_host.active_company_required', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+        self::assertSame([], $jtiStore, 'A refused launch must not store a single-use jti.');
+
+        $nonce = 'company-proof-missing-nonce';
+        $forged = $issuer->issueLaunchToken([
+            'iss' => Ed25519SiblingTokenIssuer::ISSUER,
+            'sub' => self::ACCOUNTANT_ID,
+            'aud' => 'https://aifina.internal.flex1.ru',
+            'jti' => '01960000-0000-7000-8000-000000009001',
+            'nonce' => $nonce,
+            'iat' => $now->getTimestamp(),
+            'exp' => $now->getTimestamp() + 60,
+            'flexcrm_launch' => [
+                'account_id' => self::ACCOUNT_ID,
+                'active_company_id' => self::ACCOUNT_ID,
+                'visible_company_ids' => [],
+            ],
+        ]);
+
+        try {
+            $_ = $sso->redeemLaunchToken(
+                launchToken: $forged,
+                expectedAudience: 'https://aifina.internal.flex1.ru',
+                expectedNonce: $nonce,
+                expectedAccountId: self::ACCOUNT_ID,
+            );
+            self::fail('Expected redeem of an account-id company claim to fail closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('vertical_host.active_company_required', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+        self::assertSame([], $jtiStore, 'Company-proof rejection must happen before the jti is consumed.');
+    }
+
+    #[Test]
     public function rejectsSessionTokenPassthroughUnknownPlacementAndAudienceOrNonceMismatch(): void
     {
         $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
@@ -685,12 +746,13 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         string $channel = 'rest',
         ?string $callerCell = null,
         string $accountId = self::ACCOUNT_ID,
+        ?string $companyId = self::COMPANY_ID,
     ): OperationContext {
         return new OperationContext(
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
+            activeCompanyId: $companyId !== null ? SdkUuidV7::fromString($companyId) : null,
             companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_ID],
+            visibleCompanyIds: $companyId !== null ? [$companyId] : [],
             actorUserId: SdkUuidV7::fromString($actorId),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
             orgScopeLtree: 'root.hq',

@@ -6,6 +6,8 @@ namespace FlexCrm\Modules\VerticalHost\Application\Queries;
 
 use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
@@ -49,12 +51,23 @@ final readonly class ResolveExternalEntityLinksQuery
     public function execute(ResolveExternalEntityLinksInput $input, OperationContext $ctx): ResolveExternalEntityLinksOutput
     {
         $accountId = $ctx->accountId->value;
-        $companyId = $ctx->activeCompanyId !== null ? $ctx->activeCompanyId->value : ($ctx->visibleCompanyIds[0] ?? $accountId);
+        $companyId = $ctx->activeCompanyId?->value;
+        if ($companyId === null && $ctx->visibleCompanyIds !== []) {
+            $companyId = $ctx->visibleCompanyIds[0];
+        }
         $activeCapabilities = $this->capabilitiesResolver !== null ? ($this->capabilitiesResolver)($ctx) : [];
         $fieldPolicy = $this->fieldPolicyResolver !== null ? ($this->fieldPolicyResolver)($ctx) : null;
 
         $targetRefs = $input->externalEntityRefs;
         if ($input->localEntityRef !== null && $input->localEntityRef !== '') {
+            if ($companyId === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'vertical_host.active_company_required',
+                    detail: 'Resolving a local entity link requires a company proof. Refusing to query with the account id.',
+                    httpStatusOverride: 403,
+                );
+            }
             $linked = $this->links->findByLocalEntityRef($accountId, $companyId, $input->localEntityRef);
             foreach ($linked as $link) {
                 $targetRefs[] = $link->externalEntityRef();

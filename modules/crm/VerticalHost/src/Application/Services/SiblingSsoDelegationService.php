@@ -136,9 +136,19 @@ final readonly class SiblingSsoDelegationService
         $nonce = bin2hex(random_bytes(16));
         $appGrantEpoch = $this->readAppGrantEpoch($accountId, $app->id);
 
-        $activeCompanyId = $ctx->activeCompanyId !== null
-            ? $ctx->activeCompanyId->value
-            : ($ctx->visibleCompanyIds[0] ?? $accountId);
+        // A missing company proof must not be replaced with the account id.
+        if ($ctx->activeCompanyId !== null) {
+            $activeCompanyId = $ctx->activeCompanyId->value;
+        } elseif ($ctx->visibleCompanyIds !== []) {
+            $activeCompanyId = $ctx->visibleCompanyIds[0];
+        } else {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'vertical_host.active_company_required',
+                detail: 'Sibling launch requires a company proof. Refusing to bind the account id as a company.',
+                httpStatusOverride: 403,
+            );
+        }
         $activeRoleId = $ctx->activeRoleId !== null
             ? $ctx->activeRoleId->value
             : $ctx->actorUserId->value;
@@ -271,6 +281,22 @@ final readonly class SiblingSsoDelegationService
             );
         }
 
+        $activeCompanyId = (string) ($launchBlock['active_company_id'] ?? '');
+        $visibleCompanyIds = is_array($launchBlock['visible_company_ids'] ?? null)
+            ? array_values(array_filter(
+                $launchBlock['visible_company_ids'],
+                static fn (mixed $id): bool => is_string($id) && $id !== '',
+            ))
+            : [];
+        if ($activeCompanyId === '' || ! in_array($activeCompanyId, $visibleCompanyIds, true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'vertical_host.active_company_required',
+                detail: 'Sibling launch token is missing an active company inside the visible company set.',
+                httpStatusOverride: 403,
+            );
+        }
+
         // Atomic single-use JTI consumption: second redeem MUST fail closed with 401!
         $consumedNonce = ($this->launchJtiAtomicConsumer)(self::jtiRedisKey($accountId, $jti));
         if ($consumedNonce === null || ! hash_equals($consumedNonce, $expectedNonce)) {
@@ -328,10 +354,8 @@ final readonly class SiblingSsoDelegationService
             ],
             'flexcrm' => [
                 'account_id' => $accountId,
-                'active_company_id' => (string) ($launchBlock['active_company_id'] ?? ''),
-                'visible_company_ids' => is_array($launchBlock['visible_company_ids'] ?? null)
-                    ? array_values(array_map(strval(...), $launchBlock['visible_company_ids']))
-                    : [],
+                'active_company_id' => $activeCompanyId,
+                'visible_company_ids' => $visibleCompanyIds,
                 'company_mode' => (string) ($launchBlock['company_mode'] ?? 'single'),
                 'active_role_id' => (string) ($launchBlock['active_role_id'] ?? ''),
                 'tariff_slot' => (string) ($launchBlock['tariff_slot'] ?? self::TARIFF_SLOT_ACCOUNTING),

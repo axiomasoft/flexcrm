@@ -257,6 +257,86 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
     }
 
     #[Test]
+    public function localEntityLinkLookupRefusesAccountIdWhenCompanyProofIsMissing(): void
+    {
+        $probe = new \stdClass();
+        $probe->companies = [];
+        $links = new class($probe) implements ExternalEntityLinkRepository
+        {
+            public function __construct(private \stdClass $probe) {}
+
+            public function upsert(ExternalEntityLink $link): ExternalEntityLink
+            {
+                return $link;
+            }
+
+            public function findByLocalEntityRef(string $accountId, string $companyId, string $localEntityRef): array
+            {
+                $this->probe->companies[] = $companyId;
+
+                return [];
+            }
+
+            public function findByExternalEntityRefs(string $accountId, array $visibleCompanyIds, array $externalEntityRefs): array
+            {
+                return [];
+            }
+        };
+        $query = new ResolveExternalEntityLinksQuery($links);
+        $ctx = new OperationContext(
+            accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
+            activeCompanyId: null,
+            companyMode: 'single',
+            visibleCompanyIds: [],
+            actorUserId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000777'),
+            activeRoleId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000901'),
+            orgScopeLtree: 'root.hq',
+            licensedAppSlots: ['app:accounting'],
+            policyEpoch: 5,
+            operationId: SdkUuidV7::fromString(UuidV7::generate()),
+            idempotencyKey: 'idem-missing-company',
+            traceparent: self::TRACEPARENT,
+            deadlineMonotonicNs: 50_000_000_000,
+            channel: 'rest',
+        );
+
+        try {
+            $_ = $query->execute(
+                new ResolveExternalEntityLinksInput(localEntityRef: 'sales.deal:01960000-0000-7000-8000-000000000333'),
+                $ctx,
+            );
+            self::fail('Expected a missing company proof to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('vertical_host.active_company_required', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
+        }
+        self::assertSame([], $probe->companies, 'The lookup must not run with the account id as a company.');
+
+        $proven = new OperationContext(
+            accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
+            activeCompanyId: null,
+            companyMode: 'single',
+            visibleCompanyIds: [self::COMPANY_ID],
+            actorUserId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000777'),
+            activeRoleId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000901'),
+            orgScopeLtree: 'root.hq',
+            licensedAppSlots: ['app:accounting'],
+            policyEpoch: 5,
+            operationId: SdkUuidV7::fromString(UuidV7::generate()),
+            idempotencyKey: 'idem-visible-company',
+            traceparent: self::TRACEPARENT,
+            deadlineMonotonicNs: 50_000_000_000,
+            channel: 'rest',
+        );
+        $resolved = $query->execute(
+            new ResolveExternalEntityLinksInput(localEntityRef: 'sales.deal:01960000-0000-7000-8000-000000000333'),
+            $proven,
+        );
+        self::assertSame([self::COMPANY_ID], $probe->companies);
+        self::assertSame(0, $resolved->totalCount);
+    }
+
+    #[Test]
     public function postingJournalAntiOracleExistsAndResolveAccessPreventExistenceLeak(): void
     {
         $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
