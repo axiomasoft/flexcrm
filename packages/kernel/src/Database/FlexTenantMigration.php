@@ -41,23 +41,17 @@ abstract class FlexTenantMigration extends Migration
         $stmtLiteral = $this->manifestStatementTimeoutMs !== null ? $this->manifestStatementTimeoutMs.'ms' : '60s';
 
         if ($this->withinTransaction === false) {
-            $db->statement(sprintf('SET ROLE "%s"', $owner));
-            $db->statement("SET lock_timeout = '{$lockLiteral}'");
-            $db->statement("SET statement_timeout = '{$stmtLiteral}'");
+            $this->applyMigrationGuards($db, $owner, $lockLiteral, $stmtLiteral, false);
             try {
                 $this->upTenant($db, new RlsPolicyBuilder($db, $schema));
             } finally {
-                $db->statement('RESET statement_timeout');
-                $db->statement('RESET lock_timeout');
-                $db->statement('RESET ROLE');
+                $this->resetMigrationGuards($db);
             }
 
             return;
         }
 
-        $db->statement(sprintf('SET LOCAL ROLE "%s"', $owner));
-        $db->statement("SET LOCAL lock_timeout = '{$lockLiteral}'");
-        $db->statement("SET LOCAL statement_timeout = '{$stmtLiteral}'");
+        $this->applyMigrationGuards($db, $owner, $lockLiteral, $stmtLiteral, true);
 
         $this->upTenant($db, new RlsPolicyBuilder($db, $schema));
     }
@@ -254,6 +248,36 @@ abstract class FlexTenantMigration extends Migration
         }
 
         return $this->resolveTenantConnection();
+    }
+
+    /**
+     * Prepared statements cannot carry multiple commands. set_config applies
+     * role, lock_timeout, and statement_timeout in one round trip.
+     */
+    private function applyMigrationGuards(
+        ConnectionInterface $db,
+        string $owner,
+        string $lockLiteral,
+        string $stmtLiteral,
+        bool $local,
+    ): void {
+        $localSql = $local ? 'true' : 'false';
+        $db->statement(
+            sprintf(
+                'SELECT pg_catalog.set_config(\'role\', CAST(? AS text), %1$s), pg_catalog.set_config(\'lock_timeout\', CAST(? AS text), %1$s), pg_catalog.set_config(\'statement_timeout\', CAST(? AS text), %1$s)',
+                $localSql,
+            ),
+            [$owner, $lockLiteral, $stmtLiteral],
+        );
+    }
+
+    /**
+     * RESET has no set_config equivalent. PDO::exec accepts this simple-query script;
+     * a prepared statement does not.
+     */
+    private function resetMigrationGuards(ConnectionInterface $db): void
+    {
+        $db->unprepared('RESET statement_timeout; RESET lock_timeout; RESET ROLE');
     }
 
     private function assertTargetDatabaseAllowed(ConnectionInterface $db): void

@@ -178,11 +178,13 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
 
             $this->assertTrue($ranUp);
             $sqls = array_column($db->executedStatements, 'sql');
-            $this->assertSame('SET LOCAL ROLE "sales_owner"', $sqls[0]);
-            $this->assertSame("SET LOCAL lock_timeout = '5s'", $sqls[1]);
-            $this->assertSame("SET LOCAL statement_timeout = '60s'", $sqls[2]);
-            $this->assertSame('ALTER TABLE "sales"."deals" ENABLE ROW LEVEL SECURITY;', $sqls[3]);
-            $this->assertSame('ALTER TABLE "sales"."deals" FORCE ROW LEVEL SECURITY;', $sqls[4]);
+            $this->assertSame(
+                "SELECT pg_catalog.set_config('role', CAST(? AS text), true), pg_catalog.set_config('lock_timeout', CAST(? AS text), true), pg_catalog.set_config('statement_timeout', CAST(? AS text), true)",
+                $sqls[0],
+            );
+            $this->assertSame(['sales_owner', '5s', '60s'], $db->executedStatements[0]['bindings']);
+            $this->assertSame('ALTER TABLE "sales"."deals" ENABLE ROW LEVEL SECURITY;', $sqls[1]);
+            $this->assertSame('ALTER TABLE "sales"."deals" FORCE ROW LEVEL SECURITY;', $sqls[2]);
 
             // Manifest-specified timeouts via withTimeouts() must be preserved instead of hardcoded 5s/60s.
             $dbCustom = new FakePgConnection;
@@ -211,10 +213,55 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
             $customMigration->up();
             $this->assertTrue($ranCustom);
             $customSqls = array_column($dbCustom->executedStatements, 'sql');
-            $this->assertSame('SET LOCAL ROLE "sales_owner"', $customSqls[0]);
-            $this->assertSame("SET LOCAL lock_timeout = '2000ms'", $customSqls[1]);
-            $this->assertSame("SET LOCAL statement_timeout = '180000ms'", $customSqls[2]);
+            $this->assertSame(
+                "SELECT pg_catalog.set_config('role', CAST(? AS text), true), pg_catalog.set_config('lock_timeout', CAST(? AS text), true), pg_catalog.set_config('statement_timeout', CAST(? AS text), true)",
+                $customSqls[0],
+            );
+            $this->assertSame(['sales_owner', '2000ms', '180000ms'], $dbCustom->executedStatements[0]['bindings']);
         }
+    }
+
+    public function test_nontransactional_migration_sets_and_resets_session_guards_in_one_round_trip_each(): void
+    {
+        $db = new FakePgConnection;
+        $db->databaseName = 'acc_0123456789abcdef';
+        $migration = new class($db) extends FlexTenantMigration {
+            public function __construct(private readonly ConnectionInterface $conn) {}
+
+            protected function ownerRole(): string
+            {
+                return 'sales_owner';
+            }
+
+            protected function targetSchema(): string
+            {
+                return 'sales';
+            }
+
+            protected function resolveTenantConnection(): ConnectionInterface
+            {
+                return $this->conn;
+            }
+
+            protected function upTenant(ConnectionInterface $db, RlsPolicyBuilder $rls): void
+            {
+                $db->statement('CREATE TABLE "sales"."deals" (id int)');
+            }
+
+            protected function downTenant(ConnectionInterface $db): void {}
+        };
+        $migration->withinTransaction = false;
+        $migration->up();
+
+        $sqls = array_column($db->executedStatements, 'sql');
+        $this->assertSame(
+            "SELECT pg_catalog.set_config('role', CAST(? AS text), false), pg_catalog.set_config('lock_timeout', CAST(? AS text), false), pg_catalog.set_config('statement_timeout', CAST(? AS text), false)",
+            $sqls[0],
+        );
+        $this->assertSame(['sales_owner', '5s', '60s'], $db->executedStatements[0]['bindings']);
+        $this->assertSame('CREATE TABLE "sales"."deals" (id int)', $sqls[1]);
+        $this->assertSame('RESET statement_timeout; RESET lock_timeout; RESET ROLE', $sqls[2]);
+        $this->assertCount(3, $sqls);
     }
 
     public function test_flex_tenant_migration_rejects_control_or_system_databases_and_non_null_connection(): void
@@ -333,7 +380,10 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
             $migration->up();
             $this->assertTrue($ranUpOnExpectedConn);
             $this->assertSame([], $wrongDefaultConn->executedStatements);
-            $this->assertSame('SET LOCAL ROLE "sales_owner"', $migratorConn->executedStatements[0]['sql']);
+            $this->assertSame(
+                "SELECT pg_catalog.set_config('role', CAST(? AS text), true), pg_catalog.set_config('lock_timeout', CAST(? AS text), true), pg_catalog.set_config('statement_timeout', CAST(? AS text), true)",
+                $migratorConn->executedStatements[0]['sql'],
+            );
 
             // Subclass cannot override or bypass MigrationDownGuard inside final down()
             MigrationDownGuard::configureDefault(new MigrationDownGuardConfig(
