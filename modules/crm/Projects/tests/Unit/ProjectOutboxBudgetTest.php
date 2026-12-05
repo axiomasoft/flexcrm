@@ -138,7 +138,7 @@ final class ProjectOutboxBudgetTest extends TestCase
                 return null;
             }
 
-            public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null): array
+            public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null, array $companyIds = []): array
             {
                 return [];
             }
@@ -225,7 +225,7 @@ final class ProjectOutboxBudgetTest extends TestCase
                 return null;
             }
 
-            public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null): array
+            public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null, array $companyIds = []): array
             {
                 return [];
             }

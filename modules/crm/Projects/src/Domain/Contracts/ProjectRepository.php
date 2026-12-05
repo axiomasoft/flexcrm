@@ -28,10 +28,13 @@ interface ProjectRepository
     public function findById(string $projectId): ?Project;
 
     /**
+     * Page projects in the caller's visible companies. An empty company list returns nothing.
+     *
+     * @param list<string> $companyIds
      * @return list<Project>
      */
     #[\NoDiscard]
-    public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null): array;
+    public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null, array $companyIds = []): array;
 
     /**
      * @param array<string, mixed> $outboxPayload

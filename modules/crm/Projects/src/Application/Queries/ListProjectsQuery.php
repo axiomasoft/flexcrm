@@ -43,6 +43,7 @@ final readonly class ListProjectsQuery
             kind: $in->kind !== null ? strtolower(trim($in->kind)) : null,
             limit: $clampedLimit,
             afterId: $in->afterId !== null ? strtolower(trim($in->afterId)) : null,
+            companyIds: $ctx->visibleCompanyIds,
         );
 
         $items = [];

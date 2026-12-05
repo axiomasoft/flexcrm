@@ -768,20 +768,37 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 return $this->projectsMap[$projectId] ?? null;
             }
 
-            public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null): array
+            public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null, array $companyIds = []): array
             {
+                $allowed = [];
+                foreach ($companyIds as $companyId) {
+                    if (is_string($companyId) && $companyId !== '') {
+                        $allowed[strtolower($companyId)] = true;
+                    }
+                }
+                if ($allowed === []) {
+                    return [];
+                }
+
                 $res = [];
                 foreach ($this->projectsMap as $p) {
+                    if (! isset($allowed[strtolower($p->companyId)])) {
+                        continue;
+                    }
                     if ($status !== null && $p->status !== $status) {
                         continue;
                     }
                     if ($kind !== null && $p->kind !== $kind) {
                         continue;
                     }
+                    if ($afterId !== null && $afterId !== '' && strcmp($p->id, $afterId) <= 0) {
+                        continue;
+                    }
                     $res[] = $p;
                 }
+                usort($res, static fn (Project $left, Project $right): int => $left->id <=> $right->id);
 
-                return array_slice($res, 0, $limit);
+                return array_slice($res, 0, max(1, min(50, $limit)));
             }
 
             public function updateWithOutbox(Project $updated, int $expectedVersion, string $accountId, string $operationId, string $idempotencyKey, string $eventType, array $outboxPayload, ?string $traceparent = null): Project

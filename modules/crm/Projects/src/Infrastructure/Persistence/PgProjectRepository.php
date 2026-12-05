@@ -141,18 +141,46 @@ final readonly class PgProjectRepository implements ProjectRepository
         return $row !== null ? $this->hydrateProject($row) : null;
     }
 
+    /**
+     * @param list<string> $companyIds
+     */
     #[\NoDiscard]
-    public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null): array
+    public function listVisible(?string $status = null, ?string $kind = null, int $limit = 50, ?string $afterId = null, array $companyIds = []): array
     {
         $clampedLimit = max(1, min(50, $limit));
+        $companyIds = $this->visibleCompanyIds($companyIds);
+        if ($companyIds === []) {
+            return [];
+        }
+
+        // Equality on company_id uses idx_projects_company_status and stops each company at LIMIT.
+        // Ordering only by id walks the primary key across other companies before LIMIT.
         $rows = $this->connection()->select(
-            'SELECT * FROM projects.projects
-             WHERE (?::text IS NULL OR status = ?::text)
-               AND (?::text IS NULL OR kind = ?::text)
-               AND (?::uuid IS NULL OR id > ?::uuid)
-             ORDER BY id ASC
+            'SELECT p.*
+             FROM unnest(?::uuid[]) AS scope(company_id)
+             JOIN LATERAL (
+                 SELECT *
+                 FROM projects.projects
+                 WHERE company_id = scope.company_id
+                   AND (?::text IS NULL OR status = ?::text)
+                   AND (?::text IS NULL OR kind = ?::text)
+                   AND (?::uuid IS NULL OR id > ?::uuid)
+                 ORDER BY id ASC
+                 LIMIT ?
+             ) p ON true
+             ORDER BY p.id ASC
              LIMIT ?',
-            [$status, $status, $kind, $kind, $afterId, $afterId, $clampedLimit],
+            [
+                '{'.implode(',', $companyIds).'}',
+                $status,
+                $status,
+                $kind,
+                $kind,
+                $afterId,
+                $afterId,
+                $clampedLimit,
+                $clampedLimit,
+            ],
         );
 
         $projects = [];
@@ -427,6 +455,27 @@ final readonly class PgProjectRepository implements ProjectRepository
         }
 
         return [];
+    }
+
+    /**
+     * @param list<mixed> $companyIds
+     * @return list<string>
+     */
+    private function visibleCompanyIds(array $companyIds): array
+    {
+        $ids = [];
+        foreach ($companyIds as $companyId) {
+            if (! is_string($companyId)) {
+                continue;
+            }
+            $companyId = strtolower(trim($companyId));
+            if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/', $companyId) !== 1) {
+                continue;
+            }
+            $ids[$companyId] = true;
+        }
+
+        return array_keys($ids);
     }
 
     private function connection(): ConnectionInterface
