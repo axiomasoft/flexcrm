@@ -101,16 +101,18 @@ final class MessengerHttpTenantResolver
         }
 
         $scope = $access->scope;
+        $binding = $scope->binding;
+        $generation = $binding?->recoveryGeneration;
+        // $deployed is checked later by SafeTenantRuntime. Do not copy it when this proof omitted recovery generation.
+        if ($binding === null || $generation === null) {
+            return null;
+        }
 
         return Selection::tenant(
             new IsolationIdentity('account', $scope->accountId),
             new ProfileRef(CellTenantBinding::DEFAULT_PROFILE, 1),
             [],
-            new BindingExpectation(
-                $scope->binding?->resourceRef ?? $deployed->resourceRef,
-                $scope->incarnation,
-                $scope->binding?->recoveryGeneration ?? $deployed->recoveryGeneration,
-            ),
+            new BindingExpectation($binding->resourceRef, $scope->incarnation, $generation),
         );
     }
 
