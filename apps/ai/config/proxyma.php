@@ -125,7 +125,7 @@ return [
             'tenant_recovery_generation' => env('FLEXCRM_AI_TENANT_RECOVERY_GENERATION'),
             'wire_key_directory' => env('FLEXCRM_WIRE_KEY_DIRECTORY', '/run/secrets/ai/wire'),
             'receipt_key_directory' => env('PROXYMA_WEBHOOK_RECEIPT_KEY_DIRECTORY', '/run/secrets/ai/proxyma'),
-            'metering_receipt_directory' => env('CONTROLLM_RECEIPT_DIRECTORY', storage_path('app/controllm/receipts')),
+            'metering_receipt_directory' => env('CONTROLLM_RECEIPT_DIRECTORY', dirname(__DIR__).'/storage/app/controllm/receipts'),
             'metering_central_origin' => env('FLEXCRM_CENTRAL_WIRE_ORIGIN'),
             'construction_routes' => [
                 'gge_ecpe' => ['host' => 'ecpe.gge.ru', 'submit' => env('PROXYMA_GGE_SUBMIT_PATH'), 'status' => env('PROXYMA_GGE_STATUS_PATH')],

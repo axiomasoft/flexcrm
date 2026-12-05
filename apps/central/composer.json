@@ -39,8 +39,7 @@
         "php": "^8.6"
     },
     "require-dev": {
-        "axiomasoft/billium-testkit": "0.1.0",
-        "phpunit/phpunit": "^13.4"
+        "axiomasoft/billium-testkit": "0.1.0"
     },
     "conflict": {
         "axiomasoft/corex": "*",
@@ -351,12 +350,12 @@
         "test:ai-metering": [
             "@putenv APP_ENV=testing",
             "@putenv TEST_SERVICE_PATH=apps/central",
-            "phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-record-test-run-history --fail-on-warning --fail-on-risky ../../modules/central/AiMetering/tests"
+            "../../tools/vendor/bin/phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-cache-result --fail-on-warning --fail-on-risky ../../modules/central/AiMetering/tests"
         ],
         "test:billing": [
             "@putenv APP_ENV=testing",
             "@putenv TEST_SERVICE_PATH=apps/central",
-            "phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-record-test-run-history --fail-on-warning --fail-on-risky ../../modules/central/Billing/tests"
+            "../../tools/vendor/bin/phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-cache-result --fail-on-warning --fail-on-risky ../../modules/central/Billing/tests"
         ]
     }
 }

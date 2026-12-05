@@ -45,6 +45,10 @@ final readonly class GrantsApplier
 
         $qDb = ClusterRoleCatalog::quoteIdent($database);
         $migrators = implode(', ', array_map(ClusterRoleCatalog::quoteIdent(...), ClusterRoleCatalog::TENANT_MIGRATOR_ROLES));
+        $owners = implode(', ', array_map(
+            static fn (string $contour): string => ClusterRoleCatalog::quoteIdent($contour.'_owner'),
+            array_keys(self::CONTOUR_OWNED_SCHEMAS),
+        ));
         $allTenantRoles = $this->quotedAllTenantRoles();
 
         $dbaPdo->beginTransaction();
@@ -52,6 +56,7 @@ final readonly class GrantsApplier
             $dbaPdo->exec("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s'");
             $dbaPdo->exec("REVOKE ALL ON DATABASE {$qDb} FROM PUBLIC");
             $dbaPdo->exec("GRANT CONNECT ON DATABASE {$qDb} TO {$migrators}, cp_migrator, cp_maintenance");
+            $dbaPdo->exec("GRANT CREATE ON DATABASE {$qDb} TO {$owners}");
 
             // Level-3 ban on public.migrations (V3)
             $dbaPdo->exec('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
@@ -146,6 +151,11 @@ final readonly class GrantsApplier
         try {
             $dbaPdo->exec("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s'");
             $dbaPdo->exec('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
+            $owners = implode(', ', array_map(
+                static fn (string $contour): string => ClusterRoleCatalog::quoteIdent($contour.'_owner'),
+                array_keys(self::CONTOUR_OWNED_SCHEMAS),
+            ));
+            $dbaPdo->exec("REVOKE CREATE ON DATABASE {$qDb} FROM {$owners}");
 
             if ($target === 'account') {
                 $dbaPdo->exec("REVOKE ALL ON DATABASE {$qDb} FROM PUBLIC");
@@ -232,6 +242,7 @@ final readonly class GrantsApplier
                   FROM pg_catalog.pg_class c
                   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
                  WHERE c.relispartition = true
+                   AND c.relkind IN ('r', 'p')
                    AND n.nspname !~ '^pg_'
                    AND n.nspname NOT IN ('information_schema', 'ext', 'public')
                 SQL)->fetchAll(PDO::FETCH_ASSOC);

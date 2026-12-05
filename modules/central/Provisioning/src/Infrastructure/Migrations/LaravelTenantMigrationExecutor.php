@@ -289,6 +289,7 @@ final readonly class LaravelTenantMigrationExecutor
                     $connection->statement("SET LOCAL lock_timeout = '{$lockMs}ms'");
                     $connection->statement("SET LOCAL statement_timeout = '{$stmtMs}ms'");
                     $loaded->up();
+                    $connection->statement('RESET ROLE');
                     $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
                     $this->recordApplied($pdo, $entry, $elapsedMs);
                 });
@@ -362,8 +363,6 @@ final readonly class LaravelTenantMigrationExecutor
                     readinessRoles: ['feed_runtime', 'feed_worker', 'feed_maintenance'],
                     utilityReadRoles: ['flexcrm_archiver', 'flexcrm_replicator'],
                     ownerRole: 'feed_owner',
-                    migratorRole: 'feed_migrator',
-                    maintenanceRole: 'feed_maintenance',
                 ),
             );
             $connection->statement('RESET ROLE');
