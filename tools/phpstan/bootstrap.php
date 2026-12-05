@@ -122,10 +122,14 @@ namespace {
             }
         }, true, false);
 
-        $app = new \Illuminate\Foundation\Application($root);
+        if (class_exists(\Illuminate\Foundation\Application::class)) {
+            $app = new \Illuminate\Foundation\Application($root);
+            $app->instance(\Illuminate\Foundation\Application::class, $app);
+        } else {
+            $app = new \Illuminate\Container\Container();
+        }
         \Illuminate\Container\Container::setInstance($app);
         $app->instance(\Illuminate\Contracts\Container\Container::class, $app);
-        $app->instance(\Illuminate\Foundation\Application::class, $app);
         $app->instance(
             \Illuminate\Contracts\Events\Dispatcher::class,
             new \Illuminate\Events\Dispatcher($app),
