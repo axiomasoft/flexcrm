@@ -16,6 +16,7 @@ use FlexChassis\Wire\Server\PolicyEpochDriftException;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Messenger\MessengerFeaturesServiceProvider;
+use FlexCrm\Messenger\MessengerTenantBoundaryServiceProvider;
 use FlexChassis\Wire\Server\{PgAccessEpochFence, WireActiveSession};
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
@@ -80,6 +81,7 @@ app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => 
 });
 
 return [
+    MessengerTenantBoundaryServiceProvider::class,
     ChatomServiceProvider::class,
     AttachmentsServiceProvider::class,
     PollServiceProvider::class,

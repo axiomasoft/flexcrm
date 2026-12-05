@@ -37,7 +37,14 @@ final class TestEnvironment
             }
         }
 
-        $app->useStoragePath($app->storagePath('runs/'.$guard->runId()));
+        $runStorage = $app->storagePath('runs/'.$guard->runId());
+        $app->useStoragePath($runStorage);
+        foreach (['framework/views', 'framework/cache', 'logs'] as $subdir) {
+            $dir = $runStorage.'/'.$subdir;
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+        }
         if (getenv('CHASSIS_UNIT_TEST') === '1') {
             $app->afterBootstrapping(LoadConfiguration::class,
                 static function (Application $application): void {
