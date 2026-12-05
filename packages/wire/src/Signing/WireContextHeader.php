@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Signing;
 
+use FlexChassis\Kernel\Json\JsonObject;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Jcs\StreamingJsonLexer;
 use FlexChassis\Wire\WireError;
 use JsonException;
 
@@ -25,10 +27,14 @@ final readonly class WireContextHeader
 
         $json = base64_decode(strtr($raw, '-_', '+/'), true);
         try {
-            if ($json === false || self::base64Url($json) !== $raw || $this->jcs->canonicalize($json, true) !== $json) {
+            if ($json === false || self::base64Url($json) !== $raw) {
                 throw new WireError('invalid_context', 401, 'Invalid Wire context encoding.');
             }
-            $claims = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            $parsed = StreamingJsonLexer::scan($json, true);
+            if (!$parsed instanceof JsonObject || $this->jcs->canonicalizeValue($parsed, true) !== $json) {
+                throw new WireError('invalid_context', 401, 'Invalid Wire context encoding.');
+            }
+            $claims = self::toArray($parsed);
         } catch (JsonException) {
             throw new WireError('invalid_context', 401, 'Invalid Wire context encoding.');
         }
@@ -43,5 +49,22 @@ final readonly class WireContextHeader
     private static function base64Url(string $value): string
     {
         return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+    }
+
+    private static function toArray(mixed $value): mixed
+    {
+        if ($value instanceof JsonObject) {
+            $claims = [];
+            foreach ($value->members as $key => $member) {
+                $claims[(string) $key] = self::toArray($member);
+            }
+
+            return $claims;
+        }
+        if (is_array($value)) {
+            return array_map(self::toArray(...), $value);
+        }
+
+        return $value;
     }
 }

@@ -6,11 +6,13 @@ namespace FlexChassis\Wire;
 
 use Closure;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Json\JsonObject as ParsedJsonObject;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Client\WireReceipt;
 use FlexChassis\Wire\Jcs\DuplicateJsonKeyException;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
+use FlexChassis\Wire\Jcs\StreamingJsonLexer;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\KeyRingInterface;
 use FlexChassis\Wire\Signing\NonceReplayStoreInterface;
@@ -27,6 +29,12 @@ use stdClass;
 final readonly class WireProtocol
 {
     private const int MAX_REJECTION_BODY_BYTES = 4_194_304;
+
+    /**
+     * json_decode($json, false, 512) accepts 511 nested containers and rejects a 512th.
+     * Object keys that start with NUL are reserved for PHP property mangling.
+     */
+    private const int PHP_JSON_MAX_CONTAINERS = 511;
 
     private JcsCanonicalizer $jcs;
     private WireContextHeader $contextHeader;
@@ -295,8 +303,12 @@ final readonly class WireProtocol
                 return $this->verifyHeadResponse($request, $remoteCell, $response);
             }
 
-            $canonical = $this->jcs->canonicalize($response->body, true);
-            $envelope = json_decode($canonical, flags: JSON_THROW_ON_ERROR);
+            $parsed = StreamingJsonLexer::scan($response->body, true);
+            if (!$parsed instanceof ParsedJsonObject) {
+                throw new InvalidArgumentException('Missing signed response envelope.');
+            }
+            self::assertPhpRepresentable($parsed, 1);
+            $envelope = self::toStdClass($parsed);
             if (!$envelope instanceof stdClass || !is_string($envelope->signature_hmac_sha256 ?? null)) {
                 throw new InvalidArgumentException('Missing signed response envelope.');
             }
@@ -688,16 +700,56 @@ final readonly class WireProtocol
         return $result;
     }
 
+    private static function assertPhpRepresentable(mixed $value, int $depth): void
+    {
+        if (!$value instanceof ParsedJsonObject && !is_array($value)) {
+            return;
+        }
+        if ($depth > self::PHP_JSON_MAX_CONTAINERS) {
+            throw new JsonException('Maximum stack depth exceeded');
+        }
+        if ($value instanceof ParsedJsonObject) {
+            foreach ($value->members as $key => $member) {
+                if (str_starts_with((string) $key, "\0")) {
+                    throw new JsonException('The decoded property name is invalid');
+                }
+                self::assertPhpRepresentable($member, $depth + 1);
+            }
+
+            return;
+        }
+        foreach ($value as $member) {
+            self::assertPhpRepresentable($member, $depth + 1);
+        }
+    }
+
+    private static function toStdClass(mixed $value): mixed
+    {
+        if ($value instanceof ParsedJsonObject) {
+            $object = new stdClass();
+            foreach ($value->members as $key => $member) {
+                $object->{(string) $key} = self::toStdClass($member);
+            }
+
+            return $object;
+        }
+        if (is_array($value)) {
+            return array_map(self::toStdClass(...), $value);
+        }
+
+        return $value;
+    }
+
     /** @return array{string, JcsDigest} */
     private function inspectPayload(string $json): array
     {
         try {
-            $canonical = $this->jcs->canonicalize($json, true);
-            if (!str_starts_with($canonical, '{')) {
+            $parsed = StreamingJsonLexer::scan($json, true);
+            if (!$parsed instanceof ParsedJsonObject) {
                 throw new JsonException('Wire payload must be a JSON object.');
             }
-            // Confirm that the qualified I-JSON object is representable by the application's PHP JSON decoder.
-            json_decode($canonical, flags: JSON_THROW_ON_ERROR);
+            self::assertPhpRepresentable($parsed, 1);
+            $canonical = $this->jcs->canonicalizeValue($parsed, true);
         } catch (DuplicateJsonKeyException) {
             throw new WireError('duplicate_json_key', 400, 'Wire payload contains a duplicate JSON key.');
         } catch (JsonException) {
@@ -766,7 +818,7 @@ final readonly class WireProtocol
      */
     private function responseSigningString(string $requestSignature, int $status, array $envelope): string
     {
-        $canonical = $this->jcs->canonicalize(json_encode($envelope, JSON_THROW_ON_ERROR), true);
+        $canonical = $this->jcs->canonicalizeValue($envelope, true);
 
         return "v1-response\n".$requestSignature."\n".$status."\n".JcsDigest::ofCanonical($canonical)->value;
     }
