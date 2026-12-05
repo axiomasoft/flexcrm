@@ -14,6 +14,9 @@ interface AuditSeals
 
     public function latestChainHash(ScopeContext $scope): string;
 
+    /** Partition of the newest seal, or null when the chain has no root yet. */
+    public function latestPartition(ScopeContext $scope): ?string;
+
     public function cursor(ScopeContext $scope, AuditPartition $partition): AuditCursor;
 
     public function stage(ScopeContext $scope, array $plan): bool;

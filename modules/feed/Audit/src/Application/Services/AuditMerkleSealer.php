@@ -35,8 +35,9 @@ final readonly class AuditMerkleSealer
         }
 
         // Capture the global head before reading any partition cursor. Staging compares it again under a transaction lock.
+        // Older months stay sealed: a later seal cannot commit while an earlier insert is still below xmin.
         $previous = $this->seals->latestChainHash($scope);
-        foreach ($this->partitions->attached() as $partition) {
+        foreach ($this->fromLatestSeal($this->partitions->attached(), $this->seals->latestPartition($scope)) as $partition) {
             $rows = $this->log->poll($scope, $this->seals->cursor($scope, $partition), 10000, $partition);
             if ($rows === []) {
                 continue;
@@ -47,6 +48,24 @@ final readonly class AuditMerkleSealer
         }
 
         return false;
+    }
+
+    /**
+     * @param list<AuditPartition> $attached
+     * @return list<AuditPartition>
+     */
+    private function fromLatestSeal(array $attached, ?string $latest): array
+    {
+        if ($latest === null) {
+            return $attached;
+        }
+        foreach ($attached as $index => $partition) {
+            if ($partition->name >= $latest) {
+                return array_slice($attached, $index);
+            }
+        }
+
+        return $attached;
     }
 
     private function plan(string $accountId, AuditPartition $partition, array $rows, string $previous): array

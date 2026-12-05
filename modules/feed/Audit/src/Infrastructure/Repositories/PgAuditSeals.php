@@ -32,6 +32,17 @@ final readonly class PgAuditSeals implements AuditSeals
         return TenantSqlTransaction::readOnly($this->db, $scope, fn () => $this->head());
     }
 
+    public function latestPartition(ScopeContext $scope): ?string
+    {
+        return TenantSqlTransaction::readOnly($this->db, $scope, function (): ?string {
+            $name = $this->db->scalar(
+                'SELECT partition_name FROM audit.audit_merkle_roots ORDER BY seal_seq DESC LIMIT 1',
+            );
+
+            return is_string($name) && $name !== '' ? $name : null;
+        });
+    }
+
     public function cursor(ScopeContext $scope, AuditPartition $partition): AuditCursor
     {
         return TenantSqlTransaction::readOnly($this->db, $scope, function () use ($partition): AuditCursor {
