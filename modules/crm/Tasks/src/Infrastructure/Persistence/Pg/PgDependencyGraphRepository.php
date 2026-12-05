@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg;
 use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
+use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyCycle;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskDependency;
 use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;
@@ -14,8 +15,9 @@ use Illuminate\Database\ConnectionInterface;
 use stdClass;
 
 /**
- * PostgreSQL 19 DAG repository using native `WITH RECURSIVE ... CYCLE` traversal
- * across `tasks.tsk_dependencies` (`FS | SS | FF | SF` + `lag_work_minutes`).
+ * PostgreSQL 19 DAG repository over `tasks.tsk_dependencies`
+ * (`FS | SS | FF | SF` + `lag_work_minutes`). Cycle checks read the company
+ * edges once on the primary and walk each node once.
  */
 final readonly class PgDependencyGraphRepository implements DependencyGraphRepository
 {
@@ -63,30 +65,15 @@ final readonly class PgDependencyGraphRepository implements DependencyGraphRepos
 
     public function wouldCreateCycle(string $companyId, string $predecessorTaskId, string $successorTaskId): bool
     {
-        if (strtolower(trim($predecessorTaskId)) === strtolower(trim($successorTaskId))) {
-            return true;
-        }
-
-        $row = $this->connection()->selectOne(
-            <<<'SQL'
-            WITH RECURSIVE walk(node_id) AS (
-                VALUES (?::uuid)
-                UNION ALL
-                SELECT d.successor_task_id
-                FROM tasks.tsk_dependencies d
-                JOIN walk w ON d.predecessor_task_id = w.node_id
-                WHERE d.company_id = ?::uuid
-            ) CYCLE node_id SET is_cycle USING path
-            SELECT 1 AS hit
-            FROM walk
-            WHERE node_id = ?::uuid OR is_cycle
-            LIMIT 1
-            SQL,
-            [$successorTaskId, $companyId, $predecessorTaskId],
+        $rows = $this->connection()->select(
+            'SELECT predecessor_task_id, successor_task_id
+             FROM tasks.tsk_dependencies
+             WHERE company_id = ?::uuid',
+            [$companyId],
             false,
         );
 
-        return $row !== null;
+        return DependencyCycle::wouldClose($predecessorTaskId, $successorTaskId, $rows);
     }
 
     public function upsertDependency(TaskDependency $dependency): TaskDependency

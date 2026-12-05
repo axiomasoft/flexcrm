@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Tasks\Application\Services;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
+use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyCycle;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskDependency;
 
 /**
@@ -49,30 +50,8 @@ final readonly class TaskDagCycleGuardService
             return;
         }
 
-        $edges = $existingEdges ?? [];
-        /** @var array<string, list<string>> $adjacency */
-        $adjacency = [];
-        foreach ($edges as $edge) {
-            $u = strtolower($edge->predecessorTaskId);
-            $v = strtolower($edge->successorTaskId);
-            $adjacency[$u][] = $v;
-        }
-
-        $visited = [$succ => true];
-        $stack = [$succ];
-
-        while ($stack !== []) {
-            $current = array_pop($stack);
-            if ($current === $pred) {
-                throw self::cycleDetected($pred, $succ);
-            }
-
-            foreach ($adjacency[$current] ?? [] as $next) {
-                if (! isset($visited[$next])) {
-                    $visited[$next] = true;
-                    $stack[] = $next;
-                }
-            }
+        if (DependencyCycle::wouldClose($pred, $succ, $existingEdges ?? [])) {
+            throw self::cycleDetected($pred, $succ);
         }
     }
 

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Domain\Contracts;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskDependency;
 
 /**
- * Pure role contract for `FS | SS | FF | SF` task DAG edges (`WITH RECURSIVE ... CYCLE`).
+ * Pure role contract for `FS | SS | FF | SF` task DAG edges.
  */
 interface DependencyGraphRepository
 {

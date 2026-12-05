@@ -17,6 +17,7 @@ use FlexCrm\Modules\Tasks\Application\Actions\TemplateNodeSpecInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetTaskDependencyGraphInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetTaskDependencyGraphQuery;
 use FlexCrm\Modules\Tasks\Application\Services\TaskDagCycleGuardService;
+use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyCycle;
 use FlexCrm\Modules\Tasks\Application\Services\WorkdayScheduleMathService;
 use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
@@ -272,6 +273,49 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
         }
     }
 
+    public function test_cycle_walk_rejects_a_reachable_cycle_and_allows_a_diamond(): void
+    {
+        $cycle = [
+            (object) ['predecessor_task_id' => self::TASK_B, 'successor_task_id' => self::TASK_C],
+            (object) ['predecessor_task_id' => self::TASK_C, 'successor_task_id' => self::TASK_B],
+        ];
+        self::assertTrue(DependencyCycle::wouldClose(self::TASK_A, self::TASK_B, $cycle));
+        self::assertFalse(DependencyCycle::wouldClose(self::TASK_B, self::TASK_A, $cycle));
+
+        $guard = new TaskDagCycleGuardService();
+        try {
+            $guard->assertAcyclic(self::COMPANY_ID, self::TASK_A, self::TASK_B, [
+                new TaskDependency('0194f3a0-2000-7000-8000-0000000000e1', self::COMPANY_ID, self::TASK_B, self::TASK_C, DependencyType::FinishToStart, LagWorkMinutes::zero()),
+                new TaskDependency('0194f3a0-2000-7000-8000-0000000000e2', self::COMPANY_ID, self::TASK_C, self::TASK_B, DependencyType::FinishToStart, LagWorkMinutes::zero()),
+            ]);
+            self::fail('Allowed an edge into a cycle already reachable from the successor.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('tasks.dependency_cycle_detected', $problem->errorCode);
+        }
+
+        $diamond = [
+            ['a', 'b'],
+            ['a', 'c'],
+            ['b', 'd'],
+            ['c', 'd'],
+        ];
+        self::assertFalse(DependencyCycle::wouldClose('x', 'a', $diamond));
+        self::assertTrue(DependencyCycle::wouldClose('d', 'a', $diamond));
+
+        $wide = [];
+        $layers = 12;
+        $width = 6;
+        for ($layer = 0; $layer < $layers - 1; ++$layer) {
+            for ($from = 0; $from < $width; ++$from) {
+                for ($to = 0; $to < $width; ++$to) {
+                    $wide[] = ["l{$layer}n{$from}", 'l'.($layer + 1)."n{$to}"];
+                }
+            }
+        }
+        self::assertFalse(DependencyCycle::wouldClose('outside', 'l0n0', $wide));
+        self::assertTrue(DependencyCycle::wouldClose('l'.($layers - 1).'n0', 'l0n0', $wide));
+    }
+
     public function test_tasks_source_has_zero_attendance_imports(): void
     {
         $srcRoot = dirname(__DIR__, 2).'/src';
@@ -408,35 +452,12 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
 
             public function wouldCreateCycle(string $companyId, string $predecessorTaskId, string $successorTaskId): bool
             {
-                $pred = strtolower($predecessorTaskId);
-                $succ = strtolower($successorTaskId);
-                if ($pred === $succ) {
-                    return true;
-                }
+                $edges = array_values(array_filter(
+                    $this->edges,
+                    static fn (TaskDependency $edge): bool => $edge->companyId === $companyId,
+                ));
 
-                $adj = [];
-                foreach ($this->edges as $edge) {
-                    if ($edge->companyId === $companyId) {
-                        $adj[strtolower($edge->predecessorTaskId)][] = strtolower($edge->successorTaskId);
-                    }
-                }
-
-                $visited = [$succ => true];
-                $stack = [$succ];
-                while ($stack !== []) {
-                    $curr = array_pop($stack);
-                    if ($curr === $pred) {
-                        return true;
-                    }
-                    foreach ($adj[$curr] ?? [] as $next) {
-                        if (! isset($visited[$next])) {
-                            $visited[$next] = true;
-                            $stack[] = $next;
-                        }
-                    }
-                }
-
-                return false;
+                return DependencyCycle::wouldClose($predecessorTaskId, $successorTaskId, $edges);
             }
 
             public function upsertDependency(TaskDependency $dependency): TaskDependency

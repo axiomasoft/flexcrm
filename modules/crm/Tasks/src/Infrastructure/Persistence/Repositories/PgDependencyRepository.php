@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
+use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyCycle;
 use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyType;
 
 final readonly class PgDependencyRepository implements DependencyRepository
@@ -25,16 +26,13 @@ final readonly class PgDependencyRepository implements DependencyRepository
 
     public function wouldCycle(string $company, string $project, string $predecessor, string $successor): bool
     {
-        return $this->db->connection()->selectOne(<<<'SQL'
-            WITH RECURSIVE walk(node_id) AS (
-                VALUES (?::uuid)
-                UNION ALL
-                SELECT d.successor_task_id
-                FROM tasks.tsk_dependencies d JOIN walk w ON d.predecessor_task_id = w.node_id
-                WHERE d.company_id = ? AND d.project_id = ?
-            ) CYCLE node_id SET is_cycle USING path
-            SELECT 1 FROM walk WHERE node_id = ? OR is_cycle LIMIT 1
-            SQL, [$successor, $company, $project, $predecessor], useReadPdo: false) !== null;
+        $rows = $this->db->connection()->select(
+            'SELECT predecessor_task_id, successor_task_id FROM tasks.tsk_dependencies WHERE company_id = ? AND project_id = ?',
+            [$company, $project],
+            useReadPdo: false,
+        );
+
+        return DependencyCycle::wouldClose($predecessor, $successor, $rows);
     }
 
     public function insert(string $company, string $project, string $predecessor, string $successor, DependencyType $type, int $lag): string
