@@ -27,21 +27,44 @@ final readonly class PgCustomFieldDefinitionRepository implements CustomFieldDef
     public function listByEntityType(string $companyId, string $entityTypeKey): array
     {
         $rows = $this->connection()->select(
-            'SELECT '.self::COLUMNS.'
-             FROM smart_process.custom_field_definitions
-             WHERE company_id = ?::uuid AND entity_type_key = ?
-             ORDER BY field_slug ASC',
+            'SELECT d.id::text AS id, d.company_id::text AS company_id, d.entity_type_key, d.field_uid, d.field_slug,
+                    d.field_type, d.decimal_scale, d.dictionary_id::text AS dictionary_id,
+                    d.formula_ast::text AS formula_ast, d.is_indexed, d.is_unique, d.is_required,
+                    d.config_json::text AS config_json,
+                    o.id::text AS option_id, o.company_id::text AS option_company_id,
+                    o.field_definition_id::text AS option_field_definition_id,
+                    o.option_key, o.label, o.sort_order
+             FROM smart_process.custom_field_definitions d
+             LEFT JOIN smart_process.custom_field_options o
+               ON o.company_id = d.company_id AND o.field_definition_id = d.id
+             WHERE d.company_id = ?::uuid AND d.entity_type_key = ?
+             ORDER BY d.field_slug ASC, o.sort_order ASC, o.option_key ASC',
             [$companyId, $entityTypeKey],
             false,
         );
 
         $result = [];
+        $positions = [];
         foreach ($rows as $row) {
-            if (is_object($row)) {
-                $hydrated = self::hydrate($row, []);
-                $hydrated['options'] = $this->listOptions($companyId, $hydrated['id']);
-                $result[] = $hydrated;
+            if (! is_object($row)) {
+                continue;
             }
+            $id = (string) $row->id;
+            if (! isset($positions[$id])) {
+                $positions[$id] = count($result);
+                $result[] = self::hydrate($row, []);
+            }
+            if (! isset($row->option_id) || $row->option_id === '') {
+                continue;
+            }
+            $result[$positions[$id]]['options'][] = self::option(
+                (string) $row->option_id,
+                (string) $row->option_company_id,
+                (string) $row->option_field_definition_id,
+                (string) $row->option_key,
+                (string) $row->label,
+                (int) ($row->sort_order ?? 0),
+            );
         }
 
         return $result;
@@ -204,18 +227,39 @@ final readonly class PgCustomFieldDefinitionRepository implements CustomFieldDef
         $options = [];
         foreach ($rows as $row) {
             if (is_object($row)) {
-                $options[] = [
-                    'id' => (string) $row->id,
-                    'company_id' => (string) $row->company_id,
-                    'field_definition_id' => (string) $row->field_definition_id,
-                    'option_key' => (string) $row->option_key,
-                    'label' => (string) $row->label,
-                    'sort_order' => (int) ($row->sort_order ?? 0),
-                ];
+                $options[] = self::option(
+                    (string) $row->id,
+                    (string) $row->company_id,
+                    (string) $row->field_definition_id,
+                    (string) $row->option_key,
+                    (string) $row->label,
+                    (int) ($row->sort_order ?? 0),
+                );
             }
         }
 
         return $options;
+    }
+
+    /**
+     * @return array{id: string, company_id: string, field_definition_id: string, option_key: string, label: string, sort_order: int}
+     */
+    private static function option(
+        string $id,
+        string $companyId,
+        string $fieldDefinitionId,
+        string $optionKey,
+        string $label,
+        int $sortOrder,
+    ): array {
+        return [
+            'id' => $id,
+            'company_id' => $companyId,
+            'field_definition_id' => $fieldDefinitionId,
+            'option_key' => $optionKey,
+            'label' => $label,
+            'sort_order' => $sortOrder,
+        ];
     }
 
     /**
