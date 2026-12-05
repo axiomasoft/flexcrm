@@ -140,12 +140,24 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
     public function monthlyUsage(string $route, ?string $exclude = null, ?string $admittedAt = null): array
     {
         $db = $this->database->connection();
-        $row = $db->selectOne(<<<'SQL'
-            SELECT COALESCE(sum(CASE WHEN m.state IN ('settled', 'settled_conservative', 'reconciled_overdraft')
+        $row = $db->selectOne(self::monthlyUsageSql(), [$route, $admittedAt, $admittedAt, $exclude], false);
+
+        return ['committed' => $row->committed, 'held' => $row->held];
+    }
+
+    public static function monthlyUsageSql(): string
+    {
+        $committed = self::sqlStateList(['settled', 'settled_conservative', 'reconciled_overdraft']);
+        $held = self::sqlStateList([
+            'reserve_pending', 'reserved', 'dispatching', 'settle_pending', 'overdraft_pending',
+            'release_pending', 'refund_pending', 'unknown', 'abandoned_unknown',
+        ]);
+
+        return <<<SQL
+            SELECT COALESCE(sum(CASE WHEN m.state IN ({$committed})
                 THEN COALESCE((refund.result_json->>'billable_credits_minor')::numeric, m.billable_credits_minor)
                 ELSE 0 END), 0)::text AS committed,
-                COALESCE(sum(CASE WHEN m.state IN ('reserved', 'dispatching', 'settle_pending', 'overdraft_pending',
-                    'release_pending', 'refund_pending', 'unknown', 'abandoned_unknown') THEN r.pending_credits_minor
+                COALESCE(sum(CASE WHEN m.state IN ({$held}) THEN r.pending_credits_minor
                     ELSE 0 END), 0)::text AS held
             FROM ai_metering.cllm_external_effect_intents AS r
             JOIN ai_metering.cllm_metering_records AS m ON m.id = r.metering_record_id
@@ -156,9 +168,13 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
                 AND m.created_at < ((pg_catalog.date_trunc('month', COALESCE(?::timestamptz, pg_catalog.statement_timestamp()), 'UTC')
                     AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC'
                 AND m.id IS DISTINCT FROM ?::uuid
-            SQL, [$route, $admittedAt, $admittedAt, $exclude], false);
+            SQL;
+    }
 
-        return ['committed' => $row->committed, 'held' => $row->held];
+    /** @param list<string> $states */
+    private static function sqlStateList(array $states): string
+    {
+        return "'".implode("', '", $states)."'";
     }
 
     public function publishCreditThresholds(stdClass $record, string $route, string $cap, string $credits): void

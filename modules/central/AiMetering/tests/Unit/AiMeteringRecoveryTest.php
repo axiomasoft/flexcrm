@@ -27,6 +27,7 @@ use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Domain\OutputClampingCalculator;
 use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;
+use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\PostgresMeteringLedger;
 use Illuminate\Config\Repository;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -136,6 +137,19 @@ final class AiMeteringRecoveryTest extends TestCase
         self::assertSame('200', $first->data['billable_credits_minor']);
         self::assertSame($first->data, $replay->data);
         self::assertTrue($replay->replayed);
+    }
+
+    public function test_in_flight_reserve_counts_as_held_monthly_usage(): void
+    {
+        $sql = PostgresMeteringLedger::monthlyUsageSql();
+        self::assertSame(1, preg_match('/m\.state IN \(([^)]+)\) THEN r\.pending_credits_minor/', $sql, $held));
+        $states = array_map(static fn (string $state): string => trim($state, " '"), explode(',', $held[1]));
+
+        self::assertContains('reserve_pending', $states);
+        self::assertNotContains('reserve_denied', $states);
+        self::assertNotContains('released', $states);
+        self::assertNotContains('platform_absorbed', $states);
+        self::assertSame(1, preg_match("/m\\.state IN \\('settled', 'settled_conservative', 'reconciled_overdraft'\\)/", $sql));
     }
 
     public function test_sweep_preserves_uncertain_dispatch_and_releases_only_expired_holds(): void
