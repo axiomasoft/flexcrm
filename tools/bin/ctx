@@ -96,10 +96,12 @@ cli(static function () use ($argv): void {
                 $add(2, $file->getFilename(), $path);
             }
         }
-        foreach (glob(ROOT.'/packages/*/tests/{Unit,Integration}/*Test.php', GLOB_BRACE) ?: [] as $file) {
-            $path = substr($file, strlen(ROOT) + 1);
-            if (containsQuery($path, $query)) {
-                $add(4, basename($file), $path);
+        foreach (['Unit', 'Integration'] as $suite) {
+            foreach (glob(ROOT."/packages/*/tests/$suite/*Test.php") ?: [] as $file) {
+                $path = substr($file, strlen(ROOT) + 1);
+                if (containsQuery($path, $query)) {
+                    $add(4, basename($file), $path);
+                }
             }
         }
         $add(5, 'ADR-007, ADR-009 and ADR-010', 'plan/decisions/01-chassis-packages-corex.md');

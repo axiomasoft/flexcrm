@@ -10,7 +10,6 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Services\TaskDagCycleGuardService;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskTemplateRepository;
-use FlexCrm\Modules\Tasks\Domain\Entities\TaskDependency;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskTemplate;
 use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
@@ -116,11 +115,11 @@ final readonly class CreateTaskTemplateAction
     #[\NoDiscard]
     public function execute(CreateTaskTemplateInput $in, OperationContext $ctx): CreateTaskTemplateOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = ($ctx->activeCompanyId ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'tasks.active_company_required',
             detail: 'Creating a task template requires an active company.',
-        );
+        ))->value;
 
         $title = trim($in->title);
         if ($title === '' || strlen($title) > 255 || $in->nodes === [] || count($in->nodes) > 100) {
@@ -167,7 +166,6 @@ final readonly class CreateTaskTemplateAction
         }
 
         $edges = [];
-        $graphEdges = [];
         foreach ($in->dagEdges as $edge) {
             $from = trim($edge->fromNodeKey);
             $to = trim($edge->toNodeKey);
@@ -180,15 +178,6 @@ final readonly class CreateTaskTemplateAction
             }
             $depType = DependencyType::fromInput($edge->dependencyType);
             $lag = LagWorkMinutes::fromInt($edge->lagWorkMinutes);
-            $this->cycleGuard->assertAcyclic($companyId, $from, $to, $graphEdges);
-            $graphEdges[] = new TaskDependency(
-                id: UuidV7::generate(),
-                companyId: $companyId,
-                predecessorTaskId: $from,
-                successorTaskId: $to,
-                dependencyType: $depType,
-                lagWorkMinutes: $lag,
-            );
             $edges[] = [
                 'from' => $from,
                 'to' => $to,
@@ -196,6 +185,7 @@ final readonly class CreateTaskTemplateAction
                 'lag_work_minutes' => $lag->minutes,
             ];
         }
+        $this->cycleGuard->assertTemplateIsAcyclic($edges);
 
         $bindings = [];
         foreach ($in->roleBindings as $binding) {

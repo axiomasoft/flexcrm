@@ -6,6 +6,7 @@
     "require": {
         "php": "^8.6",
         "laravel/framework": "^13.44",
+        "agentools/chatom": "0.1.0",
         "axiomasoft/chatom": "^1.0",
         "axiomasoft/chatom-attachments": "^1.0",
         "axiomasoft/chatom-poll": "^1.0"

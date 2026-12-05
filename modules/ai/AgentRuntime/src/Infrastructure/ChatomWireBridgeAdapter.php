@@ -9,24 +9,32 @@ use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Client\WireDeadlineClass;
+use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\WireOperation;
+use FlexChassis\Wire\WireOutcome;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
 use FlexCrm\Sdk\Attributes\Operation;
 use PDO;
 use Throwable;
 
 /**
- * Isolation bridge for `agentools/platform-chatom` AST blocks (`agentools.ai-citation`,
- * `artifact-ref`, `action-ref`):
- * 1. Persists structured AST blocks strictly inside `ai_agt` tables (`0` direct SQL in `messenger.*`).
- * 2. Blocks Markdown external image exfiltration (`![...](https://...)`) inside AST payloads.
- * 3. Delivers structured blocks to `apps/messenger` strictly via signed Wire RPC
- *    `POST /internal/v1/messenger/messages/append-structured-blocks` (`FlexCrm-*` headers, `Tx0`, `>= 201ms`).
+ * AI stores citation, artifact and action blocks in `ai_agt` with a top-level `type` and `data`.
+ * After local persistence the adapter passes those blocks to the injected Messenger Wire client.
+ * Messenger owns the target channel and the Chatom message document.
  */
 final readonly class ChatomWireBridgeAdapter
 {
     public const int MIN_WIRE_DEADLINE_MS = Operation::MIN_TIMEOUT_MS; // 201ms
 
     public const string MESSENGER_APPEND_BLOCKS_ENDPOINT = '/internal/v1/messenger/messages/append-structured-blocks';
+
+    public const string MESSENGER_APPEND_BLOCKS_OPERATION = 'messenger.messages.append_structured_blocks';
+
+    /** @var list<string> */
+    public const array ALLOWED_SPACES = ['default', 'entity_discussions', 'omnichannel'];
 
     /** @var list<string> */
     public const array ALLOWED_BLOCK_TYPES = [
@@ -52,6 +60,49 @@ final readonly class ChatomWireBridgeAdapter
         private Closure $transactionLevelProbe,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
     ) {}
+
+    /**
+     * Builds a signed Wire RPC client Closure invoking `apps/messenger`
+     * `POST /internal/v1/messenger/messages/append-structured-blocks`.
+     *
+     * @return Closure(string, array<string, mixed>, array<string, string>, int): array<string, mixed>
+     */
+    #[\NoDiscard]
+    public static function signedWireClient(WireClient $wire, WireContext $context): Closure
+    {
+        return static function (string $endpoint, array $payload, array $wireHeaders, int $timeoutMs) use ($wire, $context): array {
+            $idempotencyKey = (string) ($wireHeaders['FlexCrm-Idempotency-Key'] ?? ($payload['client_message_id'] ?? ''));
+            $operationId = (string) ($payload['message_id'] ?? UuidV7::generate());
+            if (!UuidV7::isValid($operationId)) {
+                $operationId = UuidV7::generate();
+            }
+            $jcs = new JcsCanonicalizer();
+            $body = $jcs->canonicalize(json_encode($payload, JSON_THROW_ON_ERROR), true);
+            $operation = new WireOperation(self::MESSENGER_APPEND_BLOCKS_OPERATION, 'POST', $endpoint, mutation: true);
+            $receipt = $wire->call(
+                $operation,
+                $context,
+                $operationId,
+                $idempotencyKey !== '' ? $idempotencyKey : null,
+                $body,
+                class: WireDeadlineClass::Standard,
+                budget: WireDeadlineBudget::start($timeoutMs),
+            );
+            $result = $receipt->result;
+            if ($result->outcome !== WireOutcome::Applied || !in_array($result->status, [200, 201], true) || $result->data === null) {
+                $rawCode = $result->problem->error_code ?? 'messenger_wire_failed';
+                $domainCode = str_contains($rawCode, '.') ? $rawCode : 'ai.'.$rawCode;
+                throw new DomainProblem(
+                    category: $result->status === 403 ? ProblemCategory::Authorization : ($result->status === 422 ? ProblemCategory::Validation : ProblemCategory::Unavailable),
+                    errorCode: $domainCode,
+                    detail: $result->problem->detail ?? 'Messenger structured block delivery failed.',
+                    httpStatusOverride: $result->status,
+                );
+            }
+
+            return (array) $result->data + ['replayed' => $result->replayed];
+        };
+    }
 
     /**
      * Real PostgreSQL 19 persister targeting strictly `ai_agt.chatom_ast_*` tables (`0` SQL in `messenger.*`).
@@ -236,6 +287,24 @@ final readonly class ChatomWireBridgeAdapter
 
         $accountId = (string) ($scope['account_id'] ?? '');
         $companyId = (string) ($scope['company_id'] ?? '');
+        $space = is_string($scope['space'] ?? null) && $scope['space'] !== '' ? $scope['space'] : 'default';
+        if (!in_array($space, self::ALLOWED_SPACES, true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'ai.chatom_space_forbidden',
+                detail: sprintf('Unsupported Chatom target space "%s".', $space),
+                httpStatusOverride: 422,
+            );
+        }
+        if ($threadId === '' || $threadId === $runId
+            || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $threadId) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.unverified_run_channel_binding',
+                detail: 'ChatomWireBridgeAdapter requires a confirmed target channel distinct from run_id.',
+                httpStatusOverride: 403,
+            );
+        }
 
         // 1. Persist strictly into local `ai_agt` tables (0 direct SQL in `messenger.*`)
         $persistedIds = ($this->aiAgtBlockPersister)(
@@ -258,7 +327,8 @@ final readonly class ChatomWireBridgeAdapter
             'account_id' => $accountId,
             'company_id' => $companyId,
             'run_id' => $runId,
-            'thread_id' => $threadId,
+            'channel_id' => $threadId,
+            'space' => $space,
             'message_id' => $messageId,
             'blocks' => $normalizedBlocks,
         ], zeroFloat: true));
@@ -276,8 +346,11 @@ final readonly class ChatomWireBridgeAdapter
 
         $wirePayload = [
             'run_id' => $runId,
+            'channel_id' => $threadId,
             'thread_id' => $threadId,
             'message_id' => $messageId,
+            'client_message_id' => $idempotencyKey,
+            'space' => $space,
             'blocks' => $normalizedBlocks,
         ];
 

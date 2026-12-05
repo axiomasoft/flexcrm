@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use FlexCrm\Feed\FeedFeaturesServiceProvider;
+use FlexCrm\Feed\FeedTenantBoundaryServiceProvider;
 use FlexCrm\Modules\Audit\Domain\AuditAccess;
 use FlexCrm\Modules\Audit\Infrastructure\EventsAuditServiceProvider;
 use FlexCrm\Modules\Audit\Infrastructure\Security\PgAuditRoleProofResolver;
@@ -42,6 +43,7 @@ app()->bindIf(AuditPrincipal::class, static fn ($app): AuditPrincipal => new Aud
 ));
 
 return [
+    FeedTenantBoundaryServiceProvider::class,
     CompanyFeedServiceProvider::class,
     SocKitBindings::class,
     EventsAuditServiceProvider::class,

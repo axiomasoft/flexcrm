@@ -20,4 +20,19 @@ interface ChatGateway
 
     /** @param list<string> $options @return array<string, mixed> */
     public function createPoll(string $actorId, string $channelId, string $question, array $options, string $clientMessageId): array;
+
+    /**
+     * Persists an idempotent message carrying structured UI blocks into the default Chatom space.
+     *
+     * @param list<array<string, mixed>> $blocks
+     * @return array<string, mixed>
+     */
+    public function sendStructuredBlocks(
+        string $actorId,
+        string $channelId,
+        string $body,
+        array $blocks,
+        string $clientMessageId,
+        ?string $runId = null,
+    ): array;
 }

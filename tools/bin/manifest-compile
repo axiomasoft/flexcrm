@@ -123,6 +123,36 @@ $repoRoot = dirname(__DIR__, 2);
             $loader->addPsr4('FlexChassis\\Runtime\\', [$root.'/packages/runtime/src/']);
             $loader->addPsr4('FlexCrm\\Sdk\\', [$root.'/packages/sdk/src/']);
             $loader->addPsr4('FlexCrm\\Tools\\Manifest\\', [$root.'/tools/src/Manifest/']);
+            $moduleComposerFiles = array_merge(
+                glob($root.'/modules/*/composer.json') ?: [],
+                glob($root.'/modules/*/*/composer.json') ?: [],
+            );
+            sort($moduleComposerFiles, SORT_STRING);
+            foreach ($moduleComposerFiles as $composerFile) {
+                $raw = file_get_contents($composerFile);
+                if (! is_string($raw)) {
+                    continue;
+                }
+                $decoded = json_decode($raw, true);
+                if (! is_array($decoded) || ! isset($decoded['autoload']['psr-4']) || ! is_array($decoded['autoload']['psr-4'])) {
+                    continue;
+                }
+                $moduleDir = dirname($composerFile);
+                foreach ($decoded['autoload']['psr-4'] as $prefix => $paths) {
+                    if (! is_string($prefix)) {
+                        continue;
+                    }
+                    $resolvedPaths = [];
+                    foreach ((array) $paths as $relPath) {
+                        if (is_string($relPath) && $relPath !== '') {
+                            $resolvedPaths[] = $moduleDir.'/'.ltrim($relPath, '/');
+                        }
+                    }
+                    if ($resolvedPaths !== []) {
+                        $loader->addPsr4($prefix, $resolvedPaths);
+                    }
+                }
+            }
             $loadedComposer = true;
             break;
         }

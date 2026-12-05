@@ -16,23 +16,24 @@ use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
 use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
+use RuntimeException;
 
 /**
- * Temporal SDK adapter (`temporalio/sdk-php`) enforcing `WorkflowIdReusePolicy::RejectDuplicate`
+ * Temporal SDK adapter (`temporal/sdk`) enforcing `Temporal\Common\IdReusePolicy::RejectDuplicate`
  * for long-running workflows and saga compensations.
  */
 final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
 {
     public const string DEFAULT_TASK_QUEUE = 'flexcrm-workflows-crm';
 
-    /** @var string Canonical `Temporal\Client\WorkflowOptions::workflowIdReusePolicy` value */
+    /** Policy label recorded in workflow intents and bridge payloads. */
     public const string WORKFLOW_ID_REUSE_POLICY = 'WorkflowIdReusePolicy::RejectDuplicate';
 
     /** @var int Numeric enum value of `Temporal\Api\Enums\V1\WorkflowIdReusePolicy::WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE` */
     public const int REUSE_POLICY_REJECT_DUPLICATE = 3;
 
     /**
-     * @param (Closure(array<string, mixed>): array{run_id: string, workflow_id: string})|null $starterBridge
+     * @param (Closure(array<string, mixed>): mixed)|null $starterBridge The acknowledgement must contain a nonempty string run_id.
      * @param (Closure(string, string, array<string, mixed>): void)|null $signalBridge
      * @param (Closure(string, string): void)|null $cancelBridge
      * @param (Closure(string, array<string, mixed>, WorkflowExecution): void)|null $intentEnqueuer
@@ -137,12 +138,12 @@ final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
             state: 'running',
             causationDepth: $envelope->depth,
             correlationId: $envelope->correlationId,
-            context: $context + [
+            context: [
                 'temporal_id_reuse_policy' => self::WORKFLOW_ID_REUSE_POLICY,
                 'temporal_workflow_id' => $options['workflow_id'],
                 'temporal_operation_id' => $ctx->operationId->value,
                 'temporal_intent_state' => 'pending_dispatch',
-            ],
+            ] + $context,
             startedAtIso: gmdate('Y-m-d\TH:i:s\Z'),
         );
         $execution = $this->executions->save($execution);
@@ -155,15 +156,21 @@ final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
             execution: $execution,
             remoteCall: function () use (&$externalRunId, $dispatchPayload, $options): void {
                 if ($this->starterBridge !== null) {
-                    $res = ($this->starterBridge)($dispatchPayload);
-                    $externalRunId = (string) ($res['run_id'] ?? UuidV7::generate());
-                } elseif ($this->temporalClient !== null && method_exists($this->temporalClient, 'start')) {
+                    $response = ($this->starterBridge)($dispatchPayload);
+                    $runId = is_array($response) ? ($response['run_id'] ?? null) : null;
+                } elseif ($this->temporalClient !== null && is_callable([$this->temporalClient, 'newUntypedWorkflowStub']) && is_callable([$this->temporalClient, 'start'])) {
                     $stub = $this->temporalClient->newUntypedWorkflowStub('FlexCrmDagWorkflow', $options['sdk_options'] ?? $options);
                     $run = $this->temporalClient->start($stub, $dispatchPayload);
-                    $externalRunId = method_exists($run, 'getExecution') ? (string) $run->getExecution()->getRunID() : UuidV7::generate();
+                    $receipt = is_object($run) && is_callable([$run, 'getExecution']) ? $run->getExecution() : null;
+                    $runId = is_object($receipt) && is_callable([$receipt, 'getRunID']) ? $receipt->getRunID() : null;
                 } else {
-                    $externalRunId = $options['workflow_id'].':'.UuidV7::generate();
+                    throw new RuntimeException('Temporal start transport is unavailable.');
                 }
+
+                if (! is_string($runId) || trim($runId) === '') {
+                    throw new RuntimeException('Temporal start returned no run ID.');
+                }
+                $externalRunId = $runId;
             },
         );
 
@@ -218,6 +225,8 @@ final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
                 } elseif ($this->temporalClient !== null && method_exists($this->temporalClient, 'newUntypedRunningWorkflowStub')) {
                     $stub = $this->temporalClient->newUntypedRunningWorkflowStub($workflowId, $execution->externalRunId);
                     $stub->signal($signalName, $payload);
+                } else {
+                    throw new RuntimeException('Temporal signal transport is unavailable.');
                 }
             },
         );
@@ -225,7 +234,9 @@ final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
         $lastIdx = count($intents) - 1;
         $intents[$lastIdx]['status'] = $dispatched ? 'dispatched' : 'queued_after_commit';
         $execution->context['temporal_signal_intents'] = $intents;
-        $execution->context['last_temporal_signal'] = $signalName;
+        if ($dispatched) {
+            $execution->context['last_temporal_signal'] = $signalName;
+        }
 
         return $this->executions->save($execution);
     }
@@ -273,6 +284,8 @@ final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
                 } elseif ($this->temporalClient !== null && method_exists($this->temporalClient, 'newUntypedRunningWorkflowStub')) {
                     $stub = $this->temporalClient->newUntypedRunningWorkflowStub($workflowId, $execution->externalRunId);
                     $stub->cancel();
+                } else {
+                    throw new RuntimeException('Temporal cancel transport is unavailable.');
                 }
             },
         );
@@ -282,6 +295,10 @@ final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
             'reason' => $reason,
             'status' => $dispatched ? 'dispatched' : 'queued_after_commit',
         ];
+
+        if (! $dispatched) {
+            return $this->executions->save($execution);
+        }
 
         return $this->executions->updateState($execution, 'cancelled', gmdate('Y-m-d\TH:i:s\Z'));
     }

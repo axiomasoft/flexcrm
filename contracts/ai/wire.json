@@ -4,11 +4,11 @@
   "title": "FlexCRM AI Gateway signed Wire operations",
   "x-webhook-required-headers": [
     "FlexCrm-Context",
-    "FlexCrm-Signature",
+    "FlexCrm-Context-Sig",
     "FlexCrm-Operation-Id",
     "FlexCrm-Content-Digest",
     "FlexCrm-Deadline-Remaining-Ms",
-    "Idempotency-Key",
+    "FlexCrm-Idempotency-Key",
     "traceparent"
   ],
   "x-operations": {
@@ -244,6 +244,8 @@
     "ai.proxyma.deliver_webhook": {
       "method": "POST",
       "path": "/internal/v1/proxyma/deliver-webhook",
+      "issuerCell": "feed",
+      "x-scope-claims": ["company_id", "company_mode"],
       "idempotencyRequired": true,
       "request": {
         "$ref": "#/$defs/DeliveryRequest"

@@ -11,6 +11,7 @@
         "axiomasoft/chatom-voice-message": "^1.0",
         "axiomasoft/chatom-webhooks": "^1.0",
         "axiomasoft/flex-kernel": "1.0.0",
+        "axiomasoft/flex-outbox": "1.0.0",
         "axiomasoft/flex-runtime": "1.0.0",
         "axiomasoft/flex-sdk": "1.0.0",
         "axiomasoft/flex-wire": "1.0.0",
@@ -72,6 +73,17 @@
                 "reference": "config",
                 "versions": {
                     "flexcrm/mod-notifications": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "agentools/chatom": "0.1.0"
                 }
             }
         },

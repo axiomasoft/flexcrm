@@ -26,6 +26,7 @@ use PDO;
 use Pdo\Pgsql;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Proxyma\Database\HostMigrationTransaction;
 use RuntimeException;
 use Tenant\Postgres\Data\Provisioning\TemplateTrust;
 use Tenant\Postgres\Internal\Database\SchemaCatalogueSerializer;
@@ -450,6 +451,67 @@ final class GoldenTemplateAndRolesTest extends TestCase
         );
         $integrity->verifyCurrent(1);
         $dbManager->disconnect('tenant_pg_catalog');
+    }
+
+    #[Group('pg-integration')]
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function test_proxyma_seq44_uses_the_central_migrator_transaction(): void
+    {
+        $guard = TestGuardConfig::forPrefix('flexcrm');
+        $host = self::env('TEST_PGHOST');
+        $database = 'flexcrm_test_'.$guard->runId().'_tpl_v44';
+        $port = self::env('TEST_PGPORT');
+        $admin = new PostgresAdmin($host, $port, self::env('TEST_PGMAINTENANCE_DB'),
+            self::env('TEST_PGUSERNAME'), getenv('TEST_PGPASSWORD') ?: '');
+        $provisioner = new GuardedPostgresProvisioner($guard, $admin->catalog(), new TestRunJournal($guard));
+        $provisioner->create($database);
+        $root = dirname(__DIR__, 5);
+        try {
+            $admin->catalog()->pdo()->exec('GRANT CREATE ON DATABASE "'.$database.'" TO ai_gateway_owner');
+            $app = require $root.'/apps/central/bootstrap/app.php';
+            $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $manager = $app->make(DatabaseManager::class);
+            self::assertTrue($app->bound(HostMigrationTransaction::class));
+            self::assertNull($app->getProvider(\Proxyma\Laravel\ProxymaServiceProvider::class));
+            config(['database.connections.tenant_direct' => [
+                'driver' => 'pgsql', 'database' => $database, 'host' => $host, 'port' => $port,
+                'username' => 'ai_gateway_migrator', 'password' => self::env('FLEXCRM_DB_PASSWORD_AI_GATEWAY_MIGRATOR'),
+            ]]);
+            $manager->usingConnection('tenant_direct', function () use ($manager, $root): void {
+                $db = $manager->connection();
+                $migration = require $root.'/apps/ai/database/migrations/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php';
+                $db->beginTransaction();
+                try {
+                    foreach (['foreign_connection' => 'ai_pxm', 'tenant_direct' => 'foreign_schema'] as $name => $schema) {
+                        try {
+                            (new HostMigrationTransaction($name, $schema))->connection($manager);
+                            self::fail('A foreign host connection or schema was accepted.');
+                        } catch (\LogicException $ex) {
+                            self::assertStringContainsString('Proxyma requires', $ex->getMessage());
+                        }
+                    }
+                    $migration->up();
+                    self::assertSame(33, $db->scalar("SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'ai_pxm'::regnamespace
+                        AND relkind = 'r' AND relowner = 'ai_gateway_owner'::regrole AND relrowsecurity AND relforcerowsecurity", [], false));
+                } finally {
+                    $db->rollBack();
+                }
+                self::assertNull($db->scalar("SELECT pg_catalog.to_regnamespace('ai_pxm')", [], false));
+                $this->expectException(\LogicException::class);
+                $this->expectExceptionMessage('active host migration connection');
+                (new HostMigrationTransaction('tenant_direct', 'ai_pxm'))->connection($manager);
+            });
+        } finally {
+            try {
+                if (isset($manager)) {
+                    $manager->purge('tenant_direct');
+                }
+                $provisioner->drop($database, $database);
+            } finally {
+                \Illuminate\Foundation\Bootstrap\HandleExceptions::flushState($this);
+            }
+        }
     }
 
     private static function env(string $name): string

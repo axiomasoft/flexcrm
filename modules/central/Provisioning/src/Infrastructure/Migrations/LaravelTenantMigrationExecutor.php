@@ -134,7 +134,7 @@ final readonly class LaravelTenantMigrationExecutor
             $this->assertSessionIdentity($pdo, $database, $migratorRole);
 
             $stepStarted = hrtime(true);
-            $this->executeSingleMigration($pdo, $database, $entry, $fullPath);
+            $this->executeSingleMigration($pdo, $database, $migratorRole, $entry, $fullPath);
             $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
 
             if (!$entry['transactional']) {
@@ -243,7 +243,7 @@ final readonly class LaravelTenantMigrationExecutor
     /**
      * @param  array<string, mixed>  $entry
      */
-    private function executeSingleMigration(PDO $pdo, string $database, array $entry, string $fullPath): void
+    private function executeSingleMigration(PDO $pdo, string $database, string $migratorRole, array $entry, string $fullPath): void
     {
         $lockMs = (int) $entry['max_lock_timeout_ms'];
         $stmtMs = (int) $entry['max_statement_timeout_ms'];
@@ -257,6 +257,7 @@ final readonly class LaravelTenantMigrationExecutor
             config(['database.connections.tenant_direct' => [
                 'driver' => 'pgsql',
                 'database' => $database,
+                'username' => $migratorRole,
                 'name' => 'tenant_direct',
                 'prefix' => '',
             ]]);
@@ -288,6 +289,7 @@ final readonly class LaravelTenantMigrationExecutor
                     $connection->statement("SET LOCAL lock_timeout = '{$lockMs}ms'");
                     $connection->statement("SET LOCAL statement_timeout = '{$stmtMs}ms'");
                     $loaded->up();
+                    $connection->statement('RESET ROLE');
                     $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
                     $this->recordApplied($pdo, $entry, $elapsedMs);
                 });
@@ -361,8 +363,6 @@ final readonly class LaravelTenantMigrationExecutor
                     readinessRoles: ['feed_runtime', 'feed_worker', 'feed_maintenance'],
                     utilityReadRoles: ['flexcrm_archiver', 'flexcrm_replicator'],
                     ownerRole: 'feed_owner',
-                    migratorRole: 'feed_migrator',
-                    maintenanceRole: 'feed_maintenance',
                 ),
             );
             $connection->statement('RESET ROLE');

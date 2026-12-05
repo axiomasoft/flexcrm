@@ -11,13 +11,20 @@ use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Kernel\Tests\Support\FakePgConnection;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class ScopeContextVisibleOrderNestedTxTest extends TestCase
 {
-    /** @param list<string> $visibleScopeIds */
-    private function makeContext(array $visibleScopeIds, ?int $statementTimeoutMs = null): ScopeContext
-    {
+    /**
+     * @param array<array-key, mixed> $visibleScopeIds
+     * @param array<array-key, mixed> $extensionGucs
+     */
+    private function makeContext(
+        array $visibleScopeIds,
+        ?int $statementTimeoutMs = null,
+        array $extensionGucs = ['ext.flag' => '1'],
+    ): ScopeContext {
         $incarnation = '0194f3a0-0003-7000-8000-000000000004';
 
         return new ScopeContext(
@@ -30,7 +37,7 @@ final class ScopeContextVisibleOrderNestedTxTest extends TestCase
             actorId: '0194f3a0-0004-7000-8000-000000000005',
             activeRoleId: '0194f3a0-0006-7000-8000-000000000007',
             searchPath: SchemaSearchPath::from(['org', 'access', 'ext']),
-            extensionGucs: ['ext.flag' => '1'],
+            extensionGucs: $extensionGucs,
             activeRoleSlug: 'holding_viewer',
             binding: new TenantBindingExpectation(
                 resourceRef: 'pg:0194f3a0-0001-7000-8000-000000000001',
@@ -39,6 +46,23 @@ final class ScopeContextVisibleOrderNestedTxTest extends TestCase
             ),
             statementTimeoutMs: $statementTimeoutMs,
         );
+    }
+
+    /**
+     * @param array<array-key, mixed> $visibleScopeIds
+     * @param array<array-key, mixed> $extensionGucs
+     */
+    #[TestWith([['a', 1], [], 'visibleScopeIds entries'])]
+    #[TestWith([[], ['flag'], 'Invalid extension GUC key'])]
+    #[TestWith([[], ['ext.flag' => ['nested']], 'must be a string or null'])]
+    public function test_malformed_scope_entries_raise_a_context_validation_error(
+        array $visibleScopeIds,
+        array $extensionGucs,
+        string $message,
+    ): void {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+        $this->makeContext($visibleScopeIds, extensionGucs: $extensionGucs);
     }
 
     public function test_nested_transaction_allows_reordered_or_duplicate_visible_scope_ids(): void

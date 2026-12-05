@@ -29,8 +29,8 @@ final readonly class ScopeContext
     public array $extensionGucs;
 
     /**
-     * @param  list<string>  $visibleScopeIds
-     * @param  array<string, ?string>  $extensionGucs
+     * @param  array<array-key, mixed>  $visibleScopeIds  Values must be string scope identifiers.
+     * @param  array<array-key, mixed>  $extensionGucs  GUC names must map to strings or null.
      */
     public function __construct(
         public string $gucPrefix,
@@ -89,9 +89,7 @@ final readonly class ScopeContext
             }
         }
 
-        if ($this->statementTimeoutMs !== null && $this->statementTimeoutMs < 1) {
-            throw new InvalidArgumentException('statementTimeoutMs must be strictly positive (>= 1 ms).');
-        }
+        self::assertValidStatementTimeout($this->statementTimeoutMs);
 
         if ($this->binding !== null) {
             if (! $this->verifyBinding) {
@@ -132,6 +130,9 @@ final readonly class ScopeContext
             }
             if (isset($reserved[$key])) {
                 throw new InvalidArgumentException(sprintf('Extension GUC "%s" cannot override a reserved transaction GUC.', $key));
+            }
+            if ($value !== null && ! is_string($value)) {
+                throw new InvalidArgumentException(sprintf('Extension GUC "%s" must be a string or null.', $key));
             }
             if ($value !== null && preg_match('/[\x00-\x1f\x7f]/', $value) === 1) {
                 throw new InvalidArgumentException(sprintf('Extension GUC "%s" value cannot contain control characters.', $key));
@@ -191,24 +192,9 @@ final readonly class ScopeContext
             return $this;
         }
 
-        return new self(
-            gucPrefix: $this->gucPrefix,
-            accountId: $this->accountId,
-            incarnation: $this->incarnation,
-            scopeId: $this->scopeId,
-            scopeMode: $this->scopeMode,
-            visibleScopeIds: $this->visibleScopeIds,
-            actorId: $this->actorId,
-            activeRoleId: $this->activeRoleId,
-            searchPath: $this->searchPath,
-            extensionGucs: $this->extensionGucs,
-            activeRoleSlug: $this->activeRoleSlug,
-            scopeGucNoun: $this->scopeGucNoun,
-            scopeDescriptor: $this->scopeDescriptor,
-            binding: $this->binding,
-            verifyBinding: $this->verifyBinding,
-            statementTimeoutMs: $statementTimeoutMs,
-        );
+        self::assertValidStatementTimeout($statementTimeoutMs);
+
+        return clone($this, ['statementTimeoutMs' => $statementTimeoutMs]);
     }
 
     /** @return list<string|int|null|list<string>|array<string, ?string>> */
@@ -232,6 +218,13 @@ final readonly class ScopeContext
             $this->statementTimeoutMs,
             $this->extensionGucs,
         ];
+    }
+
+    private static function assertValidStatementTimeout(?int $timeoutMs): void
+    {
+        if ($timeoutMs !== null && $timeoutMs < 1) {
+            throw new InvalidArgumentException('statementTimeoutMs must be strictly positive (>= 1 ms).');
+        }
     }
 
     private static function assertSafeNonEmpty(string $value, string $field): void

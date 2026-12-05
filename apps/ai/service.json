@@ -305,7 +305,6 @@
     "agentools/platform-laravel",
     "agentools/platform-postgres",
     "agentools/platform-model-adapter",
-    "agentools/chatom",
     "agentools/platform-knowledge"
   ],
   "forbidden_packages": [

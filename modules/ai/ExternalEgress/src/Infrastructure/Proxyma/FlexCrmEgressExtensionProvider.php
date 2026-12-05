@@ -127,7 +127,7 @@ final readonly class FlexCrmEgressExtensionProvider implements GovernedEgress, S
 
     public function health(WireCall $call, string $provider): array
     {
-        $tenant = $call->context->accountId.':'.$call->context->companyId;
+        $tenant = $call->context->accountId.':'.$call->context->scopeId;
         return $this->authority->run($call, function (Connection $db) use ($tenant, $provider): array {
             $row = $db->selectOne(<<<'SQL'
                 SELECT r.id AS route_id, t.id AS target_id, p.id AS profile_id, r.tenant_key
@@ -143,7 +143,7 @@ final readonly class FlexCrmEgressExtensionProvider implements GovernedEgress, S
 
     private function owner(WireCall $call): OwnerRef
     {
-        return new OwnerRef(new TenantKey($call->context->accountId.':'.$call->context->companyId),
+        return new OwnerRef(new TenantKey($call->context->accountId.':'.$call->context->scopeId),
             'construction_submission', $call->operationId, $call->idempotencyKey
                 ?? throw new WireError('invalid_idempotency_key', 400, 'The original submission key is required.'));
     }

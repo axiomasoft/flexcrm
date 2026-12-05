@@ -17,11 +17,19 @@ use Chatom\Messages\Data\MessageView;
 use Chatom\Messages\Data\SendMessage;
 use Chatom\Reactions\Contracts\Reactions;
 use Chatom\Reactions\Data\AddReaction;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
+use Illuminate\Database\DatabaseManager;
 
 final readonly class ChatomGateway implements ChatGateway
 {
-    public function __construct(private Channels $channels, private Messages $messagesApi, private Reactions $reactions) {}
+    public function __construct(
+        private Channels $channels,
+        private Messages $messagesApi,
+        private Reactions $reactions,
+        private ?StateMachineSqlGuard $stateGuard = null,
+        private ?DatabaseManager $database = null,
+    ) {}
 
     public function openDirect(string $actorId, string $recipientId): string
     {
@@ -69,6 +77,45 @@ final readonly class ChatomGateway implements ChatGateway
         ]]);
 
         return $this->sendDocument($actorId, $channelId, $document, $clientMessageId);
+    }
+
+    public function sendStructuredBlocks(
+        string $actorId,
+        string $channelId,
+        string $body,
+        array $blocks,
+        string $clientMessageId,
+        ?string $runId = null,
+    ): array {
+        $extraData = ['blocks' => $blocks];
+        if ($runId !== null && $runId !== '') {
+            $extraData['run_id'] = $runId;
+        }
+
+        $send = fn (): mixed => $this->messagesApi->send(new SendMessage(
+            channel: ChannelId::from($channelId),
+            sender: $this->actor($actorId),
+            content: MessageDocument::fromPlainText($body),
+            clientMessageId: $clientMessageId,
+            extraData: $extraData,
+        ));
+        $sent = $this->stateGuard !== null && $this->database !== null
+            ? $this->stateGuard->runGuarded(
+                'messenger.chatom_message',
+                [
+                    'chatom_msg_messages',
+                    'chatom_msg_receipts',
+                    'chatom_msg_outbox',
+                    'messenger.chatom_msg_messages',
+                    'messenger.chatom_msg_receipts',
+                    'messenger.chatom_msg_outbox',
+                ],
+                static fn (): mixed => $send(),
+                $this->database->connection('pgsql'),
+            )
+            : $send();
+
+        return $this->project($sent->message) + ['blocks' => $blocks];
     }
 
     private function sendDocument(string $actorId, string $channelId, MessageDocument $document, string $clientMessageId): array

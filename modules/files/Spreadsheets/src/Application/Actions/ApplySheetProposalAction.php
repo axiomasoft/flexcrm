@@ -32,11 +32,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
     summary: 'Apply proposed formulas or cell values via GuardedWorkbookRuntime after human confirmation.',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/sheets/workbooks/{nodeId}/proposals')]
-#[ExposeWire(
-    path: '/internal/v1/sheets/workbooks/apply-proposal',
-    allowedCallers: ['files', 'ai'],
-    mutation: true,
-)]
+#[ExposeWire(path: '/internal/v1/sheets/workbooks/apply-proposal', allowedCallers: ['files', 'ai'], mutation: true)]
 #[ExposeMcp(
     name: 'sheets_propose_formula_or_values',
     description: 'Apply proposed formulas or values through GuardedWorkbookRuntime after human confirmation.',
@@ -108,12 +104,7 @@ final readonly class ApplySheetProposalAction
             || (($state['strict_reject_formulas'] ?? false) === true);
 
         $reply = $this->runtime->exchange(
-            (object) [
-                'node_id' => strtolower($input->nodeId),
-                'sheet_id' => $input->sheetId,
-                'workbook_rev' => $currentRev,
-                'cells' => $input->cells,
-            ],
+            (object) ['node_id' => strtolower($input->nodeId), 'sheet_id' => $input->sheetId, 'workbook_rev' => $currentRev, 'cells' => $input->cells],
             canWriteFormulas: $canWriteFormulas,
             strictReject: $strictReject,
         );
@@ -130,23 +121,15 @@ final readonly class ApplySheetProposalAction
         );
     }
 
-    private function assertHitlApproved(
-        ApplySheetProposalInput $input,
-        OperationContext $ctx,
-        string $companyId,
-        string $proposalDigest,
-    ): void {
+    private function assertHitlApproved(ApplySheetProposalInput $input, OperationContext $ctx, string $companyId, string $proposalDigest): void
+    {
         $token = $input->confirmationToken ?? $ctx->idempotencyKey;
         if ($token === null || preg_match(self::AT1_PATTERN, $token) !== 1) {
             throw SpreadsheetsProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation gate (at1:) is required.');
         }
 
         if ($this->approvalVerifier === null) {
-            throw SpreadsheetsProblems::fromCode(
-                'confirmation_required',
-                428,
-                detail: 'ApprovedCommandContextResolver approval verifier is required to apply workbook proposals.',
-            );
+            throw SpreadsheetsProblems::fromCode('confirmation_required', 428, detail: 'ApprovedCommandContextResolver approval verifier is required to apply workbook proposals.');
         }
 
         $verified = ($this->approvalVerifier)([
@@ -160,38 +143,7 @@ final readonly class ApplySheetProposalAction
         ], $ctx);
 
         if (! $verified) {
-            throw SpreadsheetsProblems::fromCode(
-                'confirmation_required',
-                428,
-                detail: 'HITL confirmation token failed ApprovedCommandContextResolver verification.',
-            );
+            throw SpreadsheetsProblems::fromCode('confirmation_required', 428, detail: 'HITL confirmation token failed ApprovedCommandContextResolver verification.');
         }
     }
-}
-
-final readonly class ApplySheetProposalInput
-{
-    /** @param list<array{r: int, c: int, v?: string|int|bool|null, f?: ?string, t?: ?int}> $cells */
-    public function __construct(
-        public string $nodeId,
-        public string $sheetId,
-        public string $readToken,
-        public array $cells,
-        public ?string $confirmationToken = null,
-    ) {}
-}
-
-final readonly class ApplySheetProposalOutput
-{
-    /**
-     * @param list<array<string, mixed>> $appliedCells
-     * @param list<string> $outboxEvents
-     */
-    public function __construct(
-        public string $nodeId,
-        public string $sheetId,
-        public int $workbookRev,
-        public array $appliedCells,
-        public array $outboxEvents,
-    ) {}
 }

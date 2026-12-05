@@ -22,6 +22,7 @@ use FlexCrm\Modules\Workflows\Domain\Contracts\ApprovalBallotRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRuleRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRunRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowDefinitionRepository;
+use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowExecutionRepository;
 use FlexCrm\Modules\Workflows\Domain\Entities\ApprovalBallot;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
@@ -42,6 +43,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -291,6 +293,94 @@ final class WorkflowsDagAndTemporalSeamTest extends TestCase
         self::assertNull($queuedOut->externalRunId);
         self::assertCount(1, $queuedIntents);
         self::assertSame('temporal.start', $queuedIntents[0]['kind']);
+    }
+
+    #[DataProvider('unconfirmedTemporalStarts')]
+    public function testTemporalStartKeepsItsIntentWithoutAConfirmedRunId(?\Closure $bridge, ?object $client, string $message): void
+    {
+        $companyId = UuidV7::generate();
+        $ctx = $this->makeContext($companyId, UuidV7::generate());
+        $repo = $this->createMock(WorkflowExecutionRepository::class);
+        $repo->expects(self::once())->method('save')->willReturnCallback(static function (WorkflowExecution $execution) use ($ctx): WorkflowExecution {
+            self::assertNull($execution->externalRunId);
+            self::assertSame('pending_dispatch', $execution->context['temporal_intent_state']);
+            self::assertSame($ctx->operationId->value, $execution->context['temporal_operation_id']);
+
+            return $execution;
+        });
+        $runtime = new TemporalWorkflowRuntime(executions: $repo, temporalClient: $client, starterBridge: $bridge);
+        $version = new WorkflowDefinitionVersion(
+            id: UuidV7::generate(), companyId: $companyId, definitionId: UuidV7::generate(), versionNo: 1,
+            status: 'published', runtimeBackend: 'temporal', graphJson: ['nodes' => [], 'edges' => []], graphHash: hash('sha256', 'temporal'),
+        );
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        $_execution = $runtime->startExecution(
+            $version, 'sales.deal', UuidV7::generate(), new CausationEnvelope(UuidV7::generate(), UuidV7::generate(), 0), $ctx,
+            ['temporal_intent_state' => 'dispatched', 'temporal_operation_id' => 'caller-supplied'],
+        );
+    }
+
+    public static function unconfirmedTemporalStarts(): iterable
+    {
+        yield 'no transport' => [null, null, 'Temporal start transport is unavailable'];
+        yield 'missing bridge run ID' => [static fn (): array => [], null, 'Temporal start returned no run ID'];
+        yield 'blank bridge run ID' => [static fn (): array => ['run_id' => ' '], null, 'Temporal start returned no run ID'];
+        yield 'missing SDK execution receipt' => [null, new class {
+            public function newUntypedWorkflowStub(): object { return new \stdClass(); }
+            public function start(): object { return new \stdClass(); }
+        }, 'Temporal start returned no run ID'];
+    }
+
+    public function testTemporalSignalAndCancelWaitForTransport(): void
+    {
+        $repo = $this->createMock(WorkflowExecutionRepository::class);
+        $storedContext = [];
+        $repo->method('save')->willReturnCallback(static function (WorkflowExecution $execution) use (&$storedContext): WorkflowExecution {
+            $storedContext = $execution->context;
+
+            return $execution;
+        });
+        $repo->expects(self::never())->method('updateState');
+        $execution = new WorkflowExecution(
+            id: UuidV7::generate(), companyId: UuidV7::generate(), definitionId: UuidV7::generate(), definitionVersion: 1,
+            entityType: 'sales.deal', entityId: UuidV7::generate(), requesterUserId: UuidV7::generate(),
+            runtimeBackend: 'temporal', externalRunId: 'existing-run',
+        );
+        $ctx = $this->makeContext($execution->companyId, $execution->requesterUserId);
+        $runtime = new TemporalWorkflowRuntime($repo);
+        try {
+            $_result = $runtime->signalExecution($execution, 'continue', [], $ctx);
+            self::fail('Expected missing signal transport to fail.');
+        } catch (RuntimeException $error) {
+            self::assertSame('Temporal signal transport is unavailable.', $error->getMessage());
+        }
+        self::assertSame('pending_dispatch', $storedContext['temporal_signal_intents'][0]['status']);
+        self::assertArrayNotHasKey('last_temporal_signal', $storedContext);
+        try {
+            $_result = $runtime->cancelExecution($execution, 'withdrawn', $ctx);
+            self::fail('Expected missing cancel transport to fail.');
+        } catch (RuntimeException $error) {
+            self::assertSame('Temporal cancel transport is unavailable.', $error->getMessage());
+        }
+        self::assertSame('pending_dispatch', $storedContext['temporal_cancel_intent']['status']);
+        self::assertSame('running', $execution->state);
+
+        $db = $this->createStub(Connection::class);
+        $db->method('transactionLevel')->willReturn(1);
+        $intents = [];
+        $queued = new TemporalWorkflowRuntime($repo, db: $db, intentEnqueuer: static function (string $kind) use (&$intents): void {
+            $intents[] = $kind;
+        });
+        $signalled = $queued->signalExecution($execution, 'continue', [], $ctx);
+        $cancelled = $queued->cancelExecution($signalled, 'withdrawn', $ctx);
+        self::assertSame(['temporal.signal', 'temporal.cancel'], $intents);
+        self::assertSame('queued_after_commit', $signalled->context['temporal_signal_intents'][1]['status']);
+        self::assertArrayNotHasKey('last_temporal_signal', $signalled->context);
+        self::assertSame('queued_after_commit', $cancelled->context['temporal_cancel_intent']['status']);
+        self::assertSame('running', $cancelled->state);
+        self::assertNull($cancelled->finishedAtIso);
     }
 
     public function testDryRunReceiptAndExplainWaitForLsnWithPrimaryFallbackAndPg19AntiLoopSql(): void

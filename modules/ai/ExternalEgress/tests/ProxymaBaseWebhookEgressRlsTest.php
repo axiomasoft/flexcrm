@@ -16,7 +16,10 @@ final class ProxymaBaseWebhookEgressRlsTest extends ServiceComponentTestCase
     {
         $tables = $this->runtimeConnection()->select(<<<'SQL'
             SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, c.relowner::regrole::text AS owner,
-                ARRAY(SELECT p.polcmd::text FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid ORDER BY p.polcmd) AS commands
+                ARRAY(SELECT p.polcmd::text FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid
+                    AND 'ai_gateway_runtime'::regrole::oid = ANY(p.polroles) ORDER BY p.polcmd) AS runtime_commands,
+                ARRAY(SELECT role::regrole::text FROM pg_catalog.pg_policy p, unnest(p.polroles) role
+                    WHERE p.polrelid = c.oid AND p.polcmd = '*' ORDER BY role) AS all_command_roles
             FROM pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
             WHERE c.relkind = 'r' AND (
@@ -29,8 +32,19 @@ final class ProxymaBaseWebhookEgressRlsTest extends ServiceComponentTestCase
             self::assertTrue($table->relrowsecurity, $table->relname);
             self::assertTrue($table->relforcerowsecurity, $table->relname);
             self::assertSame('ai_gateway_owner', $table->owner);
-            self::assertSame('{a,d,r,w}', $table->commands);
+            self::assertSame('{a,d,r,w}', $table->runtime_commands);
+            self::assertSame('{ai_gateway_maintenance}', $table->all_command_roles);
         }
+    }
+
+    public function test_proxyma_installs_no_relations_or_routines_in_public(): void
+    {
+        self::assertSame([], $this->runtimeConnection()->select(<<<'SQL'
+            SELECT relname AS name FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace
+                AND (relname ~ '^pxm_' OR relname IN ('webhook_delivery_receipts', 'webhook_delivery_attempts'))
+            UNION ALL
+            SELECT proname AS name FROM pg_catalog.pg_proc WHERE pronamespace = 'public'::regnamespace AND proname ~ '^pxm_'
+            SQL));
     }
 
     public function test_guard_budget_and_receipt_rows_require_both_account_and_company_context(): void

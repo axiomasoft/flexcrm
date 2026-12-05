@@ -180,7 +180,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         $compiler = new PermissionCatalogCompilationPass();
 
         try {
-            $compiler->compile([$first, $duplicateKey], [
+            (void) $compiler->compile([$first, $duplicateKey], [
                 $first::class => ['sales'],
                 $duplicateKey::class => ['sales'],
             ]);
@@ -212,7 +212,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         };
 
         try {
-            $compiler->compile([$first, $duplicateAlias], [
+            (void) $compiler->compile([$first, $duplicateAlias], [
                 $first::class => ['sales'],
                 $duplicateAlias::class => ['sales'],
             ]);
@@ -241,7 +241,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         $compiler = new PermissionCatalogCompilationPass();
 
         try {
-            $compiler->compile([$hijacker], [
+            (void) $compiler->compile([$hijacker], [
                 $hijacker::class => ['module' => 'Access', 'cell' => 'crm', 'kind' => 'core', 'domains' => ['access']],
             ]);
             self::fail('Expected domain ownership violation.');
@@ -287,7 +287,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             };
 
             try {
-                (new PermissionCatalogCompilationPass())->compile([$badSeatContributor], [
+                (void) (new PermissionCatalogCompilationPass())->compile([$badSeatContributor], [
                     $badSeatContributor::class => ['collab'],
                 ]);
                 self::fail(sprintf('Expected invalid app seat slot error for "%s".', $invalidSlot));
@@ -321,7 +321,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             };
 
             try {
-                (new PermissionCatalogCompilationPass())->compile([$badKeyContributor], [
+                (void) (new PermissionCatalogCompilationPass())->compile([$badKeyContributor], [
                     $badKeyContributor::class => [$case['domain']],
                 ]);
                 self::fail(sprintf('Expected invalid permission key error for "%s".', $case['key']));
@@ -358,7 +358,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         };
 
         try {
-            (new PermissionCatalogCompilationPass())->compile([$badWireContributor], [
+            (void) (new PermissionCatalogCompilationPass())->compile([$badWireContributor], [
                 $badWireContributor::class => ['wire'],
             ]);
             self::fail('Expected infra permission not grantable error.');
@@ -414,7 +414,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         };
 
         try {
-            (new PermissionCatalogCompilationPass())->compile([$overscopedContributor], [
+            (void) (new PermissionCatalogCompilationPass())->compile([$overscopedContributor], [
                 $overscopedContributor::class => ['sales'],
             ]);
             self::fail('Expected scope ceiling violation error.');

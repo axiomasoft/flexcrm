@@ -8,14 +8,19 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateInput;
 use FlexCrm\Modules\Tasks\Application\Actions\LinkTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Actions\LinkTaskDependencyInput;
+use FlexCrm\Modules\Tasks\Application\Actions\TemplateDagEdgeSpecInput;
+use FlexCrm\Modules\Tasks\Application\Actions\TemplateNodeSpecInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetTaskDependencyGraphInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetTaskDependencyGraphQuery;
 use FlexCrm\Modules\Tasks\Application\Services\TaskDagCycleGuardService;
 use FlexCrm\Modules\Tasks\Application\Services\WorkdayScheduleMathService;
 use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
+use FlexCrm\Modules\Tasks\Domain\Contracts\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskDependency;
@@ -164,6 +169,69 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
         self::assertFalse($reader->isWorkingDay(self::COMPANY_ID, new DateTimeImmutable('2026-05-01T09:00:00Z')));
         self::assertCount(3, $calls);
         self::assertSame(self::COMPANY_ID, $calls[0]['company']);
+        $from = new DateTimeImmutable('2026-04-30');
+        self::assertSame(['2026-04-30' => 420], $reader->workMinutesInRange(self::COMPANY_ID, $from, $from->modify('+1 day')));
+        self::assertSame('2026-05-01', $calls[3]['to']);
+    }
+
+    public function test_long_workday_offsets_use_bounded_calendar_ranges_and_keep_local_time(): void
+    {
+        $calls = 0;
+        $largestRange = 0;
+        $reader = new CalendarModuleWorkReader(calendarRangeQuery: static function (
+            string $company, DateTimeImmutable $from, DateTimeImmutable $through,
+        ) use (&$calls, &$largestRange): array {
+            ++$calls;
+            $minutes = [];
+            for ($day = $from; $day <= $through; $day = $day->modify('+1 day')) {
+                $ymd = $day->format('Y-m-d');
+                $minutes[$ymd] = in_array($ymd, ['2026-03-27', '2026-03-28'], true) ? 0 : 480;
+            }
+            $largestRange = max($largestRange, count($minutes));
+
+            return $minutes;
+        });
+        $math = new WorkdayScheduleMathService($reader, $reader->workMinutesInRange(...));
+        $anchor = new DateTimeImmutable('2026-03-27 10:30:45', new DateTimeZone('Europe/Berlin'));
+        self::assertEquals($anchor->modify('+2 days'), $math->addWorkDays(self::COMPANY_ID, $anchor, 0));
+        $afterHolidays = $anchor->modify('+2 days');
+        self::assertEquals($afterHolidays->modify('+90 days'), $math->addWorkDays(self::COMPANY_ID, $afterHolidays, 90));
+
+        $calls = 0;
+        self::assertEquals($anchor->modify('+4001 days'), $math->addWorkDays(self::COMPANY_ID, $anchor, 4000));
+        self::assertLessThan(50, $calls);
+        self::assertLessThanOrEqual(90, $largestRange);
+    }
+
+    public function test_workday_lookup_uses_the_daily_reader_for_missing_dates_and_stops_on_a_closed_calendar(): void
+    {
+        $calls = 0;
+        $reader = new CalendarModuleWorkReader(exceptionMinutesResolver: static function (string $company, string $day) use (&$calls): int {
+            ++$calls;
+
+            return $day === '2026-02-02' ? 480 : 0;
+        });
+        $math = new WorkdayScheduleMathService($reader, static fn (): array => []);
+        $anchor = new DateTimeImmutable('2026-02-01');
+        self::assertEquals($anchor->modify('+1 day'), $math->addWorkDays(self::COMPANY_ID, $anchor, 0));
+        self::assertSame(2, $calls);
+
+        try {
+            $date = $math->addWorkDays(self::COMPANY_ID, $anchor, 0, hrtime(true) - 1);
+            self::fail('Scheduled a task after its deadline at '.$date->format('c'));
+        } catch (DomainProblem $problem) {
+            self::assertSame('protocol.deadline_exceeded', $problem->errorCode);
+            self::assertSame(2, $calls);
+        }
+
+        foreach ([0, 1] as $offset) {
+            try {
+                $date = $math->addWorkDays(self::COMPANY_ID, $anchor->modify('+2 days'), $offset);
+                self::fail('Scheduled a task on a closed calendar at '.$date->format('c'));
+            } catch (DomainProblem $problem) {
+                self::assertSame('tasks.calendar_horizon_exceeded', $problem->errorCode);
+            }
+        }
     }
 
     public function test_rejects_cycle_a_b_c_a_and_self_link_a_a_with_422(): void
@@ -218,6 +286,36 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
                 $contents,
                 'Forbidden Attendance import in '.$file->getPathname(),
             );
+        }
+    }
+
+    public function test_creating_a_template_validates_all_dependency_components_before_save(): void
+    {
+        $templates = $this->createMock(TaskTemplateRepository::class);
+        $templates->expects(self::once())->method('save')->willReturnArgument(0);
+        $action = new CreateTaskTemplateAction($templates);
+        $nodes = array_map(
+            static fn (string $key): TemplateNodeSpecInput => new TemplateNodeSpecInput($key, $key),
+            ['root', 'left', 'right', 'done', '7', '8'],
+        );
+        $edges = [
+            new TemplateDagEdgeSpecInput('left', 'done'),
+            new TemplateDagEdgeSpecInput('right', 'done'),
+            new TemplateDagEdgeSpecInput('root', 'left'),
+            new TemplateDagEdgeSpecInput('root', 'right'),
+            new TemplateDagEdgeSpecInput('7', '8'),
+        ];
+        $result = $action->execute(new CreateTaskTemplateInput('Diamond', $nodes, $edges), $this->makeContext());
+        self::assertSame(count($edges), $result->edgeCount);
+
+        foreach ([new TemplateDagEdgeSpecInput('8', '7'), new TemplateDagEdgeSpecInput('done', 'done')] as $cycle) {
+            try {
+                $saved = $action->execute(new CreateTaskTemplateInput('Cycle', $nodes, [...$edges, $cycle]), $this->makeContext());
+                self::fail('Created cyclic template '.$saved->templateId);
+            } catch (DomainProblem $problem) {
+                self::assertSame(422, $problem->httpStatus());
+                self::assertSame('tasks.dependency_cycle_detected', $problem->errorCode);
+            }
         }
     }
 

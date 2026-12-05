@@ -61,6 +61,7 @@ final readonly class AgentRunLoopService
         private ?Closure $markdownOutputSanitizer = null,
         private TaintPolicyEvaluator $taintPolicyEvaluator = new TaintPolicyEvaluator(),
         private ?Closure $chatomAstBlockSanitizer = null,
+        private ?Closure $runChannelVerifier = null,
     ) {}
 
     /**
@@ -156,8 +157,12 @@ final readonly class AgentRunLoopService
         $accountId = (string) ($runContext['account_id'] ?? '');
         $companyId = (string) ($runContext['company_id'] ?? '');
         $runId = (string) ($runContext['run_id'] ?? '');
-        $threadId = (string) ($runContext['thread_id'] ?? $runId);
-        $messageId = (string) ($runContext['message_id'] ?? $runId);
+        $threadId = is_string($runContext['channel_id'] ?? null) && $runContext['channel_id'] !== ''
+            ? $runContext['channel_id']
+            : (is_string($runContext['thread_id'] ?? null) && $runContext['thread_id'] !== '' ? $runContext['thread_id'] : null);
+        $messageId = is_string($runContext['message_id'] ?? null) && $runContext['message_id'] !== ''
+            ? $runContext['message_id']
+            : $runId;
 
         if ($accountId === '' || $companyId === '' || $runId === '') {
             throw new DomainProblem(
@@ -335,10 +340,11 @@ final readonly class AgentRunLoopService
                         : (new MarkdownExfiltrationSanitizer())->sanitizeChatomAstBlocks($blocks);
                     $blocks = $sanitizedAst['blocks'];
                     if ($blocks !== []) {
+                        $verifiedChannelId = $this->assertConfirmedChannelBinding($runContext, $accountId, $companyId, $runId, $threadId);
                         $deliveredBlocks = ($this->chatomBlockDeliverer)(
                             $runContext,
                             $runId,
-                            $threadId,
+                            $verifiedChannelId,
                             $messageId,
                             $blocks,
                             $deadlineMonotonicNs,
@@ -476,6 +482,36 @@ final readonly class AgentRunLoopService
             'pending_gate' => null,
             'delivered_blocks' => null,
         ];
+    }
+
+    private function assertConfirmedChannelBinding(
+        array $runContext,
+        string $accountId,
+        string $companyId,
+        string $runId,
+        ?string $channelId,
+    ): string {
+        if ($channelId === null || $channelId === '' || $channelId === $runId
+            || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $channelId) !== 1
+            || ($runContext['channel_binding_verified'] ?? true) === false) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.unverified_run_channel_binding',
+                detail: 'Structured block delivery requires a confirmed run-to-channel binding.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ($this->runChannelVerifier !== null && ($this->runChannelVerifier)($accountId, $companyId, $runId, $channelId) !== true) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.unverified_run_channel_binding',
+                detail: 'The agent run is not bound to the target Messenger channel.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        return $channelId;
     }
 
     private function assertDeadlineBudget(int $deadlineMonotonicNs, int $nowMonotonicNs): void

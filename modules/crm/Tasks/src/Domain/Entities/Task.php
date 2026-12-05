@@ -77,6 +77,7 @@ final readonly class Task
         return $this->status->value;
     }
 
+    /** @param array<string, mixed>|null $customFields */
     #[\NoDiscard]
     public function withUpdates(
         ?string $title = null,

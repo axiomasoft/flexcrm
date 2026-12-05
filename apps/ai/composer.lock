@@ -4,46 +4,8 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5adbabd96da52c40f40f2c2d3619bfc3",
+    "content-hash": "eaed5ce5f74838af772aa384b7767db2",
     "packages": [
-        {
-            "name": "agentools/chatom",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
-                "reference": "773a0600073704223d106e2edd2180896a2d0a9d"
-            },
-            "require": {
-                "axiomasoft/chatom": "^1.0@RC",
-                "axiomasoft/packman-plugins": "^0.1",
-                "php": "^8.4"
-            },
-            "suggest": {
-                "agentools/platform-postgres": "Optional PostgreSQL inbox, delivery and source fencing adapters; requires the compatible private owner candidate and explicit trusted host mapping."
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "AgenTools\\Chatom\\TranscriptServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "AgenTools\\Chatom\\": "src/"
-                }
-            },
-            "license": [
-                "MIT"
-            ],
-            "description": "Candidate AgenTools–Chatom typed transcript, delivery and lifecycle adapters; no generation runtime.",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
         {
             "name": "agentools/platform-core",
             "version": "0.1.0",
@@ -8677,5 +8639,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

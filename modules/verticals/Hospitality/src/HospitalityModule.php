@@ -13,27 +13,18 @@ use FlexCrm\Verticals\Hospitality\Infrastructure\Sdk\HospitalityEntityTypeContri
 use FlexCrm\Verticals\Hospitality\Infrastructure\Sdk\HospitalityLifecycleHook;
 use FlexCrm\Verticals\Hospitality\Infrastructure\Sdk\HospitalityPermissionCatalog;
 use FlexCrm\Verticals\Hospitality\Infrastructure\Sdk\HospitalitySettingsContributor;
-use Packman\Modules\Contracts\Definition\ModuleDefinition;
-use Packman\Modules\Data\Lifecycle\ModuleManifest;
 
 /**
  * Pure Ring 1 composition root for the native Hospitality PMS vertical (`app:hospitality`).
  */
-final class HospitalityModule extends ModuleDefinition implements VerticalModule
+final readonly class HospitalityModule implements VerticalModule
 {
     public function __construct(
-        private readonly HospitalityEntityTypeContributor $entityTypes = new HospitalityEntityTypeContributor(),
-        private readonly HospitalityPermissionCatalog $permissions = new HospitalityPermissionCatalog(),
-        private readonly HospitalitySettingsContributor $settings = new HospitalitySettingsContributor(),
-        private readonly HospitalityLifecycleHook $lifecycle = new HospitalityLifecycleHook(),
+        private HospitalityEntityTypeContributor $entityTypes = new HospitalityEntityTypeContributor(),
+        private HospitalityPermissionCatalog $permissions = new HospitalityPermissionCatalog(),
+        private HospitalitySettingsContributor $settings = new HospitalitySettingsContributor(),
+        private HospitalityLifecycleHook $lifecycle = new HospitalityLifecycleHook(),
     ) {}
-
-    public function manifest(): ModuleManifest
-    {
-        return ModuleManifest::make('flexcrm/vertical-hospitality')
-            ->title('Hospitality')
-            ->tablePrefix('htl');
-    }
 
     public function manifestPath(): string
     {

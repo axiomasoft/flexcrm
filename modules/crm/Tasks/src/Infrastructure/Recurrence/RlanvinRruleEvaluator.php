@@ -20,6 +20,7 @@ use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
+use RRule\RfcParser;
 use RRule\RRule;
 use stdClass;
 
@@ -148,7 +149,7 @@ final readonly class RlanvinRruleEvaluator
         }
 
         try {
-            $parsed = \RRule\RfcParser::parseRRule('DTSTART:'.$dtStart->format('Ymd\THis')."\nRRULE:".$rrule);
+            $parsed = RfcParser::parseRRule('DTSTART:'.$dtStart->format('Ymd\THis')."\nRRULE:".$rrule);
             $parsed['DTSTART'] = $dtStart;
             if ($untilLocal !== null && ! isset($parsed['COUNT']) && ! isset($parsed['UNTIL'])) {
                 $parsed['UNTIL'] = $untilLocal;

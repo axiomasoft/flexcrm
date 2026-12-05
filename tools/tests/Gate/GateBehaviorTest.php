@@ -70,6 +70,97 @@ final class GateBehaviorTest extends TestCase
         self::assertSame(98, $this->cli([$scanner, '--self-audit', $file, $file.'.missing'])[0]);
     }
 
+    public function testLiveSuitesKeepEveryCanonicalSelectorWithItsCellAndIntegrationBootstrap(): void
+    {
+        $repo = realpath(ROOT);
+        $canonical = new \DOMDocument();
+        $canonical->load(ROOT.'/phpunit.xml');
+        $root = new \DOMXPath($canonical);
+        $cells = array_column(json(ROOT.'/architecture/manifests/cells.json')['cells'], null, 'app_path');
+        foreach (['integration-packages', 'integration-modules', 'integration-tools', 'feature-apps'] as $name) {
+            $expected = [];
+            foreach ($root->query("/phpunit/testsuites/testsuite[@name='$name']/*") as $entry) {
+                $expected[] = [$entry->nodeName, realpath(ROOT.'/'.trim($entry->textContent))];
+            }
+            $actual = [];
+            foreach (\FlexCrm\Gate\liveSuiteConfigs($name, $this->temp) as $app => $config) {
+                $cell = $cells[substr($app, strlen($repo) + 1)];
+                $shard = new \DOMDocument();
+                $shard->load($config);
+                $xpath = new \DOMXPath($shard);
+                self::assertSame($repo.'/packages/testing/tests/integration-bootstrap.php', $shard->documentElement->getAttribute('bootstrap'));
+                self::assertSame('true', $shard->documentElement->getAttribute('failOnEmptyTestSuite'));
+                self::assertSame(0, $xpath->query('/phpunit/php/env[@name="CHASSIS_UNIT_TEST" or @name="TEST_SERVICE_PATH"]')->length);
+                self::assertSame(1, $xpath->query('/phpunit/testsuites/testsuite')->length);
+                foreach ($xpath->query("/phpunit/testsuites/testsuite[@name='$name']/*") as $entry) {
+                    $path = $entry->textContent;
+                    $actual[] = [$entry->nodeName, $path];
+                    if ($name === 'integration-modules' || $name === 'feature-apps') {
+                        self::assertTrue(array_any([$cell['app_path'], ...$cell['module_dirs']],
+                            static fn (string $prefix): bool => str_starts_with($path, $repo.'/'.$prefix.'/')), $path);
+                    }
+                }
+            }
+            sort($expected);
+            sort($actual);
+            self::assertSame($expected, $actual, $name);
+        }
+    }
+
+    public function testLiveSuiteRefusesAnUnownedDirectory(): void
+    {
+        mkdir($this->temp.'/architecture/manifests', 0700, true);
+        mkdir($this->temp.'/unowned', 0700);
+        writeJson($this->temp.'/architecture/manifests/cells.json', ['cells' => [['app_path' => 'apps/crm', 'module_dirs' => ['modules/crm']]]]);
+        file_put_contents($this->temp.'/phpunit.xml', '<phpunit><php><env name="TEST_SERVICE_PATH" value="apps/crm"/></php>'
+            .'<testsuites><testsuite name="feature-apps"><directory>unowned</directory></testsuite></testsuites></phpunit>');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Expected one cell for feature-apps selector: unowned');
+        \FlexCrm\Gate\liveSuiteConfigs('feature-apps', $this->temp, $this->temp);
+    }
+
+    public function testLiveSuiteRunsOneWorkerOnTheConfiguredDatabaseAndReturnsItsStatus(): void
+    {
+        foreach (['architecture/manifests', 'tools/bin', 'apps/feed/vendor', 'apps/feed/tests/Feature'] as $directory) {
+            mkdir($this->temp.'/'.$directory, 0700, true);
+        }
+        foreach (['workspace', 'suite'] as $script) {
+            copy(ROOT.'/tools/bin/'.$script, $this->temp.'/tools/bin/'.$script);
+        }
+        touch($this->temp.'/apps/feed/vendor/autoload.php');
+        writeJson($this->temp.'/apps/feed/service.json', ['id' => 'feed', 'db' => ['roles' => ['runtime' => 'feed_runtime']]]);
+        writeJson($this->temp.'/architecture/manifests/cells.json', ['cells' => [['app_path' => 'apps/feed', 'module_dirs' => ['modules/feed']]]]);
+        file_put_contents($this->temp.'/phpunit.xml', '<phpunit><php><env name="TEST_SERVICE_PATH" value="apps/feed"/></php>'
+            .'<testsuites><testsuite name="feature-apps"><directory>apps/feed/tests/Feature</directory></testsuite></testsuites></phpunit>');
+        $runner = $this->temp.'/runner.php';
+        file_put_contents($runner, '<?php echo json_encode([$argv, getenv("DB_DATABASE")]); exit(37);');
+        [$code, $out, $err] = $this->cli([$this->temp.'/tools/bin/suite', '--live-suite=feature-apps', '--out='.$this->temp, '--runner='.$runner],
+            ['FLEXCRM_PROFILE' => 'm1-mvp', 'FLEXCRM_DB_PASSWORD_FEED_RUNTIME' => 'fixture', 'FLEXCRM_DB_ACCOUNT_DATABASE' => 'shared_fixture']);
+        self::assertSame(37, $code, $err);
+        [$arguments, $database] = json_decode(explode("\n", $out, 2)[1], true, flags: JSON_THROW_ON_ERROR);
+        self::assertContains('--processes=1', $arguments);
+        self::assertSame('shared_fixture', $database);
+    }
+
+    public function testLiveEnvironmentUsesTheCellLoginAndDatabaseInsteadOfInheritedUnitSettings(): void
+    {
+        foreach (['central' => ['cp_runtime', '6430'], 'feed' => ['feed_runtime', '6431']] as $cell => [$role, $port]) {
+            $app = $this->temp.'/'.$cell;
+            mkdir($app.'/vendor', 0700, true);
+            touch($app.'/vendor/autoload.php');
+            writeJson($app.'/service.json', ['id' => $cell, 'db' => ['roles' => ['runtime' => $role]]]);
+            [$code, $out, $err] = $this->cli(['-r', 'require $argv[1]; echo json_encode(\\FlexCrm\\Gate\\liveEnvironment($argv[2]));',
+                ROOT.'/tools/bin/suite', $app], [
+                'FLEXCRM_DB_PASSWORD_'.strtoupper($role) => 'fixture', 'FLEXCRM_DB_CONTROL_PORT' => '6430', 'FLEXCRM_DB_ACCOUNT_PORT' => '6431',
+                'CHASSIS_UNIT_TEST' => '1', 'TEST_SERVICE_PATH' => 'apps/crm', 'DB_PORT' => '1', 'DB_USERNAME' => 'unit_sinkhole',
+            ]);
+            self::assertSame(0, $code, $err);
+            $env = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(['0', $app, $app.'/vendor/autoload.php', $port, $role],
+                [$env['CHASSIS_UNIT_TEST'], $env['TEST_SERVICE_PATH'], $env['TEST_FRAMEWORK_AUTOLOAD'], $env['DB_PORT'], $env['DB_USERNAME']]);
+        }
+    }
+
     public function testCtxSliceBudget(): void
     {
         self::assertLessThanOrEqual(2048, filesize(ROOT.'/AGENTS.md'));
@@ -83,6 +174,19 @@ final class GateBehaviorTest extends TestCase
         self::assertSame(0, $status, $err);
         self::assertLessThanOrEqual(12288, strlen($out));
         self::assertLessThan(150_000_000, hrtime(true) - $started);
+    }
+
+    public function testCtxSliceFindsPackageTestsInBothSuites(): void
+    {
+        foreach ([
+            'packages/kernel/tests/Unit/LocalPortTransactionGuardTest.php',
+            'packages/kernel/tests/Integration/TenantTxIsolationOrderLivePgTest.php',
+        ] as $path) {
+            [$status, $out] = run([ROOT.'/tools/bin/ctx', 'slice', $path, '--compact']);
+            self::assertSame(0, $status, $out);
+            $matches = json_decode($out, true, flags: JSON_THROW_ON_ERROR)['matches'];
+            self::assertSame('tier4_test_invariant', array_column($matches, 'evidence_tier', 'path')[$path] ?? null);
+        }
     }
 
     public function testImpactEscalatesSharedAndStaleFacts(): void

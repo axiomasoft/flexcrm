@@ -274,39 +274,24 @@ final readonly class CfSafeWorktreePatchService
 
     private function shiftRange(stdClass $range, array $command): ?stdClass
     {
-        $start = $range->startRow ?? null;
-        $end = $range->endRow ?? null;
+        [$start, $end] = [$range->startRow ?? null, $range->endRow ?? null];
         if (!is_int($start) || !is_int($end) || $start < 0 || $end < $start || $end >= self::MAX_ROWS) {
             throw SpreadsheetsProblems::fromCode('unsupported_content', 422);
         }
-        $row = $command['row'];
-        $count = $command['count'];
+        [$row, $count] = [$command['row'], $command['count']];
         if ($command['kind'] === 'insert_row_before') {
             $range->startRow = $start < $row ? $start : $start + $count;
             $range->endRow = $end < $row ? $end : $end + $count;
-            if ($range->endRow >= self::MAX_ROWS) {
-                throw SpreadsheetsProblems::fromCode('limit_exceeded', 413);
-            }
+            if ($range->endRow >= self::MAX_ROWS) { throw SpreadsheetsProblems::fromCode('limit_exceeded', 413); }
             return $range;
         }
-        $after = $row + $count;
-        if ($start >= $row && $end < $after) {
-            return null;
-        }
+        if ($start >= $row && $end < $row + $count) { return null; }
         $range->startRow = $start < $row ? $start : max($row, $start - $count);
         $range->endRow = $end < $row ? $end : max($row - 1, $end - $count);
         return $range;
     }
 
-    private static function isStructural(array $operation): bool
-    {
-        return in_array($operation['kind'] ?? null, ['insert_row_before', 'delete_row'], true);
-    }
+    private static function isStructural(array $operation): bool { return in_array($operation['kind'] ?? null, ['insert_row_before', 'delete_row'], true); }
 
-    private function checkSize(string $snapshot): void
-    {
-        if (strlen($snapshot) > self::SNAPSHOT_LIMIT) {
-            throw SpreadsheetsProblems::fromCode('limit_exceeded', 413);
-        }
-    }
+    private function checkSize(string $snapshot): void { if (strlen($snapshot) > self::SNAPSHOT_LIMIT) { throw SpreadsheetsProblems::fromCode('limit_exceeded', 413); } }
 }

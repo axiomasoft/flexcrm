@@ -54,8 +54,8 @@ use FlexCrm\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';
-require_once dirname(__DIR__, 4).'/crm/SavedViews/src/Domain/Contracts/WakeupIntent.php';
-require_once dirname(__DIR__, 4).'/crm/SavedViews/src/Domain/Contracts/WakeupDispatcher.php';
+require_once dirname(__DIR__, 3).'/SavedViews/src/Domain/Contracts/WakeupIntent.php';
+require_once dirname(__DIR__, 3).'/SavedViews/src/Domain/Contracts/WakeupDispatcher.php';
 
 final class TaskRruleAndDurationSecondsTest extends TestCase
 {
@@ -66,6 +66,22 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
     private const string PROJECT_ID = '0194f3a0-1000-7000-8000-000000000010';
     private const string TASK_ID = '0194f3a0-2000-7000-8000-000000000020';
     private const string TEMPLATE_ID = '0194f3a0-3000-7000-8000-000000000030';
+
+    public function test_task_duration_defaults_and_explicit_values_survive_updates(): void
+    {
+        $task = new Task(self::TASK_ID, self::COMPANY_ID, self::ACTOR_ID, 'Default durations');
+        self::assertSame(0, $task->estimatedSeconds->seconds);
+        self::assertSame(0, $task->loggedSeconds->seconds);
+
+        $withTime = new Task(
+            self::TASK_ID, self::COMPANY_ID, self::ACTOR_ID, 'Recorded durations',
+            estimatedSeconds: DurationSeconds::fromInt(120),
+            loggedSeconds: DurationSeconds::fromInt(45),
+        );
+        $updated = $withTime->withUpdates(title: 'Retitled')->withStatus(TaskStatus::InProgress);
+        self::assertSame(120, $updated->estimatedSeconds->seconds);
+        self::assertSame(45, $updated->loggedSeconds->seconds);
+    }
 
     public function test_rrule_with_creator_timezone_asia_vladivostok_schedules_exact_utc_wakeup(): void
     {
@@ -175,7 +191,7 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
             title: 'Deal Onboarding',
             authorUserId: self::ACTOR_ID,
             nodes: [
-                ['node_key' => 'kickoff', 'title' => 'Kickoff', 'role_slot' => 'pm', 'relative_offset_workdays' => 1, 'estimated_seconds' => 1800],
+                ['node_key' => 'kickoff', 'title' => 'Kickoff', 'parent_node_key' => 'setup', 'role_slot' => 'pm', 'relative_offset_workdays' => 1, 'estimated_seconds' => 1800],
                 ['node_key' => 'setup', 'title' => 'Setup', 'role_slot' => 'eng', 'relative_offset_workdays' => 2, 'estimated_seconds' => 3600],
             ],
             roleBindings: ['pm' => self::ACTOR_ID],
@@ -207,6 +223,10 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
         self::assertSame('2026-05-04T10:00:00+00:00', $instOut->tasks[0]->dueAtIso8601);
         self::assertSame(self::MEMBER_ID, $instOut->tasks[1]->assigneeUserId);
         self::assertSame('2026-05-05T10:00:00+00:00', $instOut->tasks[1]->dueAtIso8601);
+        self::assertSame(['kickoff', 'setup'], array_column($instOut->tasks, 'nodeKey'));
+        $child = $tasks->findById(self::COMPANY_ID, $instOut->tasks[0]->taskId);
+        self::assertSame($instOut->tasks[1]->taskId, $child?->parentTaskId);
+        self::assertSame($instOut->tasks[1]->taskId, $depRepo->edges[0]->successorTaskId);
 
         // Idempotent event spawn for sales.deal.won.v1
         $spawner = new SpawnTasksFromEventAction($tasks, $math);
@@ -223,6 +243,35 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
 
         self::assertCount(1, $first->spawnedTaskIds);
         self::assertSame($first->spawnedTaskIds, $second->spawnedTaskIds);
+    }
+
+    public function test_invalid_template_parent_graph_fails_before_creating_any_tasks(): void
+    {
+        foreach (['missing', 'child'] as $parentOfBranch) {
+            $template = new TaskTemplate(self::TEMPLATE_ID, self::COMPANY_ID, 'Invalid hierarchy', self::ACTOR_ID, [
+                ['node_key' => 'root', 'title' => 'Valid root'],
+                ['node_key' => 'branch', 'title' => 'Branch', 'parent_node_key' => $parentOfBranch],
+                ['node_key' => 'child', 'title' => 'Child', 'parent_node_key' => 'branch'],
+            ]);
+            $templates = $this->createStub(TaskTemplateRepository::class);
+            $templates->method('findById')->willReturn($template);
+            $tasks = $this->createTaskRepo([]);
+            $action = new InstantiateTaskTemplateAction(
+                $templates,
+                $tasks,
+                $this->createStub(DependencyGraphRepository::class),
+                new WorkdayScheduleMathService(new CalendarModuleWorkReader()),
+            );
+
+            try {
+                $result = $action->execute(new InstantiateTaskTemplateInput(self::TEMPLATE_ID, '2026-04-30'), $this->makeContext());
+                self::fail('Created '.count($result->tasks).' tasks from an invalid hierarchy.');
+            } catch (DomainProblem $problem) {
+                self::assertSame(422, $problem->httpStatus());
+                self::assertSame('tasks.invalid_template', $problem->errorCode);
+            }
+            self::assertSame([], $tasks->search(self::COMPANY_ID, []));
+        }
     }
 
     public function test_duration_seconds_integer_only_kpi_and_dod_incomplete_422(): void

@@ -7,6 +7,8 @@ namespace FlexCrm\Verticals\Construction\Infrastructure;
 use FlexChassis\Wire\Client\CurlWireTransport;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\WireProtocol;
+use FlexCrm\Verticals\Construction\Application\Actions\SubmitExternalPackageAction;
+use FlexCrm\Verticals\Construction\Application\SubmitExternalPackageHandler;
 use FlexCrm\Verticals\Construction\Contracts\ConstructionQueries;
 use FlexCrm\Verticals\Construction\Contracts\IntercompanyMirror;
 use FlexCrm\Verticals\Construction\Contracts\KsActSigner;
@@ -31,6 +33,7 @@ final class ConstructionServiceProvider extends ServiceProvider
         $this->app->bind(ConstructionQueries::class, ConstructionRepository::class);
         $this->app->bind(IntercompanyMirror::class, ConstructionMirrorRepository::class);
         $this->app->bind(KsActSigner::class, VaulterObjectDriveAdapter::class);
+        $this->app->bind(SubmitExternalPackageAction::class, self::makeSubmitExternalPackageAction(...));
         $manifests = $this->app['config']->get('verticals.manifests', []);
         if (!in_array('construction', array_column($manifests, 'slug'), true)) {
             $manifests[] = ConstructionVerticalModule::metadata();
@@ -41,5 +44,27 @@ final class ConstructionServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadRoutesFrom(__DIR__.'/../Presentation/Http/Routes/api.php');
+    }
+
+    private static function makeSubmitExternalPackageAction(object $app): SubmitExternalPackageAction
+    {
+        return new SubmitExternalPackageAction(static function (
+            string $accountId,
+            string $companyId,
+            string $ks2ActId,
+            string $recipientParticipantId,
+            object $ctx,
+        ) use ($app): array {
+            $loader = $app->make('construction.signed_package_loader');
+            $package = $loader($accountId, $companyId, $ks2ActId, $recipientParticipantId, $ctx);
+            return $app->make(SubmitExternalPackageHandler::class)->dispatchSignedPackage(
+                $package['wire_context'],
+                $package['submission_id'],
+                $package['blob_ref'],
+                $package['payload'],
+                $package['signature'],
+                (bool) ($package['already_queued'] ?? false),
+            );
+        });
     }
 }

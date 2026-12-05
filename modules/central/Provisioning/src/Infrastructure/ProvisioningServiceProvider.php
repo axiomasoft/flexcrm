@@ -9,6 +9,7 @@ use FlexCrm\Modules\Provisioning\Infrastructure\Storage\S3RecoveryAnchor;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
+use Proxyma\Database\HostMigrationTransaction;
 use Tenant\Postgres\Contracts\Lifecycle\ArchiveStore;
 use Tenant\Postgres\Contracts\Lifecycle\RecoveryAnchor;
 
@@ -17,6 +18,7 @@ final class ProvisioningServiceProvider extends ServiceProvider
     public function register(): void
     {
         spl_autoload_register(self::load(...));
+        $this->app->singleton(HostMigrationTransaction::class, static fn () => new HostMigrationTransaction('tenant_direct', 'ai_pxm'));
         $this->app->make('config')->set('packman.schema.auto_load_migrations', false);
         $this->app->booting(static function (Application $app): void {
             $app->make('config')->set('packman.schema.auto_load_migrations', false);

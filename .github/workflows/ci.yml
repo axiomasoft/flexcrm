@@ -1,0 +1,233 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'improve/**']
+  workflow_dispatch:
+    inputs:
+      full_acceptance:
+        description: Run the full m1-mvp gate on main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  cell-locks:
+    name: Composer manifests and cell lockfiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy: &php-strategy
+      fail-fast: false
+      matrix:
+        php: &php-versions ['8.6']
+    steps:
+      - uses: &checkout actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: &setup-php shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: &php-version ${{ matrix.php }}
+          tools: &composer-version composer:2.11.3 # docker/artifacts.lock
+          coverage: none
+      - &read-cells
+        name: Read application paths from the cell manifest
+        run: |
+          jq -er --slurpfile schema architecture/schemas/cells.schema.json '
+            $schema[0].properties.cells.items.properties.app_path.pattern as $pattern
+            | .cells | arrays | .[].app_path
+            | if type == "string" and test($pattern) then . else error("Invalid cell app_path") end
+          ' architecture/manifests/cells.json > "$RUNNER_TEMP/cell-paths"
+      - name: Validate workspace manifest and every cell lockfile
+        run: |
+          status=0
+          composer validate --strict --no-check-publish || status=$?
+          while IFS= read -r dir; do
+            echo "::group::$dir"
+            result=0
+            if [[ -f "$dir/composer.lock" ]]; then
+              composer --working-dir="$dir" validate --no-check-publish || result=$?
+            else
+              echo "::error file=$dir/composer.lock::Missing cell lockfile"
+              result=2
+            fi
+            if (( result > status )); then status=$result; fi
+            echo '::endgroup::'
+          done < "$RUNNER_TEMP/cell-paths"
+          exit "$status"
+
+  checks:
+    name: Quality and unit tests / PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy: *php-strategy
+    steps:
+      - uses: *checkout
+        with:
+          persist-credentials: false
+      - name: Validate workflows
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+      - &php-with-test-extensions
+        uses: *setup-php
+        with:
+          php-version: *php-version
+          extensions: curl, dom, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, posix, redis, sodium, xml, xmlwriter
+          coverage: none
+          tools: *composer-version
+      - name: Lint tracked PHP
+        run: make lint-php
+      - &install-tools
+        name: Install locked analysis and test tools
+        run: |
+          test -f tools/composer.lock
+          composer --working-dir=tools validate --strict
+          composer --working-dir=tools install --prefer-dist --no-interaction --no-progress
+          composer --working-dir=tools check-platform-reqs
+      - name: Check cell manifests, architecture and documentation
+        run: |
+          php tools/bin/sync-cells --check
+          php tools/bin/workspace check
+          php tools/bin/workspace providers-check
+          php tools/bin/naming-lint
+          php tools/bin/docs-check
+      - name: Analyze SDK types at level 9
+        run: tools/vendor/bin/phpstan analyse --configuration=tools/phpstan/phpstan-l9.neon --no-progress packages/sdk/src
+      - name: Test kernel, wire, outbox, SDK, discovery and CRM regressions
+        run: |
+          tools/vendor/bin/phpunit --fail-on-empty-test-suite packages/{kernel,wire,outbox,sdk}/tests/Unit \
+            tools/tests/Unit/OrphanedTestFileCheckTest.php \
+            modules/crm/VerticalHost/tests/Unit/FinanceDocumentOutboxBridgeTest.php \
+            modules/crm/Tasks/tests/Unit/TaskDagCycleAndWorkdayMathTest.php
+          # The full gate covers the RRULE case tracked in CI-STABILITY-HANDOFF.md.
+          tools/vendor/bin/phpunit --fail-on-empty-test-suite \
+            --filter '/::test_(task_duration_defaults_and_explicit_values_survive_updates|template_instantiation_and_idempotent_event_spawn|invalid_template_parent_graph_fails_before_creating_any_tasks)$/' \
+            modules/crm/Tasks/tests/Unit/TaskRruleAndDurationSecondsTest.php
+          tools/vendor/bin/phpunit --fail-on-empty-test-suite --filter testVerifiesRecordedGitTreeForPinnedCommit tools/tests/FetchPrivateTest.php
+      - name: Test acceptance suite ownership and integration settings
+        run: tools/vendor/bin/phpunit --fail-on-empty-test-suite --filter '/::testLive(Suite|Environment)/' tools/tests/Gate/GateBehaviorTest.php
+
+  postgres:
+    name: Tenant transactions / PHP ${{ matrix.php }} and PostgreSQL ${{ matrix.postgres.major }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: *php-versions
+        postgres:
+          - major: 19
+            image: pgvector/pgvector:0.8.7-pg19@sha256:89879f41d564f67b0c1462a491d16fcbc6de39ac10db17e7a4bba2138a5e0ba5
+    env:
+      FLEXCRM_PROFILE: m1-mvp
+      PG_TEST_ADMIN_PASSWORD: disposable-ci-postgres
+    services:
+      postgres:
+        image: ${{ matrix.postgres.image }}
+        env:
+          POSTGRES_PASSWORD: ${{ env.PG_TEST_ADMIN_PASSWORD }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: *checkout
+        with:
+          persist-credentials: false
+      - *php-with-test-extensions
+      - *install-tools
+      - name: Test tenant transactions against PostgreSQL
+        env:
+          EXPECTED_PG_MAJOR: ${{ matrix.postgres.major }}
+          APP_ENV: testing
+          TEST_GUARD_PREFIX: flexcrm
+          FLEXCRM_TEST_ALLOWED_DB_HOSTS: 127.0.0.1
+          PG_TEST_HOST: 127.0.0.1
+          PG_TEST_PORT: ${{ job.services.postgres.ports['5432'] }}
+          PG_TEST_ADMIN_USER: postgres
+        run: |
+          major=$(PGPASSWORD="$PG_TEST_ADMIN_PASSWORD" psql -XAt -h "$PG_TEST_HOST" -p "$PG_TEST_PORT" -U "$PG_TEST_ADMIN_USER" -d postgres \
+            -c "SELECT current_setting('server_version_num')::integer / 10000")
+          if [[ "$major" != "$EXPECTED_PG_MAJOR" ]]; then
+            echo "::error::PostgreSQL $EXPECTED_PG_MAJOR is required, got major version $major"
+            exit 1
+          fi
+          FLEXCRM_TEST_RUN_ID=$(openssl rand -hex 4)
+          export FLEXCRM_TEST_RUN_ID
+          tools/vendor/bin/phpunit --no-configuration --bootstrap packages/testing/tests/integration-bootstrap.php \
+            --do-not-cache-result --fail-on-empty-test-suite --fail-on-skipped --fail-on-incomplete --fail-on-risky \
+            --fail-on-warning --fail-on-notice --fail-on-deprecation --fail-on-phpunit-deprecation packages/kernel/tests/Integration
+
+  ci-gate:
+    name: CI gate
+    needs: [cell-locks, checks, postgres]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require all fast checks to pass
+        env:
+          CELL_LOCKS: ${{ needs.cell-locks.result }}
+          CHECKS: ${{ needs.checks.result }}
+          POSTGRES: ${{ needs.postgres.result }}
+          FULL_ACCEPTANCE: ${{ inputs.full_acceptance }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$FULL_ACCEPTANCE" == true && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::Select main when requesting full acceptance.'
+            exit 1
+          fi
+          echo "Cell locks: $CELL_LOCKS, quality and tests: $CHECKS, PostgreSQL: $POSTGRES"
+          test "$CELL_LOCKS" = success && test "$CHECKS" = success && test "$POSTGRES" = success
+
+  acceptance:
+    name: Full m1-mvp gate
+    needs: ci-gate
+    if: github.event_name == 'workflow_dispatch' && inputs.full_acceptance && github.ref == 'refs/heads/main'
+    # Restrict the organization runner group to this workflow at refs/heads/main.
+    # The runner supplies private mirrors, DB fixtures, approved N−1 baseline and release evidence.
+    runs-on:
+      group: flexcrm-acceptance
+    environment: flexcrm-acceptance
+    timeout-minutes: 60
+    env:
+      FLEXCRM_PROFILE: m1-mvp
+      CANDIDATE_SHA: ${{ github.sha }}
+    steps:
+      - uses: *checkout
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the acceptance runner's PHP
+        run: make check-php PHP_BIN=php
+      - *read-cells
+      - name: Install candidate dependencies from lockfiles
+        run: |
+          php tools/bin/fetch-private
+          mapfile -t cell_paths < "$RUNNER_TEMP/cell-paths"
+          for dir in tools "${cell_paths[@]}"; do
+            test -f "$dir/composer.lock"
+            composer --working-dir="$dir" install --prefer-dist --no-interaction --no-progress
+            composer --working-dir="$dir" check-platform-reqs
+          done
+      - name: Run the full acceptance gate
+        id: gate
+        run: tools/bin/gate --mode=full --receipt-out="$RUNNER_TEMP/gate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+      - name: Retain the gate receipt
+        if: always() && steps.gate.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-${{ github.run_id }}-${{ github.run_attempt }}.json
+          if-no-files-found: error

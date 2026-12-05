@@ -94,6 +94,87 @@ function phpunitPath(string $cell = ''): string
     throw new \RuntimeException("Isolated tools PHPUnit runner unavailable{$target}: missing tools/vendor/bin/phpunit (run composer --working-dir=tools install)");
 }
 
+function liveEnvironment(string $path): array
+{
+    $service = json($path.'/service.json');
+    $target = $service['id'] === 'central' ? 'CONTROL' : 'ACCOUNT';
+    $role = $service['db']['roles']['runtime'];
+    $password = getenv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
+    requireThat(is_string($password) && $password !== '', 'Missing component login password for '.$service['id']);
+    $autoload = $path.'/vendor/autoload.php';
+    requireThat(is_file($autoload), 'Missing Composer install for '.$service['id']);
+    $env = ['APP_ENV' => 'testing', 'TEST_SERVICE_PATH' => $path, 'TEST_FRAMEWORK_AUTOLOAD' => $autoload, 'CHASSIS_UNIT_TEST' => '0',
+        'DB_CONNECTION' => 'pgsql', 'DB_USERNAME' => $role, 'DB_PASSWORD' => $password, 'DB_URL' => ''];
+    foreach (['HOST', 'PORT', 'DATABASE', 'SSLMODE'] as $field) {
+        $value = getenv("FLEXCRM_DB_{$target}_$field");
+        if ($value !== false) {
+            $env['DB_'.$field] = $value;
+        }
+    }
+    return $env;
+}
+
+/** Split the canonical suite at cell boundaries before ParaTest discovers tests and starts its workers. */
+function liveSuiteConfigs(string $name, string $directory, string $root = ROOT): array
+{
+    requireThat(in_array($name, ['integration-packages', 'integration-modules', 'integration-tools', 'feature-apps'], true), 'Unknown live suite');
+    $root = realpath($root);
+    requireThat(is_string($root), 'Missing suite root');
+    $xml = new \DOMDocument();
+    requireThat($xml->load($root.'/phpunit.xml', LIBXML_NONET) && $xml->doctype === null, 'Invalid root PHPUnit configuration');
+    $xpath = new \DOMXPath($xml);
+    $matches = $xpath->query("/phpunit/testsuites/testsuite[@name='$name']");
+    requireThat($matches->length === 1, "Missing or duplicate live suite: $name");
+    $suite = $matches->item(0);
+    foreach ($xpath->query("/phpunit/testsuites/testsuite[@name!='$name']") as $other) {
+        $other->parentNode->removeChild($other);
+    }
+    $defaultApp = $xpath->evaluate('string(/phpunit/php/env[@name="TEST_SERVICE_PATH"]/@value)');
+    foreach ($xpath->query('/phpunit/php/env[@name="TEST_SERVICE_PATH" or @name="CHASSIS_UNIT_TEST"]') as $unitSetting) {
+        $unitSetting->parentNode->removeChild($unitSetting);
+    }
+    $xml->documentElement->setAttribute('bootstrap', $root.'/packages/testing/tests/integration-bootstrap.php');
+    $owners = [];
+    foreach (json($root.'/architecture/manifests/cells.json')['cells'] as $cell) {
+        foreach ([$cell['app_path'], ...$cell['module_dirs']] as $prefix) {
+            $owners[$prefix] = $cell['app_path'];
+        }
+    }
+    requireThat(isset($owners[$defaultApp]), 'Shared tests require a known default application');
+    $groups = [];
+    foreach ($xpath->query('*', $suite) as $entry) {
+        $path = trim($entry->textContent);
+        $absolute = realpath($root.'/'.$path);
+        requireThat(in_array($entry->nodeName, ['directory', 'file', 'exclude'], true) && is_string($absolute)
+            && str_starts_with($absolute, $root.'/'), "Invalid $name test selector: $path");
+        $relative = substr($absolute, strlen($root) + 1);
+        $app = $defaultApp;
+        if (!str_starts_with($relative, 'packages/') && !str_starts_with($relative, 'tools/')) {
+            $matched = array_unique(array_filter($owners, static fn (string $prefix): bool =>
+                $relative === $prefix || str_starts_with($relative, $prefix.'/'), ARRAY_FILTER_USE_KEY));
+            requireThat(count($matched) === 1, "Expected one cell for $name selector: $path");
+            $app = reset($matched);
+        }
+        $entry->textContent = $absolute;
+        $groups[$app][] = $suite->removeChild($entry);
+    }
+    requireThat($groups !== [], "Empty live suite: $name");
+    $configs = [];
+    foreach ($groups as $app => $entries) {
+        foreach ($entries as $entry) {
+            $suite->appendChild($entry);
+        }
+        requireThat($xpath->query('directory|file', $suite)->length > 0, "Empty $name shard for $app");
+        $config = $directory.'/'.$name.'-'.basename($app).'.xml';
+        requireThat($xml->save($config) !== false, "Cannot write $config");
+        $configs[$root.'/'.$app] = $config;
+        foreach ($entries as $entry) {
+            $suite->removeChild($entry);
+        }
+    }
+    return $configs;
+}
+
 function suiteChild(string $cell, string $name, string $directory, string $batchId, string $activeProfile): void
 {
     requireThat(in_array([$cell, $name], expectedSuites(), true), 'Unexpected suite child');
@@ -111,18 +192,7 @@ function suiteChild(string $cell, string $name, string $directory, string $batch
         $bootstrap = ROOT.'/packages/testing/tests/unit-bootstrap.php';
         $env += ['APP_PACKAGES_CACHE' => "$directory/$child/packages.php", 'APP_SERVICES_CACHE' => "$directory/$child/services.php"];
     } else {
-        $service = json($path.'/service.json');
-        $target = $cell === 'central' ? 'CONTROL' : 'ACCOUNT';
-        $role = $service['db']['roles']['runtime'];
-        $password = getenv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
-        requireThat(is_string($password) && $password !== '', "Missing component login password for $cell");
-        $env += ['CHASSIS_UNIT_TEST' => '0', 'DB_CONNECTION' => 'pgsql', 'DB_USERNAME' => $role, 'DB_PASSWORD' => $password, 'DB_URL' => ''];
-        foreach (['HOST', 'PORT', 'DATABASE', 'SSLMODE'] as $field) {
-            $value = getenv("FLEXCRM_DB_{$target}_$field");
-            if ($value !== false) {
-                $env['DB_'.$field] = $value;
-            }
-        }
+        $env = liveEnvironment($path);
         $bootstrap = ROOT.'/packages/testing/tests/integration-bootstrap.php';
     }
     foreach ($env as $key => $value) {
@@ -139,10 +209,30 @@ function suiteChild(string $cell, string $name, string $directory, string $batch
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
-    cli(static function () use ($argv): void {
-        $opts = options(array_slice($argv, 1), ['batch', 'profile', 'verify', 'out', 'run-block', 'batch-id', 'scope']);
+    cli(static function () use ($argv) {
+        $opts = options(array_slice($argv, 1), ['batch', 'profile', 'verify', 'out', 'run-block', 'batch-id', 'scope', 'live-suite', 'runner']);
         $activeProfile = profile(isset($opts['profile']) ? required($opts, 'profile') : null);
         requireThat(($opts['scope'] ?? 'p1.7') === 'p1.7', 'Unknown suite scope');
+        if (isset($opts['live-suite'])) {
+            requireThat(array_diff(array_keys($opts), ['live-suite', 'runner', 'out', 'profile']) === [], 'Unexpected live suite option');
+            $name = required($opts, 'live-suite');
+            $runner = realpath(required($opts, 'runner'));
+            $directory = realpath(required($opts, 'out'));
+            requireThat(is_string($directory) && is_dir($directory) && is_string($runner) && is_file($runner), 'Missing live suite directory or runner');
+            foreach (liveSuiteConfigs($name, $directory) as $app => $config) {
+                fwrite(STDOUT, "Running $name for ".basename($app)."\n");
+                // Every worker in this shard would inherit the same PostgreSQL database.
+                $process = proc_open([PHP_BINARY, $runner, '--processes=1', "--configuration=$config", "--testsuite=$name", '--no-coverage'],
+                    [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, ROOT, array_replace(getenv(), liveEnvironment($app)));
+                requireThat(is_resource($process), "Cannot start $name");
+                $code = proc_close($process);
+                if ($code !== 0) {
+                    return $code;
+                }
+            }
+            return 0;
+        }
+        requireThat(!isset($opts['runner']), 'A live suite is required for --runner');
         if (isset($opts['run-block'])) {
             [$cell, $name] = array_pad(explode('/', required($opts, 'run-block'), 2), 2, '');
             $directory = realpath(required($opts, 'out'));

@@ -59,6 +59,44 @@ final class FinanceDocumentOutboxBridgeTest extends TestCase
             },
         );
 
+        $doc = self::ks2Document();
+        $occurredAt = new DateTimeImmutable('2026-09-01T12:00:00Z', new DateTimeZone('UTC'));
+        $envelope = $bridge->publish($doc, $occurredAt, self::ACTOR_ID, self::ROLE_ID);
+
+        self::assertCount(1, $dispatched);
+        self::assertSame(FinanceDocumentReadyV1::EVENT_TYPE, $envelope->eventType);
+        self::assertMatchesRegularExpression('/\Ajcs-sha256-v1:[0-9a-f]{64}\z/', $envelope->payloadSha256);
+
+        $expectedUnsignedJcs = (new JcsCanonicalizer())->canonicalizeValue($doc->toUnsignedDocumentArray(), true);
+        self::assertSame(hash('sha256', $expectedUnsignedJcs), $envelope->payload['document_jcs_sha256']);
+    }
+
+    #[Test]
+    public function validatesCollectionsAndPreservesRelatedReferenceKeys(): void
+    {
+        $document = self::ks2Document();
+        $arguments = get_object_vars($document);
+        foreach ([
+            [['lines' => []], 'finance.empty_document_lines'],
+            [['lines' => [1 => $document->lines[0]]], 'finance.empty_document_lines'],
+            [['lines' => ['invalid']], 'finance.invalid_line_item'],
+            [['relatedEntityRefs' => [false]], 'finance.invalid_related_entity_ref'],
+        ] as [$changes, $expectedError]) {
+            try {
+                new FinanceDocumentReadyV1(...array_replace($arguments, $changes));
+                self::fail('Expected '.$expectedError);
+            } catch (DomainProblem $error) {
+                self::assertSame($expectedError, $error->errorCode);
+            }
+        }
+
+        $arguments['relatedEntityRefs'] = ['source' => $document->sourceEntityRef];
+        $withReference = new FinanceDocumentReadyV1(...$arguments);
+        self::assertSame(['source' => $document->sourceEntityRef->toUrn()], $withReference->toUnsignedDocumentArray()['related_entity_refs']);
+    }
+
+    private static function ks2Document(): FinanceDocumentReadyV1
+    {
         $line1 = new FinanceDocumentLineV1(
             lineNo: 1,
             itemCode: 'SMR-001',
@@ -84,7 +122,7 @@ final class FinanceDocumentOutboxBridgeTest extends TestCase
             grossMinor: 12_200_00,
         );
 
-        $doc = new FinanceDocumentReadyV1(
+        return new FinanceDocumentReadyV1(
             operationId: self::OPERATION_ID,
             idempotencyKey: hash('sha256', 'ks2-act-rev-1'),
             accountId: self::ACCOUNT_ID,
@@ -106,16 +144,6 @@ final class FinanceDocumentOutboxBridgeTest extends TestCase
             totalGrossMinor: 27_511_00,
             lines: [$line1, $line2],
         );
-
-        $occurredAt = new DateTimeImmutable('2026-09-01T12:00:00Z', new DateTimeZone('UTC'));
-        $envelope = $bridge->publish($doc, $occurredAt, self::ACTOR_ID, self::ROLE_ID);
-
-        self::assertCount(1, $dispatched);
-        self::assertSame(FinanceDocumentReadyV1::EVENT_TYPE, $envelope->eventType);
-        self::assertMatchesRegularExpression('/\Ajcs-sha256-v1:[0-9a-f]{64}\z/', $envelope->payloadSha256);
-
-        $expectedUnsignedJcs = (new JcsCanonicalizer())->canonicalizeValue($doc->toUnsignedDocumentArray(), true);
-        self::assertSame(hash('sha256', $expectedUnsignedJcs), $envelope->payload['document_jcs_sha256']);
     }
 
     #[Test]
