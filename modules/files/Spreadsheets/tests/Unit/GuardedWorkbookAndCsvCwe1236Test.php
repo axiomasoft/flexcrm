@@ -276,6 +276,99 @@ final class GuardedWorkbookAndCsvCwe1236Test extends TestCase
         }
     }
 
+    public function testMissingWorkbookRevisionProofFailsClosedOnReadDescribeAndApply(): void
+    {
+        $idle = new class implements IdleTransaction {
+            public function assertIdle(): void {}
+        };
+        $ctx = $this->makeContext('mcp', null);
+        $now = 1_700_000_000;
+
+        $read = new ReadSheetRangeQuery(
+            rangeReader: static fn (): array => ['cells' => [['r' => 0, 'c' => 0, 'v' => 'Total']]],
+            idle: $idle,
+            aeadKey: 'test-sheets-aead-key',
+            clockSeconds: static fn (): int => $now,
+        );
+        foreach ([null, 0, -1, '5'] as $revision) {
+            $missing = new ReadSheetRangeQuery(
+                rangeReader: static fn () => ['workbook_rev' => $revision, 'cells' => []],
+                idle: $idle,
+                aeadKey: 'test-sheets-aead-key',
+                clockSeconds: static fn (): int => $now,
+            );
+            $reader = $revision === null ? $read : $missing;
+            try {
+                $_ = $reader->execute(new ReadSheetRangeInput(self::NODE_ID, 's1', 'A1:A1'), $ctx);
+                self::fail('Expected 409 when the range payload has no workbook revision proof.');
+            } catch (DomainProblem $problem) {
+                self::assertSame('sheets.workbook_proof_required', $problem->errorCode);
+                self::assertSame(409, $problem->httpStatus());
+            }
+        }
+
+        $describe = new DescribeWorkbookQuery(workbookLoader: static fn (): array => [
+            'unit_id' => 'unit',
+            'sheets' => [],
+        ]);
+        try {
+            $_ = $describe->execute(new DescribeWorkbookInput(self::NODE_ID), $ctx);
+            self::fail('Expected 409 when the workbook payload has no revision proof.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('sheets.workbook_proof_required', $problem->errorCode);
+            self::assertSame(409, $problem->httpStatus());
+        }
+
+        $proven = new ReadSheetRangeQuery(
+            rangeReader: static fn (): array => ['workbook_rev' => 5, 'cells' => []],
+            idle: $idle,
+            aeadKey: 'test-sheets-aead-key',
+            clockSeconds: static fn (): int => $now,
+        );
+        $token = $proven->execute(new ReadSheetRangeInput(self::NODE_ID, 's1', 'A1:A1'), $ctx)->readToken;
+        $verifier = static fn (): bool => true;
+        $runtime = new GuardedWorkbookRuntime($idle, static function (): never {
+            self::fail('A proposal must not reach the runtime without a workbook revision proof.');
+        });
+        $input = new ApplySheetProposalInput(
+            nodeId: self::NODE_ID,
+            sheetId: 's1',
+            readToken: $token,
+            cells: [['r' => 0, 'c' => 0, 'v' => 'ok']],
+            confirmationToken: 'at1:human-approved-1',
+        );
+
+        $unwired = new ApplySheetProposalAction(
+            runtime: $runtime,
+            aeadKey: 'test-sheets-aead-key',
+            clockSeconds: static fn (): int => $now + 1,
+            approvalVerifier: $verifier,
+        );
+        $withoutRevision = new ApplySheetProposalAction(
+            runtime: $runtime,
+            stateReader: static fn (): array => ['legal_hold_active' => false],
+            aeadKey: 'test-sheets-aead-key',
+            clockSeconds: static fn (): int => $now + 1,
+            approvalVerifier: $verifier,
+        );
+        $missingWorkbook = new ApplySheetProposalAction(
+            runtime: $runtime,
+            stateReader: static fn (): ?array => null,
+            aeadKey: 'test-sheets-aead-key',
+            clockSeconds: static fn (): int => $now + 1,
+            approvalVerifier: $verifier,
+        );
+        foreach ([$unwired, $withoutRevision, $missingWorkbook] as $apply) {
+            try {
+                $_ = $apply->execute($input, $ctx);
+                self::fail('Expected 409 when the live workbook revision proof is missing.');
+            } catch (DomainProblem $problem) {
+                self::assertSame('sheets.workbook_proof_required', $problem->errorCode);
+                self::assertSame(409, $problem->httpStatus());
+            }
+        }
+    }
+
     public function testScopeProviderAndCommandMovedOutOfBootstrapProviders(): void
     {
         self::assertTrue(class_exists(SpreadsheetsScopeServiceProvider::class));

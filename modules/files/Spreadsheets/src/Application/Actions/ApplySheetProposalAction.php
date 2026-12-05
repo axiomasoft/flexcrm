@@ -89,7 +89,7 @@ final readonly class ApplySheetProposalAction
             throw SpreadsheetsProblems::fromCode('blocked_by_legal_hold', 423, detail: 'Active LegalHold blocks workbook edits.');
         }
 
-        $currentRev = (int) ($state['workbook_rev'] ?? $claims['rev']);
+        $currentRev = ReadSheetRangeQuery::requireWorkbookRevision(is_array($state) ? ($state['workbook_rev'] ?? null) : null);
         if ($currentRev !== $claims['rev']) {
             throw SpreadsheetsProblems::fromCode('version_conflict', 409, detail: 'Workbook revision changed since read_token was issued.');
         }

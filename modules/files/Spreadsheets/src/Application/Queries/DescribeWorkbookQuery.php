@@ -71,7 +71,7 @@ final readonly class DescribeWorkbookQuery
         return new DescribeWorkbookOutput(
             nodeId: strtolower($input->nodeId),
             unitId: (string) ($workbook['unit_id'] ?? ''),
-            workbookRev: max(0, (int) ($workbook['workbook_rev'] ?? 1)),
+            workbookRev: ReadSheetRangeQuery::requireWorkbookRevision($workbook['workbook_rev'] ?? null),
             sheets: $sheets,
             protectedRanges: $protectedRanges,
             legalHoldActive: (bool) ($workbook['legal_hold_active'] ?? false),

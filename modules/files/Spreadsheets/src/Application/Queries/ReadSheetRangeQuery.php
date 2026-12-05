@@ -93,7 +93,7 @@ final readonly class ReadSheetRangeQuery
             );
         }
 
-        $workbookRev = max(1, (int) ($data['workbook_rev'] ?? 1));
+        $workbookRev = self::requireWorkbookRevision($data['workbook_rev'] ?? null);
         $ttl = min(self::MAX_READ_TOKEN_TTL_SECONDS, max(1, (int) ($data['ttl_seconds'] ?? self::MAX_READ_TOKEN_TTL_SECONDS)));
         $now = $this->clockSeconds !== null ? ($this->clockSeconds)() : time();
 
@@ -192,6 +192,9 @@ final readonly class ReadSheetRangeQuery
             || ($claims['cmp'] ?? null) !== strtolower($companyId)
             || ($claims['act'] ?? null) !== strtolower($ctx->actorUserId->value)
             || ($claims['nod'] ?? null) !== strtolower($nodeId)
+            || ! is_int($claims['rev'] ?? null)
+            || $claims['rev'] < 1
+            || $claims['rev'] > 9_007_199_254_740_991
             || ! is_int($claims['iat'] ?? null)
             || ! is_int($claims['exp'] ?? null)) {
             throw SpreadsheetsProblems::fromCode('forbidden', 403, detail: 'AEAD read_token binding mismatch.');
@@ -202,6 +205,20 @@ final readonly class ReadSheetRangeQuery
         }
 
         return $claims;
+    }
+
+    /** Stored workbook revision. Missing and non-positive values are not a proof. */
+    public static function requireWorkbookRevision(mixed $revision): int
+    {
+        if (! is_int($revision) || $revision < 1 || $revision > 9_007_199_254_740_991) {
+            throw SpreadsheetsProblems::fromCode(
+                'workbook_proof_required',
+                409,
+                detail: 'A positive workbook revision proof is required.',
+            );
+        }
+
+        return $revision;
     }
 
     private static function resolveKey(string $key): string
