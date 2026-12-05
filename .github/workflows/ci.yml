@@ -88,6 +88,17 @@ jobs:
           tools: *composer-version
       - name: Lint tracked PHP
         run: make lint-php
+      - &composer-cache-dir
+        name: Resolve the Composer package cache
+        id: composer-cache
+        run: echo "dir=$(composer --working-dir=tools config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - &composer-cache
+        name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-php-${{ matrix.php }}-tools-${{ hashFiles('tools/composer.lock') }}
+          restore-keys: ${{ runner.os }}-php-${{ matrix.php }}-tools-
       - &install-tools
         name: Install locked analysis and test tools
         run: |
@@ -149,6 +160,8 @@ jobs:
         with:
           persist-credentials: false
       - *php-with-test-extensions
+      - *composer-cache-dir
+      - *composer-cache
       - *install-tools
       - name: Test tenant transactions against PostgreSQL
         env:
