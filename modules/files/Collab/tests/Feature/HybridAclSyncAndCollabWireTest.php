@@ -181,8 +181,25 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
         self::assertSame('files.node.created.v1', $created->outboxEvent);
 
         // 2. GetDocumentReadSnapshotQuery (Wire #10)
+        $unscopedSnapshot = new GetDocumentReadSnapshotQuery(
+            hubSnapshotFetcher: static fn (): array => [
+                'excerpt' => 'Original clause text',
+                'revision_id' => '01950000-0000-7000-8000-000000000033',
+            ],
+            aeadKey: 'collab-secret-key',
+            clockSeconds: static fn (): int => $now,
+        );
+        try {
+            $_ = $unscopedSnapshot->execute(new GetDocumentReadSnapshotInput(self::NODE_ID), $ctx);
+            self::fail('Expected a snapshot without a company proof to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('collab.scope_required', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
+        }
+
         $snapshotQuery = new GetDocumentReadSnapshotQuery(
             hubSnapshotFetcher: static fn (): array => [
+                'company_id' => self::COMPANY_ID,
                 'excerpt' => 'Original clause text',
                 'revision_id' => '01950000-0000-7000-8000-000000000033',
             ],
@@ -303,7 +320,11 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
 
         // 6. Negative cases for missing AEAD key and files.documents.apply_proposal
         $missingKeySnapshot = new GetDocumentReadSnapshotQuery(
-            hubSnapshotFetcher: static fn (): array => ['excerpt' => 'text', 'revision_id' => 'rev-1'],
+            hubSnapshotFetcher: static fn (): array => [
+                'company_id' => self::COMPANY_ID,
+                'excerpt' => 'text',
+                'revision_id' => 'rev-1',
+            ],
             clockSeconds: static fn (): int => $now,
         );
         try {

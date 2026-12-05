@@ -84,6 +84,11 @@ final readonly class GetDocumentReadSnapshotQuery
             throw CollabProblems::fromCode('access_denied', 403, detail: 'Actor lacks read access to collaborative document.');
         }
 
+        $snapshotCompany = is_string($snapshot['company_id'] ?? null) ? strtolower($snapshot['company_id']) : '';
+        if (! PermissionScope::isUuid($snapshotCompany) || $snapshotCompany !== strtolower($companyId)) {
+            throw CollabProblems::fromCode('scope_required', 403, detail: 'Document snapshot load requires a company proof bound to the active company.');
+        }
+
         if (($snapshot['cursor_out_of_range'] ?? false) === true) {
             throw CollabProblems::fromCode('cursor_out_of_range', 416, detail: 'Requested snapshot cursor is out of range.');
         }
