@@ -9,10 +9,14 @@ use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedWorker;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+use WeakMap;
 
 final class Kernel extends ConsoleKernel
 {
     public const string LOCK_STORE = 'central';
+
+    /** @var WeakMap<Schedule, bool>|null */
+    private static ?WeakMap $registeredSchedules = null;
 
     protected function schedule(Schedule $schedule): void
     {
@@ -21,6 +25,11 @@ final class Kernel extends ConsoleKernel
 
     public static function registerSchedule(Schedule $schedule, ?Container $container = null): void
     {
+        self::$registeredSchedules ??= new WeakMap();
+        if (isset(self::$registeredSchedules[$schedule])) {
+            return;
+        }
+        self::$registeredSchedules[$schedule] = true;
         if (method_exists(Schedule::class, 'alwaysOnOneServer')) {
             Schedule::alwaysOnOneServer();
         }

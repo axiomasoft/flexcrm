@@ -680,6 +680,10 @@ final readonly class FlexMcpScopeAuthenticator
             }
         }
 
+        $resourceRef = self::extractOptionalNonEmptyString($claims, ['resource_ref', 'tenant_resource_ref']);
+        $incarnation = self::extractOptionalNonEmptyString($claims, ['incarnation', 'tenant_incarnation']);
+        $recoveryGeneration = self::extractOptionalNonEmptyString($claims, ['recovery_generation', 'tenant_recovery_generation']);
+
         try {
             return new FlexMcpScopeContext(
                 accountId: $accountId,
@@ -702,6 +706,9 @@ final readonly class FlexMcpScopeAuthenticator
                 agentRunId: $agentRunId,
                 runTaintLevel: $runTaintLevel,
                 accountTariffStatus: $tariffStatus,
+                resourceRef: $resourceRef,
+                incarnation: $incarnation,
+                recoveryGeneration: $recoveryGeneration,
             );
         } catch (DomainException $exception) {
             throw new DomainProblem(
@@ -988,5 +995,21 @@ final readonly class FlexMcpScopeAuthenticator
         }
 
         return $normalized;
+    }
+
+    /**
+     * @param array<string, mixed> $claims
+     * @param list<string> $keys
+     */
+    private static function extractOptionalNonEmptyString(array $claims, array $keys): ?string
+    {
+        foreach ($keys as $key) {
+            $value = $claims[$key] ?? null;
+            if (is_string($value) && $value !== '') {
+                return $value;
+            }
+        }
+
+        return null;
     }
 }

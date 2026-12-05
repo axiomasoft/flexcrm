@@ -61,7 +61,9 @@ final readonly class AuditMerkleSealer
         }
         foreach ($attached as $index => $partition) {
             if ($partition->name >= $latest) {
-                return array_slice($attached, $index);
+                // Keep one preceding attached partition in the window so a late insert across
+                // a month boundary (e.g. minor wall-clock skew) is still sealed instead of orphaned.
+                return array_slice($attached, max(0, $index - 1));
             }
         }
 

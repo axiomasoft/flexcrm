@@ -84,4 +84,38 @@ final class PgBoardCardPositionAssignSprintBatchTest extends TestCase
 
         self::assertSame(0, $assigned);
     }
+
+    public function test_assign_sprint_batch_deduplicates_repeated_cards_with_last_write_wins(): void
+    {
+        $connection = $this->createMock(ConnectionInterface::class);
+        $connection->method('transactionLevel')->willReturn(1);
+        $connection->expects(self::once())
+            ->method('statement')
+            ->with(
+                self::anything(),
+                self::callback(function (array $bindings): bool {
+                    $json = json_decode((string) $bindings[4], true, 512, JSON_THROW_ON_ERROR);
+
+                    return $json === [
+                        ['entity_type' => 'sp.work_item', 'entity_id' => self::ENTITY_A, 'rank_key' => 'Z'],
+                        ['entity_type' => 'sp.work_item', 'entity_id' => self::ENTITY_B, 'rank_key' => 'W'],
+                    ];
+                }),
+            )
+            ->willReturn(true);
+
+        $assigned = (new PgBoardCardPositionRepository($connection))->assignSprintBatch(
+            self::BOARD_ID,
+            self::COMPANY_ID,
+            self::COLUMN_ID,
+            self::SPRINT_ID,
+            [
+                ['entityType' => 'sp.work_item', 'entityId' => self::ENTITY_A, 'rankKey' => 'V'],
+                ['entityType' => 'sp.work_item', 'entityId' => self::ENTITY_B, 'rankKey' => 'W'],
+                ['entityType' => 'sp.work_item', 'entityId' => self::ENTITY_A, 'rankKey' => 'Z'],
+            ],
+        );
+
+        self::assertSame(2, $assigned);
+    }
 }

@@ -176,14 +176,18 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
         }
 
         // One statement for the whole column membership. A per-card INSERT is an N+1 on sprint planning.
-        $payload = [];
+        // Deduplicate by (entity_type, entity_id) with last-write-wins so PostgreSQL ON CONFLICT DO UPDATE
+        // never fails with "cannot affect row a second time" when the same card appears twice in one batch.
+        $deduped = [];
         foreach ($cards as $card) {
-            $payload[] = [
+            $key = $card['entityType']."\0".strtolower($card['entityId']);
+            $deduped[$key] = [
                 'entity_type' => $card['entityType'],
                 'entity_id' => $card['entityId'],
                 'rank_key' => $card['rankKey'],
             ];
         }
+        $payload = array_values($deduped);
         $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $conn = $this->connection();
 

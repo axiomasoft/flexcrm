@@ -58,6 +58,9 @@ final readonly class FlexMcpScopeContext
         public ?string $agentRunId = null,
         public string $runTaintLevel = 'TRUSTED_ACTOR',
         public string $accountTariffStatus = 'active',
+        public ?string $resourceRef = null,
+        public ?string $incarnation = null,
+        public ?string $recoveryGeneration = null,
     ) {
         foreach ($this->activeRoleCapabilities as $cap) {
             if ($cap === '*' || str_starts_with($cap, 'ai.*') || str_ends_with($cap, '.*') || str_contains($cap, '*')) {

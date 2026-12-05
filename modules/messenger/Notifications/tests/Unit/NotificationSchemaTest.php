@@ -44,5 +44,8 @@ final class NotificationSchemaTest extends TestCase
         self::assertStringContainsString('recipient_id = (SELECT NULLIF(pg_catalog.current_setting(\'flexcrm.actor_id\', true), \'\')::uuid)', $sql);
         self::assertStringContainsString('CREATE POLICY ntf_preferences_read ON notifications.ntf_preferences FOR SELECT TO messenger_runtime USING', $sql);
         self::assertStringContainsString('user_id = (SELECT NULLIF(pg_catalog.current_setting(\'flexcrm.actor_id\', true), \'\')::uuid)', $sql);
+        self::assertStringContainsString('EXCEPTION WHEN unique_violation THEN', $sql);
+        self::assertStringContainsString('IF notifications.dispatch_notification_v1(', $sql);
+        self::assertMatchesRegularExpression('/suppressed AS \(\s+SELECT DISTINCT ON \(recipient, source\) fresh\.\*/', $sql);
     }
 }

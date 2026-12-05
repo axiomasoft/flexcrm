@@ -85,7 +85,7 @@ final class FolioLineLoadAndReservationListTest extends TestCase
 
     public function testSchemaMigrationCreatesTheFolioLineIndex(): void
     {
-        $migration = require dirname(__DIR__, 2).'/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php';
+        $migration = require dirname(__DIR__, 2).'/migrations/vert-hospitality/2026_12_05_000300_add_htl_folio_charges_folio_lines_index.php';
         $sql = null;
         $db = $this->createMock(ConnectionInterface::class);
         $db->expects($this->once())

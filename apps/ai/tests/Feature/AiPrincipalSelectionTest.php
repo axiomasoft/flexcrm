@@ -68,17 +68,30 @@ final class AiPrincipalSelectionTest extends TestCase
         $app->method('make')->willReturn(new class($accountId, $incarnation) {
             public function __construct(private string $accountId, private string $incarnation) {}
 
-            public function authenticate(string $requestUri, array $headers): object
+            public function authenticate(string $requestUri, array $headers): FlexMcpScopeContext
             {
-                return new class($this->accountId, $this->incarnation, 'account:'.$this->accountId) {
-                    public function __construct(
-                        public string $accountId,
-                        public string $incarnation,
-                        public string $resourceRef,
-                    ) {}
-
-                    public string $recoveryGeneration = '4';
-                };
+                return new FlexMcpScopeContext(
+                    accountId: $this->accountId,
+                    tenantDbName: 'acc_test',
+                    companyId: '01950000-0000-7000-8000-000000000002',
+                    actorId: '01950000-0000-7000-8000-000000000003',
+                    activeRoleId: '01950000-0000-7000-8000-000000000004',
+                    accountTariffSlots: [],
+                    accountTariffFeatures: [],
+                    userAppSeats: [],
+                    activeRoleCapabilities: [],
+                    agentAllowlist: null,
+                    revocationEpoch: 1,
+                    policyEpoch: 1,
+                    roleEpoch: 1,
+                    appSeatEpoch: 1,
+                    tariffSnapshotId: 'snap',
+                    hostScopeHash: str_repeat('ab', 32),
+                    authTransport: 'oauth21_bearer',
+                    resourceRef: 'account:'.$this->accountId,
+                    incarnation: $this->incarnation,
+                    recoveryGeneration: '4',
+                );
             }
         });
 

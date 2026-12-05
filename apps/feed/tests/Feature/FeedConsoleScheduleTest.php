@@ -73,6 +73,11 @@ final class FeedConsoleScheduleTest extends TestCase
             'feed:sck-outbox:relay',
             'feed:outbox:reconcile',
         ], $names);
+        self::assertCount(11, $names);
         self::assertTrue($schedule->events()[0]->onOneServer);
+
+        // Calling registerSchedule again on the same Schedule (e.g. from Kernel::schedule) must not duplicate jobs.
+        \App\Console\Kernel::registerSchedule($schedule, $app);
+        self::assertCount(11, $schedule->events());
     }
 }

@@ -75,7 +75,8 @@ final readonly class PgAuditLog implements AuditLogRepository
         if ($generated === null) {
             throw new RuntimeException('No generated audit identity.');
         }
-        $row += (array) $generated;
+        // Always override id/seq/tx_id/created_at with database-generated values so callers cannot backdate created_at.
+        $row = array_merge($row, (array) $generated);
         if (!$this->db->insert('INSERT INTO audit.sys_audit_append_receipts VALUES (?, ?, ?, ?)',
             [$operation, $row['company_id'], $row['id'], $digest])) {
             throw new RuntimeException('Unable to store the append receipt.');

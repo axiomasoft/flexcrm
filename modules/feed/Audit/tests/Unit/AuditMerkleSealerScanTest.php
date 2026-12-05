@@ -21,18 +21,18 @@ use PHPUnit\Framework\TestCase;
 
 final class AuditMerkleSealerScanTest extends TestCase
 {
-    public function testSealSkipsMonthsOlderThanTheLatestSeal(): void
+    public function testSealSkipsMonthsOlderThanTheGraceWindowBeforeLatestSeal(): void
     {
         $polled = $this->seal(latest: 'sys_audit_log_2026_06', withRow: false);
 
-        self::assertSame(['sys_audit_log_2026_06', 'sys_audit_log_2026_07'], $polled);
+        self::assertSame(['sys_audit_log_2025_12', 'sys_audit_log_2026_06', 'sys_audit_log_2026_07'], $polled);
     }
 
     public function testSealStillReadsTheLatestPartitionWhenItHasUnsealedRows(): void
     {
         $polled = $this->seal(latest: 'sys_audit_log_2026_06', withRow: true);
 
-        self::assertSame(['sys_audit_log_2026_06'], $polled);
+        self::assertSame(['sys_audit_log_2025_12', 'sys_audit_log_2026_06'], $polled);
     }
 
     public function testSealWalksEveryAttachedMonthWhenTheChainHasNoRoot(): void

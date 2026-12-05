@@ -55,7 +55,10 @@ final readonly class PgFeedStream implements FeedStreamQuery
         $rows = $db->select(self::STICKIES.", page_items AS (
                 SELECT post_id, company_id, kind, title, body_plain, published_at, requires_ack, pinned_until FROM (
                     SELECT ".self::COLUMNS."
-                    FROM unnest(COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[]) AS scope(company_id)
+                    FROM (
+                        SELECT DISTINCT company_id
+                        FROM unnest(COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[]) AS raw(company_id)
+                    ) AS scope
                     JOIN LATERAL (
                         SELECT ".self::COLUMNS." FROM feed.feed_stream_entries e
                         WHERE e.company_id = scope.company_id AND {$where}
