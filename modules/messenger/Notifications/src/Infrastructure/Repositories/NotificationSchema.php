@@ -109,6 +109,7 @@ final class NotificationSchema
     {
         DB::unprepared(<<<'SQL'
             DROP FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid);
+            DROP FUNCTION notifications.dispatch_notification_batch_v1(uuid, jsonb, boolean);
             DROP FUNCTION notifications.dispatch_notification_v1(uuid, uuid, uuid, text, text, text, jsonb, boolean);
             REVOKE USAGE ON SCHEMA audit FROM org_tree_reader;
             REVOKE USAGE ON SCHEMA notifications FROM org_tree_reader;

@@ -24,9 +24,39 @@ final readonly class PgNotifications implements Notifications
             throw new LogicException('Notification staging requires a bound transaction.');
         }
 
-        return $db->scalar('SELECT notifications.dispatch_notification_v1(?, ?, ?, ?, ?, ?, ?::jsonb, ?)',
-            [$input->source, $input->recipient, $company, $input->category, $input->urgency, $input->coalescingKey, $input->payloadJson, $publishRealtime],
-            false) === true;
+        return $this->stageBatch($company, [$input], $publishRealtime) === 1;
+    }
+
+    public function stageBatch(?string $company, array $items, bool $publishRealtime = true): int
+    {
+        $db = $this->database->connection('pgsql');
+        if ($db->transactionLevel() !== 1) {
+            throw new LogicException('Notification staging requires a bound transaction.');
+        }
+        if ($items === [] || count($items) > 500) {
+            throw new LogicException('A notification batch must contain 1 to 500 items.');
+        }
+
+        $payload = [];
+        foreach ($items as $item) {
+            if (!$item instanceof NotificationInput) {
+                throw new LogicException('Notification batch items must be normalized inputs.');
+            }
+            $payload[] = [
+                'source' => $item->source,
+                'recipient' => $item->recipient,
+                'category' => $item->category,
+                'urgency' => $item->urgency,
+                'key' => $item->coalescingKey,
+                'payload' => json_decode($item->payloadJson, false, 512, JSON_THROW_ON_ERROR),
+            ];
+        }
+
+        return (int) $db->scalar(
+            'SELECT notifications.dispatch_notification_batch_v1(?, ?::jsonb, ?)',
+            [$company, json_encode($payload, JSON_THROW_ON_ERROR), $publishRealtime],
+            false,
+        );
     }
 
     public function inbox(ScopeContext $scope, ?string $before, bool $unreadOnly): array

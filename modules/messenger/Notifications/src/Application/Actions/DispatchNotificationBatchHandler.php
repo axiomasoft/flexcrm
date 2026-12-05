@@ -29,13 +29,6 @@ final readonly class DispatchNotificationBatchHandler
         usort($items, static fn (NotificationInput $left, NotificationInput $right): int => [$left->recipient, $left->source]
             <=> [$right->recipient, $right->source]);
 
-        $accepted = 0;
-        foreach ($items as $item) {
-            if ($this->notifications->stage($company, $item, $publishRealtime)) {
-                ++$accepted;
-            }
-        }
-
-        return $accepted;
+        return $this->notifications->stageBatch($company, $items, $publishRealtime);
     }
 }

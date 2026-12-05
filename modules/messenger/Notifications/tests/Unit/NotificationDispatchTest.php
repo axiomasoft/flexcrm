@@ -50,17 +50,25 @@ final class NotificationDispatchTest extends TestCase
         }
         $stored = [];
         $repo = $this->createMock(Notifications::class);
-        $repo->expects(self::exactly(1250))->method('stage')->willReturnCallback(static function (?string $company, NotificationInput $item) use (&$stored): bool {
-            self::assertSame(self::COMPANY, $company);
-            self::assertSame('mandatory_immediate', $item->urgency);
-            self::assertNull($item->coalescingKey);
+        $repo->expects(self::exactly(3))->method('stageBatch')->willReturnCallback(
+            static function (?string $company, array $batch) use (&$stored): int {
+                self::assertSame(self::COMPANY, $company);
+                self::assertLessThanOrEqual(500, count($batch));
+                $accepted = 0;
+                foreach ($batch as $item) {
+                    self::assertInstanceOf(NotificationInput::class, $item);
+                    self::assertSame('mandatory_immediate', $item->urgency);
+                    self::assertNull($item->coalescingKey);
+                    $identity = $item->source.':'.$item->recipient;
+                    if (!isset($stored[$identity])) {
+                        $stored[$identity] = true;
+                        ++$accepted;
+                    }
+                }
 
-            $identity = $item->source.':'.$item->recipient;
-            $new = !isset($stored[$identity]);
-            $stored[$identity] = true;
-
-            return $new;
-        });
+                return $accepted;
+            },
+        );
         $dispatch = new DispatchNotificationBatchHandler($repo);
         self::assertSame(250, $dispatch->handle(self::COMPANY, array_slice($items, 0, 250)));
         self::assertSame(250, $dispatch->handle(self::COMPANY, $items));

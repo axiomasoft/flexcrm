@@ -11,6 +11,14 @@ interface Notifications
 {
     public function stage(?string $company, NotificationInput $input, bool $publishRealtime = true): bool;
 
+    /**
+     * Insert one fan-out batch. Callers already hold the transaction, so per-row
+     * inserts cannot commit independently and must not round-trip once per recipient.
+     *
+     * @param list<NotificationInput> $items
+     */
+    public function stageBatch(?string $company, array $items, bool $publishRealtime = true): int;
+
     public function inbox(ScopeContext $scope, ?string $before, bool $unreadOnly): array;
 
     public function markRead(ScopeContext $scope, ?string $id): int;
