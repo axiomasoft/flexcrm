@@ -15,16 +15,23 @@ use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningServiceProvider;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
 use FlexCrm\Modules\Billing\Infrastructure\Schedule\TarifflerDunningSyncBridge;
 use Illuminate\Database\Migrations\Migrator;
+use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use Tariffler\Core\Data\AdminProof;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Enums\OverrideAction;
+use Tenant\Composition\CompositionBuilder;
+use Tenant\Contracts\Context\ContextResolver;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Data\Context\ContextState;
+use Tenant\Data\Context\FacetBindings;
+use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Purpose;
+use Tenant\Data\Context\ResolvedIsolation;
 use Tenant\Data\Context\Selection;
-use Tenant\Data\Runtime\FrameToken;
+use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Laravel\Http\ContextRequestBoundary;
+use Tenant\Runtime\SafeTenantRuntime;
 
 // Central composes the metering port with the existing account entitlement authority.
 if (!class_exists(CentralAiMeteringAuthorityServiceProvider::class, false)) {
@@ -90,32 +97,36 @@ if (!class_exists(CentralContextBoundaryServiceProvider::class, false)) {
     {
         public function register(): void
         {
+            $this->app->singleton(TenantRuntime::class, static function (): TenantRuntime {
+                $resolver = new class implements ContextResolver {
+                    public function resolve(Selection $selection, Purpose $purpose): ResolvedIsolation
+                    {
+                        if ($selection->mode !== 'central'
+                            || $selection->identity !== null
+                            || $selection->expectedBinding !== null
+                            || $selection->expectedProfile->id !== 'central'
+                            || $selection->expectedProfile->version !== 1
+                            || $selection->extensions !== []) {
+                            throw new ContextDenied();
+                        }
+
+                        return new ResolvedIsolation(ContextState::central(), new FacetBindings([]));
+                    }
+                };
+
+                return new SafeTenantRuntime($resolver, (new CompositionBuilder([
+                    'central' => [
+                        'version' => 1,
+                        'modes' => ['central'],
+                    ],
+                ], []))->compile());
+            });
+
             $this->app->singleton(ContextRequestBoundary::class, static function ($app): ContextRequestBoundary {
-                $runtime = $app->bound(TenantRuntime::class)
-                    ? $app->make(TenantRuntime::class)
-                    : new class implements TenantRuntime {
-                        public function current(): ContextState
-                        {
-                            return ContextState::central(new Purpose('central:http'));
-                        }
-
-                        public function enter(Selection $selection, Purpose $purpose): FrameToken
-                        {
-                            return new FrameToken('central');
-                        }
-
-                        public function run(Selection $selection, Purpose $purpose, Closure $callback): mixed
-                        {
-                            return $callback($this->current());
-                        }
-
-                        public function restore(FrameToken $token): void {}
-                    };
-
                 return new ContextRequestBoundary(
-                    $runtime,
+                    $app->make(TenantRuntime::class),
                     $app,
-                    static fn (): Selection => Selection::central(),
+                    static fn (Request $request): Selection => Selection::central(new ProfileRef('central', 1)),
                 );
             });
         }
