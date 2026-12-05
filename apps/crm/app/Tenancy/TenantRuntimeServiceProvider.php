@@ -12,6 +12,7 @@ use FlexChassis\Runtime\Tenancy\TenantTransactionRunner;
 use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeAdmission;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Kernel as LaravelKernel;
@@ -57,7 +58,7 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
         QueueBoundaryFactory::registerControlCommands($this->app);
     }
 
-    private static function resolveSelection(Request $request, Application $app): Selection
+    public static function resolveSelection(Request $request, Container $app): Selection
     {
         $selection = $request->attributes->get(CalendarCredentialAdmission::class)
             ?? $request->attributes->get(UnsubscribeAdmission::class);
@@ -85,13 +86,13 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
         }
     }
 
-    private static function resolveAppAdmission(Request $request, Application $app): mixed
+    private static function resolveAppAdmission(Request $request, Container $app): mixed
     {
-        if ($app->bound('crm.tenancy.http_admission')) {
-            return ($app->make('crm.tenancy.http_admission'))($request);
+        if (!$app->bound('crm.tenancy.http_admission')) {
+            return null;
         }
 
-        return $request->attributes->get(Selection::class);
+        return ($app->make('crm.tenancy.http_admission'))($request);
     }
 
     private function configureCached(): void
