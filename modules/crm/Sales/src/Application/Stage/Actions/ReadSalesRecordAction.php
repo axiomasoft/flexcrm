@@ -34,14 +34,41 @@ final readonly class ReadSalesRecordAction
     /** @return list<array<string, mixed>> */
     public function page(SalesEntity $entity, ?string $after): array
     {
-        $auth = $this->access->prepare('crm.'.$entity->value.'.view', SalesRecordFields::readable($entity), collection: true);
+        $permission = 'crm.'.$entity->value.'.view';
+        $fields = SalesRecordFields::readable($entity);
+        $auth = $this->access->prepare($permission, $fields, collection: true);
         $records = $this->access->execute($auth, fn (): array => $this->records->page($entity, $after));
-        $visible = [];
+        $pending = [];
         foreach ($records as $record) {
             try {
-                $visible[] = $this->read($entity, $record);
+                $facts = StageTransitioner::facts($record);
+                $pending[] = [$record, $facts, $this->access->prepare($permission, $fields, resource: $facts)];
             } catch (WireError|DomainProblem $error) {
-                if (!in_array($error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode, ['authorization_denied', 'resource_not_found'], true)) {
+                if (!self::hidden($error)) {
+                    throw $error;
+                }
+            }
+        }
+        if ($pending === []) {
+            return [];
+        }
+
+        $ids = array_map(static fn (array $item): string => (string) $item[0]['id'], $pending);
+        $fresh = $this->access->execute($auth, fn (): array => $this->records->findVisibleByIds($entity, $ids));
+        $visible = [];
+        foreach ($pending as [$snapshot, $facts, $rowAuth]) {
+            try {
+                $record = $this->access->execute($rowAuth, function () use ($fresh, $snapshot, $facts): array {
+                    $current = $fresh[(string) $snapshot['id']] ?? throw SalesProblems::fromCode('resource_not_found', 404, 'The CRM record is unavailable.');
+                    if (StageTransitioner::facts($current) !== $facts) {
+                        throw SalesProblems::fromCode('authorization_changed', 409, 'The CRM record changed. Refresh and retry.');
+                    }
+
+                    return $current;
+                });
+                $visible[] = $this->fields->projectRead($rowAuth->fields, SalesRecordFields::project($entity, $record));
+            } catch (WireError|DomainProblem $error) {
+                if (!self::hidden($error)) {
                     throw $error;
                 }
             }
@@ -66,5 +93,12 @@ final readonly class ReadSalesRecordAction
         });
 
         return $this->fields->projectRead($auth->fields, SalesRecordFields::project($entity, $record));
+    }
+
+    private static function hidden(WireError|DomainProblem $error): bool
+    {
+        $code = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
+
+        return in_array($code, ['authorization_denied', 'resource_not_found'], true);
     }
 }

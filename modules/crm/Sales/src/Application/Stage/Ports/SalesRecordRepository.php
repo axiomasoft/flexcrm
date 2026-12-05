@@ -14,6 +14,14 @@ interface SalesRecordRepository
     /** @return array<string, mixed> */
     public function findVisible(SalesEntity $entity, string $id): array;
 
+    /**
+     * One visibility read for a deal-list page. Keys are record ids.
+     *
+     * @param list<string> $ids
+     * @return array<string, array<string, mixed>>
+     */
+    public function findVisibleByIds(SalesEntity $entity, array $ids): array;
+
     /** @return list<array<string, mixed>> */
     public function page(SalesEntity $entity, ?string $after): array;
 

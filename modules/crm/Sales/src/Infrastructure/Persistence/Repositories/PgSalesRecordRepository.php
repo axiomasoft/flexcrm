@@ -34,6 +34,20 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
         return $this->decode($this->salesQuery($entity)->where('id', $id)->whereNull('archived_at')->first());
     }
 
+    public function findVisibleByIds(SalesEntity $entity, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $indexed = [];
+        foreach ($this->salesQuery($entity)->whereIn('id', $ids)->whereNull('archived_at')->get() as $row) {
+            $record = $this->decode($row);
+            $indexed[(string) $record['id']] = $record;
+        }
+
+        return $indexed;
+    }
+
     public function page(SalesEntity $entity, ?string $after): array
     {
         $query = $this->salesQuery($entity)->whereNull('archived_at')->orderBy('id')->limit(50);
