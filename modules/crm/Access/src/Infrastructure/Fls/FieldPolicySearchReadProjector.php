@@ -120,10 +120,6 @@ final class FieldPolicySearchReadProjector implements SearchReadProjector
             if ($auth->companyScopeIds === []) {
                 return false;
             }
-            if ($actor->companyMode === 'scoped' || $auth->dataScope === 'holding_all'
-                || ($auth->dataScope === 'holding_subtree' && $actor->companyMode === 'holding_subtree')) {
-                return true; // P2.7 providers already apply this same visibility set.
-            }
             $companyIds = '{'.implode(',', $auth->companyScopeIds).'}';
 
             return match ($type) {
