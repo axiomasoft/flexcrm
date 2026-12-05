@@ -22,7 +22,8 @@ final readonly class WebhookDeliveryRepository
         if ($row === null) {
             return null;
         }
-        if ($row->delivery_id !== $delivery || !hash_equals($row->request_digest, $digest)) {
+        $normalized = self::normalizeDigest($digest);
+        if ($row->delivery_id !== $delivery || !hash_equals($row->request_digest, $normalized)) {
             throw new WireError('idempotency_conflict', 409, 'The webhook key already binds another request.');
         }
         if ($row->receipt === null) {
@@ -67,7 +68,7 @@ final readonly class WebhookDeliveryRepository
 
             $this->db->table(self::TABLE)->insert([
                 'tenant_key' => $tenant, 'delivery_id' => $delivery, 'idempotency_key' => $key,
-                'request_digest' => $call->inputHash->value, 'delivery_digest' => $fingerprint,
+                'request_digest' => self::normalizeDigest($call->inputHash->value), 'delivery_digest' => $fingerprint,
             ]);
             $scope = 'webhook-subscription:'.$subscription;
             $this->db->table('ai_pxm.pxm_budgets')->insertOrIgnore([
@@ -104,5 +105,10 @@ final readonly class WebhookDeliveryRepository
             ->whereNull('receipt')->update(['receipt' => json_encode($receipt, JSON_THROW_ON_ERROR)]) !== 1) {
             throw new RuntimeException('The durable webhook receipt could not be recorded.');
         }
+    }
+
+    private static function normalizeDigest(string $digest): string
+    {
+        return str_starts_with($digest, 'jcs-sha256-v1:') ? substr($digest, 14) : $digest;
     }
 }

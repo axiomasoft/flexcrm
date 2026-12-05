@@ -27,13 +27,16 @@ final readonly class SubmitExternalPackageHandler
     /** The caller supplies the approved immutable Files revision and its loaded detached signature at Tx0. */
     public function prepare(WireContext $context, string $id, string $blobRef, string $payload, string $signature): array
     {
-        $draft = $this->authorized($context, true, fn (Connection $db) => $this->row($db, $context, $id)->first());
+        if ($blobRef === '' || $payload === '' || $signature === '') {
+            throw new ConflictHttpException('An immutable package payload, signature reference, and detached UKЭП signature are required.');
+        }
+        $draft = $this->authorized($context, true, $id, fn (Connection $db) => $this->row($db, $context, $id)->first());
         if ($draft === null || $draft->status !== 'draft' || $draft->signature_blob_ref !== $blobRef
             || !hash_equals($draft->payload_sha256, hash('sha256', $payload))) {
             throw new ConflictHttpException('The uploaded package or signature reference differs from the draft.');
         }
         $thumbprint = $this->gateway->verify($context, $id, $payload, $signature);
-        $this->authorized($context, true, function (Connection $db) use ($context, $id, $blobRef, $draft): void {
+        $this->authorized($context, true, $id, function (Connection $db) use ($context, $id, $blobRef, $draft): void {
             if ($this->row($db, $context, $id)->where('status', 'draft')->where('signature_blob_ref', $blobRef)
                 ->where('payload_sha256', $draft->payload_sha256)->update(['status' => 'queued']) !== 1) {
                 throw new ConflictHttpException('The Construction draft changed during signature verification.');
@@ -44,9 +47,12 @@ final readonly class SubmitExternalPackageHandler
 
     public function execute(WireContext $context, string $id, string $payload, string $signature): string
     {
+        if ($payload === '' || $signature === '') {
+            throw new ConflictHttpException('A non-empty package payload and detached UKЭП signature are required.');
+        }
         $digest = hash('sha256', $payload);
         try {
-            $claim = $this->authorized($context, true, function (Connection $db) use ($context, $id, $digest, $signature): object {
+            $claim = $this->authorized($context, true, $id, function (Connection $db) use ($context, $id, $digest, $signature): object {
                 $query = $this->row($db, $context, $id);
                 $row = (clone $query)->lock('FOR UPDATE NOWAIT')->first() ?? throw new NotFoundHttpException();
                 if ($row->status !== 'queued' || $row->pxm_permit_id !== null || $row->signature_blob_ref === null
@@ -84,7 +90,7 @@ final readonly class SubmitExternalPackageHandler
         try {
             $status = $this->gateway->execute($context, $id, $claim->key, $claim->permit, $payload, $signature);
             if ($status === 'sent') {
-                $this->authorized($context, true, fn (Connection $db): int => $this->row($db, $context, $id)
+                $this->authorized($context, true, $id, fn (Connection $db): int => $this->row($db, $context, $id)
                     ->where('status', 'unknown_reconcile')->where('pxm_permit_id', $claim->permit)->update(['status' => 'sent']));
             }
             return $status;
@@ -93,9 +99,33 @@ final readonly class SubmitExternalPackageHandler
         }
     }
 
+    /**
+     * End-to-end submission entrypoint used by MCP `construction.external.submit_package`:
+     * verifies per-package authorization and UKЭП signature, queues if still draft, then claims and dispatches.
+     *
+     * @return array{submission_id: string, status: string}
+     */
+    public function dispatchSignedPackage(
+        WireContext $context,
+        string $id,
+        string $blobRef,
+        string $payload,
+        string $signature,
+        bool $alreadyQueued = false,
+    ): array {
+        if (!$alreadyQueued) {
+            $this->prepare($context, $id, $blobRef, $payload, $signature);
+        }
+
+        return [
+            'submission_id' => $id,
+            'status' => $this->execute($context, $id, $payload, $signature),
+        ];
+    }
+
     public function reconcile(WireContext $context, string $id): string
     {
-        $row = $this->authorized($context, false, fn (Connection $db) => $this->row($db, $context, $id)
+        $row = $this->authorized($context, false, $id, fn (Connection $db) => $this->row($db, $context, $id)
             ->where('status', 'unknown_reconcile')->first()) ?? throw new NotFoundHttpException();
         if ($row->pxm_permit_id === null || $row->pxm_operation_id !== $id) {
             throw new ConflictHttpException('The submission has no reconciliation identity.');
@@ -103,14 +133,24 @@ final readonly class SubmitExternalPackageHandler
         return $this->gateway->reconcile($context, $id, $row->idempotency_key, $row->pxm_permit_id);
     }
 
-    private function authorized(WireContext $context, bool $submit, Closure $work): mixed
+    private function authorized(WireContext $context, bool $submit, string $submissionId, Closure $work): mixed
     {
         if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai'
-            || $context->scopeMode !== ScopeMode::Scoped || $context->scopeId === null) {
+            || $context->scopeMode !== ScopeMode::Scoped || $context->scopeId === null
+            || !UuidV7::isValid($submissionId)) {
             throw new AuthorizationException();
         }
-        $authorization = $this->access->prepare($submit ? 'cns.external.submit' : 'cns.external.view', [],
-            'vert.construction.external_submit', $submit ? [] : null);
+        $authorization = $this->access->prepare(
+            $submit ? 'cns.external.submit' : 'cns.external.view',
+            [],
+            'vert.construction.external_submit',
+            $submit ? ['submission_id' => $submissionId] : null,
+            resource: [
+                'entity_type' => 'vert_construction.cns_external_submissions',
+                'entity_id' => $submissionId,
+                'company_id' => $context->scopeId,
+            ],
+        );
         if ($authorization->accountId !== $context->accountId || $authorization->companyId !== $context->scopeId
             || $authorization->actorId !== $context->actorId || $authorization->activeRoleId !== $context->activeRoleId
             || $authorization->activeRoleSlug !== $context->activeRoleSlug || $authorization->roleRevision !== $context->roleRevision

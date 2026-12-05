@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Modules\Messenger\Presentation\Wire\AppendStructuredBlocksWireController;
 use FlexCrm\Modules\Messenger\Presentation\Wire\MessengerErasureWireController;
 use FlexCrm\Modules\Notifications\Presentation\Wire\NotificationDispatchWireController;
 use Illuminate\Routing\Route;
@@ -23,3 +24,7 @@ $router->getRoutes()->add((new Route(['GET'], ltrim(MessengerErasureWireControll
 $dispatchAction = NotificationDispatchWireController::class.'@__invoke';
 $router->getRoutes()->add((new Route(['POST'], ltrim(NotificationDispatchWireController::PATH, '/'),
     ['uses' => $dispatchAction, 'controller' => $dispatchAction, 'middleware' => ['api']]))->setRouter($router)->setContainer($app));
+
+$appendBlocksAction = AppendStructuredBlocksWireController::class.'@__invoke';
+$router->getRoutes()->add((new Route(['POST'], ltrim(AppendStructuredBlocksWireController::PATH, '/'),
+    ['uses' => $appendBlocksAction, 'controller' => $appendBlocksAction, 'middleware' => ['api']]))->setRouter($router)->setContainer($app));

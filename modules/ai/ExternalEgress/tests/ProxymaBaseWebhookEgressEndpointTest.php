@@ -135,6 +135,58 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
         self::assertSame(200, $second->status);
         self::assertTrue($second->replayed);
         self::assertEquals($receipt + ['receipt_sha256' => $hash, 'replayed' => true], (array) $second->data);
+
+        $stored = $this->runtimeConnection()->transaction(function () use ($key): ?object {
+            $db = $this->runtimeConnection();
+            $db->selectOne(
+                "SELECT set_config('flexcrm.account_id', ?, true), set_config('flexcrm.company_id', ?, true)",
+                [$this->context->accountId, $this->context->scopeId], false,
+            );
+
+            return $db->table('ai_pxm.webhook_delivery_receipts')
+                ->where('tenant_key', $this->context->accountId.':'.$this->context->scopeId)
+                ->where('idempotency_key', $key)
+                ->first();
+        });
+        self::assertNotNull($stored);
+        self::assertSame($payload['headers']['FlexCrm-Delivery-Id'], $stored->delivery_id);
+        self::assertSame(64, strlen((string) $stored->request_digest));
+        $storedReceipt = json_decode((string) $stored->receipt, true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($hash, $storedReceipt['receipt_sha256']);
+        self::assertSame(self::PIN, $storedReceipt['pinned_ip']);
+    }
+
+    public function test_signed_post_rejects_replayed_wire_nonce(): void
+    {
+        $payload = $this->payload(self::URL);
+        $this->fakeOrigin($payload['headers'], 204);
+        $operation = new WireOperation(WebhookProxymaWireEndpoint::OPERATION, 'POST', WebhookProxymaWireEndpoint::PATH);
+        $sender = $this->sender('feed');
+        $signed = $sender->request(
+            $operation,
+            $this->context,
+            (string) Str::uuid7(),
+            (string) Str::uuid7(),
+            json_encode($payload, JSON_THROW_ON_ERROR),
+            10_000,
+            self::TRACE,
+        );
+
+        $firstResp = $this->call($signed->method, $signed->path,
+            server: $this->transformHeadersToServerVars($signed->headers), content: $signed->body);
+        $first = $sender->verifyResponse($signed, 'ai', new WireResponse(
+            $firstResp->getStatusCode(), $firstResp->headers->all(), $firstResp->getContent(),
+        ))->result;
+        self::assertSame(200, $first->status);
+
+        // Replaying the exact same signed Wire request reuses the Wire nonce and must fail closed with 409.
+        $replayResp = $this->call($signed->method, $signed->path,
+            server: $this->transformHeadersToServerVars($signed->headers), content: $signed->body);
+        $replay = $sender->verifyResponse($signed, 'ai', new WireResponse(
+            $replayResp->getStatusCode(), $replayResp->headers->all(), $replayResp->getContent(),
+        ))->result;
+        self::assertSame(409, $replay->status);
+        self::assertSame('wire_replay_detected', $replay->problem->error_code);
     }
 
     public function test_signed_post_requires_feed_and_a_scoped_company_in_the_deployed_tenant(): void
@@ -257,7 +309,11 @@ final class ProxymaBaseWebhookEgressEndpointTest extends ServiceComponentTestCas
     {
         $operation = new WireOperation(WebhookProxymaWireEndpoint::OPERATION, 'POST', WebhookProxymaWireEndpoint::PATH);
         $sender = $this->sender($claimOverrides['issuer_cell'] ?? 'feed');
-        $context = WireContext::fromClaims(array_replace($this->context->claims(), $claimOverrides), $sender->headers);
+        $context = WireContext::fromClaims(array_replace(
+            $this->context->claims(),
+            ['nonce' => bin2hex(random_bytes(16))],
+            $claimOverrides,
+        ), $sender->headers);
         $request = $sender->request($operation, $context, (string) Str::uuid7(), $key,
             json_encode($payload, JSON_THROW_ON_ERROR), 10_000, self::TRACE);
         $response = $this->call($request->method, $request->path,

@@ -14,5 +14,7 @@ final readonly class AppendStructuredBlocksInput
         public string $channelId,
         public string $clientMessageId,
         public array $blocksJson,
+        public string $space = 'default',
+        public ?string $runId = null,
     ) {}
 }

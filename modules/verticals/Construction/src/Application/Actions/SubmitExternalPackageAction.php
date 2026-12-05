@@ -51,7 +51,7 @@ final readonly class SubmitExternalPackageOutput
 final readonly class SubmitExternalPackageAction
 {
     /**
-     * @param ?Closure(string, string, string, string): array{submission_id: string, status: string} $packageDispatcher
+     * @param ?Closure(string, string, string, string, OperationContext): array{submission_id: string, status: string} $packageDispatcher
      */
     public function __construct(
         private ?Closure $packageDispatcher = null,
@@ -65,6 +65,15 @@ final readonly class SubmitExternalPackageAction
                 category: ProblemCategory::EntitlementRequired,
                 errorCode: 'entitlements.app_seat_required',
                 detail: 'Submitting external packages requires an app:construction or app:construction_external seat.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ($ctx->companyMode !== 'scoped') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'construction.scoped_company_required',
+                detail: 'Submitting external packages requires a single scoped company context.',
                 httpStatusOverride: 403,
             );
         }
@@ -83,7 +92,7 @@ final readonly class SubmitExternalPackageAction
             );
         }
 
-        $res = ($this->packageDispatcher)($ctx->accountId->value, $companyId, $in->ks2ActId, $in->recipientParticipantId);
+        $res = ($this->packageDispatcher)($ctx->accountId->value, $companyId, $in->ks2ActId, $in->recipientParticipantId, $ctx);
 
         return new SubmitExternalPackageOutput(
             submissionId: $res['submission_id'],

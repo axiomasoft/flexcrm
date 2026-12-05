@@ -424,7 +424,8 @@ final class FpmChildHygieneGuard
             }
         }
 
-        if (method_exists($client, 'client')) {
+        if (method_exists($client, 'client')
+            && (new \ReflectionMethod($client, 'client'))->getNumberOfRequiredParameters() === 0) {
             $inner = $client->client();
             if (is_object($inner) && $inner !== $client && $this->isPersistentRedisClient($inner)) {
                 return true;
