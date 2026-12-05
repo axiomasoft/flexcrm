@@ -47,16 +47,26 @@ final readonly class AppendStructuredBlocksAction
     #[\NoDiscard]
     public function execute(AppendStructuredBlocksInput $input, OperationContext $ctx): AppendStructuredBlocksOutput
     {
+        return $this->executeInSpace($input, $ctx, 'default', null);
+    }
+
+    #[\NoDiscard]
+    public function executeInSpace(
+        AppendStructuredBlocksInput $input,
+        OperationContext $ctx,
+        string $space = 'default',
+        ?string $runId = null,
+    ): AppendStructuredBlocksOutput {
         if (!Uuid::isValid($input->channelId) || trim($input->clientMessageId) === '' || strlen($input->clientMessageId) > 128
             || $input->blocksJson === []) {
             throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_structured_blocks', 'Structured blocks payload is invalid.');
         }
 
-        if (!in_array($input->space, self::ALLOWED_SPACES, true)) {
-            throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_space', sprintf('Chatom space "%s" is not allowed.', $input->space));
+        if (!in_array($space, self::ALLOWED_SPACES, true)) {
+            throw new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_space', sprintf('Chatom space "%s" is not allowed.', $space));
         }
 
-        if ($input->runId !== null && (!Uuid::isValid($input->runId) || $input->runId === $input->channelId)) {
+        if ($runId !== null && (!Uuid::isValid($runId) || $runId === $input->channelId)) {
             throw new DomainProblem(
                 ProblemCategory::Authorization,
                 'messenger.unverified_run_channel_binding',
@@ -67,7 +77,7 @@ final readonly class AppendStructuredBlocksAction
         $decodedBlocks = $this->decodeAndValidateBlocks($input->blocksJson);
         $fallbackBody = json_encode($decodedBlocks, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-        if ($input->space === 'default') {
+        if ($space === 'default') {
             if ($this->defaultChat === null || $this->channels === null) {
                 throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.chat_unavailable', 'Default chat gateway or channel repository is unavailable.');
             }
@@ -79,7 +89,7 @@ final readonly class AppendStructuredBlocksAction
                 $fallbackBody,
                 $decodedBlocks,
                 $input->clientMessageId,
-                $input->runId,
+                $runId,
             );
         } else {
             if ($this->chat === null) {
@@ -87,11 +97,11 @@ final readonly class AppendStructuredBlocksAction
             }
 
             $metadata = ['blocks' => $decodedBlocks];
-            if ($input->runId !== null) {
-                $metadata['run_id'] = $input->runId;
+            if ($runId !== null) {
+                $metadata['run_id'] = $runId;
             }
             $message = $this->chat->sendToSpace(
-                $input->space,
+                $space,
                 $ctx->actorUserId->value,
                 $input->channelId,
                 $fallbackBody,

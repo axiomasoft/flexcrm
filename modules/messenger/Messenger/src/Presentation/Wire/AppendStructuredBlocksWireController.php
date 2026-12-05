@@ -102,9 +102,11 @@ final readonly class AppendStructuredBlocksWireController
 
                 $ctx = $this->operationContext($call, $scope);
                 try {
-                    $output = $this->action->execute(
-                        new AppendStructuredBlocksInput($channelId, $clientMessageId, $blocksJson, $space, $runId),
+                    $output = $this->action->executeInSpace(
+                        new AppendStructuredBlocksInput($channelId, $clientMessageId, $blocksJson),
                         $ctx,
+                        $space,
+                        $runId,
                     );
                 } catch (DomainProblem $problem) {
                     throw new WireError($problem->errorCode, $problem->httpStatus(), $problem->getMessage());

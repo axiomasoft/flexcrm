@@ -122,6 +122,11 @@ namespace {
             }
         }, true, false);
 
+        $existing = \Illuminate\Container\Container::getInstance();
+        if ($existing instanceof \Illuminate\Foundation\Application && $existing->hasBeenBootstrapped()) {
+            return;
+        }
+
         if (class_exists(\Illuminate\Foundation\Application::class)) {
             $app = new \Illuminate\Foundation\Application($root);
             $app->instance(\Illuminate\Foundation\Application::class, $app);
