@@ -242,6 +242,11 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
                 return null;
             }
 
+            public function findActiveForCompany(array $typeKeys, ?string $companyId): array
+            {
+                return [];
+            }
+
             public function insert(array $record): array
             {
                 return ['record' => $record, 'created' => false];

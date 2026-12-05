@@ -92,10 +92,17 @@ final readonly class SearchEntitiesQuery
         ]);
 
         $filterHits = function () use ($records, $input, $ctx): array {
-            $candidates = [];
+            $entries = [];
             foreach ($records as $record) {
-                $entry = SearchDocumentEntry::fromRecord($record);
-                if ($this->types->find($entry->ref->type->value, $ctx->activeCompanyId->value) !== null) {
+                $entries[] = SearchDocumentEntry::fromRecord($record);
+            }
+            $visibleTypes = $this->types->findVisible(
+                array_map(static fn (SearchDocumentEntry $entry): string => $entry->ref->type->value, $entries),
+                $ctx->activeCompanyId->value,
+            );
+            $candidates = [];
+            foreach ($entries as $entry) {
+                if (isset($visibleTypes[$entry->ref->type->value])) {
                     $candidates[$entry->urn()] ??= $entry;
                 }
             }

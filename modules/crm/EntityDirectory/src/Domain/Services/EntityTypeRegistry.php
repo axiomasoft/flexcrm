@@ -127,6 +127,58 @@ final class EntityTypeRegistry implements EntityAccessAdapterRegistry
     }
 
     /**
+     * Types among `$typeKeys` that are visible to the company.
+     *
+     * AOT keys resolve from memory. Runtime keys share one catalog read with the same company predicate as
+     * {@see EntityTypeCatalogRepository::listActive()}; the result is not cached on this registry.
+     *
+     * @param list<string> $typeKeys
+     * @return array<string, RegisteredEntityType>
+     */
+    #[\NoDiscard]
+    public function findVisible(array $typeKeys, ?string $companyId): array
+    {
+        $wanted = [];
+        foreach ($typeKeys as $typeKey) {
+            if (! is_string($typeKey) || $typeKey === '' || isset($wanted[$typeKey])) {
+                continue;
+            }
+            $wanted[$typeKey] = true;
+        }
+        if ($wanted === []) {
+            return [];
+        }
+
+        $resolved = [];
+        $runtimeKeys = [];
+        $aot = $this->aotTypes();
+        foreach (array_keys($wanted) as $typeKey) {
+            if (isset($aot[$typeKey])) {
+                if ($aot[$typeKey]->isVisibleTo($companyId)) {
+                    $resolved[$typeKey] = $aot[$typeKey];
+                }
+                continue;
+            }
+            if (preg_match(RegisteredEntityType::RUNTIME_KEY_PATTERN, $typeKey) === 1) {
+                $runtimeKeys[] = $typeKey;
+            }
+        }
+        if ($runtimeKeys === []) {
+            return $resolved;
+        }
+
+        foreach ($this->catalog->findActiveForCompany($runtimeKeys, $companyId) as $record) {
+            $runtime = RegisteredEntityType::fromCatalogRecord($record);
+            $key = $runtime->typeKey->value;
+            if (isset($wanted[$key]) && ! isset($aot[$key]) && $runtime->isVisibleTo($companyId)) {
+                $resolved[$key] = $runtime;
+            }
+        }
+
+        return $resolved;
+    }
+
+    /**
      * Validates that a runtime `sp.<slug>` key is well-formed and not yet taken by any tier.
      */
     #[\NoDiscard]

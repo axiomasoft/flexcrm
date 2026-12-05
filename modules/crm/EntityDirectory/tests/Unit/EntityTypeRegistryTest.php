@@ -8,12 +8,20 @@ use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeInput;
+use FlexCrm\Modules\EntityDirectory\Application\Queries\SearchEntitiesInput;
+use FlexCrm\Modules\EntityDirectory\Application\Queries\SearchEntitiesQuery;
+use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
+use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityAccessAdapter;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\IdempotencyKeyStore;
+use FlexCrm\Modules\EntityDirectory\Domain\Contracts\SearchReadProjector;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\RegisteredEntityType;
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityTypeCatalogRepository;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
+use FlexCrm\Sdk\Entity\EntityAccessDecision;
+use FlexCrm\Sdk\Entity\EntityRef;
+use FlexCrm\Sdk\Entity\EntitySummaryItem;
 use FlexCrm\Sdk\Entity\EntityTypeContributor;
 use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
@@ -42,6 +50,17 @@ final class EntityTypeRegistryTest extends TestCase
 
     /** @var list<string> */
     private array $statements = [];
+
+    /** @var list<array<array-key, mixed>> */
+    private array $statementBindings = [];
+
+    private const string RUNTIME_A = '0194f3a0-0300-7000-8000-0000000000a1';
+
+    private const string RUNTIME_B = '0194f3a0-0300-7000-8000-0000000000a2';
+
+    private const string RUNTIME_C = '0194f3a0-0300-7000-8000-0000000000a3';
+
+    private const string RUNTIME_D = '0194f3a0-0300-7000-8000-0000000000a4';
 
     public function test_merges_aot_and_runtime_sp_types(): void
     {
@@ -82,6 +101,118 @@ final class EntityTypeRegistryTest extends TestCase
         self::assertNotNull($registry->find('tasks.task', self::OTHER_COMPANY));
         self::assertArrayNotHasKey('sp.contract', $registry->typesFor(self::OTHER_COMPANY));
         self::assertNull($registry->find('unknown.thing', self::COMPANY));
+    }
+
+    public function test_search_and_summary_load_runtime_types_once_per_batch(): void
+    {
+        $catalog = new PgEntityTypeCatalogRepository($this->catalogConnection());
+        $adapter = new class implements EntityAccessAdapter {
+            public function supportedTypes(): array
+            {
+                return ['sp.*'];
+            }
+
+            public function resolveAccess(array $items, OperationContext $ctx): array
+            {
+                $out = [];
+                foreach ($items as $item) {
+                    $out[(new EntityRef($item->type, $item->id))->toUrn()] = new EntityAccessDecision(
+                        $item->type,
+                        $item->id,
+                        true,
+                        ['view'],
+                        1,
+                        'open',
+                        null,
+                    );
+                }
+
+                return $out;
+            }
+
+            public function exists(array $refs, OperationContext $ctx): array
+            {
+                return [];
+            }
+
+            public function summaries(array $refs, OperationContext $ctx): array
+            {
+                $out = [];
+                foreach ($refs as $ref) {
+                    $out[$ref->toUrn()] = new EntitySummaryItem($ref, 'Card '.$ref->id->value, null, null, '2026-12-03T10:00:00Z', 1);
+                }
+
+                return $out;
+            }
+        };
+        $registry = new EntityTypeRegistry([self::coreContributor()], $catalog, [$adapter]);
+        $action = new RegisterRuntimeEntityTypeAction($registry, $catalog, self::unusedIdempotency());
+        $contract = $action->execute(new RegisterRuntimeEntityTypeInput('contract', 'Contract', 'Contracts'), $this->context());
+        $invoice = $action->execute(new RegisterRuntimeEntityTypeInput('invoice', 'Invoice', 'Invoices'), $this->context());
+        $foreign = $action->execute(new RegisterRuntimeEntityTypeInput('foreign', 'Foreign', 'Foreigns'), $this->context(self::OTHER_COMPANY));
+        self::assertSame('sp.contract', $contract->typeKey);
+        self::assertSame('sp.invoice', $invoice->typeKey);
+        self::assertSame('sp.foreign', $foreign->typeKey);
+
+        $projector = new class([
+            ['entity_type' => 'sp.contract', 'entity_id' => self::RUNTIME_A, 'company_id' => self::COMPANY, 'title' => 'Contract A', 'score' => 1.0, 'matched_via' => 'tsv_public'],
+            ['entity_type' => 'sp.contract', 'entity_id' => self::RUNTIME_B, 'company_id' => self::COMPANY, 'title' => 'Contract B', 'score' => 0.9, 'matched_via' => 'tsv_public'],
+            ['entity_type' => 'sp.invoice', 'entity_id' => self::RUNTIME_C, 'company_id' => self::COMPANY, 'title' => 'Invoice C', 'score' => 0.8, 'matched_via' => 'trgm'],
+            ['entity_type' => 'sp.foreign', 'entity_id' => self::RUNTIME_D, 'company_id' => self::OTHER_COMPANY, 'title' => 'Foreign D', 'score' => 0.7, 'matched_via' => 'tsv_public'],
+        ]) implements SearchReadProjector {
+            /**
+             * @param list<array{entity_type: string, entity_id: string, company_id: string, title: string, score: float, matched_via: string}> $hits
+             */
+            public function __construct(private array $hits) {}
+
+            public function search(array $query): array
+            {
+                return $this->hits;
+            }
+
+            public function upsert(array $document): void {}
+        };
+        $authority = new EntityAuthorityService($registry, null, static fn (): int => 1);
+        $query = new SearchEntitiesQuery($projector, $authority, $registry);
+
+        $this->statements = [];
+        $this->statementBindings = [];
+        $result = $query->execute(new SearchEntitiesInput('contract', [], 10), $this->context());
+
+        self::assertSame([
+            ['type' => 'sp.contract', 'id' => self::RUNTIME_A, 'title' => 'Contract A', 'matched_via' => 'tsv_public', 'redacted_badge' => false],
+            ['type' => 'sp.contract', 'id' => self::RUNTIME_B, 'title' => 'Contract B', 'matched_via' => 'tsv_public', 'redacted_badge' => false],
+            ['type' => 'sp.invoice', 'id' => self::RUNTIME_C, 'title' => 'Invoice C', 'matched_via' => 'trgm', 'redacted_badge' => false],
+        ], $result->toArray()['hits']);
+        $batched = $this->batchedTypeReads();
+        self::assertCount(2, $batched, 'Search filtering and authority resolution each load the batch once.');
+        self::assertSame('{sp.contract,sp.invoice,sp.foreign}', $batched[0][0]);
+        self::assertSame(self::COMPANY, $batched[0][1]);
+        self::assertSame('{sp.contract,sp.invoice}', $batched[1][0]);
+        self::assertSame(self::COMPANY, $batched[1][1]);
+        foreach ($this->statements as $sql) {
+            if (str_contains($sql, 'type_key = ANY')) {
+                self::assertStringContainsString('c.is_active = true', $sql);
+                self::assertStringContainsString('(c.company_id IS NULL OR c.company_id = ?::uuid)', $sql);
+            }
+            self::assertStringNotContainsString('WHERE c.type_key = ?', $sql);
+        }
+
+        $this->statements = [];
+        $this->statementBindings = [];
+        $summaries = $authority->summaries([
+            EntityRef::of('sp.contract', self::RUNTIME_A),
+            EntityRef::of('sp.contract', self::RUNTIME_B),
+            EntityRef::of('sp.invoice', self::RUNTIME_C),
+        ], $this->context());
+        self::assertSame(
+            ['Card '.self::RUNTIME_A, 'Card '.self::RUNTIME_B, 'Card '.self::RUNTIME_C],
+            array_map(static fn (array $row): ?string => $row['summary']?->title, $summaries),
+        );
+        self::assertCount(2, $this->batchedTypeReads(), 'Summary batches must not query the catalog per entity.');
+        foreach ($this->statements as $sql) {
+            self::assertStringNotContainsString('WHERE c.type_key = ?', $sql);
+        }
     }
 
     public function test_rejects_duplicate_and_invalid_keys(): void
@@ -200,13 +331,28 @@ final class EntityTypeRegistryTest extends TestCase
         };
     }
 
-    private function context(): OperationContext
+    /**
+     * @return list<array<array-key, mixed>>
+     */
+    private function batchedTypeReads(): array
+    {
+        $reads = [];
+        foreach ($this->statements as $index => $sql) {
+            if (str_contains($sql, 'type_key = ANY')) {
+                $reads[] = $this->statementBindings[$index];
+            }
+        }
+
+        return $reads;
+    }
+
+    private function context(string $companyId = self::COMPANY): OperationContext
     {
         return new OperationContext(
             accountId: UuidV7::fromString(self::ACCOUNT),
-            activeCompanyId: UuidV7::fromString(self::COMPANY),
+            activeCompanyId: UuidV7::fromString($companyId),
             companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY],
+            visibleCompanyIds: [$companyId],
             actorUserId: UuidV7::fromString(self::ACTOR),
             activeRoleId: UuidV7::fromString(self::ROLE),
             orgScopeLtree: null,
@@ -227,6 +373,7 @@ final class EntityTypeRegistryTest extends TestCase
     {
         $rows = &$this->catalogRows;
         $log = &$this->statements;
+        $bindingsLog = &$this->statementBindings;
         $handler = static function (string $sql, array $bindings) use (&$rows): mixed {
             if (str_contains($sql, 'INSERT INTO entities.entity_type_catalog')) {
                 [$key, $kind, $prefix, $company, $active, $version, $cell, $module, $singular, $plural, $slot, $seat, $caps, $actor] = $bindings;
@@ -245,6 +392,19 @@ final class EntityTypeRegistryTest extends TestCase
             if (str_contains($sql, 'WHERE c.type_key = ?')) {
                 return $rows[$bindings[0]] ?? null;
             }
+            if (str_contains($sql, 'type_key = ANY')) {
+                $company = $bindings[1] ?? null;
+                $keys = array_values(array_filter(explode(',', trim((string) ($bindings[0] ?? ''), '{}'))));
+                $visible = [];
+                foreach ($keys as $key) {
+                    $row = $rows[$key] ?? null;
+                    if (is_object($row) && $row->is_active === true && ($row->company_id === null || $row->company_id === $company)) {
+                        $visible[] = $row;
+                    }
+                }
+
+                return $visible;
+            }
             if (str_contains($sql, 'WHERE c.is_active = true')) {
                 $company = $bindings[0];
                 $visible = array_filter($rows, static fn (object $row): bool => $row->is_active === true && ($row->company_id === null || $row->company_id === $company));
@@ -256,16 +416,21 @@ final class EntityTypeRegistryTest extends TestCase
             throw new RuntimeException('Unexpected SQL: '.$sql);
         };
 
-        return new class($handler, $log) implements ConnectionInterface {
+        return new class($handler, $log, $bindingsLog) implements ConnectionInterface {
             /** @var list<string> */
             private array $log;
 
+            /** @var list<array<array-key, mixed>> */
+            private array $bindingsLog;
+
             /**
              * @param list<string> $log
+             * @param list<array<array-key, mixed>> $bindingsLog
              */
-            public function __construct(private readonly Closure $handler, array &$log)
+            public function __construct(private readonly Closure $handler, array &$log, array &$bindingsLog)
             {
                 $this->log = &$log;
+                $this->bindingsLog = &$bindingsLog;
             }
 
             public function getDatabaseName(): string
@@ -286,6 +451,7 @@ final class EntityTypeRegistryTest extends TestCase
             public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
             {
                 $this->log[] = (string) $query;
+                $this->bindingsLog[] = $bindings;
 
                 return ($this->handler)((string) $query, $bindings);
             }
@@ -298,6 +464,7 @@ final class EntityTypeRegistryTest extends TestCase
             public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
             {
                 $this->log[] = (string) $query;
+                $this->bindingsLog[] = $bindings;
                 $rows = ($this->handler)((string) $query, $bindings);
 
                 return is_array($rows) ? $rows : [];

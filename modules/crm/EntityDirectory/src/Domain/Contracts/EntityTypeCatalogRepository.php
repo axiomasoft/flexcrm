@@ -43,6 +43,15 @@ interface EntityTypeCatalogRepository
     public function find(string $typeKey): ?array;
 
     /**
+     * Active rows for the given keys, visible to the company (`company_id = $companyId` or account-wide
+     * `company_id IS NULL`). One statement for the whole set; search and authority batches must not query per entity.
+     *
+     * @param list<string> $typeKeys
+     * @return list<EntityTypeCatalogRecord>
+     */
+    public function findActiveForCompany(array $typeKeys, ?string $companyId): array;
+
+    /**
      * Inserts a catalog row (`ON CONFLICT (type_key) DO NOTHING`); `created = false` means the key is already taken.
      *
      * @param EntityTypeCatalogRecord $record

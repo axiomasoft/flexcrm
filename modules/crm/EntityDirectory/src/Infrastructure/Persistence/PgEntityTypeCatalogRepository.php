@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence;
 
 use Closure;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityTypeCatalogRepository;
+use FlexCrm\Sdk\Entity\EntityTypeKey;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -59,6 +60,39 @@ final readonly class PgEntityTypeCatalogRepository implements EntityTypeCatalogR
         );
 
         return is_object($row) ? self::hydrate($row) : null;
+    }
+
+    public function findActiveForCompany(array $typeKeys, ?string $companyId): array
+    {
+        $keys = [];
+        foreach ($typeKeys as $typeKey) {
+            if (! is_string($typeKey) || preg_match(EntityTypeKey::PATTERN, $typeKey) !== 1 || isset($keys[$typeKey])) {
+                continue;
+            }
+            $keys[$typeKey] = true;
+        }
+        if ($keys === []) {
+            return [];
+        }
+
+        $rows = $this->connection()->select(
+            'SELECT '.self::COLUMNS.'
+             FROM entities.entity_type_catalog AS c
+             WHERE c.type_key = ANY (?::text[])
+               AND c.is_active = true
+               AND (c.company_id IS NULL OR c.company_id = ?::uuid)',
+            ['{'.implode(',', array_keys($keys)).'}', $companyId],
+            false,
+        );
+
+        $records = [];
+        foreach ($rows as $row) {
+            if (is_object($row)) {
+                $records[] = self::hydrate($row);
+            }
+        }
+
+        return $records;
     }
 
     public function insert(array $record): array

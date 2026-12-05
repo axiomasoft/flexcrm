@@ -178,11 +178,19 @@ final readonly class EntityAuthorityService
         self::assertBatchSize(count($items));
         $this->admitInbound($ctx);
 
+        $visibleTypes = $this->types->findVisible(
+            array_map(static fn (EntityAccessRequestItem $item): string => $item->type->value, $items),
+            $ctx->activeCompanyId?->value,
+        );
+
         $decisions = [];
-        foreach ($this->groupByAdapter($items, $ctx, $allowBadgeOnly) as [$adapter, $group]) {
+        foreach ($this->groupByAdapter($items, $ctx, $allowBadgeOnly, $visibleTypes) as [$adapter, $group]) {
             $resolved = $adapter === null ? [] : $adapter->resolveAccess(array_values($group), $ctx);
             foreach ($group as $urn => $item) {
-                $badgeOnly = $allowBadgeOnly && $this->isBadgeOnly($item->type, $ctx);
+                $registered = $visibleTypes[$item->type->value] ?? null;
+                $badgeOnly = $allowBadgeOnly
+                    && $registered instanceof RegisteredEntityType
+                    && $registered->lacksLicensedSlot($ctx->licensedAppSlots);
                 $decisions[$urn] = $this->normalize($item, $resolved[$urn] ?? null, $badgeOnly);
             }
         }
@@ -255,6 +263,20 @@ final readonly class EntityAuthorityService
         $items = array_map(static fn (EntityRef $ref): EntityAccessRequestItem => new EntityAccessRequestItem($ref->type, $ref->id), $refs);
         $decisions = $this->resolveAccessInternal($items, $ctx, allowBadgeOnly: true);
 
+        $needsTypes = false;
+        foreach ($decisions as $decision) {
+            if ($decision->visible) {
+                $needsTypes = true;
+                break;
+            }
+        }
+        $visibleTypes = $needsTypes
+            ? $this->types->findVisible(
+                array_map(static fn (EntityRef $ref): string => $ref->type->value, $refs),
+                $ctx->activeCompanyId?->value,
+            )
+            : [];
+
         $visibleByAdapter = [];
         $redacted = [];
         foreach ($refs as $index => $ref) {
@@ -262,7 +284,7 @@ final readonly class EntityAuthorityService
             if (! $decision->visible) {
                 continue;
             }
-            $type = $this->types->find($ref->type->value, $ctx->activeCompanyId?->value);
+            $type = $visibleTypes[$ref->type->value] ?? null;
             if ($type !== null && $type->requiredAppSlot !== null && $type->lacksLicensedSlot($ctx->licensedAppSlots)) {
                 $redacted[$ref->toUrn()] = $type;
                 continue;
@@ -336,14 +358,16 @@ final readonly class EntityAuthorityService
 
     /**
      * @param list<EntityAccessRequestItem> $items
+     * @param array<string, RegisteredEntityType> $visibleTypes
      * @return list<array{0: ?EntityAccessAdapter, 1: array<string, EntityAccessRequestItem>}>
      */
-    private function groupByAdapter(array $items, OperationContext $ctx, bool $allowBadgeOnly): array
+    private function groupByAdapter(array $items, OperationContext $ctx, bool $allowBadgeOnly, array $visibleTypes): array
     {
         $buckets = [];
         foreach ($items as $item) {
             $urn = (new EntityRef($item->type, $item->id))->toUrn();
-            $adapter = $this->eligible($item->type, $ctx, $allowBadgeOnly) ? $this->adapters()->adapterFor($item->type) : null;
+            $registered = $visibleTypes[$item->type->value] ?? null;
+            $adapter = $this->eligible($ctx, $allowBadgeOnly, $registered) ? $this->adapters()->adapterFor($item->type) : null;
             $key = $adapter === null ? '' : (string) spl_object_id($adapter);
             $buckets[$key][0] = $adapter;
             $buckets[$key][1][$urn] = $item;
@@ -357,12 +381,11 @@ final readonly class EntityAuthorityService
      * A type gated by an unlicensed paid slot stays eligible only for `get_summary_batch` (`$allowBadgeOnly = true`)
      * when the actor holds `plan:base` (badge redaction); `resolveAccess()` remains strictly fail-closed.
      */
-    private function eligible(EntityTypeKey $type, OperationContext $ctx, bool $allowBadgeOnly = false): bool
+    private function eligible(OperationContext $ctx, bool $allowBadgeOnly, ?RegisteredEntityType $registered): bool
     {
         if ($ctx->activeRoleId === null) {
             return false;
         }
-        $registered = $this->types->find($type->value, $ctx->activeCompanyId?->value);
         if (! $registered instanceof RegisteredEntityType) {
             return false;
         }
