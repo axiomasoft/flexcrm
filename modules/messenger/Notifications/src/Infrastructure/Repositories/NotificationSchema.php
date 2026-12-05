@@ -133,9 +133,9 @@ final class NotificationSchema
         $preferences = "{$producer} AND user_id = {$actor}";
         $definer = 'messenger_migrator, messenger_owner';
         foreach (['ntf_notifications', 'ntf_preferences'] as $table) {
-            DB::unprepared("ALTER TABLE audit.{$table} ENABLE ROW LEVEL SECURITY;
-                ALTER TABLE audit.{$table} FORCE ROW LEVEL SECURITY;
-                REVOKE ALL ON audit.{$table} FROM PUBLIC, messenger_runtime, messenger_worker;");
+            DB::unprepared("ALTER TABLE notifications.{$table} ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE notifications.{$table} FORCE ROW LEVEL SECURITY;
+                REVOKE ALL ON notifications.{$table} FROM PUBLIC, messenger_runtime, messenger_worker;");
         }
         DB::unprepared("GRANT SELECT, UPDATE (read_at) ON notifications.ntf_notifications TO messenger_runtime;
             GRANT SELECT, UPDATE (emailed_at) ON notifications.ntf_notifications TO messenger_worker;
