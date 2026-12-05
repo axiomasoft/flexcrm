@@ -76,7 +76,17 @@ final readonly class CommerzCatalogAdapter implements CommerzCatalogGateway
                 JOIN commerce.cmz_variants v ON v.product_id = p.id
                 JOIN commerce.cmz_listings l ON l.product_id = p.id AND l.status = 'published'
                 JOIN commerce.tcom_company_stores s ON s.channel_id = l.channel_id AND s.company_id = CAST(? AS uuid) AND s.is_active = true
-                LEFT JOIN commerce.cmz_prices pr ON pr.sellable_ref = ('variant:' || v.id::text)
+                LEFT JOIN LATERAL (
+                    SELECT pr.amount_minor
+                    FROM commerce.cmz_prices pr
+                    JOIN commerce.cmz_price_lists pl ON pl.id = pr.price_list_id
+                    JOIN commerce.cmz_price_list_channels plc
+                        ON plc.price_list_id = pl.id AND plc.channel_id = s.channel_id
+                    WHERE pr.sellable_ref = ('variant:' || v.id::text)
+                      AND pr.currency = COALESCE(s.default_currency, 'RUB')
+                    ORDER BY pl.priority DESC
+                    LIMIT 1
+                ) pr ON true
                 WHERE (? = '' OR p.name::text ILIKE ? OR v.sku ILIKE ?)
                   AND (?::text IS NULL OR v.id::text > ?)
                 ORDER BY v.id ASC
@@ -122,7 +132,17 @@ final readonly class CommerzCatalogAdapter implements CommerzCatalogGateway
                 JOIN commerce.cmz_products p ON p.id = v.product_id
                 JOIN commerce.cmz_listings l ON l.product_id = p.id AND l.status = 'published'
                 JOIN commerce.tcom_company_stores s ON s.channel_id = l.channel_id AND s.company_id = CAST(? AS uuid) AND s.is_active = true
-                LEFT JOIN commerce.cmz_prices pr ON pr.sellable_ref = ('variant:' || v.id::text)
+                LEFT JOIN LATERAL (
+                    SELECT pr.amount_minor
+                    FROM commerce.cmz_prices pr
+                    JOIN commerce.cmz_price_lists pl ON pl.id = pr.price_list_id
+                    JOIN commerce.cmz_price_list_channels plc
+                        ON plc.price_list_id = pl.id AND plc.channel_id = s.channel_id
+                    WHERE pr.sellable_ref = ('variant:' || v.id::text)
+                      AND pr.currency = COALESCE(s.default_currency, 'RUB')
+                    ORDER BY pl.priority DESC
+                    LIMIT 1
+                ) pr ON true
                 WHERE v.id = CAST(? AS uuid)
                 LIMIT 1
                 SQL,

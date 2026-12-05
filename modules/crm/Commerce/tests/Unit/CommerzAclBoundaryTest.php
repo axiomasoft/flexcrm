@@ -15,6 +15,7 @@ use FlexCrm\Modules\Commerce\Infrastructure\Commerz\CommerzOrderBillingAdapter;
 use FlexCrm\Modules\Commerce\Infrastructure\Commerz\CommerzPricingAdapter;
 use FlexCrm\Modules\Commerce\Infrastructure\Commerz\CommerzStockAdapter;
 use FlexCrm\Modules\Commerce\Infrastructure\Commerz\CommerzSubscriptionAdapter;
+use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -154,6 +155,58 @@ final class CommerzAclBoundaryTest extends TestCase
                 self::assertStringStartsWith('commerce.', $problem->errorCode);
                 self::assertNull($problem->getPrevious(), 'Internal Commerz exception must not leak via getPrevious().');
             }
+        }
+    }
+
+    public function testCatalogPriceSqlIsScopedToTheCompanyChannelLikeResolvePrice(): void
+    {
+        $companyId = '018f5b3a-6c2d-7a11-8e4f-9a0b1c2d3e4f';
+        $variantId = '018f5b3a-6c2d-7a11-8e4f-9a0b1c2d3e50';
+        $row = (object) [
+            'product_id' => '018f5b3a-6c2d-7a11-8e4f-9a0b1c2d3e51',
+            'variant_id' => $variantId,
+            'sku' => 'BOLT-1',
+            'title' => 'Bolt',
+            'currency' => 'RUB',
+            'unit_minor' => 1500,
+            'status' => 'active',
+        ];
+        $captured = [];
+        $connection = $this->createMock(ConnectionInterface::class);
+        $connection->method('select')->willReturnCallback(
+            static function (string $query, array $bindings = [], bool $useReadPdo = true) use (&$captured, $row): array {
+                $captured['search'] = [$query, $bindings];
+
+                return [$row];
+            },
+        );
+        $connection->method('selectOne')->willReturnCallback(
+            static function (string $query, array $bindings = [], bool $useReadPdo = true) use (&$captured, $row): object {
+                $captured['variant'] = [$query, $bindings];
+
+                return $row;
+            },
+        );
+
+        $catalog = new CommerzCatalogAdapter($connection);
+        $search = $catalog->searchProducts($companyId, 'bolt', limit: 20);
+        $variant = $catalog->findSellableVariant($companyId, $variantId);
+
+        self::assertSame(1500, $search['items'][0]['unit_minor']);
+        self::assertSame($variantId, $variant['variant_id'] ?? null);
+        foreach (['search', 'variant'] as $key) {
+            [$sql, $bindings] = $captured[$key];
+            self::assertStringContainsString('commerce.cmz_price_list_channels plc', $sql);
+            self::assertStringContainsString('plc.channel_id = s.channel_id', $sql);
+            self::assertStringContainsString('s.company_id = CAST(? AS uuid)', $sql);
+            self::assertStringContainsString('pr.currency = COALESCE(s.default_currency, \'RUB\')', $sql);
+            self::assertStringContainsString('ORDER BY pl.priority DESC', $sql);
+            self::assertStringContainsString('LIMIT 1', $sql);
+            self::assertStringNotContainsString(
+                'LEFT JOIN commerce.cmz_prices pr ON pr.sellable_ref = (\'variant:\' || v.id::text)',
+                $sql,
+            );
+            self::assertSame($companyId, $bindings[0]);
         }
     }
 }
