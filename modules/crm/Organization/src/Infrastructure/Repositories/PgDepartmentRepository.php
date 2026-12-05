@@ -36,20 +36,27 @@ readonly class PgDepartmentRepository implements DepartmentRepository
     /**
      * @return list<DepartmentNode>
      */
-    public function findSubtree(string $companyId, string $rootPath): array
+    public function findSubtree(string $companyId, string $rootPath, ?int $limit = null): array
     {
-        $rows = $this->connections->connection()->select(
-            <<<'SQL'
+        if ($limit !== null && $limit < 1) {
+            throw OrganizationProblems::validationFailed('Department subtree limit must be positive.');
+        }
+
+        $sql = <<<'SQL'
             SELECT id, company_id, parent_id, label, path::text AS path, name, code, head_user_id, sort_order
               FROM org.org_departments
              WHERE company_id = ?
                AND path <@ ?::ext.ltree
                AND deleted_at IS NULL
              ORDER BY ext.nlevel(path) ASC, id ASC
-            SQL,
-            [$companyId, $rootPath],
-            false,
-        );
+            SQL;
+        $params = [$companyId, $rootPath];
+        if ($limit !== null) {
+            $sql .= "\n             LIMIT ?";
+            $params[] = $limit;
+        }
+
+        $rows = $this->connections->connection()->select($sql, $params, false);
 
         return array_values(array_map(self::hydrate(...), $rows));
     }

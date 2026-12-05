@@ -97,7 +97,7 @@ final readonly class ListDepartmentsQuery
         }
 
         $limit = max(1, min(100, $in->limit));
-        $rows = array_slice($this->departments->findSubtree($companyId, $rootPath), 0, $limit);
+        $rows = $this->departments->findSubtree($companyId, $rootPath, $limit);
         $items = [];
         foreach ($rows as $row) {
             $items[] = new DepartmentListItem(

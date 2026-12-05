@@ -11,9 +11,11 @@ interface DepartmentRepository
     public function findById(string $companyId, string $departmentId): ?DepartmentNode;
 
     /**
+     * Depth-then-id order, including the root. Null reads the whole subtree; a positive limit stops after that many nodes.
+     *
      * @return list<DepartmentNode>
      */
-    public function findSubtree(string $companyId, string $rootPath): array;
+    public function findSubtree(string $companyId, string $rootPath, ?int $limit = null): array;
 
     public function insert(DepartmentNode $department): void;
 
