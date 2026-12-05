@@ -16,6 +16,7 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgNodeBatchReader;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Authorizable;
@@ -29,8 +30,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Vaulter\Database\VaulterDatabase;
 use Vaulter\Database\WaitForLsn;
 use Vaulter\Drive\Access\AccessResolver;
-use Vaulter\Drive\Models\Node;
-use Vaulter\Drive\Repositories\NodeReadRepository;
 
 final readonly class NodeBatchWireController
 {
@@ -43,7 +42,7 @@ final readonly class NodeBatchWireController
         private Container $container,
         private TenantSqlGuard $guard,
         private VaulterDatabase $database,
-        private NodeReadRepository $nodes,
+        private PgNodeBatchReader $nodes,
         private AccessResolver $access,
         private WaitForLsn $lsn,
     ) {}
@@ -120,14 +119,7 @@ final readonly class NodeBatchWireController
             throw new WireError('forbidden', 403, 'The signed actor must have an active Files role.');
         }
 
-        $nodes = [];
-        foreach ($batch->nodes as $id) {
-            $node = $this->nodes->find($id);
-            if ($node instanceof Node && $node->tenant_id === $scope->scopeId
-                && $node->trashed_at === null) {
-                $nodes[$id] = $node;
-            }
-        }
+        $nodes = $this->nodes->findVisible($scope, $batch->nodes);
         if ($batch->ability === null) {
             return WireResult::applied((object) ['existing_ids' => array_keys($nodes)]);
         }
