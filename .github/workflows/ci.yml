@@ -117,6 +117,8 @@ jobs:
           tools/vendor/bin/phpunit --fail-on-empty-test-suite --filter testVerifiesRecordedGitTreeForPinnedCommit tools/tests/FetchPrivateTest.php
       - name: Test acceptance suite ownership and integration settings
         run: tools/vendor/bin/phpunit --fail-on-empty-test-suite --filter '/::testLive(Suite|Environment)/' tools/tests/Gate/GateBehaviorTest.php
+      - name: Check production compose module composition
+        run: tools/vendor/bin/phpunit --no-configuration --do-not-cache-result --fail-on-empty-test-suite tools/tests/Docker/ComposeModuleCompositionTest.php
 
   postgres:
     name: Tenant transactions / PHP ${{ matrix.php }} and PostgreSQL ${{ matrix.postgres.major }}
