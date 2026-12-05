@@ -9,11 +9,14 @@ use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Wire\Client\WireClient;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Services\TenantSeatCustodyCoordinator;
 use FlexCrm\Modules\Access\Domain\Contracts\AppSeatProjectionRepository;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Infrastructure\Persistence\PgCatalogRepository;
+use FlexCrm\Modules\Entitlements\Infrastructure\Wire\CentralTarifflerSnapshotPusher;
+use ReflectionClass;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -507,6 +510,55 @@ final class Ed25519SnapshotSignerAndCustodyProofTest extends TestCase
         self::assertIsInt($confirmIndex);
         self::assertGreaterThan($commitIndex, $redisIndex);
         self::assertGreaterThan($commitIndex, $confirmIndex);
+    }
+
+    public function test_snapshot_push_fails_closed_when_epoch_or_account_proof_is_missing(): void
+    {
+        $pusher = new CentralTarifflerSnapshotPusher(
+            (new ReflectionClass(WireClient::class))->newInstanceWithoutConstructor(),
+        );
+
+        try {
+            (void) $pusher->pushSignedSnapshot(self::ACCOUNT_ID, '1', self::ACTOR_ID, 0, 1, '{"signature_ed25519":"abc"}');
+            self::fail('A missing policy epoch was pushed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('entitlements.invalid_snapshot_epochs', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
+        }
+
+        try {
+            (void) $pusher->pushSignedSnapshot(self::ACCOUNT_ID, '1', self::ACTOR_ID, 1, 0, '{}');
+            self::fail('A snapshot with no account proof was pushed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('entitlements.invalid_tenant_binding', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
+        }
+
+        $foreign = json_encode([
+            'account_id' => self::USER_A,
+            'policy_epoch' => 1,
+            'signature_ed25519' => 'present',
+        ], JSON_THROW_ON_ERROR);
+        try {
+            (void) $pusher->pushSignedSnapshot(self::ACCOUNT_ID, '1', self::ACTOR_ID, 1, 0, $foreign);
+            self::fail('A snapshot bound to another account was pushed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('entitlements.invalid_tenant_binding', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
+        }
+
+        $unboundEpoch = json_encode([
+            'account_id' => self::ACCOUNT_ID,
+            'policy_epoch' => 2,
+            'signature_ed25519' => 'present',
+        ], JSON_THROW_ON_ERROR);
+        try {
+            (void) $pusher->pushSignedSnapshot(self::ACCOUNT_ID, '1', self::ACTOR_ID, 1, 0, $unboundEpoch);
+            self::fail('A snapshot for a different epoch was pushed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('entitlements.invalid_tenant_binding', $problem->errorCode);
+            self::assertSame(403, $problem->httpStatus());
+        }
     }
 
     public function test_catalog_v2_and_tariffler_config_invariants(): void

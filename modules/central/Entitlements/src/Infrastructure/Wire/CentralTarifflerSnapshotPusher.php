@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use JsonException;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
@@ -65,8 +66,6 @@ final readonly class CentralTarifflerSnapshotPusher
         ?string $idempotencyKey = null,
         ?WireDeadlineBudget $budget = null,
     ): WireReceipt {
-        $this->wireClient->refuseInsideTransaction();
-
         if (strlen($signedSnapshotJcsJson) >= Ed25519SnapshotSigner::MAX_SNAPSHOT_BYTES) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
@@ -74,6 +73,16 @@ final readonly class CentralTarifflerSnapshotPusher
                 detail: 'Refusing to push EntitlementSnapshot v2 >= 16 KiB over Wire.',
             );
         }
+        if ($policyEpoch < 1 || $appSeatEpoch < 0
+            || $policyEpoch > 9_007_199_254_740_991 || $appSeatEpoch > 9_007_199_254_740_991) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.invalid_snapshot_epochs',
+                detail: 'Entitlement snapshot push requires a positive policy epoch.',
+            );
+        }
+        $this->assertSnapshotBoundToAccount($signedSnapshotJcsJson, $accountId, $policyEpoch);
+        $this->wireClient->refuseInsideTransaction();
 
         $opId = $operationId ?? UuidV7::generate();
         $idempKey = $idempotencyKey ?? sprintf('snapshot:%s:%d:%d', $accountId, $policyEpoch, $appSeatEpoch);
@@ -87,8 +96,8 @@ final readonly class CentralTarifflerSnapshotPusher
             'active_role_id' => self::SERVICE_ROLE_UUID,
             'active_role_slug' => self::SERVICE_ROLE_SLUG,
             'role_revision' => 0,
-            'policy_epoch' => max(1, $policyEpoch),
-            'access_epoch' => max(1, $appSeatEpoch),
+            'policy_epoch' => $policyEpoch,
+            'access_epoch' => $appSeatEpoch,
             'org_epoch' => 0,
             'issuer_cell' => 'central',
             'audience_cell' => 'crm',
@@ -122,5 +131,32 @@ final readonly class CentralTarifflerSnapshotPusher
             class: WireDeadlineClass::Standard,
             budget: $budget,
         );
+    }
+
+    private function assertSnapshotBoundToAccount(string $signedSnapshotJcsJson, string $accountId, int $policyEpoch): void
+    {
+        try {
+            $decoded = json_decode($signedSnapshotJcsJson, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $error) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.invalid_snapshot_json',
+                detail: 'Entitlement snapshot proof is not JSON.',
+                previous: $error,
+            );
+        }
+
+        $signature = is_array($decoded) ? ($decoded['signature_ed25519'] ?? null) : null;
+        if (!is_array($decoded)
+            || ($decoded['account_id'] ?? null) !== $accountId
+            || ($decoded['policy_epoch'] ?? null) !== $policyEpoch
+            || !is_string($signature)
+            || $signature === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.invalid_tenant_binding',
+                detail: 'Entitlement snapshot proof is missing or is not bound to this account and epoch.',
+            );
+        }
     }
 }
