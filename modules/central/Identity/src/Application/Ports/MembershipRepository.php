@@ -11,6 +11,9 @@ interface MembershipRepository
     /** @return list<object> */
     public function listActiveAccounts(string $identity): array;
 
+    /** First active account in slug order, or null when the identity has none. */
+    public function firstActiveAccount(string $identity): ?object;
+
     public function requireActiveAccount(string $identity, string $account): object;
 
     public function findMembership(string $identity, string $account): ?object;

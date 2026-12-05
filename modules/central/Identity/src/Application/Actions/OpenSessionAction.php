@@ -46,7 +46,7 @@ final readonly class OpenSessionAction
             $sessionId = $this->ids->uuidV7();
             $deviceId = $this->ids->uuidV7();
             $secret = bin2hex(random_bytes(32));
-            $account = $this->memberships->listActiveAccounts($identity)[0] ?? null;
+            $account = $this->memberships->firstActiveAccount($identity);
 
             $this->sessions->createSession([
                 'id' => $sessionId,

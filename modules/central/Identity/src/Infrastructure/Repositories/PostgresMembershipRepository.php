@@ -13,21 +13,33 @@ use Illuminate\Database\Query\Builder;
 
 final readonly class PostgresMembershipRepository implements MembershipRepository
 {
+    private const ACCOUNT_COLUMNS = [
+        'm.account_id',
+        'a.slug',
+        'a.slug as display_name',
+        'm.membership_status as status',
+        'm.last_company_id',
+    ];
+
     public function __construct(private IdentityDatabase $database) {}
 
     public function listActiveAccounts(string $identity): array
     {
-        return $this->activeAccounts($this->database->connection(), $identity)
-            ->where('r.route_state', 'active')
-            ->orderBy('a.slug')
-            ->get([
-                'm.account_id',
-                'a.slug',
-                'a.slug as display_name',
-                'm.membership_status as status',
-                'm.last_company_id',
-            ])
+        return $this->orderedActiveAccounts($this->database->connection(), $identity)
+            ->get(self::ACCOUNT_COLUMNS)
             ->all();
+    }
+
+    public function firstActiveAccount(string $identity): ?object
+    {
+        return $this->firstActiveAccountOn($this->database->connection(), $identity);
+    }
+
+    public function firstActiveAccountOn(Connection $db, string $identity): ?object
+    {
+        return $this->orderedActiveAccounts($db, $identity)
+            ->limit(1)
+            ->first(self::ACCOUNT_COLUMNS);
     }
 
     public function requireActiveAccount(string $identity, string $account): object
@@ -113,6 +125,13 @@ final readonly class PostgresMembershipRepository implements MembershipRepositor
                 'joined_at' => $joinedAt,
                 'last_company_id' => $company,
             ]);
+    }
+
+    private function orderedActiveAccounts(Connection $db, string $identity): Builder
+    {
+        return $this->activeAccounts($db, $identity)
+            ->where('r.route_state', 'active')
+            ->orderBy('a.slug');
     }
 
     private function activeAccounts(Connection $db, string $identity): Builder
