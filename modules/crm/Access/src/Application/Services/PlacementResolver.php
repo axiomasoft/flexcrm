@@ -220,18 +220,27 @@ final readonly class PlacementResolver
     private function resolveEpochs(string $accountId, string $actorId): array
     {
         if ($this->epochFence === null) {
-            return ['role_epoch' => 1, 'app_seat_epoch' => 1];
+            throw self::missingEpochFence();
         }
 
         $vector = $this->epochFence->readVector($accountId, $actorId);
         if ($vector === null) {
-            return ['role_epoch' => 1, 'app_seat_epoch' => 1];
+            throw self::missingEpochFence();
         }
 
         return [
             'role_epoch' => (int) $vector['role_epoch'],
             'app_seat_epoch' => (int) $vector['app_seat_epoch'],
         ];
+    }
+
+    private static function missingEpochFence(): DomainProblem
+    {
+        return new DomainProblem(
+            category: ProblemCategory::Authorization,
+            errorCode: 'access.epoch_fence_missing',
+            detail: 'Epoch fence is missing; refusing to serve the epoch-1 placement set.',
+        );
     }
 
     /**

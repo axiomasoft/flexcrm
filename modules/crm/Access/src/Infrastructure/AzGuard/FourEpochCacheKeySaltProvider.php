@@ -6,6 +6,8 @@ namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use AzGuard\Contracts\Authorization\EvaluationContext;
 use Closure;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
 use Illuminate\Contracts\Container\Container;
@@ -45,26 +47,19 @@ final readonly class FourEpochCacheKeySaltProvider
             try {
                 $host = $this->app->make(FlexCrmAccessContext::class);
                 $claims = $host->claims();
-                $snapshot = $host->snapshot();
+                // An inactive frame throws here and falls through. Snapshot epochs are not fence proof.
+                $host->snapshot();
 
                 $accountId = (string) ($claims['account_id'] ?? '');
                 $companyId = (string) ($claims['company_id'] ?? '');
                 $activeRoleId = (string) ($claims['active_role_id'] ?? '');
                 $actorId = (string) ($claims['actor_id'] ?? $claims['principal_id'] ?? '');
 
-                $vector = ($this->epochs !== null && $accountId !== '' && $actorId !== '')
-                    ? $this->epochs->readVector($accountId, $actorId)
-                    : null;
-
-                return [
-                    'acc' => $accountId,
-                    'cmp' => $companyId,
-                    'role' => $activeRoleId,
-                    'rev' => (string) ($vector['rev_epoch'] ?? $snapshot['rev_epoch'] ?? $snapshot['access_epoch'] ?? 1),
-                    'pol' => (string) ($vector['policy_epoch'] ?? $snapshot['policy_epoch'] ?? 1),
-                    'rol' => (string) ($vector['role_epoch'] ?? $snapshot['session_epoch'] ?? $snapshot['role_revision'] ?? 1),
-                    'seat' => (string) ($vector['app_seat_epoch'] ?? $snapshot['app_seat_epoch'] ?? 1),
-                ];
+                if ($accountId !== '' && $actorId !== '') {
+                    return $this->saltFromFence($accountId, $companyId, $activeRoleId, $actorId);
+                }
+            } catch (DomainProblem $problem) {
+                throw $problem;
             } catch (Throwable) {
                 // FlexCrmAccessContext is inactive outside HTTP/pipeline frames; fall through to EvaluationContext.
             }
@@ -75,19 +70,61 @@ final readonly class FourEpochCacheKeySaltProvider
         $actorId = (string) ($context->actor()->id ?? '');
         $activeRoleId = (string) ($context->role()?->key() ?? '');
 
-        $vector = ($this->epochs !== null && $accountId !== '' && $actorId !== '')
-            ? $this->epochs->readVector($accountId, $actorId)
-            : null;
+        if ($accountId !== '' && $actorId !== '') {
+            return $this->saltFromFence($accountId, $companyId, $activeRoleId, $actorId);
+        }
 
         return [
             'acc' => $accountId,
             'cmp' => $companyId,
             'role' => $activeRoleId,
-            'rev' => (string) ($vector['rev_epoch'] ?? 0),
-            'pol' => (string) ($vector['policy_epoch'] ?? 0),
-            'rol' => (string) ($vector['role_epoch'] ?? 0),
-            'seat' => (string) ($vector['app_seat_epoch'] ?? 0),
+            'rev' => '0',
+            'pol' => '0',
+            'rol' => '0',
+            'seat' => '0',
         ];
+    }
+
+    /**
+     * @return array{acc: string, cmp: string, role: string, rev: string, pol: string, rol: string, seat: string}
+     */
+    private function saltFromFence(string $accountId, string $companyId, string $activeRoleId, string $actorId): array
+    {
+        $vector = $this->epochs?->readVector($accountId, $actorId);
+        if ($vector === null) {
+            throw self::missingEpochFence();
+        }
+
+        return [
+            'acc' => $accountId,
+            'cmp' => $companyId,
+            'role' => $activeRoleId,
+            'rev' => self::storedEpoch($vector, 'rev_epoch'),
+            'pol' => self::storedEpoch($vector, 'policy_epoch'),
+            'rol' => self::storedEpoch($vector, 'role_epoch'),
+            'seat' => self::storedEpoch($vector, 'app_seat_epoch'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $vector
+     */
+    private static function storedEpoch(array $vector, string $key): string
+    {
+        if (!array_key_exists($key, $vector) || $vector[$key] === null) {
+            throw self::missingEpochFence();
+        }
+
+        return (string) $vector[$key];
+    }
+
+    private static function missingEpochFence(): DomainProblem
+    {
+        return new DomainProblem(
+            category: ProblemCategory::Authorization,
+            errorCode: 'access.epoch_fence_missing',
+            detail: 'Epoch fence vector is missing; refusing to invent epoch 1.',
+        );
     }
 
     /**

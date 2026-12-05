@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Tests\Unit;
 
 use AzGuard\Contracts\Authorization\EvaluationContext;
+use AzGuard\Kernel\Identity\AccessScope;
+use AzGuard\Kernel\Identity\ActorRef;
+use AzGuard\Kernel\Identity\AssignmentScopeRef;
+use AzGuard\Kernel\Identity\TenantRef;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Client\WireClient;
@@ -13,9 +17,12 @@ use FlexChassis\Wire\Testing\DoubleServer;
 use FlexChassis\Wire\Testing\FaultMode;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
+use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider;
+use Illuminate\Contracts\Container\Container;
 use FlexCrm\Modules\Access\Infrastructure\Cache\RedisAuthzEpochCache;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Redis\Connections\Connection;
@@ -279,5 +286,118 @@ final class FourEpochCacheKeySaltProviderTest extends TestCase
             self::assertSame('access.authority_unavailable', $problem->errorCode);
             self::assertFalse($closureCalled);
         }
+    }
+
+    public function test_missing_epoch_vector_denies_instead_of_salting_epoch_one(): void
+    {
+        $epochs = $this->createMock(EpochFenceRepository::class);
+        $epochs->method('readVector')->willReturn(null);
+        $context = $this->evaluationContext();
+
+        foreach ([$this->accessContextProvider($epochs, []), new FourEpochCacheKeySaltProvider(epochs: $epochs)] as $provider) {
+            try {
+                $provider->saltDimensions($context);
+                self::fail('Expected a missing epoch vector to deny.');
+            } catch (DomainProblem $problem) {
+                self::assertSame(403, $problem->httpStatus());
+                self::assertSame('access.epoch_fence_missing', $problem->errorCode);
+            }
+        }
+    }
+
+    public function test_stored_epoch_one_is_used_as_the_cache_salt(): void
+    {
+        $epochs = $this->createMock(EpochFenceRepository::class);
+        $epochs->method('readVector')->willReturn([
+            'rev_epoch' => 1,
+            'policy_epoch' => 1,
+            'role_epoch' => 1,
+            'app_seat_epoch' => 1,
+            'catalog_hash' => self::CATALOG_HASH,
+        ]);
+        $context = $this->evaluationContext();
+        $expected = [
+            'acc' => self::ACCOUNT_ID,
+            'cmp' => self::COMPANY_ID,
+            'role' => self::ROLE_ID,
+            'rev' => '1',
+            'pol' => '1',
+            'rol' => '1',
+            'seat' => '1',
+        ];
+
+        self::assertSame($expected, $this->accessContextProvider($epochs, [
+            'rev_epoch' => 9,
+            'access_epoch' => 9,
+            'policy_epoch' => 9,
+            'session_epoch' => 9,
+            'role_revision' => 9,
+            'app_seat_epoch' => 9,
+        ])->saltDimensions($context));
+        $evaluationExpected = $expected;
+        $evaluationExpected['role'] = '';
+        self::assertSame($evaluationExpected, (new FourEpochCacheKeySaltProvider(epochs: $epochs))->saltDimensions($context));
+    }
+
+    /**
+     * @param array<string, int> $snapshot
+     */
+    private function accessContextProvider(EpochFenceRepository $epochs, array $snapshot): FourEpochCacheKeySaltProvider
+    {
+        $accountId = self::ACCOUNT_ID;
+        $companyId = self::COMPANY_ID;
+        $actorId = self::ACTOR_ID;
+        $roleId = self::ROLE_ID;
+        $host = new class($accountId, $companyId, $actorId, $roleId, $snapshot) {
+            /**
+             * @param array<string, int> $snapshot
+             */
+            public function __construct(
+                private string $accountId,
+                private string $companyId,
+                private string $actorId,
+                private string $roleId,
+                private array $snapshot,
+            ) {}
+
+            /** @return array{account_id: string, company_id: string, actor_id: string, active_role_id: string} */
+            public function claims(): array
+            {
+                return [
+                    'account_id' => $this->accountId,
+                    'company_id' => $this->companyId,
+                    'actor_id' => $this->actorId,
+                    'active_role_id' => $this->roleId,
+                ];
+            }
+
+            /** @return array<string, int> */
+            public function snapshot(): array
+            {
+                return $this->snapshot;
+            }
+        };
+
+        $app = $this->createMock(Container::class);
+        $app->method('bound')->willReturnCallback(
+            static fn (string $abstract): bool => $abstract === FlexCrmAccessContext::class,
+        );
+        $app->method('make')->willReturn($host);
+
+        return new FourEpochCacheKeySaltProvider(app: $app, epochs: $epochs);
+    }
+
+    private function evaluationContext(): EvaluationContext
+    {
+        $scope = AccessScope::in(
+            TenantRef::of('account', self::ACCOUNT_ID),
+            AssignmentScopeRef::of('company', self::COMPANY_ID),
+        );
+        $context = $this->createMock(EvaluationContext::class);
+        $context->method('scope')->willReturn($scope);
+        $context->method('actor')->willReturn(ActorRef::of('user', self::ACTOR_ID));
+        $context->method('role')->willReturn(null);
+
+        return $context;
     }
 }
