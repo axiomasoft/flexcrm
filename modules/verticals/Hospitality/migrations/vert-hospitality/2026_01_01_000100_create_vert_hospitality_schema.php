@@ -196,6 +196,9 @@ return new class extends FlexTenantMigration
                 created_by           uuid NOT NULL,
                 created_at           timestamptz NOT NULL DEFAULT pg_catalog.now()
             );
+
+            CREATE INDEX IF NOT EXISTS idx_htl_folio_charges_folio_lines
+                ON vert_hospitality.htl_folio_charges (company_id, folio_id, charge_date, created_at, id);
             SQL);
     }
 

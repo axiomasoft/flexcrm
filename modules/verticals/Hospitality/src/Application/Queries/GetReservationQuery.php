@@ -89,10 +89,10 @@ final readonly class GetReservationQuery
             bookingCode: $reservation->bookingCode,
             propertyId: $reservation->propertyId,
             roomTypeId: $reservation->roomTypeId,
-            assignedRoomId: $reservation->assignedRoomId,
+            assignedRoomId: $reservation->roomId,
             status: $reservation->status->value,
-            checkInDate: $reservation->period->checkIn->format('Y-m-d'),
-            checkOutDate: $reservation->period->checkOut->format('Y-m-d'),
+            checkInDate: $reservation->stayPeriod->checkInDate(),
+            checkOutDate: $reservation->stayPeriod->checkOutDate(),
         );
     }
 }

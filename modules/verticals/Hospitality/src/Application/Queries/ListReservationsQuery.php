@@ -95,9 +95,9 @@ final readonly class ListReservationsQuery
                 reservationId: $row->id,
                 bookingCode: $row->bookingCode,
                 status: $row->status->value,
-                checkInDate: $row->period->checkIn->format('Y-m-d'),
-                checkOutDate: $row->period->checkOut->format('Y-m-d'),
-                roomId: $row->assignedRoomId,
+                checkInDate: $row->stayPeriod->checkInDate(),
+                checkOutDate: $row->stayPeriod->checkOutDate(),
+                roomId: $row->roomId,
             );
         }
 

@@ -67,7 +67,9 @@ final readonly class PgFolioRepository implements FolioRepository
                     net_minor, vat_rate_code, vat_minor, gross_minor, created_by, created_at
                FROM vert_hospitality.htl_folio_charges
               WHERE company_id = ?::uuid AND folio_id = ?::uuid
-              ORDER BY charge_date ASC, created_at ASC, id ASC',
+              ORDER BY vert_hospitality.htl_folio_charges.charge_date ASC,
+                       vert_hospitality.htl_folio_charges.created_at ASC,
+                       vert_hospitality.htl_folio_charges.id ASC',
             [$companyId, $folioId],
         );
 
