@@ -34,6 +34,7 @@ final readonly class OrphanedTestFileCheck
      * @return array{
      *   ok: bool,
      *   discovered_count: int,
+     *   discovery_sha256: string,
      *   covered_count: int,
      *   orphaned_files: list<string>,
      *   duplicate_files: list<string>,
@@ -78,6 +79,7 @@ final readonly class OrphanedTestFileCheck
         return [
             'ok' => $orphaned === [] && $duplicates === [] && $localAppConfigs === [],
             'discovered_count' => count($discovered),
+            'discovery_sha256' => hash('sha256', implode("\0", $discovered)),
             'covered_count' => $coveredCount,
             'orphaned_files' => $orphaned,
             'duplicate_files' => $duplicates,

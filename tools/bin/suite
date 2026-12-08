@@ -5,6 +5,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Gate;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+
 require_once __DIR__.'/workspace';
 
 function runPath(string $directory, mixed $path): string
@@ -17,10 +19,41 @@ function runPath(string $directory, mixed $path): string
     return $resolved;
 }
 
-function junitCount(string $path): int
+function evidenceBytes(string $path): string
 {
+    requireThat(is_file($path) && is_readable($path), "Missing evidence: $path");
+    $bytes = file_get_contents($path);
+    requireThat(is_string($bytes) && $bytes !== '', "Empty or unreadable evidence: $path");
+    return $bytes;
+}
+
+function evidenceDocument(string $bytes): array
+{
+    $canonical = (new JcsCanonicalizer())->canonicalize($bytes);
+    $document = json_decode($canonical, true, flags: JSON_THROW_ON_ERROR);
+    requireThat(is_array($document), 'Expected an evidence document');
+    return $document;
+}
+
+function releaseReceiptDigest(mixed $batchSha, array $receipts): string
+{
+    requireThat(is_string($batchSha) && preg_match('/\A[a-f0-9]{64}\z/', $batchSha) === 1,
+        'Invalid batch digest in release inventory');
+    $entries = [];
+    foreach ($receipts as $receipt) {
+        requireThat(is_string($receipt['path'] ?? null) && is_string($receipt['sha256'] ?? null)
+            && preg_match('/\A[a-f0-9]{64}\z/', $receipt['sha256']) === 1, 'Invalid child receipt digest in release inventory');
+        $entries[] = [$receipt['path'], $receipt['sha256']];
+    }
+    return hash('sha256', (new JcsCanonicalizer())->canonicalizeValue([$batchSha, $entries]));
+}
+
+function junitCount(string $path, ?string $sha = null): int
+{
+    $bytes = evidenceBytes($path);
+    requireThat($sha === null || hash_equals($sha, hash('sha256', $bytes)), 'JUnit SHA-256 mismatch');
     $document = new \DOMDocument();
-    requireThat($document->load($path, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+    requireThat($document->loadXML($bytes, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
         && $document->doctype === null && $document->documentElement !== null, 'Malformed or unsafe JUnit XML');
     $root = $document->documentElement;
     requireThat(in_array($root->nodeName, ['testsuite', 'testsuites'], true), 'Expected JUnit testsuite');
@@ -49,11 +82,45 @@ function expectedSuites(): array
     return $expected;
 }
 
-function verifyBatch(string $path, string $activeProfile, array $expected): array
+function releaseTestDiscovery(): array
+{
+    loadToolsAutoload();
+    $inventory = (new \FlexCrm\Tools\Gate\OrphanedTestFileCheck())->check(ROOT);
+    requireThat($inventory['ok'] && $inventory['discovered_count'] > 0, 'Release test discovery is incomplete');
+    return $inventory;
+}
+
+function releaseBatchIdentity(string $activeProfile): array
+{
+    $head = trim(checked(['git', 'rev-parse', 'HEAD']));
+    $candidate = getenv('CANDIDATE_SHA');
+    requireThat(($candidate === false || $candidate === $head)
+        && trim(checked(['git', 'status', '--porcelain', '--untracked-files=normal'])) === '',
+        'A release batch requires the clean candidate checkout');
+    return ['purpose' => 'full', 'candidate_sha' => $head, 'profile' => $activeProfile,
+        'discovery_sha256' => releaseTestDiscovery()['discovery_sha256']];
+}
+
+function verifyReleaseBatchIdentity(array $batch, string $profile, string $candidate, string $discovery): void
+{
+    requireThat(($batch['purpose'] ?? null) === 'full' && ($batch['candidate_sha'] ?? null) === $candidate
+        && ($batch['profile'] ?? null) === $profile && ($batch['discovery_sha256'] ?? null) === $discovery,
+        'Release batch must match the candidate, profile and test discovery');
+}
+
+function verifyBatch(string $path, string $activeProfile, array $expected, ?array $releaseIdentity = null): array
 {
     $path = realpath($path);
     requireThat(is_string($path), 'Batch JSON missing');
-    $batch = json($path);
+    $receiptDigests = [];
+    if ($releaseIdentity === null) {
+        $batch = json($path);
+    } else {
+        $bytes = evidenceBytes($path);
+        $batchSha = hash('sha256', $bytes);
+        $batch = evidenceDocument($bytes);
+        verifyReleaseBatchIdentity($batch, $activeProfile, $releaseIdentity['candidate_sha'], $releaseIdentity['discovery_sha256']);
+    }
     requireThat(($batch['profile'] ?? null) === $activeProfile && is_string($batch['batch_id'] ?? null)
         && trim($batch['batch_id']) !== '' && is_array($batch['receipts'] ?? null) && array_is_list($batch['receipts'])
         && count($batch['receipts']) === count($expected), 'Invalid batch metadata or expected count');
@@ -62,7 +129,13 @@ function verifyBatch(string $path, string $activeProfile, array $expected): arra
     $tests = 0;
     foreach ($batch['receipts'] as $entry) {
         $receiptPath = runPath($directory, $entry);
-        $receipt = json($receiptPath);
+        if ($releaseIdentity === null) {
+            $receipt = json($receiptPath);
+        } else {
+            $bytes = evidenceBytes($receiptPath);
+            $receipt = evidenceDocument($bytes);
+            $receiptDigests[] = ['path' => $entry, 'sha256' => hash('sha256', $bytes)];
+        }
         $tuple = [$receipt['cell'] ?? null, $receipt['suite'] ?? null];
         requireThat(in_array($tuple, $expected, true) && ($receipt['profile'] ?? null) === $activeProfile
             && ($receipt['batch_id'] ?? null) === $batch['batch_id'] && is_string($receipt['run_id'] ?? null)
@@ -74,14 +147,18 @@ function verifyBatch(string $path, string $activeProfile, array $expected): arra
         requireThat(!isset($seen[$key]) && !isset($seenRuns[$run])
             && !isset($seenPaths[$junit]) && !isset($seenPaths[$receiptPath]) && $junit !== $receiptPath
             && dirname($junit) === dirname($receiptPath), 'Duplicate or mismatched child artifacts');
-        requireThat(is_string($receipt['sha256'] ?? null) && preg_match('/\A[a-f0-9]{64}\z/', $receipt['sha256']) === 1
-            && hash_equals($receipt['sha256'], hash_file('sha256', $junit)), 'JUnit SHA-256 mismatch');
-        $tests += junitCount($junit);
+        requireThat(is_string($receipt['sha256'] ?? null), 'Missing JUnit SHA-256');
+        $tests += junitCount($junit, $receipt['sha256']);
         $seen[$key] = $seenRuns[$run] = $seenPaths[$junit] = $seenPaths[$receiptPath] = true;
     }
     requireThat(count($seen) === count($expected) && $tests > 0, 'Incomplete receipt verification');
-    return ['profile' => $activeProfile, 'batch_id' => $batch['batch_id'], 'receipts_verified' => count($seen),
+    $status = ['profile' => $activeProfile, 'batch_id' => $batch['batch_id'], 'receipts_verified' => count($seen),
         'receipt_failures' => 0, 'expected_count' => count($expected), 'tests' => $tests, 'skipped_tests' => 0];
+    if ($releaseIdentity !== null) {
+        $status['acceptance_evidence_sha256'] = releaseReceiptDigest($batchSha, $receiptDigests);
+        $status['discovery_sha256'] = $releaseIdentity['discovery_sha256'];
+    }
+    return $status;
 }
 
 function phpunitPath(string $cell = ''): string
@@ -210,7 +287,11 @@ function suiteChild(string $cell, string $name, string $directory, string $batch
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     cli(static function () use ($argv) {
-        $opts = options(array_slice($argv, 1), ['batch', 'profile', 'verify', 'out', 'run-block', 'batch-id', 'scope', 'live-suite', 'runner']);
+        $opts = options(array_slice($argv, 1), ['batch', 'profile', 'verify', 'out', 'run-block', 'batch-id', 'scope', 'live-suite', 'runner', 'purpose']);
+        if (isset($opts['purpose'])) {
+            requireThat($opts['purpose'] === 'full' && ($opts['batch'] ?? null) === true
+                && !isset($opts['run-block']) && !isset($opts['live-suite']), '--purpose=full requires a release batch');
+        }
         $activeProfile = profile(isset($opts['profile']) ? required($opts, 'profile') : null);
         requireThat(($opts['scope'] ?? 'p1.7') === 'p1.7', 'Unknown suite scope');
         if (isset($opts['live-suite'])) {
@@ -242,8 +323,9 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         }
         requireThat(($opts['batch'] ?? null) === true, 'Usage: suite --batch [--verify=<batch.json>|--out=<fresh-directory>]');
         $expected = expectedSuites();
+        $identity = isset($opts['purpose']) ? releaseBatchIdentity($activeProfile) : null;
         if (isset($opts['verify'])) {
-            echo encoded(verifyBatch(required($opts, 'verify'), $activeProfile, $expected));
+            echo encoded(verifyBatch(required($opts, 'verify'), $activeProfile, $expected, $identity));
             return;
         }
         $directory = $opts['out'] ?? sys_get_temp_dir().'/flexcrm-suite-'.bin2hex(random_bytes(12));
@@ -258,9 +340,14 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             $failed = $failed || $code !== 0;
         }
         $batch = "$directory/batch.json";
-        writeJson($batch, ['batch_id' => $id, 'profile' => $activeProfile, 'receipts' => $paths]);
+        $document = ['batch_id' => $id, 'profile' => $activeProfile, 'receipts' => $paths];
+        writeJson($batch, $document);
         requireThat(!$failed, "Suite child failures. Retained batch: $batch");
         $summary = verifyBatch($batch, $activeProfile, $expected);
+        if ($identity !== null) {
+            requireThat(releaseBatchIdentity($activeProfile) === $identity, 'Candidate or discovery changed while executing release batch');
+            writeJson($batch, $document + $identity);
+        }
         writeJson("$directory/batch-summary.json", $summary);
         echo "suite batch: passed; $batch\n";
     });

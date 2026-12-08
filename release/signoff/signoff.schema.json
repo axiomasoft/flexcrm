@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FlexCRM release review board",
+  "$comment": "Freeze steps 1–11 with gate --mode=pre-signoff --receipt-out=<pre-gate.json>. The externally pinned release index binds pre_gate.path and pre_gate.sha256 and identifies the trusted review board. The full gate reads the supervisor's evidence/<candidate_sha>/<profile>-signoff.json or an explicit --signoff-file. Reusable acceptance batches are produced with suite --batch --purpose=full.",
+  "description": "Each role supplies its own signed in-toto release-review/v1 statement. Its subject is pre-gate.json with the SHA-256 of the exact reviewed bytes. Its predicate contains profile, candidate_sha, gate_pre_release_sha256, executor, role, reviewer, verdict and blocking_findings. The supervisor pins the release index digest, including review_policy.executor and review_policy.reviewers, keyed by role with id, family, keyid and base64 Ed25519 public_key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidate_sha", "gate_pre_release_sha256", "reviewers"],
+  "properties": {
+    "candidate_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "gate_pre_release_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reviewers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime_pg_ast", "security_oci_contracts", "architecture_constitution"],
+      "properties": {
+        "runtime_pg_ast": {"$ref": "#/$defs/review"},
+        "security_oci_contracts": {"$ref": "#/$defs/review"},
+        "architecture_constitution": {"$ref": "#/$defs/review"}
+      }
+    }
+  },
+  "$defs": {
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["payloadType", "payload", "signatures"],
+      "properties": {
+        "payloadType": {"const": "application/vnd.in-toto+json"},
+        "payload": {"type": "string", "minLength": 1, "contentEncoding": "base64"},
+        "signatures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["keyid", "sig"],
+            "properties": {
+              "keyid": {"type": "string", "minLength": 1},
+              "sig": {"type": "string", "minLength": 1, "contentEncoding": "base64"}
+            }
+          }
+        }
+      }
+    }
+  }
+}
