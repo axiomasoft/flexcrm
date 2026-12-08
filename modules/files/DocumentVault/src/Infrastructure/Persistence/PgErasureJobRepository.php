@@ -494,12 +494,21 @@ final readonly class PgErasureJobRepository implements ErasureJobRepository
                 }
             }
 
-            /** @var array<string, array{held: bool, hold_ids: list<string>, hold_categories: list<string>, max_retain_until: ?string}> $holdResults */
             $holdResults = [];
             foreach ($evalByCompany as $targetCompanyId => $companyEvalTargets) {
                 $companyResults = $evaluateCompanyHolds($accountId, $targetCompanyId, $companyEvalTargets);
-                foreach ($companyResults as $k => $v) {
-                    $holdResults[$k] = $v;
+                foreach ($companyEvalTargets as $evalTarget) {
+                    $key = $evalTarget['target_type'].':'.$evalTarget['target_id'];
+                    $evaluation = $companyResults[$key] ?? null;
+                    if (! is_bool($evaluation['held'] ?? null)) {
+                        throw new LogicException(sprintf(
+                            'Phase 1 legal hold evaluation must return a boolean held decision for company %s and target %s.',
+                            $targetCompanyId,
+                            $key,
+                        ));
+                    }
+
+                    $holdResults[$targetCompanyId][$key] = $evaluation;
                 }
             }
 
@@ -510,9 +519,10 @@ final readonly class PgErasureJobRepository implements ErasureJobRepository
             $blockedItems = [];
             foreach ($targets as $target) {
                 $primaryKey = $target['target_type'].':'.$target['target_id'];
-                $primaryEval = $holdResults[$primaryKey] ?? ['held' => false, 'hold_ids' => []];
+                $companyResults = $holdResults[$target['company_id']];
+                $primaryEval = $companyResults[$primaryKey];
                 $nodeEval = ($target['node_id'] !== null && $target['node_id'] !== $target['target_id'])
-                    ? ($holdResults['node:'.$target['node_id']] ?? ['held' => false, 'hold_ids' => []])
+                    ? $companyResults['node:'.$target['node_id']]
                     : ['held' => false, 'hold_ids' => []];
 
                 $blockingHoldIds = array_values(array_unique([
