@@ -151,7 +151,6 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
 
     private string $tempSrcDir = '';
     private ?PDO $liveAdminPdo = null;
-    private int $scannedCanonicalPhpCount = 0;
 
     protected function setUp(): void
     {
@@ -162,8 +161,6 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
 
         $srcRoot = str_replace('\\', '/', dirname(__DIR__, 2).'/src');
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($srcRoot));
-        $count = 0;
-
         /** @var SplFileInfo $item */
         foreach ($iterator as $item) {
             if (! $item->isFile()) {
@@ -178,11 +175,7 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
             $dst = $this->tempSrcDir.'/'.$rel;
             @mkdir(dirname($dst), 0700, true);
             self::assertTrue(copy($full, $dst), sprintf('Failed copying canonical file "%s".', $rel));
-            if (strtolower($item->getExtension()) === 'php') {
-                ++$count;
-            }
         }
-        $this->scannedCanonicalPhpCount = $count;
 
         $this->liveAdminPdo = $this->connectAndMigrateLivePg19IfConfigured();
     }
@@ -384,7 +377,23 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
     #[Test]
     public function verifiesPureCompositionAndSdkContributors(): void
     {
-        self::assertSame(57, $this->scannedCanonicalPhpCount, 'Compliance scan must cover 100% of canonical E9.2 Construction PHP files.');
+        $expected = [];
+        foreach ((new \Symfony\Component\Finder\Finder())->files()->name('*.php')->in(dirname(__DIR__, 2).'/src') as $source) {
+            $relative = $source->getRelativePathname();
+            if (!isset(self::PRE_EXISTING_LEGACY_BASELINE_FILES[$relative])) {
+                $expected[] = $relative;
+            }
+        }
+        $staged = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->tempSrcDir)) as $file) {
+            if ($file->isFile() && $file->getExtension() === 'php') {
+                $staged[] = substr($file->getPathname(), strlen($this->tempSrcDir) + 1);
+            }
+        }
+        sort($expected, SORT_STRING);
+        sort($staged, SORT_STRING);
+        self::assertNotEmpty($expected);
+        self::assertSame($expected, $staged, 'Every canonical Construction PHP source must be scanned.');
 
         $module = new ConstructionModule();
         self::assertInstanceOf(VerticalModule::class, $module);

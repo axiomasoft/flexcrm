@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace FlexChassis\Testing\Verticals;
 
+use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\PostgresConnection;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionMethod;
 use SplFileInfo;
 
 /**
@@ -277,66 +280,50 @@ abstract class VerticalComplianceSuite extends TestCase
         $migFiles = $this->collectFilesByExtension($migDir, ['php', 'sql']);
         self::assertNotEmpty($migFiles, sprintf('Vertical migration directory "%s" must contain migration files.', $migDir));
 
-        $slug = $this->verticalSlug();
-        $schema = 'vert_'.$slug;
-        $combined = '';
+        $schema = 'vert_'.$this->verticalSlug();
+        $connection = new PostgresConnection(static fn (): never => self::fail('Migration preview opened a database connection.'));
+        $rls = new RlsPolicyBuilder($connection, $schema);
+        $ddl = [];
         foreach ($migFiles as $migFile) {
-            $combined .= "\n".(string) file_get_contents($migFile);
-        }
-
-        $tableMatches = [];
-        preg_match_all(
-            '/\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`]?'.preg_quote($schema, '/').'["`]?\.)?["`]?([a-z_][a-z0-9_]*)["`]?/i',
-            $combined,
-            $tableMatches,
-        );
-        $tables = array_values(array_unique($tableMatches[1]));
-        self::assertNotEmpty($tables, sprintf('Expected at least one vertical table created in "%s" migrations.', $schema));
-
-        $usesRlsBuilder = preg_match('/->\s*applyVerticalPolicies\s*\(/', $combined) === 1;
-        if ($usesRlsBuilder) {
-            foreach ($tables as $tblName) {
-                $escapedTbl = preg_quote($tblName, '/');
-                self::assertMatchesRegularExpression(
-                    '/applyVerticalPolicies\s*\([^)]*[\'"]'.$escapedTbl.'[\'"]/s',
-                    $combined,
-                    sprintf('Table "%s.%s" must invoke RlsPolicyBuilder::applyVerticalPolicies().', $schema, $tblName),
-                );
+            if (strtolower(pathinfo($migFile, PATHINFO_EXTENSION)) === 'sql') {
+                $ddl[] = (string) file_get_contents($migFile);
+                continue;
             }
 
-            return;
+            $migration = require $migFile;
+            self::assertInstanceOf(FlexTenantMigration::class, $migration, $migFile);
+            $plan = $connection->pretend(static function () use ($migration, $connection, $rls): void {
+                (new ReflectionMethod($migration, 'upTenant'))->invoke($migration, $connection, $rls);
+            });
+            $ddl[] = implode("\n", array_column($plan, 'query'));
         }
 
-        foreach ($tables as $tblName) {
-            $escapedTbl = preg_quote($tblName, '/');
-            self::assertMatchesRegularExpression(
-                '/ALTER\s+TABLE\s+(?:["`]?'.preg_quote($schema, '/').'["`]?\.)?["`]?'.$escapedTbl.'["`]?\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/i',
-                $combined,
-                sprintf('Table "%s.%s" must enable RLS.', $schema, $tblName),
-            );
-            self::assertMatchesRegularExpression(
-                '/ALTER\s+TABLE\s+(?:["`]?'.preg_quote($schema, '/').'["`]?\.)?["`]?'.$escapedTbl.'["`]?\s+FORCE\s+ROW\s+LEVEL\s+SECURITY/i',
-                $combined,
-                sprintf('Table "%s.%s" must FORCE RLS.', $schema, $tblName),
-            );
+        $sql = implode("\n", $ddl);
+        $schemaPattern = '(?:"?'.preg_quote($schema, '/').'"?\.)?';
+        preg_match_all('/\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?'.$schemaPattern.'"?([a-z_][a-z0-9_]*)"?\s*\(/i', $sql, $tables);
+        self::assertNotEmpty($tables[1], sprintf('Expected at least one vertical table in "%s" migrations.', $schema));
+        foreach (array_unique($tables[1]) as $name) {
+            $table = $schemaPattern.'"?'.preg_quote($name, '/').'"?';
+            foreach (['ENABLE', 'FORCE'] as $setting) {
+                self::assertMatchesRegularExpression(
+                    '/\bALTER\s+TABLE\s+'.$table.'\s+'.$setting.'\s+ROW\s+LEVEL\s+SECURITY\b/i',
+                    $sql,
+                    sprintf('Table "%s.%s" must %s RLS.', $schema, $name, $setting),
+                );
+            }
+            foreach (['PERMISSIVE', 'RESTRICTIVE'] as $kind) {
+                preg_match_all(
+                    '/\bCREATE\s+POLICY\s+[^;\s]+\s+ON\s+'.$table.'\s+AS\s+'.$kind.'\s+FOR\s+(SELECT|INSERT|UPDATE|DELETE)\b[^;]*?\(\s*SELECT\b/i',
+                    $sql,
+                    $policies,
+                );
+                $commands = array_map('strtoupper', $policies[1]);
+                sort($commands, SORT_STRING);
+                self::assertSame(['DELETE', 'INSERT', 'SELECT', 'UPDATE'], $commands, sprintf(
+                    'Table "%s.%s" must have four %s InitPlan policies.', $schema, $name, $kind,
+                ));
+            }
         }
-
-        $permMatches = [];
-        preg_match_all('/CREATE\s+POLICY\s+[^;]+?\bAS\s+PERMISSIVE\b[^;]+?\(\s*SELECT\b/is', $combined, $permMatches);
-        $restMatches = [];
-        preg_match_all('/CREATE\s+POLICY\s+[^;]+?\bAS\s+RESTRICTIVE\b[^;]+?\(\s*SELECT\b/is', $combined, $restMatches);
-
-        $tableCount = count($tables);
-        self::assertGreaterThanOrEqual(
-            4 * $tableCount,
-            count($permMatches[0]),
-            sprintf('Expected at least 4 PERMISSIVE InitPlan policies per table (%d tables) in "%s" migrations.', $tableCount, $schema),
-        );
-        self::assertGreaterThanOrEqual(
-            4 * $tableCount,
-            count($restMatches[0]),
-            sprintf('Expected at least 4 RESTRICTIVE InitPlan policies per table (%d tables) in "%s" migrations.', $tableCount, $schema),
-        );
     }
 
     final public function testCompliance04ZeroCrossSchemaFkAndZeroFloat(): void
