@@ -115,6 +115,56 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         $_ = $enumerator->enumerateDataSubjectTargets(self::ACCOUNT_ID, self::SUBJECT_ID);
     }
 
+    #[DataProvider('missingPurgeProofCases')]
+    public function testPitrPurgeRetainsTheVersionWhenProofIsIncomplete(?string $disk, ?string $omittedHoldTarget): void
+    {
+        $store = new InMemoryErasureAndHoldStore();
+        $s3 = new InMemoryS3ObjectDeletion();
+        $s3->objects['s3/anketa.enc@v1-anketa'] = 'encrypted-anketa';
+        $store->seedBlobPointer(self::QUESTIONNAIRE_BLOB_ID, self::COMPANY_ID, [self::SUBJECT_ID], 's3/anketa.enc', 'v1-anketa', self::DIRECT_NODE_ID);
+
+        $now = new DateTimeImmutable('2026-12-04T07:00:00+00:00');
+        $runId = '01950000-0000-7000-8000-000000000500';
+        $request = new RequestNodesErasureAction($store, $store, new FlexCrmSubjectEnumerator());
+        $job = $request->execute(
+            new RequestNodesErasureInput(
+                orchestratorRunId: $runId,
+                subjectPersonId: self::SUBJECT_ID,
+                legalBasis: '152fz_art21_ch3',
+                statutoryDeadlineAt: '2026-12-18T00:00:00+00:00',
+                pitrHorizonHours: 1,
+            ),
+            $this->makeContext(self::PLACER_ID, $runId),
+            $now,
+        );
+        self::assertSame([self::QUESTIONNAIRE_BLOB_ID], $job->shreddedTargetIds);
+
+        $store->blobPointers[self::QUESTIONNAIRE_BLOB_ID]['s3_disk'] = $disk;
+        $store->omitHoldEvaluationFor = $omittedHoldTarget;
+        $purge = (new CryptoShreddingAndPitrPurgeService($store, $store, $s3))
+            ->processPendingPurges($now->modify('+2 hours'), '0/2000000');
+
+        self::assertSame(0, $purge->purgedCount);
+        self::assertSame(1, $purge->skippedByS12Barrier);
+        self::assertSame([], $s3->calls);
+        self::assertSame('encrypted-anketa', $s3->objects['s3/anketa.enc@v1-anketa'] ?? null);
+        $pending = $store->findById(self::ACCOUNT_ID, $job->erasureJobId);
+        self::assertSame('awaiting_pitr_horizon', $pending['state'] ?? null);
+        self::assertSame('dek_shredded', $pending['items'][0]['state'] ?? null);
+        self::assertArrayNotHasKey('claim_lease_token', $pending['items'][0]);
+    }
+
+    /** @return array<string, array{?string, ?string}> */
+    public static function missingPurgeProofCases(): array
+    {
+        return [
+            'legacy disk' => ['s3', null],
+            'blank disk' => ['', null],
+            'absent disk' => [null, null],
+            'missing live LegalHold result for linked node' => ['vaulter_s3', 'node:'.self::DIRECT_NODE_ID],
+        ];
+    }
+
     public function testEndToEnd152FzVs402FzTwoPhaseErasurePitrS12BarrierAndRkn179(): void
     {
         $store = new InMemoryErasureAndHoldStore();
@@ -134,6 +184,7 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
 
         $s3->objects['s3/contract.enc@v1-contract'] = 'encrypted-contract';
         $s3->objects['s3/anketa.enc@v1-anketa'] = 'encrypted-anketa';
+        $s3->objects['s3/anketa.enc@unverified-version'] = 'unverified-anketa';
         $s3->objects['s3/other-contract.enc@v1-other'] = 'encrypted-other';
         $s3->objects['s3/direct-node.enc@v1-node'] = 'encrypted-node';
 
@@ -320,7 +371,14 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         self::assertSame(2, $purgedResult->purgedCount);
         self::assertSame(2, $s3->deleteCalls);
         self::assertSame(2, $s3->existsCalls);
+        self::assertSame([
+            'delete:s3/anketa.enc@v1-anketa',
+            'head:s3/anketa.enc@v1-anketa',
+            'delete:s3/direct-node.enc@v1-node',
+            'head:s3/direct-node.enc@v1-node',
+        ], $s3->calls);
         self::assertArrayNotHasKey('s3/anketa.enc@v1-anketa', $s3->objects);
+        self::assertSame('unverified-anketa', $s3->objects['s3/anketa.enc@unverified-version'] ?? null);
         self::assertArrayNotHasKey('s3/direct-node.enc@v1-node', $s3->objects);
         self::assertArrayHasKey('s3/contract.enc@v1-contract', $s3->objects);
         self::assertArrayHasKey('s3/other-contract.enc@v1-other', $s3->objects);
@@ -548,7 +606,7 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
                         ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 'files',
                         'files.node', ?::uuid, ?, 128,
                         'application/pdf', 'clean', decode('deadbeef', 'hex'), ?::uuid[],
-                        's3', ?, ?, ?, clock_timestamp()
+                        'vaulter_s3', ?, ?, ?, clock_timestamp()
                     )
                     SQL);
                 $stmt->execute([
@@ -970,17 +1028,24 @@ final class InMemoryS3ObjectDeletion implements BlobObjectDeletion
     public int $deleteCalls = 0;
     public int $existsCalls = 0;
 
+    /** @var list<string> */
+    public array $calls = [];
+
     public function delete(BlobDeletion $blob): void
     {
         ++$this->deleteCalls;
-        unset($this->objects[$blob->objectKey.'@'.$blob->version]);
+        $objectVersion = $blob->objectKey.'@'.$blob->version;
+        $this->calls[] = 'delete:'.$objectVersion;
+        unset($this->objects[$objectVersion]);
     }
 
     public function exists(BlobDeletion $blob): bool
     {
         ++$this->existsCalls;
+        $objectVersion = $blob->objectKey.'@'.$blob->version;
+        $this->calls[] = 'head:'.$objectVersion;
 
-        return isset($this->objects[$blob->objectKey.'@'.$blob->version]);
+        return isset($this->objects[$objectVersion]);
     }
 }
 
@@ -1010,6 +1075,8 @@ final class InMemoryErasureAndHoldStore implements LegalHoldRepository, ErasureJ
     /** @var list<string> */
     public array $outboxEvents = [];
 
+    public ?string $omitHoldEvaluationFor = null;
+
     private int $seq = 0;
 
     public function seedBlobPointer(
@@ -1029,7 +1096,7 @@ final class InMemoryErasureAndHoldStore implements LegalHoldRepository, ErasureJ
             'subject_person_ids' => $subjectIds,
             'dek_wrapped' => 'wrapped-dek-bytes',
             'dek_shred_lsn' => null,
-            's3_disk' => 's3',
+            's3_disk' => 'vaulter_s3',
             's3_object_key' => $s3Key,
             's3_version_id' => $s3Version,
             'custody_receipt_version_id' => $s3Version,
@@ -1163,6 +1230,10 @@ final class InMemoryErasureAndHoldStore implements LegalHoldRepository, ErasureJ
         $out = [];
         foreach ($targets as $target) {
             $key = $target['target_type'].':'.$target['target_id'];
+            if ($key === $this->omitHoldEvaluationFor) {
+                continue;
+            }
+
             $holdIds = [];
             $cats = [];
             foreach ($this->holds as $hold) {
