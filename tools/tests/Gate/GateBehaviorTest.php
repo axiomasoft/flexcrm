@@ -177,6 +177,7 @@ final class GateBehaviorTest extends TestCase
 
         $modules = json(ROOT.'/architecture/manifests/modules.json')['modules'];
         $core = array_column(json($out.'/core-leakage/packman.json')['packages'], 'path');
+        $chassis = array_column(json($out.'/chassis-leakage/packman.json')['packages'], 'path');
         $legacy = array_column(json($out.'/legacy-leakage/packman.json')['packages'], 'path');
         foreach ($modules as $module) {
             $path = $module['path'];
@@ -188,6 +189,7 @@ final class GateBehaviorTest extends TestCase
             self::assertContains($path, $legacy);
             if (str_starts_with($path, 'packages/')) {
                 self::assertContains($path, $core);
+                self::assertSame($path !== 'packages/sdk', in_array($path, $chassis, true), $path);
             }
         }
         foreach (CELLS as $cell) {

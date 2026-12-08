@@ -274,14 +274,14 @@ if [[ "$requested" == pre-signoff ]]; then
     --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,extension-contract,naming,quality-ceiling \
     --json >"$work/packman.json" || packman_failed=1
   jq -e '.ok == true and (.gates | length == 10 and all(.passed == true))' "$work/packman.json" >/dev/null || packman_failed=1
-  for scope in legacy-leakage core-leakage; do
+  for scope in legacy-leakage core-leakage chassis-leakage; do
     "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman/$scope" --only=zero-leakage \
       --json >"$work/packman-$scope.json" || packman_failed=1
     jq -e '.ok == true and (.gates | length == 1 and all(.id == "zero-leakage" and .passed == true))' \
       "$work/packman-$scope.json" >/dev/null || packman_failed=1
   done
   if (( packman_failed != 0 )); then
-    printf 'Packman reports: %s\n' "$work"/packman{,-legacy-leakage,-core-leakage}.json >&2
+    printf 'Packman reports: %s\n' "$work"/packman{,-legacy-leakage,-core-leakage,-chassis-leakage}.json >&2
     exit 1
   fi
 fi
