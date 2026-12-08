@@ -2877,7 +2877,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/verticals/Hospitality",
-                "reference": "0e6076bfc30b8966b15bde92b63489fb4249150c"
+                "reference": "8c23892828955780b7b7a42709cf3c3eb025abfe"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2885,12 +2885,7 @@
                 "brick/math": "^1.0",
                 "php": "^8.6"
             },
-            "type": "packman-module",
-            "extra": {
-                "packman": {
-                    "module": "FlexCrm\\Verticals\\Hospitality\\HospitalityModule"
-                }
-            },
+            "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexCrm\\Verticals\\Hospitality\\": "src/"
