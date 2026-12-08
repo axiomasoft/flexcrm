@@ -2031,6 +2031,25 @@
         "crm:2026_12_08_000001_bind_task_transitions_to_publications",
         "messenger:2026_12_08_000099_lock_existing_reactions"
       ]
+    },
+    {
+      "seq": 101,
+      "wave": 4,
+      "migration_id": "crm:2026_12_08_000101_scope_task_review_owner_reads",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_08_000101_scope_task_review_owner_reads.php",
+      "checksum_sha256": "b8ed406ba6925f77b00addc9e471928fba5d82dc5ffb3ec0ac33741ded92bff3",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_08_000100_accept_registered_task_review_permission"
+      ]
     }
   ]
 }
