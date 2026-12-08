@@ -28,6 +28,7 @@ final class FeedSchema
     {
         self::requirePostgres19($db);
         $db->unprepared(<<<'SQL'
+            SET LOCAL search_path = pg_catalog, feed, ext, pg_temp;
             CREATE TABLE feed.feed_post_meta (
                 post_id uuid PRIMARY KEY DEFAULT pg_catalog.uuidv7(),
                 company_id uuid,
@@ -139,9 +140,10 @@ final class FeedSchema
             SQL);
         (new PollSchema())->create($db);
         (new FeedActivitySchema())->create($db);
-        (new FeedAudienceFunctions())->create($db);
+        $deferDefinerOwnership = config('provisioning.staging_database') === $db->getDatabaseName();
+        (new FeedAudienceFunctions())->create($db, $deferDefinerOwnership);
         (new FeedPolicies())->install($db);
-        (new FeedMembershipFunctions())->create($db);
+        (new FeedMembershipFunctions())->create($db, $deferDefinerOwnership);
     }
 
     public function drop(Connection $db): void
@@ -153,7 +155,7 @@ final class FeedSchema
         }
         $db->unprepared('DROP FUNCTION feed.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid);
             DROP FUNCTION feed.feed_department_matches_v1(uuid, uuid, ext.ltree);
-            DROP FUNCTION social.forbid_public_vote_on_anonymous_poll();
-            DROP FUNCTION social.keep_poll_identity_v1();');
+            DROP FUNCTION feed.forbid_public_vote_on_anonymous_poll();
+            DROP FUNCTION feed.keep_poll_identity_v1();');
     }
 }

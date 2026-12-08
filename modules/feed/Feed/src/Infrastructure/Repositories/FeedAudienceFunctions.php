@@ -9,28 +9,34 @@ use LogicException;
 
 final class FeedAudienceFunctions
 {
-    public function create(Connection $db): void
+    public function create(Connection $db, bool $deferDefinerOwnership = false): void
     {
-        if ($db->scalar("SELECT pg_catalog.pg_has_role(session_user, 'org_tree_reader', 'SET')", [], false) !== true) {
+        if (!$deferDefinerOwnership && $db->scalar("SELECT pg_catalog.pg_has_role(session_user, 'org_tree_reader', 'SET')", [], false) !== true) {
             throw new LogicException('Feed audience functions must be installed by the privileged tenant bootstrap.');
         }
 
-        $db->unprepared(<<<'SQL'
-            GRANT USAGE, CREATE ON SCHEMA feed TO org_tree_reader;
+        if (!$deferDefinerOwnership) {
+            $db->unprepared(<<<'SQL'
+            GRANT CREATE ON SCHEMA feed TO org_tree_reader;
             GRANT USAGE ON SCHEMA org TO org_tree_reader;
             GRANT SELECT (company_id, department_id, user_id) ON org.org_department_members TO org_tree_reader;
             GRANT SELECT (id, company_id, path, deleted_at) ON org.org_departments TO org_tree_reader;
             GRANT SELECT (company_id, user_id, deleted_at) ON org.org_company_members TO org_tree_reader;
             GRANT SELECT (id, status, seat_state, deleted_at) ON org.org_users TO org_tree_reader;
+            SQL);
+        }
+        $db->unprepared(<<<'SQL'
+            GRANT USAGE ON SCHEMA feed TO org_tree_reader;
             GRANT SELECT ON feed.feed_stream_entries, feed.feed_post_meta,
                 feed.sck_group_members, feed.sck_groups TO org_tree_reader;
 
             CREATE FUNCTION feed.can_read_feed_audience_v1(
                 p_company uuid, p_surface text, p_department ext.ltree, p_group uuid
             ) RETURNS boolean
-            LANGUAGE sql STABLE SECURITY DEFINER
+            LANGUAGE plpgsql STABLE SECURITY DEFINER
             SET search_path = pg_catalog, feed, ext, pg_temp AS $$
-                WITH ctx AS (
+            BEGIN
+                RETURN (WITH ctx AS (
                     SELECT NULLIF(current_setting('flexcrm.account_id', true),'')::uuid AS account_id,
                            NULLIF(current_setting('flexcrm.actor_id', true),'')::uuid AS actor_id,
                            (SELECT NULLIF(current_setting('flexcrm.visible_company_ids', true),''))::uuid[] AS companies,
@@ -57,23 +63,27 @@ final class FeedAudienceFunctions
                              ))
                          ))
                        )
-                )
+                ));
+            END
             $$;
 
             CREATE FUNCTION feed.feed_department_matches_v1(p_company uuid, p_target uuid, p_path ext.ltree)
-                RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+                RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER
             SET search_path = pg_catalog, feed, ext, pg_temp AS $$
-                SELECT (SELECT NULLIF(current_setting('flexcrm.account_id', true), '')) IS NOT NULL
+            BEGIN
+                RETURN (SELECT (SELECT NULLIF(current_setting('flexcrm.account_id', true), '')) IS NOT NULL
                   AND p_company = (SELECT NULLIF(current_setting('flexcrm.company_id', true), ''))::uuid
                   AND EXISTS (SELECT 1 FROM org.org_departments d WHERE d.id = p_target AND d.company_id = p_company
-                      AND d.deleted_at IS NULL AND d.path OPERATOR(ext.=) p_path)
+                      AND d.deleted_at IS NULL AND d.path OPERATOR(ext.=) p_path));
+            END
             $$;
 
             CREATE FUNCTION feed.search_feed_ids_v1(p_query text, p_limit integer)
                 RETURNS TABLE(post_id uuid, rank numeric)
-            LANGUAGE sql STABLE SECURITY DEFINER
+            LANGUAGE plpgsql STABLE SECURITY DEFINER
             SET search_path = pg_catalog, feed, ext, pg_temp AS $$
-                WITH ctx AS (
+            BEGIN
+                RETURN QUERY WITH ctx AS (
                     SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid AS account_id,
                            NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid AS actor_id,
                            COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[] AS cids,
@@ -91,14 +101,16 @@ final class FeedAudienceFunctions
                        OR e.company_id = ANY(ctx.cids))
                   AND feed.can_read_feed_audience_v1(e.company_id, e.surface_kind, e.dept_path, e.group_id)
                 ORDER BY rank DESC, e.published_at DESC, e.post_id DESC
-                LIMIT least(greatest(coalesce(p_limit, 20), 1), 100)
+                LIMIT least(greatest(coalesce(p_limit, 20), 1), 100);
+            END
             $$;
 
             CREATE FUNCTION feed.feed_announcement_audience_v1(p_post uuid)
                 RETURNS TABLE(user_id uuid)
-            LANGUAGE sql STABLE SECURITY DEFINER
+            LANGUAGE plpgsql STABLE SECURITY DEFINER
             SET search_path = pg_catalog, feed, ext, pg_temp AS $$
-                SELECT u.id FROM feed.feed_post_meta p
+            BEGIN
+                RETURN QUERY SELECT u.id FROM feed.feed_post_meta p
                 JOIN org.org_users u ON u.status = 'active' AND u.seat_state = 'active' AND u.deleted_at IS NULL
                 WHERE p.post_id = p_post AND p.requires_ack
                   AND (SELECT NULLIF(current_setting('flexcrm.account_id', true),'')) IS NOT NULL
@@ -121,7 +133,8 @@ final class FeedAudienceFunctions
                           AND m.state = 'active' AND g.host_type = 'group'
                           AND split_part(g.host_key, ':', 1) = p.company_id::text
                     ))
-                  )
+                  );
+            END
             $$;
 
             REVOKE ALL ON FUNCTION feed.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid),
@@ -132,11 +145,15 @@ final class FeedAudienceFunctions
             GRANT EXECUTE ON FUNCTION feed.feed_announcement_audience_v1(uuid) TO feed_runtime;
             GRANT EXECUTE ON FUNCTION feed.search_feed_ids_v1(text, integer) TO feed_runtime;
             GRANT EXECUTE ON FUNCTION feed.feed_department_matches_v1(uuid, uuid, ext.ltree) TO feed_runtime;
+            SQL);
+        if (!$deferDefinerOwnership) {
+            $db->unprepared(<<<'SQL'
             ALTER FUNCTION feed.feed_department_matches_v1(uuid, uuid, ext.ltree) OWNER TO org_tree_reader;
             ALTER FUNCTION feed.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid) OWNER TO org_tree_reader;
             ALTER FUNCTION feed.search_feed_ids_v1(text, integer) OWNER TO org_tree_reader;
             ALTER FUNCTION feed.feed_announcement_audience_v1(uuid) OWNER TO org_tree_reader;
             REVOKE CREATE ON SCHEMA feed FROM org_tree_reader;
             SQL);
+        }
     }
 }

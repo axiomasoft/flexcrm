@@ -77,7 +77,7 @@ final class PollSchema
                 FOREIGN KEY (poll_id, option_id) REFERENCES feed.feed_poll_options (poll_id, option_id) ON DELETE CASCADE
             );
             CREATE INDEX feed_poll_public_votes_company ON feed.feed_poll_public_votes (company_id, poll_id);
-            CREATE FUNCTION social.forbid_public_vote_on_anonymous_poll()
+            CREATE FUNCTION feed.forbid_public_vote_on_anonymous_poll()
                 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, feed, pg_temp AS $$
             BEGIN
                 IF NOT EXISTS (SELECT 1 FROM feed.feed_polls p WHERE p.poll_id = NEW.poll_id
@@ -86,10 +86,10 @@ final class PollSchema
                 END IF;
                 RETURN NEW;
             END $$;
-            REVOKE ALL ON FUNCTION social.forbid_public_vote_on_anonymous_poll() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION feed.forbid_public_vote_on_anonymous_poll() FROM PUBLIC;
             CREATE TRIGGER feed_public_vote_guard BEFORE INSERT OR UPDATE ON feed.feed_poll_public_votes
-                FOR EACH ROW EXECUTE FUNCTION social.forbid_public_vote_on_anonymous_poll();
-            CREATE FUNCTION social.keep_poll_identity_v1()
+                FOR EACH ROW EXECUTE FUNCTION feed.forbid_public_vote_on_anonymous_poll();
+            CREATE FUNCTION feed.keep_poll_identity_v1()
                 RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, feed, pg_temp AS $$
             BEGIN
                 IF NEW.is_anonymous <> OLD.is_anonymous OR NEW.k_anonymity_min < OLD.k_anonymity_min
@@ -98,9 +98,9 @@ final class PollSchema
                 END IF;
                 RETURN NEW;
             END $$;
-            REVOKE ALL ON FUNCTION social.keep_poll_identity_v1() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION feed.keep_poll_identity_v1() FROM PUBLIC;
             CREATE TRIGGER feed_poll_identity_guard BEFORE UPDATE ON feed.feed_polls
-                FOR EACH ROW EXECUTE FUNCTION social.keep_poll_identity_v1();
+                FOR EACH ROW EXECUTE FUNCTION feed.keep_poll_identity_v1();
             SQL);
     }
 }
