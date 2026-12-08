@@ -82,7 +82,10 @@ final class CrmOperationHost
                 $requirement = $this->entitlement($spec);
                 $gate = $this->app->make(TariffGatePort::class);
                 $decision = $gate->requireFeature($scope->accountId, $requirement['appSlot'], true, $this->claims['policy_epoch']);
-                if (!$decision->allowed || $decision->stale || $decision->policyEpoch < $this->claims['policy_epoch']) {
+                if (!$decision->allowed) {
+                    throw new DomainProblem(ProblemCategory::EntitlementRequired, 'entitlements.feature_disabled', 'An active entitlement is required for this mutation.');
+                }
+                if ($decision->stale || $decision->policyEpoch < $this->claims['policy_epoch']) {
                     throw new DomainProblem(ProblemCategory::Unavailable, 'entitlements.snapshot_stale', 'A current entitlement is required for this mutation.');
                 }
             },

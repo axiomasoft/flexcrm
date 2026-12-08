@@ -215,6 +215,114 @@ final readonly class MessengerSubjectErasureHandler
         });
     }
 
+    /**
+     * Execute external_contact erasure inside an already-open WireKernel transaction.
+     * External contact erasure performs pure SQL operations (zero Redis/Reverb external I/O).
+     *
+     * @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>, replayed: bool}
+     */
+    public function purgeExternalContactInTransaction(
+        ScopeContext $scope,
+        string $erasureJobId,
+        string $subjectId,
+        string $erasureMode,
+    ): array {
+        if ($this->db->transactionLevel() !== 1) {
+            throw new LogicException('Wire transactional erasure requires an active database transaction.');
+        }
+        if ($scope->scopeId === null
+            || !Uuid::isValid($erasureJobId) || !Uuid::isValid($subjectId)
+            || strtolower($subjectId) === self::DELETED_USER
+            || !in_array($erasureMode, ['anonymize_business_context', 'full_purge'], true)) {
+            throw new \InvalidArgumentException('Invalid Messenger external_contact erasure request.');
+        }
+
+        $erasureJobId = strtolower($erasureJobId);
+        $subjectId = strtolower($subjectId);
+        $subjectKey = hash('sha256', $subjectId.':external_contact');
+        $execution = $this->execution($scope, $erasureJobId);
+
+        $lock = $this->db->selectOne(
+            'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0)) AS acquired',
+            ["messenger.erasure:{$scope->accountId}:{$scope->scopeId}:{$erasureJobId}"],
+        );
+        if ($lock->acquired !== true) {
+            throw new LogicException('Messenger erasure execution is busy.');
+        }
+
+        $row = (clone $execution)->lock('FOR UPDATE NOWAIT')->first();
+        if ($row === null) {
+            $checkpoint = ['subject_key' => $subjectKey];
+            $execution->insert([
+                'account_id' => $scope->accountId,
+                'company_id' => $scope->scopeId,
+                'erasure_job_id' => $erasureJobId,
+                'erasure_mode' => $erasureMode,
+                'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
+            ]);
+            $row = (clone $execution)->lock('FOR UPDATE NOWAIT')->first();
+            if ($row === null) {
+                throw new LogicException('Messenger erasure execution disappeared.');
+            }
+        }
+
+        $checkpoint = $this->checkpoint($row, $subjectKey, $erasureMode);
+        $status = $this->status($row, $checkpoint);
+        $redacted = (int) ($checkpoint['redacted_count'] ?? 0);
+        if (in_array($status, ['completed', 'failed'], true)) {
+            return $this->receipt($erasureJobId, $redacted, replayed: true, status: $status);
+        }
+
+        $lease = Uuid::uuid7()->toString();
+        $claimed = (clone $execution)
+            ->whereRaw('(lease_until IS NULL OR lease_until <= pg_catalog.statement_timestamp())')
+            ->update([
+                'lease_token' => $lease,
+                'lease_until' => $this->db->raw("pg_catalog.statement_timestamp() + interval '5 minutes'"),
+            ]);
+        if ($claimed !== 1) {
+            throw new LogicException('Messenger erasure execution is already leased.');
+        }
+        $this->db->selectOne("SELECT pg_catalog.set_config('messenger.erasure_job', ?, true)", [$erasureJobId]);
+        $this->db->selectOne("SELECT pg_catalog.set_config('messenger.erasure_lease', ?, true)", [$lease]);
+
+        foreach (self::SPACES as $space) {
+            $redacted += $this->purgeSpaceMessages($scope, $subjectId, 'external_contact', $erasureMode, $space);
+        }
+        foreach (self::SPACES as $space) {
+            foreach (self::CHATOM_DERIVED as $target) {
+                $redacted += $this->purgeChatomDerived($scope, $subjectId, 'external_contact', $space, $target);
+            }
+        }
+
+        return $this->finish($execution, $row, $checkpoint, $erasureJobId, $subjectId, $redacted, 'completed');
+    }
+
+    /** @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>}|null */
+    public function getStatusInTransaction(ScopeContext $scope, string $erasureJobId): ?array
+    {
+        if ($this->db->transactionLevel() !== 1) {
+            throw new LogicException('Wire transactional status read requires an active database transaction.');
+        }
+        if ($scope->scopeId === null || !Uuid::isValid($erasureJobId)) {
+            throw new \InvalidArgumentException('Invalid erasure_job_id.');
+        }
+
+        $row = $this->execution($scope, strtolower($erasureJobId))->first();
+        if ($row === null) {
+            return null;
+        }
+
+        $checkpoint = $this->checkpoint($row);
+
+        return [
+            'erasure_job_id' => (string) $row->erasure_job_id,
+            'status' => $this->status($row, $checkpoint),
+            'redacted_count' => (int) ($checkpoint['redacted_count'] ?? 0),
+            'spaces_checked' => array_column(self::SPACES, 0),
+        ];
+    }
+
     /** @return array{erasure_job_id: string, status: string, redacted_count: int}|null */
     public function getStatus(ScopeContext $scope, string $erasureJobId): ?array
     {
@@ -341,11 +449,14 @@ final readonly class MessengerSubjectErasureHandler
                     throw new \RuntimeException('Attachment custody is still unsettled.');
                 }
                 $node = $intent->pointer === null ? null : VaulterPointer::parse($intent->pointer)->nodeId;
-                $this->db->table('messenger.chatom_msg_attachments')->where('id', $intent->id)->delete();
+                $held = $node !== null && isset($heldNodeIds[$node]);
+                if (!$held) {
+                    $this->db->table('messenger.chatom_msg_attachments')->where('id', $intent->id)->delete();
+                }
                 $query = $this->db->table('messenger.msg_attachment_intents')
                     ->where('company_id', $scope->scopeId)
                     ->where('id', $intent->id);
-                $changed = $node !== null && isset($heldNodeIds[$node])
+                $changed = $held
                     ? $query->update(['actor_id' => self::DELETED_USER, 'waveform' => null])
                     : $query->delete();
                 if ($changed !== 1) {

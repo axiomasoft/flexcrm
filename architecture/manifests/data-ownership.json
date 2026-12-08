@@ -920,7 +920,8 @@
                         "msg_omnichannel_delivery_log",
                         "msg_search_index",
                         "msg_erasure_executions",
-                        "msg_retention_policies"
+                        "msg_retention_policies",
+                        "msg_wire_commands"
                     ]
                 },
                 {

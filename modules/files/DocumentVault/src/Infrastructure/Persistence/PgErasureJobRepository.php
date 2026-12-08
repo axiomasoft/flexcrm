@@ -630,6 +630,40 @@ final readonly class PgErasureJobRepository implements ErasureJobRepository
                                     AND bp.s3_object_key IS NOT NULL AND bp.s3_object_key <> ''
                                     AND NOT EXISTS (
                                         SELECT 1
+                                        FROM files.doc_legal_holds dh
+                                        WHERE dh.company_id = bp.company_id
+                                          AND dh.released_at IS NULL
+                                          AND (dh.hold_until IS NULL OR dh.hold_until > pg_catalog.now())
+                                          AND (
+                                              (
+                                                  target.node_id IS NOT NULL
+                                                  AND dh.target_type = 'node'
+                                                  AND (
+                                                      dh.target_id = target.node_id
+                                                      OR EXISTS (
+                                                          SELECT 1
+                                                          FROM files.v_node_ancestors a
+                                                          WHERE a.tenant_id = dh.company_id
+                                                            AND a.ancestor_id = dh.target_id
+                                                            AND a.descendant_id = target.node_id
+                                                      )
+                                                  )
+                                              )
+                                              OR (
+                                                  dh.target_type = 'drive'
+                                                  AND target.node_id IS NOT NULL
+                                                  AND EXISTS (
+                                                      SELECT 1
+                                                      FROM files.v_nodes n
+                                                      WHERE n.tenant_id = dh.company_id
+                                                        AND n.drive_id = dh.drive_id
+                                                        AND n.id = target.node_id
+                                                  )
+                                              )
+                                          )
+                                    )
+                                    AND NOT EXISTS (
+                                        SELECT 1
                                         FROM files.legal_holds h
                                         WHERE h.account_id = i.account_id
                                           AND h.company_id = bp.company_id
@@ -895,6 +929,28 @@ final readonly class PgErasureJobRepository implements ErasureJobRepository
             $actNodeId,
             $completedAt,
         ): array {
+            $lockedJob = $tx->selectOne(
+                <<<'SQL'
+                SELECT id, account_id, orchestrator_run_id, subject_person_id,
+                       legal_basis, statutory_deadline_at, state, pitr_safe_after,
+                       jcs_digest, idempotency_expires_at,
+                       rkn179_log_extract, rkn179_act_node_id, created_at, completed_at
+                FROM files.erasure_jobs
+                WHERE account_id = ?::uuid AND id = ?::uuid
+                FOR UPDATE
+                SQL,
+                [$accountId, $erasureJobId],
+                false,
+            );
+
+            if ($lockedJob === null) {
+                throw new LogicException('Erasure job not found.');
+            }
+
+            if (in_array((string) $lockedJob->state, ['completed', 'partially_completed_blocked_by_hold'], true)) {
+                return (array) $lockedJob;
+            }
+
             $actExists = $tx->selectOne(
                 <<<'SQL'
                 SELECT EXISTS (

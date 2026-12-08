@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Wire;
 
+use Chatom\Messages\Exceptions\MessageRejectedException;
 use Closure;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -11,12 +12,15 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, PgAccessEpochFence, WireActiveSession, WireCall, WireCommandStore, WireKernel};
+use FlexChassis\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, PgAccessEpochFence, PolicyEpochDriftException, WireActiveSession, WireCall, WireCommandStore, WireKernel};
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
 use Illuminate\Database\{ConnectionInterface, DatabaseManager};
 use Illuminate\Http\Request;
+use InvalidArgumentException;
+use LogicException;
+use PDOException;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -96,17 +100,38 @@ final readonly class MessengerErasureWireController
                     throw new WireError('invalid_erasure_request', 422, 'Malformed Messenger erasure request.');
                 }
 
-                $receipt = $this->handler->purgeSubject(
-                    $scope,
-                    $jobId,
-                    $subjectId,
-                    $subjectType,
-                    $erasureMode,
-                    array_map(static fn (mixed $item): array => (array) $item, $heldArtifacts),
-                    $filesTerminal,
-                );
+                if ($subjectType === 'user') {
+                    throw new WireError(
+                        'user_erasure_wire_boundary_pending',
+                        501,
+                        'User erasure over Wire awaits owner sign-off on subject binding, Files receipt contract, and post-commit worker handoff.',
+                    );
+                }
+                if ($subjectType !== 'external_contact' || !in_array($erasureMode, ['anonymize_business_context', 'full_purge'], true)) {
+                    throw new WireError('invalid_erasure_request', 422, 'Unsupported Messenger erasure subject or mode.');
+                }
 
-                return WireResult::applied((object) $receipt, $receipt['status'] === 'accepted' ? 202 : 200);
+                try {
+                    $receipt = $this->handler->purgeExternalContactInTransaction(
+                        $scope,
+                        $jobId,
+                        $subjectId,
+                        $erasureMode,
+                    );
+                } catch (MessageRejectedException $veto) {
+                    throw new WireError('attachment_custody_veto', 423, $veto->getMessage());
+                } catch (InvalidArgumentException $invalid) {
+                    throw new WireError('invalid_erasure_request', 422, $invalid->getMessage());
+                } catch (LogicException $conflict) {
+                    throw new WireError('erasure_conflict', 409, $conflict->getMessage());
+                }
+
+                return WireResult::applied((object) [
+                    'cell' => 'messenger',
+                    'operation_id' => $receipt['erasure_job_id'],
+                    'status' => $receipt['status'],
+                    'spaces_checked' => $receipt['spaces_checked'],
+                ], $receipt['status'] === 'accepted' ? 202 : 200);
             },
         );
 
@@ -134,7 +159,7 @@ final readonly class MessengerErasureWireController
         $scope = null;
         $path = '/internal/v1/messenger/erasure/'.$erasureJobId;
         $kernel = new WireKernel(
-            $this->wireProtocol(),
+            $this->wireProtocol(requireReadReplayProtection: false),
             $db,
             new WireCommandStore('messenger', 'msg_wire_commands', false),
             $admission['authorizer'],
@@ -148,23 +173,30 @@ final readonly class MessengerErasureWireController
             new WireRequest($request->method(), $path, $request->headers->all(), $request->getContent()),
             new WireOperation(self::STATUS_OPERATION, 'GET', $path, mutation: false),
             function () use (&$scope, $erasureJobId): WireResult {
-                $status = $this->handler->getStatus($scope, $erasureJobId);
+                $status = $this->handler->getStatusInTransaction($scope, $erasureJobId);
                 if ($status === null) {
                     throw new WireError('erasure_job_not_found', 404, 'Messenger erasure job not found.');
                 }
 
-                return WireResult::applied((object) $status, 200);
+                return WireResult::applied((object) [
+                    'cell' => 'messenger',
+                    'operation_id' => $status['erasure_job_id'],
+                    'status' => $status['status'],
+                    'spaces_checked' => $status['spaces_checked'],
+                ], 200);
             },
         );
 
         return new Response($result->body, $result->status, $result->headers);
     }
 
-    private function wireProtocol(): WireProtocol
+    private function wireProtocol(bool $requireReadReplayProtection = true): WireProtocol
     {
         if ($this->protocol !== null) {
             return $this->protocol;
         }
+
+        $dir = (string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire');
 
         return new WireProtocol(
             new WireHeaderConfig(
@@ -172,10 +204,12 @@ final readonly class MessengerErasureWireController
                 'messenger',
                 ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
                 'central',
+                signatureSuffix: 'Context-Sig',
                 scopeIdClaim: 'company_id',
                 scopeModeClaim: 'company_mode',
             ),
-            new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire'))),
+            new MountedWireKeys(new FileSecrets($dir)),
+            requireReadReplayProtection: $requireReadReplayProtection,
         );
     }
 
@@ -221,8 +255,49 @@ final readonly class MessengerErasureWireController
             public function assertCurrent(ConnectionInterface $transaction, WireCall $call, AuthzSnapshot $snapshot): void
             {
                 $payload = $call->payload();
-                $session = WireActiveSession::from($payload->session_key ?? null, $payload->channel ?? null);
-                $this->fence->assertCurrent($transaction, $call->context, $session, $snapshot);
+                if (is_string($payload->session_key ?? null) && is_string($payload->channel ?? null)) {
+                    $session = WireActiveSession::from($payload->session_key, $payload->channel);
+                    $this->fence->assertCurrent($transaction, $call->context, $session, $snapshot);
+
+                    return;
+                }
+
+                if ($transaction->transactionLevel() !== 1
+                    || $snapshot->activeRoleVersion < 1
+                    || $snapshot->activeRoleVersion !== $call->context->roleRevision) {
+                    throw new PolicyEpochDriftException();
+                }
+
+                $transaction->statement("SET LOCAL lock_timeout = '1ms'");
+                try {
+                    $row = $transaction->selectOne(
+                        'SELECT matched FROM access.verify_epoch_fence_v1(?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::bigint, ?::bigint, ?::bigint, ?::bigint)',
+                        [
+                            $call->context->accountId,
+                            $call->context->scopeId,
+                            $call->context->actorId,
+                            $call->context->activeRoleId,
+                            $snapshot->accessEpoch,
+                            $snapshot->policyEpoch,
+                            $snapshot->activeRoleVersion,
+                            $snapshot->orgEpoch,
+                        ],
+                        false,
+                    );
+                } catch (PDOException $error) {
+                    $state = $error->errorInfo[0] ?? null;
+                    $detail = $error->errorInfo[2] ?? '';
+                    if ($state === '55P03'
+                        || ($state === 'P0001' && is_string($detail) && preg_match('/\AERROR:\s+(?:stale_authz_fence|authorization_stale_revoked)(?:[:\s]|\z)/', $detail) === 1)) {
+                        throw new PolicyEpochDriftException();
+                    }
+
+                    throw $error;
+                }
+
+                if ($row === null || ($row->matched ?? false) !== true) {
+                    throw new PolicyEpochDriftException();
+                }
             }
         };
 

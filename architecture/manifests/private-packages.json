@@ -36,7 +36,7 @@
       "local_path": "~/projects/packages/packman",
       "url": "https://github.com/axiomasoft/packman.git",
       "base_sha": "1732671cdb252f50a0338f83bdc413c1fb407354",
-      "commit": "a0bd0ff40dc7db4b2e9c293361b661132248797a",
+      "commit": "7e53f854751a6bf778c2dc38e38fc369a7e86463",
       "token_env": "PACKMAN_TOKEN",
       "consumers": [
         "central",
@@ -144,8 +144,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "6ff5fa659508035051922ce3ae45dddd08c251f7",
-      "branch": "improve/ci-reliability-speed",
+      "tree_sha256": "d7ef4096ce71f3077250ec616bbf159500b2393b",
+      "branch": "main",
       "worktree_clean": true
     },
     {
@@ -230,7 +230,7 @@
       "local_path": "~/projects/packages/azguard",
       "url": "https://github.com/axiomasoft/azguard.git",
       "base_sha": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
-      "commit": "f249d7c86bc2af3f9e2bd3087be41a6f10b0b5e7",
+      "commit": "9b03ad132ea60d6adb7565ac11d99a0f59c9e8aa",
       "token_env": "AZGUARD_TOKEN",
       "consumers": [
         "crm",
@@ -272,7 +272,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "7be1c3223971ed7092fbc1c32214a44734bc0abd",
+      "tree_sha256": "adcc5ed653d8bc7206085ac8a47087ff693a7d78",
       "branch": "main",
       "worktree_clean": true
     },
@@ -344,7 +344,7 @@
       "local_path": "~/projects/packages/billium",
       "url": "https://github.com/axiomasoft/billium.git",
       "base_sha": "535a5b2985baf0493f22b2e4fa6a981a0b5e7dc7",
-      "commit": "897c602e59219edf7ab56ef7bc4d6ba6163f66d3",
+      "commit": "ec4bb1e8bb38864bae418e61c5759856b22a7560",
       "token_env": "BILLIUM_TOKEN",
       "consumers": [
         "central"
@@ -394,8 +394,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "317a7e2616e5777632bfbcf3fb94c1a076bb09a1",
-      "branch": "flexcrm/billing-schema-compat-20261208",
+      "tree_sha256": "5fa1b6bf83a0e312ffe1873a646eb5989e8a8a9b",
+      "branch": "main",
       "worktree_clean": true
     },
     {
@@ -405,7 +405,7 @@
       "local_path": "~/projects/packages/commerz",
       "url": "https://github.com/axiomasoft/commerz.git",
       "base_sha": "0113fa6b307cde9fb79cdc6142d4dfe2bff552a9",
-      "commit": "8e783beaec797971ade32e81bbfa3129031342d2",
+      "commit": "ac7044d4cdcc866d4e66193e8e21aa86983a30df",
       "token_env": "COMMERZ_TOKEN",
       "consumers": [
         "central",
@@ -529,9 +529,9 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "3f8aa83238f4687b75d41b12199ecaae67480498",
+      "tree_sha256": "c5bdac85e32950d730ff30f5aff791353569a57f",
       "branch": "main",
-      "worktree_clean": false
+      "worktree_clean": true
     },
     {
       "id": "controllm",
@@ -673,7 +673,7 @@
       "local_path": "~/projects/packages/vaulter-collaboration",
       "url": "https://github.com/axiomasoft/vaulter-collaboration.git",
       "base_sha": "ce204323f88f05aa39ff644d01fa29bdd0d44688",
-      "commit": "71fd8bb53a1f9e3ae773bb403b4612ad79e99729",
+      "commit": "c84f8289033532b18d6d1d4146744971db5a702c",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -695,7 +695,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "74cd204f3b4657c61aa45c946b97c9fd94be2941",
+      "tree_sha256": "931f465c477b1123199affa8751d3a2ad6f05be9",
       "branch": "main",
       "worktree_clean": true
     },
@@ -959,7 +959,7 @@
       "local_path": "~/projects/packages/sockit",
       "url": "https://github.com/axiomasoft/sockit.git",
       "base_sha": "cdfc50ddf2e0547fda5e6396334698cb5532c9ec",
-      "commit": "801fff08bdb5d79f7428e1f37e1524361571c9a7",
+      "commit": "893e143b083d26498cf36f423b24bb46efcf0028",
       "token_env": "SOCKIT_TOKEN",
       "consumers": [
         "feed"
@@ -1018,7 +1018,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "ed336e1a049ee74e2cbc17934ccc29397351996d",
+      "tree_sha256": "1ae041a511f4ec9711b28942084507088c9ade70",
       "branch": "main",
       "worktree_clean": true
     },

@@ -32,7 +32,7 @@ Independent live CRM–Central HTTP on Entitlements commit `8c3db3ecddce2fd4b0f9
 
 ## Qualification boundary
 
-The Messenger erasure handler probe reached the canonical table and failed with `42703` for `msg_erasure_executions.redacted_count` before reaching Chatom cleanup. A later Central Billing migration was outside the template catalog fixture and failed while resolving `billium_event_contract`. The local isolation receipts do not substitute for the release gate's signed live evidence and approved N−1 archive. Raw build, clone, seed, role, compatibility, partition and Wire receipts are in the handoff directory.
+At the time of the v35 snapshot, the Messenger erasure handler probe failed with `42703` for `msg_erasure_executions.redacted_count` and the Central Billing migration failed while resolving `billium_event_contract`; both were subsequently resolved and verified on PG 19 (Messenger in `db5e9930` and Billing in `399839b7`). Local isolation receipts do not substitute for the release gate's signed live evidence and approved N−1 archive.
 
 ## v36 review-role follow-up
 

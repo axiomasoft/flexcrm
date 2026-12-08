@@ -343,6 +343,7 @@ final class AstCollectorsParityTest extends RuleTestCase
         $active = $root.'/'.$directory.'revisions/v2/'.$filename;
         $copy = $this->writeFixture($directory.'revisions/v2/'.$filename, (string) file_get_contents($active));
         $central = $root.'/apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php';
+        $centralCopy = $this->writeFixture('apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php', (string) file_get_contents($central));
         $settings = $fact('crm', 'settings', 'setting_definitions', 'WRITE');
 
         $node = new CollectedDataNode([
@@ -359,7 +360,11 @@ final class AstCollectorsParityTest extends RuleTestCase
                 ['cell' => 'crm', 'dynamic_sql_unverifiable' => true],
             ]],
             $copy => [SqlTableAccessCollector::class => [$settings]],
-            $central => [SqlTableAccessCollector::class => [$fact('central', 'identity', 'cp_identities')]],
+            $central => [SqlTableAccessCollector::class => [
+                $fact('central', 'identity', 'cp_identities'),
+                $fact('crm', 'identity', 'cp_identities'),
+            ]],
+            $centralCopy => [SqlTableAccessCollector::class => [$fact('central', 'identity', 'cp_identities')]],
         ], onlyFiles: true);
         $errors = $rule->processNode($node, $this->createStub(Scope::class));
         self::assertEqualsCanonicalizing([
@@ -371,6 +376,7 @@ final class AstCollectorsParityTest extends RuleTestCase
             [$active, 'W11 Unowned or unresolved table <dynamic> (fail-closed dynamic SQL)'],
             [$copy, 'W11 Unowned or unresolved table settings.setting_definitions'],
             [$central, 'W11 Unowned or unresolved table identity.cp_identities'],
+            [$centralCopy, 'W11 Unowned or unresolved table identity.cp_identities'],
         ], array_map(static function (RuleError $error): array {
             self::assertInstanceOf(FileRuleError::class, $error);
 
