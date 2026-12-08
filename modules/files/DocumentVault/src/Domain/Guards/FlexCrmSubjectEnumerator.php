@@ -8,6 +8,7 @@ use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\ErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Sdk\Operations\OperationContext;
+use LogicException;
 
 /**
  * Enumerates canonical ACL subject tokens, Principal-Group URNs (`CF-16`), and
@@ -29,8 +30,11 @@ final readonly class FlexCrmSubjectEnumerator
      * @return list<array{target_type: string, target_id: string, company_id?: string, node_id?: ?string}>
      */
     #[\NoDiscard]
-    public function enumerateDataSubjectTargets(string $accountId, string $subjectPersonId): array
-    {
+    public function enumerateDataSubjectTargets(
+        string $accountId,
+        string $subjectPersonId,
+        ?ErasureJobRepository $erasureJobs = null,
+    ): array {
         if (preg_match(self::UUID_PATTERN, $accountId) !== 1
             || preg_match(self::UUID_PATTERN, $subjectPersonId) !== 1) {
             throw DocumentVaultProblems::fromCode(
@@ -40,11 +44,10 @@ final readonly class FlexCrmSubjectEnumerator
             );
         }
 
-        if ($this->erasureJobs === null) {
-            return [];
-        }
+        $repository = $erasureJobs ?? $this->erasureJobs
+            ?? throw new LogicException('An erasure job repository is required to enumerate data subject targets.');
 
-        return $this->erasureJobs->findSubjectTargets($accountId, $subjectPersonId);
+        return $repository->findSubjectTargets($accountId, $subjectPersonId);
     }
 
     /**

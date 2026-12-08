@@ -46,6 +46,7 @@ use Illuminate\Support\Str;
 use LogicException;
 use PDO;
 use PDOException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -64,6 +65,53 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
     private const string DIRECT_NODE_ID = '01950000-0000-7000-8000-000000000033';
     private const string DIRECT_NODE_BLOB_ID = '01950000-0000-7000-8000-000000000034';
     private const string OTHER_COMPANY_BLOB_ID = '01950000-0000-7000-8000-000000000035';
+
+    /** @param list<string> $expectedShreddedIds */
+    #[DataProvider('subjectInventoryCases')]
+    public function testSubjectErasureUsesTheActionInventory(string $seededSubjectId, string $expectedState, array $expectedShreddedIds): void
+    {
+        $store = new InMemoryErasureAndHoldStore();
+        $store->seedBlobPointer(self::QUESTIONNAIRE_BLOB_ID, self::COMPANY_ID, [$seededSubjectId], 's3/anketa.enc', 'v1-anketa');
+        $request = new RequestNodesErasureAction($store, $store, new FlexCrmSubjectEnumerator());
+        $runId = '01950000-0000-7000-8000-000000000500';
+
+        $result = $request->execute(
+            new RequestNodesErasureInput(
+                orchestratorRunId: $runId,
+                subjectPersonId: self::SUBJECT_ID,
+                legalBasis: '152fz_art21_ch3',
+                statutoryDeadlineAt: '2026-12-18T00:00:00+00:00',
+            ),
+            $this->makeContext(self::PLACER_ID, $runId),
+            new DateTimeImmutable('2026-12-04T07:00:00+00:00'),
+        );
+
+        self::assertSame($expectedState, $result->state);
+        self::assertSame($expectedState, $store->findByOrchestratorRunId(self::ACCOUNT_ID, $runId)['state'] ?? null);
+        self::assertSame($expectedShreddedIds, $result->shreddedTargetIds);
+    }
+
+    /** @return array<string, array{string, string, list<string>}> */
+    public static function subjectInventoryCases(): array
+    {
+        return [
+            'matching blob' => [self::SUBJECT_ID, 'awaiting_pitr_horizon', [self::QUESTIONNAIRE_BLOB_ID]],
+            'no matching blob' => [self::PLACER_ID, 'nothing_matched', []],
+        ];
+    }
+
+    public function testAclOnlyEnumeratorRequiresAnInventorySourceForErasure(): void
+    {
+        $enumerator = new FlexCrmSubjectEnumerator();
+
+        self::assertContains(
+            ['kind' => 'org_user', 'id' => self::PLACER_ID],
+            $enumerator->enumerate($this->makeContext(self::PLACER_ID, null)),
+        );
+
+        $this->expectException(LogicException::class);
+        $_ = $enumerator->enumerateDataSubjectTargets(self::ACCOUNT_ID, self::SUBJECT_ID);
+    }
 
     public function testEndToEnd152FzVs402FzTwoPhaseErasurePitrS12BarrierAndRkn179(): void
     {

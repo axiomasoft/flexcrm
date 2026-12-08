@@ -131,7 +131,7 @@ final readonly class RequestNodesErasureAction
             idempotencyKey: $ctx->idempotencyKey,
             now: $referenceNow,
             enumerateSubjectTargets: fn (string $accId, string $subjId): array
-                => $this->subjectEnumerator->enumerateDataSubjectTargets($accId, $subjId),
+                => $this->subjectEnumerator->enumerateDataSubjectTargets($accId, $subjId, $this->erasureJobs),
             evaluateCompanyHolds: fn (string $accId, string $targetCompanyId, array $companyEvalTargets): array
                 => $this->holds->evaluateBatch($accId, $targetCompanyId, $companyEvalTargets),
         );
