@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Provisioning\Infrastructure\PostgresProvisioningCatalog;
 use FlexCrm\Modules\Provisioning\Application\SagaStepExecutor;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionedAccountReceipt;

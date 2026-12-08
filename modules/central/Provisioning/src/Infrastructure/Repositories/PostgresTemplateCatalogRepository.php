@@ -76,44 +76,7 @@ final readonly class PostgresTemplateCatalogRepository implements TemplateCatalo
         $controlPdo->beginTransaction();
         try {
             $controlPdo->exec('LOCK TABLE provisioning.tenant_pg_templates IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-            $current = $this->loadTemplate($controlPdo, $version, lock: true);
-            if ($current !== $template || $current['status'] !== 'building') {
-                throw new RuntimeException('Template publication intent changed during verification.');
-            }
-            $latest = $controlPdo->query(<<<'SQL'
-                SELECT id, version, db_name
-                  FROM provisioning.tenant_pg_templates
-                 WHERE status IN ('ready', 'retired', 'dropping', 'dropped')
-                 ORDER BY version DESC LIMIT 1
-                SQL)->fetch(PDO::FETCH_ASSOC);
-            if (is_array($latest) && (int) $latest['version'] >= $version) {
-                throw new RuntimeException('A newer template version has already been published.');
-            }
-
-            $previous = $controlPdo->query(<<<'SQL'
-                SELECT id, version, db_name, schema_hash
-                  FROM provisioning.tenant_pg_templates
-                 WHERE status = 'ready' ORDER BY version DESC LIMIT 1 FOR UPDATE NOWAIT
-                SQL)->fetch(PDO::FETCH_ASSOC);
-            if (is_array($previous)) {
-                $previousVersion = (int) $previous['version'];
-                $database = $this->dba->resolveTemplateDbName($previousVersion, $previous['db_name']);
-                $physical = $this->dba->physicalTemplate($controlPdo, $database);
-                if ($physical === null || !$physical['is_template'] || !$this->dba->matchesPhysical($physical, $previous, $previousVersion)) {
-                    throw new RuntimeException('The ready predecessor does not match its physical template identity.');
-                }
-                $timestamp = $controlPdo->query('SELECT clock_timestamp()::text')->fetchColumn();
-                $qPreviousDb = ClusterRoleCatalog::quoteIdent($database);
-                $retireGucSql = 'ALTER DATABASE '.$qPreviousDb.' SET flexcrm.template_retired_at = '.$dbaPdo->quote((string) $timestamp);
-                if ($controlPdo === $dbaPdo) {
-                    $controlPdo->exec($retireGucSql);
-                } else {
-                    $dbaPdo->exec($retireGucSql);
-                    $retiredDbQuoted = $qPreviousDb;
-                }
-                $controlPdo->prepare("UPDATE provisioning.tenant_pg_templates SET status = 'retired' WHERE id = ?")->execute([$previous['id']]);
-            }
-            $controlPdo->prepare("UPDATE provisioning.tenant_pg_templates SET status = 'ready' WHERE id = ?")->execute([$template['id']]);
+            $this->advanceReadyVersion($controlPdo, $dbaPdo, $template, $version, $retiredDbQuoted);
             $controlPdo->commit();
         } catch (Throwable $failure) {
             if ($controlPdo->inTransaction()) {
@@ -127,6 +90,64 @@ final readonly class PostgresTemplateCatalogRepository implements TemplateCatalo
             }
             throw $failure;
         }
+    }
+
+    /**
+     * The caller seals and renames the database on this same connection and transaction.
+     * A failed version fence therefore leaves the previous ready database and row intact.
+     */
+    public function registerSealedTemplate(PDO $pdo, string $templateId, int $version, string $target, string $catalogHash): void
+    {
+        if (!$pdo->inTransaction()) {
+            throw new RuntimeException('Sealed template registration requires the publication transaction.');
+        }
+        $pdo->exec('LOCK TABLE provisioning.tenant_pg_templates IN SHARE ROW EXCLUSIVE MODE NOWAIT');
+        $template = $this->insertBuildingTemplate($pdo, $templateId, $version, $target, $catalogHash);
+        $retiredDbQuoted = null;
+        $this->advanceReadyVersion($pdo, $pdo, $template, $version, $retiredDbQuoted);
+    }
+
+    /** @param array<string, mixed> $template */
+    private function advanceReadyVersion(PDO $controlPdo, PDO $dbaPdo, array $template, int $version, ?string &$retiredDbQuoted): void
+    {
+        $current = $this->loadTemplate($controlPdo, $version, lock: true);
+        if ($current !== $template || $current['status'] !== 'building') {
+            throw new RuntimeException('Template publication intent changed during verification.');
+        }
+        $latest = $controlPdo->query(<<<'SQL'
+            SELECT id, version, db_name
+              FROM provisioning.tenant_pg_templates
+             WHERE status IN ('ready', 'retired', 'dropping', 'dropped')
+             ORDER BY version DESC LIMIT 1
+            SQL)->fetch(PDO::FETCH_ASSOC);
+        if (is_array($latest) && (int) $latest['version'] >= $version) {
+            throw new RuntimeException('A newer template version has already been published.');
+        }
+
+        $previous = $controlPdo->query(<<<'SQL'
+            SELECT id, version, db_name, schema_hash
+              FROM provisioning.tenant_pg_templates
+             WHERE status = 'ready' ORDER BY version DESC LIMIT 1 FOR UPDATE NOWAIT
+            SQL)->fetch(PDO::FETCH_ASSOC);
+        if (is_array($previous)) {
+            $previousVersion = (int) $previous['version'];
+            $database = $this->dba->resolveTemplateDbName($previousVersion, $previous['db_name']);
+            $physical = $this->dba->physicalTemplate($controlPdo, $database);
+            if ($physical === null || !$physical['is_template'] || !$this->dba->matchesPhysical($physical, $previous, $previousVersion)) {
+                throw new RuntimeException('The ready predecessor does not match its physical template identity.');
+            }
+            $timestamp = $controlPdo->query('SELECT clock_timestamp()::text')->fetchColumn();
+            $qPreviousDb = ClusterRoleCatalog::quoteIdent($database);
+            $retireGucSql = 'ALTER DATABASE '.$qPreviousDb.' SET flexcrm.template_retired_at = '.$dbaPdo->quote((string) $timestamp);
+            if ($controlPdo === $dbaPdo) {
+                $controlPdo->exec($retireGucSql);
+            } else {
+                $dbaPdo->exec($retireGucSql);
+                $retiredDbQuoted = $qPreviousDb;
+            }
+            $controlPdo->prepare("UPDATE provisioning.tenant_pg_templates SET status = 'retired' WHERE id = ?")->execute([$previous['id']]);
+        }
+        $controlPdo->prepare("UPDATE provisioning.tenant_pg_templates SET status = 'ready' WHERE id = ?")->execute([$template['id']]);
     }
 
     public function beginTemplateRetirement(object $controlConnection, int $version): array

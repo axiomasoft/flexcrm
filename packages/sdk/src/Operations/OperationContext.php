@@ -90,7 +90,7 @@ final readonly class OperationContext
             throw new InvalidArgumentException('OperationContext policyEpoch must be >= 0.');
         }
 
-        if ($idempotencyKey !== null && preg_match(self::IDEMPOTENCY_KEY_PATTERN, $idempotencyKey) !== 1) {
+        if ($idempotencyKey !== null && !self::isValidIdempotencyKey($idempotencyKey)) {
             throw new InvalidArgumentException('OperationContext idempotencyKey must be 1..255 URL-safe characters.');
         }
 
@@ -119,6 +119,11 @@ final readonly class OperationContext
     public function hasLicensedAppSlot(string $slot): bool
     {
         return in_array($slot, $this->licensedAppSlots, true);
+    }
+
+    public static function isValidIdempotencyKey(string $key): bool
+    {
+        return preg_match(self::IDEMPOTENCY_KEY_PATTERN, $key) === 1;
     }
 
     /**

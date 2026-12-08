@@ -30,6 +30,7 @@
           "plane",
           "app_path",
           "contracts_path",
+          "compiled_contracts",
           "ast_facts_path",
           "deptrac_config",
           "module_dirs",
@@ -48,6 +49,13 @@
           "plane": { "type": "string", "enum": ["control", "tenant"] },
           "app_path": { "type": "string", "pattern": "^apps/[a-z][a-z0-9-]{1,31}$" },
           "contracts_path": { "type": "string", "pattern": "^contracts/[a-z][a-z0-9-]{1,31}$" },
+          "compiled_contracts": {
+            "description": "Files owned by the manifest compiler in this cell's contracts directory.",
+            "type": "array",
+            "uniqueItems": true,
+            "contains": { "const": "mcp-tools.json" },
+            "items": { "enum": ["openapi.yaml", "wire.json", "asyncapi.yaml", "mcp-tools.json"] }
+          },
           "ast_facts_path": { "type": "string", "pattern": "^architecture/generated/ast-facts/[a-z][a-z0-9-]{1,31}\\.json$" },
           "deptrac_config": { "type": "string", "pattern": "^tools/deptrac/modules-[a-z][a-z0-9-]{1,31}\\.yaml$" },
           "module_dirs": {

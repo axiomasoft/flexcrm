@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg;
 
 use Closure;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\StateMachine\StateMachine;
+use FlexChassis\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRunRepository;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationStepLog;
@@ -19,22 +22,28 @@ use Throwable;
  */
 final readonly class PgAutomationRunRepository implements AutomationRunRepository
 {
-    /** @var Closure(): ConnectionInterface */
-    private Closure $connection;
+    /** @var Closure(Closure): mixed */
+    private Closure $withConnection;
 
     /**
      * @param ConnectionInterface|(Closure(): ConnectionInterface) $connection
+     * @param (Closure(Closure): mixed)|null $withinTenant Runs one repository operation in the verified tenant scope.
      */
-    public function __construct(ConnectionInterface|Closure $connection)
+    public function __construct(ConnectionInterface|Closure $connection, ?Closure $withinTenant = null, private ?StateMachineSqlGuard $stateGuard = null)
     {
-        $this->connection = $connection instanceof Closure
-            ? $connection
-            : static fn (): ConnectionInterface => $connection;
+        $run = $withinTenant ?? static fn (Closure $work): mixed => $work();
+        $this->withConnection = static fn (Closure $work): mixed =>
+            $run(static fn (): mixed => $work($connection instanceof Closure ? $connection() : $connection));
     }
 
     public function findById(string $companyId, string $runId, ?string $replicaCommitLsn = null): ?AutomationRun
     {
-        $row = ($this->connection)()->selectOne(
+        return ($this->withConnection)(fn (ConnectionInterface $db): ?AutomationRun => $this->find($db, $companyId, $runId));
+    }
+
+    private function find(ConnectionInterface $db, string $companyId, string $runId): ?AutomationRun
+    {
+        $row = $db->selectOne(
             "SELECT *, encode(callback_secret_hash, 'hex') AS callback_secret_hex FROM workflows.automation_runs WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1",
             [$companyId, $runId],
             false,
@@ -45,8 +54,11 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
 
     public function reserveRun(AutomationRun $candidate): array
     {
-        $db = ($this->connection)();
+        return ($this->withConnection)(fn (ConnectionInterface $db): array => $this->reserve($db, $candidate));
+    }
 
+    private function reserve(ConnectionInterface $db, AutomationRun $candidate): array
+    {
         // Barrier 2A: check/lock idempotency unique index (uq_auto_runs_idempotency)
         $existingIdem = $this->findConflictingByIdempotency($db, $candidate);
         if ($existingIdem !== null) {
@@ -138,7 +150,7 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
         }
 
         $existingId = (string) ($data['id'] ?? '');
-        $existing = $existingId !== '' ? $this->findById($candidate->companyId, $existingId) : null;
+        $existing = $existingId !== '' ? $this->find($db, $candidate->companyId, $existingId) : null;
         $returnedIdemKey = isset($data['idempotency_key']) && is_string($data['idempotency_key'])
             ? $data['idempotency_key']
             : ($existing?->idempotencyKey ?? '');
@@ -217,15 +229,35 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
         $bindings[] = $companyId;
         $bindings[] = $runId;
 
-        ($this->connection)()->statement(
-            sprintf('UPDATE workflows.automation_runs SET %s WHERE company_id = ?::uuid AND id = ?::uuid', implode(', ', $sets)),
-            $bindings,
-        );
+        ($this->withConnection)(function (ConnectionInterface $db) use ($sets, $bindings, $companyId, $runId, $status): void {
+            $update = static fn (): bool => $db->statement(
+                sprintf('UPDATE workflows.automation_runs SET %s WHERE company_id = ?::uuid AND id = ?::uuid', implode(', ', $sets)),
+                $bindings,
+            );
+            if ($this->stateGuard === null) {
+                $update();
+                return;
+            }
+            $row = $db->selectOne('SELECT status FROM workflows.automation_runs WHERE company_id = ?::uuid AND id = ?::uuid FOR UPDATE',
+                [$companyId, $runId], false) ?? throw new \LogicException('The automation run is unavailable.');
+            $graph = TransitionGraph::fromArray([
+                'queued' => ['running', 'waiting_wakeup', 'succeeded', 'halted_loop', 'throttled_quota'],
+                'running' => ['waiting_hitl', 'waiting_callback', 'succeeded', 'partial_failure', 'failed'],
+                'waiting_wakeup' => ['running', 'succeeded', 'cancelled_stage_exit', 'cancelled_condition_drift'],
+                'waiting_hitl' => ['running', 'succeeded', 'failed'],
+                'waiting_callback' => ['running', 'succeeded', 'failed'],
+                'throttled_quota' => ['running'],
+            ]);
+            $machine = new StateMachine($graph, $this->stateGuard, ['workflows.automation_runs'], $db, gucName: 'flexcrm.fsm_guard_token');
+            if (!$machine->fire($row, $status->value, $update)) {
+                throw new \LogicException('The automation run status could not be updated.');
+            }
+        });
     }
 
     public function appendStepLog(AutomationStepLog $log): void
     {
-        ($this->connection)()->statement(
+        ($this->withConnection)(static fn (ConnectionInterface $db) => $db->statement(
             <<<'SQL'
             INSERT INTO workflows.automation_step_logs (
                 id, account_id, company_id, run_id, step_idx, robot_code, provider_app_id,
@@ -254,16 +286,16 @@ final readonly class PgAutomationRunRepository implements AutomationRunRepositor
                 $log->errorCode,
                 $log->errorDetail,
             ],
-        );
+        ));
     }
 
     public function listStepLogs(string $companyId, string $runId): array
     {
-        $rows = ($this->connection)()->select(
+        $rows = ($this->withConnection)(static fn (ConnectionInterface $db) => $db->select(
             'SELECT * FROM workflows.automation_step_logs WHERE company_id = ?::uuid AND run_id = ?::uuid ORDER BY step_idx ASC, attempt ASC',
             [$companyId, $runId],
             false,
-        );
+        ));
 
         return array_map(fn (mixed $r): AutomationStepLog => $this->hydrateLog((array) $r), $rows);
     }

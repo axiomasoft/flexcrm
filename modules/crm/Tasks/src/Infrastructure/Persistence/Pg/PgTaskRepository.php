@@ -34,9 +34,12 @@ use FlexCrm\Modules\Tasks\Domain\Entities\Sprint;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskTemplate;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
+use FlexCrm\Modules\Tasks\Domain\Template\TemplateNode;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
 use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\TasksSavedViewEntityExecutor;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\StoredTaskTemplate;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RlanvinRruleEvaluator;
 use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
@@ -62,13 +65,14 @@ final readonly class PgTaskRepository implements TaskRepository
 
     public function findById(string $companyId, string $taskId, bool $forUpdate = false): ?Task
     {
-        $sql = 'SELECT * FROM tasks.tsk_tasks
+        $db = $this->connection();
+        $sql = 'SELECT * FROM '.TaskTable::Tasks->qualified($db).'
                 WHERE company_id = ?::uuid AND id = ?::uuid AND deleted_at IS NULL';
         if ($forUpdate) {
             $sql .= ' FOR UPDATE';
         }
 
-        $row = $this->connection()->selectOne($sql, [$companyId, $taskId], useReadPdo: ! $forUpdate);
+        $row = $db->selectOne($sql, [$companyId, $taskId], useReadPdo: ! $forUpdate);
 
         return $row !== null ? $this->hydrate($row) : null;
     }
@@ -83,8 +87,10 @@ final readonly class PgTaskRepository implements TaskRepository
         $status = isset($filters['status']) && is_string($filters['status']) ? strtolower(trim($filters['status'])) : null;
         $assigneeId = isset($filters['assignee_user_id']) && is_string($filters['assignee_user_id']) ? strtolower(trim($filters['assignee_user_id'])) : null;
 
-        $rows = $this->connection()->select(
-            "SELECT * FROM tasks.tsk_tasks
+        $db = $this->connection();
+        $table = TaskTable::Tasks->qualified($db);
+        $rows = $db->select(
+            "SELECT * FROM {$table}
              WHERE company_id = ?::uuid
                AND deleted_at IS NULL
                AND (?::text IS NULL OR title ILIKE ? ESCAPE '\\')
@@ -125,8 +131,9 @@ final readonly class PgTaskRepository implements TaskRepository
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
 
-        $row = $this->connection()->selectOne(
-            'INSERT INTO tasks.tsk_tasks (
+        $db = $this->connection();
+        $row = $db->selectOne(
+            'INSERT INTO '.TaskTable::Tasks->qualified($db).' (
                 id, company_id, project_id, stage_id, sprint_id, parent_task_id, task_type_id,
                 title, description, status, priority, requires_acceptance,
                 author_id, assignee_id, planned_start_at, due_at,
@@ -172,8 +179,9 @@ final readonly class PgTaskRepository implements TaskRepository
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
 
-        $row = $this->connection()->selectOne(
-            'UPDATE tasks.tsk_tasks
+        $db = $this->connection();
+        $row = $db->selectOne(
+            'UPDATE '.TaskTable::Tasks->qualified($db).'
              SET title = ?,
                  description = ?,
                  priority = ?,
@@ -225,45 +233,11 @@ final readonly class PgTaskRepository implements TaskRepository
         return $this->hydrate($row);
     }
 
-    public function transitionStatus(Task $task, int $expectedVersion): Task
-    {
-        $row = $this->connection()->selectOne(
-            'UPDATE tasks.tsk_tasks
-             SET status = ?,
-                 completed_at = ?::timestamptz,
-                 updated_at = pg_catalog.clock_timestamp(),
-                 version = version + 1
-             WHERE company_id = ?::uuid
-               AND id = ?::uuid
-               AND version = ?
-               AND deleted_at IS NULL
-             RETURNING *',
-            [
-                $task->status->value,
-                $task->completedAt?->format(DateTimeImmutable::ATOM),
-                $task->companyId,
-                $task->id,
-                $expectedVersion,
-            ],
-            false,
-        );
-
-        if ($row === null) {
-            throw new DomainProblem(
-                category: ProblemCategory::Conflict,
-                errorCode: 'tasks.version_conflict',
-                detail: sprintf('Task "%s" status transition version conflict (expected v%d).', $task->id, $expectedVersion),
-                context: ['task_id' => $task->id, 'expected_version' => $expectedVersion],
-            );
-        }
-
-        return $this->hydrate($row);
-    }
-
     public function softDelete(string $companyId, string $taskId, int $expectedVersion): int
     {
-        $row = $this->connection()->selectOne(
-            'UPDATE tasks.tsk_tasks
+        $db = $this->connection();
+        $row = $db->selectOne(
+            'UPDATE '.TaskTable::Tasks->qualified($db).'
              SET deleted_at = pg_catalog.clock_timestamp(),
                  updated_at = pg_catalog.clock_timestamp(),
                  version = version + 1
@@ -586,8 +560,9 @@ final readonly class PgTaskRepository implements TaskRepository
 
             public function findByTask(string $companyId, string $taskId): Checklist
             {
-                $rows = ($this->db)()->select(
-                    'SELECT * FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid ORDER BY sort_order ASC, id ASC',
+                $db = ($this->db)();
+                $rows = $db->select(
+                    'SELECT * FROM '.TaskTable::ChecklistItems->qualified($db).' WHERE company_id = ?::uuid AND task_id = ?::uuid ORDER BY sort_order ASC, id ASC',
                     [$companyId, $taskId],
                 );
                 $items = [];
@@ -679,26 +654,32 @@ final readonly class PgTaskRepository implements TaskRepository
             public function findById(string $companyId, string $templateId): ?TaskTemplate
             {
                 $conn = ($this->db)();
-                $row = $conn->selectOne('SELECT * FROM tasks.tsk_templates WHERE company_id = ?::uuid AND id = ?::uuid AND archived_at IS NULL LIMIT 1', [$companyId, $templateId]);
+                $row = $conn->selectOne('SELECT * FROM '.TaskTable::Templates->qualified($conn).' WHERE company_id = ?::uuid AND id = ?::uuid AND archived_at IS NULL LIMIT 1', [$companyId, $templateId]);
                 if ($row === null) {
                     return null;
                 }
                 $d = $row instanceof stdClass ? (array) $row : (array) $row;
-                $childRows = $conn->select('SELECT * FROM tasks.tsk_template_children WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
+                $childRows = $conn->select('SELECT * FROM '.TaskTable::TemplateChildren->qualified($conn).' WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
                 $nodes = [];
+                $usesWorkdayOffsets = null;
+                $stored = StoredTaskTemplate::header($d);
+                $edges = $stored->edges;
                 foreach ($childRows as $cRow) {
-                    $cd = $cRow instanceof stdClass ? (array) $cRow : (array) $cRow;
-                    $intra = json_decode((string) ($cd['intra_dependencies_json'] ?? '[]'), true) ?: [];
-                    $meta = [];
-                    if (is_array($intra)) {
-                        foreach ($intra as $entry) {
-                            if (is_array($entry) && ($entry['kind'] ?? null) === 'node_meta') {
-                                $meta = $entry;
-                                break;
-                            }
+                    $cd = (array) $cRow;
+                    [$meta, $dependencies] = $stored->child($cd['intra_dependencies_json'], $usesWorkdayOffsets);
+                    $usesWorkdayOffsets = $meta !== null;
+                    if (!$usesWorkdayOffsets) {
+                        $node = TemplateNode::fromArray(array_replace($cd, ['intra_dependencies_json' => $dependencies]));
+                        foreach ($node->dependencies as $edge) {
+                            $edges[] = [
+                                'from' => $edge['predecessor_node_key'],
+                                'to' => $node->key,
+                                'dependency_type' => $edge['dependency_type'],
+                                'lag_work_minutes' => $edge['lag_minutes'],
+                            ];
                         }
                     }
-                    $startMin = (int) ($cd['relative_start_offset_min'] ?? 0);
+                    $startMin = (int) $cd['relative_start_offset_min'];
                     $nodes[] = [
                         'node_key' => (string) ($cd['node_key'] ?? ''),
                         'title' => (string) ($cd['title'] ?? ''),
@@ -706,16 +687,14 @@ final readonly class PgTaskRepository implements TaskRepository
                         'role_slot' => isset($meta['role_slot']) && is_string($meta['role_slot']) ? $meta['role_slot'] : null,
                         'relative_offset_workdays' => isset($meta['relative_offset_workdays'])
                             ? max(0, (int) $meta['relative_offset_workdays'])
-                            : max(0, intdiv($startMin, CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES)),
+                            : 0,
+                        'relative_start_offset_min' => $startMin,
+                        'relative_due_offset_min' => (int) $cd['relative_due_offset_min'],
+                        ...($meta === null ? ['calendar_mode' => $cd['calendar_mode']] : []),
                         'estimated_seconds' => max(0, (int) ($meta['estimated_seconds'] ?? 0)),
                         'requires_acceptance' => (bool) ($meta['requires_acceptance'] ?? false),
                     ];
                 }
-
-                /** @var array<string, string> $bindings */
-                $bindings = json_decode((string) ($d['role_bindings_json'] ?? '{}'), true) ?: [];
-                /** @var list<array{from: string, to: string, dependency_type?: string, lag_work_minutes?: int}> $edges */
-                $edges = json_decode((string) ($d['dag_edges_json'] ?? '[]'), true) ?: [];
 
                 return new TaskTemplate(
                     id: (string) ($d['id'] ?? $templateId),
@@ -723,26 +702,41 @@ final readonly class PgTaskRepository implements TaskRepository
                     title: (string) ($d['title'] ?? ''),
                     authorUserId: (string) ($d['author_id'] ?? ''),
                     nodes: $nodes,
-                    roleBindings: $bindings,
+                    roleBindings: $stored->bindings,
                     dagEdges: $edges,
-                    recurrenceRrule: isset($d['recurrence_rrule']) && is_string($d['recurrence_rrule']) ? $d['recurrence_rrule'] : null,
+                    recurrenceRrule: $stored->recurrence,
                     version: (int) ($d['version'] ?? 1),
+                    usesMinuteOffsets: $usesWorkdayOffsets === false,
                 );
             }
 
             public function save(TaskTemplate $template): TaskTemplate
             {
-                $nodes = $template->nodesParentFirst();
+                if ($template->usesMinuteOffsets) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Validation,
+                        errorCode: 'tasks.template_incompatible_format',
+                        detail: 'This operation cannot save templates persisted with minute offsets.',
+                    );
+                }
                 $conn = ($this->db)();
+
+                return $conn->transaction(fn (): TaskTemplate => $this->insertTemplate($conn, $template));
+            }
+
+            private function insertTemplate(ConnectionInterface $conn, TaskTemplate $template): TaskTemplate
+            {
+                $nodes = $template->nodesParentFirst();
+                $children = TaskTable::TemplateChildren->qualified($conn);
                 $conn->statement(
-                    'INSERT INTO tasks.tsk_templates (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
+                    'INSERT INTO '.TaskTable::Templates->qualified($conn).' (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
                      VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?::jsonb, ?::jsonb, ?, ?)',
                     [
                         $template->id,
                         $template->companyId,
                         $template->title,
                         $template->authorUserId,
-                        json_encode($template->roleBindings === [] ? (object) [] : $template->roleBindings, JSON_THROW_ON_ERROR),
+                        json_encode((object) $template->roleBindings, JSON_THROW_ON_ERROR),
                         json_encode($template->dagEdges, JSON_THROW_ON_ERROR),
                         $template->recurrenceRrule,
                         $template->version,
@@ -762,7 +756,7 @@ final readonly class PgTaskRepository implements TaskRepository
                     ]], JSON_THROW_ON_ERROR);
 
                     $conn->statement(
-                        'INSERT INTO tasks.tsk_template_children (
+                        'INSERT INTO '.$children.' (
                             company_id, template_id, node_key, parent_node_key, title,
                             relative_start_offset_min, relative_due_offset_min, calendar_mode, intra_dependencies_json
                          ) VALUES (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?::jsonb)',

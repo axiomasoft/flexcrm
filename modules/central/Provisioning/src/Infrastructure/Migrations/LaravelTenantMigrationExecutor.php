@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Outbox\Database\Migrations\IntegrationSchemaInstaller;
 use FlexChassis\Outbox\Schema\OutboxRoleMap;
 use FlexChassis\Outbox\Schema\OutboxSchemaConfig;
+use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,8 @@ final readonly class LaravelTenantMigrationExecutor
 {
     public const string ALLOWED_DATABASE_REGEX = '/\A(?:acc_[0-9a-f]+|template_flexcrm_v[0-9]+|flexcrm_test_[a-z0-9_]+)\z/';
 
+    public const string STAGING_DATABASE_REGEX = '/\A(template_flexcrm_v[1-9][0-9]*|flexcrm_test_[0-9a-f]{8}_tpl_v[1-9][0-9]*)_build\z/';
+
     public const string FORBIDDEN_DATABASE_REGEX = '/\A(?:flexcrm_control|flexcrm_test_[0-9a-f]{8}_cp|postgres|template0|template1)\z/';
 
     public function __construct(
@@ -43,7 +46,7 @@ final readonly class LaravelTenantMigrationExecutor
     public static function assertDatabaseAllowed(string $database): void
     {
         if (preg_match(self::FORBIDDEN_DATABASE_REGEX, $database) === 1
-            || preg_match(self::ALLOWED_DATABASE_REGEX, $database) !== 1) {
+            || (preg_match(self::ALLOWED_DATABASE_REGEX, $database) !== 1 && preg_match(self::STAGING_DATABASE_REGEX, $database) !== 1)) {
             throw new LogicException(sprintf(
                 'Refusing tenant migration execution on forbidden or non-tenant database "%s".',
                 $database,
@@ -56,6 +59,7 @@ final readonly class LaravelTenantMigrationExecutor
      *
      * @param  callable(string, string): PDO  $roleConnector  `(string $database, string $migratorRole): PDO`
      * @param  array<string, mixed>  $manifest
+     * @param  array{cell: string, first: int, last: int}|null  $templateBatch
      * @return array{
      *     database: string,
      *     applied_count: int,
@@ -71,32 +75,38 @@ final readonly class LaravelTenantMigrationExecutor
         string $workspaceRoot,
         ?string $onlyPhase = null,
         bool $checkDiskBijection = true,
+        ?array $templateBatch = null,
     ): array {
         self::assertDatabaseAllowed($database);
         $validated = $this->validator->validate($manifest, $workspaceRoot, $checkDiskBijection);
 
         $startedAt = hrtime(true);
-        $applied = $this->loadAppliedMigrations($roleConnector, $database);
-
-        // Verify no checksum drift for already-applied migrations before executing anything new.
-        $byId = [];
-        foreach ($validated['migrations'] as $entry) {
-            $id = (string) $entry['migration_id'];
-            $byId[$id] = $entry;
-            if (isset($applied[$id]) && !hash_equals((string) $applied[$id], (string) $entry['checksum_sha256'])) {
-                throw new RuntimeException(sprintf(
-                    'Migration checksum drift detected in meta.schema_migrations for "%s": recorded=%s manifest=%s (SQLSTATE P0002).',
-                    $id,
-                    (string) $applied[$id],
-                    (string) $entry['checksum_sha256'],
-                ));
+        $entries = $validated['migrations'];
+        $reader = 'crm_core_migrator';
+        if ($templateBatch !== null) {
+            $contour = ClusterRoleCatalog::TENANT_ROLE_PREFIXES[$templateBatch['cell']] ?? null;
+            if ($contour === null || preg_match(self::STAGING_DATABASE_REGEX, $database) !== 1) {
+                throw new LogicException('A template batch requires a tenant cell and a versioned staging database.');
             }
+            $entries = array_values(array_filter($entries, static fn (array $entry): bool =>
+                $entry['seq'] >= $templateBatch['first'] && $entry['seq'] <= $templateBatch['last']));
+            if ($entries === [] || $entries[0]['seq'] !== $templateBatch['first'] || end($entries)['seq'] !== $templateBatch['last']) {
+                throw new LogicException('The requested migration range is not registered.');
+            }
+            foreach ($entries as $entry) {
+                if ($this->validator->contourForCell($validated, $entry['cell']) !== $contour) {
+                    throw new LogicException('The requested migration belongs to a different cell.');
+                }
+            }
+            $reader = $validated['role_contours'][$contour]['migrator'];
         }
+        $applied = $this->loadAppliedMigrations($roleConnector, $database, $reader, $validated);
 
         $appliedIds = [];
         $skippedCount = 0;
+        $modulesByPath = null;
 
-        foreach ($validated['migrations'] as $entry) {
+        foreach ($entries as $entry) {
             if ($onlyPhase !== null && $entry['phase'] !== $onlyPhase) {
                 continue;
             }
@@ -129,12 +139,22 @@ final readonly class LaravelTenantMigrationExecutor
             }
 
             $contour = $this->validator->contourForCell($validated, (string) $entry['cell']);
-            $migratorRole = $contour.'_migrator';
+            $roles = $validated['role_contours'][$contour];
+            $migratorRole = $roles['migrator'];
+            $vertical = null;
+            if ($entry['cell'] === 'vertical') {
+                $modulesByPath ??= array_column(json_decode(
+                    (string) file_get_contents($workspaceRoot.'/architecture/manifests/modules.json'),
+                    true,
+                    flags: JSON_THROW_ON_ERROR,
+                )['modules'], null, 'path');
+                $vertical = $modulesByPath[dirname(ManifestValidator::originalPath($entry['path']), 3)] ?? null;
+            }
             $pdo = $roleConnector($database, $migratorRole);
             $this->assertSessionIdentity($pdo, $database, $migratorRole);
 
             $stepStarted = hrtime(true);
-            $this->executeSingleMigration($pdo, $database, $migratorRole, $entry, $fullPath);
+            $this->executeSingleMigration($pdo, $database, $roles, $entry, $fullPath, $workspaceRoot, $vertical);
             $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
 
             if (!$entry['transactional']) {
@@ -158,9 +178,15 @@ final readonly class LaravelTenantMigrationExecutor
      * Validates a loaded migration instance against its manifest contract before execution.
      *
      * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>|null  $vertical  Registered module owning the migration path.
+     * @param  array<string, mixed>|null  $roles  Validated role contour for the journal cell.
      */
-    public static function assertMigrationInstanceMatchesManifest(object $instance, array $entry): void
-    {
+    public static function assertMigrationInstanceMatchesManifest(
+        object $instance,
+        array $entry,
+        ?array $vertical = null,
+        ?array $roles = null,
+    ): void {
         if (!$instance instanceof FlexTenantMigration) {
             throw new LogicException(sprintf(
                 'Tenant migration "%s" must extend %s.',
@@ -177,7 +203,28 @@ final readonly class LaravelTenantMigrationExecutor
             ));
         }
 
-        if ($instance->cell() !== null && $instance->cell() !== $entry['cell']) {
+        $allowedCells = [$entry['cell']];
+        if ($entry['cell'] === 'vertical' || ($entry['phase'] ?? null) === 'vertical_packs'
+            || str_starts_with($entry['path'] ?? '', 'modules/verticals/')) {
+            $slug = $entry['vertical_slug'] ?? null;
+            $schema = 'vert_'.$slug;
+            if ($entry['cell'] !== 'vertical' || ($entry['phase'] ?? null) !== 'vertical_packs'
+                || !is_string($slug) || $slug === ''
+                || ($vertical['kind'] ?? null) !== 'vertical'
+                || ($vertical['path'] ?? null) !== dirname(ManifestValidator::originalPath($entry['path']), 3)
+                || !in_array($vertical['cell'], $roles['cells'] ?? [], true)
+                || !in_array($schema, $vertical['owns_schemas'], true)
+                || $entry['target_schemas'] !== [$schema]
+                || $instance->targetSchemaName() !== $schema
+                || $instance->ownerRoleName() !== ($roles['owner'] ?? null)) {
+                throw new LogicException(sprintf('Vertical migration "%s" must match its registered module, schema and role contour.', $entry['migration_id']));
+            }
+
+            // Native migrations can declare the host application cell. The journal always records "vertical".
+            $allowedCells[] = $vertical['cell'];
+        }
+
+        if ($instance->cell() !== null && !in_array($instance->cell(), $allowedCells, true)) {
             throw new LogicException(sprintf(
                 'Tenant migration "%s" declares cell "%s", manifest declares "%s".',
                 (string) $entry['migration_id'],
@@ -207,12 +254,13 @@ final readonly class LaravelTenantMigrationExecutor
 
     /**
      * @param  callable(string, string): PDO  $roleConnector
+     * @param  array<string, mixed> $manifest Validated with all historical source files.
      * @return array<string, string>  map of migration_id => checksum_sha256
      */
-    private function loadAppliedMigrations(callable $roleConnector, string $database): array
+    private function loadAppliedMigrations(callable $roleConnector, string $database, string $reader, array $manifest): array
     {
-        $pdo = $roleConnector($database, 'crm_core_migrator');
-        $this->assertSessionIdentity($pdo, $database, 'crm_core_migrator');
+        $pdo = $roleConnector($database, $reader);
+        $this->assertSessionIdentity($pdo, $database, $reader);
 
         $legacyPublicMigrations = $pdo->query("SELECT pg_catalog.to_regclass('public.migrations') IS NOT NULL")
             ->fetchColumn();
@@ -229,12 +277,27 @@ final readonly class LaravelTenantMigrationExecutor
             return [];
         }
 
-        $rows = $pdo->query('SELECT migration_id, checksum_sha256 FROM meta.list_applied_migrations_v1()')
+        $rows = $pdo->query('SELECT seq, migration_id, cell_id, phase, ddl_phase, executed_by_role, checksum_sha256 FROM meta.list_applied_migrations_v1()')
             ->fetchAll(PDO::FETCH_ASSOC);
 
+        $entries = array_column($manifest['migrations'], null, 'migration_id');
         $map = [];
         foreach ($rows as $row) {
-            $map[(string) $row['migration_id']] = trim((string) $row['checksum_sha256']);
+            $id = (string) $row['migration_id'];
+            $digest = trim((string) $row['checksum_sha256']);
+            $entry = $entries[$id] ?? null;
+            if ($entry !== null) {
+                $contour = $this->validator->contourForCell($manifest, $entry['cell']);
+                if ((int) $row['seq'] !== $entry['seq'] || $row['cell_id'] !== $entry['cell']
+                    || $row['phase'] !== $entry['phase'] || $row['ddl_phase'] !== $entry['ddl_phase']
+                    || $row['executed_by_role'] !== $manifest['role_contours'][$contour]['migrator']) {
+                    throw new RuntimeException("Migration journal identity mismatch for {$id}.");
+                }
+                if (!in_array($digest, ManifestValidator::migrationSources($entry), true)) {
+                    throw new RuntimeException("Migration checksum drift detected in meta.schema_migrations for {$id}: recorded={$digest} (SQLSTATE P0002).");
+                }
+            }
+            $map[$id] = $digest;
         }
 
         return $map;
@@ -242,9 +305,18 @@ final readonly class LaravelTenantMigrationExecutor
 
     /**
      * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>  $roles
+     * @param  array<string, mixed>|null  $vertical
      */
-    private function executeSingleMigration(PDO $pdo, string $database, string $migratorRole, array $entry, string $fullPath): void
-    {
+    private function executeSingleMigration(
+        PDO $pdo,
+        string $database,
+        array $roles,
+        array $entry,
+        string $fullPath,
+        string $workspaceRoot,
+        ?array $vertical,
+    ): void {
         $lockMs = (int) $entry['max_lock_timeout_ms'];
         $stmtMs = (int) $entry['max_statement_timeout_ms'];
         $transactional = (bool) $entry['transactional'];
@@ -257,7 +329,7 @@ final readonly class LaravelTenantMigrationExecutor
             config(['database.connections.tenant_direct' => [
                 'driver' => 'pgsql',
                 'database' => $database,
-                'username' => $migratorRole,
+                'username' => $roles['migrator'],
                 'name' => 'tenant_direct',
                 'prefix' => '',
             ]]);
@@ -275,20 +347,27 @@ final readonly class LaravelTenantMigrationExecutor
             }
 
             if ($loaded instanceof IntegrationSchemaInstaller) {
-                $this->runOutboxInstaller($connection, $pdo, $loaded, $entry, $lockMs, $stmtMs);
+                $eventSchema = json_decode(
+                    (string) file_get_contents($workspaceRoot.'/contracts/_shared/outbox-event.schema.json'),
+                    true,
+                    flags: JSON_THROW_ON_ERROR,
+                );
+                $config = new OutboxSchemaConfig(allowedOriginScopeTypes: $eventSchema['properties']['origin_scope_type']['enum']);
+                $this->runOutboxInstaller($connection, $pdo, $loaded, $config, $entry, $lockMs, $stmtMs);
 
                 return;
             }
 
-            self::assertMigrationInstanceMatchesManifest($loaded, $entry);
+            self::assertMigrationInstanceMatchesManifest($loaded, $entry, $vertical, $roles);
             $loaded->withTimeouts($lockMs, $stmtMs);
+            $publishedTemplate = preg_match(self::STAGING_DATABASE_REGEX, $database, $match) === 1 ? $match[1] : null;
 
             if ($transactional) {
                 $stepStarted = hrtime(true);
-                $connection->transaction(function () use ($connection, $pdo, $loaded, $entry, $lockMs, $stmtMs, $stepStarted): void {
+                $connection->transaction(function () use ($connection, $pdo, $loaded, $entry, $lockMs, $stmtMs, $stepStarted, $publishedTemplate): void {
                     $connection->statement("SET LOCAL lock_timeout = '{$lockMs}ms'");
                     $connection->statement("SET LOCAL statement_timeout = '{$stmtMs}ms'");
-                    $loaded->up();
+                    $loaded->up($publishedTemplate);
                     $connection->statement('RESET ROLE');
                     $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
                     $this->recordApplied($pdo, $entry, $elapsedMs);
@@ -300,7 +379,7 @@ final readonly class LaravelTenantMigrationExecutor
             $connection->statement("SET lock_timeout = '{$lockMs}ms'");
             $connection->statement("SET statement_timeout = '{$stmtMs}ms'");
             try {
-                $loaded->up();
+                $loaded->up($publishedTemplate);
             } finally {
                 try {
                     $connection->statement('RESET statement_timeout');
@@ -323,18 +402,19 @@ final readonly class LaravelTenantMigrationExecutor
         ConnectionInterface $connection,
         PDO $pdo,
         IntegrationSchemaInstaller $installer,
+        OutboxSchemaConfig $config,
         array $entry,
         int $lockMs,
         int $stmtMs,
     ): void {
         $stepStarted = hrtime(true);
-        $connection->transaction(function () use ($connection, $pdo, $installer, $entry, $lockMs, $stmtMs, $stepStarted): void {
+        $connection->transaction(function () use ($connection, $pdo, $installer, $config, $entry, $lockMs, $stmtMs, $stepStarted): void {
             $connection->statement('SET LOCAL ROLE "feed_owner"');
             $connection->statement("SET LOCAL lock_timeout = '{$lockMs}ms'");
             $connection->statement("SET LOCAL statement_timeout = '{$stmtMs}ms'");
             $installer->installWithConfig(
                 db: $connection,
-                config: new OutboxSchemaConfig(schema: 'integration'),
+                config: $config,
                 roleMap: new OutboxRoleMap(
                     roleToCellMap: [
                         'crm_core_runtime' => 'crm',

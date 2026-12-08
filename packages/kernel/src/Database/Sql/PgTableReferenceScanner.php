@@ -365,6 +365,7 @@ final readonly class PgTableReferenceScanner
         };
 
         $atStatementStart = true;
+        $alterDefaultPrivileges = false;
         $i = 0;
 
         while ($i < $count) {
@@ -383,6 +384,9 @@ final readonly class PgTableReferenceScanner
 
             if ($atStatementStart && $parenStack === []) {
                 $atStatementStart = false;
+                $alterDefaultPrivileges = $tok === 'alter'
+                    && ($tokens[$i + 1] ?? null) === 'default'
+                    && ($tokens[$i + 2] ?? null) === 'privileges';
                 if ($tok === 'execute') {
                     $unverifiable = true;
                     ++$i;
@@ -579,7 +583,7 @@ final readonly class PgTableReferenceScanner
 
             // 6. DDL: GRANT / REVOKE ... ON [TABLE] t1 [, ...] TO/FROM role
             if ($tok === 'grant' || $tok === 'revoke') {
-                [$next, $ddlUnverifiable] = $this->parseGrantRevoke($tokens, $i, $addTable);
+                [$next, $ddlUnverifiable] = $this->parseGrantRevoke($tokens, $i, $addTable, $alterDefaultPrivileges);
                 if ($ddlUnverifiable) {
                     $unverifiable = true;
                 }
@@ -1149,7 +1153,7 @@ final readonly class PgTableReferenceScanner
      * @param callable(?string, string, string): void $addTable
      * @return array{0: int, 1: bool}
      */
-    private function parseGrantRevoke(array $tokens, int $start, callable $addTable): array
+    private function parseGrantRevoke(array $tokens, int $start, callable $addTable, bool $alterDefaultPrivileges): array
     {
         $count = count($tokens);
         $scan = $start + 1;
@@ -1161,7 +1165,10 @@ final readonly class PgTableReferenceScanner
                 if ($nextTok === null) {
                     return [$pos, true];
                 }
-                if (isset(self::NON_TABLE_GRANT_OBJECTS[$nextTok])) {
+                $roleSeparator = $tokens[$start] === 'grant' ? 'to' : 'from';
+                $defaultTablePrivileges = $alterDefaultPrivileges && $nextTok === 'tables'
+                    && ($tokens[$pos + 1] ?? null) === $roleSeparator;
+                if ($defaultTablePrivileges || isset(self::NON_TABLE_GRANT_OBJECTS[$nextTok])) {
                     // Advance to end of GRANT/REVOKE statement so REVOKE ... FROM role is not read as SELECT FROM
                     while ($pos < $count && $tokens[$pos] !== ';') {
                         ++$pos;

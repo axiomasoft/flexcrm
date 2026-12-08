@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel;
 
+use FlexChassis\Kernel\Console\ArtisanMigrationGuard;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Support\ServiceProvider;
-use LogicException;
 
 /**
  * Product-neutral Ring 0 kernel provider enforcing Level-2 protection against
@@ -16,11 +16,6 @@ final class KernelServiceProvider extends ServiceProvider
 {
     /** @var list<string> */
     public const array DEFAULT_ALLOWED_MIGRATE_CELLS = ['central'];
-
-    public function register(): void
-    {
-        // Intentionally side-effect free (no I/O, no env() reads).
-    }
 
     public function boot(): void
     {
@@ -43,31 +38,13 @@ final class KernelServiceProvider extends ServiceProvider
         );
     }
 
-    /**
-     * Blocks Artisan `migrate*` commands outside allowed cells to prevent
-     * accidental creation or mutation of `public.migrations` (V3 Level-2 guard).
-     *
-     * @param  list<string>  $allowedCells
-     */
+    /** @param list<string> $allowedCells */
     public static function assertArtisanCommandAllowed(
         ?string $command,
         string $cellName,
         array $allowedCells = self::DEFAULT_ALLOWED_MIGRATE_CELLS,
     ): void {
-        if ($command === null || preg_match('/\Amigrate(?::|\z)/i', trim($command)) !== 1) {
-            return;
-        }
-
-        $normalizedCell = strtolower(trim($cellName));
-        if ($normalizedCell !== '' && in_array($normalizedCell, $allowedCells, true)) {
-            return;
-        }
-
-        throw new LogicException(sprintf(
-            'Artisan command "%s" is forbidden in tenant cell "%s"; run tenant migrations via the DAG manifest executor.',
-            $command,
-            $normalizedCell !== '' ? $normalizedCell : 'unknown',
-        ));
+        ArtisanMigrationGuard::assertAllowed($command, $cellName, $allowedCells);
     }
 
     private function resolveCellName(): string

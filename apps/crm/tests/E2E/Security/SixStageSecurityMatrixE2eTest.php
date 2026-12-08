@@ -11,7 +11,7 @@ use AzGuard\Roles\SuperAdminRole;
 use Closure;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Wire\Client\CurlWireTransport;
 use FlexChassis\Wire\Client\WireClient;

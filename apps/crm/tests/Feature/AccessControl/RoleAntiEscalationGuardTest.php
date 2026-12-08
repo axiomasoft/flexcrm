@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
 use Illuminate\Database\Events\QueryExecuted;
@@ -27,16 +27,16 @@ abstract class AccessHttpPostgresTestCase extends OrgHttpPostgresTestCase
             ->where('active_role_id', self::ROLE)->first();
         $revision = (int) $this->admin->table('access.acc_roles')->where('id', self::ROLE)->value('role_revision');
         $epoch = (int) $this->admin->table('access.acc_epoch_fence')->where('principal_type', 'user')
-            ->where('principal_id', self::ACTOR)->where('company_id', self::COMPANY)->value('access_epoch');
+            ->where('principal_id', self::ACTOR)->where('company_id', $this->activeCompany)->value('access_epoch');
         $permissions = $this->admin->table('access.acc_role_permissions')->where('role_id', self::ROLE)
             ->where('effect', 'allow')->pluck('permission_key')->all();
         $request->attributes->set(OrgAccessProof::class, new OrgAccessProof(
-            self::ACCOUNT, self::COMPANY, self::ACTOR, self::ROLE, 'spa', self::ACTOR, $epoch, 1, $this->epoch(),
+            $this->accountId, $this->activeCompany, self::ACTOR, self::ROLE, 'spa', self::ACTOR, $epoch, 1, $this->epoch(),
             [...$permissions, ...$extraPermissions], sessionEpoch: (int) $session->session_epoch,
             roleRevision: $revision, sessionKey: $session->session_key,
         ));
 
-        return $this->dispatch($request, $this->tenantSelection(self::ACTOR, self::COMPANY));
+        return $this->dispatch($request, $this->tenantSelection(self::ACTOR, $this->activeCompany));
     }
 
     protected function putGrant(string $role, string $key, array $grant = []): void

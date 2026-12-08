@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
 use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
@@ -49,6 +49,24 @@ spl_autoload_register(static function (string $class): void {
 
 final class IdentityInvariantsH1H4Test extends TestCase
 {
+    #[Group('identity-integration')]
+    public function test_wire_pins_the_signed_company_while_reading_the_account_route(): void
+    {
+        IdentityFeatureHarness::with(function (IdentityFeatureHarness $fixture): void {
+            $actor = $fixture->identity();
+            $account = $fixture->account($actor, 'signed-company');
+            $pinned = null;
+            $fixture->db->beforeExecuting(static function (string $sql, array $bindings, Connection $db) use (&$pinned): void {
+                if ($db->transactionLevel() > 0 && str_contains($sql, '"cp_control_routes"')) {
+                    $pinned = $db->getPdo()->query("SELECT pg_catalog.current_setting('flexcrm.company_id', true)")->fetchColumn();
+                }
+            });
+            $reply = $fixture->wire('list-tokens', $account, $actor, UuidV7::generate(), ['account_id' => $account['account']]);
+            self::assertSame(200, $reply->getStatusCode());
+            self::assertSame($account['company'], $pinned);
+        });
+    }
+
     #[Group('identity-integration')]
     public function test_email_collision_is_an_error_and_phone_is_non_unique(): void
     {
@@ -98,7 +116,9 @@ final class IdentityInvariantsH1H4Test extends TestCase
             $secondCommand = $fixture->call('POST', '/api/v1/identity/invitations/accept', ['invitation_token' => $issued['invitation_token']],
                 ['Idempotency-Key' => 'attempt-second-acceptance']);
             self::assertSame(409, $secondCommand->getStatusCode());
-            self::assertSame('invitation_already_accepted', $fixture->body($secondCommand)['error_code']);
+            $problem = $fixture->body($secondCommand);
+            self::assertSame('identity.invitation_already_accepted', $problem['error_code']);
+            self::assertSame('invitation_already_accepted', $problem['legacy_error_code']);
             self::assertSame(2, $fixture->db->table('identity.cp_identity_accounts')->where('account_id', $alpha['account'])->count());
         });
     }
@@ -157,11 +177,15 @@ final class IdentityInvariantsH1H4Test extends TestCase
             self::assertNotSame($first['refresh_token'], $successor);
             $replay = $fixture->call('POST', '/api/v1/auth/refresh', $body);
             self::assertSame(401, $replay->getStatusCode());
-            self::assertSame('token_reuse_detected', $fixture->body($replay)['error_code']);
+            $problem = $fixture->body($replay);
+            self::assertSame('identity.token_reuse_detected', $problem['error_code']);
+            self::assertSame('token_reuse_detected', $problem['legacy_error_code']);
             self::assertSame(2, $fixture->db->table('identity.cp_identities')->where('id', $identity)->value('global_revocation_epoch'));
             $retry = $fixture->call('POST', '/api/v1/auth/refresh', $body, spa: false);
             self::assertSame(401, $retry->getStatusCode());
-            self::assertSame('token_reuse_detected', $fixture->body($retry)['error_code']);
+            $problem = $fixture->body($retry);
+            self::assertSame('identity.token_reuse_detected', $problem['error_code']);
+            self::assertSame('token_reuse_detected', $problem['legacy_error_code']);
             self::assertSame(2, $fixture->db->table('identity.cp_identities')->where('id', $identity)->value('global_revocation_epoch'));
             self::assertSame(0, $fixture->db->table('identity.cp_idp_sessions')->where('identity_id', $identity)->whereNull('revoked_at')->count());
             self::assertSame(0, $fixture->db->table('identity.cp_refresh_tokens')->where('identity_id', $identity)->whereNull('revoked_at')->count());
@@ -213,6 +237,7 @@ final class IdentityFeatureHarness
             $database = $name;
             $target = (new PostgresAdmin($host, $port, $name, $admin, $password))->catalog()->pdo();
             $target->exec('ALTER DATABASE "'.$name.'" OWNER TO cp_owner');
+            $target->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
             $target->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
             $target->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
 
@@ -229,8 +254,10 @@ final class IdentityFeatureHarness
             $migrator->setConnection('control_plane');
             $migrator->getRepository()->createRepository();
             $migrations = $fixture->app->databasePath('migrations');
-            $migrator->run([$migrations.'/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php']);
-            $migrator->run($migrator->paths());
+            $migrator->run([
+                $migrations.'/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php',
+                $migrations.'/2026_01_01_000003_add_global_identity_auth_state.php',
+            ]);
             $installer = require dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
             $manager->connection('control_plane')->transaction(static function (Connection $db) use ($installer): void {
                 $db->unprepared('SET LOCAL ROLE cp_owner');
@@ -312,6 +339,7 @@ final class IdentityFeatureHarness
         $request = Request::create('https://id.flex1.ru'.$path, $method, [], $spa ? $this->cookies : [], [], $server, $raw ?? json_encode($data, JSON_THROW_ON_ERROR));
         $this->app->make('auth')->forgetGuards();
         $this->app->make('session')->forgetDrivers();
+        $this->app->forgetInstance('session.store');
         $this->app->make('cookie')->flushQueuedCookies();
         $kernel = $this->app->make(HttpKernel::class);
         $response = $kernel->handle($request);
@@ -333,7 +361,10 @@ final class IdentityFeatureHarness
     {
         $path = '/internal/v1/identity/'.$operation;
         $route = new WireOperation('cp.identity.'.str_replace('-', '_', $operation), 'POST', $path, $key !== null, true);
-        $headers = new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $headers = new WireHeaderConfig(
+            'FlexCrm', 'crm', $this->app['config']->get('wire.cells'), $this->app['config']->get('wire.control_plane_cell'),
+            signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
+        );
         $context = WireContext::fromClaims([
             'account_id' => $account['account'], 'incarnation' => $account['incarnation'], 'company_id' => $account['company'],
             'company_mode' => ScopeMode::Scoped->value, 'actor_id' => $actor, 'active_role_id' => $role, 'active_role_slug' => 'owner',

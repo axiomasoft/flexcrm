@@ -77,18 +77,10 @@ final class CompleteMcpCatalogAuditTest extends TestCase
         'incarnation',
     ];
 
-    private bool $rootAutoloadLoaded = false;
-
-    /** @var ?array<string, list<string>> */
-    private ?array $psr4PrefixMap = null;
-
     #[Test]
     public function auditsAll262McpToolsAcross6CellsAnd2VerticalsWithV2SchemaAndEd25519Signatures(): void
     {
         $root = dirname(__DIR__, 4);
-        if (! class_exists(SdkManifestBridge::class)) {
-            require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
-        }
         $v2Schema = StrictJsonLexicalGuard::decodeStrictObject(
             (string) file_get_contents($root.'/contracts/_shared/mcp-tool-descriptor.v2.schema.json'),
         );
@@ -211,7 +203,6 @@ final class CompleteMcpCatalogAuditTest extends TestCase
                 $this->assertSchemaTreeSafe($tool['output_schema'], true);
 
                 // Unconditionally reflect all 262 handler classes
-                $this->ensureClassLoaded($fqcn, $root);
                 self::assertTrue(class_exists($fqcn), "Missing handler {$fqcn}");
                 ++$reflectedHandlerCount;
                 $ref = new ReflectionClass($fqcn);
@@ -288,7 +279,6 @@ final class CompleteMcpCatalogAuditTest extends TestCase
         $registry = new CanonicalToolRegistry(new ToolSchemaValidator(), $this->makeCanonicalJson($jcs));
         $boundaryValidator = new RecursiveBoundarySchemaValidator();
 
-        $root = dirname(__DIR__, 4);
         $federatedAifina = CanonicalToolRegistry::canonicalAifinaProxyTools();
         self::assertCount(8, $federatedAifina);
 
@@ -302,7 +292,6 @@ final class CompleteMcpCatalogAuditTest extends TestCase
             self::assertSame('app:accounting', $descriptor['required_app_seat']);
             self::assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', (string) $descriptor['schema_sha256']);
             $handlerFqcn = (string) $descriptor['handler_fqcn'];
-            $this->ensureClassLoaded($handlerFqcn, $root);
             self::assertTrue(class_exists($handlerFqcn));
 
             $ref = new ReflectionClass($handlerFqcn);
@@ -314,17 +303,12 @@ final class CompleteMcpCatalogAuditTest extends TestCase
         }
 
         // 9th iFina seam tool: aifina_sync_accounting_facts in central/Billing (Mutate Auto)
-        if (! class_exists(SdkManifestBridge::class)) {
-            require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
-        }
-        $this->ensureClassLoaded(AiFinaFederatedManifest::class, $root);
         self::assertTrue(class_exists(AiFinaFederatedManifest::class));
         $aifinaManifest = new AiFinaFederatedManifest();
         self::assertSame('app:accounting', $aifinaManifest->tariffSlot());
         self::assertTrue($aifinaManifest->requiresPersonalAppSeat());
         self::assertCount(4, $aifinaManifest->pinnedMcpTools());
 
-        $this->ensureClassLoaded(SyncAifinaAccountingFactsAction::class, $root);
         self::assertTrue(class_exists(SyncAifinaAccountingFactsAction::class));
         $syncRef = new ReflectionClass(SyncAifinaAccountingFactsAction::class);
         $opAttrs = $syncRef->getAttributes(Operation::class);
@@ -446,9 +430,6 @@ final class CompleteMcpCatalogAuditTest extends TestCase
 
         // 4. Negative: Tampered Ed25519 signature & self-signed attacker keypair both fail authoritative keyring pinning
         $root = dirname(__DIR__, 4);
-        if (! class_exists(SdkManifestBridge::class)) {
-            require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
-        }
         $aiRaw = (string) file_get_contents($root.'/contracts/ai/mcp-tools.json');
         $_ = StreamingJsonLexer::scan($aiRaw, zeroFloat: true);
         /** @var object $aiCatalogObj */
@@ -631,7 +612,6 @@ final class CompleteMcpCatalogAuditTest extends TestCase
                 throw new RuntimeException("Cannot resolve class name in {$path}");
             }
             $fqcn = $ns[1].'\\'.$cm[1];
-            $this->ensureClassLoaded($fqcn, dirname($modulesDir));
             self::assertTrue(class_exists($fqcn), "Class {$fqcn} must be autoloadable.");
             $ref = new ReflectionClass($fqcn);
             self::assertNotEmpty($ref->getAttributes(Operation::class), "Missing #[Operation] on {$fqcn}");
@@ -641,96 +621,6 @@ final class CompleteMcpCatalogAuditTest extends TestCase
             ++$checked;
         }
         self::assertGreaterThanOrEqual(250, $checked);
-    }
-
-    private function ensureClassLoaded(string $fqcn, string $repoRoot): void
-    {
-        if (! $this->rootAutoloadLoaded) {
-            $this->rootAutoloadLoaded = true;
-            $rootAutoload = $repoRoot.'/vendor/autoload.php';
-            if (is_file($rootAutoload)) {
-                require_once $rootAutoload;
-            }
-        }
-
-        if (class_exists($fqcn, false) || class_exists($fqcn)) {
-            return;
-        }
-
-        $prefixMap = $this->loadModulesPsr4Map($repoRoot);
-        $normalized = ltrim($fqcn, '\\');
-        foreach ($prefixMap as $prefix => $baseDirs) {
-            if (! str_starts_with($normalized, $prefix)) {
-                continue;
-            }
-            $relativePath = str_replace('\\', '/', substr($normalized, strlen($prefix))).'.php';
-            foreach ($baseDirs as $baseDir) {
-                $file = $baseDir.$relativePath;
-                if (! is_file($file)) {
-                    continue;
-                }
-                $dir = dirname($file);
-                if (preg_match('#/Application/(?:Actions|Queries)(?:/|\z)#', $dir) === 1) {
-                    foreach (glob($dir.'/*.php') ?: [] as $sibling) {
-                        if ($sibling !== $file && preg_match('/(?:Input|Output|Dto|Result)\.php\z/', $sibling) === 1) {
-                            require_once $sibling;
-                        }
-                    }
-                }
-                require_once $file;
-                if (class_exists($fqcn, false)) {
-                    return;
-                }
-            }
-        }
-    }
-
-    /**
-     * @return array<string, list<string>>
-     */
-    private function loadModulesPsr4Map(string $repoRoot): array
-    {
-        if ($this->psr4PrefixMap !== null) {
-            return $this->psr4PrefixMap;
-        }
-
-        $composerFiles = array_merge(
-            glob($repoRoot.'/modules/*/*/composer.json') ?: [],
-            glob($repoRoot.'/modules/*/composer.json') ?: [],
-        );
-        sort($composerFiles, SORT_STRING);
-
-        /** @var array<string, list<string>> $map */
-        $map = [];
-        foreach ($composerFiles as $composerPath) {
-            $raw = file_get_contents($composerPath);
-            if (! is_string($raw)) {
-                continue;
-            }
-            /** @var array<string, mixed> $decoded */
-            $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
-            $autoload = $decoded['autoload'] ?? null;
-            if (! is_array($autoload)) {
-                continue;
-            }
-            $psr4 = $autoload['psr-4'] ?? null;
-            if (! is_array($psr4)) {
-                continue;
-            }
-            $pkgDir = dirname($composerPath);
-            foreach ($psr4 as $prefix => $paths) {
-                $normPrefix = rtrim((string) $prefix, '\\').'\\';
-                $pathList = is_array($paths) ? $paths : [$paths];
-                foreach ($pathList as $relPath) {
-                    $map[$normPrefix][] = rtrim($pkgDir.'/'.ltrim((string) $relPath, '/'), '/').'/';
-                }
-            }
-        }
-
-        uksort($map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
-        $this->psr4PrefixMap = $map;
-
-        return $map;
     }
 
     private function makeCanonicalJson(JcsCanonicalizer $jcs): CanonicalJson

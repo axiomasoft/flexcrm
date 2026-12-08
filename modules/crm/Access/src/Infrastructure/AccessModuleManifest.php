@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure;
 
+use App\Tenancy\OrgScopeFacility;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\Operations\CompiledOperationSpec;
 use FlexChassis\Runtime\Operations\FieldProjectionHook;
@@ -54,6 +55,7 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgLtreeAssignmentScopeEvaluat
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\OverQuotaReadOnlyRestriction;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\StageScopeGrantCondition;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TariffEntitlementRestriction;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantRoleAndGrantSource;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Tx0GuardBeforeHook;
 use FlexCrm\Modules\Access\Infrastructure\Cache\RedisAuthzEpochCache;
@@ -109,14 +111,15 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
             self::PERMISSION_CONTRIBUTOR_TAG,
         );
 
+        $tenantConnection = static fn (Application $c): \Closure => static fn (): ConnectionInterface =>
+            $c->bound(OrgScopeFacility::ACTIVE)
+                ? $c->make(TenantDynamicConnectionResolver::class)->connection()
+                : $c->make(DatabaseManager::class)->connection('tenant_direct');
+
         $this->app->singleton(
             RolePresetLineageRepository::class,
-            static fn (Application $c): RolePresetLineageRepository => new PgRolePresetLineageRepository(
-                static fn (): ConnectionInterface => $c->make(DatabaseManager::class)->connection('tenant_direct'),
-            ),
+            static fn (Application $c): RolePresetLineageRepository => new PgRolePresetLineageRepository($tenantConnection($c)),
         );
-
-        $tenantConnection = static fn (Application $c): \Closure => static fn (): ConnectionInterface => $c->make(DatabaseManager::class)->connection('tenant_direct');
 
         $this->app->singleton(
             RoleRepository::class,
@@ -155,7 +158,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(
             RedisEntitlementSeatCache::class,
             static fn (Application $c): RedisEntitlementSeatCache => new RedisEntitlementSeatCache(
-                redis: $c->make('redis')->connection('tenant'),
+                redis: $c->make('redis')->connection($c->make('config')->get('cache.stores.tenant.connection')),
                 transactionGuard: $txGuard($c),
             ),
         );
@@ -226,7 +229,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(AntiEscalationChangeParticipant::class);
         $this->app->singleton(ActorSubjectResolver::class);
         $this->app->singleton(RedisAuthzEpochCache::class, static fn (Application $c): RedisAuthzEpochCache => new RedisAuthzEpochCache(
-            redis: $c->make('redis')->connection('tenant'),
+            redis: $c->make('redis')->connection($c->make('config')->get('cache.stores.tenant.connection')),
             wireClient: $c->bound(WireClient::class) ? $c->make(WireClient::class) : null,
             wireContextResolver: static fn (): ?WireContext => $c->bound(WireContext::class) ? $c->make(WireContext::class) : null,
             transactionGuard: static function () use ($c): void {
@@ -364,7 +367,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
                 $registeredPlacements = self::resolveRegisteredPlacements($c);
                 $guard = $txGuard($c);
                 $redisConnection = static fn (): mixed => $c->bound('redis')
-                    ? $c->make('redis')->connection('tenant')
+                    ? $c->make('redis')->connection($c->make('config')->get('cache.stores.tenant.connection'))
                     : null;
 
                 return new PlacementResolver(

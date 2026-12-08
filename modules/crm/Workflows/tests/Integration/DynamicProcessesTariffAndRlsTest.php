@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
 use FlexCrm\Modules\Workflows\Contracts\WorkflowSignal;
 use Illuminate\Database\PostgresConnection;

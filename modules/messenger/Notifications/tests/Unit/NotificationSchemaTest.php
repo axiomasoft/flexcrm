@@ -24,6 +24,15 @@ final class NotificationSchemaTest extends TestCase
         $plan = $connection->pretend(static fn () => (new NotificationSchema())->install());
         $sql = implode("\n", array_column($plan, 'query'));
 
+        self::assertStringContainsString('CREATE FUNCTION notifications.can_subscribe_realtime_scope_v1', $sql);
+        self::assertStringNotContainsString('ON SCHEMA audit', $sql);
+        self::assertStringContainsString('ALTER FUNCTION notifications.can_subscribe_realtime_scope_v1(text, uuid) OWNER TO org_tree_reader', $sql);
+        $app->make('config')->set('provisioning.staging_database', $connection->getDatabaseName());
+        $stage = $connection->pretend(static fn () => (new NotificationSchema())->install());
+        $stageSql = implode("\n", array_column($stage, 'query'));
+        self::assertStringContainsString('GRANT EXECUTE ON FUNCTION notifications.can_subscribe_realtime_scope_v1(text, uuid) TO messenger_runtime', $stageSql);
+        self::assertStringNotContainsString('ALTER FUNCTION notifications.can_subscribe_realtime_scope_v1', $stageSql);
+
         foreach (['ntf_notifications', 'ntf_preferences'] as $table) {
             self::assertStringContainsString(
                 "ALTER TABLE notifications.{$table} ENABLE ROW LEVEL SECURITY",

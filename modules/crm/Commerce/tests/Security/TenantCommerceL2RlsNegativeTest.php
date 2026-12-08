@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Tests\Security;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Sales\Tests\Integration\CrmPostgresTestCase;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;

@@ -9,6 +9,7 @@ use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use App\Tenancy\OrgScopeExtensionDecoder;
 use App\Tenancy\OrgScopeFacility;
+use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
@@ -30,7 +31,7 @@ final readonly class OrgHttpContext
         // The admission adapter constructs this object after authenticating the assertion/session and
         // authorizing the active role. Request headers and JSON are never a source of these claims.
         $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
-        if (!$frame instanceof OrgScopeFacility || !$proof instanceof AccessProof) {
+        if (!$frame instanceof ActiveScopeFrame || !$proof instanceof AccessProof) {
             throw OrganizationProblems::fromCode('unauthenticated', 401);
         }
         $scope = OrgScopeExtensionDecoder::requiredScope($frame->isolation);

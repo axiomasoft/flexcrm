@@ -139,34 +139,50 @@ function cellContractRoots(string $cell): array
         : ["contracts/$cell"];
 }
 
-function sourceFacts(string $revision): array
+/** @return array<string, string> repository path => Git blob ID */
+function sourceTree(string $revision): array
 {
     requireThat(preg_match('/\A(?:HEAD|[a-f0-9]{40})\z/', $revision) === 1, 'Invalid tree revision');
-    $roots = [];
-    foreach (CELLS as $cell) {
-        $roots[$cell] = cellRoots($cell);
-    }
     $tree = checked(['git', 'ls-tree', '-rz', $revision, '--', 'apps', 'modules', 'packages', 'architecture/manifests', 'contracts']);
-    $records = array_fill_keys(CELLS, []);
+    $blobs = [];
     foreach (explode("\0", $tree) as $entry) {
         if ($entry === '') {
             continue;
         }
         requireThat(preg_match('/\A\d+ blob ([a-f0-9]{40,64})\t(.+)\z/s', $entry, $match) === 1, 'Invalid tree entry');
         [, $blob, $path] = $match;
-        // Test suites, platform lockfiles and generated facts are independent of the analyzed sources.
         if (str_contains($path, '/tests/') || str_ends_with($path, '/composer.lock')) {
             continue;
         }
-        foreach ($roots as $cell => $paths) {
-            $shared = preg_match('~\A(?:packages|architecture/manifests|contracts/_shared)/~', $path) === 1;
-            foreach (array_merge($paths, cellContractRoots($cell)) as $root) {
-                if (str_starts_with($path, $root.'/')) {
-                    $shared = true;
+        $blobs[$path] = $blob;
+    }
+    return $blobs;
+}
+
+function sourceFacts(string $revision): array
+{
+    return cellSourceHashes(sourceTree($revision));
+}
+
+/** @param array<string, string> $blobs */
+function cellSourceHashes(array $blobs): array
+{
+    $owners = ['packages' => CELLS, 'architecture/manifests' => CELLS, 'contracts/_shared' => CELLS];
+    foreach (CELLS as $cell) {
+        foreach (array_merge(cellRoots($cell), cellContractRoots($cell)) as $root) {
+            $owners[$root][] = $cell;
+        }
+    }
+    $records = array_fill_keys(CELLS, []);
+    foreach ($blobs as $path => $blob) {
+        // A cell's module roots lie under its own module directory or under the separately owned verticals.
+        for ($slash = strpos($path, '/'); $slash !== false; $slash = strpos($path, '/', $slash + 1)) {
+            $root = substr($path, 0, $slash);
+            if (isset($owners[$root])) {
+                foreach ($owners[$root] as $cell) {
+                    $records[$cell][$path] = $blob;
                 }
-            }
-            if ($shared) {
-                $records[$cell][$path] = $blob;
+                break;
             }
         }
     }
@@ -533,46 +549,104 @@ function checkWorkspace(): void
     checked([PHP_BINARY, ROOT.'/tools/tests/static-arch/run.php', '--workspace']);
 }
 
+function stagePackmanSources(string $source, string $target): void
+{
+    requireThat(mkdir($target, 0755, true), "Cannot stage $target");
+    foreach (new \FilesystemIterator($source, \FilesystemIterator::SKIP_DOTS) as $entry) {
+        $name = $entry->getFilename();
+        if (in_array($name, ['.git', 'build', 'composer.lock', 'node_modules', 'storage', 'tests', 'vendor'], true)
+            || ($name === 'cache' && basename($source) === 'bootstrap')) {
+            continue;
+        }
+        $path = $entry->getPathname();
+        if ($entry->isDir()) {
+            requireThat(!$entry->isLink(), "Packman source must not be a symlink: $path");
+            stagePackmanSources($path, "$target/$name");
+        } elseif (in_array(strtolower($entry->getExtension()), ['php', 'sql', 'json', 'ts', 'tsx', 'toml'], true)) {
+            requireThat($entry->isFile() && !$entry->isLink() && copy($path, "$target/$name"), "Cannot stage $path");
+        }
+    }
+}
+
 function preparePackman(string $out): void
 {
     requireThat(!file_exists($out) && mkdir($out, 0700), 'Packman requires a fresh staging directory');
     $realRoot = realpath(ROOT);
     requireThat(is_string($realRoot), 'Cannot resolve workspace root');
-    foreach (['apps', 'vendor'] as $entry) {
-        requireThat(symlink($realRoot.'/'.$entry, $out.'/'.$entry), 'Cannot stage Packman workspace');
-    }
-    requireThat(mkdir($out.'/packages', 0755) && mkdir($out.'/modules', 0755), 'Cannot stage Packman package directories');
-    $descriptors = [];
-    $add = static function (string $path, ?array $module = null) use (&$descriptors, $out, $realRoot): void {
-        $pkgDir = $out.'/'.$path;
-        if (!is_dir($pkgDir)) {
-            requireThat(mkdir($pkgDir, 0755, true), "Cannot create Packman package dir: $path");
-        }
-        foreach (['composer.json', 'src', 'database'] as $item) {
-            if (file_exists($realRoot.'/'.$path.'/'.$item)) {
-                requireThat(symlink($realRoot.'/'.$path.'/'.$item, $pkgDir.'/'.$item), "Cannot stage $path/$item");
-            }
-        }
-        $manifest = json(ROOT.'/'.$path.'/composer.json');
+
+    $packageManifests = glob(ROOT.'/packages/*/composer.json');
+    requireThat(is_array($packageManifests) && $packageManifests !== [], 'No workspace Composer packages found');
+
+    $descriptor = static function (string $path, ?array $module = null) use ($out, $realRoot): array {
+        stagePackmanSources($realRoot.'/'.$path, $out.'/'.$path);
+        $manifest = json($out.'/'.$path.'/composer.json');
         $prefixes = array_keys($manifest['autoload']['psr-4'] ?? []);
-        requireThat(count($prefixes) === 1, "Expected one package namespace at $path");
-        $descriptors[] = ['name' => $manifest['name'], 'path' => $path, 'namespace' => $prefixes[0],
+        requireThat($prefixes !== [] && (str_starts_with($path, 'apps/') || count($prefixes) === 1),
+            "Expected one package namespace at $path");
+        return ['name' => $manifest['name'], 'path' => $path, 'namespace' => $prefixes[0],
             'profile' => $manifest['extra']['packman']['profile'] ?? ($module === null ? 'laravel-package' : 'packman-module'),
             'layer' => $module === null ? 'L1' : 'L2', 'type' => $module === null ? 'kernel' : 'addon',
             'owns' => $module['owns_prefixes'] ?? []];
     };
-    foreach (['kernel', 'wire', 'outbox', 'runtime', 'testing'] as $package) {
-        $add('packages/'.$package);
-    }
+
+    $packages = array_map(static fn (string $manifest): array => $descriptor('packages/'.basename(dirname($manifest))), $packageManifests);
+    $graph = $core = $packages;
+    $extensionsByCell = array_fill_keys(CELLS, $packages);
+    $verticalTerms = ['cns[_.]'];
     foreach (modules() as $module) {
         if (is_file(ROOT.'/'.$module['path'].'/composer.json')) {
-            $add($module['path'], $module);
+            $entry = $descriptor($module['path'], $module);
+            $graph[] = $entry;
+            $extensionsByCell[$module['cell']][] = $entry;
+            if ($module['kind'] === 'core') {
+                $core[] = $entry;
+            }
+        }
+        if ($module['kind'] === 'vertical') {
+            foreach ($module['owns_schemas'] as $schema) {
+                $verticalTerms[] = preg_quote($schema, '~').'(?![a-z0-9_])';
+            }
+            foreach ($module['owns_prefixes'] as $prefix) {
+                $verticalTerms[] = preg_quote($prefix, '~');
+            }
         }
     }
-    writeJson($out.'/packman.json', ['schema_version' => 1, 'name' => 'flexcrm/workspace', 'profile' => 'modular-platform', 'php' => '^8.6',
-        'phpstan_level' => '8', 'provider_max_lines' => SERVICE_PROVIDER_MAX_LOC, 'packages' => $descriptors,
-        'gates' => ['strict_ownership' => true, 'disallow_internal_cross_imports' => true,
-            'zero_leakage' => ['forbidden_patterns' => ['/(?<![A-Za-z0-9_])(?:edufy|school_id|construction|smeta|ks2|402-fz)(?![A-Za-z0-9_])/i']]]]);
+    $config = ['schema_version' => 1, 'name' => 'flexcrm/workspace', 'profile' => 'modular-platform', 'php' => '^8.6',
+        'phpstan_level' => '8', 'provider_max_lines' => SERVICE_PROVIDER_MAX_LOC, 'packages' => $graph,
+        'gates' => ['strict_ownership' => true, 'disallow_internal_cross_imports' => true]];
+    writeJson($out.'/packman.json', $config);
+
+    // Packman applies each pattern to every descriptor in its configuration.
+    // Link at each package root, so its recursive scan starts inside the staged tree.
+    $legacy = array_merge($graph, array_map(static fn (string $cell): array => $descriptor("apps/$cell"), CELLS));
+    $verticalTerms[] = '(?:construction|smeta|ks2|ks3|421pr|gge)(?![a-z0-9])';
+    $chassis = array_values(array_filter($packages, static fn (array $package): bool => $package['path'] !== 'packages/sdk'));
+    $scopes = [
+        'legacy-leakage' => [$legacy, '~(?<![a-z0-9_])(?:edufy|school_id)(?![a-z0-9_])~i'],
+        'core-leakage' => [$core, '~(?<![a-z0-9])(?:'.implode('|', array_unique($verticalTerms)).')~i'],
+        'chassis-leakage' => [$chassis, '~(?<![a-z0-9_])(?:flexcrm|402-fz)(?![a-z0-9_])~i'],
+    ];
+    // ExtensionContractGate resolves entry points with class_exists(). Each cell
+    // supplies its own Composer loader when the gate scans its modules and chassis.
+    foreach ($extensionsByCell as $cell => $entries) {
+        $scopes["extensions/$cell"] = [$entries, null];
+    }
+    foreach ($scopes as $scope => [$entries, $pattern]) {
+        foreach ($entries as $entry) {
+            $path = $entry['path'];
+            $link = "$out/$scope/$path";
+            $source = realpath("$out/$path");
+            $parent = dirname($link);
+            requireThat(is_string($source) && (is_dir($parent) || mkdir($parent, 0755, true)) && symlink($source, $link),
+                "Cannot stage Packman scan scope $scope: $path");
+        }
+        $scopeConfig = $config;
+        $scopeConfig['packages'] = $entries;
+        if ($pattern !== null) {
+            $scopeConfig['gates'] = ['zero_leakage' => ['forbidden_patterns' => [$pattern]]];
+        }
+        writeJson("$out/$scope/packman.json", $scopeConfig);
+    }
 }
 
 function analysisPaths(string $cell): array
@@ -659,35 +733,61 @@ function bootCheck(string $cell, string $junit): void
 function unitChecks(string $cells): void
 {
     require_once __DIR__.'/suite';
-    $selected = explode(',', $cells);
+    loadToolsAutoload();
+    $selected = array_unique(explode(',', $cells));
     requireThat($selected !== [] && array_diff($selected, CELLS) === [], 'Unknown unit cell');
+    $roots = array_merge(...array_map(cellRoots(...), array_values($selected)));
+    $suiteFiles = (new \FlexCrm\Tools\Gate\OrphanedTestFileCheck())->filesBySuite(ROOT);
+    $phpunit = [PHP_BINARY, phpunitPath(), '--configuration', ROOT.'/phpunit.xml', '--do-not-cache-result',
+        '--fail-on-empty-test-suite', '--fail-on-skipped', '--fail-on-incomplete', '--fail-on-risky', '--fail-on-warning'];
     $failed = [];
-    $execute = static function (string $name, array $arguments, string $cwd) use (&$failed): void {
+    foreach (['unit-packages', 'unit-modules', 'unit-apps', 'unit-tools'] as $name) {
+        requireThat(($suiteFiles[$name] ?? []) !== [], "Empty or missing root suite: $name");
+        $arguments = ['--testsuite='.$name];
+        if (count($selected) < count(CELLS) && in_array($name, ['unit-modules', 'unit-apps'], true)) {
+            $arguments = array_values(array_filter($suiteFiles[$name], static fn (string $file): bool =>
+                array_any($roots, static fn (string $root): bool => str_starts_with($file, $root.'/'))));
+            if ($arguments === []) {
+                continue;
+            }
+        }
         echo "Unit suite $name\n";
-        [$code, $output] = run($arguments, $cwd);
+        [$code, $output] = run([...$phpunit, ...$arguments], ROOT);
         echo $output;
         if ($code !== 0) {
             $failed[] = $name;
         }
-    };
-    foreach ($selected as $cell) {
-        $base = realpath(ROOT."/apps/$cell");
-        $execute($cell, [PHP_BINARY, phpunitPath($cell), '-c', "$base/phpunit-unit.xml", '--do-not-cache-result', '--fail-on-skipped'], $base);
     }
-    $phpunit = phpunitPath('crm');
-    foreach (['kernel', 'wire', 'outbox'] as $package) {
-        $base = realpath(ROOT.'/packages/'.$package);
-        $execute($package, [PHP_BINARY, $phpunit, '-c', "$base/tests/phpunit.xml", '--do-not-cache-result', '--fail-on-skipped', "$base/tests/Unit"], $base);
-    }
-    $execute('gate', [PHP_BINARY, $phpunit, '--no-configuration', '--do-not-cache-result', '--fail-on-skipped',
-        ROOT.'/tools/tests/Gate'], ROOT);
     requireThat($failed === [], 'Failing unit suites: '.implode(', ', $failed));
 }
 
+function checkDeptrac(string $binary, string $config): int
+{
+    [$status, $output] = run([PHP_BINARY, $binary, 'analyse', '--config-file='.$config, '--no-progress',
+        '--report-uncovered', '--fail-on-uncovered', '--formatter=json']);
+    if ($status !== 0) {
+        echo $output;
+        return $status;
+    }
+
+    // Deptrac 3 can print parser errors before its JSON and still exit successfully.
+    $report = json_decode($output, true)['Report'] ?? null;
+    if (!is_array($report) || !is_int($report['Allowed'] ?? null)
+        || ($report['Violations'] ?? null) !== 0 || ($report['Uncovered'] ?? null) !== 0
+        || ($report['Skipped violations'] ?? null) !== 0 || ($report['Errors'] ?? null) !== 0) {
+        echo $output;
+        fwrite(STDERR, "Incomplete or failing Deptrac report for $config\n");
+        return 1;
+    }
+
+    echo encoded($report);
+    return 0;
+}
+
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
-    cli(static function () use ($argv): void {
+    cli(static function () use ($argv): ?int {
         $command = $argv[1] ?? '';
-        $opts = options(array_slice($argv, 2), ['cell', 'out', 'cells', 'verify-dir']);
+        $opts = options(array_slice($argv, 2), ['cell', 'out', 'cells', 'verify-dir', 'binary', 'config']);
         switch ($command) {
             case 'check':
                 requireThat($opts === [], 'workspace check accepts no options');
@@ -710,6 +810,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             case 'analysis-paths':
                 echo implode("\n", analysisPaths(required($opts, 'cell')))."\n";
                 break;
+            case 'deptrac-check':
+                return checkDeptrac(required($opts, 'binary'), required($opts, 'config'));
             case 'deptrac-config':
                 $out = required($opts, 'out');
                 requireThat(is_dir($out), 'Deptrac output directory does not exist');
@@ -737,7 +839,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
                 unitChecks(required($opts, 'cells'));
                 break;
             default:
-                throw new RuntimeException('Usage: workspace {check|providers-check|packman-config|facts-check|analysis-paths|deptrac-config|boot-check|units}');
+                throw new RuntimeException('Usage: workspace {check|providers-check|packman-config|facts-check|analysis-paths|deptrac-check|deptrac-config|boot-check|units}');
         }
+        return null;
     });
 }

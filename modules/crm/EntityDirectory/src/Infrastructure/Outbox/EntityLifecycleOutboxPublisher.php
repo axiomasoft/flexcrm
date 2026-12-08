@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox;
 
 use Closure;
+use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Identifiers\UuidV7 as UuidV7Generator;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
@@ -59,10 +60,12 @@ final readonly class EntityLifecycleOutboxPublisher
 
     /**
      * @param ConnectionInterface|(Closure(): ConnectionInterface) $db
+     * @param (Closure(ConnectionInterface, EventEnvelope): OutboxPublishReceipt)|null $publishToSubscribers
      */
     public function __construct(
         private ConnectionInterface|Closure $db,
         private OutboxWriter $writer = new OutboxWriter('integration', rejectFloats: true),
+        private ?Closure $publishToSubscribers = null,
     ) {}
 
     /**
@@ -181,7 +184,9 @@ final readonly class EntityLifecycleOutboxPublisher
             causationId: $context['operation_id'] ?? null,
         );
 
-        return $this->writer->write($this->connection(), $envelope);
+        return $this->publishToSubscribers === null
+            ? $this->writer->write($this->connection(), $envelope)
+            : ($this->publishToSubscribers)($this->connection(), $envelope);
     }
 
     /**

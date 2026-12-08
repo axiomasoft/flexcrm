@@ -43,13 +43,6 @@ parameters:
             path: ../../apps/central/routes/console.php
             count: 1
 
-        # [E3.1 / E4.4] Legacy global-namespace classes in apps/files/bootstrap/providers.php (05 §3.1)
-        -
-            identifier: flexcrm.arch.globalNamespaceClass
-            path: ../../apps/files/bootstrap/providers.php
-            count: 2
-
-
         # [E6.1] Legacy hardcoded role slugs in modules/crm/Access & modules/crm/Organization prior to PermissionCatalogContributor
         -
             identifier: flexcrm.security.hardcodedRoleSlug

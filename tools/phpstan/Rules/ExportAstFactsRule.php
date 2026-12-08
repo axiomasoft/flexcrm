@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Analysis;
 
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\CollectedDataNode;
@@ -12,6 +13,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 require_once __DIR__.'/../../bin/workspace';
+require_once __DIR__.'/../../../modules/central/Provisioning/src/Domain/Migrations/ManifestValidator.php';
 $analysisAutoload = getenv('FLEXCRM_ANALYSIS_AUTOLOAD');
 if (is_string($analysisAutoload) && $analysisAutoload !== '' && is_file($analysisAutoload)) {
     require_once $analysisAutoload;
@@ -301,6 +303,102 @@ final class ExportAstFactsRule implements Rule
     }
 
     /**
+     * Central host migrations declare exact table access alongside the control-plane inventory.
+     *
+     * @param array<string, mixed> $controlPlane
+     * @param array<string, array<string, mixed>> $modulesById
+     * @return array<string, array<string, true>>
+     */
+    public function centralMigrationTables(string $file, string $root, array $controlPlane, array $modulesById): array
+    {
+        if (! str_starts_with($file, $root.'/apps/central/database/migrations/')) {
+            return [];
+        }
+        $relative = substr($file, strlen($root) + 1);
+        $declared = $controlPlane['migration_table_access'][$relative] ?? [];
+        if ($declared === [] || realpath($file) !== $file || ! is_file($file)) {
+            return [];
+        }
+
+        $inventory = $controlPlane['schemas'];
+        $schemas = array_column($inventory, null, 'schema');
+        $tables = [];
+        foreach ($declared as $table) {
+            if (preg_match('/\A([a-z_][a-z0-9_]*)\.[a-z_][a-z0-9_]*\z/', $table, $parts) !== 1) {
+                continue;
+            }
+
+            $schema = $schemas[$parts[1]] ?? [];
+            if (($schema['owner_cell'] ?? null) !== 'central') {
+                continue;
+            }
+
+            foreach ($schema['owner_modules'] as $id) {
+                $module = $modulesById[$id] ?? null;
+                if (($module['cell'] ?? null) === 'central' && $this->ownsTable($module, $table, $inventory)) {
+                    $tables['central'][$table] = true;
+                    break;
+                }
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
+     * Tenant app migrations have a registered cell and target schemas for every verified source revision.
+     *
+     * @param array<string, list<array<string, mixed>>> $migrationsByPath
+     * @param list<array<string, mixed>> $schemas
+     * @param array<string, array<string, mixed>> $modulesById
+     * @return array<string, array<string, true>> cell => qualified tables
+     */
+    public static function registeredMigrationTables(
+        string $file,
+        string $root,
+        array $migrationsByPath,
+        array $schemas,
+        array $modulesById,
+    ): array {
+        $relative = str_starts_with($file, $root.'/') ? substr($file, strlen($root) + 1) : $file;
+        $entries = $migrationsByPath[$relative] ?? [];
+        $original = ManifestValidator::originalPath($relative);
+        if (count($entries) !== 1 || preg_match('~\Aapps/(crm|files|messenger|feed|ai)/database/migrations/(?:mod/|integration/)?[^/]+\.php\z~', $original, $match) !== 1) {
+            return [];
+        }
+        $entry = $entries[0];
+        $cell = $match[1];
+        $absolute = $root.'/'.$relative;
+        if (($entry['path'] ?? null) !== $relative || ($entry['cell'] ?? null) !== $cell || ! is_array($entry['target_schemas'] ?? null)
+            || ! is_string($entry['checksum_sha256'] ?? null) || realpath($absolute) !== $absolute
+            || ! is_file($absolute) || hash_file('sha256', $absolute) !== $entry['checksum_sha256']) {
+            return [];
+        }
+
+        $tables = [];
+        foreach ($schemas as $schema) {
+            $name = $schema['schema'];
+            if (($schema['owner_cell'] ?? null) !== $cell || ! in_array($name, $entry['target_schemas'], true)) {
+                continue;
+            }
+            foreach ($schema['owner_modules'] ?? [] as $id) {
+                $module = $modulesById[$id] ?? [];
+                if (($module['cell'] ?? null) !== $cell || ! in_array($name, $module['owns_schemas'] ?? [], true)) {
+                    continue;
+                }
+                foreach ($schema['key_tables'] ?? [] as $table) {
+                    if (is_string($table) && preg_match('/\A[a-z_][a-z0-9_]*\z/', $table) === 1) {
+                        $tables[$cell][$name.'.'.$table] = true;
+                    }
+                }
+                break;
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
      * @param list<string> $created
      * @param list<array<string, mixed>> $exceptions
      * @param list<string> $tenantSchemas
@@ -375,7 +473,7 @@ final class ExportAstFactsRule implements Rule
      * @param array<string, true> $visited
      * @return list<string>
      */
-    private function mcpSchemaIssues(array $schema, array $root, array $visited = []): array
+    private static function mcpSchemaIssues(array $schema, array $root, array $visited = []): array
     {
         $errors = [];
         foreach (array_keys($schema['properties'] ?? []) as $key) {
@@ -398,17 +496,80 @@ final class ExportAstFactsRule implements Rule
                 }
                 $errors = array_merge(
                     $errors,
-                    is_array($target) ? $this->mcpSchemaIssues($target, $root, $visited + [$ref => true]) : ['unresolved schema reference'],
+                    is_array($target) ? self::mcpSchemaIssues($target, $root, $visited + [$ref => true]) : ['unresolved schema reference'],
                 );
             }
         }
         foreach ($schema as $child) {
             if (is_array($child)) {
-                $errors = array_merge($errors, $this->mcpSchemaIssues($child, $root, $visited));
+                $errors = array_merge($errors, self::mcpSchemaIssues($child, $root, $visited));
             }
         }
 
         return $errors;
+    }
+
+    /**
+     * A standalone JSON Schema is its own reference root. In an MCP catalog each
+     * descriptor embeds independent input and output schemas with their own $defs.
+     *
+     * @param array<array-key, mixed> $document
+     * @return list<string>
+     */
+    public static function mcpContractIssues(array $document): array
+    {
+        if (array_key_exists('input_schema', $document)) {
+            $tools = [$document];
+        } elseif (array_key_exists('tools', $document)) {
+            $tools = $document['tools'];
+        } elseif (array_is_list($document)) {
+            $tools = $document;
+        } else {
+            return self::mcpSchemaIssues($document, $document);
+        }
+        if (! is_array($tools) || ! array_is_list($tools)) {
+            return ['tools must be a list of descriptors'];
+        }
+
+        $issues = [];
+        foreach ($tools as $index => $tool) {
+            if (! is_array($tool) || ! is_array($tool['input_schema'] ?? null)) {
+                $issues[] = sprintf('tools[%d] lacks an input schema', $index);
+                continue;
+            }
+            foreach (['input_schema', 'output_schema'] as $field) {
+                if (! array_key_exists($field, $tool)) {
+                    continue;
+                }
+                $schema = $tool[$field];
+                $schemaIssues = is_array($schema) ? self::mcpSchemaIssues($schema, $schema) : ['invalid schema'];
+                foreach (array_unique($schemaIssues) as $issue) {
+                    $issues[] = sprintf('tools[%d].%s: %s', $index, $field, $issue);
+                }
+            }
+        }
+
+        return $issues;
+    }
+
+    /** @return array{feature_key: array<string, true>, quota_key: array<string, true>, app_slot: array<string, true>} */
+    private static function tariffGateKeys(): array
+    {
+        $legacy = json(ROOT.'/architecture/manifests/tariff-catalog.json');
+        $features = array_fill_keys(array_column($legacy['features'], 'key'), true);
+        $quotas = array_fill_keys(array_column($legacy['limits'], 'key'), true);
+        $slots = array_fill_keys(array_column($legacy['slots'], 'slot'), true);
+
+        // The published v2 catalog stores SKU slots on components and snapshot keys on their editions.
+        foreach (json(ROOT.'/architecture/catalogs/tariff-catalog.v2.json')['components'] as $component) {
+            $slots[$component['slot_key']] = true;
+            foreach ($component['editions'] as $edition) {
+                $features += array_fill_keys(array_keys($edition['features'] ?? []), true);
+                $quotas += array_fill_keys(array_keys($edition['limits'] ?? []), true);
+            }
+        }
+
+        return ['feature_key' => $features, 'quota_key' => $quotas, 'app_slot' => $slots];
     }
 
     public function processNode(Node $node, Scope $scope): array
@@ -422,21 +583,26 @@ final class ExportAstFactsRule implements Rule
         $tenantSchemas = array_merge(['public'], array_column($ownership['tenant_plane']['schemas'], 'schema'));
         $inventory = array_values(array_merge($ownership['tenant_plane']['schemas'], $ownership['control_plane']['schemas']));
         $exceptions = json(ROOT.'/architecture/manifests/rls-exceptions.json')['exceptions'];
-        $tariff = json(ROOT.'/architecture/manifests/tariff-catalog.json');
-        $keys = array_merge(
-            array_column($tariff['features'] ?? [], 'key'),
-            array_column($tariff['limits'] ?? [], 'key'),
-            array_column($tariff['slots'] ?? [], 'slot'),
-        );
+        $tariffKeys = self::tariffGateKeys();
 
         // 1. TariffGateCollector
         $tariffHandlers = [];
         foreach ($node->get(TariffGateCollector::class) as $file => $facts) {
             foreach ($facts as $fact) {
-                $key = $fact['key'] ?? null;
-                if ($key !== null && ! in_array($key, $keys, true)) {
+                $valid = true;
+                foreach ($tariffKeys as $field => $knownKeys) {
+                    $key = $fact[$field] ?? null;
+                    if ($key === null || isset($knownKeys[$key])) {
+                        continue;
+                    }
+                    // SignedTariffGate::requireFeature/hasFeature also accept a published slot.
+                    if ($field === 'feature_key' && $fact['kind'] === 'tariff_call' && isset($tariffKeys['app_slot'][$key])) {
+                        continue;
+                    }
+                    $valid = false;
                     $errors[] = $this->error('W10', 'Invalid TariffGate key: '.$key, (string) $file, (int) ($fact['line'] ?? 1));
-                } elseif (isset($fact['handler'])) {
+                }
+                if ($valid && isset($fact['handler'])) {
                     $tariffHandlers[$fact['handler']][$fact['method'] ?? '*'] = true;
                 }
             }
@@ -450,8 +616,7 @@ final class ExportAstFactsRule implements Rule
                     $handlerTariff = $tariffHandlers[$fact['handler']] ?? [];
                     $valid = (bool) ($fact['exempt'] ?? false)
                         || ((bool) ($fact['authorized'] ?? false) && (
-                            in_array($fact['entitlement'] ?? null, $keys, true)
-                            || isset($handlerTariff[$fact['method']])
+                            isset($handlerTariff[$fact['method']])
                             || isset($handlerTariff['*'])
                         ));
                     $checks[$fact['handler']][$fact['method']] = $valid;
@@ -492,7 +657,7 @@ final class ExportAstFactsRule implements Rule
                     continue;
                 }
                 $document = json($contractFile->getPathname());
-                foreach (array_unique($this->mcpSchemaIssues($document, $document)) as $issue) {
+                foreach (array_unique(self::mcpContractIssues($document)) as $issue) {
                     $errors[] = $this->error('W9', "Forbidden MCP schema type or key: $issue", $contractFile->getPathname());
                 }
             }
@@ -509,7 +674,17 @@ final class ExportAstFactsRule implements Rule
         }
 
         // 6. SqlTableAccessCollector (replaces EloquentTableAccessCollector)
+        $migrationsByPath = [];
+        $tenantMigrations = (new ManifestValidator())->validateFromWorkspace($resolver->repoRoot());
+        foreach ($tenantMigrations['migrations'] as $entry) {
+            foreach (ManifestValidator::migrationSources($entry) as $path => $digest) {
+                $migrationsByPath[$path][] = ['path' => $path, 'checksum_sha256' => $digest] + $entry;
+            }
+        }
         foreach ($node->get(SqlTableAccessCollector::class) as $file => $facts) {
+            $migrationTables = self::registeredMigrationTables((string) $file, $resolver->repoRoot(), $migrationsByPath,
+                $ownership['tenant_plane']['schemas'], $moduleRows)
+                + $this->centralMigrationTables((string) $file, $resolver->repoRoot(), $ownership['control_plane'], $moduleRows);
             foreach ($facts as $fact) {
                 $ownerModule = $moduleRows[$fact['owner'] ?? ''] ?? null;
                 if (($fact['dynamic_sql_unverifiable'] ?? false) === true) {
@@ -523,7 +698,7 @@ final class ExportAstFactsRule implements Rule
                 }
                 foreach ($tables as $ref) {
                     $qualified = ($ref['schema'] !== null && $ref['schema'] !== '' ? $ref['schema'].'.' : '').$ref['table'];
-                    if (! $this->ownsTable($ownerModule, $qualified, $inventory)) {
+                    if (! isset($migrationTables[$fact['cell'] ?? ''][$qualified]) && ! $this->ownsTable($ownerModule, $qualified, $inventory)) {
                         $errors[] = $this->error('W11', 'Unowned or unresolved table '.$qualified, (string) $file, (int) ($fact['line'] ?? 1));
                     }
                 }

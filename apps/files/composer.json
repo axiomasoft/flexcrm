@@ -320,5 +320,10 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Files\\": "bootstrap/"
+        }
+    }
 }

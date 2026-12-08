@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Sales\Contracts\MergeEventPublisher;
 use FlexCrm\Modules\Sales\Contracts\RecordType;

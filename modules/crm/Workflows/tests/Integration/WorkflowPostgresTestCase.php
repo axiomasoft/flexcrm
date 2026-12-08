@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;

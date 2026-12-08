@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Tasks\Domain\Template\TaskTemplateTree;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgTaskTemplateRepository;
 use Illuminate\Database\PostgresConnection;

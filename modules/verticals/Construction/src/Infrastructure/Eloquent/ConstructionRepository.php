@@ -75,7 +75,19 @@ final readonly class ConstructionRepository implements ConstructionQueries, Vert
 
     public static function table(ConnectionInterface $db, string $table, ?string $company = null): Builder
     {
-        $query = $db->table('vert_construction.cns_'.$table);
+        $physical = 'vert_construction.cns_'.$table;
+        if (in_array($table, ['estimates', 'estimate_items', 'work_orders'], true)) {
+            $moved = 'vert_construction.cns_object_'.$table;
+            $objectColumn = $table === 'estimate_items' ? 'section_id' : 'object_id';
+            // Select the object relation on either side of the site-pack upgrade.
+            $physical = $db->scalar(<<<'SQL'
+                SELECT CASE WHEN to_regclass(?) IS NOT NULL THEN ?
+                    WHEN EXISTS (SELECT FROM pg_catalog.pg_attribute
+                        WHERE attrelid = to_regclass(?) AND attname = ? AND NOT attisdropped) THEN ? END
+                SQL, [$moved, $moved, $physical, $objectColumn, $physical], false)
+                ?? throw new \LogicException('The Construction object pack is unavailable.');
+        }
+        $query = $db->table($physical);
         return $company === null ? $query : $query->where('company_id', $company);
     }
 

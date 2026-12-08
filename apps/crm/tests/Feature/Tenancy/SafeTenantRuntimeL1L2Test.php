@@ -55,6 +55,8 @@ abstract class RuntimeTestCase extends TestCase
     protected const string GENERATION = '00112233445566778899aabbccddeeff';
     protected const string RESOURCE = 'pg:trusted-resource';
 
+    protected string $accountId = self::ACCOUNT;
+
     protected function bootRuntime(
         \Closure $connect,
         string $role = 'crm_core_runtime',
@@ -79,7 +81,7 @@ abstract class RuntimeTestCase extends TestCase
         } finally {
             HandleExceptions::flushState($this);
         }
-        $app['cache']->store('central')->put('tenant-route:v1:'.self::ACCOUNT, [
+        $app['cache']->store('central')->put('tenant-route:v1:'.$this->accountId, [
             'state' => 'active',
             'resource_ref' => $signed['resource_ref'],
             'incarnation' => $signed['incarnation'],
@@ -108,7 +110,7 @@ abstract class RuntimeTestCase extends TestCase
 
     protected function selection(?ExtensionRef $scope = null, ?BindingExpectation $binding = null): Selection
     {
-        return Selection::tenant(new IsolationIdentity('account', self::ACCOUNT), new ProfileRef('laravel-pg-database', 1),
+        return Selection::tenant(new IsolationIdentity('account', $this->accountId), new ProfileRef('laravel-pg-database', 1),
             [$scope ?? $this->scopeRef()], $binding ?? new BindingExpectation(self::RESOURCE, self::INCARNATION, '1'));
     }
 

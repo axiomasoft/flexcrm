@@ -8,7 +8,7 @@ use AzGuard\AzGuard;
 use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\TenantRef;
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\QueueContextBoundary;

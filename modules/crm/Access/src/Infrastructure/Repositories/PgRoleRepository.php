@@ -41,7 +41,7 @@ final readonly class PgRoleRepository implements RoleRepository
 
         return $lock && !$role->is_system
             ? ($query->lock($write ? 'FOR UPDATE NOWAIT' : 'FOR SHARE NOWAIT')->first()
-                ?? throw AccessControlProblems::fromCode('authorization_changed', 409, true))
+                ?? throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true))
             : $role;
     }
 
@@ -79,7 +79,7 @@ final readonly class PgRoleRepository implements RoleRepository
         }
 
         return $query->first(['policy_epoch', 'payload_jcs', 'ed25519_sig', 'key_id'])
-            ?? throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, true);
+            ?? throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, retryable: true);
     }
 
     public function insertClonedRole(

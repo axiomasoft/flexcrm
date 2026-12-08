@@ -36,6 +36,8 @@
           "rls_mode": { "type": "string" },
           "upstream_bc_default": { "type": "string" },
           "table_count": { "type": "integer", "minimum": 1 },
+          "table_names_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "SHA-256 of the sorted unqualified table names joined with LF and no trailing LF." },
+          "isolation_anchors": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$" } },
           "policy_groups": { "type": "array", "items": { "type": "string" } },
           "gucs": { "type": "array", "items": { "type": "string" } },
           "rationale": { "type": "string", "minLength": 1 }

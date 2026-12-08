@@ -8,6 +8,7 @@ use Closure;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\DirectClusterConnectionFactory;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\PostgresClusterProbe;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTemplateProvisioner;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Foundation\Application;
 use PDO;
@@ -25,7 +26,7 @@ final readonly class TenantDatabaseCloner
     private DirectClusterConnectionFactory $connections;
 
     public function __construct(
-        Repository $config,
+        private Repository $config,
         private PostCloneVerifier $verifier,
         ?DirectClusterConnectionFactory $connections = null,
     ) {
@@ -101,13 +102,28 @@ final readonly class TenantDatabaseCloner
         if ((int) $count >= 500) {
             throw new RuntimeException('Physical tenant database hard cap reached.');
         }
-        $source = $this->connections->connect($resource->cluster_id, $template->db_name, 'management');
-        $catalog = PostgresClusterProbe::database($management, $template->db_name);
-        if ($catalog === null || $catalog['datistemplate'] !== true || $catalog['datallowconn'] !== true) {
-            throw new RuntimeException('Template is not published and connectable.');
+        $templates = new StagingTemplateProvisioner();
+        $physicalTemplate = $templates->physicalTemplate($management, $template->db_name);
+        if ($physicalTemplate === null || !$physicalTemplate['is_template']) {
+            throw new RuntimeException('Template is not published.');
         }
-        $marker = $this->verifier->template($source, $template->db_name, (int) $resource->template_version, $template->schema_hash);
-        $source = null;
+        $sealed = !$physicalTemplate['allow_connections'];
+        if ($sealed) {
+            $catalogIdentity = ['id' => $template->id, 'db_name' => $template->db_name, 'schema_hash' => $template->schema_hash];
+            if (!$templates->matchesPhysical($physicalTemplate, $catalogIdentity, (int) $resource->template_version)
+                || $physicalTemplate['identity']['marker']['protocol'] !== 'tenant.binding/1') {
+                throw new RuntimeException('Sealed source does not match the catalog identity.');
+            }
+            $marker = $physicalTemplate['identity']['marker'];
+        } else {
+            if (($physicalTemplate['identity']['marker']['protocol'] ?? null) === 'tenant.binding/1') {
+                throw new RuntimeException('The published source lost its seal.');
+            }
+            // Earlier published templates remained connectable. Qualify their original marker in place.
+            $source = $this->connections->connect($resource->cluster_id, $template->db_name, 'management');
+            $marker = $this->verifier->template($source, $template->db_name, (int) $resource->template_version, $template->schema_hash);
+            $source = null;
+        }
         $recordIntent($marker);
         $assertLease();
 
@@ -121,7 +137,7 @@ final readonly class TenantDatabaseCloner
         $management->exec("REVOKE ALL ON DATABASE {$database} FROM PUBLIC");
         $management->exec("ALTER DATABASE {$database} ALLOW_CONNECTIONS true");
 
-        $this->stamp($resource, $marker, $template->schema_hash);
+        $this->stamp($resource, $marker, $template->schema_hash, $sealed);
         $assertLease();
         $management->exec("GRANT CONNECT ON DATABASE {$database} TO ".self::CONNECT_ROLES);
     }
@@ -166,7 +182,7 @@ final readonly class TenantDatabaseCloner
     }
 
     /** @param array<string, string> $templateMarker */
-    private function stamp(object $resource, array $templateMarker, string $expectedHash): void
+    private function stamp(object $resource, array $templateMarker, string $expectedHash, bool $sealed): void
     {
         $tenant = $this->tenant($resource, 'management');
         $this->verifier->assertSchemaHash($tenant, $expectedHash);
@@ -176,6 +192,9 @@ final readonly class TenantDatabaseCloner
             $tenant->exec('SET LOCAL ROLE cp_owner');
             if (PostCloneVerifier::readMarker($tenant, lock: true) !== $templateMarker) {
                 throw new RuntimeException('Clone does not carry the original template marker.');
+            }
+            if ($sealed) {
+                $this->verifier->verifySealedClone($tenant, (int) $resource->template_version, $this->config->get('tenant_postgres.template_public_keys', []));
             }
             $update = $tenant->prepare("UPDATE public.tenant_binding SET protocol = 'tenant.binding/1', resource_ref = ?, incarnation = ?, recovery_generation = ? WHERE singleton AND owner_id = 'tenant-postgres'");
             $update->execute([$resource->resource_ref, $resource->incarnation, $resource->recovery_generation]);

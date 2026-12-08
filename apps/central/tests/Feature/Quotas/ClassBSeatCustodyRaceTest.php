@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Quotas;
 
 use Closure;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;

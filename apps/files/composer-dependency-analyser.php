@@ -27,12 +27,8 @@ return (new Configuration())
     ->ignoreErrorsOnPackages([
         'agentools/sdk',
         'axiomasoft/azguard',
-        'axiomasoft/flex-kernel',
-        'axiomasoft/flex-wire',
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',
-        'axiomasoft/tenant',
-        'axiomasoft/tenant-laravel',
         'axiomasoft/vaulter-ai-collaboration',
         'axiomasoft/vaulter-ai-core',
         'axiomasoft/vaulter-ai-documents',

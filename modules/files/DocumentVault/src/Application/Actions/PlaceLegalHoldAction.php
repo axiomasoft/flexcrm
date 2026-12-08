@@ -220,9 +220,10 @@ final readonly class PlaceLegalHoldAction
                     detail: sprintf('402-FZ primary accounting documents require at least %d years retention.', $minYears),
                 );
             }
-            $minUntil = $now->modify(sprintf('+%d years', $minYears));
+            $nowWholeSecond = DateTimeImmutable::createFromTimestamp($now->getTimestamp())->setTimezone($now->getTimezone());
+            $minUntil = $nowWholeSecond->modify(sprintf('+%d years', $minYears));
             if ($retainUntil === null) {
-                $retainUntil = $now->modify(sprintf('+%d years', $input->retentionYears ?? $minYears));
+                $retainUntil = $nowWholeSecond->modify(sprintf('+%d years', $input->retentionYears ?? $minYears));
             } elseif ($retainUntil < $minUntil) {
                 throw DocumentVaultProblems::fromCode(
                     'invalid_retention_period',

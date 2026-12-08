@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;

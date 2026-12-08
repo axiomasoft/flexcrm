@@ -42,11 +42,11 @@ abstract class ConstructionDatabaseTest extends TestCase
         $company = $db->query('SELECT gen_random_uuid()')->fetchColumn();
         $this->scope($db, $company);
         $object = $this->sql($db, "INSERT INTO cns_objects (company_id,code,name) VALUES (?, 'obj', 'Project') RETURNING id", [$company])->fetchColumn();
-        $estimate = $this->sql($db, "INSERT INTO cns_estimates (company_id,object_id,estimate_code,method,normative_base)
+        $estimate = $this->sql($db, "INSERT INTO cns_object_estimates (company_id,object_id,estimate_code,method,normative_base)
             VALUES (?,?,'est','rim','base') RETURNING id", [$company, $object])->fetchColumn();
         $section = $this->sql($db, "INSERT INTO cns_estimate_sections (company_id,estimate_id,code)
             VALUES (?,?,'s') RETURNING id", [$company, $estimate])->fetchColumn();
-        $item = $this->sql($db, 'INSERT INTO cns_estimate_items (company_id,estimate_id,section_id,position_no,qty)
+        $item = $this->sql($db, 'INSERT INTO cns_object_estimate_items (company_id,estimate_id,section_id,position_no,qty)
             VALUES (?,?,?,1,?) RETURNING id', [$company, $estimate, $section, $qty])->fetchColumn();
 
         return [$company, $object, $estimate, $item];
@@ -102,9 +102,14 @@ final class SubcontractorFourContourIsolationTest extends ConstructionDatabaseTe
 
         $tables = $db->query("SELECT relname FROM pg_class WHERE relnamespace = 'vert_construction'::regnamespace
             AND relkind = 'r' AND relrowsecurity AND relforcerowsecurity ORDER BY relname")->fetchAll(\PDO::FETCH_COLUMN);
-        $expected = ConstructionPolicies::TABLES;
-        sort($expected);
-        self::assertSame($expected, $tables);
+        $expected = array_map(static fn (string $table): string => match ($table) {
+            'cns_estimates', 'cns_estimate_items', 'cns_work_orders' => 'cns_object_'.substr($table, 4),
+            default => $table,
+        }, ConstructionPolicies::TABLES);
+        $all = [...$expected, 'cns_sites', 'cns_estimates', 'cns_estimate_items', 'cns_work_orders',
+            'cns_work_order_progress', 'cns_ks2_acts', 'cns_ks2_lines', 'cns_ks3_certificates', 'cns_site_contractors'];
+        sort($all);
+        self::assertSame($all, $tables);
 
         $withoutRole = $this->connection();
         $this->scope($withoutRole, $company, null);
@@ -119,7 +124,7 @@ final class SubcontractorFourContourIsolationTest extends ConstructionDatabaseTe
         $orders = [];
         foreach (['active', 'revoked', 'expired', 'foreign'] as $status) {
             $contractor = $status === 'foreign' ? $object : self::CONTRACTOR;
-            $id = $this->sql($db, "INSERT INTO cns_work_orders (company_id,object_id,title,assignee_kind,contractor_crm_company_id)
+            $id = $this->sql($db, "INSERT INTO cns_object_work_orders (company_id,object_id,title,assignee_kind,contractor_crm_company_id)
                 VALUES (?,?,?,'external_subcontractor',?) RETURNING id", [$company, $object, $status, $contractor])->fetchColumn();
             $orders[$status] = $id;
             $this->sql($db, 'INSERT INTO cns_subcontractor_access
@@ -130,13 +135,13 @@ final class SubcontractorFourContourIsolationTest extends ConstructionDatabaseTe
         }
 
         $this->scope($db, $company, 'cns_subcontractor_viewer');
-        self::assertSame([$orders['active']], $db->query('SELECT id FROM cns_work_orders')->fetchAll(\PDO::FETCH_COLUMN));
+        self::assertSame([$orders['active']], $db->query('SELECT id FROM cns_object_work_orders')->fetchAll(\PDO::FETCH_COLUMN));
         self::assertSame(1, $db->query('SELECT count(*) FROM cns_subcontractor_access')->fetchColumn());
         self::assertSame(['id' => $object, 'name' => 'Project'],
             SubcontractorDtoStripper::object((array) $db->query('SELECT id,name,contract_amount_excl_vat_minor FROM cns_objects')->fetchObject()));
         foreach ($expected as $table) {
             self::assertSame(0, $db->exec('DELETE FROM '.$table), $table);
-            if (!in_array($table, ['cns_objects','cns_work_orders','cns_subcontractor_access'], true)) {
+            if (!in_array($table, ['cns_objects','cns_object_work_orders','cns_subcontractor_access'], true)) {
                 self::assertSame(0, $db->query('SELECT count(*) FROM '.$table)->fetchColumn(), $table);
             }
         }

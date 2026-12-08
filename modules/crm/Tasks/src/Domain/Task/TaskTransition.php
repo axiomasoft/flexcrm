@@ -15,6 +15,17 @@ enum TaskTransition: string
     case Complete = 'complete';
     case Cancel = 'cancel';
 
+    public static function between(string $from, string $to): ?self
+    {
+        foreach (self::cases() as $action) {
+            if ($action->target() === $to && in_array($from, $action->sources(), true)) {
+                return $action;
+            }
+        }
+
+        return null;
+    }
+
     public function target(): string
     {
         return match ($this) {

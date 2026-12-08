@@ -8,10 +8,12 @@ use Illuminate\Database\Connection;
 
 final class FeedMembershipFunctions
 {
-    public function create(Connection $db): void
+    public function create(Connection $db, bool $deferDefinerOwnership = false): void
     {
+        if (!$deferDefinerOwnership) {
+            $db->statement('GRANT CREATE ON SCHEMA feed TO org_tree_reader');
+        }
         $db->unprepared(<<<'SQL'
-            GRANT CREATE ON SCHEMA feed TO org_tree_reader;
             GRANT SELECT, INSERT, UPDATE ON feed.feed_announcement_targets TO org_tree_reader;
             CREATE FUNCTION feed.sync_feed_announcement_membership_v1(p_user uuid, p_event text)
                 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
@@ -65,8 +67,12 @@ final class FeedMembershipFunctions
             END $$;
             REVOKE ALL ON FUNCTION feed.sync_feed_announcement_membership_v1(uuid, text) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION feed.sync_feed_announcement_membership_v1(uuid, text) TO feed_worker;
+            SQL);
+        if (!$deferDefinerOwnership) {
+            $db->unprepared(<<<'SQL'
             ALTER FUNCTION feed.sync_feed_announcement_membership_v1(uuid, text) OWNER TO org_tree_reader;
             REVOKE CREATE ON SCHEMA feed FROM org_tree_reader;
             SQL);
+        }
     }
 }

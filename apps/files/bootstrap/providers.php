@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Files\ContextBoundaryServiceProvider;
 use FlexCrm\Modules\Collab\Infrastructure\Providers\EditorProServiceProvider;
 use FlexCrm\Modules\Collab\Infrastructure\Providers\OfficeCollabServiceProvider;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesServiceProvider;
@@ -9,10 +10,6 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentAclAndHoldSer
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultServiceProvider;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Providers\SpreadsheetsScopeServiceProvider;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Providers\SpreadsheetsServiceProvider;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexCrm\Files\FilesHttpTenantResolver;
-use Illuminate\Contracts\Http\Kernel;
-use Illuminate\Support\ServiceProvider;
 use Packman\PackmanServiceProvider;
 use Vaulter\AzGuard\VaulterAzGuardServiceProvider;
 use Vaulter\Collaboration\VaulterCollaborationServiceProvider;
@@ -24,25 +21,8 @@ use Vaulter\Sheets\VaulterSheetsServiceProvider;
 use Vaulter\VaulterServiceProvider;
 use Vaulter\Webhooks\VaulterWebhooksServiceProvider;
 
-require_once __DIR__.'/FilesHttpTenantResolver.php';
-
-if (!class_exists(FilesContextBoundaryServiceProvider::class, false)) {
-    final class FilesContextBoundaryServiceProvider extends ServiceProvider
-    {
-        public function register(): void
-        {
-            FilesHttpTenantResolver::register($this->app);
-        }
-
-        public function boot(Kernel $kernel): void
-        {
-            CellHttpTenantAdmission::installMiddleware($kernel);
-        }
-    }
-}
-
 return [
-    FilesContextBoundaryServiceProvider::class,
+    ContextBoundaryServiceProvider::class,
     SpreadsheetsScopeServiceProvider::class,
     DocumentVaultServiceProvider::class,
     DocumentAclAndHoldServiceProvider::class,

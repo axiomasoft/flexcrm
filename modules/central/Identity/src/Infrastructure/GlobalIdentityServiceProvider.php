@@ -59,7 +59,6 @@ final class GlobalIdentityServiceProvider extends ServiceProvider
         $httpErrors::register($this->app->make(ExceptionHandler::class));
         $this->loadRoutesFrom($this->app->basePath('routes/auth.php'));
         $this->loadRoutesFrom($this->app->basePath('routes/sanctum.php'));
-        $this->loadMigrationsFrom(__DIR__.'/Migrations');
         $this->commands(['FlexCrm\Modules\Identity\\Presentation\\Console\\DeliverPasswordResetsCommand']);
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->command('identity:deliver-password-resets')->everyMinute();

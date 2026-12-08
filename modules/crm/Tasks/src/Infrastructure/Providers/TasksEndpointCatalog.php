@@ -13,19 +13,15 @@ use FlexCrm\Modules\Tasks\Application\Actions\CancelTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CompleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateSprintAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateStageAction;
-use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskRecurrenceAction;
-use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTypeAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteSprintAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteStageAction;
-use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskTemplateAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskTypeAction;
-use FlexCrm\Modules\Tasks\Application\Actions\InstantiateTaskTemplateAction;
 use FlexCrm\Modules\Tasks\Application\Actions\PauseTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\RejectTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\RemoveTaskChecklistItemAction;
@@ -39,7 +35,6 @@ use FlexCrm\Modules\Tasks\Application\Actions\SubmitTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\ToggleTaskChecklistItemAction;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateSprintAction;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateStageAction;
-use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskTemplateAction;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskTypeAction;
@@ -89,7 +84,12 @@ use FlexCrm\Modules\Tasks\Application\Queries\ListStagesQuery;
 use FlexCrm\Modules\Tasks\Application\Queries\ListTasksQuery;
 use FlexCrm\Modules\Tasks\Application\Queries\ListTaskTypesQuery;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TasksHttpBoundary;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\CreateTaskController;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\CreateTaskTemplateController;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\DeleteTaskController;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\InstantiateTaskTemplateController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\ListTaskConfigurationController;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\UpdateTaskController;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
@@ -113,9 +113,9 @@ final class TasksEndpointCatalog
         ];
 
         $writeSpecs = [
-            ['method' => 'POST', 'path' => 'tasks', 'handler' => CreateTaskAction::class, 'input' => CreateTaskInput::class, 'operation_id' => 'tasks.task.create', 'success_status' => 201, 'envelope_key' => 'data'],
-            ['method' => 'PATCH', 'path' => 'tasks/{id}', 'handler' => UpdateTaskAction::class, 'input' => UpdateTaskInput::class, 'operation_id' => 'tasks.task.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'DELETE', 'path' => 'tasks/{id}', 'handler' => DeleteTaskAction::class, 'input' => DeleteTaskInput::class, 'operation_id' => 'tasks.task.delete', 'success_status' => 204, 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'tasks', 'handler' => CreateTaskController::class, 'input' => CreateTaskInput::class, 'operation_id' => 'tasks.task.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'PATCH', 'path' => 'tasks/{id}', 'handler' => UpdateTaskController::class, 'input' => UpdateTaskInput::class, 'operation_id' => 'tasks.task.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'DELETE', 'path' => 'tasks/{id}', 'handler' => DeleteTaskController::class, 'input' => DeleteTaskInput::class, 'operation_id' => 'tasks.task.delete', 'success_status' => 204, 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/start', 'handler' => StartTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/pause', 'handler' => PauseTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.pause', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/resume', 'handler' => ResumeTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.resume', 'envelope_key' => 'data', 'where_uuid' => ['id']],
@@ -150,10 +150,10 @@ final class TasksEndpointCatalog
             ->middleware(['api', TasksHttpBoundary::class])
             ->group(static function (Router $group) use ($app, $readSpecs, $writeSpecs, $contextFactory): void {
                 $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
-                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
                 $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
-                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
             });
     }
@@ -168,10 +168,10 @@ final class TasksEndpointCatalog
         $writeSpecs = [
             ['method' => 'POST', 'path' => '{id}/dependencies', 'handler' => CreateTaskDependencyAction::class, 'input' => CreateTaskDependencyInput::class, 'operation_id' => 'tasks.dependency.create', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => '{id}/dependencies/{successor}', 'handler' => DeleteTaskDependencyAction::class, 'input' => DeleteTaskDependencyInput::class, 'operation_id' => 'tasks.dependency.delete', 'success_status' => 204, 'where_uuid' => ['id', 'successor']],
-            ['method' => 'POST', 'path' => 'templates', 'handler' => CreateTaskTemplateAction::class, 'input' => CreateTaskTemplateInput::class, 'operation_id' => 'tasks.template.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'POST', 'path' => 'templates', 'handler' => CreateTaskTemplateController::class, 'input' => CreateTaskTemplateInput::class, 'operation_id' => 'tasks.template.create', 'success_status' => 201, 'envelope_key' => 'data'],
             ['method' => 'PATCH', 'path' => 'templates/{id}', 'handler' => UpdateTaskTemplateAction::class, 'input' => UpdateTaskTemplateInput::class, 'operation_id' => 'tasks.template.update', 'success_status' => 204, 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => 'templates/{id}', 'handler' => DeleteTaskTemplateAction::class, 'input' => DeleteTaskTemplateInput::class, 'operation_id' => 'tasks.template.delete', 'success_status' => 204, 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => 'templates/{id}/instantiate', 'handler' => InstantiateTaskTemplateAction::class, 'input' => InstantiateTaskTemplateInput::class, 'operation_id' => 'tasks.template.instantiate', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => 'templates/{id}/instantiate', 'handler' => InstantiateTaskTemplateController::class, 'input' => InstantiateTaskTemplateInput::class, 'operation_id' => 'tasks.template.instantiate', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => 'recurrence', 'handler' => CreateTaskRecurrenceAction::class, 'input' => CreateTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.create', 'success_status' => 201, 'envelope_key' => 'data'],
             ['method' => 'PATCH', 'path' => 'recurrence/{id}', 'handler' => UpdateTaskRecurrenceAction::class, 'input' => UpdateTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => 'recurrence/{id}', 'handler' => DeleteTaskRecurrenceAction::class, 'input' => DeleteTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.delete', 'success_status' => 204, 'where_uuid' => ['id']],
@@ -185,10 +185,10 @@ final class TasksEndpointCatalog
                 $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
                     $readGroup->get('templates', [ListTaskConfigurationController::class, 'templates']);
                     $readGroup->get('recurrence', [ListTaskConfigurationController::class, 'recurrence']);
-                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
                 $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
-                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
             });
     }

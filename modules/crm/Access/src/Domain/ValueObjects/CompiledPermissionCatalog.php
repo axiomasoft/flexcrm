@@ -108,6 +108,38 @@ final readonly class CompiledPermissionCatalog
         return $this->permissions[$key] ?? null;
     }
 
+    public function entryForKeyOrAlias(string $key): ?CompiledPermissionEntry
+    {
+        $canonical = $this->resolveAlias($key);
+        return $canonical === null ? null : $this->permissions[$canonical];
+    }
+
+    /** @return list<string> Equivalent spellings explicitly declared by the owning module. */
+    public function keysFor(string $requested): array
+    {
+        $entry = $this->entryForKeyOrAlias($requested);
+        return $entry === null ? [$requested] : array_values(array_unique([$requested, $entry->key, ...$entry->legacyAliases]));
+    }
+
+    /** Resolve the exact stored authority, including its scope and field policy. */
+    public function storedGrantKey(string $requested, array $grants, array $departments): ?string
+    {
+        $selected = null;
+        foreach ($this->keysFor($requested) as $candidate) {
+            if (!isset($grants[$candidate])) {
+                continue;
+            }
+            if ($selected !== null && ($grants[$selected] !== $grants[$candidate]
+                || ($departments[$selected] ?? []) !== ($departments[$candidate] ?? []))) {
+                // Inconsistent old/new records cannot be combined into a more permissive grant.
+                return null;
+            }
+            $selected ??= $candidate;
+        }
+
+        return $selected;
+    }
+
     public function resolveAlias(string $keyOrAlias): ?string
     {
         if (isset($this->permissions[$keyOrAlias])) {

@@ -19,9 +19,11 @@ final class JcsCanonicalizer
     private const int JSON_FLAGS = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES
         | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS;
 
+    private const int MAX_SAFE_INTEGER = 9_007_199_254_740_991;
+
     public function canonicalize(string $json, bool $zeroFloat = false): string
     {
-        return $this->serialize(StreamingJsonLexer::scan($json, $zeroFloat));
+        return $this->canonicalizeValue(StreamingJsonLexer::scan($json, $zeroFloat), $zeroFloat);
     }
 
     /**
@@ -30,36 +32,28 @@ final class JcsCanonicalizer
      */
     public function canonicalizeValue(mixed $value, bool $zeroFloat = false): string
     {
-        return $this->serialize($this->normalizeValue($value, $zeroFloat, 0));
+        return $this->encodeValue($value, $zeroFloat, 0);
     }
 
-    private function normalizeValue(mixed $value, bool $zeroFloat, int $depth): mixed
+    private function encodeValue(mixed $value, bool $zeroFloat, int $depth): string
     {
         if ($value === null || is_bool($value) || is_string($value)) {
-            return $value;
+            return json_encode($value, self::JSON_FLAGS);
         }
 
-        if (is_int($value)) {
-            if ($zeroFloat && ($value > 9_007_199_254_740_991 || $value < -9_007_199_254_740_991)) {
+        if (is_int($value) || is_float($value)) {
+            if (is_int($value) && $value >= -self::MAX_SAFE_INTEGER && $value <= self::MAX_SAFE_INTEGER) {
+                return (string) $value;
+            }
+            if ($zeroFloat && is_finite($value)) {
                 throw new JsonException('JSON numbers must be safe integers when zeroFloat is enabled. Encode exact decimals as strings.');
             }
 
-            return $zeroFloat ? $value : (float) $value;
-        }
-
-        if (is_float($value)) {
-            if (! is_finite($value)) {
-                throw new JsonException('RFC 8785 forbids NaN and Infinity.');
-            }
-            if ($zeroFloat) {
-                throw new JsonException('JSON numbers must be safe integers when zeroFloat is enabled. Encode exact decimals as strings.');
-            }
-
-            return $value;
+            return self::formatEcmaNumber((float) $value);
         }
 
         if ($value instanceof BackedEnum) {
-            return $this->normalizeValue($value->value, $zeroFloat, $depth);
+            return $this->encodeValue($value->value, $zeroFloat, $depth);
         }
 
         if ($value instanceof UnitEnum) {
@@ -71,67 +65,48 @@ final class JcsCanonicalizer
         }
 
         if ($value instanceof JsonSerializable) {
-            return $this->normalizeValue($value->jsonSerialize(), $zeroFloat, $depth + 1);
+            return $this->encodeValue($value->jsonSerialize(), $zeroFloat, $depth + 1);
         }
 
         if ($value instanceof JsonObject) {
-            return $this->normalizeMembers($value->members, $zeroFloat, $depth + 1);
+            return $this->encodeObject($value->members, $zeroFloat, $depth + 1);
         }
 
         if (is_array($value)) {
             if (array_is_list($value)) {
                 $items = [];
                 foreach ($value as $item) {
-                    $items[] = $this->normalizeValue($item, $zeroFloat, $depth + 1);
+                    $items[] = $this->encodeValue($item, $zeroFloat, $depth + 1);
                 }
 
-                return $items;
+                return '['.implode(',', $items).']';
             }
 
-            return $this->normalizeMembers($value, $zeroFloat, $depth + 1);
+            return $this->encodeObject($value, $zeroFloat, $depth + 1);
         }
 
         if (is_object($value)) {
-            return $this->normalizeMembers(get_object_vars($value), $zeroFloat, $depth + 1);
+            return $this->encodeObject(get_object_vars($value), $zeroFloat, $depth + 1);
         }
 
         throw new JsonException('Unsupported PHP value type for JSON canonicalization.');
     }
 
     /**
-     * @param  iterable<array-key, mixed>  $entries
+     * @param  array<array-key, mixed>  $entries
      */
-    private function normalizeMembers(iterable $entries, bool $zeroFloat, int $nextDepth): JsonObject
+    private function encodeObject(array $entries, bool $zeroFloat, int $nextDepth): string
     {
+        // Evaluate JsonSerializable members in input order, then order the results by UTF-16 name.
         $members = [];
         foreach ($entries as $key => $member) {
-            $members[(string) $key] = $this->normalizeValue($member, $zeroFloat, $nextDepth);
+            $name = (string) $key;
+            $sortKey = mb_convert_encoding($name, 'UTF-16BE', 'UTF-8');
+            $members[$sortKey] = json_encode($name, self::JSON_FLAGS).':'.$this->encodeValue($member, $zeroFloat, $nextDepth);
         }
+        ksort($members, SORT_STRING);
 
-        return new JsonObject($members);
-    }
-
-    private function serialize(mixed $value): string
-    {
-        if ($value instanceof JsonObject) {
-            $sortKeys = [];
-            foreach ($value->members as $key => $_) {
-                $sortKeys[$key] = mb_convert_encoding((string) $key, 'UTF-16BE', 'UTF-8');
-            }
-            uasort($sortKeys, strcmp(...));
-
-            $members = [];
-            foreach ($sortKeys as $key => $_) {
-                $members[] = json_encode((string) $key, self::JSON_FLAGS).':'.$this->serialize($value->members[$key]);
-            }
-
-            return '{'.implode(',', $members).'}';
-        }
-        if (is_array($value)) {
-            return '['.implode(',', array_map($this->serialize(...), $value)).']';
-        }
-
-        return is_float($value) ? self::formatEcmaNumber($value) : json_encode($value, self::JSON_FLAGS);
+        return '{'.implode(',', $members).'}';
     }
 
     /**
@@ -150,7 +125,7 @@ final class JcsCanonicalizer
         $abs = abs($value);
 
         // O(1) fast path for exact safe integers in [1, 2^53)
-        if ($abs < 9_007_199_254_740_992.0) {
+        if ($abs <= self::MAX_SAFE_INTEGER) {
             $asInt = (int) $abs;
             if ((float) $asInt === $abs) {
                 return $sign.(string) $asInt;
@@ -257,9 +232,9 @@ final class JcsCanonicalizer
 
                 continue;
             }
-            if ($low && ! $high) {
+            if (! $high) {
                 $digits .= (string) $q;
-            } elseif ($high && ! $low) {
+            } elseif (! $low) {
                 $digits .= (string) ($q + 1);
             } else {
                 $tie = $r->shiftedLeft(1)->compareTo($s);

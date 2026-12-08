@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Billium\Core\Database\BilliumSchema;
 use FlexChassis\Kernel\Database\MigrationDownGuard;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumRlsSessionBridge;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
@@ -45,6 +46,11 @@ final readonly class BilliumSchemaInstaller
     /** @param list<Migration> $migrations */
     public function install(Connection $db, array $migrations): void
     {
+        if (!class_exists(BilliumSchema::class) || BilliumSchema::current() !== 'billing'
+            || config('billium.connection') !== 'billing') {
+            throw new RuntimeException('Billium installation requires the schema-aware package configured for the billing schema and runtime connection.');
+        }
+
         $this->enter($db);
         $db->unprepared(<<<'SQL'
             CREATE SCHEMA IF NOT EXISTS billing AUTHORIZATION cp_owner;

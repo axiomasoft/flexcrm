@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\DirectStateMutationException;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\TransitionTaskAction;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;

@@ -7,6 +7,8 @@ namespace FlexCrm\Modules\Tasks\Tests\Unit;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
@@ -20,6 +22,7 @@ use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\Projects\Infrastructure\Providers\ProjectsEndpointCatalog;
+use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Ports\PlanningRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Services\ProjectRecordsAdapter;
@@ -27,6 +30,7 @@ use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility as SavedView
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine as TaskStateMachineApi;
+use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Contracts\ProjectRecords;
 use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksEndpointCatalog;
@@ -34,6 +38,8 @@ use FlexCrm\Modules\Tasks\Domain\Project\PlanningResource;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
+use FlexCrm\Modules\Tasks\Domain\Template\BusinessCalendar;
+use FlexCrm\Modules\Tasks\Domain\Template\TaskTemplateTree;
 use FlexCrm\Modules\Tasks\Infrastructure\StateMachine\TaskStateMachine;
 use Illuminate\Container\Container;
 use Illuminate\Database\Connection;
@@ -124,6 +130,11 @@ final class TasksCoreHttpTest extends TestCase
 
             return $this->setTask($task->status, $task->version + 1, $task->assigneeId);
         });
+        $tasks->method('delete')->willReturnCallback(function (TaskSnapshot $task): int {
+            $this->record = [];
+
+            return $task->version + 1;
+        });
         $tasks->method('applyTransition')->willReturnCallback(fn (TaskSnapshot $task, TaskTransition $action): int =>
             $this->setTask($action->target(), $task->version + 1, $task->assigneeId)->version);
 
@@ -133,7 +144,6 @@ final class TasksCoreHttpTest extends TestCase
             FieldPolicyEnforcerApi::class => $fields,
             PlanningRepository::class => $this->createStub(PlanningRepository::class),
             TaskRepository::class => $tasks,
-            \FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository::class => $this->createStub(\FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository::class),
             TaskStateMachineApi::class => new TaskStateMachine($db, new StateMachineSqlGuard(), $tasks),
             TaskEventPublisher::class => $this->createStub(TaskEventPublisher::class),
             PerformanceRepository::class => $this->createStub(PerformanceRepository::class),
@@ -143,83 +153,6 @@ final class TasksCoreHttpTest extends TestCase
             $this->app->instance($contract, $instance);
         }
         $this->app->bind(ProjectRecords::class, ProjectRecordsAdapter::class);
-        $this->app->bind(
-            \FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction::class,
-            static function (\Illuminate\Contracts\Foundation\Application $app): object {
-                $action = $app->make(\FlexCrm\Modules\Tasks\Application\Task\Actions\CreateTaskAction::class);
-
-                return new class($action) {
-                    public function __construct(
-                        private readonly \FlexCrm\Modules\Tasks\Application\Task\Actions\CreateTaskAction $action,
-                    ) {}
-
-                    public function execute(
-                        \FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskInput $in,
-                        \FlexCrm\Sdk\Operations\OperationContext $ctx,
-                    ): \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput {
-                        $fields = array_filter([
-                            'title' => $in->title,
-                            'assignee_id' => $in->assigneeId,
-                            'description' => $in->description,
-                            'project_id' => $in->projectId,
-                            'stage_id' => $in->stageId,
-                            'sprint_id' => $in->sprintId,
-                            'task_type_id' => $in->taskTypeId,
-                            'parent_task_id' => $in->parentTaskId,
-                            'department_id' => $in->departmentId,
-                            'requires_acceptance' => $in->requiresAcceptance,
-                            'due_at' => $in->dueAt,
-                            'custom_data' => $in->customData,
-                        ], static fn (mixed $v): bool => $v !== null);
-
-                        return new \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput($this->action->execute($fields));
-                    }
-                };
-            },
-        );
-
-        $this->app->bind(
-            \FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskAction::class,
-            static function (\Illuminate\Contracts\Foundation\Application $app): object {
-                $action = $app->make(\FlexCrm\Modules\Tasks\Application\Task\Actions\UpdateTaskAction::class);
-
-                return new class($action) {
-                    public function __construct(
-                        private readonly \FlexCrm\Modules\Tasks\Application\Task\Actions\UpdateTaskAction $action,
-                    ) {}
-
-                    public function execute(
-                        \FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskInput $in,
-                        \FlexCrm\Sdk\Operations\OperationContext $ctx,
-                    ): \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput {
-                        $map = [
-                            'title' => $in->title,
-                            'description' => $in->description,
-                            'project_id' => $in->projectId,
-                            'stage_id' => $in->stageId,
-                            'sprint_id' => $in->sprintId,
-                            'task_type_id' => $in->taskTypeId,
-                            'parent_task_id' => $in->parentTaskId,
-                            'department_id' => $in->departmentId,
-                            'requires_acceptance' => $in->requiresAcceptance,
-                            'due_at' => $in->dueAt,
-                            'custom_data' => $in->customData,
-                        ];
-                        $fields = [];
-                        foreach ($map as $key => $val) {
-                            if ($in->providedFields !== [] ? in_array($key, $in->providedFields, true) : $val !== null) {
-                                $fields[$key] = $val;
-                            }
-                        }
-
-                        return new \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput(
-                            $this->action->execute(strtolower($in->id), $in->version, $fields),
-                        );
-                    }
-                };
-            },
-        );
-
         $this->router()->middlewareGroup('api', []);
         $this->router()->aliasMiddleware('throttle', TasksTestThrottle::class);
         TasksEndpointCatalog::registerCore($this->router(), $this->app);
@@ -272,17 +205,74 @@ final class TasksCoreHttpTest extends TestCase
         self::assertSame($changed, $this->dispatch('GET', '/tasks')['data'][0]['custom_data']);
     }
 
+    public function testPartialUpdateAndDeleteRespectTheVersionAndGrants(): void
+    {
+        $path = '/tasks/'.self::TASK;
+        $this->dispatch('POST', '/tasks', ['title' => 'Task', 'description' => 'Initial'], 201);
+        $this->grants = ['tsk.task.edit'];
+        self::assertSame('validation_failed', $this->dispatch('PATCH', $path, ['version' => 1], 422)['error_code']);
+        $changed = $this->dispatch('PATCH', $path, ['version' => 1, 'description' => null, 'project_id' => strtoupper(self::PROJECT)]);
+        self::assertSame(['data' => ['id' => self::TASK, 'version' => 2]], $changed);
+        self::assertSame('Task', $this->record['title']);
+        self::assertArrayHasKey('description', $this->record);
+        self::assertNull($this->record['description']);
+        self::assertSame(self::PROJECT, $this->record['project_id']);
+        self::assertSame('authorization_denied', $this->dispatch('DELETE', $path, ['version' => 2], 403)['error_code']);
+
+        $this->grants = ['tsk.task.delete'];
+        self::assertSame('stale_version', $this->dispatch('DELETE', $path, ['version' => 1], 409)['error_code']);
+        $events = $this->createMock(TaskEventPublisher::class);
+        $events->expects(self::once())->method('publish')->with('tsk.task.deleted', self::TASK, 3, []);
+        $this->app->instance(TaskEventPublisher::class, $events);
+        $this->dispatch('DELETE', $path, ['version' => 2], 204);
+        self::assertSame([], $this->record);
+    }
+
+    #[Group('TasksAdvanced')]
+    public function testV1TemplateCreationAndInstantiationUseTheSavedTreeAndProjectGrants(): void
+    {
+        TasksEndpointCatalog::registerAdvanced($this->router(), $this->app);
+        $nodes = [['node_key' => 'root', 'title' => 'Prepare the invoice', 'relative_due_offset_min' => 15]];
+        $tree = new TaskTemplateTree($nodes);
+        $template = $this->createMock(TaskTemplateRepository::class);
+        $template->expects(self::once())->method('create')->with(self::COMPANY, self::ACTOR, 'Billing', $tree)->willReturn(self::OTHER);
+        $template->method('find')->willReturn(['id' => self::OTHER, 'author_id' => self::ACTOR, 'title' => 'Billing', 'version' => 1]);
+        $template->method('tree')->willReturn($tree);
+        $template->expects(self::once())->method('setTaskStart')->with(self::COMPANY, self::TASK, '2026-12-01T10:00:00+00:00');
+        $this->app->instance(TaskTemplateRepository::class, $template);
+        $projects = $this->createStub(PlanningRepository::class);
+        $projects->method('find')->willReturn(['department_id' => null, 'group_id' => null]);
+        $this->app->instance(PlanningRepository::class, $projects);
+        foreach ([LocalEntityCapPort::class, DependencyRepository::class, TariffGatePort::class, BusinessCalendar::class] as $port) {
+            $this->app->instance($port, $this->createStub($port));
+        }
+
+        $this->grants = ['tsk.project.manage'];
+        self::assertSame('validation_failed', $this->dispatch('POST', '/templates', ['title' => 'Billing', 'nodes' => [null]], 422)['error_code']);
+        self::assertSame(['data' => ['id' => self::OTHER]], $this->dispatch('POST', '/templates', ['title' => 'Billing', 'nodes' => $nodes], 201));
+        $path = '/templates/'.self::OTHER.'/instantiate';
+        $body = ['project_id' => strtoupper(self::PROJECT), 'anchor_at' => '2026-12-01T10:00:00Z'];
+        self::assertSame('validation_failed', $this->dispatch('POST', $path, ['anchor_at' => '2026-02-31T10:00:00Z'] + $body, 422)['error_code']);
+        self::assertSame('authorization_denied', $this->dispatch('POST', $path, $body, 403)['error_code']);
+        $this->grants[] = 'tsk.task.create';
+        self::assertSame(['data' => ['root_task_id' => self::TASK, 'task_ids' => ['root' => self::TASK]]], $this->dispatch('POST', $path, $body, 201));
+        self::assertSame(self::PROJECT, $this->record['project_id']);
+        self::assertSame('2026-12-01T10:15:00+00:00', $this->record['due_at']);
+    }
+
     public function testCreateAuthorizesEffectiveOwnerDepartmentProjectAndStage(): void
     {
         $this->scope = 'own';
         self::assertSame('authorization_denied', $this->dispatch('POST', '/tasks', [
             'title' => 'New task', 'assignee_id' => self::OTHER,
         ], 403)['error_code']);
-        $this->dispatch('POST', '/tasks', ['title' => 'New task'], 201);
+        $created = $this->dispatch('POST', '/tasks', ['title' => 'New task', 'description' => null], 201);
+        self::assertSame(['data' => ['id' => self::TASK, 'version' => 1]], $created);
+        self::assertSame(['id' => self::TASK, 'title' => 'New task', 'description' => null, 'assignee_id' => self::ACTOR], $this->record);
         $this->scope = 'department';
         $this->dispatch('POST', '/tasks', [
             'title' => 'New task', 'assignee_id' => self::OTHER, 'department_id' => self::DEPARTMENT,
-            'project_id' => self::PROJECT, 'stage_id' => self::STAGE,
+            'project_id' => strtoupper(self::PROJECT), 'stage_id' => self::STAGE,
         ], 201);
         self::assertSame('authorization_denied', $this->dispatch('POST', '/tasks', [
             'title' => 'New task', 'department_id' => self::DEPARTMENT, 'project_id' => self::PROJECT, 'stage_id' => self::OTHER,

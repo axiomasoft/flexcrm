@@ -239,7 +239,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/core",
-                "reference": "7c1adcc81a3577e747c29b7d9f48f34329d75d72"
+                "reference": "7747acd5d6609f2512a2703fa2ac7d789517ed75"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -256,7 +256,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "suggest": {
                 "dragonmantank/cron-expression": "Required to validate cron expressions and run Laravel scheduled maintenance without laravel/framework."
@@ -429,7 +429,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
+                "reference": "1590028b09bcfd8ebfaf08ba8165b762b9e72bc6"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -448,6 +448,9 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "suggest": {
+                "axiomasoft/flex-testing": "Enforces destructive database guards when the host configures a test guard prefix."
             },
             "type": "library",
             "autoload": {
@@ -511,7 +514,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
+                "reference": "5f5fc7421d7108f5dc8c621c86d7b1eb629bac59"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -530,7 +533,14 @@
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
-                }
+                },
+                "files": [
+                    "src/Jcs/DuplicateJsonKeyException.php",
+                    "src/Jcs/JsonObject.php",
+                    "src/Jcs/StreamingJsonLexer.php",
+                    "src/Jcs/JcsDigest.php",
+                    "src/Jcs/JcsCanonicalizer.php"
+                ]
             },
             "autoload-dev": {
                 "psr-4": {
@@ -2806,12 +2816,18 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Collab",
-                "reference": "7742d41266a0f682f1b96e20c3816f87b928f726"
+                "reference": "02871897ec27615104cebb15f27add7f178876fd"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-collaboration": "1.0.0",
                 "axiomasoft/vaulter-documents": "1.0.0",
                 "axiomasoft/vaulter-drive": "1.0.0",
+                "flexcrm/mod-document-vault": "^0.1",
                 "php": "^8.6"
             },
             "type": "library",
@@ -2835,9 +2851,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/DocumentTemplates",
-                "reference": "671ffc512f7c4ac13aa561801477e6d691b2a99f"
+                "reference": "374086e66291e11490a96c4a166ce91d346fbf30"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
                 "ext-dom": "*",
                 "ext-sodium": "*",
@@ -2864,10 +2885,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/DocumentVault",
-                "reference": "582a9cfe0ac5c828bd94674373b846c1a3a121ef"
+                "reference": "3e46bfa386938793ada01bfdba4c81a0c394306f"
             },
             "require": {
                 "aws/aws-sdk-php": "^3.322.9",
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-core": "1.0.0",
                 "axiomasoft/vaulter-documents": "1.0.0",
                 "axiomasoft/vaulter-drive": "1.0.0",
@@ -2893,10 +2919,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Spreadsheets",
-                "reference": "63dc070267d48fa9d4125011983474428d4fed07"
+                "reference": "90be8b228ce0d41d6b5e8b8d235b1084dfeceb1b"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-sheets": "1.0.0",
+                "flexcrm/mod-collab": "^0.1",
+                "flexcrm/mod-document-vault": "^0.1",
                 "php": "^8.6"
             },
             "type": "library",
@@ -9659,5 +9691,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

@@ -12,7 +12,7 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Outbox\Intent\IntentWorker;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireTransportException;

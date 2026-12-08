@@ -15,10 +15,6 @@ use Packman\Plugins\Laravel\PluginsServiceProvider;
 use Packman\Schema\Laravel\SchemaServiceProvider;
 use Proxyma\Laravel\ProxymaServiceProvider;
 
-require_once dirname(__DIR__).'/app/Tenancy/AiHttpTenantResolver.php';
-require_once dirname(__DIR__).'/app/Tenancy/AiTenantBoundaryServiceProvider.php';
-require_once dirname(__DIR__).'/app/Providers/AppServiceProvider.php';
-
 return [
     AiTenantBoundaryServiceProvider::class,
     PackmanServiceProvider::class,

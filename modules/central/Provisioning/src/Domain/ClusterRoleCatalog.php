@@ -79,6 +79,10 @@ final class ClusterRoleCatalog
         'files.release_expired_legal_hold_v1(uuid,text)' => ['org_tree_reader', ['office_files_runtime', 'office_files_worker']],
         'files.break_glass_release_legal_hold_v1(uuid,uuid,uuid,text,text)' => ['org_tree_reader', ['office_files_maintenance']],
         'feed.can_read_feed_audience_v1(uuid,text,ext.ltree,uuid)' => ['org_tree_reader', ['feed_runtime', 'feed_worker']],
+        'feed.feed_department_matches_v1(uuid,uuid,ext.ltree)' => ['org_tree_reader', ['feed_runtime']],
+        'feed.search_feed_ids_v1(text,integer)' => ['org_tree_reader', ['feed_runtime']],
+        'feed.feed_announcement_audience_v1(uuid)' => ['org_tree_reader', ['feed_runtime']],
+        'feed.sync_feed_announcement_membership_v1(uuid,text)' => ['org_tree_reader', ['feed_worker']],
         'feed.search_feed_ids_v1(text,ext.ltree[],uuid[],integer)' => ['org_tree_reader', ['feed_runtime', 'feed_worker']],
         'notifications.can_subscribe_realtime_scope_v1(text,uuid)' => ['org_tree_reader', ['messenger_runtime']],
     ];

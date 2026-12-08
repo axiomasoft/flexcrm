@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Testing\PostgresCatalog;
 use FlexChassis\Testing\TestGuardConfig;
@@ -82,8 +82,8 @@ abstract class WakeupAndSavedViewsPostgresTestCase extends TestCase
             $db->selectOne(<<<'SQL'
                 SELECT set_config('flexcrm.account_id', ?, true), set_config('flexcrm.company_id', ?, true),
                     set_config('flexcrm.visible_company_ids', ?, true), set_config('flexcrm.actor_id', ?, true),
-                    set_config('flexcrm.manage_shared_views', 'off', true)
-                SQL, [$this->account, $company, '{'.$company.'}', $actor], false);
+                    set_config('flexcrm.active_role_id', ?, true), set_config('flexcrm.manage_shared_views', 'off', true)
+                SQL, [$this->account, $company, '{'.$company.'}', $actor, $this->roleId], false);
 
             return $work($db);
         });

@@ -11,7 +11,7 @@ use Commerz\B2b\BusinessUnits\Enums\AssociateRole;
 use Commerz\Identity\CustomerRef;
 use Commerz\Money\Currency;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Tests\Integration\CrmSalesPostgresTestCase;
 use FlexCrm\Modules\Commerce\Application\Actions\ConvertQuoteToOrderHandler;

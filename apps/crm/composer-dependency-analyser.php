@@ -14,10 +14,7 @@ return (new Configuration())
         __DIR__.'/routes',
     ], false)
     ->ignoreUnknownClasses([
-        'AzGuard\Contracts\Sources\ProvidesGrants',
-        'FlexChassis\Runtime\Tenancy\TenantTransactionRunner',
         'FlexChassis\Testing\TestGuardConfig',
-        'FlexCrm\Modules\Attendance\Infrastructure\AttendanceServiceProvider',
     ])
     ->ignoreErrorsOnPackages([
         'axiomasoft/flex-outbox',
@@ -43,16 +40,13 @@ return (new Configuration())
         'axiomasoft/commerz-shipping',
         'axiomasoft/commerz-stored-value',
         'axiomasoft/commerz-subscriptions',
-        'axiomasoft/flex-sdk',
         'axiomasoft/packman',
         'axiomasoft/packman-modules',
         'axiomasoft/packman-panels',
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',
         'brick/math',
-        'flexcrm/mod-attendance',
         'flexcrm/vertical-hospitality',
-        'opis/json-schema',
         'rlanvin/php-rrule',
         'sabre/dav',
     ], [ErrorType::UNUSED_DEPENDENCY])

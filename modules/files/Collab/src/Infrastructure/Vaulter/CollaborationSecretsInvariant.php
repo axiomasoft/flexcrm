@@ -12,7 +12,7 @@ final class CollaborationSecretsInvariant
 {
     public static function assertValid(CollaborationOptions $options): void
     {
-        $violation = new SecretsInvariant($options)->violation();
+        $violation = (new SecretsInvariant($options))->violation();
         if ($violation !== null || strlen($options->hubWebhookSecret()?->reveal() ?? '') < 32) {
             throw new RuntimeException('Collaboration requires distinct JWT keys and a webhook secret of at least 32 bytes each.');
         }

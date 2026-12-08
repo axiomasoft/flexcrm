@@ -15,6 +15,6 @@ final class FeedPanelProvider extends PanelProvider
     public function panel(Panel $panel): Panel
     {
         return $panel->id(self::ID)->hostTypes('company', 'department', 'group', 'holding')
-            ->connection('pgsql')->schema('social')->prefix('sck_')->modules(...self::MODULES);
+            ->connection('pgsql')->schema('feed')->prefix('sck_')->modules(...self::MODULES);
     }
 }

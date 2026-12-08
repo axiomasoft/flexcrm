@@ -20,6 +20,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Outbox\OutboxTaskEventPublisher;
 use FlexCrm\Modules\Tasks\Infrastructure\Outbox\ReconcileTaskPerformanceWakeupHandler;
 use FlexCrm\Modules\Tasks\Infrastructure\Outbox\TaskDeadlineWakeupHandler;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories as Pg;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Infrastructure\StateMachine\TaskStateMachine;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
@@ -54,17 +55,27 @@ final class TasksCoreServiceProvider extends ServiceProvider
 
     public function boot(TenantSqlGuard $tenant, SqlGuardChain $guards): void
     {
-        foreach ([
-            'tsk_task_types', 'tsk_projects', 'tsk_stages', 'tsk_sprints', 'tsk_tasks', 'tsk_task_targets',
-            'tsk_task_coassignees', 'tsk_task_watchers', 'tsk_checklist_items', 'tsk_timers',
-            'tsk_time_logs', 'tsk_user_performance_daily',
-        ] as $table) {
-            foreach (['tenant', 'tenant_queue'] as $connection) {
-                $tenant->register($connection, 'tasks', $table, 'company_id');
-            }
+        $tables = [
+            'tsk_task_types', 'tsk_stages', 'tsk_sprints', 'tsk_task_targets', 'tsk_task_watchers',
+            'tsk_time_logs',
+        ];
+        foreach (TaskTable::cases() as $table) {
+            array_push($tables, ...$table->names());
         }
-        $guards->protectState('tenant', 'tasks.tsk_tasks', ['status']);
-        $guards->protectState('tenant_queue', 'tasks.tsk_tasks', ['status']);
+        foreach (['tenant', 'tenant_queue'] as $connection) {
+            $this->registerTaskGuards($tenant, $guards, $connection, $tables);
+        }
         TasksEndpointCatalog::registerCore($this->app->make(Router::class), $this->app);
+    }
+
+    /** @param list<string> $tables */
+    private function registerTaskGuards(TenantSqlGuard $tenant, SqlGuardChain $guards, string $connection, array $tables): void
+    {
+        foreach ($tables as $table) {
+            $tenant->register($connection, 'tasks', $table, 'company_id');
+        }
+        foreach (TaskTable::Tasks->names() as $table) {
+            $guards->protectState($connection, 'tasks.'.$table, ['status']);
+        }
     }
 }

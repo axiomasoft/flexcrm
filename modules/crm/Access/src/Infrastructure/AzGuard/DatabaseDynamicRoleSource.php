@@ -114,7 +114,7 @@ final readonly class DatabaseDynamicRoleSource implements ProvidesGrants, Provid
 
         if ($this->app->bound(CompiledPermissionCatalog::class)) {
             $catalog = $this->app->make(CompiledPermissionCatalog::class);
-            foreach ($catalog->permissions as $permKey => $_) {
+            foreach (array_keys($catalog->permissions + $catalog->legacyAliasMap) as $permKey) {
                 if (!isset($seen[$permKey])) {
                     $seen[$permKey] = true;
                     yield new PermissionDefinition($permKey, PermissionAuthority::Grants);

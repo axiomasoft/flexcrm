@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Notifications\Infrastructure;
 
 use FlexCrm\Modules\Notifications\Application\Ports\{ChannelVersions, NotificationEventStore, Notifications, RealtimeChannelResources, RealtimeIntents, RealtimeSessions};
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
-use FlexCrm\Modules\Notifications\Infrastructure\Realtime\{ReverbRealtimePublisher, SignedInConnections, TenantPusherEvents};
+use FlexCrm\Modules\Notifications\Infrastructure\Realtime\{ReverbPubSubIncomingMessageHandler, ReverbRealtimePublisher, SignedInConnections, TenantPusherEvents};
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\{PgChannelVersions, PgNotificationEvents, PgNotifications, PgRealtimeChannelResources, PgRealtimeIntents, RedisRealtimeSessions};
 use FlexCrm\Modules\Notifications\Presentation\Console\NotificationWorkerCommands;
 use FlexCrm\Modules\Notifications\Presentation\Http\NotificationController;
@@ -16,6 +16,7 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Laravel\Reverb\Protocols\Pusher\EventHandler;
+use Laravel\Reverb\Servers\Reverb\Contracts\PubSubIncomingMessageHandler;
 
 final class NotificationsServiceProvider extends ServiceProvider
 {
@@ -30,6 +31,7 @@ final class NotificationsServiceProvider extends ServiceProvider
             RealtimeSessions::class => RedisRealtimeSessions::class,
             RealtimeBroker::class => ReverbRealtimePublisher::class,
             EventHandler::class => TenantPusherEvents::class,
+            PubSubIncomingMessageHandler::class => ReverbPubSubIncomingMessageHandler::class,
         ] as $port => $adapter) {
             $this->app->singletonIf($port, $adapter);
         }

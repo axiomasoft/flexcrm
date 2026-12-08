@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Domain\Kpi\PerformanceMetric;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
@@ -20,10 +21,11 @@ final readonly class PgPerformanceRepository implements PerformanceRepository
             throw new LogicException('Expected ConnectionInterface.');
         }
         $this->lockDay($db, $company, $day);
+        $performance = TaskTable::UserPerformanceDaily->qualified($db);
         $column = $metric->value;
-        $db->insert("INSERT INTO tasks.tsk_user_performance_daily (company_id, user_id, stat_date, $column)
+        $db->insert("INSERT INTO {$performance} AS current_stats (company_id, user_id, stat_date, $column)
             VALUES (?, ?, ?, ?) ON CONFLICT (company_id, user_id, stat_date)
-            DO UPDATE SET $column = tsk_user_performance_daily.$column + EXCLUDED.$column", [$company, $user, $day, $amount]);
+            DO UPDATE SET $column = current_stats.$column + EXCLUDED.$column", [$company, $user, $day, $amount]);
     }
 
     public function reconcile(object $db, string $company, string $day): void

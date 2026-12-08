@@ -8,6 +8,8 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Template\TaskTemplateTree;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\StoredTaskTemplate;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Database\Query\Builder;
 
 final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
@@ -27,19 +29,43 @@ final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
 
     public function tree(string $company, string $id): TaskTemplateTree
     {
+        $header = $this->templates($company)->where('id', $id)->whereNull('archived_at')
+            ->first();
+        if ($header === null) {
+            throw TaskRuleViolation::notFound('tsk_template_not_found', 'Task template not found.');
+        }
+
+        $stored = StoredTaskTemplate::header((array) $header);
+        $bySuccessor = [];
+        foreach ($stored->edges as $edge) {
+            $bySuccessor[$edge['to']][] = [
+                'predecessor_node_key' => $edge['from'],
+                'dependency_type' => $edge['dependency_type'] ?? 'FS',
+                'lag_minutes' => $edge['lag_work_minutes'] ?? 0,
+            ];
+        }
+
+        $usesWorkdayOffsets = null;
+        $nodes = [];
         $rows = $this->children($company)->where('template_id', $id)->orderBy('node_key')->limit(101)->get();
-        $nodes = $rows->map(static function (object $row): array {
-            $input = (array) $row;
-            $input['intra_dependencies_json'] = json_decode($row->intra_dependencies_json, true, 16, JSON_THROW_ON_ERROR);
+        foreach ($rows as $row) {
+            [$meta, $dependencies] = $stored->child($row->intra_dependencies_json, $usesWorkdayOffsets);
+            $usesWorkdayOffsets = $meta !== null;
+            $nodes[] = array_replace((array) $row, [
+                'intra_dependencies_json' => [...$dependencies, ...($bySuccessor[$row->node_key] ?? [])],
+            ]);
+            unset($bySuccessor[$row->node_key]);
+        }
+        if ($bySuccessor !== []) {
+            throw TaskRuleViolation::invalidInput('A persisted template dependency references a missing node.', 'validation_failed');
+        }
 
-            return $input;
-        });
-
-        return new TaskTemplateTree($nodes->all());
+        return new TaskTemplateTree($nodes, usesWorkdayOffsets: $usesWorkdayOffsets ?? false);
     }
 
     public function create(string $company, string $actor, string $title, TaskTemplateTree $tree): string
     {
+        self::assertMinuteOffsetTree($tree);
         $id = $this->templates($company)->insertGetId(['company_id' => $company, 'author_id' => $actor, 'title' => $title]);
         $this->insertChildren($company, $id, $tree);
 
@@ -48,6 +74,10 @@ final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
 
     public function replace(string $company, string $id, string $title, TaskTemplateTree $tree): void
     {
+        self::assertMinuteOffsetTree($tree);
+        $locked = $this->find($company, $id, lock: true);
+        self::assertMinuteOffsetTree($this->tree($company, $locked['id']));
+
         $this->templates($company)->where('id', $id)->increment('version', 1, ['title' => $title]);
         $this->children($company)->where('template_id', $id)->delete();
         $this->insertChildren($company, $id, $tree);
@@ -60,8 +90,16 @@ final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
 
     public function setTaskStart(string $company, string $id, string $startAt): void
     {
-        $this->db->connection()->table('tasks.tsk_tasks')
+        $db = $this->db->connection();
+        $db->table(TaskTable::Tasks->qualified($db))
             ->where('company_id', $company)->where('id', $id)->update(['planned_start_at' => $startAt]);
+    }
+
+    private static function assertMinuteOffsetTree(TaskTemplateTree $tree): void
+    {
+        if ($tree->usesWorkdayOffsets) {
+            throw TaskRuleViolation::conflict('tsk_template_incompatible_format', 'This operation cannot save templates with workday offsets or role bindings.');
+        }
     }
 
     private function insertChildren(string $company, string $id, TaskTemplateTree $tree): void
@@ -72,16 +110,20 @@ final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
             $row['intra_dependencies_json'] = json_encode($node->dependencies, JSON_THROW_ON_ERROR);
             $rows[] = ['company_id' => $company, 'template_id' => $id] + $row;
         }
-        $this->db->connection()->table('tasks.tsk_template_children')->insert($rows);
+        $this->children($company)->insert($rows);
     }
 
     private function templates(string $company): Builder
     {
-        return $this->db->connection()->table('tasks.tsk_templates')->where('company_id', $company);
+        $db = $this->db->connection();
+
+        return $db->table(TaskTable::Templates->qualified($db))->where('company_id', $company);
     }
 
     private function children(string $company): Builder
     {
-        return $this->db->connection()->table('tasks.tsk_template_children')->where('company_id', $company);
+        $db = $this->db->connection();
+
+        return $db->table(TaskTable::TemplateChildren->qualified($db))->where('company_id', $company);
     }
 }

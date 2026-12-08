@@ -9,6 +9,7 @@ use FlexCrm\DbVerify\GrantsApplier;
 use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDba;
 use FlexCrm\Modules\Provisioning\Application\Services\TemplateHygienePolicy;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
+use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
@@ -51,7 +52,7 @@ final readonly class StagingTemplateProvisioner implements TemplateDba
     public function physicalTemplate(object $dbaConnection, string $database): ?array
     {
         $stmt = self::pdo($dbaConnection)->prepare(<<<'SQL'
-            SELECT d.oid, d.datistemplate AS is_template,
+            SELECT d.oid, d.datistemplate AS is_template, d.datallowconn AS allow_connections,
                    (SELECT substr(setting, length('flexcrm.template_identity=') + 1) FROM unnest(s.setconfig) setting
                      WHERE setting LIKE 'flexcrm.template_identity=%') AS identity,
                    COALESCE((SELECT substr(setting, length('flexcrm.template_retired_at=') + 1)::timestamptz <= clock_timestamp() - interval '24 hours'
@@ -81,10 +82,10 @@ final readonly class StagingTemplateProvisioner implements TemplateDba
             && ($identity['version'] ?? null) === $version
             && ($identity['target'] ?? null) === $template['db_name']
             && ($identity['schema_hash'] ?? null) === $template['schema_hash']
-            && ($marker['protocol'] ?? null) === 'tenant-postgres/v1'
+            && ((($marker['protocol'] ?? null) === 'tenant-postgres/v1' && ($marker['resource_ref'] ?? null) === 'template:v'.$version)
+                || (($marker['protocol'] ?? null) === 'tenant.binding/1' && ($marker['resource_ref'] ?? null) === 'template:template_flexcrm_v'.$version))
             && ($marker['owner_id'] ?? null) === 'tenant-postgres'
-            && ($marker['resource_ref'] ?? null) === 'template:v'.$version
-            && is_string($marker['incarnation'] ?? null) && $marker['incarnation'] !== ''
+            && is_string($marker['incarnation'] ?? null) && preg_match(ProvisionAccountCommand::UUID_V7, $marker['incarnation']) === 1
             && is_string($marker['recovery_generation'] ?? null)
             && preg_match('/\A[0-9a-f]{32}\z/', $marker['recovery_generation']) === 1;
     }
@@ -129,8 +130,7 @@ final readonly class StagingTemplateProvisioner implements TemplateDba
             $schemaHash = $this->digest->calculateTenantPostgresCatalogHash($stagingPdo);
             $stagingPhysical = $this->physicalTemplate($dbaPdo, $stagingDb)
                 ?? throw new RuntimeException("Missing staging physical catalog metadata for {$stagingDb}.");
-            $identity = ['id' => $templateId, 'version' => $version, 'target' => $targetDb, 'oid' => (string) $stagingPhysical['oid'], 'schema_hash' => $schemaHash, 'marker' => $marker];
-            $dbaPdo->exec("ALTER DATABASE {$qStaging} SET flexcrm.template_identity = ".$dbaPdo->quote(json_encode($identity, JSON_THROW_ON_ERROR)));
+            self::recordIdentity($dbaPdo, $stagingDb, $targetDb, (string) $stagingPhysical['oid'], $templateId, $version, $schemaHash, $marker);
 
             return $schemaHash;
         } finally {
@@ -142,6 +142,13 @@ final readonly class StagingTemplateProvisioner implements TemplateDba
             }
             unset($stagingPdo);
         }
+    }
+
+    /** @param array<string, string> $marker */
+    public static function recordIdentity(PDO $pdo, string $staging, string $target, string $oid, string $id, int $version, string $schemaHash, array $marker): void
+    {
+        $identity = ['id' => $id, 'version' => $version, 'target' => $target, 'oid' => $oid, 'schema_hash' => $schemaHash, 'marker' => $marker];
+        $pdo->exec('ALTER DATABASE '.ClusterRoleCatalog::quoteIdent($staging).' SET flexcrm.template_identity = '.$pdo->quote(json_encode($identity, JSON_THROW_ON_ERROR)));
     }
 
     public function dropDatabase(object $dbaConnection, string $database): void

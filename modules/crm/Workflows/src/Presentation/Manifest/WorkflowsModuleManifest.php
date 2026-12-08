@@ -12,7 +12,7 @@ use FlexCrm\Sdk\ModuleManifest;
 
 /**
  * Declarative module manifest for `Workflows` (`flexcrm/mod-workflows`, schema `workflows.*`),
- * registering all 14 public operations (13 MCP tools) and 6 Outbox automation consumers.
+ * registering all 14 public operations (8 MCP tools) and 6 Outbox automation consumers.
  */
 final readonly class WorkflowsModuleManifest implements ModuleManifest, PermissionCatalogContributor
 {

@@ -10,7 +10,7 @@ use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Organization\Application\Actions\ApplyOverQuotaFreezeAction;
 use FlexCrm\Modules\Organization\Application\Quotas\OverQuotaFreezeApplicator;

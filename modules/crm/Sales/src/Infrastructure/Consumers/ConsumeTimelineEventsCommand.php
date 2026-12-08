@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Consumers;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use FlexCrm\Modules\Sales\Contracts\TimelineWriter;

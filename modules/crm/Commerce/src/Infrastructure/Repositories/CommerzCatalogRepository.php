@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\Query\Builder;

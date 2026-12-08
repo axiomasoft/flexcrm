@@ -13,8 +13,6 @@ use FlexCrm\Modules\Feed\Infrastructure\Outbox\SckOutboxRelay;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 
-require_once __DIR__.'/../app/Console/Kernel.php';
-
 AuditMaintenanceCommands::register();
 app()->afterResolving(Schedule::class, AuditMaintenanceCommands::schedule(...));
 // Foundation's console kernel schedule() is empty; schedule:run only sees events added here.

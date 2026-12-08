@@ -30,10 +30,11 @@ abstract class FlexTenantMigration extends Migration
     /** Neutral regex for tenant and golden-template database names (overridable via allowedDatabasePattern()). */
     public const string DEFAULT_ALLOWED_DB_PATTERN = '/\A(?:acc_[0-9a-f]{16,64}|template_[a-z][a-z0-9_]*_v[0-9]+)\z/';
 
-    final public function up(): void
+    /** A template build runs on the private staging database for this exact published version. */
+    final public function up(?string $publishedTemplate = null): void
     {
         $db = $this->resolveConnection();
-        $this->assertTargetDatabaseAllowed($db);
+        $this->assertTargetDatabaseAllowed($db, $publishedTemplate);
         $owner = self::assertSafeIdentifier($this->ownerRole(), 'ownerRole');
         $schema = self::assertSafeIdentifier($this->targetSchema(), 'targetSchema');
 
@@ -280,12 +281,20 @@ abstract class FlexTenantMigration extends Migration
         $db->unprepared('RESET statement_timeout; RESET lock_timeout; RESET ROLE');
     }
 
-    private function assertTargetDatabaseAllowed(ConnectionInterface $db): void
+    private function assertTargetDatabaseAllowed(ConnectionInterface $db, ?string $publishedTemplate = null): void
     {
         $name = method_exists($db, 'getDatabaseName') ? (string) $db->getDatabaseName() : '';
         if ($name === '') {
             $row = $db->selectOne('SELECT pg_catalog.current_database() AS db_name');
             $name = is_object($row) ? (string) ($row->db_name ?? '') : (is_array($row) ? (string) ($row['db_name'] ?? '') : '');
+        }
+
+        if ($publishedTemplate !== null) {
+            if ($name !== $publishedTemplate.'_build'
+                || preg_match('/\A(?:template_[a-z][a-z0-9_]*_v|[a-z][a-z0-9_]*_test_[0-9a-f]{8}_tpl_v)[1-9][0-9]*\z/', $publishedTemplate) !== 1) {
+                throw new LogicException(sprintf('Database "%s" is not the staging database for template "%s".', $name, $publishedTemplate));
+            }
+            $name = $publishedTemplate;
         }
 
         if ($name === '' || preg_match($this->allowedDatabasePattern(), $name) !== 1) {

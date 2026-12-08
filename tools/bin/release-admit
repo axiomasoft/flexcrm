@@ -5,7 +5,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Gate;
 
+use FlexCrm\Tools\Gate\EvidenceAttestor;
+use Opis\JsonSchema\Validator;
+
 require_once __DIR__.'/suite';
+
+const GATE_STEPS = [
+    'runtime-preflight', 'orphan-tests-guard', 'workspace-and-prod-doctor', 'composer-deps',
+    'deptrac-arch', 'phpstan-and-facts', 'contract-parity', 'unit-tests-100pct',
+    'db-template-and-rls', 'live-tests-100pct', 'compliance-and-security-suites', 'evidence-attest',
+];
+const REVIEW_ROLES = ['runtime_pg_ast', 'security_oci_contracts', 'architecture_constitution'];
+const REVIEW_PREDICATE = 'https://flexcrm.axiomasoft.dev/attestations/release-review/v1';
 
 function digest(string $value): bool
 {
@@ -28,63 +39,178 @@ function bindingMode(array $entries): string
     return count($modes) > 1 ? 'mixed' : $modes[0];
 }
 
+function guardReleaseOutput(string $path): void
+{
+    if (is_file($path)) {
+        $bytes = file_get_contents($path);
+        requireThat(is_string($bytes), "Cannot inspect release output: $path");
+        $prior = json_decode($bytes, true);
+        requireThat(($prior['mode'] ?? null) !== 'pre-signoff' && !isset($prior['pre_gate'], $prior['review_policy'])
+            && !isset($prior['candidate_sha'], $prior['reviewers']), 'Release output must use a separate path from frozen evidence');
+    }
+}
+
+function approvedPreGate(array $entry, string $root, string $profile, string $candidate, string $acceptanceDigest, array $discovery): array
+{
+    $path = runPath($root, $entry['path'] ?? null);
+    $bytes = evidenceBytes($path);
+    $hash = hash('sha256', $bytes);
+    requireThat($hash === ($entry['sha256'] ?? null), 'Pre-gate digest mismatch');
+    $gate = evidenceDocument($bytes);
+    requireThat(($gate['profile'] ?? null) === $profile && ($gate['candidate_sha'] ?? null) === $candidate
+        && ($gate['mode'] ?? null) === 'pre-signoff' && ($gate['purpose'] ?? null) === 'pre-signoff'
+        && ($gate['release_eligible'] ?? null) === false && ($gate['passed'] ?? null) === false
+        && ($gate['cells'] ?? null) === CELLS && is_string($gate['run_id'] ?? null)
+        && preg_match('/\A[a-f0-9]{8}\z/', $gate['run_id']) === 1
+        && ($gate['acceptance_evidence_sha256'] ?? null) === $acceptanceDigest
+        && ($gate['receipts_verified'] ?? null) === count(expectedSuites())
+        && ($gate['receipt_failures'] ?? null) === 0 && ($gate['skipped_tests'] ?? null) === 0
+        && ($gate['deptrac_violations'] ?? null) === 0
+        && ($gate['phpstan_collectors'] ?? null) === 9 && ($gate['phpstan_errors'] ?? null) === 0
+        && ($gate['s21_vendor_migration_paths'] ?? null) === 0
+        && ($gate['discovered_test_files'] ?? null) === $discovery['discovered_count']
+        && ($gate['discovery_sha256'] ?? null) === $discovery['discovery_sha256'], 'Invalid pre-signoff receipt or batch binding');
+    $steps = $gate['steps'] ?? null;
+    requireThat(is_array($steps) && array_is_list($steps) && count($steps) === count(GATE_STEPS),
+        'Expected a complete pre-signoff step inventory');
+    foreach (GATE_STEPS as $i => $name) {
+        $status = $i === array_key_last(GATE_STEPS) ? 'pending' : 'passed';
+        requireThat(($steps[$i]['step'] ?? null) === $i + 1 && ($steps[$i]['name'] ?? null) === $name
+            && ($steps[$i]['status'] ?? null) === $status, "Invalid pre-signoff step: $name");
+    }
+    return [$hash, $gate];
+}
+
+function verifyReleaseReviews(string $path, array $policy, string $profile, string $candidate, string $gateHash): array
+{
+    $bytes = evidenceBytes($path);
+    $signoff = evidenceDocument($bytes);
+    $schema = evidenceBytes(ROOT.'/release/signoff/signoff.schema.json');
+    requireThat((new Validator())->validate(json_decode($bytes, flags: JSON_THROW_ON_ERROR), $schema)->isValid(),
+        'Invalid release sign-off schema');
+    requireThat($signoff['candidate_sha'] === $candidate && $signoff['gate_pre_release_sha256'] === $gateHash,
+        'Sign-off is for a different candidate or pre-gate');
+
+    $executor = $policy['executor'] ?? null;
+    $roster = $policy['reviewers'] ?? null;
+    requireThat(is_string($executor) && trim($executor) !== '' && is_array($roster) && count($roster) === count(REVIEW_ROLES),
+        'The approved release index must identify the executor and the review board');
+    $identities = [strtolower(trim($executor)) => true];
+    $families = $keys = $keyIds = $reviews = [];
+    $attestor = new EvidenceAttestor();
+    foreach (REVIEW_ROLES as $role) {
+        $entry = $roster[$role] ?? [];
+        $reviewer = $entry['id'] ?? null;
+        $family = $entry['family'] ?? null;
+        $keyId = $entry['keyid'] ?? null;
+        $key = is_string($entry['public_key'] ?? null) ? base64_decode($entry['public_key'], true) : false;
+        requireThat(is_string($reviewer) && trim($reviewer) !== '' && is_string($family) && trim($family) !== ''
+            && is_string($keyId) && trim($keyId) !== '' && is_string($key) && strlen($key) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES,
+            "Invalid trusted reviewer for $role");
+        $identity = strtolower(trim($reviewer));
+        $familyId = strtolower(trim($family));
+        requireThat(!isset($identities[$identity]) && !isset($families[$familyId]) && !isset($keys[$key]) && !isset($keyIds[$keyId]),
+            'Reviewers must use independent identities, model families and signing keys');
+        $identities[$identity] = $families[$familyId] = $keys[$key] = $keyIds[$keyId] = true;
+
+        $statement = $attestor->verifyDsseEnvelope($signoff['reviewers'][$role], $key, $keyId);
+        $decision = $statement['predicate'] ?? [];
+        $subjects = $statement['subject'] ?? null;
+        requireThat(($statement['predicateType'] ?? null) === REVIEW_PREDICATE
+            && is_array($subjects) && array_is_list($subjects) && count($subjects) === 1
+            && ($subjects[0]['name'] ?? null) === 'pre-gate.json' && ($subjects[0]['digest']['sha256'] ?? null) === $gateHash
+            && ($decision['role'] ?? null) === $role && ($decision['reviewer'] ?? null) === $reviewer
+            && ($decision['executor'] ?? null) === $executor && ($decision['profile'] ?? null) === $profile
+            && ($decision['candidate_sha'] ?? null) === $candidate && ($decision['gate_pre_release_sha256'] ?? null) === $gateHash
+            && ($decision['verdict'] ?? null) === 'APPROVED' && ($decision['blocking_findings'] ?? null) === 0,
+            "Missing approval for the frozen candidate and receipt from $role");
+        $reviews[] = ['role' => $role, 'reviewer' => $reviewer, 'family' => $family, 'keyid' => $keyId];
+    }
+    return ['passed' => true, 'executor' => $executor, 'reviewers' => $reviews,
+        'gate_pre_release_sha256' => $gateHash, 'signoff_sha256' => hash('sha256', $bytes)];
+}
+
+function admitRelease(array $opts): array
+{
+    loadToolsAutoload();
+    $profile = profile(isset($opts['profile']) ? required($opts, 'profile') : null);
+    $index = realpath(required($opts, 'evidence'));
+    $candidate = getenv('CANDIDATE_SHA');
+    $approved = getenv('FLEXCRM_RELEASE_INDEX_SHA256');
+    requireThat(is_string($index) && is_file($index) && is_string($candidate) && preg_match('/\A[a-f0-9]{40}\z/', $candidate) === 1
+        && is_string($approved) && digest($approved),
+        'An externally retained release index digest and immutable candidate are required');
+    $indexBytes = evidenceBytes($index);
+    requireThat(hash_equals($approved, hash('sha256', $indexBytes)), 'Release index digest mismatch');
+    $bundle = evidenceDocument($indexBytes);
+    requireThat(($bundle['profile'] ?? null) === $profile && ($bundle['candidate_sha'] ?? null) === $candidate,
+        'Release evidence identity mismatch');
+    $root = dirname($index);
+    $batch = runPath($root, $bundle['batch']['path'] ?? null);
+    $discovery = releaseTestDiscovery();
+    $status = verifyBatch($batch, $profile, expectedSuites(), ['candidate_sha' => $candidate, 'discovery_sha256' => $discovery['discovery_sha256']]);
+    $receipts = $bundle['receipts'] ?? [];
+    requireThat(is_array($receipts) && array_is_list($receipts) && count($receipts) === $status['receipts_verified'],
+        'Release index must bind every child receipt');
+    $receiptDigest = releaseReceiptDigest($bundle['batch']['sha256'] ?? null, $receipts);
+    requireThat($receiptDigest === $status['acceptance_evidence_sha256'], 'Release index does not bind the verified batch and child receipts');
+    [$preHash, $preGate] = approvedPreGate($bundle['pre_gate'] ?? [], $root, $profile, $candidate, $receiptDigest, $discovery);
+    $supervisor = getenv('FLEXCRM_SUPERVISOR_STATE_DIR') ?: '/var/lib/flexcrm-supervisor';
+    $signoffFile = isset($opts['signoff-file']) ? required($opts, 'signoff-file') : $supervisor.'/evidence/'.$candidate.'/'.$profile.'-signoff.json';
+    $reviews = verifyReleaseReviews($signoffFile, $bundle['review_policy'] ?? [], $profile, $candidate, $preHash);
+    $evidence = $bundle['runtime_evidence'] ?? [];
+    requireThat(is_array($evidence) && array_is_list($evidence) && $evidence !== [], 'Missing runtime evidence');
+    $modes = $seen = [];
+    foreach ($evidence as $entry) {
+        $path = boundFile($root, $entry['path'] ?? null, $entry['sha256'] ?? null);
+        $run = json($path);
+        $cell = $run['cell'] ?? '';
+        requireThat(in_array($cell, CELLS, true) && !isset($seen[$cell]) && ($run['profile'] ?? null) === $profile
+            && ($run['candidate_sha'] ?? null) === $candidate && ($run['batch_id'] ?? null) === $status['batch_id']
+            && ($run['skipped'] ?? null) === 0 && is_int($run['observations'] ?? null) && $run['observations'] > 0
+            && is_bool($run['live'] ?? null) && is_bool($run['double'] ?? null), 'Invalid runtime telemetry');
+        $modes[] = match ([$run['live'], $run['double']]) {
+            [true, false] => 'live', [false, true] => 'double',
+            [true, true] => 'mixed', default => 'unavailable',
+        };
+        $seen[$cell] = true;
+    }
+    requireThat(count($seen) === count(CELLS), 'Release telemetry must cover every cell');
+    $images = $bundle['oci'] ?? [];
+    requireThat(is_array($images) && array_is_list($images) && count($images) === count(CELLS), 'Missing OCI image archives');
+    $seen = [];
+    foreach ($images as $entry) {
+        $cell = $entry['cell'] ?? '';
+        requireThat(in_array($cell, CELLS, true) && !isset($seen[$cell]), 'Invalid OCI cell inventory');
+        $archive = boundFile($root, $entry['path'] ?? null, $entry['sha256'] ?? null);
+        checked([ROOT.'/tools/bin/verify-oci-attestations.sh', $archive]);
+        $seen[$cell] = true;
+    }
+    $binding = bindingMode($modes);
+    requireThat($binding === 'live', "Release binding is $binding");
+    return ['passed' => true, 'release_eligible' => true, 'profile' => $profile, 'candidate_sha' => $candidate, 'binding_mode' => $binding,
+        'receipt_binding' => hash('sha256', "flexcrm.release-admit.v2\n".$approved."\n".$reviews['signoff_sha256']."\n"),
+        'pre_gate' => $preGate, 'triple_signoff' => $reviews, 'sbom_spdx_verified' => true, 'slsa_v1_verified' => true,
+        'receipts_verified' => $status['receipts_verified'], 'skipped_tests' => 0];
+}
+
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     cli(static function () use ($argv): void {
-        $opts = options(array_slice($argv, 1), ['evidence', 'out', 'profile']);
-        $profile = profile(isset($opts['profile']) ? required($opts, 'profile') : null);
-        $index = realpath(required($opts, 'evidence'));
-        $candidate = getenv('CANDIDATE_SHA');
-        $approved = getenv('FLEXCRM_RELEASE_INDEX_SHA256');
-        requireThat(is_string($index) && is_file($index) && is_string($candidate) && preg_match('/\A[a-f0-9]{40}\z/', $candidate) === 1
-            && is_string($approved) && digest($approved) && hash_equals($approved, hash_file('sha256', $index)),
-            'An externally retained release index digest and immutable candidate are required');
-        $bundle = json($index);
-        requireThat(($bundle['profile'] ?? null) === $profile && ($bundle['candidate_sha'] ?? null) === $candidate,
-            'Release evidence identity mismatch');
-        $root = dirname($index);
-        $batch = boundFile($root, $bundle['batch']['path'] ?? null, $bundle['batch']['sha256'] ?? null);
-        $status = verifyBatch($batch, $profile, expectedSuites());
-        $batchDocument = json($batch);
-        $receipts = $bundle['receipts'] ?? [];
-        requireThat(is_array($receipts) && array_is_list($receipts) && array_column($receipts, 'path') === $batchDocument['receipts'],
-            'Release index does not bind every child receipt');
-        foreach ($receipts as $receipt) {
-            boundFile(dirname($batch), $receipt['path'], $receipt['sha256'] ?? null);
+        $opts = options(array_slice($argv, 1), ['evidence', 'out', 'profile', 'signoff-file']);
+        $out = isset($opts['out']) ? required($opts, 'out') : null;
+        if ($out !== null) {
+            guardReleaseOutput($out);
         }
-        $evidence = $bundle['runtime_evidence'] ?? [];
-        requireThat(is_array($evidence) && array_is_list($evidence) && $evidence !== [], 'Missing runtime evidence');
-        $modes = $seen = [];
-        foreach ($evidence as $entry) {
-            $path = boundFile($root, $entry['path'] ?? null, $entry['sha256'] ?? null);
-            $run = json($path);
-            $cell = $run['cell'] ?? '';
-            requireThat(in_array($cell, CELLS, true) && !isset($seen[$cell]) && ($run['profile'] ?? null) === $profile
-                && ($run['candidate_sha'] ?? null) === $candidate && ($run['batch_id'] ?? null) === $status['batch_id']
-                && ($run['skipped'] ?? null) === 0 && is_int($run['observations'] ?? null) && $run['observations'] > 0
-                && is_bool($run['live'] ?? null) && is_bool($run['double'] ?? null), 'Invalid runtime telemetry');
-            $modes[] = match ([$run['live'], $run['double']]) {
-                [true, false] => 'live', [false, true] => 'double',
-                [true, true] => 'mixed', default => 'unavailable',
-            };
-            $seen[$cell] = true;
+        try {
+            $result = admitRelease($opts);
+        } catch (\Throwable $error) {
+            if ($out !== null) {
+                writeJson($out, ['passed' => false, 'release_eligible' => false, 'error' => $error->getMessage()]);
+            }
+            throw $error;
         }
-        requireThat(count($seen) === count(CELLS), 'Release telemetry must cover every cell');
-        $images = $bundle['oci'] ?? [];
-        requireThat(is_array($images) && array_is_list($images) && count($images) === count(CELLS), 'Missing OCI image archives');
-        $seen = [];
-        foreach ($images as $entry) {
-            $cell = $entry['cell'] ?? '';
-            requireThat(in_array($cell, CELLS, true) && !isset($seen[$cell]), 'Invalid OCI cell inventory');
-            $archive = boundFile($root, $entry['path'] ?? null, $entry['sha256'] ?? null);
-            checked([ROOT.'/tools/bin/verify-oci-attestations.sh', $archive]);
-            $seen[$cell] = true;
-        }
-        $binding = bindingMode($modes);
-        requireThat($binding === 'live', "Release binding is $binding");
-        $result = ['passed' => true, 'profile' => $profile, 'candidate_sha' => $candidate, 'binding_mode' => $binding,
-            'receipt_binding' => hash('sha256', "flexcrm.release-admit.v1\n".$approved."\n"), 'sbom_spdx_verified' => true, 'slsa_v1_verified' => true, 'receipts_verified' => $status['receipts_verified'], 'skipped_tests' => 0];
-        if (isset($opts['out'])) {
-            writeJson(required($opts, 'out'), $result);
+        if ($out !== null) {
+            writeJson($out, $result);
         }
         echo encoded($result);
     });

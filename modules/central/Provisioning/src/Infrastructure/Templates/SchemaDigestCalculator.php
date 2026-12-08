@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Templates;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use InvalidArgumentException;
 use PDO;
@@ -112,35 +113,31 @@ final readonly class SchemaDigestCalculator
         if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/', $accountId) !== 1) {
             throw new InvalidArgumentException("Invalid account UUID: {$accountId}");
         }
-        if (preg_match('/\A[0-9a-f]{64}\z/', $expectedSchemaDigest) !== 1) {
-            throw new InvalidArgumentException("Invalid expected schema_digest: {$expectedSchemaDigest}");
-        }
         if ($templateVersion < 1) {
             throw new InvalidArgumentException("Invalid template_version: {$templateVersion}");
         }
-        if (trim($signingKid) === '') {
-            throw new InvalidArgumentException('Signing key_id (signing_kid) must not be empty.');
-        }
-
-        $trustedPublicKey = $trustedPublicKeys[$signingKid] ?? null;
-        if (!is_string($trustedPublicKey) || trim($trustedPublicKey) === '') {
-            throw new RuntimeException("No trusted Ed25519 public key configured for signing_kid '{$signingKid}'.");
-        }
-        if (trim($signature) === '' || !$this->verifySignature($expectedSchemaDigest, $signature, $trustedPublicKey)) {
-            throw new RuntimeException("Invalid Ed25519 schema_digest signature for signing_kid '{$signingKid}'.");
-        }
-
-        $actualDigest = $this->computeDigestHex($accountPdo);
-        if (!hash_equals($expectedSchemaDigest, $actualDigest)) {
-            throw new RuntimeException(sprintf(
-                'Post-clone schema_digest mismatch for account:%s (expected=%s, actual=%s).',
-                $accountId,
-                $expectedSchemaDigest,
-                $actualDigest,
-            ));
-        }
-
+        $this->verifySignedDigest($accountPdo, $expectedSchemaDigest, $signature, $signingKid, $trustedPublicKeys);
+        $actualDigest = $expectedSchemaDigest;
         $resourceRef = 'account:'.$accountId;
+        if ($this->usesRuntimeMarker($accountPdo)) {
+            $stmt = $accountPdo->prepare(<<<'SQL'
+                UPDATE public.tenant_binding
+                   SET resource_ref = ?,
+                       incarnation = CASE WHEN account_id IS NULL THEN ? ELSE incarnation END,
+                       recovery_generation = CASE WHEN account_id IS NULL THEN ? ELSE recovery_generation END
+                 WHERE singleton AND protocol = 'tenant.binding/1' AND owner_id = 'tenant-postgres'
+                   AND resource_ref IN (?, ?) AND template_version = ? AND schema_digest = ?
+                   AND schema_digest_signature = ? AND signing_kid = ?
+                SQL);
+            $stmt->execute([$resourceRef, UuidV7::generate(), bin2hex(random_bytes(16)),
+                'template:template_flexcrm_v'.$templateVersion, $resourceRef, $templateVersion, $actualDigest, $signature, $signingKid]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('The clone does not carry the signed template binding.');
+            }
+
+            return;
+        }
+
         $stmt = $accountPdo->prepare(<<<'SQL'
             INSERT INTO public.tenant_binding (
                 binding_id, plane_kind, account_id, incarnation, recovery_generation,
@@ -158,6 +155,34 @@ final readonly class SchemaDigestCalculator
                 updated_at = pg_catalog.clock_timestamp()
             SQL);
         $stmt->execute([$accountId, $resourceRef, $templateVersion, $actualDigest, $signature, $signingKid]);
+    }
+
+    /** @param array<string, string> $trustedPublicKeys */
+    public function verifySignedDigest(PDO $accountPdo, string $expectedSchemaDigest, string $signature, string $signingKid, array $trustedPublicKeys): void
+    {
+        if (preg_match('/\A[0-9a-f]{64}\z/', $expectedSchemaDigest) !== 1) {
+            throw new InvalidArgumentException("Invalid expected schema_digest: {$expectedSchemaDigest}");
+        }
+        if (trim($signingKid) === '') {
+            throw new InvalidArgumentException('Signing key_id (signing_kid) must not be empty.');
+        }
+
+        $trustedPublicKey = $trustedPublicKeys[$signingKid] ?? null;
+        if (!is_string($trustedPublicKey) || trim($trustedPublicKey) === '') {
+            throw new RuntimeException("No trusted Ed25519 public key configured for signing_kid '{$signingKid}'.");
+        }
+        if (trim($signature) === '' || !$this->verifySignature($expectedSchemaDigest, $signature, $trustedPublicKey)) {
+            throw new RuntimeException("Invalid Ed25519 schema_digest signature for signing_kid '{$signingKid}'.");
+        }
+
+        $actualDigest = $this->computeDigestHex($accountPdo);
+        if (!hash_equals($expectedSchemaDigest, $actualDigest)) {
+            throw new RuntimeException(sprintf(
+                'Post-clone schema_digest mismatch (expected=%s, actual=%s).',
+                $expectedSchemaDigest,
+                $actualDigest,
+            ));
+        }
     }
 
     /**
@@ -189,7 +214,7 @@ final readonly class SchemaDigestCalculator
                              CASE
                                  WHEN relacl IS NULL THEN NULL
                                  ELSE (
-                                     SELECT pg_catalog.coalesce(
+                                     SELECT COALESCE(
                                          pg_catalog.array_agg(a::text ORDER BY a::text COLLATE "C"),
                                          ARRAY[]::text[]
                                      )
@@ -238,7 +263,7 @@ final readonly class SchemaDigestCalculator
                              CASE
                                  WHEN p.proacl IS NULL THEN NULL
                                  ELSE (
-                                     SELECT pg_catalog.coalesce(
+                                     SELECT COALESCE(
                                          pg_catalog.array_agg(a::text ORDER BY a::text COLLATE "C"),
                                          ARRAY[]::text[]
                                      )
@@ -372,6 +397,21 @@ final readonly class SchemaDigestCalculator
             throw new InvalidArgumentException("Invalid template resource_ref: {$resourceRef}");
         }
 
+        if ($this->usesRuntimeMarker($pdo)) {
+            $stmt = $pdo->prepare(<<<'SQL'
+                UPDATE public.tenant_binding
+                   SET template_version = ?, schema_digest = ?, schema_digest_signature = ?, signing_kid = ?
+                 WHERE singleton AND protocol = 'tenant.binding/1' AND owner_id = 'tenant-postgres'
+                   AND resource_ref = ? AND plane_kind = 'tenant_template'
+                SQL);
+            $stmt->execute([$templateVersion, $schemaDigest, $signature, $signingKid, $resourceRef]);
+            if ($stmt->rowCount() !== 1) {
+                throw new RuntimeException('The signing target does not carry the expected template binding.');
+            }
+
+            return;
+        }
+
         $stmt = $pdo->prepare(<<<'SQL'
             INSERT INTO public.tenant_binding (
                 binding_id, plane_kind, account_id, incarnation, recovery_generation,
@@ -389,6 +429,16 @@ final readonly class SchemaDigestCalculator
                 updated_at = pg_catalog.clock_timestamp()
             SQL);
         $stmt->execute([$resourceRef, $templateVersion, $schemaDigest, $signature, $signingKid]);
+    }
+
+    private function usesRuntimeMarker(PDO $pdo): bool
+    {
+        $columns = $pdo->query(<<<'SQL'
+            SELECT attname FROM pg_catalog.pg_attribute
+             WHERE attrelid = 'public.tenant_binding'::regclass AND attname = 'singleton' AND NOT attisdropped
+            SQL)->fetchAll(PDO::FETCH_COLUMN);
+
+        return $columns === ['singleton'];
     }
 
     private static function base64UrlDecode(string $encoded): ?string

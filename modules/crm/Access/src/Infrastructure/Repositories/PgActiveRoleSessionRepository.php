@@ -118,7 +118,7 @@ final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionR
         }
 
         return $query->first(['payload_jcs', 'ed25519_sig', 'key_id'])
-            ?? throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, true);
+            ?? throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, retryable: true);
     }
 
     public function findSwitchReceipt(object $db, string $companyId, string $accountId, string $actorId, string $receiptKey, string $digest): ?array

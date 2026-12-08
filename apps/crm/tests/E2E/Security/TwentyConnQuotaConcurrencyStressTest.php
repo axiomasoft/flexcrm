@@ -6,7 +6,7 @@ namespace FlexCrm\Tests\CrmCore\E2E\Security;
 
 use Closure;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Tests\Support\WireFixture;

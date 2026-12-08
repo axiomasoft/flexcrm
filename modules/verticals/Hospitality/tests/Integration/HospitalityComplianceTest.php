@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Hospitality\Tests\Integration;
 
-use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
@@ -35,12 +34,9 @@ use FlexCrm\Verticals\Hospitality\Domain\ValueObjects\HousekeepingStatus;
 use FlexCrm\Verticals\Hospitality\Domain\ValueObjects\ReservationStatus;
 use FlexCrm\Verticals\Hospitality\Domain\ValueObjects\StayPeriod;
 use FlexCrm\Verticals\Hospitality\Infrastructure\Sdk\HospitalityLifecycleHook;
-use Generator;
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Database\Query\Expression;
+use Illuminate\Database\PostgresConnection;
 use PDO;
-use PDOException;
 use ReflectionMethod;
 
 final class HospitalityComplianceTest extends VerticalComplianceSuite
@@ -107,6 +103,7 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
         self::assertGreaterThanOrEqual(190000, $versionNum, 'Hospitality requires PostgreSQL >= 19.');
 
         $this->bootstrapAndMigratePg19($pdo);
+        $pdo->exec('SET ROLE crm_core_runtime');
         $this->cachedPgPdo = $pdo;
 
         return $pdo;
@@ -116,10 +113,10 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
     {
         $pdo = $this->activePdo();
         if ($pdo !== null) {
-            return new HospitalityCompliancePdoConnection($pdo);
+            return new PostgresConnection($pdo);
         }
 
-        return new HospitalityComplianceRecordingConnection();
+        return $this->createStub(ConnectionInterface::class);
     }
 
     protected function attemptAppEntryAsOwnerWithoutPersonalSeat(): int
@@ -142,7 +139,8 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
             ratePlans: $this->createStub(RatePlanRepository::class),
         );
 
-        $db = new HospitalityComplianceRecordingConnection();
+        $db = $this->createStub(ConnectionInterface::class);
+        $db->method('transactionLevel')->willReturn(0);
         $hooks = new PipelineHooks(
             schemaValidatorFn: static function (array $decoded, array $schema): void {},
             scopeResolverFn: static fn (OperationRequestEnvelope $env, CompiledOperationSpec $s): ScopeContext => new ScopeContext(
@@ -226,15 +224,15 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
     public function testRlsMigrationUpAndDownExecuteWithoutSprintfErrors(): void
     {
         $rlsMigration = require dirname(__DIR__, 2).'/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php';
-        $recorder = new HospitalityComplianceRecordingConnection();
-
         $upTenant = new ReflectionMethod($rlsMigration, 'upTenant');
         $downTenant = new ReflectionMethod($rlsMigration, 'downTenant');
 
-        $upTenant->invoke($rlsMigration, $recorder, new RlsPolicyBuilder($recorder, 'vert_hospitality'));
-        $downTenant->invoke($rlsMigration, $recorder);
-
-        $allSql = implode("\n", $recorder->statements);
+        $connection = new PostgresConnection(static fn (): never => self::fail('SQL preview opened a database connection.'));
+        $queries = $connection->pretend(static function (PostgresConnection $db) use ($upTenant, $downTenant, $rlsMigration): void {
+            $upTenant->invoke($rlsMigration, $db, new RlsPolicyBuilder($db, 'vert_hospitality'));
+            $downTenant->invoke($rlsMigration, $db);
+        });
+        $allSql = implode("\n", array_column($queries, 'query'));
         self::assertStringNotContainsString('%1$I', $allSql);
         self::assertStringContainsString('ON vert_hospitality."htl_reservations"', $allSql);
         self::assertStringContainsString('ALTER TABLE vert_hospitality."htl_reservations" DISABLE ROW LEVEL SECURITY', $allSql);
@@ -245,9 +243,10 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
 
         $pdo = $this->activePdo();
         if ($pdo !== null) {
-            $pgConn = new HospitalityCompliancePdoConnection($pdo);
+            $pgConn = new PostgresConnection($pdo);
             $pgConn->beginTransaction();
             try {
+                $pgConn->statement('SET LOCAL ROLE crm_core_owner');
                 $downTenant->invoke($rlsMigration, $pgConn);
                 $upTenant->invoke($rlsMigration, $pgConn, new RlsPolicyBuilder($pgConn, 'vert_hospitality'));
             } finally {
@@ -413,7 +412,9 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
             SQL);
 
         $dbName = (string) $pdo->query('SELECT pg_catalog.current_database()')->fetchColumn();
-        $pdo->exec(sprintf('REVOKE CREATE ON DATABASE "%s" FROM PUBLIC, crm_core_runtime', str_replace('"', '""', $dbName)));
+        $quotedDbName = '"'.str_replace('"', '""', $dbName).'"';
+        $pdo->exec('REVOKE CREATE ON DATABASE '.$quotedDbName.' FROM PUBLIC, crm_core_runtime');
+        $pdo->exec('GRANT CREATE ON DATABASE '.$quotedDbName.' TO crm_core_owner');
 
         $pdo->exec(<<<'SQL'
             CREATE SCHEMA IF NOT EXISTS access AUTHORIZATION crm_core_owner;
@@ -452,346 +453,30 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
             GRANT EXECUTE ON FUNCTION access.ctx_visible_company_ids() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
             SQL);
 
-        $pgConn = new HospitalityCompliancePdoConnection($pdo);
-        $schemaMig = require dirname(__DIR__, 2).'/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php';
-        $rlsMig = require dirname(__DIR__, 2).'/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php';
+        $root = dirname(__DIR__, 5);
+        $manifest = json_decode((string) file_get_contents($root.'/architecture/manifests/tenant-migrations.json'), true, flags: JSON_THROW_ON_ERROR);
+        $connection = new PostgresConnection($pdo, $dbName);
+        $connection->transaction(function () use ($root, $manifest, $connection): void {
+            $connection->statement('SET LOCAL ROLE crm_core_owner');
+            $rls = new RlsPolicyBuilder($connection, 'vert_hospitality');
+            foreach ($manifest['migrations'] as $entry) {
+                if (($entry['vertical_slug'] ?? null) === $this->verticalSlug()) {
+                    $migration = require $root.'/'.$entry['path'];
+                    (new ReflectionMethod($migration, 'upTenant'))->invoke($migration, $connection, $rls);
+                }
+            }
+        });
 
-        $upSchema = new ReflectionMethod($schemaMig, 'upTenant');
-        $upSchema->invoke($schemaMig, $pgConn, new RlsPolicyBuilder($pgConn, 'vert_hospitality'));
-
-        $pdo->exec(<<<'SQL'
-            DO $$
-            DECLARE
-                t text;
-            BEGIN
-                FOREACH t IN ARRAY ARRAY[
-                    'htl_properties',
-                    'htl_room_types',
-                    'htl_rooms',
-                    'htl_rate_plans',
-                    'htl_seasonal_rates',
-                    'htl_reservations',
-                    'htl_folios',
-                    'htl_folio_charges'
-                ] LOOP
-                    EXECUTE format('ALTER TABLE vert_hospitality.%I OWNER TO crm_core_owner', t);
-                END LOOP;
-            END $$;
+        $index = $connection->scalar(<<<'SQL'
+            SELECT pg_catalog.pg_get_indexdef(indexrelid)
+              FROM pg_catalog.pg_index
+             WHERE indexrelid = pg_catalog.to_regclass('vert_hospitality.idx_htl_folio_charges_folio_lines')
+               AND indisvalid AND indisready
             SQL);
-
-        $upRls = new ReflectionMethod($rlsMig, 'upTenant');
-        $upRls->invoke($rlsMig, $pgConn, new RlsPolicyBuilder($pgConn, 'vert_hospitality'));
+        self::assertIsString($index);
+        self::assertStringContainsString('ON vert_hospitality.htl_folio_charges USING btree (company_id, folio_id, charge_date, created_at, id)', $index);
 
         $hasGist = $pdo->query("SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'btree_gist'")->fetchColumn();
         self::assertSame(1, (int) $hasGist, 'PostgreSQL btree_gist extension must be installed.');
-    }
-}
-
-final class HospitalityComplianceRecordingConnection implements ConnectionInterface
-{
-    /** @var list<string> */
-    public array $statements = [];
-
-    public function table(Closure|\Illuminate\Contracts\Database\Query\Builder|string $table, ?string $as = null): Builder
-    {
-        throw new \LogicException('Unused');
-    }
-
-    public function raw(mixed $value): Expression
-    {
-        return new Expression((string) $value);
-    }
-
-    public function selectOne(string $query, array $bindings = [], bool $useReadPdo = true): mixed
-    {
-        if (str_contains($query, 'AS binding_ok')) {
-            return (object) ['binding_ok' => true, 'backend_pid' => 4242];
-        }
-
-        return null;
-    }
-
-    public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
-    {
-        return [];
-    }
-
-    public function scalar($query, $bindings = [], $useReadPdo = true): mixed
-    {
-        return null;
-    }
-
-    public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true): array
-    {
-        return [];
-    }
-
-    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
-    {
-        yield from [];
-    }
-
-    public function insert(string $query, array $bindings = []): bool
-    {
-        $this->statements[] = $query;
-
-        return true;
-    }
-
-    public function update(string $query, array $bindings = []): int
-    {
-        $this->statements[] = $query;
-
-        return 0;
-    }
-
-    public function delete(string $query, array $bindings = []): int
-    {
-        $this->statements[] = $query;
-
-        return 0;
-    }
-
-    public function statement(string $query, array $bindings = []): bool
-    {
-        $this->statements[] = $query;
-
-        return true;
-    }
-
-    public function affectingStatement(string $query, array $bindings = []): int
-    {
-        $this->statements[] = $query;
-
-        return 0;
-    }
-
-    public function unprepared(string $query): bool
-    {
-        $this->statements[] = $query;
-
-        return true;
-    }
-
-    public function prepareBindings(array $bindings): array
-    {
-        return $bindings;
-    }
-
-    public function transaction(Closure $callback, int $attempts = 1): mixed
-    {
-        return $callback($this);
-    }
-
-    public function beginTransaction(): void {}
-
-    public function commit(): void {}
-
-    public function rollBack(): void {}
-
-    public function transactionLevel(): int
-    {
-        return 0;
-    }
-
-    public function pretend(Closure $callback): array
-    {
-        return [];
-    }
-
-    public function getDatabaseName(): string
-    {
-        return 'flexcrm_test_hospitality';
-    }
-}
-
-final class HospitalityCompliancePdoConnection implements ConnectionInterface
-{
-    private int $txDepth = 0;
-
-    public function __construct(
-        private readonly PDO $pdo,
-    ) {}
-
-    public function getPdo(): PDO
-    {
-        return $this->pdo;
-    }
-
-    public function table(Closure|\Illuminate\Contracts\Database\Query\Builder|string $table, ?string $as = null): Builder
-    {
-        throw new \LogicException('Unused');
-    }
-
-    public function raw(mixed $value): Expression
-    {
-        return new Expression((string) $value);
-    }
-
-    public function selectOne(string $query, array $bindings = [], bool $useReadPdo = true): mixed
-    {
-        $rows = $this->select($query, $bindings, $useReadPdo);
-
-        return $rows[0] ?? null;
-    }
-
-    public function select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): array
-    {
-        $stmt = $this->pdo->prepare($query);
-        self::bindValues($stmt, $bindings);
-        $stmt->execute();
-
-        return $stmt->fetchAll(PDO::FETCH_OBJ);
-    }
-
-    public function scalar($query, $bindings = [], $useReadPdo = true): mixed
-    {
-        $row = $this->selectOne($query, $bindings, $useReadPdo);
-        if (is_object($row)) {
-            $vars = get_object_vars($row);
-
-            return $vars === [] ? null : reset($vars);
-        }
-
-        return null;
-    }
-
-    public function selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true): array
-    {
-        return [];
-    }
-
-    public function cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = []): Generator
-    {
-        foreach ($this->select($query, $bindings, $useReadPdo) as $row) {
-            yield $row;
-        }
-    }
-
-    public function insert(string $query, array $bindings = []): bool
-    {
-        return $this->statement($query, $bindings);
-    }
-
-    public function update(string $query, array $bindings = []): int
-    {
-        return $this->affectingStatement($query, $bindings);
-    }
-
-    public function delete(string $query, array $bindings = []): int
-    {
-        return $this->affectingStatement($query, $bindings);
-    }
-
-    public function statement(string $query, array $bindings = []): bool
-    {
-        $stmt = $this->pdo->prepare($query);
-        self::bindValues($stmt, $bindings);
-
-        return $stmt->execute();
-    }
-
-    public function affectingStatement(string $query, array $bindings = []): int
-    {
-        $stmt = $this->pdo->prepare($query);
-        self::bindValues($stmt, $bindings);
-        $stmt->execute();
-
-        return $stmt->rowCount();
-    }
-
-    public function unprepared(string $query): bool
-    {
-        $this->pdo->exec($query);
-
-        return true;
-    }
-
-    public function prepareBindings(array $bindings): array
-    {
-        return $bindings;
-    }
-
-    public function transaction(Closure $callback, int $attempts = 1): mixed
-    {
-        $this->beginTransaction();
-        try {
-            $result = $callback($this);
-            $this->commit();
-
-            return $result;
-        } catch (\Throwable $e) {
-            $this->rollBack();
-            throw $e;
-        }
-    }
-
-    public function beginTransaction(): void
-    {
-        if ($this->txDepth === 0) {
-            $this->pdo->beginTransaction();
-        } else {
-            $this->pdo->exec('SAVEPOINT flexcrm_sp_'.$this->txDepth);
-        }
-        ++$this->txDepth;
-    }
-
-    public function commit(): void
-    {
-        if ($this->txDepth <= 0) {
-            return;
-        }
-        --$this->txDepth;
-        if ($this->txDepth === 0) {
-            $this->pdo->commit();
-        } else {
-            $this->pdo->exec('RELEASE SAVEPOINT flexcrm_sp_'.$this->txDepth);
-        }
-    }
-
-    public function rollBack(): void
-    {
-        if ($this->txDepth <= 0) {
-            return;
-        }
-        --$this->txDepth;
-        if ($this->txDepth === 0) {
-            $this->pdo->rollBack();
-        } else {
-            $this->pdo->exec('ROLLBACK TO SAVEPOINT flexcrm_sp_'.$this->txDepth);
-        }
-    }
-
-    public function transactionLevel(): int
-    {
-        return $this->txDepth;
-    }
-
-    public function pretend(Closure $callback): array
-    {
-        return [];
-    }
-
-    public function getDatabaseName(): string
-    {
-        return (string) $this->pdo->query('SELECT pg_catalog.current_database()')->fetchColumn();
-    }
-
-    /**
-     * @param \PDOStatement $stmt
-     * @param array<array-key, mixed> $bindings
-     */
-    private static function bindValues(\PDOStatement $stmt, array $bindings): void
-    {
-        $idx = 1;
-        foreach ($bindings as $val) {
-            $type = match (true) {
-                is_bool($val) => PDO::PARAM_BOOL,
-                is_int($val) => PDO::PARAM_INT,
-                $val === null => PDO::PARAM_NULL,
-                default => PDO::PARAM_STR,
-            };
-            $stmt->bindValue($idx++, $val, $type);
-        }
     }
 }

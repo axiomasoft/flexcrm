@@ -17,6 +17,7 @@ use FlexCrm\Modules\Workflows\Domain\Contracts\EntityStageController;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
+use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRuleKind;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRunStatus;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -78,6 +79,7 @@ final readonly class DispatchAutomationEventAction
         private RobotRegistryService $robots,
         private ?EntityStageController $stageController = null,
         private ?WakeupScheduler $wakeupScheduler = null,
+        private bool $requireConfiguredEffects = false,
     ) {}
 
     #[\NoDiscard]
@@ -115,6 +117,11 @@ final readonly class DispatchAutomationEventAction
                 continue;
             }
 
+            $needsWakeup = $this->shouldDeferToWakeup($rule, $input);
+            if ($this->requireConfiguredEffects) {
+                $this->assertEffectsAvailable($rule, $needsWakeup);
+            }
+
             $runId = UuidV7::generate();
             $idempotencyKey = $input->idempotencyKey ?? ($envelope->correlationId.':'.$rule->id.':'.$entityRef);
             $candidate = new AutomationRun(
@@ -146,7 +153,7 @@ final readonly class DispatchAutomationEventAction
             }
 
             $run = $admit['run'];
-            if ($this->shouldDeferToWakeup($rule, $input)) {
+            if ($needsWakeup) {
                 $wakeupId = $this->scheduleWakeup($rule, $run, $ctx);
                 $this->runs->updateStatus(
                     companyId: $run->companyId,
@@ -172,6 +179,26 @@ final readonly class DispatchAutomationEventAction
         }
 
         return new DispatchAutomationEventOutput($outcomes);
+    }
+
+    /** Check wiring before reserving a run so a repaired worker can retry the delivery. */
+    private function assertEffectsAvailable(AutomationRule $rule, bool $needsWakeup): void
+    {
+        if ($needsWakeup) {
+            if ($this->wakeupScheduler === null) {
+                throw new DomainProblem(ProblemCategory::Unavailable, 'workflows.wakeup_unavailable', 'The automation wakeup scheduler is unavailable.');
+            }
+            return;
+        }
+        if ($rule->ruleKind === AutomationRuleKind::StageTrigger) {
+            if ($rule->stageId !== null && $this->stageController === null) {
+                throw new DomainProblem(ProblemCategory::Unavailable, 'workflows.stage_controller_unavailable', 'The automation stage controller is unavailable.');
+            }
+            return;
+        }
+        foreach ($rule->actionsSpec as $step) {
+            $this->robots->assertRegistered((string) ($step['robot_code'] ?? ''));
+        }
     }
 
     private function matchesWatchedFields(AutomationRule $rule, DispatchAutomationEventInput $input): bool

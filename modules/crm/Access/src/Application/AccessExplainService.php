@@ -130,7 +130,7 @@ final readonly class AccessExplainService
             }
             if ($auth->companyId !== $company || $auth->activeRoleId !== $role
                 || $auth->roleRevision !== $roleRevision || $auth->policyEpoch !== $policyEpoch) {
-                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
             }
             $policy = $this->pipeline->execute($auth, fn (object $db): array =>
                 $this->roles->matrix($db, $auth->activeRoleId)[$capability]['field_policy']);

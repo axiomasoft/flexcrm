@@ -18,6 +18,24 @@ use PHPUnit\Framework\TestCase;
 
 final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
 {
+    public function test_uuid_array_guc_is_a_scalar_array_operand_for_any(): void
+    {
+        $array = RlsPolicyBuilder::gucUuidArrayExpr('tenant.visible_ids');
+        self::assertStringEndsWith(')::uuid[]', $array);
+        $dsn = getenv('FLEXCRM_TEST_PG_DSN');
+        if (is_string($dsn) && $dsn !== '') {
+            $pdo = new \PDO($dsn, getenv('FLEXCRM_TEST_PG_USER') ?: null, getenv('FLEXCRM_TEST_PG_PASSWORD') ?: null);
+            $uuid = '01960000-0000-7000-8000-000000000042';
+            $set = $pdo->prepare("SELECT pg_catalog.set_config('tenant.visible_ids', ?, false)");
+            $check = $pdo->prepare("SELECT ?::uuid = ANY ({$array})");
+            foreach (['{'.$uuid.'}' => true, '{}' => false, '' => false] as $visible => $expected) {
+                $set->execute([$visible]);
+                $check->execute([$uuid]);
+                self::assertSame($expected, $check->fetchColumn());
+            }
+        }
+    }
+
     public function test_rls_policy_builder_generates_enable_force_and_four_initplan_policies_without_for_all(): void
     {
         $statements = RlsPolicyBuilder::enforceScopedRls(
@@ -130,7 +148,7 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
 
     public function test_flex_tenant_migration_allows_tenant_and_template_dbs_and_switches_local_role(): void
     {
-        foreach (['acc_0123456789abcdef', 'template_flexcrm_v1'] as $allowedDb) {
+        foreach (['acc_0123456789abcdef' => null, 'template_flexcrm_v1' => null, 'template_flexcrm_v4_build' => 'template_flexcrm_v4'] as $allowedDb => $publishedTemplate) {
             $db = new FakePgConnection;
             $db->databaseName = $allowedDb;
             $ranUp = false;
@@ -174,9 +192,20 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
                 }
             };
 
-            $migration->up();
+            $migration->up($publishedTemplate);
 
             $this->assertTrue($ranUp);
+            if ($publishedTemplate !== null) {
+                foreach ([null, 'template_flexcrm_v5', 'acc_0123456789abcdef'] as $otherTarget) {
+                    $ranUp = false;
+                    try {
+                        $migration->up($otherTarget);
+                        self::fail('A staging migration requires its exact published template.');
+                    } catch (LogicException) {
+                        self::assertFalse($ranUp);
+                    }
+                }
+            }
             $sqls = array_column($db->executedStatements, 'sql');
             $this->assertSame(
                 "SELECT pg_catalog.set_config('role', CAST(? AS text), true), pg_catalog.set_config('lock_timeout', CAST(? AS text), true), pg_catalog.set_config('statement_timeout', CAST(? AS text), true)",
@@ -210,7 +239,7 @@ final class FlexTenantMigrationAndRlsBuilderTest extends TestCase
                 protected function downTenant(ConnectionInterface $db): void {}
             };
             $customMigration->withTimeouts(2000, 180000);
-            $customMigration->up();
+            $customMigration->up($publishedTemplate);
             $this->assertTrue($ranCustom);
             $customSqls = array_column($dbCustom->executedStatements, 'sql');
             $this->assertSame(

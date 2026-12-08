@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Templates\SchemaDigestCalculator as SignedSchemaDigest;
 use PDO;
 use RuntimeException;
 use Tenant\Postgres\Internal\Binding\PostgresBindingChecks;
@@ -76,6 +77,22 @@ final readonly class PostCloneVerifier
                 }
             }
         }
+    }
+
+    /** @param array<string, string> $trustedKeys */
+    public function verifySealedClone(PDO $pdo, int $version, array $trustedKeys): void
+    {
+        self::assertPublicSurface($pdo);
+        $proof = $pdo->query(<<<'SQL'
+            SELECT template_version, schema_digest, schema_digest_signature, signing_kid
+              FROM public.tenant_binding
+             WHERE singleton AND plane_kind = 'tenant_template' AND account_id IS NULL
+            SQL)->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($proof) || (int) $proof['template_version'] !== $version
+            || !is_string($proof['schema_digest']) || !is_string($proof['schema_digest_signature']) || !is_string($proof['signing_kid'])) {
+            throw new RuntimeException('Clone has no signed binding for the requested template version.');
+        }
+        (new SignedSchemaDigest())->verifySignedDigest($pdo, $proof['schema_digest'], $proof['schema_digest_signature'], $proof['signing_kid'], $trustedKeys);
     }
 
     /** @return array<string, string> */

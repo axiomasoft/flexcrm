@@ -40,7 +40,7 @@ final readonly class PgOrgMutationPolicy implements OrgMutationPolicy
             || (bool) $row->is_archived
             || $row->deleted_at !== null
             || ($roleRevision > 0 && (int) $row->role_revision !== $roleRevision)) {
-            throw AccessControlProblems::fromCode('authorization_changed', 409, true);
+            throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
         }
         if ($sessionEpoch > 0) {
             $session = $db->selectOne(<<<'SQL'
@@ -55,7 +55,7 @@ final readonly class PgOrgMutationPolicy implements OrgMutationPolicy
                 FOR SHARE OF s, a NOWAIT
                 SQL, [$companyId, $actorId, $roleId, $sessionEpoch], false);
             if ($session === null) {
-                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
             }
         }
     }

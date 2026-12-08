@@ -64,6 +64,12 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
             }
         };
 
+        $dsn = getenv('FLEXCRM_TEST_PG_DSN');
+        if (is_string($dsn) && $dsn !== '') {
+            $pdo = new PDO($dsn, getenv('FLEXCRM_TEST_PG_USER') ?: null, getenv('FLEXCRM_TEST_PG_PASSWORD') ?: null);
+            self::assertSame(19, intdiv((int) $pdo->query('SHOW server_version_num')->fetchColumn(), 10000));
+        }
+
         $calc = new SchemaDigestCalculator();
         $signed = $calc->computeAndSign(
             pdo: $pdo,
@@ -72,6 +78,7 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
         );
 
         self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $signed['schema_digest']);
+        self::assertSame($signed['schema_digest'], $calc->computeDigestHex($pdo));
         self::assertSame('k-test', $signed['signing_kid']);
         self::assertTrue($calc->verifySignature($signed['schema_digest'], $signed['signature'], $pubB64));
         self::assertFalse($calc->verifySignature(str_repeat('a', 64), $signed['signature'], $pubB64));
@@ -254,6 +261,11 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
                 $this->log[] = $query;
 
                 return new class extends PDOStatement {
+                    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): array
+                    {
+                        return ['oid' => '42', 'identity' => null, 'is_template' => false, 'allow_connections' => true];
+                    }
+
                     public function execute(?array $params = null): bool
                     {
                         return true;
@@ -289,9 +301,11 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
             self::assertSame('Simulated migration step failure.', $e->getMessage());
         }
 
-        self::assertContains('CREATE DATABASE "template_flexcrm_v99" TEMPLATE template0 ENCODING \'UTF8\' STRATEGY WAL_LOG', $executedSql);
-        self::assertContains('DROP DATABASE IF EXISTS "template_flexcrm_v99"', $executedSql);
-        self::assertStringNotContainsString('INSERT INTO provisioning.golden_templates', implode("\n", $executedSql));
+        self::assertContains('CREATE DATABASE "template_flexcrm_v99_build" TEMPLATE template0 ENCODING \'UTF8\' STRATEGY WAL_LOG ALLOW_CONNECTIONS false', $executedSql);
+        self::assertContains('DROP DATABASE "template_flexcrm_v99_build"', $executedSql);
+        self::assertContains('REVOKE ALL ON DATABASE "template_flexcrm_v99_build" FROM PUBLIC', $executedSql);
+        self::assertNotContains('DROP DATABASE "template_flexcrm_v99"', $executedSql);
+        self::assertStringNotContainsString('INSERT INTO provisioning.tenant_pg_templates', implode("\n", $executedSql));
     }
 
     /** @param array<string, mixed> $row */

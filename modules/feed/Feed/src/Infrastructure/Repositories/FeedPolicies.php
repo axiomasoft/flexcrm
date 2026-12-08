@@ -96,7 +96,7 @@ final class FeedPolicies
     {
         $suffix = strtolower($command);
         $withCheck = $command === 'UPDATE' ? ' WITH CHECK (false)' : '';
-        $db->unprepared("CREATE POLICY tenant_deny_{$suffix} ON {$table} FOR {$command} TO PUBLIC USING ("
+        $db->unprepared("CREATE POLICY tenant_deny_{$suffix} ON {$table} FOR {$command} TO ".self::SERVICE_ROLES." USING ("
             .self::DENY."){$withCheck};
             REVOKE {$command} ON {$table} FROM ".self::SERVICE_ROLES.', PUBLIC');
     }
@@ -146,7 +146,8 @@ final class FeedPolicies
                 AND p.company_id IS NOT DISTINCT FROM feed_stream_entries.company_id
                 AND p.surface_kind = feed_stream_entries.surface_kind AND p.author_id = feed_stream_entries.author_id
                 AND p.group_id IS NOT DISTINCT FROM feed_stream_entries.group_id
-                AND p.dept_path IS NOT DISTINCT FROM feed_stream_entries.dept_path
+                AND ((p.dept_path IS NULL AND feed_stream_entries.dept_path IS NULL)
+                    OR p.dept_path OPERATOR(ext.=) feed_stream_entries.dept_path)
                 AND p.kind = feed_stream_entries.kind AND p.requires_ack = feed_stream_entries.requires_ack)",
             'feed_announcements_ack' => "EXISTS (SELECT 1 FROM feed.feed_announcement_targets t
                 WHERE t.post_id = feed_announcements_ack.post_id AND t.user_id = feed_announcements_ack.user_id

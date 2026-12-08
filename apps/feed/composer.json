@@ -194,7 +194,8 @@
     "prefer-stable": true,
     "autoload": {
         "psr-4": {
-            "FlexCrm\\Feed\\": "bootstrap/"
+            "FlexCrm\\Feed\\": "bootstrap/",
+            "App\\Console\\": "app/Console/"
         }
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture;

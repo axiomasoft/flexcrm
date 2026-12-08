@@ -6,7 +6,7 @@ namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use AzGuard\AzGuard;
 use AzGuard\Kernel\Identity\TenantRef;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\AuthorityWriteRoot;

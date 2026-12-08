@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Domain\Enums;
 
+use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
+
 /**
  * Canonical task lifecycle status (`tasks.tsk_tasks.status`).
  */
@@ -28,19 +30,13 @@ enum TaskStatus: string
     #[\NoDiscard]
     public function allowedTargets(): array
     {
-        return match ($this) {
-            self::Open => [self::InProgress, self::Cancelled],
-            self::InProgress => [self::Waiting, self::Review, self::Done, self::Cancelled],
-            self::Waiting => [self::InProgress, self::Cancelled],
-            self::Review => [self::InProgress, self::Done, self::Cancelled],
-            self::Done, self::Cancelled => [],
-        };
+        return array_values(array_filter(self::cases(), $this->canTransitionTo(...)));
     }
 
     #[\NoDiscard]
     public function canTransitionTo(self $target): bool
     {
-        return in_array($target, $this->allowedTargets(), true);
+        return TaskTransition::between($this->value, $target->value) !== null;
     }
 
     /**

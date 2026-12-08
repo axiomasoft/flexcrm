@@ -151,7 +151,6 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
 
     private string $tempSrcDir = '';
     private ?PDO $liveAdminPdo = null;
-    private int $scannedCanonicalPhpCount = 0;
 
     protected function setUp(): void
     {
@@ -162,8 +161,6 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
 
         $srcRoot = str_replace('\\', '/', dirname(__DIR__, 2).'/src');
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($srcRoot));
-        $count = 0;
-
         /** @var SplFileInfo $item */
         foreach ($iterator as $item) {
             if (! $item->isFile()) {
@@ -178,17 +175,16 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
             $dst = $this->tempSrcDir.'/'.$rel;
             @mkdir(dirname($dst), 0700, true);
             self::assertTrue(copy($full, $dst), sprintf('Failed copying canonical file "%s".', $rel));
-            if (strtolower($item->getExtension()) === 'php') {
-                ++$count;
-            }
         }
-        $this->scannedCanonicalPhpCount = $count;
 
         $this->liveAdminPdo = $this->connectAndMigrateLivePg19IfConfigured();
     }
 
     protected function tearDown(): void
     {
+        if ($this->liveAdminPdo?->inTransaction()) {
+            $this->liveAdminPdo->rollBack();
+        }
         $this->liveAdminPdo = null;
         if ($this->tempSrcDir !== '' && is_dir($this->tempSrcDir)) {
             $this->removeDir($this->tempSrcDir);
@@ -213,7 +209,7 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
 
     protected function verticalMigrationDirectory(): ?string
     {
-        return dirname(__DIR__, 2).'/migrations/vert-construction';
+        return dirname(__DIR__, 2).'/migrations/vert-construction/revisions/v2';
     }
 
     protected function gucPrefix(): string
@@ -316,7 +312,7 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
         $this->testCompliance05OwnerWithoutAppSeatDenied();
 
         // 2. RLS migration enforces `r_<tbl>_vert_sel` checking `flexcrm.read_verticals` across all 9 tables
-        $rlsMigration = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php';
+        $rlsMigration = require $this->verticalMigrationDirectory().'/2026_01_01_000200_apply_vert_construction_rls.php';
         $conn = new ConstructionRecordingConnection();
         $upTenant = new ReflectionMethod($rlsMigration, 'upTenant');
         $upTenant->invoke($rlsMigration, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
@@ -325,7 +321,8 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
         self::assertStringContainsString("current_setting('flexcrm.read_verticals'", $allSql);
         self::assertStringContainsString("current_setting('flexcrm.write_verticals'", $allSql);
         self::assertStringContainsString('trg_guard_finalized_ks2_immutability', $allSql);
-        self::assertStringContainsString('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA vert_construction TO crm_core_runtime', $allSql);
+        self::assertStringNotContainsString('ON ALL TABLES IN SCHEMA vert_construction', $allSql);
+        self::assertStringContainsString('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "vert_construction"."cns_estimates" TO "crm_core_runtime"', $allSql);
         self::assertStringNotContainsString('GRANT CREATE ON SCHEMA vert_construction TO crm_core_runtime', $allSql);
 
         // 3. When FLEXCRM_TEST_PG_DSN is configured, execute a real `SELECT` under `crm_core_runtime`
@@ -336,7 +333,7 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
             $siteId = UuidV7::generate();
             $ownerId = UuidV7::generate();
 
-            $this->liveAdminPdo->beginTransaction();
+            $this->liveAdminPdo->exec('SAVEPOINT site_seat');
             try {
                 $this->liveAdminPdo->exec('SET LOCAL ROLE crm_core_runtime');
                 $setSeed = $this->liveAdminPdo->prepare(
@@ -374,9 +371,7 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
                 $selWithoutSeat->execute([$siteId]);
                 self::assertSame(0, (int) $selWithoutSeat->fetchColumn(), 'PG 19 RESTRICTIVE RLS must deny SELECT without app seat.');
             } finally {
-                if ($this->liveAdminPdo->inTransaction()) {
-                    $this->liveAdminPdo->rollBack();
-                }
+                $this->liveAdminPdo->exec('ROLLBACK TO SAVEPOINT site_seat');
             }
         }
     }
@@ -384,7 +379,23 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
     #[Test]
     public function verifiesPureCompositionAndSdkContributors(): void
     {
-        self::assertSame(57, $this->scannedCanonicalPhpCount, 'Compliance scan must cover 100% of canonical E9.2 Construction PHP files.');
+        $expected = [];
+        foreach ((new \Symfony\Component\Finder\Finder())->files()->name('*.php')->in(dirname(__DIR__, 2).'/src') as $source) {
+            $relative = $source->getRelativePathname();
+            if (!isset(self::PRE_EXISTING_LEGACY_BASELINE_FILES[$relative])) {
+                $expected[] = $relative;
+            }
+        }
+        $staged = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->tempSrcDir)) as $file) {
+            if ($file->isFile() && $file->getExtension() === 'php') {
+                $staged[] = substr($file->getPathname(), strlen($this->tempSrcDir) + 1);
+            }
+        }
+        sort($expected, SORT_STRING);
+        sort($staged, SORT_STRING);
+        self::assertNotEmpty($expected);
+        self::assertSame($expected, $staged, 'Every canonical Construction PHP source must be scanned.');
 
         $module = new ConstructionModule();
         self::assertInstanceOf(VerticalModule::class, $module);
@@ -434,7 +445,22 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
 
         // Propagate PDOException if FLEXCRM_TEST_PG_DSN is set and unreachable/invalid.
         $pdo = new PDO($dsn, $adminUser, $adminPassStr, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        self::assertSame('testing', getenv('APP_ENV'));
+        self::assertMatchesRegularExpression('/\Aflexcrm_test_[a-z0-9_]+\z/', (string) $pdo->query('SELECT current_database()')->fetchColumn());
+        $pdo->beginTransaction();
+        // This SDK suite exercises the nine site-pack relations. Its fixture and helper functions
+        // are transaction-local, including when the starting database already contains both packs.
         $pdo->exec(<<<'SQL'
+            SET LOCAL lock_timeout = '2s';
+            DO $fixture$
+            BEGIN
+                IF to_regnamespace('vert_construction') IS NOT NULL THEN
+                    ALTER SCHEMA vert_construction RENAME TO cns_site_compliance_previous;
+                END IF;
+            END $fixture$;
+            CREATE SCHEMA IF NOT EXISTS ext;
+            CREATE EXTENSION IF NOT EXISTS ltree WITH SCHEMA ext;
+            CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA ext;
             DO $$
             BEGIN
                 IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_core_owner') THEN
@@ -467,16 +493,20 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
                 );
             $fn$;
             GRANT USAGE ON SCHEMA access TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
+            GRANT USAGE ON SCHEMA ext TO crm_core_owner, crm_core_runtime;
             GRANT EXECUTE ON FUNCTION access.ctx_account_id() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
             GRANT EXECUTE ON FUNCTION access.ctx_visible_company_ids() TO crm_core_runtime, crm_core_worker, crm_core_maintenance;
             SQL);
 
         $conn = new CompliancePdoConnection($pdo);
-        $schemaMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000100_create_vert_construction_schema.php';
-        $rlsMig = require dirname(__DIR__, 2).'/migrations/vert-construction/2026_01_01_000200_apply_vert_construction_rls.php';
+        $pdo->exec('CREATE SCHEMA vert_construction AUTHORIZATION crm_core_owner');
+        $pdo->exec('SET LOCAL ROLE crm_core_owner');
+        $schemaMig = require $this->verticalMigrationDirectory().'/2026_01_01_000100_create_vert_construction_schema.php';
+        $rlsMig = require $this->verticalMigrationDirectory().'/2026_01_01_000200_apply_vert_construction_rls.php';
         (new ReflectionMethod($schemaMig, 'upTenant'))->invoke($schemaMig, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
         (new ReflectionMethod($rlsMig, 'upTenant'))->invoke($rlsMig, $conn, new RlsPolicyBuilder($conn, 'vert_construction'));
 
+        $pdo->exec('SET LOCAL ROLE crm_core_runtime');
         return $pdo;
     }
 

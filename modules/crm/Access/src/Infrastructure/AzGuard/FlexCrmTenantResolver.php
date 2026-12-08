@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use App\Tenancy\OrgScopeFacility;
+use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
 use AzGuard\Contracts\Tenancy\TenantMembership;
 use AzGuard\Contracts\Tenancy\TenantResolver;
 use AzGuard\Kernel\Identity\SubjectRef;
@@ -20,7 +21,7 @@ final readonly class FlexCrmTenantResolver implements TenantResolver, TenantMemb
     {
         $frame = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
 
-        return $frame instanceof OrgScopeFacility ? TenantRef::of('account', $frame->isolation->identity->id) : null;
+        return $frame instanceof ActiveScopeFrame ? TenantRef::of('account', $frame->isolation->identity->id) : null;
     }
 
     public function isMember(SubjectRef $subject, TenantRef $tenant): bool

@@ -359,8 +359,57 @@ final readonly class PgLegalHoldRepository implements LegalHoldRepository
         }
 
         $rows = $this->inTenantTx($accountId, $companyId, static function (Connection $tx) use ($targetTypes, $targetIds, $accountId, $companyId): array {
+            $hasDocHolds = (bool) ($tx->selectOne("SELECT pg_catalog.to_regclass('files.doc_legal_holds') IS NOT NULL AS ok")?->ok ?? false);
+            $docHoldsUnion = $hasDocHolds ? <<<'SQL'
+
+                    UNION ALL
+                    SELECT
+                        rt.target_type,
+                        rt.target_id,
+                        dh.id AS hold_id,
+                        dh.basis_code AS hold_category,
+                        dh.hold_until AS retain_until
+                    FROM resolved_targets rt
+                    JOIN files.doc_legal_holds dh
+                      ON dh.company_id = ?::uuid
+                     AND dh.released_at IS NULL
+                     AND (dh.hold_until IS NULL OR dh.hold_until > pg_catalog.now())
+                     AND (
+                         (dh.target_type = 'node' AND (
+                             dh.target_id = COALESCE(rt.linked_node_id, rt.target_id)
+                             OR EXISTS (
+                                 SELECT 1 FROM files.v_node_ancestors a
+                                 WHERE a.tenant_id = dh.company_id
+                                   AND a.ancestor_id = dh.target_id
+                                   AND a.descendant_id = COALESCE(rt.linked_node_id, rt.target_id)
+                             )
+                         ))
+                         OR (dh.target_type = 'drive' AND (
+                             dh.drive_id = rt.target_id
+                             OR EXISTS (
+                                 SELECT 1 FROM files.v_nodes n
+                                 WHERE n.tenant_id = dh.company_id
+                                   AND n.drive_id = dh.drive_id
+                                   AND n.id = COALESCE(rt.linked_node_id, rt.target_id)
+                             )
+                         ))
+                     )
+                SQL : '';
+
+            $bindings = [
+                '{'.implode(',', $targetTypes).'}',
+                '{'.implode(',', $targetIds).'}',
+                $accountId,
+                $companyId,
+                $accountId,
+                $companyId,
+            ];
+            if ($hasDocHolds) {
+                $bindings[] = $companyId;
+            }
+
             return $tx->select(
-                <<<'SQL'
+                <<<SQL
                 WITH targets AS (
                     SELECT t.target_type, t.target_id
                     FROM unnest(CAST(? AS text[]), CAST(? AS uuid[])) AS t(target_type, target_id)
@@ -427,7 +476,7 @@ final readonly class PgLegalHoldRepository implements LegalHoldRepository
                                  )
                              )
                          )
-                     )
+                     ){$docHoldsUnion}
                 )
                 SELECT
                     target_type,
@@ -438,14 +487,7 @@ final readonly class PgLegalHoldRepository implements LegalHoldRepository
                 FROM matched_holds
                 GROUP BY target_type, target_id
                 SQL,
-                [
-                    '{'.implode(',', $targetTypes).'}',
-                    '{'.implode(',', $targetIds).'}',
-                    $accountId,
-                    $companyId,
-                    $accountId,
-                    $companyId,
-                ],
+                $bindings,
                 false,
             );
         });

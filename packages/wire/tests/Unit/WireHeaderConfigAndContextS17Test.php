@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Wire\Tests\Unit;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\DuplicateJsonKeyException as KernelDuplicateJsonKeyException;
 use FlexChassis\Kernel\Json\JcsCanonicalizer as KernelJcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest as KernelJcsDigest;
@@ -24,11 +25,20 @@ use FlexChassis\Wire\Tests\Support\WireFixture as F;
 use FlexChassis\Wire\WireProtocol;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
 final class WireHeaderConfigAndContextS17Test extends TestCase
 {
+    public function testPublicContextUuidPatternUsesTheKernelValidator(): void
+    {
+        self::assertSame(UuidV7::PATTERN, WireContext::UUID_V7);
+        self::assertSame(1, preg_match(WireContext::UUID_V7, F::ACCOUNT));
+        self::assertSame(0, preg_match(WireContext::UUID_V7, F::ACCOUNT."\n"));
+    }
+
     public function testCustomPrefixAndParameterizedScopeClaimsRoundTripAndVerify(): void
     {
         $f = new F();
@@ -147,6 +157,21 @@ final class WireHeaderConfigAndContextS17Test extends TestCase
             scopeIdClaim: $scopeIdClaim,
             scopeModeClaim: $scopeModeClaim,
         );
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testWireNamesMatchKernelValuesBeforeCallingWire(): void
+    {
+        self::assertTrue(KernelStreamingJsonLexer::scan('{}') instanceof JsonObject);
+        try {
+            KernelStreamingJsonLexer::scan('{"duplicate":1,"duplicate":2}');
+        } catch (DuplicateJsonKeyException $exception) {
+            self::assertSame(400, $exception->getCode());
+
+            return;
+        }
+        self::fail('Duplicate JSON keys must throw the public Wire exception.');
     }
 
     public function testEpochFenceDocblockAndJcsClassAliasesAreClean(): void

@@ -10,10 +10,13 @@
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
         "axiomasoft/flex-sdk": "^1.0",
+        "axiomasoft/flex-wire": "^1.0",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-modules": "0.1.2",
         "axiomasoft/packman-panels": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
+        "flexcrm/mod-access": "^0.1",
+        "flexcrm/mod-organization": "^0.1",
         "opis/json-schema": "^2.6"
     },
     "autoload": {

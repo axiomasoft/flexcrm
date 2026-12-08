@@ -10,10 +10,15 @@ use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\FlexCrmChannelNamer;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\ResilientReverbRealtimePublisher;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Domain\RealtimeRejected;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\ReverbCredentials;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\ReverbRealtimePublisher;
 use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Config\Repository as Config;
+use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Client\Factory as HttpFactory;
@@ -27,6 +32,17 @@ final class ReverbRealtimePublisherTest extends TestCase
 {
     private const string ACCOUNT = '018f1500-1234-7000-8000-000000000001';
     private const string HEX = '018f1500123470008000000000000001';
+
+    public function testContainerCanBuildTheBrokerWithTheSharedRedisFactory(): void
+    {
+        $container = new Container();
+        $container->instance(Config::class, new Repository());
+        $container->instance(RealtimeChannelNames::class, $this->createStub(RealtimeChannelNames::class));
+        $container->instance(ConnectionHygiene::class, new ConnectionHygiene($this->createStub(DatabaseManager::class)));
+        $container->instance(RedisFactory::class, $this->createStub(RedisFactory::class));
+
+        self::assertInstanceOf(RealtimeBroker::class, $container->make(ReverbRealtimePublisher::class));
+    }
 
     public function testPublishChunksToOneHundredAndSignsSortedQueryString(): void
     {

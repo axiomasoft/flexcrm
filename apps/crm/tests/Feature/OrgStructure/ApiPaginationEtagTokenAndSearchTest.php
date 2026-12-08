@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use DateTimeImmutable;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsDigest;
 use FlexChassis\Wire\Server\WireCall;

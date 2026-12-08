@@ -443,6 +443,17 @@ final class TenantSqlTransaction
     private static function safeRollBack(ConnectionInterface $db, int $targetLevel = 0, ?PDO $pdo = null): void
     {
         try {
+            $currentPdo = self::extractPdo($db);
+            if ($currentPdo !== $pdo) {
+                self::poisonFrameAndHandles($db, $pdo, $currentPdo);
+                // Laravel resets the transaction depth on replacement. Only the original handle owns this transaction.
+                if ($pdo !== null && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+
+                return;
+            }
+
             $level = $db->transactionLevel();
             while ($level > $targetLevel) {
                 $db->rollBack();

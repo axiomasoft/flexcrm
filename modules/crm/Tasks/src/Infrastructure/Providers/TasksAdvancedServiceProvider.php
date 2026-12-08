@@ -40,7 +40,7 @@ final class TasksAdvancedServiceProvider extends ServiceProvider
 
     public function boot(TenantSqlGuard $tenant): void
     {
-        foreach (['tsk_dependencies', 'tsk_templates', 'tsk_template_children', 'tsk_recurrence_rules'] as $table) {
+        foreach (['tsk_dependencies', 'tsk_recurrence_rules'] as $table) {
             foreach (['tenant', 'tenant_queue'] as $connection) {
                 $tenant->register($connection, 'tasks', $table, 'company_id');
             }

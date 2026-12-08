@@ -106,7 +106,31 @@ final class AnalyzerNegativesTest extends TestCase
         }
     }
 
-    public function testDeptracRejectsContractsImportingDomainAndVendorTypes(): void
+    public function testCentralMigrationTableAccessRequiresCanonicalPathAndCentralOwner(): void
+    {
+        require_once ROOT.'/tools/phpstan/Rules/ExportAstFactsRule.php';
+        $rule = new \FlexCrm\Analysis\ExportAstFactsRule();
+        $repo = realpath(ROOT);
+        self::assertIsString($repo);
+        $migration = 'apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php';
+        $controlPlane = json(ROOT.'/architecture/manifests/data-ownership.json')['planes']['control_plane'];
+        $modules = array_column(\FlexCrm\Gate\modules(), null, 'id');
+        array_push($controlPlane['migration_table_access'][$migration], 'files.fs_versions', 'identity.unregistered', 'cp_identities');
+        $tables = $rule->centralMigrationTables($repo.'/'.$migration, $repo, $controlPlane, $modules);
+        self::assertArrayHasKey('identity.cp_identities', $tables['central']);
+        self::assertArrayHasKey('provisioning.cp_accounts', $tables['central']);
+        self::assertArrayNotHasKey('provisioning.tenant_pg_clusters', $tables['central']);
+        self::assertArrayNotHasKey('files.fs_versions', $tables['central']);
+        self::assertArrayNotHasKey('identity.unregistered', $tables['central']);
+        self::assertArrayNotHasKey('cp_identities', $tables['central']);
+
+        mkdir(dirname($this->root.'/'.$migration), 0700, true);
+        copy(ROOT.'/'.$migration, $this->root.'/'.$migration);
+        self::assertSame([], $rule->centralMigrationTables($this->root.'/'.$migration, $repo, $controlPlane, $modules));
+    }
+
+    /** @return array{string, string} */
+    private function deptracFixture(): array
     {
         $bin = getenv('FLEXCRM_DEPTRAC_BIN') ?: (is_file(ROOT.'/tools/vendor/bin/deptrac') ? ROOT.'/tools/vendor/bin/deptrac' : ROOT.'/vendor/bin/deptrac');
         self::assertFileExists($bin);
@@ -115,6 +139,12 @@ final class AnalyzerNegativesTest extends TestCase
         $layersYaml = (string) preg_replace('/^  paths:\n(?:\s+- [^\n]+\n)+/m', "  paths:\n    - ./modules\n", $layersYaml);
         file_put_contents($config, $layersYaml);
         mkdir($this->root.'/modules');
+        return [$bin, $config];
+    }
+
+    public function testDeptracRejectsContractsImportingDomainAndVendorTypes(): void
+    {
+        [$bin, $config] = $this->deptracFixture();
         file_put_contents($this->root.'/modules/Fixture.php', <<<'FIXTURE'
             <?php
             namespace FlexCrm\Modules\Crm\Domain {
@@ -133,5 +163,20 @@ final class AnalyzerNegativesTest extends TestCase
         self::assertSame(1, $code, $out);
         self::assertMatchesRegularExpression('/"Violations"\s*:\s*2\b/i', $out);
         self::assertStringContainsString('Contracts', $out);
+    }
+
+    public function testDeptracRejectsAPartialReportWhenAFileCannotBeParsed(): void
+    {
+        [$bin, $config] = $this->deptracFixture();
+        $check = [PHP_BINARY, ROOT.'/tools/bin/workspace', 'deptrac-check', '--binary='.$bin, '--config='.$config];
+        file_put_contents($this->root.'/modules/Value.php', '<?php namespace FlexCrm\Modules\Crm\Domain; final class Value {}');
+        [$code, $out] = run($check);
+        self::assertSame(0, $code, $out);
+        self::assertSame(0, json_decode($out, true, flags: JSON_THROW_ON_ERROR)['Errors']);
+
+        file_put_contents($this->root.'/modules/Broken.php', '<?php final class Broken {');
+        [$code, $out] = run($check);
+        self::assertSame(1, $code, $out);
+        self::assertStringContainsString('Syntax Error on File', $out);
     }
 }

@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../bin/release-admit';
 require_once __DIR__.'/../static-arch/run.php';
+require_once __DIR__.'/../Unit/ReleaseAdmitAndGateReceiptTest.php';
 
 use function FlexCrm\Gate\encoded;
 use function FlexCrm\Gate\expectedSuites;
@@ -45,10 +46,10 @@ final class GateBehaviorTest extends TestCase
         rmdir($this->temp);
     }
 
-    private function cli(array $arguments, array $environment = [], ?string $cwd = null): array
+    private function cli(array $arguments, array $environment = [], ?string $cwd = null, string $interpreter = PHP_BINARY): array
     {
         $log = $this->temp.'/process.err';
-        $process = proc_open(array_merge([PHP_BINARY], $arguments), [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'],
+        $process = proc_open(array_merge([$interpreter], $arguments), [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'],
             2 => ['file', $log, 'w']], $pipes, $cwd ?? ROOT, array_replace(getenv(), $environment));
         self::assertIsResource($process);
         $output = stream_get_contents($pipes[1]);
@@ -161,19 +162,159 @@ final class GateBehaviorTest extends TestCase
         }
     }
 
+    public function testPackmanStagesEveryWorkspacePackageIncludingTheSdk(): void
+    {
+        $out = $this->temp.'/packman';
+        [$code, $stdout, $stderr] = $this->cli([ROOT.'/tools/bin/workspace', 'packman-config', '--out='.$out]);
+        self::assertSame(0, $code, $stdout.$stderr);
+        $packages = array_column(json($out.'/packman.json')['packages'], 'path', 'name');
+        self::assertSame('packages/sdk', $packages['axiomasoft/flex-sdk'] ?? null);
+        foreach (glob(ROOT.'/packages/*/composer.json') as $manifest) {
+            $path = $packages[json($manifest)['name']] ?? null;
+            self::assertIsString($path);
+            self::assertFileEquals($manifest, $out.'/'.$path.'/composer.json');
+        }
+
+        $modules = json(ROOT.'/architecture/manifests/modules.json')['modules'];
+        $core = array_column(json($out.'/core-leakage/packman.json')['packages'], 'path');
+        $chassis = array_column(json($out.'/chassis-leakage/packman.json')['packages'], 'path');
+        $legacy = array_column(json($out.'/legacy-leakage/packman.json')['packages'], 'path');
+        foreach ($modules as $module) {
+            $path = $module['path'];
+            self::assertContains($path, $packages);
+            self::assertContains($path, $legacy);
+            self::assertSame($module['kind'] === 'core', in_array($path, $core, true), $path);
+        }
+        foreach ($packages as $path) {
+            self::assertContains($path, $legacy);
+            if (str_starts_with($path, 'packages/')) {
+                self::assertContains($path, $core);
+                self::assertSame($path !== 'packages/sdk', in_array($path, $chassis, true), $path);
+            }
+        }
+        foreach (CELLS as $cell) {
+            self::assertContains("apps/$cell", $legacy);
+        }
+        foreach ([
+            'packages/kernel/src/Database/TenantSqlTransaction.php',
+            'packages/wire/database/schema/wire_commands_template.sql',
+            'modules/crm/Calendar/src/Infrastructure/Eloquent/calendar-tables.sql',
+            'modules/verticals/Construction/src/Infrastructure/Eloquent/tables.sql',
+        ] as $path) {
+            self::assertFileEquals(ROOT.'/'.$path, $out.'/'.$path);
+            self::assertFileEquals(ROOT.'/'.$path, $out.'/legacy-leakage/'.$path);
+            self::assertFalse(is_link(dirname($out.'/legacy-leakage/'.$path)));
+        }
+    }
+
     public function testCtxSliceBudget(): void
     {
         self::assertLessThanOrEqual(2048, filesize(ROOT.'/AGENTS.md'));
         $started = hrtime(true);
         [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'locate', 'TenantSqlTransaction']), ['ctx locate failed']);
         self::assertSame(0, $status, $err);
-        self::assertNotEmpty(json_decode($out, true, 512, JSON_THROW_ON_ERROR)['matches']);
+        self::assertLessThanOrEqual(2560, strlen($out));
+        $symbol = json_decode($out, true, flags: JSON_THROW_ON_ERROR)['matches'][0];
+        self::assertSame('packages/kernel/src/Database/TenantSqlTransaction.php', $symbol['path']);
+        self::assertSame('FlexChassis\\Kernel\\Database\\TenantSqlTransaction', $symbol['name']);
         self::assertLessThan(40_000_000, hrtime(true) - $started);
         $started = hrtime(true);
         [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'slice', 'wire', '--compact']), ['ctx slice failed']);
         self::assertSame(0, $status, $err);
         self::assertLessThanOrEqual(12288, strlen($out));
         self::assertLessThan(150_000_000, hrtime(true) - $started);
+    }
+
+    public function testCtxRanksExactOwnersAndFallsBackWhenAstEvidenceIsUnusable(): void
+    {
+        $repo = $this->temp;
+        foreach (['tools/bin', 'architecture/manifests', 'architecture/generated/ast-facts', 'packages/kernel/src/Database',
+            'packages/kernel/tests/Unit', 'contracts/_shared'] as $dir) {
+            mkdir("$repo/$dir", 0700, true);
+        }
+        foreach (['ctx', 'workspace'] as $script) {
+            copy(ROOT."/tools/bin/$script", "$repo/tools/bin/$script");
+        }
+        $file = 'packages/kernel/src/Database/TenantSqlTransaction.php';
+        copy(ROOT.'/'.$file, "$repo/$file");
+        copy(ROOT.'/packages/kernel/composer.json', "$repo/packages/kernel/composer.json");
+        foreach (['modules', 'data-ownership'] as $manifest) {
+            copy(ROOT."/architecture/manifests/$manifest.json", "$repo/architecture/manifests/$manifest.json");
+        }
+        foreach (CELLS as $cell) {
+            mkdir("$repo/apps/$cell", 0700, true);
+            copy(ROOT."/apps/$cell/service.json", "$repo/apps/$cell/service.json");
+        }
+        $service = json("$repo/apps/central/service.json");
+        $service['rest_prefixes'][] = '/test/TenantSqlTransaction';
+        writeJson("$repo/apps/central/service.json", $service);
+        touch("$repo/contracts/_shared/TenantSqlTransaction.json");
+        touch("$repo/packages/kernel/tests/Unit/TenantSqlTransactionTest.php");
+        self::assertSame(0, run(['git', 'init', '-q', $repo])[0]);
+        self::assertSame(0, run(['git', 'add', '.'], $repo)[0]);
+        self::assertSame(0, run(['git', '-c', 'user.name=Context test', '-c', 'user.email=test@example.invalid',
+            '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture'], $repo)[0]);
+        [$status, $out] = $this->cli(['-r', 'require "tools/bin/workspace"; echo json_encode(\FlexCrm\Gate\sourceFacts("HEAD"));'], cwd: $repo);
+        self::assertSame(0, $status);
+        $hashes = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+        $locate = function (string $query, bool $slice = false) use ($repo): array {
+            $args = $slice ? ['slice', $query, '--compact'] : ['locate', $query];
+            [$status, $out, $err] = $this->cli(["$repo/tools/bin/ctx", ...$args], cwd: $repo);
+            self::assertSame(0, $status, $err);
+            self::assertLessThanOrEqual($slice ? 12288 : 2560, strlen($out));
+            return json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+        };
+        $factFile = static fn (string $cell): string => "$repo/architecture/generated/ast-facts/$cell.json";
+        $symbol = 'FlexChassis\\Kernel\\Database\\TenantSqlTransaction';
+        foreach (CELLS as $cell) {
+            $rows = [];
+            if ($cell === 'central') {
+                $rows[] = ['symbol' => $symbol, 'path' => $file, 'line' => 20];
+                // More competing exact short names than a locate response can fit.
+                foreach (range(1, 25) as $i) {
+                    $rows[] = ['symbol' => "Example\\Part$i\\Identity", 'path' => $file, 'line' => $i];
+                }
+            }
+            writeJson($factFile($cell), ['schema_version' => 'flexcrm.ast-facts.v2', 'cell' => $cell,
+                'coverage' => ['status' => 'complete', 'scanned_php_files' => 1], 'source_sha256' => $hashes[$cell],
+                'facts' => ['call_edges' => $rows]]);
+        }
+        $owner = $locate('Identity')['matches'][0];
+        self::assertSame(['Identity', 'modules/central/Identity', 'central'], [$owner['name'], $owner['module_root'], $owner['cell']]);
+        self::assertSame('tier1_ast_fact', $locate($symbol)['matches'][0]['evidence_tier']);
+        self::assertSame(['tier1_ast_fact', 'tier2_contract_schema', 'tier3_manifest_policy', 'tier4_test_invariant', 'tier5_doc_adr'],
+            array_values(array_unique(array_column($locate('TenantSqlTransaction', true)['matches'], 'evidence_tier'))));
+
+        $fact = json($factFile('central'));
+        writeJson($factFile('central'), array_replace($fact, ['source_sha256' => str_repeat('0', 64)]));
+        unlink($factFile('feed'));
+        writeJson($factFile('files'), array_replace(json($factFile('files')), ['coverage' => ['status' => 'partial']]));
+        $result = $locate('TenantSqlTransaction');
+        self::assertSame(['central'], $result['ast_facts_stale']);
+        self::assertSame(['feed'], $result['ast_facts_missing']);
+        self::assertSame(['files'], $result['ast_facts_incomplete']);
+        $mapped = $result['matches'][0];
+        self::assertSame([$symbol, $file, 'packages/kernel/composer.json', 'composer_psr4'],
+            [$mapped['name'], $mapped['path'], $mapped['manifest'], $mapped['source']]);
+        self::assertArrayNotHasKey('line', $mapped);
+        self::assertSame($owner, $locate('modules/central/Identity')['matches'][0]);
+
+        writeJson($factFile('central'), $fact);
+        file_put_contents("$repo/$file", "\n", FILE_APPEND);
+        $result = $locate('TenantSqlTransaction');
+        self::assertSame(['central'], $result['ast_facts_worktree_changes']);
+        self::assertSame($mapped, $result['matches'][0]);
+
+        rename("$repo/.git", "$repo/archived-git");
+        $result = $locate($symbol);
+        self::assertContains('central', $result['ast_facts_unverified']);
+        self::assertSame($mapped, $result['matches'][0]);
+
+        $newFile = 'packages/kernel/src/Database/NewContextSymbol.php';
+        touch("$repo/$newFile");
+        $new = $locate('FlexChassis\\Kernel\\Database\\NewContextSymbol')['matches'][0];
+        self::assertSame([$newFile, 'composer_psr4'], [$new['path'], $new['source']]);
+        self::assertSame([], $locate('UnregisteredContextSymbol')['matches']);
     }
 
     public function testCtxSliceFindsPackageTestsInBothSuites(): void
@@ -334,11 +475,43 @@ final class GateBehaviorTest extends TestCase
         return $this->temp.'/image.tar';
     }
 
-    public function testReleaseAdmitTamper(): void
+    private function releaseCandidateCheckout(): string
+    {
+        $checkout = $this->temp.'/candidate';
+        foreach (['tools/bin/gate', 'tools/bin/release-admit', 'tools/bin/suite', 'tools/bin/workspace', 'tools/bin/verify-oci-attestations.sh',
+            'release/signoff/signoff.schema.json', 'architecture/manifests/capabilities.json', 'tools/tests/Unit/ReleaseAdmitAndGateReceiptTest.php'] as $path) {
+            $dir = dirname($checkout.'/'.$path);
+            if (!is_dir($dir)) {
+                mkdir($dir, 0700, true);
+            }
+            copy(ROOT.'/'.$path, $checkout.'/'.$path);
+            chmod($checkout.'/'.$path, fileperms(ROOT.'/'.$path) & 0777);
+        }
+        file_put_contents($checkout.'/phpunit.xml', '<phpunit><testsuites><testsuite name="unit-tools">'
+            .'<directory>tools/tests/Unit</directory></testsuite></testsuites></phpunit>');
+        symlink(ROOT.'/tools/vendor', $checkout.'/tools/vendor');
+        self::assertSame(0, run(['git', 'init', '-q', $checkout])[0]);
+        self::assertSame(0, run(['git', 'add', '.'], $checkout)[0]);
+        self::assertSame(0, run(['git', '-c', 'user.name=Unit Test', '-c', 'user.email=test@example.invalid',
+            '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Gate test fixture'], $checkout)[0]);
+        return $checkout;
+    }
+
+    private function releaseBundle(): array
     {
         [$batch, $receipts] = $this->batch();
         $archive = $this->oci();
-        $sha = str_repeat('a', 40);
+        $checkout = $this->releaseCandidateCheckout();
+        [$status, $head] = run(['git', 'rev-parse', 'HEAD'], $checkout);
+        self::assertSame(0, $status);
+        $sha = trim($head);
+        $discovery = (new \FlexCrm\Tools\Gate\OrphanedTestFileCheck())->check($checkout);
+        self::assertTrue($discovery['ok']);
+        [$code, $identity, $error] = $this->cli(['-r',
+            'require "tools/bin/suite"; echo \FlexCrm\Gate\encoded(\FlexCrm\Gate\releaseBatchIdentity("m1-mvp"));',
+        ], ['CANDIDATE_SHA' => $sha], $checkout);
+        self::assertSame(0, $code, $error);
+        writeJson($batch, json($batch) + json_decode($identity, true, flags: JSON_THROW_ON_ERROR));
         $bound = fn (string $path): array => ['path' => $path, 'sha256' => hash_file('sha256', $this->temp.'/'.$path)];
         $release = ['profile' => 'm1-mvp', 'candidate_sha' => $sha, 'batch' => $bound('batch.json'),
             'receipts' => array_map($bound, $receipts), 'runtime_evidence' => [], 'oci' => []];
@@ -349,13 +522,97 @@ final class GateBehaviorTest extends TestCase
             $release['runtime_evidence'][] = $bound("$cell.json");
             $release['oci'][] = $bound("$cell.tar") + ['cell' => $cell];
         }
+        [$code, $status, $error] = $this->cli([$checkout.'/tools/bin/suite', '--batch', '--purpose=full', '--verify='.$batch],
+            ['CANDIDATE_SHA' => $sha, 'FLEXCRM_PROFILE' => 'm1-mvp'], $checkout);
+        self::assertSame(0, $code, $error);
+        $verified = json_decode($status, true, flags: JSON_THROW_ON_ERROR);
+        $preGate = ReleaseReviewFixture::preGate($sha, $verified['acceptance_evidence_sha256'], $discovery);
+        writeJson($this->temp.'/pre-gate.json', $preGate);
+        $release['pre_gate'] = $bound('pre-gate.json');
+        [$release['review_policy'], $signoff] = ReleaseReviewFixture::sign($sha, $release['pre_gate']['sha256']);
+        $supervisor = $this->temp.'/supervisor';
+        $reviewDir = $supervisor.'/evidence/'.$sha;
+        mkdir($reviewDir, 0700, true);
+        $signoffFile = $reviewDir.'/m1-mvp-signoff.json';
+        writeJson($signoffFile, $signoff);
         $index = $this->temp.'/release.json';
         writeJson($index, $release);
-        $env = ['FLEXCRM_PROFILE' => 'm1-mvp', 'CANDIDATE_SHA' => $sha, 'FLEXCRM_RELEASE_INDEX_SHA256' => hash_file('sha256', $index)];
-        $command = [ROOT.'/tools/bin/release-admit', '--evidence='.$index];
+        $env = ['FLEXCRM_PROFILE' => 'm1-mvp', 'CANDIDATE_SHA' => $sha, 'FLEXCRM_RELEASE_INDEX_SHA256' => hash_file('sha256', $index),
+            'FLEXCRM_SUPERVISOR_STATE_DIR' => $supervisor];
+        return [$checkout, $release, $env, $signoffFile];
+    }
+
+    public function testFullGateResumesTheFrozenReceiptAndRejectsAnIncompleteBoard(): void
+    {
+        [$checkout, $release, $env, $signoffFile] = $this->releaseBundle();
+        $index = $this->temp.'/release.json';
+        $preGate = json($this->temp.'/pre-gate.json');
+        $signoff = json($signoffFile);
+        $key = (new \FlexCrm\Tools\Gate\EvidenceAttestor())->generateKeyPair();
+        $keyFile = $this->temp.'/unit-only.key';
+        file_put_contents($keyFile, base64_encode($key['secret_key']));
+        $receiptPath = $this->temp.'/final-gate.json';
+        $environment = $env + ['FLEXCRM_GATE_PHP' => PHP_BINARY, 'FLEXCRM_RELEASE_EVIDENCE' => $index,
+            'FLEXCRM_ATTEST_ED25519_KEY_FILE' => $keyFile, 'FLEXCRM_ATTEST_KEY_ID' => $key['keyid'], 'TMPDIR' => $this->temp];
+        $gateCommand = [$checkout.'/tools/bin/gate', '--mode=full', '--receipt-out='.$receiptPath];
+        [$code, , $error] = $this->cli($gateCommand, $environment, $checkout, 'bash');
+        self::assertSame(0, $code, $error);
+        $final = json($receiptPath);
+        self::assertTrue($final['release_eligible']);
+        self::assertTrue($final['passed']);
+        self::assertSame(array_fill(0, 12, 'passed'), array_column($final['steps'], 'status'));
+        self::assertSame($preGate['run_id'], $final['run_id']);
+        self::assertSame($release['pre_gate']['sha256'], $final['triple_signoff']['gate_pre_release_sha256']);
+        self::assertSame($preGate, json($this->temp.'/pre-gate.json'));
+        self::assertCount(3, $final['triple_signoff']['reviewers']);
+        $sealed = (new \FlexCrm\Tools\Gate\EvidenceAttestor())->verifyDsseEnvelope(
+            json($final['evidence_attestation']['receipt_dsse_path']), $key['public_key'], $key['keyid'],
+        );
+        self::assertSame($final['triple_signoff']['gate_pre_release_sha256'],
+            $sealed['predicate']['gate_receipt']['triple_signoff']['gate_pre_release_sha256']);
+
+        foreach ([
+            [$checkout.'/tools/bin/gate', '--mode=full', '--receipt-out='.$this->temp.'/pre-gate.json'],
+            [$checkout.'/tools/bin/release-admit', '--evidence='.$index, '--out='.$signoffFile],
+        ] as $invalidOutput) {
+            $runner = $invalidOutput[0] === $gateCommand[0] ? 'bash' : PHP_BINARY;
+            [$code, , $error] = $this->cli($invalidOutput, $environment, $checkout, $runner);
+            self::assertNotSame(0, $code);
+            self::assertStringContainsString('separate path from frozen evidence', $error);
+        }
+        self::assertSame($release['pre_gate']['sha256'], hash_file('sha256', $this->temp.'/pre-gate.json'));
+        self::assertSame($signoff, json($signoffFile));
+
+        $missing = $signoff;
+        unset($missing['reviewers']['architecture_constitution']);
+        writeJson($signoffFile, $missing);
+        self::assertNotSame(0, $this->cli([...$gateCommand, '--signoff-file='.$signoffFile], $environment, $checkout, 'bash')[0]);
+        $failure = json($receiptPath);
+        self::assertFalse($failure['passed']);
+        self::assertFalse($failure['release_eligible']);
+        self::assertSame('failed', $failure['steps'][11]['status']);
+    }
+
+    public function testReleaseAdmitTamper(): void
+    {
+        [$checkout, $release, $env, $signoffFile] = $this->releaseBundle();
+        $index = $this->temp.'/release.json';
+        $preGate = json($this->temp.'/pre-gate.json');
+        $signoff = json($signoffFile);
+        $receipts = json($this->temp.'/batch.json')['receipts'];
+        $command = [$checkout.'/tools/bin/release-admit', '--evidence='.$index];
         [$code, $out, $err] = $this->cli($command, $env);
         self::assertSame(0, $code, $err);
         self::assertSame('live', json_decode($out, true, 512, JSON_THROW_ON_ERROR)['binding_mode']);
+
+        $tampered = $signoff;
+        $tampered['reviewers']['runtime_pg_ast']['signatures'][0]['sig'] = base64_encode(str_repeat('x', 64));
+        writeJson($signoffFile, $tampered);
+        self::assertSame(1, $this->cli($command, $env)[0]);
+        writeJson($signoffFile, $signoff);
+        file_put_contents($this->temp.'/pre-gate.json', "\n", FILE_APPEND);
+        self::assertSame(1, $this->cli($command, $env)[0]);
+        writeJson($this->temp.'/pre-gate.json', $preGate);
         $junit = $this->temp.'/'.json($this->temp.'/'.$receipts[0])['junit_path'];
         foreach ([$junit, $this->temp.'/central.tar', $this->temp.'/central.json'] as $path) {
             $bytes = file_get_contents($path);
@@ -365,10 +622,63 @@ final class GateBehaviorTest extends TestCase
         }
         $path = $this->temp.'/central.json';
         writeJson($path, array_replace(json($path), ['live' => false, 'double' => true]));
-        $release['runtime_evidence'][0] = $bound('central.json');
+        $release['runtime_evidence'][0]['sha256'] = hash_file('sha256', $path);
         writeJson($index, $release);
         $env['FLEXCRM_RELEASE_INDEX_SHA256'] = hash_file('sha256', $index);
         self::assertSame(1, $this->cli($command, $env)[0]);
+    }
+
+    public function testReleaseRefusesAStaleBatchAndSkippedPreGateStepEvenWithANewIndexDigest(): void
+    {
+        [$checkout, $release, $env, $signoffFile] = $this->releaseBundle();
+        $index = $this->temp.'/release.json';
+        $admission = $this->temp.'/admission.json';
+        $command = [$checkout.'/tools/bin/release-admit', '--evidence='.$index, '--out='.$admission];
+        $batchPath = $this->temp.'/batch.json';
+        $batch = json($batchPath);
+        writeJson($batchPath, array_diff_key($batch, array_flip(['purpose', 'candidate_sha', 'discovery_sha256'])));
+        $oldBatch = [$checkout.'/tools/bin/suite', '--batch', '--verify='.$batchPath];
+        self::assertSame(0, $this->cli($oldBatch, $env, $checkout)[0]);
+        self::assertNotSame(0, $this->cli([...$oldBatch, '--purpose=full'], $env, $checkout)[0]);
+        foreach (['purpose' => 'local', 'candidate_sha' => str_repeat('b', 40), 'discovery_sha256' => str_repeat('e', 64)] as $field => $value) {
+            writeJson($batchPath, array_replace($batch, [$field => $value]));
+            $release['batch']['sha256'] = hash_file('sha256', $batchPath);
+            writeJson($index, $release);
+            $env['FLEXCRM_RELEASE_INDEX_SHA256'] = hash_file('sha256', $index);
+            [$code, , $error] = $this->cli($command, $env);
+            self::assertSame(1, $code);
+            self::assertStringContainsString('Release batch must match', $error);
+            self::assertFalse(json($admission)['passed']);
+        }
+
+        writeJson($batchPath, $batch);
+        $release['batch']['sha256'] = hash_file('sha256', $batchPath);
+        $child = $this->temp.'/'.$release['receipts'][0]['path'];
+        $childBytes = file_get_contents($child);
+        file_put_contents($child, $childBytes."\n");
+        $release['receipts'][0]['sha256'] = hash_file('sha256', $child);
+        writeJson($index, $release);
+        $env['FLEXCRM_RELEASE_INDEX_SHA256'] = hash_file('sha256', $index);
+        [$code, , $error] = $this->cli($command, $env);
+        self::assertSame(1, $code);
+        self::assertStringContainsString('Invalid pre-signoff receipt or batch binding', $error);
+        file_put_contents($child, $childBytes);
+        $release['receipts'][0]['sha256'] = hash_file('sha256', $child);
+
+        $prePath = $this->temp.'/pre-gate.json';
+        $preGate = json($prePath);
+        $preGate['steps'][10]['status'] = 'not_applicable';
+        writeJson($prePath, $preGate);
+        $hash = hash_file('sha256', $prePath);
+        $release['pre_gate']['sha256'] = $hash;
+        [$release['review_policy'], $signoff] = ReleaseReviewFixture::sign($env['CANDIDATE_SHA'], $hash);
+        writeJson($signoffFile, $signoff);
+        writeJson($index, $release);
+        $env['FLEXCRM_RELEASE_INDEX_SHA256'] = hash_file('sha256', $index);
+        [$code, , $error] = $this->cli($command, $env);
+        self::assertSame(1, $code);
+        self::assertStringContainsString('Invalid pre-signoff step', $error);
+        self::assertFalse(json($admission)['release_eligible']);
     }
 
     public function testContractsBaselineRejectsCandidateAndTamperedArchive(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Messenger;
 
 use Chatom\Messages\Contracts\Messages;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
@@ -24,9 +25,9 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
         $app = $this->app;
         CellRuntimeBindings::register(
             $app,
-            cell: 'comms',
+            cell: 'messenger',
             peers: ['ai' => (string) getenv('FLEXCRM_AI_WIRE_ORIGIN')],
-            secretsDir: '/run/secrets/comms',
+            secretsDir: '/run/secrets/messenger',
             wirePrefix: 'FlexCrm',
             cells: ['central', 'crm', 'files', 'comms', 'messenger', 'feed', 'ai'],
             controlPlaneCell: 'central',
@@ -35,13 +36,13 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
             scopeModeClaim: 'company_mode',
             gucPrefix: 'flexcrm',
             scopeGucNoun: 'company',
-            searchPath: ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp'],
+            searchPath: ['messenger', 'notifications', 'integration', 'ext', 'pg_temp'],
             envPrefix: 'AUDIT_',
-            scopeDeniedErrorCode: 'audit_scope_denied',
+            scopeDeniedErrorCode: 'messenger_scope_denied',
             assertScopeBound: ScopeBindingValidator::forCell(
                 'flexcrm',
                 'company',
-                ['comms', 'social', 'audit', 'integration', 'ext', 'pg_temp'],
+                ['messenger', 'notifications', 'integration', 'ext', 'pg_temp'],
             ),
             entitlementSignaturePrefix: 'flexcrm:entitlement_snapshot:v1:',
             allowedEntitlementKeys: [
@@ -50,14 +51,15 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
                 'soc.poll_options_max', 'soc.fanout_batch_size', 'audit.retention_days',
             ],
             uncachedEntitlementKeys: ['audit.webhooks.enabled'],
-            entitlementSecretsDir: (string) (getenv('COMMS_ENTITLEMENT_KEY_DIR') ?: '/run/secrets/comms/entitlements'),
-            wireSecretsDir: (string) (getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/comms/wire'),
+            entitlementSecretsDir: self::secretDir('MESSENGER_ENTITLEMENT_KEY_DIR', 'COMMS_ENTITLEMENT_KEY_DIR', '/run/secrets/messenger/entitlements'),
+            wireSecretsDir: self::secretDir('MESSENGER_WIRE_KEY_DIR', 'COMMS_WIRE_KEY_DIR', '/run/secrets/messenger/wire'),
         );
         $app->bind(MessengerSubjectErasureHandler::class, static fn ($app): MessengerSubjectErasureHandler => new MessengerSubjectErasureHandler(
             $app->make(DatabaseManager::class)->connection('pgsql'),
             $app->make(Messages::class),
             $app->make(RealtimeBroker::class),
             static fn (string $accountId, string $subjectId, string $jobId): array => $app->make(RealtimeSessions::class)->revoke($accountId, $subjectId, $jobId),
+            stateGuard: $app->make(StateMachineSqlGuard::class),
         ));
         $app->bind(MessengerErasureWireController::class, static fn ($app): MessengerErasureWireController => new MessengerErasureWireController(
             $app->make(DatabaseManager::class),
@@ -69,5 +71,10 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
 
     public function boot(QueueRegistry $queue): void
     {
+    }
+
+    private static function secretDir(string $primary, string $fallback, string $default): string
+    {
+        return (string) (getenv($primary) ?: getenv($fallback) ?: $default);
     }
 }

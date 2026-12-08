@@ -14,7 +14,7 @@ use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Testing\GuardedPostgresProvisioner;
 use FlexChassis\Testing\PostgresAdmin;

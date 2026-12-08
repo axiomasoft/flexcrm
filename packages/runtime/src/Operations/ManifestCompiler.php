@@ -349,13 +349,10 @@ final readonly class ManifestCompiler
         bool $checkOnly = false,
     ): bool {
         $contractsDir = rtrim($config->contractsOutputDir, '/');
-        $targets = [
-            $config->phpCachePath => $result->phpCacheContent,
-            $contractsDir.'/openapi.yaml' => $result->openApiYaml,
-            $contractsDir.'/wire.json' => $result->wireJson,
-            $contractsDir.'/asyncapi.yaml' => $result->asyncApiYaml,
-            $contractsDir.'/mcp-tools.json' => $result->mcpToolsJson,
-        ];
+        $targets = [$config->phpCachePath => $result->phpCacheContent];
+        foreach ($result->contractFiles() as $fileName => $bytes) {
+            $targets[$contractsDir.'/'.$fileName] = $bytes;
+        }
 
         if ($checkOnly) {
             foreach ($targets as $filePath => $expectedBytes) {
@@ -644,8 +641,18 @@ final readonly class ManifestCompiler
                 throw new RuntimeException(sprintf('Unable to create vertical cache directory "%s".', $cacheDir));
             }
             $phpCode = "<?php\n\ndeclare(strict_types=1);\n\nreturn ".$this->exportPhpValue($compiledPayload, 0).";\n";
-            if (file_put_contents($outputCachePath, $phpCode) === false) {
-                throw new RuntimeException(sprintf('Unable to write vertical registry cache "%s".', $outputCachePath));
+            $temporary = $outputCachePath.'.'.bin2hex(random_bytes(12)).'.tmp';
+            try {
+                if (file_put_contents($temporary, $phpCode) !== strlen($phpCode) || !rename($temporary, $outputCachePath)) {
+                    throw new RuntimeException(sprintf('Unable to write vertical registry cache "%s".', $outputCachePath));
+                }
+            } finally {
+                if (is_file($temporary)) {
+                    unlink($temporary);
+                }
+            }
+            if (function_exists('opcache_invalidate')) {
+                opcache_invalidate($outputCachePath, true);
             }
         }
 

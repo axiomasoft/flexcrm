@@ -61,6 +61,14 @@ parameters:
             - ../../modules/verticals/Construction/src/Presentation/Http/* (?)
 
 services:
+    flexcrm.analysisContainer:
+        create: FlexCrm\Analysis\AnalysisContainer
+        autowired: false
+    flexcrm.analysisAppMakeHelper:
+        create: Larastan\Larastan\ReturnTypes\AppMakeHelper
+        autowired: Larastan\Larastan\ReturnTypes\AppMakeHelper
+        setup:
+            - setContainer(@flexcrm.analysisContainer)
     -
         class: FlexCrm\Analysis\NoControllerInInfrastructureRule
         tags: [phpstan.rules.rule]

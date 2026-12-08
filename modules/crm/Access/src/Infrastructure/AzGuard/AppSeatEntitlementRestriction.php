@@ -59,7 +59,7 @@ final readonly class AppSeatEntitlementRestriction implements Restriction, Filte
 
     public function appliesTo(AccessRequest $request, EvaluationContext $context): bool
     {
-        $entry = $this->catalog?->get($request->permission()->local());
+        $entry = $this->catalog?->entryForKeyOrAlias($request->permission()->local());
 
         return $entry !== null && $entry->requiresAppSeat && $entry->tariffSlot !== null && str_starts_with($entry->tariffSlot, 'app:');
     }
@@ -95,7 +95,7 @@ final readonly class AppSeatEntitlementRestriction implements Restriction, Filte
     private function evaluateDenialReason(AccessRequest $request, EvaluationContext $context): ?string
     {
         $permission = $request->permission()->local();
-        $entry = $this->catalog?->get($permission);
+        $entry = $this->catalog?->entryForKeyOrAlias($permission);
         if ($entry === null || !$entry->requiresAppSeat) {
             return null;
         }

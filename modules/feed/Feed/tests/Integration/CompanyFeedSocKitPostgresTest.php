@@ -18,6 +18,7 @@ use SocKit\Operations\Data\{CommandEnvelope, OperationHandle};
 use SocKit\Operations\OperationHandles;
 use SocKit\Panels\Data\PanelId;
 use SocKit\Posts\Posts;
+use SocKit\Schema\Internal\SnapshotDdl;
 use SocKit\Support\Data\{CommandKey, CommandNamespace, HostEntityRef, ResourceRef, Revision};
 use SocKit\Support\Enums\ResourceKind;
 use SocKit\Surfaces\Contracts\{TargetResolver, TargetWriteFence};
@@ -34,6 +35,10 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
     public function testDoctorIsRegisteredAndRecognizesTheEnforcedFeedPanel(): void
     {
         self::assertSame('enforced', $this->app->make('config')->get('sockit.storage.rls_mode'));
+        [$schema, $physical] = SocKitPanelMigration::compile($this->runtimeConnection());
+        self::assertSame('feed', $physical->location->schema);
+        $ddl = (new SnapshotDdl())->compile($schema->jsonSerialize(), $physical);
+        self::assertEqualsCanonicalizing(array_map(static fn (string $name): string => '"feed"."sck_'.$name.'"', SocKitPanelMigration::TABLES), $ddl['tables']);
         $output = new BufferedOutput();
         $kernel = $this->app->make(\Illuminate\Contracts\Console\Kernel::class);
         $exit = $kernel->call('sockit:doctor', [
@@ -43,6 +48,24 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         self::assertSame(0, $exit, json_encode($report, JSON_THROW_ON_ERROR));
         self::assertSame('configured', $report['status']);
         self::assertSame(FeedPanelProvider::ID, $report['panel']);
+    }
+
+    public function testAudienceReadersRunAsTheirDeclaredDefinerWithAnEmptyScope(): void
+    {
+        $db = $this->runtimeConnection();
+        $row = $db->selectOne(<<<'SQL'
+            SELECT pg_get_userbyid(proowner) AS owner,
+                   feed.can_read_feed_audience_v1(NULL, 'holding.feed', NULL, NULL) AS audience,
+                   feed.feed_department_matches_v1(NULL, NULL, NULL) AS department,
+                   (SELECT count(*) FROM feed.search_feed_ids_v1('feed', 20)) AS posts,
+                   (SELECT count(*) FROM feed.feed_announcement_audience_v1(NULL)) AS recipients
+              FROM pg_proc WHERE oid = 'feed.can_read_feed_audience_v1(uuid,text,ext.ltree,uuid)'::regprocedure
+            SQL);
+        self::assertSame('org_tree_reader', $row->owner);
+        self::assertFalse($row->audience);
+        self::assertFalse($row->department);
+        self::assertSame(0, (int) $row->posts);
+        self::assertSame(0, (int) $row->recipients);
     }
 
     public function testEveryPanelTableHidesAnotherCompanyThroughPdo(): void

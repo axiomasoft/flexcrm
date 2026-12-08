@@ -39,7 +39,13 @@
             "attendance",
             "commerce",
             "mod",
-            "vert_construction"
+            "vert_construction",
+            "settings",
+            "entities",
+            "views",
+            "projects",
+            "boards",
+            "vert_hospitality"
         ],
         "search_path": "org,access,sales,crm,tasks,smart_process,workflows,calendar,attendance,office_ops,commerce,mod,vert_construction,ext,pg_temp",
         "role_prefix": "crm_core",
@@ -86,10 +92,16 @@
         "Calendar",
         "Attendance",
         "Commerce",
-        "VerticalHost"
+        "VerticalHost",
+        "Settings",
+        "EntityDirectory",
+        "SavedViews",
+        "Projects",
+        "Boards"
     ],
     "vertical_modules": [
-        "Construction"
+        "Construction",
+        "Hospitality"
     ],
     "processes": {
         "http": {

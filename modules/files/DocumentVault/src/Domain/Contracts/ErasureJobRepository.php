@@ -96,6 +96,8 @@ interface ErasureJobRepository
      * (2) `pitr_oldest_recoverable_lsn > dek_shred_lsn` AND `NOW() > pitr_safe_after`;
      * (3) live `NOT EXISTS` active LegalHold re-check immediately prior to S3 DeleteObject.
      *
+     * The limit counts leased job items. Each claimed item includes every matching blob pointer.
+     *
      * @return list<array<string, mixed>>
      */
     #[\NoDiscard]

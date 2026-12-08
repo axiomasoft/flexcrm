@@ -623,7 +623,7 @@ final class PlacementResolverTest extends TestCase
                     'delivery_tier' => 'native_vertical',
                     'tariff_slot' => 'app:construction',
                     'database' => ['schema_name' => 'vert_construction'],
-                    'php_entrypoints' => ['module_class' => CompiledVerticalRegistry::class],
+                    'php_entrypoints' => ['module_class' => \FlexCrm\Verticals\Construction\ConstructionModule::class],
                 ],
             ]);
 
@@ -651,11 +651,11 @@ final class PlacementResolverTest extends TestCase
                 self::assertInstanceOf($contractFqcn, $composed[$contractFqcn]);
             }
 
-            // 1. ModuleRegistrar: register() & registered() invoked
+            // The native SDK entry point is not a Laravel service provider.
             $compiled = $boundAdapter->registerCompiledModules();
             self::assertArrayHasKey('construction', $compiled);
-            self::assertTrue($compiled['construction']['packman_registered']);
-            self::assertSame([CompiledVerticalRegistry::class], $registeredProviders);
+            self::assertFalse($compiled['construction']['packman_registered']);
+            self::assertSame([], $registeredProviders);
 
             // 2. ModuleActivationGate: allow then deny
             self::assertTrue($boundAdapter->assertActivationAllowed(self::ACCOUNT_ID, 'construction', 1, null, 'enterprise'));

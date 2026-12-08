@@ -6,9 +6,11 @@ namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class MetaJournalSecurityDefinerSpoofTest extends TestCase
@@ -71,6 +73,72 @@ final class MetaJournalSecurityDefinerSpoofTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('$connection === null');
         LaravelTenantMigrationExecutor::assertMigrationInstanceMatchesManifest($badConn, $entry);
+    }
+
+    public function test_registered_vertical_migrations_match_their_host_schema_and_role(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $manifest = json_decode((string) file_get_contents($root.'/architecture/manifests/tenant-migrations.json'), true, flags: JSON_THROW_ON_ERROR);
+        $modules = json_decode((string) file_get_contents($root.'/architecture/manifests/modules.json'), true, flags: JSON_THROW_ON_ERROR);
+        $byPath = array_column($modules['modules'], null, 'path');
+        $roles = $manifest['role_contours']['crm_core'];
+        $hosts = [];
+        foreach ($manifest['migrations'] as $entry) {
+            if ($entry['cell'] !== 'vertical') {
+                continue;
+            }
+
+            $modulePath = dirname(ManifestValidator::originalPath($entry['path']), 3);
+            self::assertArrayHasKey($modulePath, $byPath);
+            $package = $byPath[$modulePath];
+            $migration = require $root.'/'.$entry['path'];
+            LaravelTenantMigrationExecutor::assertMigrationInstanceMatchesManifest($migration, $entry, $package, $roles);
+            $hosts[$entry['vertical_slug']] = $package['cell'];
+        }
+
+        self::assertSame('crm', $hosts['construction']);
+        self::assertSame('crm', $hosts['hospitality']);
+    }
+
+    #[DataProvider('invalidVerticalOwners')]
+    public function test_vertical_registration_cannot_authorize_another_host_schema_or_phase(
+        array $entryOverrides,
+        array $moduleOverrides,
+        array $roleOverrides,
+    ): void {
+        $root = dirname(__DIR__, 5);
+        $manifest = json_decode((string) file_get_contents($root.'/architecture/manifests/tenant-migrations.json'), true, flags: JSON_THROW_ON_ERROR);
+        $modules = json_decode((string) file_get_contents($root.'/architecture/manifests/modules.json'), true, flags: JSON_THROW_ON_ERROR);
+        $entry = array_find($manifest['migrations'], static fn (array $entry): bool => ($entry['vertical_slug'] ?? '') === 'hospitality');
+        $byPath = array_column($modules['modules'], null, 'path');
+        $modulePath = dirname(ManifestValidator::originalPath($entry['path']), 3);
+        self::assertArrayHasKey($modulePath, $byPath);
+        $module = $byPath[$modulePath];
+        $migration = require $root.'/'.$entry['path'];
+
+        $this->expectException(LogicException::class);
+        LaravelTenantMigrationExecutor::assertMigrationInstanceMatchesManifest(
+            $migration,
+            array_replace($entry, $entryOverrides),
+            array_replace($module, $moduleOverrides),
+            array_replace($manifest['role_contours']['crm_core'], $roleOverrides),
+        );
+    }
+
+    /** @return array<string, array{array<string, mixed>, array<string, mixed>, array<string, mixed>}> */
+    public static function invalidVerticalOwners(): array
+    {
+        return [
+            'foreign journal cell' => [['cell' => 'files'], [], []],
+            'host as journal cell' => [['cell' => 'crm', 'phase' => 'core_cells'], [], []],
+            'core phase' => [['phase' => 'core_cells'], [], []],
+            'other vertical' => [['vertical_slug' => 'construction', 'target_schemas' => ['vert_construction']], [], []],
+            'foreign target' => [['target_schemas' => ['vert_construction']], [], []],
+            'foreign package path' => [[], ['path' => 'modules/verticals/Construction'], []],
+            'core package' => [[], ['kind' => 'core'], []],
+            'foreign host' => [[], ['cell' => 'files'], []],
+            'foreign owner role' => [[], [], ['owner' => 'office_files_owner']],
+        ];
     }
 
     public function test_executor_fails_closed_when_legacy_public_migrations_exists(): void

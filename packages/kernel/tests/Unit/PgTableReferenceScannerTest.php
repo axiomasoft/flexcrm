@@ -60,6 +60,28 @@ final class PgTableReferenceScannerTest extends TestCase
         self::assertNotContains('app_reader', $tableNames);
     }
 
+    public function test_default_privileges_do_not_hide_explicit_grant_and_revoke_table_targets(): void
+    {
+        $result = $this->scanner->scan(<<<'SQL'
+            ALTER DEFAULT PRIVILEGES FOR ROLE cp_owner IN SCHEMA local
+                GRANT SELECT ON TABLES TO cp_runtime;
+            ALTER DEFAULT PRIVILEGES IN SCHEMA local
+                REVOKE GRANT OPTION FOR SELECT ON TABLES FROM cp_runtime;
+            GRANT SELECT ON TABLE "tables" TO cp_runtime;
+            REVOKE SELECT ON TABLE foreign_schema.private_data FROM cp_runtime;
+            SQL);
+
+        self::assertFalse($result['dynamic_sql_unverifiable']);
+        self::assertSame([
+            ['schema' => null, 'table' => 'tables', 'access' => 'DDL'],
+            ['schema' => 'foreign_schema', 'table' => 'private_data', 'access' => 'DDL'],
+        ], $result['tables']);
+        self::assertSame([], $this->scanner->scan(
+            'ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO cp_runtime;',
+        )['tables']);
+        self::assertTrue($this->scanner->scan('GRANT SELECT ON TABLE {relation} TO cp_runtime;')['dynamic_sql_unverifiable']);
+    }
+
     public function test_walks_recursive_and_chained_cte_bodies_and_excludes_cte_names(): void
     {
         $sql = <<<'SQL'

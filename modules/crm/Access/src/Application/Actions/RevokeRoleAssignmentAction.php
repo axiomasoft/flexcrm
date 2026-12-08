@@ -48,7 +48,7 @@ final readonly class RevokeRoleAssignmentAction
                     return [new RoleMutationOutcome(204), null, null];
                 }
                 if (!$this->assignments->tryLockUserAccess($db, $assignment->principal_id)) {
-                    throw AccessControlProblems::fromCode('command_in_progress', 409, true);
+                    throw AccessControlProblems::fromCode('command_in_progress', 409, retryable: true);
                 }
                 $epoch = $this->assignments->revokeAssignment(
                     $db,

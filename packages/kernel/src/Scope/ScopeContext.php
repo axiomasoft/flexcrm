@@ -194,7 +194,7 @@ final readonly class ScopeContext
 
         self::assertValidStatementTimeout($statementTimeoutMs);
 
-        return clone($this, ['statementTimeoutMs' => $statementTimeoutMs]);
+        return \clone($this, ['statementTimeoutMs' => $statementTimeoutMs]);
     }
 
     /** @return list<string|int|null|list<string>|array<string, ?string>> */

@@ -26,12 +26,15 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgInstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgSeededArtifactRepository;
+use FlexChassis\Testing\Verticals\VerticalComplianceSuite;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\PostgresConnection;
 use PDO;
 use PDOException;
+use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -102,6 +105,56 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
     private const string ACCOUNT_B = '0194f3a0-0901-7000-8000-000000000102';
     private const string COMPANY_A = '0194f3a0-0901-7000-8000-000000000103';
     private const string ACTOR_A = '0194f3a0-0901-7000-8000-000000000104';
+
+    #[Test]
+    #[DataProvider('invalidOfflinePolicies')]
+    public function offlineVerticalComplianceRequiresForceAndEveryCommandInitPlan(string $missing, string $message): void
+    {
+        $dir = sys_get_temp_dir().'/vertical-rls-'.bin2hex(random_bytes(6));
+        self::assertTrue(mkdir($dir, 0700));
+        $path = $dir.'/schema.sql';
+        $db = $this->createStub(ConnectionInterface::class);
+        $policies = (new RlsPolicyBuilder($db, 'vert_fixture'))->applyVerticalPolicies(
+            schema: 'vert_fixture',
+            table: 'records',
+            verticalSlug: 'fixture',
+            runtimeRole: 'tenant_runtime',
+            execute: false,
+        );
+        try {
+            $ddl = "CREATE TABLE vert_fixture.records (id uuid);\n".implode("\n", $policies);
+            if ($missing === 'FORCE') {
+                $ddl = str_replace('FORCE ROW LEVEL SECURITY', 'NO FORCE ROW LEVEL SECURITY', $ddl);
+            } else {
+                $ddl = preg_replace('/(AS RESTRICTIVE FOR SELECT [^;]*?)\bUSING \([^;]*;/', '$1USING (true);', $ddl);
+            }
+            self::assertNotFalse(file_put_contents($path, $ddl));
+            $suite = new class('testCompliance03FourPlusFourInitPlanRls', $dir) extends VerticalComplianceSuite {
+                public function __construct(string $name, private readonly string $dir) { parent::__construct($name); }
+                protected function verticalSlug(): string { return 'fixture'; }
+                protected function verticalMigrationDirectory(): string { return $this->dir; }
+                protected function verticalSourceDirectory(): string { return $this->dir; }
+                protected function verticalManifestPath(): string { return ''; }
+                protected function attemptAppEntryAsOwnerWithoutPersonalSeat(): int { return 403; }
+            };
+
+            $this->expectException(AssertionFailedError::class);
+            $this->expectExceptionMessage($message);
+            $suite->testCompliance03FourPlusFourInitPlanRls();
+        } finally {
+            unlink($path);
+            rmdir($dir);
+        }
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function invalidOfflinePolicies(): array
+    {
+        return [
+            'force disabled' => ['FORCE', 'must FORCE RLS'],
+            'missing select InitPlan' => ['SELECT', 'four RESTRICTIVE InitPlan policies'],
+        ];
+    }
 
     #[Test]
     public function installAndUpgradeSucceedUnderCrmCoreRuntime(): void

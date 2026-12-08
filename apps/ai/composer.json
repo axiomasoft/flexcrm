@@ -13,6 +13,7 @@
         "axiomasoft/controllm": "0.1.0",
         "axiomasoft/controllm-contracts": "0.1.0",
         "axiomasoft/flex-sdk": "1.0.0",
+        "axiomasoft/flex-wire": "^1.0",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",
@@ -404,5 +405,11 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Ai\\Providers\\": "app/Providers/",
+            "FlexCrm\\Ai\\Tenancy\\": "app/Tenancy/"
+        }
+    }
 }

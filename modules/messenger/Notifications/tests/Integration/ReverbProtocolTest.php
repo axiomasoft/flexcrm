@@ -7,20 +7,90 @@ namespace FlexCrm\Modules\Notifications\Tests\Integration;
 use Chatom\Spaces\Contracts\TenantContext;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\FlexCrmChannelNamer;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
+use FlexCrm\Modules\Notifications\Infrastructure\NotificationsServiceProvider;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\SignedInConnections;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\TenantPusherEvents;
+use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
+use Illuminate\Foundation\Application as LaravelApplication;
 use Laravel\Reverb\Application;
 use Laravel\Reverb\Contracts\Connection;
 use Laravel\Reverb\Contracts\WebSocketConnection;
-use Laravel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
-use Laravel\Reverb\Protocols\Pusher\PusherPubSubIncomingMessageHandler;
+use Laravel\Reverb\Protocols\Pusher\Managers\ArrayChannelManager;
+use Laravel\Reverb\Protocols\Pusher\MetricsHandler;
+use Laravel\Reverb\ServerProviderManager;
+use Laravel\Reverb\Servers\Reverb\Contracts\PubSubIncomingMessageHandler;
+use Laravel\Reverb\Servers\Reverb\Publishing\RedisClientFactory;
+use Laravel\Reverb\Servers\Reverb\Publishing\RedisPubSubProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\Loop;
+use React\EventLoop\LoopInterface;
+use React\EventLoop\StreamSelectLoop;
+use React\Promise\PromiseInterface;
+
+use function React\Promise\resolve;
 
 #[Group('reverb')]
 final class ReverbProtocolTest extends TestCase
 {
+    private Container $previousContainer;
+    private LoopInterface $previousLoop;
+    private LaravelApplication $app;
+
+    protected function setUp(): void
+    {
+        $this->previousContainer = Container::getInstance();
+        $this->previousLoop = Loop::get();
+        // Keep the signed socket's one-hour disconnect timer on the test's own loop.
+        Loop::set(new StreamSelectLoop());
+        $this->app = new LaravelApplication();
+        $this->app->register(NotificationsServiceProvider::class);
+    }
+
+    protected function tearDown(): void
+    {
+        Container::setInstance($this->previousContainer);
+        Loop::set($this->previousLoop);
+    }
+
+    public function testScalingMetricsResolveAfterBothSubscriberReplies(): void
+    {
+        $config = new Repository();
+        $config->set('reverb.servers.reverb.scaling.enabled', true);
+        $this->app->instance('config', $config);
+        $handler = $this->app->make(PubSubIncomingMessageHandler::class);
+        $redis = $this->getMockBuilder(RedisPubSubProvider::class)
+            ->setConstructorArgs([new RedisClientFactory(), $handler, 'test-reverb'])
+            ->onlyMethods(['publish'])->getMock();
+        $sent = [];
+        $redis->expects(self::exactly(2))->method('publish')->willReturnCallback(static function (array $event) use (&$sent): PromiseInterface {
+            $sent[] = $event;
+
+            return resolve(2);
+        });
+        $metrics = new MetricsHandler(new ServerProviderManager($this->app), new ArrayChannelManager(), $redis);
+        $this->app->instance(MetricsHandler::class, $metrics);
+        $application = new Application('messenger', 'test-key', 'test-secret', 30, 60, ['localhost'], 10000);
+        $channels = null;
+        $metrics->gather($application, 'channels')->then(static function (array $result) use (&$channels): void {
+            $channels = $result;
+        });
+
+        $observedRequest = null;
+        $handler->listen('metrics', static function (array $event) use (&$observedRequest): void {
+            $observedRequest = $event;
+        });
+        $handler->handle(json_encode($sent[0], JSON_THROW_ON_ERROR));
+        self::assertSame($sent[0], $observedRequest);
+        $handler->handle(json_encode($sent[1], JSON_THROW_ON_ERROR)); // Local node has no channels.
+        self::assertNull($channels);
+        $peerReply = ['type' => $sent[1]['type'], 'payload' => ['remote-channel' => ['subscription_count' => 1]]];
+        $handler->handle(json_encode($peerReply, JSON_THROW_ON_ERROR));
+        self::assertSame($peerReply['payload'], $channels);
+        $handler->handle(json_encode($peerReply, JSON_THROW_ON_ERROR)); // The completed request has stopped listening.
+    }
+
     public function testUnsignedSocketCannotSubscribeAndSignedSocketCanBeTerminatedBeforeSubscribing(): void
     {
         $actor = '018f1500-1234-7000-8000-000000000002';
@@ -87,17 +157,10 @@ final class ReverbProtocolTest extends TestCase
         self::assertCount(2, $socket->frames);
         self::assertSame('pusher:signin_success', $socket->frames[1]['event']);
 
-        $original = Container::getInstance();
-        $container = new Container();
-        $container->instance(ChannelManager::class, $manager);
-        Container::setInstance($container);
-        try {
-            (new PusherPubSubIncomingMessageHandler())->handle(json_encode([
-                'type' => 'terminate', 'application' => serialize($application), 'payload' => ['user_id' => $user],
-            ], JSON_THROW_ON_ERROR));
-        } finally {
-            Container::setInstance($original);
-        }
+        $this->app->instance(SignedInConnections::class, $manager);
+        $this->app->make(PubSubIncomingMessageHandler::class)->handle(json_encode([
+            'type' => 'terminate', 'application' => serialize($application), 'payload' => ['user_id' => $user],
+        ], JSON_THROW_ON_ERROR));
         self::assertSame(1, $socket->terminated);
         $manager->unsubscribeFromAll($socket);
     }

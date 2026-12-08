@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1422569b7451842c4f0f159f518fc998",
+    "content-hash": "f0f3e3eb9e58b538125cdcdb239587ef",
     "packages": [
         {
             "name": "axiomasoft/azguard",
@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/core",
-                "reference": "7c1adcc81a3577e747c29b7d9f48f34329d75d72"
+                "reference": "7747acd5d6609f2512a2703fa2ac7d789517ed75"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -29,7 +29,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "suggest": {
                 "dragonmantank/cron-expression": "Required to validate cron expressions and run Laravel scheduled maintenance without laravel/framework."
@@ -124,7 +124,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/audit",
-                "reference": "65aac58a70459ea182acd56459c135a77f4bf341"
+                "reference": "423f99c856f5cda0456ef9cd1e8fcd0f4d0288ca"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -136,7 +136,7 @@
                 "illuminate/database": "^13.0",
                 "illuminate/filesystem": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -198,7 +198,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/scopes",
-                "reference": "2eeddae9626f0ca7a0cc7f3c48867e0b0f24c480"
+                "reference": "b76fde48e6391f1b8b4a67a797c63363e82fa31c"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -206,7 +206,7 @@
                 "axiomasoft/packman-plugins": "^0.1.1",
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1163,7 +1163,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
+                "reference": "1590028b09bcfd8ebfaf08ba8165b762b9e72bc6"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -1182,6 +1182,9 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "suggest": {
+                "axiomasoft/flex-testing": "Enforces destructive database guards when the host configures a test guard prefix."
             },
             "type": "library",
             "autoload": {
@@ -1245,7 +1248,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
+                "reference": "5f5fc7421d7108f5dc8c621c86d7b1eb629bac59"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -1264,7 +1267,14 @@
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
-                }
+                },
+                "files": [
+                    "src/Jcs/DuplicateJsonKeyException.php",
+                    "src/Jcs/JsonObject.php",
+                    "src/Jcs/StreamingJsonLexer.php",
+                    "src/Jcs/JcsDigest.php",
+                    "src/Jcs/JcsCanonicalizer.php"
+                ]
             },
             "autoload-dev": {
                 "psr-4": {
@@ -2267,7 +2277,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Access",
-                "reference": "08e90ea096510289f411505776e5e04dcb634556"
+                "reference": "3f5272abe76de4973be67f942a9272a9c4082fa0"
             },
             "require": {
                 "axiomasoft/azguard": "2.0.0",
@@ -2280,6 +2290,7 @@
                 "axiomasoft/tenant": "1.0.0",
                 "axiomasoft/tenant-laravel": "1.0.0",
                 "brick/math": "^1.0",
+                "flexcrm/mod-organization": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2308,7 +2319,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Attendance",
-                "reference": "1876828e395b28edf0efd3345d877ef3533d10fa"
+                "reference": "55db93b0e905b7810d4f53c5f6ce7d376970c301"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2317,6 +2328,8 @@
                 "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-sodium": "*",
+                "flexcrm/mod-calendar": "^0.1",
+                "flexcrm/mod-tasks": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2381,7 +2394,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Calendar",
-                "reference": "18c2ed9a5dfaf43c9f735b7e2a4336caeb92c2e8"
+                "reference": "534fd9d06e0122e06dfaecc24f5a082b89bb82cc"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2391,6 +2404,10 @@
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-curl": "*",
                 "ext-sodium": "*",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-sales": "^0.1",
+                "flexcrm/mod-saved-views": "^0.1",
+                "flexcrm/mod-tasks": "^0.1",
                 "guzzlehttp/guzzle": "^7.0 || ^8.0",
                 "laravel/framework": "^13.44",
                 "php": "^8.6",
@@ -2423,7 +2440,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Commerce",
-                "reference": "cadb85ea2fa26f279f4743f8934b4972b22deb1d"
+                "reference": "5eb071f64269622f9dc3465a85f48220ee468e49"
             },
             "require": {
                 "axiomasoft/commerz": "0.1.0",
@@ -2434,6 +2451,9 @@
                 "axiomasoft/flex-wire": "^1.0",
                 "brick/math": "^1.0",
                 "ext-mbstring": "*",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
+                "flexcrm/mod-sales": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2498,12 +2518,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Organization",
-                "reference": "cd5f85fda0ecc09fc1a7c1410856334ee968d44e"
+                "reference": "f1d6310c3afaa8de1c32952adf54ae8047dd608a"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/packman-plugins": "0.1.2",
                 "axiomasoft/tenant": "1.0.0",
@@ -2570,7 +2591,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Sales",
-                "reference": "2cdf32573554a933a584568b6719bdf416200b02"
+                "reference": "522f74dc2ce29590e8365dcd960317d87ccbc769"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2579,6 +2600,8 @@
                 "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-mbstring": "*",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2608,7 +2631,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/SavedViews",
-                "reference": "e980fab426e52890d82d013e9ae5e15e42146e59"
+                "reference": "be5e5d999422cd7c06d08c5d8af3b15dd1cc5a5a"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2616,6 +2639,7 @@
                 "axiomasoft/flex-runtime": "^1.0",
                 "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "flexcrm/mod-access": "^0.1",
                 "php": "^8.6"
             },
             "type": "library",
@@ -2644,13 +2668,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Settings",
-                "reference": "9251e611d2ff7adadaac7f61364a2f150d97e79a"
+                "reference": "acd268c2cc37efa5f4720d5bc9d89413e01c57bf"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
                 "axiomasoft/flex-sdk": "^1.0",
                 "ext-sodium": "*",
+                "flexcrm/mod-organization": "^0.1",
                 "opis/json-schema": "^2.6",
                 "php": "^8.6"
             },
@@ -2680,7 +2705,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/SmartProcesses",
-                "reference": "b550eb81835aa6cfd062490468b516722805e75f"
+                "reference": "a48b270a3ccf469b64a487402de9d3f6a1dd8d79"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2690,6 +2715,9 @@
                 "axiomasoft/flex-wire": "^1.0",
                 "brick/math": "^1.0",
                 "ext-mbstring": "*",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-tasks": "^0.1",
+                "flexcrm/mod-workflows": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2719,7 +2747,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Tasks",
-                "reference": "c31052284078163fb95dd4f976996ea35cf83106"
+                "reference": "52986f86cbe91b788a73a5295138d4f8304e74b6"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2731,6 +2759,8 @@
                 "axiomasoft/tenant": "1.0.0",
                 "axiomasoft/tenant-laravel": "1.0.0",
                 "brick/math": "^1.0",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
                 "flexcrm/mod-saved-views": "*@dev",
                 "laravel/framework": "^13.44",
                 "php": "^8.6",
@@ -2761,17 +2791,20 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/VerticalHost",
-                "reference": "3ce9c3ad784ee9ff11d3cfeefc9b36ad2d61557a"
+                "reference": "db3199669d3f40f4b3b4e73c702e2594316cf63b"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
                 "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/packman": "0.1.2",
                 "axiomasoft/packman-modules": "0.1.2",
                 "axiomasoft/packman-panels": "0.1.2",
                 "axiomasoft/packman-plugins": "0.1.2",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
                 "opis/json-schema": "^2.6",
                 "php": "^8.6"
             },
@@ -2801,7 +2834,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Workflows",
-                "reference": "e03e3e3d36a4341e7e6b3882666acc7426f02e0c"
+                "reference": "e34c0ec52c7cc5a7833271ce4372b2d6b3b2d5ec"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2811,6 +2844,9 @@
                 "axiomasoft/flex-wire": "^1.0",
                 "brick/math": "^1.0",
                 "ext-mbstring": "*",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
+                "flexcrm/mod-tasks": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2843,15 +2879,25 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/verticals/Construction",
-                "reference": "5b9796fae44cf5152b8d08d85483e7360ba4f051"
+                "reference": "c2f8d2893063a2f0785478e6ed158b11196eaa5f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "1.0.0",
+                "axiomasoft/flex-runtime": "1.0.0",
                 "axiomasoft/flex-sdk": "1.0.0",
+                "axiomasoft/flex-wire": "1.0.0",
+                "axiomasoft/packman-modules": "0.1.2",
                 "brick/math": "^1.0",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-vertical-host": "^0.1 || ^1.0",
                 "php": "^8.6"
             },
-            "type": "library",
+            "type": "packman-module",
+            "extra": {
+                "packman": {
+                    "module": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionVerticalModule"
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "FlexCrm\\Verticals\\Construction\\": "src/"
@@ -2877,7 +2923,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/verticals/Hospitality",
-                "reference": "0e6076bfc30b8966b15bde92b63489fb4249150c"
+                "reference": "8c23892828955780b7b7a42709cf3c3eb025abfe"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2885,12 +2931,7 @@
                 "brick/math": "^1.0",
                 "php": "^8.6"
             },
-            "type": "packman-module",
-            "extra": {
-                "packman": {
-                    "module": "FlexCrm\\Verticals\\Hospitality\\HospitalityModule"
-                }
-            },
+            "type": "library",
             "autoload": {
                 "psr-4": {
                     "FlexCrm\\Verticals\\Hospitality\\": "src/"

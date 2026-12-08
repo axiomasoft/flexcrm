@@ -12,7 +12,7 @@ final readonly class TaskTemplateTree
     public array $nodes;
 
     /** @param list<array<string, mixed>> $input */
-    public function __construct(array $input)
+    public function __construct(array $input, public bool $usesWorkdayOffsets = false)
     {
         if (count($input) < 1 || count($input) > 100) {
             throw self::bounds();

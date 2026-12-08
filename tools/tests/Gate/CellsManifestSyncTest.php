@@ -117,6 +117,22 @@ final class CellsManifestSyncTest extends TestCase
         $installer->installSql(roleToCellMap: []);
     }
 
+    public function testSyncCellsRejectsAnUnregisteredInstalledModule(): void
+    {
+        $fixture = $this->createMinimalSyncFixture();
+        $path = $fixture.'/architecture/manifests/modules.json';
+        $manifest = json($path);
+        $manifest['modules'] = array_values(array_filter($manifest['modules'],
+            static fn (array $module): bool => $module['id'] !== 'Boards'));
+        writeJson($path, $manifest);
+
+        [$code, , $error] = $this->runPhp([ROOT.'/tools/bin/sync-cells', '--check', '--root='.$fixture]);
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString("Local Composer package 'modules/crm/Boards' is missing", $error);
+        self::assertStringContainsString('apps/crm/composer.json module requirements', $error);
+        self::assertStringContainsString('apps/crm/service.json modules', $error);
+    }
+
     public function testFeedAndMessengerDatabasesAndSecretsAreStrictlyIsolated(): void
     {
         $feedDb = (string) file_get_contents(ROOT.'/apps/feed/config/database.php');
@@ -178,10 +194,16 @@ final class CellsManifestSyncTest extends TestCase
             mkdir($dst."/apps/{$c}/config", 0700, true);
             mkdir($dst."/contracts/{$c}", 0700, true);
             copy(ROOT."/apps/{$c}/service.json", $dst."/apps/{$c}/service.json");
+            copy(ROOT."/apps/{$c}/composer.json", $dst."/apps/{$c}/composer.json");
             if (is_file(ROOT."/apps/{$c}/config/runtime.php")) {
                 copy(ROOT."/apps/{$c}/config/runtime.php", $dst."/apps/{$c}/config/runtime.php");
             }
             copy(ROOT."/tools/deptrac/modules-{$c}.yaml", $dst."/tools/deptrac/modules-{$c}.yaml");
+        }
+        foreach (glob(ROOT.'/modules/*/*/composer.json') as $file) {
+            $target = $dst.substr($file, strlen(ROOT));
+            mkdir(dirname($target), 0700, true);
+            copy($file, $target);
         }
         foreach ([
             'architecture/manifests/cells.json',

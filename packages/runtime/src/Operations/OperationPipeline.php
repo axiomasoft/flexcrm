@@ -51,6 +51,7 @@ final readonly class OperationPipeline
         private int $minReceiverBudgetMs = self::MIN_RECEIVER_BUDGET_MS,
         private ?LoggerInterface $logger = null,
         private FieldProjectionHook $fieldProjectionHook = new NullFieldProjectionHook(),
+        private ?Closure $withinTenantScope = null,
     ) {
         if ($this->minReceiverBudgetMs < self::MIN_RECEIVER_BUDGET_MS) {
             throw new InvalidArgumentException(sprintf(
@@ -79,6 +80,16 @@ final readonly class OperationPipeline
         $input = $this->bindTransportParameters($spec, $envelope, $decoded);
         $this->hooks->schemaValidator($input, $spec->inputSchema);
 
+        $idempotencyKey = $spec->mutation ? $envelope->idempotencyKey : null;
+        if ($spec->mutation && $idempotencyKey === null && str_starts_with($spec->idempotencyPolicy, 'required_')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'protocol.idempotency_key_required',
+                detail: 'This operation requires an idempotency key.',
+                httpStatusOverride: 400,
+            );
+        }
+
         $resolvedScope = $this->hooks->scopeResolver($envelope, $spec);
         $scope = $resolvedScope->withStatementTimeoutMs(self::statementBudgetMs($remainingMs, $spec));
 
@@ -98,7 +109,6 @@ final readonly class OperationPipeline
         $this->fieldProjectionHook->assertInputWritable($spec, $input, $context);
         ExternalIoGuard::assertOutsideTransaction($db, 'operation_pipeline.tx0');
 
-        $idempotencyKey = $spec->mutation ? $envelope->idempotencyKey : null;
         $digest = $idempotencyKey === null
             ? null
             : JcsDigest::ofCanonical($this->jcs->canonicalizeValue($input))->value;
@@ -109,9 +119,11 @@ final readonly class OperationPipeline
             $outcome = TenantSqlTransaction::run(
                 $db,
                 $scope,
-                fn (ConnectionInterface $tx, ScopeContext $txScope): array => $this->runTransactional(
-                    $tx, $txScope, $spec, $envelope, $input, $context, $idempotencyKey, $digest,
-                ),
+                function (ConnectionInterface $tx, ScopeContext $txScope) use ($spec, $envelope, $input, $context, $idempotencyKey, $digest): array {
+                    $work = fn (): array => $this->runTransactional($tx, $txScope, $spec, $envelope, $input, $context, $idempotencyKey, $digest);
+
+                    return $this->withinTenantScope === null ? $work() : ($this->withinTenantScope)($tx, $txScope, $work);
+                },
                 readOnly: ! $spec->mutation,
             );
         } else {

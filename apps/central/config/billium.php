@@ -9,7 +9,8 @@ if (!in_array($environment, ['test', 'live'], true)) {
 
 return [
     'environment' => $environment,
-    'connection' => 'control_plane',
+    'connection' => 'billing',
+    'schema' => 'billing',
     'outbox' => ['maintenance_connection' => 'billing_outbox_maintenance'],
     'modules' => [
         'composition' => 'standalone-billium',

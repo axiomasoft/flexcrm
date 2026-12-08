@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Provisioning;
 
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTenantCatalogInitializer;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
@@ -36,8 +37,10 @@ final readonly class GrantsApplier
     /**
      * Step 2 of `flexcrm:template:build`: locks down `public` (V3 Level-3 guard),
      * installs required extensions into `ext`, and grants migrator CONNECT + schema bootstrap rights.
+     *
+     * @param array{protocol: string, owner_id: string, resource_ref: string, incarnation: string, recovery_generation: string}|null $templateMarker
      */
-    public function bootstrapDatabaseHygieneAndExtensions(PDO $dbaPdo, string $database): void
+    public function bootstrapDatabaseHygieneAndExtensions(PDO $dbaPdo, string $database, ?array $templateMarker = null): void
     {
         if ($dbaPdo->inTransaction()) {
             throw new RuntimeException('bootstrapDatabaseHygieneAndExtensions() must run outside an active transaction.');
@@ -87,32 +90,39 @@ final readonly class GrantsApplier
                 }
             }
 
-            // Provision singleton `public.tenant_binding` under DBA bootstrap (owned by crm_core_owner)
-            // before `REVOKE CREATE ON SCHEMA public FROM PUBLIC` blocks unprivileged DDL in `public`.
-            $dbaPdo->exec(<<<'SQL'
-                CREATE TABLE IF NOT EXISTS public.tenant_binding (
-                    binding_id              smallint    PRIMARY KEY DEFAULT 1 CHECK (binding_id = 1),
-                    plane_kind              text        NOT NULL CHECK (plane_kind IN ('tenant_template', 'tenant_data')),
-                    account_id              uuid        NULL,
-                    incarnation             bigint      NOT NULL DEFAULT 1 CHECK (incarnation >= 1),
-                    recovery_generation     bigint      NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
-                    resource_ref            text        NOT NULL CHECK (
-                        (plane_kind = 'tenant_template' AND account_id IS NULL AND resource_ref ~ '^template:template_flexcrm_v[0-9]+$') OR
-                        (plane_kind = 'tenant_data'     AND account_id IS NOT NULL AND resource_ref = 'account:' || account_id::text)
-                    ),
-                    template_version        integer     NOT NULL CHECK (template_version >= 1),
-                    schema_digest           char(64)    NOT NULL CHECK (schema_digest ~ '^[0-9a-f]{64}$'),
-                    schema_digest_signature text        NULL,
-                    signing_kid             text        NULL,
-                    legal_hold_active       boolean     NOT NULL DEFAULT false,
-                    bound_at                timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
-                    updated_at              timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
-                );
-                ALTER TABLE public.tenant_binding OWNER TO crm_core_owner;
-                REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC;
-                SQL);
-            $bindingReaders = $this->quotedAllTenantRuntimeWorkerMaintenance().', org_tree_reader, flexcrm_archiver, flexcrm_replicator, cp_maintenance';
-            $dbaPdo->exec("GRANT SELECT ON TABLE public.tenant_binding TO {$bindingReaders}");
+            if ($templateMarker !== null) {
+                StagingTenantCatalogInitializer::createBinding($dbaPdo, $templateMarker, signed: true);
+                // The immutable bootstrap migration grants its marker readers as crm_core_owner.
+                // The builder returns the relation to its control-plane owner before publication.
+                $dbaPdo->exec('ALTER TABLE public.tenant_binding OWNER TO crm_core_owner');
+            } else {
+                // Provision singleton `public.tenant_binding` under DBA bootstrap (owned by crm_core_owner)
+                // before `REVOKE CREATE ON SCHEMA public FROM PUBLIC` blocks unprivileged DDL in `public`.
+                $dbaPdo->exec(<<<'SQL'
+                    CREATE TABLE IF NOT EXISTS public.tenant_binding (
+                        binding_id              smallint    PRIMARY KEY DEFAULT 1 CHECK (binding_id = 1),
+                        plane_kind              text        NOT NULL CHECK (plane_kind IN ('tenant_template', 'tenant_data')),
+                        account_id              uuid        NULL,
+                        incarnation             bigint      NOT NULL DEFAULT 1 CHECK (incarnation >= 1),
+                        recovery_generation     bigint      NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
+                        resource_ref            text        NOT NULL CHECK (
+                            (plane_kind = 'tenant_template' AND account_id IS NULL AND resource_ref ~ '^template:template_flexcrm_v[0-9]+$') OR
+                            (plane_kind = 'tenant_data'     AND account_id IS NOT NULL AND resource_ref = 'account:' || account_id::text)
+                        ),
+                        template_version        integer     NOT NULL CHECK (template_version >= 1),
+                        schema_digest           char(64)    NOT NULL CHECK (schema_digest ~ '^[0-9a-f]{64}$'),
+                        schema_digest_signature text        NULL,
+                        signing_kid             text        NULL,
+                        legal_hold_active       boolean     NOT NULL DEFAULT false,
+                        bound_at                timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+                        updated_at              timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
+                    );
+                    ALTER TABLE public.tenant_binding OWNER TO crm_core_owner;
+                    REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC;
+                    SQL);
+                $bindingReaders = $this->quotedAllTenantRuntimeWorkerMaintenance().', org_tree_reader, flexcrm_archiver, flexcrm_replicator, cp_maintenance';
+                $dbaPdo->exec("GRANT SELECT ON TABLE public.tenant_binding TO {$bindingReaders}");
+            }
 
             $dbaPdo->commit();
         } catch (Throwable $e) {
@@ -186,51 +196,22 @@ final readonly class GrantsApplier
                     $dbaPdo->exec("GRANT USAGE, CREATE ON SCHEMA {$qSchema} TO {$qOwner}, {$qMigrator}");
                     $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA {$qSchema} FROM PUBLIC");
 
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE ALL ON TABLES FROM PUBLIC");
+                    $dbaPdo->exec("REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} FROM {$qRuntime}, {$qWorker}");
+                    $dbaPdo->exec("GRANT MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} TO {$qMaint}");
+
+                    // Module migrations grant data access per table or column. Broad DML here would
+                    // undo field protection, WORM rules and the boundaries around package tables.
                     if ($schema === 'meta') {
-                        // Zero privileges on `meta` for any runtime/worker role (`ADR-N34`, V8)
                         $migrators = implode(', ', array_map(ClusterRoleCatalog::quoteIdent(...), ClusterRoleCatalog::TENANT_MIGRATOR_ROLES));
-                        $dbaPdo->exec("GRANT USAGE ON SCHEMA meta TO {$migrators}, crm_core_maintenance");
-                        $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA meta FROM ".$this->quotedAllTenantRuntimeWorker());
-                        $dbaPdo->exec('GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA meta TO crm_core_maintenance');
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA meta REVOKE ALL ON TABLES FROM PUBLIC");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA meta GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO crm_core_maintenance");
-                        $hardened[] = $schema;
-                        continue;
-                    }
-
-                    $dbaPdo->exec("GRANT USAGE ON SCHEMA {$qSchema} TO {$qMaint}, {$qRuntime}, {$qWorker}, flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("GRANT SELECT ON ALL TABLES IN SCHEMA {$qSchema} TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("GRANT SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("REVOKE USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA {$qSchema} FROM flexcrm_archiver");
-
-                    if ($schema === 'audit') {
-                        // WORM posture: SELECT + INSERT only for runtime/worker; MAINTAIN for maintenance
-                        $dbaPdo->exec("REVOKE UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA audit FROM {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA audit TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT, MAINTAIN ON ALL TABLES IN SCHEMA audit TO {$qMaint}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit REVOKE ALL ON TABLES FROM PUBLIC");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit GRANT SELECT, INSERT ON TABLES TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit GRANT SELECT, INSERT, MAINTAIN ON TABLES TO {$qMaint}");
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA meta TO {$migrators}, {$qMaint}");
+                        $dbaPdo->exec('REVOKE ALL ON ALL TABLES IN SCHEMA meta FROM '.$this->quotedAllTenantRuntimeWorker());
                     } elseif ($schema === 'integration') {
-                        $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA integration FROM {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA integration TO {$qMaint}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA integration REVOKE ALL ON TABLES FROM PUBLIC, {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA integration GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO {$qMaint}");
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA integration TO {$qMaint}, {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec('REVOKE ALL ON ALL TABLES IN SCHEMA integration FROM '.$this->quotedAllTenantRuntimeWorker());
                     } else {
-                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {$qSchema} TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("REVOKE TRUNCATE, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} FROM {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} TO {$qMaint}");
-                        $dbaPdo->exec("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$qRuntime}, {$qWorker}, {$qMaint}");
-
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE ALL ON TABLES FROM PUBLIC");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO {$qMaint}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$qRuntime}, {$qWorker}, {$qMaint}");
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA {$qSchema} TO {$qMaint}, {$qRuntime}, {$qWorker}");
                     }
-
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
 
                     $hardened[] = $schema;
                 }

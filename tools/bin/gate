@@ -6,14 +6,21 @@ PHP_BIN="${FLEXCRM_GATE_PHP:-php}"
 requested=pr-fast
 receipt=''
 files_from=''
+signoff_args=()
 for arg in "$@"; do
   case "$arg" in
-    --mode=local|--mode=pr-fast|--mode=full|--mode=nightly) requested="${arg#*=}" ;;
+    --mode=local|--mode=pr-fast|--mode=pre-signoff|--mode=full|--mode=nightly) requested="${arg#*=}" ;;
     --receipt-out=*) receipt="${arg#*=}" ;;
+    --signoff-file=?*) signoff_args+=("$arg") ;;
     --files-from=*) files_from="${arg#*=}" ;;
     *) printf 'Unknown gate option %s\n' "$arg" >&2; exit 2 ;;
   esac
 done
+
+if (( ${#signoff_args[@]} )) && [[ "$requested" != full && "$requested" != nightly ]]; then
+  printf '%s\n' '--signoff-file requires full or nightly release admission' >&2
+  exit 2
+fi
 
 if [[ "$requested" == local || "$requested" == pr-fast ]]; then
   FLEXCRM_PROFILE="${FLEXCRM_PROFILE:-m1-mvp}"
@@ -33,6 +40,9 @@ work="$(mktemp -d)"
 receipt="${receipt:-$work/gate.json}"
 state="$work/state.json"
 all_cells='["central","crm","files","messenger","feed","ai"]'
+if [[ -f "$receipt" && ( "$requested" == full || "$requested" == nightly ) ]]; then
+  "$PHP_BIN" -r 'require "tools/bin/release-admit"; \FlexCrm\Gate\cli(fn () => \FlexCrm\Gate\guardReleaseOutput($argv[1]));' "$receipt"
+fi
 
 # Fast local contour (<2s): syntax + JSON/YAML validation + S17/naming check on changed files ONLY
 if [[ "$requested" == local ]]; then
@@ -80,29 +90,12 @@ else
 fi
 
 export FLEXCRM_GATE_MODE="$requested"
-release_eligible=false
-if [[ "$requested" == full || "$requested" == nightly ]]; then
-  release_eligible=true
-fi
-
+# Use the verifier's ordered inventory when freezing a receipt.
+steps="$("$PHP_BIN" -r 'require "tools/bin/release-admit"; echo json_encode(\FlexCrm\Gate\GATE_STEPS, JSON_THROW_ON_ERROR);')"
 jq -n --arg profile "$FLEXCRM_PROFILE" --arg sha "$CANDIDATE_SHA" --arg run "$FLEXCRM_TEST_RUN_ID" \
-  --arg mode "$requested" --argjson release_eligible "$release_eligible" --argjson impact "$impact_json" '
-  {profile:$profile,candidate_sha:$sha,run_id:$run,mode:$mode,release_eligible:$release_eligible,
-   cells:$impact.cells,passed:false,
-   steps: ([
-     "runtime-preflight",
-     "orphan-tests-guard",
-     "workspace-and-prod-doctor",
-     "composer-deps",
-     "deptrac-arch",
-     "phpstan-and-facts",
-     "contract-parity",
-     "unit-tests-100pct",
-     "db-template-and-rls",
-     "live-tests-100pct",
-     "compliance-and-security-suites",
-     "evidence-attest"
-   ] | to_entries | map({step:(.key+1),name:.value,status:"pending"}))}
+  --arg mode "$requested" --argjson steps "$steps" --argjson impact "$impact_json" '
+  {profile:$profile,candidate_sha:$sha,run_id:$run,mode:$mode,purpose:$mode,release_eligible:false,
+   cells:$impact.cells,passed:false,steps:($steps | to_entries | map({step:(.key+1),name:.value,status:"pending"}))}
 ' >"$state"
 
 step=0
@@ -111,15 +104,20 @@ finish() {
   trap - EXIT
   if [[ "$status" != 0 ]]; then
     if [[ "$step" -gt 0 ]]; then
-      jq --argjson index "$((step - 1))" '.passed=false | .steps[$index].status="failed"' "$state" >"$state.tmp"
+      jq --argjson index "$((step - 1))" '.passed=false | .release_eligible=false | .steps[$index].status="failed"' "$state" >"$state.tmp"
     else
-      jq '.passed=false' "$state" >"$state.tmp"
+      jq '.passed=false | .release_eligible=false' "$state" >"$state.tmp"
     fi
     mv "$state.tmp" "$state"
   fi
-  cp -- "$state" "$receipt"
-  printf 'Gate receipt %s\n' "$receipt" >&2
-  return "$status"
+  local staged=''
+  if staged="$(mktemp --tmpdir="$(dirname "$receipt")" .gate-XXXXXXXX)" && cp -- "$state" "$staged" && mv -fT -- "$staged" "$receipt"; then
+    printf 'Gate receipt %s\n' "$receipt" >&2
+  else
+    [[ -z "$staged" ]] || rm -f -- "$staged"
+    (( status != 0 )) || status=1
+  fi
+  exit "$status"
 }
 trap finish EXIT
 
@@ -172,12 +170,69 @@ resolve_bin() {
   exit 1
 }
 
+if [[ "$requested" == full || "$requested" == nightly ]]; then
+  # ── Step 12: evidence-attest ────────────────────────────────────────────────────────
+  start 12
+  : "${FLEXCRM_RELEASE_EVIDENCE:?FLEXCRM_RELEASE_EVIDENCE is required for release-eligible gate runs}"
+  test -f "$FLEXCRM_RELEASE_EVIDENCE"
+  test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+  test -z "$(git status --porcelain --untracked-files=normal)"
+  "$PHP_BIN" tools/bin/release-admit "--evidence=$FLEXCRM_RELEASE_EVIDENCE" "${signoff_args[@]}" "--out=$work/release-admit.json"
+  jq -e '.passed == true and .binding_mode == "live" and .triple_signoff.passed == true' "$work/release-admit.json" >/dev/null
+  update --arg mode "$requested" --slurpfile evidence "$work/release-admit.json" '
+    $evidence[0] as $admit | $admit.pre_gate | .mode=$mode | .purpose="release"
+    | .steps[-1].status="running" | .triple_signoff=$admit.triple_signoff
+    | .release_admit=($admit | del(.pre_gate, .triple_signoff))
+  '
+
+  if [[ "$requested" == nightly && -x tools/bin/verify-oci-attestations.sh && -n "${FLEXCRM_NIGHTLY_OCI_TAR:-}" ]]; then
+    tools/bin/verify-oci-attestations.sh "$FLEXCRM_NIGHTLY_OCI_TAR"
+  fi
+
+  : "${FLEXCRM_ATTEST_ED25519_KEY_FILE:?FLEXCRM_ATTEST_ED25519_KEY_FILE is required for release-eligible gate runs}"
+  test -f "$FLEXCRM_ATTEST_ED25519_KEY_FILE" && test -r "$FLEXCRM_ATTEST_ED25519_KEY_FILE"
+
+  pass
+  update '.passed = true | .release_eligible = true'
+
+  "$PHP_BIN" -r '
+    require "tools/vendor/autoload.php";
+    $attestor = new FlexCrm\Tools\Gate\EvidenceAttestor();
+    $capsDoc = json_decode(file_get_contents("architecture/manifests/capabilities.json"), true, 512, JSON_THROW_ON_ERROR);
+    $caps = [];
+    foreach (["wire_capabilities", "webhook_capabilities", "event_capabilities", "mcp_capabilities", "vertical_capabilities"] as $group) {
+        foreach ($capsDoc[$group] ?? [] as $row) {
+            if (is_array($row) && is_string($row["id"] ?? null)) {
+                $caps[] = ["id" => $row["id"], "owner_cell" => (string) ($row["owner_cell"] ?? "unknown"), "evidence_tier" => $row["evidence_tier"] ?? 1];
+            }
+        }
+    }
+    $keyFile = getenv("FLEXCRM_ATTEST_ED25519_KEY_FILE");
+    if (!is_string($keyFile) || $keyFile === "" || !is_file($keyFile) || !is_readable($keyFile)) {
+        fwrite(STDERR, "FLEXCRM_ATTEST_ED25519_KEY_FILE is missing or unreadable.\n");
+        exit(1);
+    }
+    $rawKey = file_get_contents($keyFile);
+    $secretKey = is_string($rawKey) ? base64_decode(trim($rawKey), true) : false;
+    if (!is_string($secretKey) || strlen($secretKey) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
+        fwrite(STDERR, "FLEXCRM_ATTEST_ED25519_KEY_FILE does not contain a valid base64-encoded Ed25519 secret key.\n");
+        exit(1);
+    }
+    $keyId = getenv("FLEXCRM_ATTEST_KEY_ID") ?: "ed25519:release";
+    $gateState = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
+    $bundle = $attestor->writeAttestationBundle($argv[2], $argv[3], $caps, $gateState, $secretKey, $keyId);
+    fwrite(STDOUT, json_encode($bundle, JSON_THROW_ON_ERROR) . "\n");
+  ' "$state" "$work/attestation" "$CANDIDATE_SHA" >"$work/attest-meta.json"
+  update --slurpfile attest "$work/attest-meta.json" '.evidence_attestation = $attest[0]'
+  exit 0
+fi
+
 # ── Step 01: runtime-preflight ──────────────────────────────────────────────────────
 start 1
 "$PHP_BIN" tools/tests/static-arch/run.php --self-audit
 "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80600 && PHP_VERSION_ID < 80700 ? 0 : 1);'
 test ! -d packages/kernel/vendor
-if [[ "$requested" == full || "$requested" == nightly ]]; then
+if [[ "$requested" == pre-signoff ]]; then
   test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
   test -z "$(git status --porcelain --untracked-files=normal)"
   "$PHP_BIN" tools/bin/fetch-private --check
@@ -202,7 +257,7 @@ start 2
   exit($res["ok"] ? 0 : 1);
 ' >"$work/orphan-tests.json"
 jq -e '.ok == true and .discovered_count > 0 and .discovered_count == .covered_count' "$work/orphan-tests.json" >/dev/null
-update --slurpfile orphans "$work/orphan-tests.json" '.discovered_test_files = $orphans[0].discovered_count'
+update --slurpfile orphans "$work/orphan-tests.json" '.discovered_test_files = $orphans[0].discovered_count | .discovery_sha256 = $orphans[0].discovery_sha256'
 pass
 
 # ── Step 03: workspace-and-prod-doctor ──────────────────────────────────────────────
@@ -211,13 +266,30 @@ start 3
 "$PHP_BIN" tools/bin/workspace providers-check
 "$PHP_BIN" tools/bin/prod-doctor --strict-compose --json >"$work/prod-doctor.json"
 jq -e '.ok == true' "$work/prod-doctor.json" >/dev/null
-if [[ "$requested" == full || "$requested" == nightly ]]; then
+if [[ "$requested" == pre-signoff ]]; then
   PACKMAN_BIN="$(resolve_bin FLEXCRM_PACKMAN_BIN vendor/bin/packman packman)"
   "$PHP_BIN" tools/bin/workspace packman-config "--out=$work/packman"
+  packman_failed=0
   "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman" \
-    --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,extension-contract,naming,quality-ceiling,zero-leakage \
-    --json >"$work/packman.json"
-  jq -e '.ok == true and (.gates | length == 11 and all(.passed == true))' "$work/packman.json" >/dev/null
+    --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,naming,quality-ceiling \
+    --json >"$work/packman.json" || packman_failed=1
+  jq -e '.ok == true and (.gates | length == 9 and all(.passed == true))' "$work/packman.json" >/dev/null || packman_failed=1
+  for cell in central crm files messenger feed ai; do
+    "$PHP_BIN" -d "auto_prepend_file=$PWD/apps/$cell/vendor/autoload.php" "$PACKMAN_BIN" gate \
+      "--root=$work/packman/extensions/$cell" --only=extension-contract --json >"$work/packman-extensions-$cell.json" || packman_failed=1
+    jq -e '.ok == true and (.gates | length == 1 and all(.id == "extension-contract" and .passed == true))' \
+      "$work/packman-extensions-$cell.json" >/dev/null || packman_failed=1
+  done
+  for scope in legacy-leakage core-leakage chassis-leakage; do
+    "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman/$scope" --only=zero-leakage \
+      --json >"$work/packman-$scope.json" || packman_failed=1
+    jq -e '.ok == true and (.gates | length == 1 and all(.id == "zero-leakage" and .passed == true))' \
+      "$work/packman-$scope.json" >/dev/null || packman_failed=1
+  done
+  if (( packman_failed != 0 )); then
+    printf 'Packman reports: %s\n' "$work"/packman*.json >&2
+    exit 1
+  fi
 fi
 pass
 
@@ -237,10 +309,10 @@ pass
 start 5
 DEPTRAC_BIN="$(resolve_bin FLEXCRM_DEPTRAC_BIN tools/vendor/bin/deptrac deptrac)"
 pick_version "$DEPTRAC_BIN" 3.0 '(^|[^0-9.])v?3\.0\.[0-9]+([^0-9.]|$)'
-"$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file=tools/deptrac/layers.yaml --no-progress --report-uncovered --fail-on-uncovered
+"$PHP_BIN" tools/bin/workspace deptrac-check "--binary=$DEPTRAC_BIN" --config=tools/deptrac/layers.yaml
 "$PHP_BIN" tools/bin/workspace deptrac-config "--out=$work"
 for cell in $(jq -r '.cells[]' <<<"$impact_json"); do
-  "$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file="$work/modules-$cell.yaml" --no-progress --report-uncovered --fail-on-uncovered
+  "$PHP_BIN" tools/bin/workspace deptrac-check "--binary=$DEPTRAC_BIN" "--config=$work/modules-$cell.yaml"
 done
 update '.deptrac_violations = 0'
 pass
@@ -272,7 +344,7 @@ for cell in $(jq -r '.cells[]' <<<"$impact_json"); do
   )
   jq -e '.coverage.status == "complete" and .coverage.errors == 0 and .coverage.collectors == 9 and .coverage.scanned_php_files > 0' "$work/phpstan-$cell.json" >/dev/null
 done
-if [[ "$requested" == full || "$requested" == nightly ]]; then
+if [[ "$requested" == pre-signoff ]]; then
   "$PHP_BIN" tools/bin/workspace facts-check "--verify-dir=.build/ast-facts-verify"
 fi
 update '.phpstan_collectors = 9 | .phpstan_errors = 0'
@@ -284,7 +356,7 @@ start 7
 "$PHP_BIN" tools/bin/manifest-compile --check
 "$PHP_BIN" tools/tests/static-arch/run.php
 "$PHP_BIN" tools/bin/docs-check
-if [[ "$requested" == full || "$requested" == nightly ]]; then
+if [[ "$requested" == pre-signoff ]]; then
   "$PHP_BIN" tools/bin/extract-contracts-baseline "--out=$work/baseline" >"$work/baseline.path"
   "$PHP_BIN" tools/bin/contracts compat "--base-dir=$work/baseline" "--out=$work/compat-meta.json"
   jq -e '.base_operations > 0 and .compared_operations > 0 and .base_events > 0 and .compared_events > 0 and .breaking == 0 and .errors == 0' "$work/compat-meta.json" >/dev/null
@@ -328,16 +400,18 @@ start 10
 if [[ -n "${FLEXCRM_ACCEPTANCE_BATCH:-}" ]]; then
   batch="$FLEXCRM_ACCEPTANCE_BATCH"
 else
-  "$PHP_BIN" tools/bin/suite --batch "--out=$work/acceptance"
+  "$PHP_BIN" tools/bin/suite --batch --purpose=full "--out=$work/acceptance"
   batch="$work/acceptance/batch.json"
 fi
-"$PHP_BIN" tools/bin/suite --batch "--verify=$batch" >"$work/suite.json"
-jq -e '.receipt_failures == 0 and .expected_count > 0 and .receipts_verified == .expected_count and .skipped_tests == 0' "$work/suite.json" >/dev/null
+discovery="$(jq -er '.discovery_sha256' "$work/orphan-tests.json")"
+"$PHP_BIN" tools/bin/suite --batch --purpose=full "--verify=$batch" >"$work/suite.json"
+jq -e --arg discovery "$discovery" '.discovery_sha256 == $discovery and .receipt_failures == 0 and .expected_count > 0
+  and .receipts_verified == .expected_count and .skipped_tests == 0' "$work/suite.json" >/dev/null
 PARATEST_BIN="$(resolve_bin FLEXCRM_PARATEST_BIN tools/vendor/bin/paratest paratest)"
 for suite in integration-packages integration-modules feature-apps; do
   "$PHP_BIN" tools/bin/suite "--live-suite=$suite" "--runner=$PARATEST_BIN" "--out=$work"
 done
-update --slurpfile suite "$work/suite.json" '. + ($suite[0] | {receipt_failures,receipts_verified,skipped_tests})'
+update --slurpfile suite "$work/suite.json" '. + ($suite[0] | {receipt_failures,receipts_verified,skipped_tests,acceptance_evidence_sha256})'
 pass
 
 # ── Step 11: compliance-and-security-suites ─────────────────────────────────────────
@@ -348,56 +422,3 @@ if [[ -x tools/tests/mcp/run-m1-security-gate.sh ]]; then
 fi
 "$PHP_BIN" tools/bin/suite --live-suite=integration-tools "--runner=$PARATEST_BIN" "--out=$work"
 pass
-
-# ── Step 12: evidence-attest ────────────────────────────────────────────────────────
-start 12
-: "${FLEXCRM_RELEASE_EVIDENCE:?FLEXCRM_RELEASE_EVIDENCE is required for release-eligible gate runs}"
-test -f "$FLEXCRM_RELEASE_EVIDENCE"
-release_batch="$(jq -er '.batch.path' "$FLEXCRM_RELEASE_EVIDENCE")"
-if [[ "$release_batch" != /* ]]; then
-  release_batch="$(dirname "$FLEXCRM_RELEASE_EVIDENCE")/$release_batch"
-fi
-test "$(realpath "$batch")" = "$(realpath "$release_batch")"
-"$PHP_BIN" tools/bin/release-admit "--evidence=$FLEXCRM_RELEASE_EVIDENCE" "--out=$work/release-admit.json"
-jq -e '.passed == true and .binding_mode == "live" and (.receipt_binding | test("^[0-9a-f]{64}$"))' "$work/release-admit.json" >/dev/null
-update --slurpfile release "$work/release-admit.json" '.release_admit = $release[0]'
-
-if [[ "$requested" == nightly && -x tools/bin/verify-oci-attestations.sh && -n "${FLEXCRM_NIGHTLY_OCI_TAR:-}" ]]; then
-  tools/bin/verify-oci-attestations.sh "$FLEXCRM_NIGHTLY_OCI_TAR"
-fi
-
-: "${FLEXCRM_ATTEST_ED25519_KEY_FILE:?FLEXCRM_ATTEST_ED25519_KEY_FILE is required for release-eligible gate runs}"
-test -f "$FLEXCRM_ATTEST_ED25519_KEY_FILE" && test -r "$FLEXCRM_ATTEST_ED25519_KEY_FILE"
-
-pass
-update '.passed = true'
-
-"$PHP_BIN" -r '
-  require "tools/vendor/autoload.php";
-  $attestor = new FlexCrm\Tools\Gate\EvidenceAttestor();
-  $capsDoc = json_decode(file_get_contents("architecture/manifests/capabilities.json"), true, 512, JSON_THROW_ON_ERROR);
-  $caps = [];
-  foreach (["wire_capabilities", "webhook_capabilities", "event_capabilities", "mcp_capabilities", "vertical_capabilities"] as $group) {
-      foreach ($capsDoc[$group] ?? [] as $row) {
-          if (is_array($row) && is_string($row["id"] ?? null)) {
-              $caps[] = ["id" => $row["id"], "owner_cell" => (string) ($row["owner_cell"] ?? "unknown"), "evidence_tier" => $row["evidence_tier"] ?? 1];
-          }
-      }
-  }
-  $keyFile = getenv("FLEXCRM_ATTEST_ED25519_KEY_FILE");
-  if (!is_string($keyFile) || $keyFile === "" || !is_file($keyFile) || !is_readable($keyFile)) {
-      fwrite(STDERR, "FLEXCRM_ATTEST_ED25519_KEY_FILE is missing or unreadable.\n");
-      exit(1);
-  }
-  $rawKey = file_get_contents($keyFile);
-  $secretKey = is_string($rawKey) ? base64_decode(trim($rawKey), true) : false;
-  if (!is_string($secretKey) || strlen($secretKey) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
-      fwrite(STDERR, "FLEXCRM_ATTEST_ED25519_KEY_FILE does not contain a valid base64-encoded Ed25519 secret key.\n");
-      exit(1);
-  }
-  $keyId = getenv("FLEXCRM_ATTEST_KEY_ID") ?: "ed25519:release";
-  $gateState = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
-  $bundle = $attestor->writeAttestationBundle($argv[2], $argv[3], $caps, $gateState, $secretKey, $keyId);
-  fwrite(STDOUT, json_encode($bundle, JSON_THROW_ON_ERROR) . "\n");
-' "$state" "$work/attestation" "$CANDIDATE_SHA" >"$work/attest-meta.json"
-update --slurpfile attest "$work/attest-meta.json" '.evidence_attestation = $attest[0]'

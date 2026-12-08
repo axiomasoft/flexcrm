@@ -28,6 +28,13 @@ final readonly class OrganizationPermissionContributor implements PermissionCata
                 sensitive: true,
             ),
             new PermissionDefinition(
+                key: 'org.seats.read',
+                domain: 'org',
+                title: 'Read organization seat assignments',
+                description: 'List live per-user AppSeat assignments, seat ordinals, pin flags, and pool epochs.',
+                supportedScopes: ['account', 'company'],
+            ),
+            new PermissionDefinition(
                 key: 'org.seats.manage',
                 domain: 'org',
                 title: 'Manage organization seats',
@@ -47,9 +54,11 @@ final readonly class OrganizationPermissionContributor implements PermissionCata
             new RolePresetGrant('system_account_owner', [
                 'org.account.manage_ownership',
                 'org.seats.manage',
+                'org.seats.read',
             ]),
             new RolePresetGrant('system_company_admin', [
                 'org.seats.manage',
+                'org.seats.read',
             ]),
         ];
     }
@@ -67,6 +76,7 @@ final readonly class OrganizationPermissionContributor implements PermissionCata
                 'is_system_capability' => true,
                 'grantable_to_custom_roles' => true,
             ],
+            'org.seats.read' => ['risk_class' => 'low'],
             'org.seats.manage' => [
                 'risk_class' => 'critical',
                 'tariff_slot' => 'plan:base',

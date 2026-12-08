@@ -16,10 +16,10 @@
         "axiomasoft/controllm-laravel": "0.1.0",
         "axiomasoft/controllm-tariffler": "0.1.0",
         "axiomasoft/flex-sdk": "1.0.0",
+        "axiomasoft/flex-wire": "1.0.0",
         "axiomasoft/packman": "0.1.2",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/packman-schema": "0.1.2",
-        "axiomasoft/proxyma-core": "0.1.0",
         "axiomasoft/tariffler": "0.1.0",
         "axiomasoft/tariffler-quotas": "0.1.0",
         "axiomasoft/tariffler-sponsorship": "0.1.0",
@@ -28,6 +28,7 @@
         "axiomasoft/tenant-postgres": "1.0.0",
         "brick/math": "^1.0",
         "ext-bcmath": "*",
+        "ext-redis": "*",
         "ext-sodium": "*",
         "flexcrm/mod-ai-metering": "*@dev",
         "flexcrm/mod-billing": "*@dev",
@@ -357,5 +358,11 @@
             "@putenv TEST_SERVICE_PATH=apps/central",
             "../../tools/vendor/bin/phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-cache-result --fail-on-warning --fail-on-risky ../../modules/central/Billing/tests"
         ]
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Central\\Providers\\": "app/Providers/",
+            "FlexCrm\\Central\\Tenancy\\": "app/Tenancy/"
+        }
     }
 }

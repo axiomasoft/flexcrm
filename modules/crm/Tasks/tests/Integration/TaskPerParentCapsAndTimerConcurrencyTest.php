@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Checklist\Actions\AddChecklistItemAction;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\AddCoassigneeAction;

@@ -304,8 +304,17 @@ if ($ownership !== null) {
 
 // 7. architecture/manifests/modules.json sync + acyclic intra-cell DAG (Kahn topological sort).
 $modulesManifest = $readJson($root.'/architecture/manifests/modules.json');
+$modulePackages = [];
+$moduleIds = [];
 if ($modulesManifest !== null) {
+    $packageFiles = [];
+    foreach (glob($root.'/modules/*/*/composer.json') ?: [] as $file) {
+        $path = 'modules/'.basename(dirname($file, 2)).'/'.basename(dirname($file));
+        $packageFiles[$path] = $file;
+    }
+
     $modById = [];
+    $registeredPaths = [];
     foreach ($modulesManifest['modules'] ?? [] as $mod) {
         $mid = (string) ($mod['id'] ?? '');
         $mcell = (string) ($mod['cell'] ?? '');
@@ -316,12 +325,34 @@ if ($modulesManifest !== null) {
         if (array_key_exists('namespace_aliases', $mod)) {
             $errors[] = "modules.json module '{$mid}' contains forbidden namespace_aliases.";
         }
+        $path = (string) ($mod['path'] ?? '');
+        if (isset($registeredPaths[$path]) || isset($modById[$mid])) {
+            $errors[] = "Duplicate module ID or path in modules.json: '{$mid}' ({$path}).";
+        }
+        $registeredPaths[$path] = true;
+        if (($disjointSets['module_dirs'][dirname($path)] ?? null) !== $mcell || !isset($packageFiles[$path])) {
+            $errors[] = "Module '{$mid}' must point to a local package owned by '{$mcell}': '{$path}'.";
+        } else {
+            $package = $readJson($packageFiles[$path]);
+            $packageName = $package['name'] ?? null;
+            $namespace = ($mod['namespace'] ?? '').'\\';
+            if (!is_string($packageName) || !isset($package['autoload']['psr-4'][$namespace])) {
+                $errors[] = "Module '{$mid}' does not match the Composer namespace or package name in '{$path}'.";
+            } else {
+                $modulePackages[$mcell][] = $packageName;
+            }
+        }
+        $list = ($mod['kind'] ?? '') === 'vertical' ? 'vertical_modules' : 'modules';
+        $moduleIds[$mcell][$list][] = $mid;
         foreach ($mod['owns_schemas'] ?? [] as $s) {
             if (!in_array($s, $byCellId[$mcell]['owned_schemas'], true)) {
                 $errors[] = "modules.json module '{$mid}' owns schema '{$s}' not owned by cell '{$mcell}'.";
             }
         }
         $modById[$mid] = $mod;
+    }
+    foreach (array_keys(array_diff_key($packageFiles, $registeredPaths)) as $path) {
+        $errors[] = "Local Composer package '{$path}' is missing from modules.json.";
     }
 
     // Kahn topological sort & zero cross-cell edges.
@@ -408,10 +439,27 @@ if ($capabilities !== null) {
 }
 
 // 9. apps/<cell>/service.json and cell config consistency.
+$compareModuleLists = static function (array $declared, array $registered, string $source) use (&$errors): void {
+    sort($declared, SORT_STRING);
+    sort($registered, SORT_STRING);
+    if ($declared !== $registered) {
+        $errors[] = "{$source} does not match modules.json: declared=[".implode(', ', $declared)
+            .'], registered=['.implode(', ', $registered).'].';
+    }
+};
 foreach ($cells as $cell) {
     $id = (string) $cell['id'];
+    $composer = $readJson($root."/apps/{$id}/composer.json");
+    if ($composer !== null) {
+        $requiredModules = array_filter(array_keys($composer['require'] ?? []), static fn (string $name): bool =>
+            str_starts_with($name, 'flexcrm/mod-') || str_starts_with($name, 'flexcrm/vertical-'));
+        $compareModuleLists($requiredModules, $modulePackages[$id] ?? [], "apps/{$id}/composer.json module requirements");
+    }
     $svc = $readJson($root."/apps/{$id}/service.json");
     if ($svc !== null) {
+        foreach (['modules', 'vertical_modules'] as $list) {
+            $compareModuleLists($svc[$list] ?? [], $moduleIds[$id][$list] ?? [], "apps/{$id}/service.json {$list}");
+        }
         if (($svc['id'] ?? null) !== $id) {
             $errors[] = "apps/{$id}/service.json id mismatch.";
         }

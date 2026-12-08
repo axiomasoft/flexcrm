@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\AiMetering\Infrastructure\Repositories;
 
 use Closure;
 use Brick\Math\BigInteger;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;

@@ -33,9 +33,6 @@ interface TaskRepository
     public function updateWithOcc(Task $task, int $expectedVersion): Task;
 
     #[\NoDiscard]
-    public function transitionStatus(Task $task, int $expectedVersion): Task;
-
-    #[\NoDiscard]
     public function softDelete(string $companyId, string $taskId, int $expectedVersion): int;
 
     /**

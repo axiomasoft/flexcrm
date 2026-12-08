@@ -7,8 +7,6 @@ namespace FlexCrm\Modules\Identity\Infrastructure;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Server\WireCommandStore;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Application\Ports\Clock;
 use FlexCrm\Modules\Identity\Application\Ports\IdentityEventPublisher;
@@ -63,12 +61,6 @@ final class IdentityPortBindings
         ));
         $app->singleton(Ed25519AssertionIssuer::class);
         $app->singleton(WireCommandStore::class, static fn () => new WireCommandStore('identity', 'cp_identities_wire_commands', true));
-        $app->singleton(WireProtocol::class, static fn () => new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'central', [
-                'central', 'crm', 'files', 'comms', 'ai', (string) config('auth_idp.wire_edge_issuer'),
-            ], signatureSuffix: 'Context-Sig'),
-            new MountedWireKeys(new FileSecrets((string) config('auth_idp.wire_key_directory'))),
-        ));
 
         $app->singleton(Clock::class, SystemClock::class);
         $app->singleton(IdGenerator::class, UuidV7Generator::class);

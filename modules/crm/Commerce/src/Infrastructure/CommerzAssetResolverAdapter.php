@@ -9,7 +9,7 @@ use Commerz\Ports\Assets\Contracts\AssetResolverPort;
 use Commerz\Ports\Assets\Data\AssetRef;
 use Commerz\Ports\Assets\Data\ResolvedAsset;
 use DateTimeImmutable;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireOperation;

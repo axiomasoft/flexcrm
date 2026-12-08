@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
 use App\Tenancy\OrgScopeFacility;
+use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
 use AzGuard\Contracts\Scopes\AssignmentScopeResolver;
 use AzGuard\Kernel\Identity\AssignmentScopeRef;
 use Illuminate\Contracts\Container\Container;
@@ -19,7 +20,7 @@ final readonly class CompanyScopeResolver implements AssignmentScopeResolver
     {
         $frame = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
 
-        return $frame instanceof OrgScopeFacility
+        return $frame instanceof ActiveScopeFrame
             ? AssignmentScopeRef::of('company', OrgScopeExtensionDecoder::requiredScope($frame->isolation)['companyId']) : null;
     }
 }

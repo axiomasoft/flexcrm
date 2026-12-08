@@ -6,6 +6,7 @@ namespace FlexChassis\Runtime\Operations;
 
 use BackedEnum;
 use InvalidArgumentException;
+use PhpToken;
 use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionMethod;
@@ -16,6 +17,7 @@ use ReflectionType;
 use ReflectionUnionType;
 use Stringable;
 use UnitEnum;
+use WeakMap;
 
 /**
  * Build-time DTO to JSON Schema Draft 2020-12 compiler with mandatory recursive
@@ -96,7 +98,6 @@ final readonly class SchemaCompiler
     ): array {
         $constructor = $classRef->getConstructor();
         $ctorDoc = $constructor instanceof ReflectionMethod ? ($constructor->getDocComment() ?: '') : '';
-        $imports = $this->resolveFileImports($classRef);
 
         /** @var array<string, array<string, mixed>> $properties */
         $properties = [];
@@ -111,6 +112,7 @@ final readonly class SchemaCompiler
                 ));
             }
 
+            $constructorClass = $constructor->getDeclaringClass();
             foreach ($constructor->getParameters() as $param) {
                 $paramName = $param->getName();
                 $propRef = $classRef->hasProperty($paramName) ? $classRef->getProperty($paramName) : null;
@@ -124,13 +126,16 @@ final readonly class SchemaCompiler
                     $policy->nonMonetaryNumberMarker,
                 );
 
-                $docTypeExpr = $this->extractDocTypeForParameter($paramName, $ctorDoc, $propDoc);
+                $propertyType = $this->extractPropertyDocType($propDoc);
+                $docTypeExpr = $propertyType ?? $this->extractParameterDocType($paramName, $ctorDoc);
+                $declaringClass = $propertyType !== null && $propRef !== null
+                    ? $propRef->getDeclaringClass()
+                    : $constructorClass;
 
                 $properties[$paramName] = $this->compileParameterType(
                     $param->getType(),
                     $docTypeExpr,
-                    $classRef,
-                    $imports,
+                    $declaringClass,
                     $policy,
                     $isInput,
                     $hasNonMonetaryMarker,
@@ -160,7 +165,6 @@ final readonly class SchemaCompiler
 
     /**
      * @param ReflectionClass<object> $declaringClass
-     * @param array<string, string> $imports
      * @param array<string, array<string, mixed>> $defs
      * @param array<string, string> $classToDefKey
      * @return array<string, mixed>
@@ -169,7 +173,6 @@ final readonly class SchemaCompiler
         ?ReflectionType $reflectionType,
         ?string $docTypeExpr,
         ReflectionClass $declaringClass,
-        array $imports,
         BoundarySchemaPolicy $policy,
         bool $isInput,
         bool $hasNonMonetaryMarker,
@@ -190,7 +193,6 @@ final readonly class SchemaCompiler
                 $reflectionType,
                 $docTypeExpr,
                 $declaringClass,
-                $imports,
                 $policy,
                 $isInput,
                 $hasNonMonetaryMarker,
@@ -225,7 +227,6 @@ final readonly class SchemaCompiler
                     $memberType,
                     $docTypeExpr,
                     $declaringClass,
-                    $imports,
                     $policy,
                     $isInput,
                     $hasNonMonetaryMarker,
@@ -255,7 +256,6 @@ final readonly class SchemaCompiler
 
     /**
      * @param ReflectionClass<object> $declaringClass
-     * @param array<string, string> $imports
      * @param array<string, array<string, mixed>> $defs
      * @param array<string, string> $classToDefKey
      * @return array<string, mixed>
@@ -264,7 +264,6 @@ final readonly class SchemaCompiler
         ReflectionNamedType $namedType,
         ?string $docTypeExpr,
         ReflectionClass $declaringClass,
-        array $imports,
         BoundarySchemaPolicy $policy,
         bool $isInput,
         bool $hasNonMonetaryMarker,
@@ -285,7 +284,6 @@ final readonly class SchemaCompiler
                 'array' => $this->compileArrayFromDocType(
                     $docTypeExpr,
                     $declaringClass,
-                    $imports,
                     $policy,
                     $isInput,
                     $hasNonMonetaryMarker,
@@ -344,7 +342,7 @@ final readonly class SchemaCompiler
 
             return [
                 'type' => $jsonType,
-                'enum' => array_values($values),
+                'enum' => $values,
             ];
         }
 
@@ -439,7 +437,6 @@ final readonly class SchemaCompiler
 
     /**
      * @param ReflectionClass<object> $declaringClass
-     * @param array<string, string> $imports
      * @param array<string, array<string, mixed>> $defs
      * @param array<string, string> $classToDefKey
      * @return array<string, mixed>
@@ -447,7 +444,6 @@ final readonly class SchemaCompiler
     private function compileArrayFromDocType(
         ?string $docTypeExpr,
         ReflectionClass $declaringClass,
-        array $imports,
         BoundarySchemaPolicy $policy,
         bool $isInput,
         bool $hasNonMonetaryMarker,
@@ -464,10 +460,10 @@ final readonly class SchemaCompiler
         }
 
         // Strip "|null" or "null|" from outer docType if parameter is nullable
-        $parts = $this->splitTopLevelUnion($docTypeExpr);
+        $parts = $this->splitTopLevel($docTypeExpr, '|');
         $nonNullParts = array_values(array_filter(
             $parts,
-            static fn (string $part): bool => strtolower(trim($part)) !== 'null',
+            static fn (string $part): bool => strtolower($part) !== 'null',
         ));
 
         if (count($nonNullParts) !== 1) {
@@ -482,7 +478,6 @@ final readonly class SchemaCompiler
         return $this->compileDocTypeExpression(
             $nonNullParts[0],
             $declaringClass,
-            $imports,
             $policy,
             $isInput,
             $hasNonMonetaryMarker,
@@ -494,7 +489,6 @@ final readonly class SchemaCompiler
 
     /**
      * @param ReflectionClass<object> $declaringClass
-     * @param array<string, string> $imports
      * @param array<string, array<string, mixed>> $defs
      * @param array<string, string> $classToDefKey
      * @return array<string, mixed>
@@ -502,7 +496,6 @@ final readonly class SchemaCompiler
     private function compileDocTypeExpression(
         string $expr,
         ReflectionClass $declaringClass,
-        array $imports,
         BoundarySchemaPolicy $policy,
         bool $isInput,
         bool $hasNonMonetaryMarker,
@@ -515,7 +508,6 @@ final readonly class SchemaCompiler
             $inner = $this->compileDocTypeExpression(
                 substr($trimmed, 1),
                 $declaringClass,
-                $imports,
                 $policy,
                 $isInput,
                 $hasNonMonetaryMarker,
@@ -527,12 +519,12 @@ final readonly class SchemaCompiler
             return $this->makeNullable($inner);
         }
 
-        $unionParts = $this->splitTopLevelUnion($trimmed);
+        $unionParts = $this->splitTopLevel($trimmed, '|');
         if (count($unionParts) > 1) {
             $nullable = false;
             $compiledMembers = [];
             foreach ($unionParts as $part) {
-                if (strtolower(trim($part)) === 'null') {
+                if (strtolower($part) === 'null') {
                     $nullable = true;
 
                     continue;
@@ -540,7 +532,6 @@ final readonly class SchemaCompiler
                 $compiledMembers[] = $this->compileDocTypeExpression(
                     $part,
                     $declaringClass,
-                    $imports,
                     $policy,
                     $isInput,
                     $hasNonMonetaryMarker,
@@ -565,7 +556,6 @@ final readonly class SchemaCompiler
             $itemSchema = $this->compileDocTypeExpression(
                 $m[2],
                 $declaringClass,
-                $imports,
                 $policy,
                 $isInput,
                 $hasNonMonetaryMarker,
@@ -589,7 +579,6 @@ final readonly class SchemaCompiler
             $itemSchema = $this->compileDocTypeExpression(
                 substr($trimmed, 0, -2),
                 $declaringClass,
-                $imports,
                 $policy,
                 $isInput,
                 $hasNonMonetaryMarker,
@@ -609,7 +598,6 @@ final readonly class SchemaCompiler
             $valSchema = $this->compileDocTypeExpression(
                 $m[2],
                 $declaringClass,
-                $imports,
                 $policy,
                 $isInput,
                 $hasNonMonetaryMarker,
@@ -637,7 +625,6 @@ final readonly class SchemaCompiler
             return $this->compileArrayShape(
                 $m[1],
                 $declaringClass,
-                $imports,
                 $policy,
                 $isInput,
                 $hasNonMonetaryMarker,
@@ -659,7 +646,7 @@ final readonly class SchemaCompiler
             'array-key' => ['type' => ['string', 'integer']],
             'mixed' => ['type' => ['string', 'integer', 'boolean', 'object', 'array', 'null']],
             default => $this->compileClassType(
-                $this->resolveTypeName($trimmed, $declaringClass, $imports),
+                $this->resolveTypeName($trimmed, $declaringClass),
                 $policy,
                 $isInput,
                 $defs,
@@ -670,7 +657,6 @@ final readonly class SchemaCompiler
 
     /**
      * @param ReflectionClass<object> $declaringClass
-     * @param array<string, string> $imports
      * @param array<string, array<string, mixed>> $defs
      * @param array<string, string> $classToDefKey
      * @return array<string, mixed>
@@ -678,7 +664,6 @@ final readonly class SchemaCompiler
     private function compileArrayShape(
         string $body,
         ReflectionClass $declaringClass,
-        array $imports,
         BoundarySchemaPolicy $policy,
         bool $isInput,
         bool $hasNonMonetaryMarker,
@@ -688,15 +673,14 @@ final readonly class SchemaCompiler
     ): array {
         $properties = [];
         $required = [];
-        foreach ($this->splitTopLevelComma($body) as $entry) {
-            $trimmedEntry = trim($entry);
-            if ($trimmedEntry === '') {
+        foreach ($this->splitTopLevel($body, ',') as $entry) {
+            if ($entry === '') {
                 continue;
             }
-            if (preg_match('/^([A-Za-z_][A-Za-z0-9_]*)(\?)?\s*:\s*(.+)$/s', $trimmedEntry, $em) !== 1) {
+            if (preg_match('/^([A-Za-z_][A-Za-z0-9_]*)(\?)?\s*:\s*(.+)$/s', $entry, $em) !== 1) {
                 throw new InvalidArgumentException(sprintf(
                     'Unsupported array shape entry "%s" on parameter "$%s" of DTO "%s".',
-                    $trimmedEntry,
+                    $entry,
                     $paramName,
                     $declaringClass->getName(),
                 ));
@@ -706,7 +690,6 @@ final readonly class SchemaCompiler
             $propSchema = $this->compileDocTypeExpression(
                 $em[3],
                 $declaringClass,
-                $imports,
                 $policy,
                 $isInput,
                 $hasNonMonetaryMarker,
@@ -735,38 +718,28 @@ final readonly class SchemaCompiler
     /**
      * @return list<string>
      */
-    private function splitTopLevelComma(string $expr): array
+    private function splitTopLevel(string $expression, string $separator): array
     {
         $parts = [];
         $depth = 0;
-        $current = '';
-        $len = strlen($expr);
+        $start = 0;
+        $length = strlen($expression);
 
-        for ($i = 0; $i < $len; ++$i) {
-            $ch = $expr[$i];
+        for ($i = 0; $i < $length; ++$i) {
+            $ch = $expression[$i];
             if ($ch === '<' || $ch === '(' || $ch === '{' || $ch === '[') {
                 ++$depth;
-                $current .= $ch;
-
-                continue;
-            }
-            if ($ch === '>' || $ch === ')' || $ch === '}' || $ch === ']') {
+            } elseif ($ch === '>' || $ch === ')' || $ch === '}' || $ch === ']') {
                 --$depth;
-                $current .= $ch;
-
-                continue;
+            } elseif ($ch === $separator && $depth === 0) {
+                $parts[] = trim(substr($expression, $start, $i - $start));
+                $start = $i + 1;
             }
-            if ($ch === ',' && $depth === 0) {
-                $parts[] = $current;
-                $current = '';
-
-                continue;
-            }
-            $current .= $ch;
         }
 
-        if (trim($current) !== '') {
-            $parts[] = $current;
+        $last = trim(substr($expression, $start));
+        if ($last !== '') {
+            $parts[] = $last;
         }
 
         return $parts;
@@ -813,47 +786,7 @@ final readonly class SchemaCompiler
         ];
     }
 
-    /**
-     * @return list<string>
-     */
-    private function splitTopLevelUnion(string $typeExpr): array
-    {
-        $parts = [];
-        $depth = 0;
-        $current = '';
-        $len = strlen($typeExpr);
-
-        for ($i = 0; $i < $len; ++$i) {
-            $ch = $typeExpr[$i];
-            if ($ch === '<' || $ch === '(' || $ch === '{' || $ch === '[') {
-                ++$depth;
-                $current .= $ch;
-
-                continue;
-            }
-            if ($ch === '>' || $ch === ')' || $ch === '}' || $ch === ']') {
-                --$depth;
-                $current .= $ch;
-
-                continue;
-            }
-            if ($ch === '|' && $depth === 0) {
-                $parts[] = trim($current);
-                $current = '';
-
-                continue;
-            }
-            $current .= $ch;
-        }
-
-        if (trim($current) !== '') {
-            $parts[] = trim($current);
-        }
-
-        return $parts;
-    }
-
-    private function extractDocTypeForParameter(string $paramName, string $ctorDoc, string $propDoc): ?string
+    private function extractPropertyDocType(string $propDoc): ?string
     {
         if ($propDoc !== '' && preg_match('/@var\s+([^\r\n*]+)/', $propDoc, $varMatch) === 1) {
             $candidate = $this->extractLeadingTypeExpression(trim($varMatch[1]));
@@ -862,6 +795,11 @@ final readonly class SchemaCompiler
             }
         }
 
+        return null;
+    }
+
+    private function extractParameterDocType(string $paramName, string $ctorDoc): ?string
+    {
         if ($ctorDoc !== '') {
             $collecting = false;
             $buffer = '';
@@ -1015,9 +953,8 @@ final readonly class SchemaCompiler
 
     /**
      * @param ReflectionClass<object> $declaringClass
-     * @param array<string, string> $imports
      */
-    private function resolveTypeName(string $rawType, ReflectionClass $declaringClass, array $imports): string
+    private function resolveTypeName(string $rawType, ReflectionClass $declaringClass): string
     {
         $clean = trim($rawType);
         if ($clean === 'self' || $clean === 'static') {
@@ -1029,9 +966,16 @@ final readonly class SchemaCompiler
         }
 
         $firstSlash = strpos($clean, '\\');
-        $head = $firstSlash === false ? $clean : substr($clean, 0, $firstSlash);
+        $head = strtolower($firstSlash === false ? $clean : substr($clean, 0, $firstSlash));
         $tail = $firstSlash === false ? '' : substr($clean, $firstSlash);
 
+        if ($head === 'namespace' && $firstSlash !== false) {
+            return ltrim($declaringClass->getNamespaceName().$tail, '\\');
+        }
+
+        /** @var WeakMap<ReflectionClass<object>, array<string, string>> $importsByClass */
+        static $importsByClass = new WeakMap();
+        $imports = $importsByClass[$declaringClass] ??= $this->resolveFileImports($declaringClass);
         if (isset($imports[$head])) {
             return $imports[$head].$tail;
         }
@@ -1054,7 +998,8 @@ final readonly class SchemaCompiler
     private function resolveFileImports(ReflectionClass $classRef): array
     {
         $fileName = $classRef->getFileName();
-        if (! is_string($fileName) || ! is_file($fileName)) {
+        $startLine = $classRef->getStartLine();
+        if ($fileName === false || $startLine === false || ! is_file($fileName)) {
             return [];
         }
 
@@ -1063,44 +1008,49 @@ final readonly class SchemaCompiler
             return [];
         }
 
-        $tokens = token_get_all($source);
-        $count = count($tokens);
+        $tokens = array_values(array_filter(
+            PhpToken::tokenize($source),
+            static fn (PhpToken $token): bool => ! $token->isIgnorable(),
+        ));
         $imports = [];
-        $braceDepth = 0;
+        $depth = 0;
+        $namespaceDepth = 0;
+        $namespace = '';
+        $targetNamespace = $classRef->getNamespaceName();
 
-        for ($i = 0; $i < $count; ++$i) {
+        for ($i = 0, $count = count($tokens); $i < $count; ++$i) {
             $token = $tokens[$i];
-            if ($token === '{') {
-                ++$braceDepth;
+            if ($token->line > $startLine) {
+                break;
+            }
+
+            if ($token->id === T_NAMESPACE) {
+                $imports = [];
+                $namespace = '';
+                $next = $tokens[++$i];
+                if ($next->is([T_STRING, T_NAME_QUALIFIED])) {
+                    $namespace = $next->text;
+                    $next = $tokens[++$i];
+                }
+                if ($next->text === '{') {
+                    ++$depth;
+                }
+                $namespaceDepth = $depth;
 
                 continue;
             }
-            if ($token === '}') {
-                --$braceDepth;
 
-                continue;
-            }
-
-            if (! is_array($token)) {
-                continue;
-            }
-
-            if (($token[0] === T_CLASS || $token[0] === T_INTERFACE || $token[0] === T_TRAIT || $token[0] === T_ENUM) && $braceDepth === 0) {
-                // Keep scanning file-level namespaces if multiple classes exist in a test fixture file
-                $targetLine = $classRef->getStartLine();
-                if (is_int($targetLine) && $token[2] >= $targetLine) {
+            if ($token->is([ord('{'), T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES])) {
+                ++$depth;
+            } elseif ($token->id === ord('}')) {
+                --$depth;
+            } elseif ($depth === $namespaceDepth && $namespace === $targetNamespace) {
+                if ($token->id === T_CLASS && $token->line === $startLine && $tokens[$i + 1]->text === $classRef->getShortName()) {
                     break;
                 }
-            }
-
-            if ($token[0] === T_NAMESPACE) {
-                $imports = [];
-
-                continue;
-            }
-
-            if ($token[0] === T_USE && $braceDepth <= 1) {
-                $this->parseUseStatement($tokens, $i, $count, $imports);
+                if ($token->id === T_USE && ! $tokens[$i + 1]->is([ord('('), T_FUNCTION, T_CONST])) {
+                    $this->parseUseStatement($tokens, $i, $imports);
+                }
             }
         }
 
@@ -1108,103 +1058,41 @@ final readonly class SchemaCompiler
     }
 
     /**
-     * @param list<int|string|array{0: int, 1: string, 2: int}> $tokens
+     * @param list<PhpToken> $tokens
      * @param array<string, string> $imports
      */
-    private function parseUseStatement(array $tokens, int &$index, int $count, array &$imports): void
+    private function parseUseStatement(array $tokens, int &$index, array &$imports): void
     {
-        ++$index;
-        while ($index < $count && is_array($tokens[$index]) && $tokens[$index][0] === T_WHITESPACE) {
-            ++$index;
-        }
-
-        // Ignore `use function` / `use const` and closure `use (...)`
-        if ($index < $count) {
-            $next = $tokens[$index];
-            if ($next === '(') {
-                return;
-            }
-            if (is_array($next) && ($next[0] === T_FUNCTION || $next[0] === T_CONST)) {
-                return;
-            }
-        }
-
         $prefix = '';
-        $current = '';
+        $name = '';
         $alias = null;
-        $inGroup = false;
-        $expectAlias = false;
+        $classImport = true;
 
-        for (; $index < $count; ++$index) {
-            $tok = $tokens[$index];
-            if ($tok === ';') {
-                $this->commitImport($prefix, $current, $alias, $imports);
-
-                return;
-            }
-
-            if ($tok === '{') {
-                $prefix = rtrim($current, '\\').'\\';
-                $current = '';
-                $inGroup = true;
-
-                continue;
-            }
-
-            if ($tok === '}') {
-                $this->commitImport($prefix, $current, $alias, $imports);
-                $current = '';
-                $alias = null;
-                $inGroup = false;
-
-                continue;
-            }
-
-            if ($tok === ',') {
-                $this->commitImport($inGroup ? $prefix : '', $current, $alias, $imports);
-                $current = '';
-                $alias = null;
-                $expectAlias = false;
-
-                continue;
-            }
-
-            if (! is_array($tok)) {
-                continue;
-            }
-
-            if ($tok[0] === T_AS) {
-                $expectAlias = true;
-
-                continue;
-            }
-
-            if ($tok[0] === T_STRING || $tok[0] === T_NAME_QUALIFIED || $tok[0] === T_NAME_FULLY_QUALIFIED || $tok[0] === T_NS_SEPARATOR) {
-                if ($expectAlias) {
-                    $alias = $tok[1];
-                    $expectAlias = false;
-                } else {
-                    $current .= $tok[1];
+        for (++$index; $index < count($tokens); ++$index) {
+            $token = $tokens[$index];
+            if ($token->is([',', '}', ';'])) {
+                if ($classImport && $name !== '') {
+                    $fqcn = ltrim($prefix.$name, '\\');
+                    $slash = strrpos($fqcn, '\\');
+                    $shortName = $alias ?? ($slash === false ? $fqcn : substr($fqcn, $slash + 1));
+                    $imports[strtolower($shortName)] = $fqcn;
                 }
+                if ($token->text === ';') {
+                    return;
+                }
+                $name = '';
+                $alias = null;
+                $classImport = true;
+            } elseif ($token->text === '{') {
+                $prefix = $name;
+                $name = '';
+            } elseif ($token->id === T_AS) {
+                $alias = $tokens[++$index]->text;
+            } elseif ($token->is([T_FUNCTION, T_CONST])) {
+                $classImport = false;
+            } else {
+                $name .= $token->text;
             }
         }
-    }
-
-    /**
-     * @param array<string, string> $imports
-     */
-    private function commitImport(string $prefix, string $fqcnPart, ?string $alias, array &$imports): void
-    {
-        $full = ltrim($prefix.$fqcnPart, '\\');
-        if ($full === '') {
-            return;
-        }
-
-        if ($alias === null || $alias === '') {
-            $slash = strrpos($full, '\\');
-            $alias = $slash === false ? $full : substr($full, $slash + 1);
-        }
-
-        $imports[$alias] = $full;
     }
 }

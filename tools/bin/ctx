@@ -22,6 +22,59 @@ function containsQuery(mixed $value, string $query): bool
     return false;
 }
 
+/** @param array<string, string> $sourceBlobs */
+function mappedClasses(string $query, array $sourceBlobs): array
+{
+    $symbol = ltrim($query, '\\');
+    if (!preg_match('~\A[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)*\z~', $symbol)) {
+        return [];
+    }
+    $short = basename(str_replace('\\', '/', $symbol));
+    $fileName = $short.'.php';
+    $paths = preg_grep('~(?:^|/)'.preg_quote($fileName, '~').'\z~i', array_keys($sourceBlobs));
+    if (!$paths) {
+        // A new class or a source archive may have no entry in the Git tree.
+        $sourceDirs = array_merge(
+            glob(ROOT.'/apps/*/app', GLOB_ONLYDIR) ?: [],
+            glob(ROOT.'/modules/*/*/src', GLOB_ONLYDIR) ?: [],
+            glob(ROOT.'/packages/*/src', GLOB_ONLYDIR) ?: [],
+        );
+        foreach ($sourceDirs as $dir) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $file) {
+                if (strcasecmp($file->getFilename(), $fileName) === 0) {
+                    $paths[] = substr($file->getPathname(), strlen(ROOT) + 1);
+                }
+            }
+        }
+    }
+    $matches = [];
+    foreach ($paths as $path) {
+        if (!is_file(ROOT.'/'.$path)) {
+            continue;
+        }
+        for ($root = dirname($path); $root !== '.'; $root = dirname($root)) {
+            $manifest = $root.'/composer.json';
+            if (!is_file(ROOT.'/'.$manifest)) {
+                continue;
+            }
+            foreach (json(ROOT.'/'.$manifest)['autoload']['psr-4'] ?? [] as $prefix => $dirs) {
+                foreach ((array) $dirs as $dir) {
+                    $base = rtrim($root.'/'.trim($dir, '/'), '/').'/';
+                    if (!str_starts_with($path, $base)) {
+                        continue;
+                    }
+                    $fqcn = $prefix.str_replace('/', '\\', substr($path, strlen($base), -4));
+                    if (strcasecmp($symbol, $short) === 0 || strcasecmp($fqcn, $symbol) === 0) {
+                        $matches[] = [$fqcn, $path, $manifest];
+                    }
+                }
+            }
+            break;
+        }
+    }
+    return $matches;
+}
+
 function compactRows(array $header, array $rows, int $budget): string
 {
     $header['matches'] = [];
@@ -46,26 +99,62 @@ cli(static function () use ($argv): void {
         && (($command === 'locate' && count($argv) === 3) || ($command === 'slice' && ($argv[3] ?? null) === '--compact' && count($argv) === 4)),
         'Usage: ctx locate <symbol|route|table|module> | ctx slice <Module> --compact');
     $tiers = array_fill(1, 5, []);
-    $add = static function (int $tier, string $name, string $path, array $extra = []) use (&$tiers): void {
+    $exact = $tiers;
+    $add = static function (int $tier, string $name, string $path, array $extra = [], bool $exactMatch = false) use (&$tiers, &$exact): void {
         $labels = [1 => 'ast_fact', 'contract_schema', 'manifest_policy', 'test_invariant', 'doc_adr'];
-        $tiers[$tier][] = ['evidence_tier' => "tier{$tier}_".$labels[$tier], 'name' => $name, 'path' => $path] + $extra;
+        $row = ['evidence_tier' => "tier{$tier}_".$labels[$tier], 'name' => $name, 'path' => $path] + $extra;
+        if ($exactMatch) {
+            $exact[$tier][] = $row;
+        } else {
+            $tiers[$tier][] = $row;
+        }
     };
-    $missingAstFacts = [];
+    $header = ['query' => $query];
+    $sourceBlobs = file_exists(ROOT.'/.git') ? sourceTree('HEAD') : [];
+    $hashes = $sourceBlobs === [] ? [] : cellSourceHashes($sourceBlobs);
+    $verifiedPaths = [];
+    $changedCells = [];
     foreach (CELLS as $cell) {
         $path = "apps/$cell/service.json";
         $service = json(ROOT.'/'.$path);
-        if (is_file(ROOT."/architecture/generated/ast-facts/$cell.json")) {
-            $fact = facts($cell);
+        $factFile = ROOT."/architecture/generated/ast-facts/$cell.json";
+        $fact = null;
+        if (!is_file($factFile)) {
+            $header['ast_facts_missing'][] = $cell;
+        } elseif (!isset($hashes[$cell])) {
+            $header['ast_facts_unverified'][] = $cell;
+        } else {
+            try {
+                $fact = facts($cell);
+            } catch (\RuntimeException|\JsonException) {
+                $header['ast_facts_incomplete'][] = $cell;
+            }
+        }
+        if ($fact !== null && ($fact['source_sha256'] ?? null) !== $hashes[$cell]) {
+            $header['ast_facts_stale'][] = $cell;
+        } elseif ($fact !== null) {
             foreach ($fact['facts'] as $type => $rows) {
                 foreach ($rows as $row) {
-                    if (containsQuery($row, $query)) {
-                        $add(1, $row['symbol'] ?? $row['target'] ?? $row['name'] ?? $type, $row['path'],
-                            ['line' => $row['line'] ?? 1, 'fact' => $type]);
+                    if (!containsQuery($row, $query)) {
+                        continue;
                     }
+                    $file = $row['path'];
+                    if (!isset($verifiedPaths[$file])) {
+                        $blob = $sourceBlobs[$file] ?? null;
+                        $bytes = $blob !== null && is_file(ROOT.'/'.$file) ? file_get_contents(ROOT.'/'.$file) : false;
+                        $verifiedPaths[$file] = is_string($bytes) && $blob === hash(strlen($blob) === 40 ? 'sha1' : 'sha256',
+                            'blob '.strlen($bytes)."\0".$bytes);
+                    }
+                    if (!$verifiedPaths[$file]) {
+                        $changedCells[$cell] = true;
+                        continue;
+                    }
+                    $name = $row['symbol'] ?? $row['target'] ?? $row['name'] ?? $type;
+                    $exactSymbol = isset($row['symbol']) && (strcasecmp($name, ltrim($query, '\\')) === 0
+                        || strcasecmp(basename(str_replace('\\', '/', $name)), $query) === 0);
+                    $add(1, $name, $file, ['line' => $row['line'] ?? 1, 'fact' => $type], $exactSymbol);
                 }
             }
-        } else {
-            $missingAstFacts[] = $cell;
         }
         foreach (array_merge([$cell], $service['modules'], $service['vertical_modules'] ?? [], $service['rest_prefixes'], $service['wire_prefixes'], array_values($service['processes']['http']['health']), $service['db']['schemas']) as $name) {
             if (containsQuery($name, $query)) {
@@ -74,8 +163,14 @@ cli(static function () use ($argv): void {
         }
     }
     foreach (modules() as $module) {
-        if (containsQuery($module, $query)) {
-            $add(3, $module['id'], 'architecture/manifests/modules.json', ['module_root' => $module['path']]);
+        $exactModule = strcasecmp($module['id'], $query) === 0 || strcasecmp($module['path'], rtrim($query, '/')) === 0;
+        if ($exactModule || containsQuery($module, $query)) {
+            $add(3, $module['id'], 'architecture/manifests/modules.json', ['module_root' => $module['path'], 'cell' => $module['cell']], $exactModule);
+        }
+    }
+    if ($exact[1] === [] && $exact[3] === []) {
+        foreach (mappedClasses($query, $sourceBlobs) as [$class, $file, $manifest]) {
+            $add(3, $class, $file, ['source' => 'composer_psr4', 'manifest' => $manifest], true);
         }
     }
     $ownership = json(ROOT.'/architecture/manifests/data-ownership.json');
@@ -106,14 +201,14 @@ cli(static function () use ($argv): void {
         }
         $add(5, 'ADR-007, ADR-009 and ADR-010', 'plan/decisions/01-chassis-packages-corex.md');
     }
-    $rows = array_merge(...array_values($tiers));
+    if ($changedCells !== []) {
+        $header['ast_facts_worktree_changes'] = array_keys($changedCells);
+    }
+    // Give an exact, manifest-owned module its bounded slot even when several AST symbols share its name.
+    $rows = array_merge($exact[3], $exact[1], ...array_values($tiers));
     $unique = [];
     foreach ($rows as $row) {
         $unique[json_encode($row, JSON_THROW_ON_ERROR)] = $row;
-    }
-    $header = ['query' => $query];
-    if ($missingAstFacts !== []) {
-        $header['ast_facts_missing'] = $missingAstFacts;
     }
     echo compactRows($header, $unique, $command === 'slice' ? 12288 : 2560);
 });

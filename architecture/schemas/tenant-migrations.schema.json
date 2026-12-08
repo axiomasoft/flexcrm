@@ -124,6 +124,12 @@
           "type": "integer",
           "minimum": 1
         },
+        "wave": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Append-only group of migrations ordered by phase. Its first entry depends on the final entry of the previous wave."
+        },
         "migration_id": {
           "type": "string",
           "pattern": "^(meta|crm|files|messenger|feed|ai|vertical):[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+$"
@@ -142,7 +148,14 @@
         },
         "path": {
           "type": "string",
-          "pattern": "^(?:apps/(?:crm|files|messenger|feed|ai)/database/migrations|apps/crm/database/migrations/(?:mod|integration)|modules/crm/[A-Za-z0-9_]+/src/Infrastructure/Migrations|modules/verticals/[A-Za-z0-9_]+/database/migrations|modules/verticals/[A-Za-z0-9_]+/migrations/vert-[a-z0-9_-]+|packages/outbox/database/migrations)/[A-Za-z0-9_]+\\.php$"
+          "pattern": "^(?:apps/(?:crm|files|messenger|feed|ai)/database/migrations|apps/crm/database/migrations/(?:mod|integration)|modules/crm/[A-Za-z0-9_]+/src/Infrastructure/Migrations|modules/verticals/[A-Za-z0-9_]+/database/migrations|modules/verticals/[A-Za-z0-9_]+/migrations/vert-[a-z0-9_-]+|packages/outbox/database/migrations)(?:/revisions/v[1-9][0-9]*)?/[A-Za-z0-9_]+\\.php$"
+        },
+        "previous_checksums_sha256": {
+          "description": "Pinned earlier source bytes for this DAG entry, starting at its original path and continuing in revisions/v2, revisions/v3, etc. Only the active path is executable.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
         },
         "checksum_sha256": {
           "type": "string",

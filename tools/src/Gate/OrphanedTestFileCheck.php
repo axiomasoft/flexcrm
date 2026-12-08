@@ -34,6 +34,7 @@ final readonly class OrphanedTestFileCheck
      * @return array{
      *   ok: bool,
      *   discovered_count: int,
+     *   discovery_sha256: string,
      *   covered_count: int,
      *   orphaned_files: list<string>,
      *   duplicate_files: list<string>,
@@ -45,27 +46,27 @@ final readonly class OrphanedTestFileCheck
     public function check(string $rootDir, string $phpunitXmlRelPath = 'phpunit.xml'): array
     {
         $root = rtrim(str_replace('\\', '/', realpath($rootDir) ?: $rootDir), '/');
-        $xmlPath = $root.'/'.ltrim($phpunitXmlRelPath, '/');
-
-        if (! is_file($xmlPath) || ! is_readable($xmlPath)) {
-            throw new RuntimeException(sprintf('Root PHPUnit configuration missing: %s', $xmlPath));
-        }
-
+        $suites = $this->filesBySuite($root, $phpunitXmlRelPath);
         $discovered = $this->discoverTestFiles($root);
         $localAppConfigs = $this->findLocalAppPhpunitConfigs($root);
-        [$suiteFileMap, $suiteCounts] = $this->resolvePhpunitSuites($root, $xmlPath);
+        $assignments = [];
+        foreach ($suites as $files) {
+            foreach ($files as $file) {
+                $assignments[$file] = ($assignments[$file] ?? 0) + 1;
+            }
+        }
 
         $orphaned = [];
         $duplicates = [];
         $coveredCount = 0;
 
         foreach ($discovered as $relPath) {
-            $suitesForFile = $suiteFileMap[$relPath] ?? [];
-            if ($suitesForFile === []) {
+            $ownerCount = $assignments[$relPath] ?? 0;
+            if ($ownerCount === 0) {
                 $orphaned[] = $relPath;
             } else {
                 ++$coveredCount;
-                if (count($suitesForFile) > 1) {
+                if ($ownerCount > 1) {
                     $duplicates[] = $relPath;
                 }
             }
@@ -78,11 +79,12 @@ final readonly class OrphanedTestFileCheck
         return [
             'ok' => $orphaned === [] && $duplicates === [] && $localAppConfigs === [],
             'discovered_count' => count($discovered),
+            'discovery_sha256' => hash('sha256', implode("\0", $discovered)),
             'covered_count' => $coveredCount,
             'orphaned_files' => $orphaned,
             'duplicate_files' => $duplicates,
             'local_app_phpunit_configs' => $localAppConfigs,
-            'suites' => $suiteCounts,
+            'suites' => array_map(count(...), $suites),
         ];
     }
 
@@ -168,11 +170,15 @@ final readonly class OrphanedTestFileCheck
         return $found;
     }
 
-    /**
-     * @return array{0: array<string, list<string>>, 1: array<string, int>}
-     */
-    private function resolvePhpunitSuites(string $root, string $xmlPath): array
+    /** @return array<string, list<string>> Suite name to repository-relative test files. */
+    public function filesBySuite(string $rootDir, string $phpunitXmlRelPath = 'phpunit.xml'): array
     {
+        $root = rtrim(str_replace('\\', '/', realpath($rootDir) ?: $rootDir), '/');
+        $xmlPath = $root.'/'.ltrim($phpunitXmlRelPath, '/');
+        if (! is_file($xmlPath) || ! is_readable($xmlPath)) {
+            throw new RuntimeException(sprintf('Root PHPUnit configuration missing: %s', $xmlPath));
+        }
+
         $doc = new DOMDocument();
         $loaded = @$doc->load($xmlPath, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         if (! $loaded || $doc->documentElement === null) {
@@ -183,14 +189,10 @@ final readonly class OrphanedTestFileCheck
         $xpath = new DOMXPath($doc);
         $suites = $xpath->query('/phpunit/testsuites/testsuite');
         if ($suites === false) {
-            return [[], []];
+            return [];
         }
 
-        /** @var array<string, list<string>> $fileToSuites */
-        $fileToSuites = [];
-        /** @var array<string, int> $suiteCounts */
-        $suiteCounts = [];
-
+        $filesBySuite = [];
         foreach ($suites as $suiteNode) {
             if (! $suiteNode instanceof DOMElement) {
                 continue;
@@ -254,13 +256,10 @@ final readonly class OrphanedTestFileCheck
                 }
             }
 
-            $suiteCounts[$suiteName] = count($suiteFiles);
-            foreach (array_keys($suiteFiles) as $relFile) {
-                $fileToSuites[$relFile][] = $suiteName;
-            }
+            $filesBySuite[$suiteName] = array_merge($filesBySuite[$suiteName] ?? [], array_keys($suiteFiles));
         }
 
-        return [$fileToSuites, $suiteCounts];
+        return $filesBySuite;
     }
 
     private function resolveRelative(string $root, string $xmlDir, string $rawPath): ?string

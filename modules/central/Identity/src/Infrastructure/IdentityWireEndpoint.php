@@ -86,7 +86,7 @@ final readonly class IdentityWireEndpoint
             }
             $key = in_array($slug, ['mint-assertion', 'issue-invitation'], true) ? $this->signer->prepare() : null;
             $result = $this->database->transaction(function (Connection $db) use ($call, $context, $actorId, $account, $slug, $body, $key): WireResult {
-                $this->database->pin($db, $account, $actorId, $context->companyId, $context->activeRoleId);
+                $this->database->pin($db, $account, $actorId, $context->scopeId, $context->activeRoleId);
                 $db->selectOne("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) $call->deadline->statementTimeoutMs()], false);
                 $route = $db->table('provisioning.cp_control_routes as r')->join('provisioning.cp_accounts as a', 'a.id', '=', 'r.account_id')
                     ->where('r.account_id', $account)->whereNull('a.deleted_at')->sharedLock()

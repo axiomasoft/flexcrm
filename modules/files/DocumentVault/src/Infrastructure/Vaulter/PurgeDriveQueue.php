@@ -58,7 +58,7 @@ final class PurgeDriveQueue extends SyncQueue
         } finally {
             // The signed job bypasses Laravel's serialized-job handler, which normally releases this lock.
             if (($job->uniqueLockOwner ?? '') !== '') {
-                new UniqueLock($this->app->make(CacheRepository::class))->release($job);
+                (new UniqueLock($this->app->make(CacheRepository::class)))->release($job);
             }
         }
     }

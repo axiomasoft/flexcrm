@@ -56,6 +56,9 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
                 ['tasks.task.view', 'tasks', 'View tasks', 'Allows searching tasks, reading task cards, and inspecting DAG dependencies.'],
                 ['tasks.task.create', 'tasks', 'Create tasks', 'Allows creating tasks and instantiating task templates.'],
                 ['tasks.task.edit', 'tasks', 'Edit tasks', 'Allows updating tasks, checklists, DAG links, and RRULE recurrences.'],
+                ['tasks.task.submit', 'tasks', 'Submit tasks for review', 'Allows assignees to submit their tasks for review.'],
+                ['tasks.task.complete', 'tasks', 'Complete assigned tasks', 'Allows assignees to complete their tasks.'],
+                ['tasks.task.accept', 'tasks', 'Review submitted tasks', 'Allows accepting or rejecting submitted tasks within the granted scope.'],
                 ['tasks.task.transition', 'tasks', 'Transition task status', 'Allows transitioning task lifecycle statuses under StateMachineSqlGuard and DoD checks.'],
                 ['tasks.task.delete', 'tasks', 'Delete tasks', 'Allows soft-deleting tasks via two-phase ConfirmationGate approval.', null, true],
                 ['tasks.template.create', 'tasks', 'Create task templates', 'Allows creating reusable task templates with roleBinding and dag_edges.'],
@@ -64,6 +67,16 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
                 ['wire.tasks.schedule_wakeup', 'wire', 'Schedule task wakeups via Wire', 'Internal Wire capability to schedule or cancel delayed task wakeups.', ['account'], true],
             ],
         );
+    }
+
+    public function permissionMetadata(): array
+    {
+        $metadata = [];
+        foreach (['create', 'edit', 'submit', 'complete', 'accept'] as $action) {
+            $metadata['tasks.task.'.$action] = ['legacy_aliases' => ['tsk.task.'.$action]];
+        }
+
+        return $metadata;
     }
 
     public function entityTypes(): array
