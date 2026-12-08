@@ -213,7 +213,8 @@ return new class extends Migration
 
         // 1.5 identity.cp_refresh_tokens (OAuth 2.1 reuse detection via token_family_id)
         $schema->create('identity.cp_refresh_tokens', static function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('pg_catalog.uuidv7()'))->primary();
+            $table->uuid('id')->default(DB::raw('pg_catalog.uuidv7()'));
+            $table->primary('id');
             $table->uuid('token_family_id');
             $table->binary('token_hash')->unique('uq_cp_refresh_tokens_hash');
             $table->uuid('session_id');
