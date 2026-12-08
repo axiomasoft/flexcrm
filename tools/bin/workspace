@@ -573,7 +573,6 @@ function preparePackman(string $out): void
     requireThat(!file_exists($out) && mkdir($out, 0700), 'Packman requires a fresh staging directory');
     $realRoot = realpath(ROOT);
     requireThat(is_string($realRoot), 'Cannot resolve workspace root');
-    requireThat(symlink($realRoot.'/vendor', $out.'/vendor'), 'Cannot stage Packman workspace autoloader');
 
     $packageManifests = glob(ROOT.'/packages/*/composer.json');
     requireThat(is_array($packageManifests) && $packageManifests !== [], 'No workspace Composer packages found');
@@ -592,11 +591,13 @@ function preparePackman(string $out): void
 
     $packages = array_map(static fn (string $manifest): array => $descriptor('packages/'.basename(dirname($manifest))), $packageManifests);
     $graph = $core = $packages;
+    $extensionsByCell = array_fill_keys(CELLS, $packages);
     $verticalTerms = ['cns[_.]'];
     foreach (modules() as $module) {
         if (is_file(ROOT.'/'.$module['path'].'/composer.json')) {
             $entry = $descriptor($module['path'], $module);
             $graph[] = $entry;
+            $extensionsByCell[$module['cell']][] = $entry;
             if ($module['kind'] === 'core') {
                 $core[] = $entry;
             }
@@ -625,6 +626,11 @@ function preparePackman(string $out): void
         'core-leakage' => [$core, '~(?<![a-z0-9])(?:'.implode('|', array_unique($verticalTerms)).')~i'],
         'chassis-leakage' => [$chassis, '~(?<![a-z0-9_])(?:flexcrm|402-fz)(?![a-z0-9_])~i'],
     ];
+    // ExtensionContractGate resolves entry points with class_exists(). Each cell
+    // supplies its own Composer loader when the gate scans its modules and chassis.
+    foreach ($extensionsByCell as $cell => $entries) {
+        $scopes["extensions/$cell"] = [$entries, null];
+    }
     foreach ($scopes as $scope => [$entries, $pattern]) {
         foreach ($entries as $entry) {
             $path = $entry['path'];
@@ -634,10 +640,12 @@ function preparePackman(string $out): void
             requireThat(is_string($source) && (is_dir($parent) || mkdir($parent, 0755, true)) && symlink($source, $link),
                 "Cannot stage Packman scan scope $scope: $path");
         }
-        writeJson("$out/$scope/packman.json", array_replace($config, [
-            'packages' => $entries,
-            'gates' => ['zero_leakage' => ['forbidden_patterns' => [$pattern]]],
-        ]));
+        $scopeConfig = $config;
+        $scopeConfig['packages'] = $entries;
+        if ($pattern !== null) {
+            $scopeConfig['gates'] = ['zero_leakage' => ['forbidden_patterns' => [$pattern]]];
+        }
+        writeJson("$out/$scope/packman.json", $scopeConfig);
     }
 }
 

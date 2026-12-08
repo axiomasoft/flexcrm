@@ -271,9 +271,15 @@ if [[ "$requested" == pre-signoff ]]; then
   "$PHP_BIN" tools/bin/workspace packman-config "--out=$work/packman"
   packman_failed=0
   "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman" \
-    --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,extension-contract,naming,quality-ceiling \
+    --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,naming,quality-ceiling \
     --json >"$work/packman.json" || packman_failed=1
-  jq -e '.ok == true and (.gates | length == 10 and all(.passed == true))' "$work/packman.json" >/dev/null || packman_failed=1
+  jq -e '.ok == true and (.gates | length == 9 and all(.passed == true))' "$work/packman.json" >/dev/null || packman_failed=1
+  for cell in central crm files messenger feed ai; do
+    "$PHP_BIN" -d "auto_prepend_file=$PWD/apps/$cell/vendor/autoload.php" "$PACKMAN_BIN" gate \
+      "--root=$work/packman/extensions/$cell" --only=extension-contract --json >"$work/packman-extensions-$cell.json" || packman_failed=1
+    jq -e '.ok == true and (.gates | length == 1 and all(.id == "extension-contract" and .passed == true))' \
+      "$work/packman-extensions-$cell.json" >/dev/null || packman_failed=1
+  done
   for scope in legacy-leakage core-leakage chassis-leakage; do
     "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman/$scope" --only=zero-leakage \
       --json >"$work/packman-$scope.json" || packman_failed=1
@@ -281,7 +287,7 @@ if [[ "$requested" == pre-signoff ]]; then
       "$work/packman-$scope.json" >/dev/null || packman_failed=1
   done
   if (( packman_failed != 0 )); then
-    printf 'Packman reports: %s\n' "$work"/packman{,-legacy-leakage,-core-leakage,-chassis-leakage}.json >&2
+    printf 'Packman reports: %s\n' "$work"/packman*.json >&2
     exit 1
   fi
 fi
