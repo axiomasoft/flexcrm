@@ -405,5 +405,11 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Ai\\Providers\\": "app/Providers/",
+            "FlexCrm\\Ai\\Tenancy\\": "app/Tenancy/"
+        }
+    }
 }

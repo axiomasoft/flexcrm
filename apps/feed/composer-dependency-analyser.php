@@ -28,7 +28,5 @@ return (new Configuration())
         'axiomasoft/sockit-groups',
         'axiomasoft/sockit-posts',
         'axiomasoft/sockit-reactions',
-        'axiomasoft/tenant',
-        'axiomasoft/tenant-laravel',
         'brick/math',
     ], [ErrorType::UNUSED_DEPENDENCY]);

@@ -8,6 +8,8 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernelContract;
 use Illuminate\Foundation\Application;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 final class FeedConsoleScheduleTest extends TestCase
@@ -41,8 +43,12 @@ final class FeedConsoleScheduleTest extends TestCase
         parent::tearDown();
     }
 
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testScheduleWorkResolvesTheCellKernelCadence(): void
     {
+        // Each cell ships its own App\Console\Kernel.
+        require_once dirname(__DIR__, 2).'/vendor/autoload.php';
         putenv('APP_ENV=testing');
         putenv('CHASSIS_UNIT_TEST=0');
         putenv('DB_USERNAME=feed_runtime');

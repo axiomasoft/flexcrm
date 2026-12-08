@@ -14,8 +14,6 @@ return (new Configuration())
         __DIR__.'/routes',
     ], false)
     ->ignoreUnknownClasses([
-        'CentralAiMeteringAuthorityServiceProvider',
-        'CentralBillingEntitlementsServiceProvider',
         'FlexChassis\Testing\TestGuardConfig',
         'Laravel\Fortify\Features',
     ])
@@ -45,8 +43,6 @@ return (new Configuration())
         'axiomasoft/packman-schema',
         'axiomasoft/tariffler-quotas',
         'axiomasoft/tariffler-sponsorship',
-        'axiomasoft/tenant',
-        'axiomasoft/tenant-laravel',
         'axiomasoft/tenant-postgres',
         'brick/math',
     ], [ErrorType::UNUSED_DEPENDENCY])

@@ -16,9 +16,6 @@ return (new Configuration())
     ->ignoreUnknownClasses([
         'FlexChassis\Testing\TestGuardConfig',
     ])
-    ->ignoreErrorsOnPackages([
-        'axiomasoft/flex-outbox',
-    ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtensions([
         'ext-filter',
         'ext-pdo_pgsql',
@@ -29,7 +26,5 @@ return (new Configuration())
         'axiomasoft/packman',
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',
-        'axiomasoft/tenant',
-        'axiomasoft/tenant-laravel',
         'brick/math',
     ], [ErrorType::UNUSED_DEPENDENCY]);

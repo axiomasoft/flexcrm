@@ -13,8 +13,6 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 2).'/app/Tenancy/AiHttpTenantResolver.php';
-
 final class AiPrincipalSelectionTest extends TestCase
 {
     public function testPrincipalSelectionRefusesScopeThatOmitsRecoveryGeneration(): void

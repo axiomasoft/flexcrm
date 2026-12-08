@@ -8,6 +8,7 @@
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
+        "axiomasoft/proxyma-core": "0.1.0",
         "axiomasoft/tenant": "1.0.0",
         "axiomasoft/tenant-postgres": "1.0.0",
         "brick/math": "^1.0",

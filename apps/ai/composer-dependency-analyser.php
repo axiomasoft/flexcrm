@@ -15,7 +15,6 @@ return (new Configuration())
     ], false)
     ->ignoreUnknownClasses([
         'FlexChassis\Testing\TestGuardConfig',
-        'FlexCrm\Ai\Providers\AppServiceProvider',
     ])
     ->ignoreErrorsOnPackages([
         'axiomasoft/flex-outbox',
@@ -25,7 +24,6 @@ return (new Configuration())
         'ext-pdo_pgsql',
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnPackages([
-        'agentools/chatom',
         'agentools/platform-core',
         'agentools/platform-knowledge',
         'agentools/platform-model-adapter',
@@ -34,8 +32,6 @@ return (new Configuration())
         'axiomasoft/controllm',
         'axiomasoft/controllm-contracts',
         'axiomasoft/flex-sdk',
-        'axiomasoft/tenant',
-        'axiomasoft/tenant-laravel',
         'axiomasoft/vaulter-ai-agentools',
         'axiomasoft/vaulter-ai-laravel-ai',
         'brick/math',
