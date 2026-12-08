@@ -13,6 +13,7 @@
         "axiomasoft/tenant": "1.0.0",
         "axiomasoft/tenant-laravel": "1.0.0",
         "brick/math": "^1.0",
+        "flexcrm/mod-access": "^0.1",
         "flexcrm/mod-saved-views": "*@dev",
         "laravel/framework": "^13.44",
         "rlanvin/php-rrule": "^3.0"
