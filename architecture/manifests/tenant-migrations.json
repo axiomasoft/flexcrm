@@ -1790,6 +1790,25 @@
         "crm:2026_12_01_000702_polish_tasks_schema_no_kanban_rank",
         "feed:2026_12_08_000003_verify_current_crm_publication"
       ]
+    },
+    {
+      "seq": 92,
+      "wave": 3,
+      "migration_id": "feed:2026_12_08_000005_create_operation_receipts",
+      "cell": "feed",
+      "phase": "kernel_infra",
+      "path": "apps/feed/database/migrations/2026_12_08_000005_create_operation_receipts.php",
+      "checksum_sha256": "ac48ddc36cba06cc4277d36db597aa35e1fa49fcb1ebd36fc48135689838f4a2",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 300000,
+      "depends_on": [
+        "crm:2026_12_08_000001_bind_task_transitions_to_publications"
+      ]
     }
   ]
 }
