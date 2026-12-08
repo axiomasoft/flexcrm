@@ -8,7 +8,7 @@ use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ConsoleDirectPdoHelper;
 use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Foundation\Application;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
 
 try {
