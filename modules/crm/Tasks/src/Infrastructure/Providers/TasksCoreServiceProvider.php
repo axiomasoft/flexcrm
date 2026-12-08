@@ -57,7 +57,7 @@ final class TasksCoreServiceProvider extends ServiceProvider
     {
         $tables = [
             'tsk_task_types', 'tsk_stages', 'tsk_sprints', 'tsk_task_targets', 'tsk_task_watchers',
-            'tsk_time_logs', 'tsk_user_performance_daily',
+            'tsk_time_logs',
         ];
         foreach (TaskTable::cases() as $table) {
             array_push($tables, ...$table->names());

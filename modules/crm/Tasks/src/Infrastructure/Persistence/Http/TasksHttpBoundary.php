@@ -15,6 +15,7 @@ use Packman\Errors\Enums\ErrorCategory;
 use Packman\Panels\Exceptions\SavedViews\SavedViewException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Throwable;
 
 final class TasksHttpBoundary
 {
@@ -22,14 +23,24 @@ final class TasksHttpBoundary
     {
         try {
             return $next($request);
-        } catch (DomainProblem $error) {
+        } catch (Throwable $error) {
+            return self::project($error) ?? throw $error;
+        }
+    }
+
+    /** Project inside the route registrar, before Laravel renders controller exceptions. */
+    public static function project(Throwable $error): ?JsonResponse
+    {
+        if ($error instanceof DomainProblem) {
             $code = str_starts_with($error->errorCode, 'protocol.') ? 'validation_failed' : $error->errorCode;
             $status = str_starts_with($error->errorCode, 'protocol.') ? 422 : $error->httpStatus();
 
             return self::problem(new WireError($code, $status, $error->getMessage(), $error->isRetryable()));
-        } catch (WireError|TaskRuleViolation $error) {
+        }
+        if ($error instanceof WireError || $error instanceof TaskRuleViolation) {
             return self::problem($error);
-        } catch (SavedViewException $error) {
+        }
+        if ($error instanceof SavedViewException) {
             [$code, $status] = match ($error->errorDescriptor()->category) {
                 ErrorCategory::Authorization => ['authorization_denied', 403],
                 ErrorCategory::Conflict => ['saved_view_conflict', 409],
@@ -38,10 +49,12 @@ final class TasksHttpBoundary
             };
 
             return self::problem(new WireError($code, $status, $error->getMessage()));
-        } catch (TooManyRequestsHttpException) {
+        }
+        if ($error instanceof TooManyRequestsHttpException) {
             return self::problem(new WireError('rate_limit_exceeded', 429, 'Rate limit exceeded.', retryable: true));
-        } catch (QueryException $query) {
-            return self::problem(match ($query->errorInfo[0] ?? null) {
+        }
+        if ($error instanceof QueryException) {
+            return self::problem(match ($error->errorInfo[0] ?? null) {
                 '23503' => new WireError('tsk_reference_conflict', 409, 'A referenced record is missing or still in use.'),
                 '23505' => new WireError('tsk_record_conflict', 409, 'The record conflicts with an existing record.'),
                 '23514', '22001', '22007', '22P02' => new WireError('validation_failed', 422, 'Invalid task input.'),
@@ -51,6 +64,8 @@ final class TasksHttpBoundary
                 default => new WireError('tsk_unavailable', 503, 'Task storage is temporarily unavailable.', retryable: true),
             });
         }
+
+        return null;
     }
 
     private static function problem(WireError|TaskRuleViolation $error): JsonResponse

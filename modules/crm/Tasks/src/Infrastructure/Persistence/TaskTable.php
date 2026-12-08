@@ -14,6 +14,7 @@ enum TaskTable: string
     case Projects = 'projects';
     case ChecklistItems = 'checklist_items';
     case Timers = 'timers';
+    case UserPerformanceDaily = 'user_performance_daily';
 
     /** @return list<string> Canonical name followed by the pre-rename physical name. */
     public function names(): array

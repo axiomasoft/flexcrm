@@ -150,10 +150,10 @@ final class TasksEndpointCatalog
             ->middleware(['api', TasksHttpBoundary::class])
             ->group(static function (Router $group) use ($app, $readSpecs, $writeSpecs, $contextFactory): void {
                 $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
-                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
                 $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
-                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
             });
     }
@@ -185,10 +185,10 @@ final class TasksEndpointCatalog
                 $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
                     $readGroup->get('templates', [ListTaskConfigurationController::class, 'templates']);
                     $readGroup->get('recurrence', [ListTaskConfigurationController::class, 'recurrence']);
-                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
                 $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
-                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                    OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory, errorMapper: TasksHttpBoundary::project(...));
                 });
             });
     }
