@@ -17,6 +17,24 @@ final class BootTest extends TestCase
 
     private const CELL_PATH = __DIR__.'/../..';
 
+    public function testColdBootResolvesTheAttendanceRepository(): void
+    {
+        $base = (string) realpath(self::CELL_PATH);
+        $probe = <<<'PHP'
+            require 'vendor/autoload.php';
+            $app = require 'bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $repository = $app->make(FlexCrm\Modules\Attendance\Domain\Contracts\TimesheetRepository::class);
+            echo $repository::class;
+            PHP;
+        $process = new Process([PHP_BINARY, '-r', $probe], $base, [
+            'APP_CONFIG_CACHE' => sys_get_temp_dir().'/flexcrm-attendance-cold-'.bin2hex(random_bytes(6)).'.php',
+        ]);
+        $process->run();
+        self::assertTrue($process->isSuccessful(), $process->getOutput().$process->getErrorOutput());
+        self::assertSame(\FlexCrm\Modules\Attendance\Infrastructure\Persistence\Pg\PgTimesheetRepository::class, $process->getOutput());
+    }
+
     public function testModulesCompilePublishesVerticalsForTheNextCrmProcess(): void
     {
         $base = (string) realpath(self::CELL_PATH);

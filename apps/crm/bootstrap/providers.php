@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Tenancy\TenantRuntimeServiceProvider;
 use FlexCrm\Modules\Access\Infrastructure\AccessModuleManifest;
 use FlexCrm\Modules\Access\Infrastructure\AccessControlServiceProvider;
-use FlexCrm\Modules\Attendance\Infrastructure\AttendanceServiceProvider;
+use FlexCrm\Modules\Attendance\Presentation\Manifest\AttendanceModuleManifest;
 use FlexCrm\Modules\Boards\Infrastructure\BoardsModuleManifest;
 use FlexCrm\Modules\Calendar\Infrastructure\CalendarServiceProvider;
 use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmBaseServiceProvider;
@@ -56,7 +56,7 @@ return [
     CrmTimelineServiceProvider::class,
     CrmApiServiceProvider::class,
     CalendarServiceProvider::class,
-    AttendanceServiceProvider::class,
+    AttendanceModuleManifest::class,
     TenantCommerceServiceProvider::class,
     ConstructionServiceProvider::class,
     VerticalHostServiceProvider::class,

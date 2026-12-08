@@ -15,9 +15,7 @@ return (new Configuration())
     ], false)
     ->ignoreUnknownClasses([
         'AzGuard\Contracts\Sources\ProvidesGrants',
-        'FlexChassis\Runtime\Tenancy\TenantTransactionRunner',
         'FlexChassis\Testing\TestGuardConfig',
-        'FlexCrm\Modules\Attendance\Infrastructure\AttendanceServiceProvider',
     ])
     ->ignoreErrorsOnPackages([
         'axiomasoft/flex-outbox',
@@ -50,7 +48,6 @@ return (new Configuration())
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',
         'brick/math',
-        'flexcrm/mod-attendance',
         'flexcrm/vertical-hospitality',
         'opis/json-schema',
         'rlanvin/php-rrule',
