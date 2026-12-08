@@ -469,40 +469,64 @@ final readonly class CatalogVerifier
             }
             if ($pdo->query("SELECT pg_catalog.to_regclass('public.tenant_binding')")->fetchColumn() !== null) {
                 $shape = $pdo->query(<<<'SQL'
-                    SELECT attname || ':' || pg_catalog.format_type(atttypid, atttypmod) AS shape
+                    SELECT attname || ':' || pg_catalog.format_type(atttypid, atttypmod) ||
+                           CASE WHEN attgenerated = '' THEN '' ELSE ':' || attgenerated::text END AS shape
                       FROM pg_catalog.pg_attribute
                      WHERE attrelid = pg_catalog.to_regclass('public.tenant_binding') AND attnum > 0 AND NOT attisdropped
                      ORDER BY attnum
                     SQL)->fetchAll(PDO::FETCH_COLUMN);
-                if ($shape !== [
-                    'singleton:boolean',
-                    'protocol:character varying(128)',
-                    'owner_id:character varying(128)',
-                    'resource_ref:character varying(128)',
-                    'incarnation:character varying(128)',
-                    'recovery_generation:character varying(128)',
-                ]) {
+                $identityColumns = [
+                    'singleton:boolean', 'protocol:character varying(128)', 'owner_id:character varying(128)',
+                    'resource_ref:character varying(128)', 'incarnation:character varying(128)', 'recovery_generation:character varying(128)',
+                ];
+                $signed = $shape === [
+                    ...$identityColumns, 'binding_id:smallint:s', 'account_id:uuid:s', 'plane_kind:text:s',
+                    'legal_hold_active:boolean', 'template_version:integer', 'schema_digest:character(64)',
+                    'schema_digest_signature:text', 'signing_kid:text',
+                ];
+                if (!$signed && $shape !== $identityColumns) {
                     $v3[] = 'wrong_public_binding_shape';
-                }
-
-                $rows = $pdo->query('SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding')
-                    ->fetchAll(PDO::FETCH_ASSOC);
-                $markerRows = count($rows);
-                $refPattern = $expectedRefRegex ?? '/\Apg:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/';
-                if ($target === 'template') {
-                    $database = (string) $pdo->query('SELECT pg_catalog.current_database()')->fetchColumn();
-                    $templateRef = self::templateBindingReference($database, $isStagingBuild);
-                    $refPattern = $templateRef === null ? '/(?!)/' : '/\A'.preg_quote($templateRef, '/').'\z/';
-                }
-                $row = $rows[0] ?? [];
-                if ($markerRows !== 1
-                    || !self::asBool($row['singleton'] ?? false)
-                    || ($row['protocol'] ?? null) !== ($target === 'template' ? 'tenant-postgres/v1' : 'tenant.binding/1')
-                    || ($row['owner_id'] ?? null) !== 'tenant-postgres'
-                    || preg_match($refPattern, (string) ($row['resource_ref'] ?? '')) !== 1
-                    || (string) ($row['incarnation'] ?? '') === ''
-                    || preg_match('/\A[0-9a-f]{32}\z/', (string) ($row['recovery_generation'] ?? '')) !== 1) {
-                    $v3[] = 'invalid_tenant_binding_row_cardinality_or_values';
+                } else {
+                    $rows = $pdo->query('SELECT * FROM public.tenant_binding')->fetchAll(PDO::FETCH_ASSOC);
+                    $markerRows = count($rows);
+                    $row = $rows[0] ?? [];
+                    $uuid = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+                    $refPattern = $expectedRefRegex ?? ($signed
+                        ? '/\Aaccount:'.$uuid.'\z/'
+                        : '/\Apg:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/');
+                    $protocol = 'tenant.binding/1';
+                    $reference = (string) ($row['resource_ref'] ?? '');
+                    $generation = (string) ($row['incarnation'] ?? '');
+                    $expectedVersion = null;
+                    if ($target === 'template') {
+                        $database = (string) $pdo->query('SELECT pg_catalog.current_database()')->fetchColumn();
+                        $legacyRef = self::templateBindingReference($database, $isStagingBuild);
+                        $expectedVersion = $legacyRef === null ? null : substr($legacyRef, strlen('template:v'));
+                        $templateRef = $signed ? 'template:template_flexcrm_v'.$expectedVersion : $legacyRef;
+                        $protocol = $signed ? 'tenant.binding/1' : 'tenant-postgres/v1';
+                        $refPattern = $legacyRef === null ? '/(?!)/' : '/\A'.preg_quote($templateRef, '/').'\z/';
+                    }
+                    $valid = $markerRows === 1 && self::asBool($row['singleton'] ?? false)
+                        && ($row['protocol'] ?? null) === $protocol && ($row['owner_id'] ?? null) === 'tenant-postgres'
+                        && preg_match($refPattern, $reference) === 1 && $generation !== ''
+                        && preg_match('/\A[0-9a-f]{32}\z/', (string) ($row['recovery_generation'] ?? '')) === 1;
+                    if ($signed) {
+                        $accountId = $row['account_id'] ?? null;
+                        $valid = $valid && (int) $row['binding_id'] === 1 && preg_match('/\A'.$uuid.'\z/', $generation) === 1
+                            && ($target === 'template'
+                                ? $row['plane_kind'] === 'tenant_template' && $accountId === null
+                                : $row['plane_kind'] === 'tenant_data' && is_string($accountId) && $reference === 'account:'.$accountId);
+                        $unsignedStage = $isStagingBuild && $target === 'template' && $row['template_version'] === null
+                            && $row['schema_digest'] === null && $row['schema_digest_signature'] === null && $row['signing_kid'] === null;
+                        $valid = $valid && ($unsignedStage || ((int) $row['template_version'] >= 1
+                            && ($expectedVersion === null || (string) $row['template_version'] === $expectedVersion)
+                            && preg_match('/\A[0-9a-f]{64}\z/', (string) $row['schema_digest']) === 1
+                            && preg_match('/\A[A-Za-z0-9_-]{86}\z/', (string) $row['schema_digest_signature']) === 1
+                            && trim((string) $row['signing_kid']) !== ''));
+                    }
+                    if (!$valid) {
+                        $v3[] = 'invalid_tenant_binding_row_cardinality_or_values';
+                    }
                 }
             }
         }

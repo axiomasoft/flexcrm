@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTenantCatalogInitializer;
 use FlexCrm\Modules\Provisioning\Infrastructure\Templates\SchemaDigestCalculator;
 use FlexCrm\Modules\Provisioning\Presentation\Console\BuildTemplateCommand;
 use PDO;
@@ -82,6 +83,73 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
         self::assertSame('k-test', $signed['signing_kid']);
         self::assertTrue($calc->verifySignature($signed['schema_digest'], $signed['signature'], $pubB64));
         self::assertFalse($calc->verifySignature(str_repeat('a', 64), $signed['signature'], $pubB64));
+    }
+
+    public function test_postgres_signs_and_binds_the_runtime_marker_without_making_its_projections_writable(): void
+    {
+        $dsn = getenv('FLEXCRM_TEST_PG_DSN');
+        if (!is_string($dsn) || $dsn === '' || getenv('APP_ENV') !== 'testing') {
+            self::markTestSkipped('Requires the PostgreSQL 19 test DSN and fixed test cluster roles.');
+        }
+        $pdo = new PDO($dsn, getenv('FLEXCRM_TEST_PG_USER') ?: null, getenv('FLEXCRM_TEST_PG_PASSWORD') ?: null);
+        self::assertSame(19, intdiv((int) $pdo->query('SHOW server_version_num')->fetchColumn(), 10000));
+        $pdo->beginTransaction();
+        try {
+            $original = [
+                'protocol' => 'tenant.binding/1', 'owner_id' => 'tenant-postgres', 'resource_ref' => 'template:template_flexcrm_v31',
+                'incarnation' => '0195a1b2-c3d4-7e8f-9012-3456789abcde', 'recovery_generation' => str_repeat('1', 32),
+            ];
+            StagingTenantCatalogInitializer::createBinding($pdo, $original, signed: true);
+            $projections = $pdo->query("SELECT attname FROM pg_attribute WHERE attrelid = 'public.tenant_binding'::regclass
+                AND attgenerated = 's' ORDER BY attname")->fetchAll(PDO::FETCH_COLUMN);
+            self::assertSame(['account_id', 'binding_id', 'plane_kind'], $projections);
+            $keypair = sodium_crypto_sign_keypair();
+            $encode = static fn (string $key): string => sodium_bin2base64($key, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+            $calc = new SchemaDigestCalculator();
+            $signed = $calc->computeAndSign($pdo, [
+                'key_id' => 'template-test', 'secret_key_base64url' => $encode(sodium_crypto_sign_secretkey($keypair)),
+            ], $original['resource_ref'], 31);
+            self::assertSame($signed['schema_digest'], $calc->computeDigestHex($pdo));
+            self::assertSame($original['incarnation'], $pdo->query('SELECT incarnation FROM public.tenant_binding')->fetchColumn());
+            $account = '0195a1b2-c3d4-7e8f-9012-3456789abcd0';
+            $keys = [$signed['signing_kid'] => $encode(sodium_crypto_sign_publickey($keypair))];
+            $previous = null;
+            for ($attempt = 0; $attempt < 2; $attempt++) {
+                $calc->verifyAndBindAccountClone($pdo, $account, $signed['schema_digest'], 31, $signed['signature'], $signed['signing_kid'], $keys);
+                $row = $pdo->query('SELECT * FROM public.tenant_binding')->fetch(PDO::FETCH_ASSOC);
+                self::assertSame(1, (int) $row['binding_id']);
+                self::assertSame($account, $row['account_id']);
+                self::assertSame('account:'.$account, $row['resource_ref']);
+                self::assertSame('tenant_data', $row['plane_kind']);
+                self::assertSame($signed['schema_digest'], $row['schema_digest']);
+                self::assertNotSame($original['incarnation'], $row['incarnation']);
+                self::assertNotSame($original['recovery_generation'], $row['recovery_generation']);
+                if ($previous !== null) {
+                    self::assertSame($previous, $row);
+                }
+                $previous = $row;
+            }
+            try {
+                $calc->verifyAndBindAccountClone($pdo, $original['incarnation'], $signed['schema_digest'], 31, $signed['signature'], $signed['signing_kid'], $keys);
+                self::fail('An account-bound clone was rebound to another account.');
+            } catch (RuntimeException $exception) {
+                self::assertStringContainsString('does not carry the signed template binding', $exception->getMessage());
+            }
+
+            require_once dirname(__DIR__, 5).'/tools/db-verify/src/GrantsApplier.php';
+            require_once dirname(__DIR__, 5).'/tools/db-verify/src/CatalogVerifier.php';
+            $verify = static function () use ($pdo): array {
+                $report = (new \FlexCrm\DbVerify\CatalogVerifier())->verify($pdo, 'account');
+
+                return array_column($report['assertions'], 'violations', 'gate')['V3'];
+            };
+            self::assertNotContains('wrong_public_binding_shape', $verify());
+            self::assertNotContains('invalid_tenant_binding_row_cardinality_or_values', $verify());
+            $pdo->exec('ALTER TABLE public.tenant_binding ALTER COLUMN account_id DROP EXPRESSION');
+            self::assertContains('wrong_public_binding_shape', $verify());
+        } finally {
+            $pdo->rollBack();
+        }
     }
 
     public function test_verify_and_bind_account_clone_requires_trusted_key_and_valid_signature(): void

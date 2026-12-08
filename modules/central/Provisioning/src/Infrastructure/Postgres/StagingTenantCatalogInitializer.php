@@ -49,44 +49,7 @@ final readonly class StagingTenantCatalogInitializer
         $stagingPdo->beginTransaction();
         try {
             $stagingPdo->exec("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '30s'");
-            $stagingPdo->exec(<<<'SQL'
-                CREATE TABLE public.tenant_binding (
-                    singleton           boolean      PRIMARY KEY DEFAULT true,
-                    protocol            varchar(128) NOT NULL,
-                    owner_id            varchar(128) NOT NULL,
-                    resource_ref        varchar(128) NOT NULL,
-                    incarnation         varchar(128) NOT NULL,
-                    recovery_generation varchar(128) NOT NULL,
-                    CONSTRAINT chk_tenant_binding_singleton CHECK (singleton)
-                );
-                ALTER TABLE public.tenant_binding OWNER TO cp_owner;
-                ALTER TABLE public.tenant_binding ENABLE ROW LEVEL SECURITY;
-                CREATE POLICY p_tenant_binding_select ON public.tenant_binding
-                    AS PERMISSIVE FOR SELECT
-                    TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
-                       office_files_runtime, office_files_worker, office_files_maintenance,
-                       messenger_runtime, messenger_worker, messenger_maintenance,
-                       feed_runtime, feed_worker, feed_maintenance,
-                       ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
-                       cp_migrator, cp_maintenance, org_tree_reader, flexcrm_archiver, flexcrm_replicator
-                    USING (true);
-                CREATE POLICY p_tenant_binding_update ON public.tenant_binding
-                    AS PERMISSIVE FOR UPDATE TO cp_migrator, cp_owner USING (true) WITH CHECK (true);
-                SQL);
-            $stagingPdo->prepare('INSERT INTO public.tenant_binding (singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation) VALUES (true, ?, ?, ?, ?, ?)')
-                ->execute([$marker['protocol'], $marker['owner_id'], $marker['resource_ref'], $marker['incarnation'], $marker['recovery_generation']]);
-            $stagingPdo->exec('REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC');
-            $stagingPdo->exec(<<<'SQL'
-                GRANT SELECT ON TABLE public.tenant_binding
-                    TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
-                       office_files_runtime, office_files_worker, office_files_maintenance,
-                       messenger_runtime, messenger_worker, messenger_maintenance,
-                       feed_runtime, feed_worker, feed_maintenance,
-                       ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
-                       org_tree_reader, flexcrm_archiver, flexcrm_replicator;
-                GRANT SELECT, UPDATE ON TABLE public.tenant_binding TO cp_migrator, cp_owner;
-                GRANT SELECT ON TABLE public.tenant_binding TO cp_maintenance;
-                SQL);
+            self::createBinding($stagingPdo, $marker);
             $stagingPdo->commit();
         } catch (Throwable $failure) {
             if ($stagingPdo->inTransaction()) {
@@ -94,6 +57,75 @@ final readonly class StagingTenantCatalogInitializer
             }
             throw $failure;
         }
+    }
+
+    /** @param array{protocol: string, owner_id: string, resource_ref: string, incarnation: string, recovery_generation: string} $marker */
+    public static function createBinding(PDO $stagingPdo, array $marker, bool $signed = false): void
+    {
+        $stagingPdo->exec(<<<'SQL'
+            CREATE TABLE public.tenant_binding (
+                singleton           boolean      PRIMARY KEY DEFAULT true,
+                protocol            varchar(128) NOT NULL,
+                owner_id            varchar(128) NOT NULL,
+                resource_ref        varchar(128) NOT NULL,
+                incarnation         varchar(128) NOT NULL,
+                recovery_generation varchar(128) NOT NULL,
+                CONSTRAINT chk_tenant_binding_singleton CHECK (singleton)
+            );
+            ALTER TABLE public.tenant_binding OWNER TO cp_owner;
+            ALTER TABLE public.tenant_binding ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY p_tenant_binding_select ON public.tenant_binding
+                AS PERMISSIVE FOR SELECT
+                TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
+                   office_files_runtime, office_files_worker, office_files_maintenance,
+                   messenger_runtime, messenger_worker, messenger_maintenance,
+                   feed_runtime, feed_worker, feed_maintenance,
+                   ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
+                   cp_migrator, cp_maintenance, org_tree_reader, flexcrm_archiver, flexcrm_replicator
+                USING (true);
+            CREATE POLICY p_tenant_binding_update ON public.tenant_binding
+                AS PERMISSIVE FOR UPDATE TO cp_migrator, cp_owner USING (true) WITH CHECK (true);
+            SQL);
+        if ($signed) {
+            $stagingPdo->exec(<<<'SQL'
+                ALTER TABLE public.tenant_binding
+                    ADD COLUMN binding_id smallint GENERATED ALWAYS AS (CASE WHEN singleton THEN 1::smallint END) STORED,
+                    ADD COLUMN account_id uuid GENERATED ALWAYS AS (
+                        CASE WHEN resource_ref LIKE 'account:%' THEN substring(resource_ref, 9)::uuid END
+                    ) STORED,
+                    ADD COLUMN plane_kind text GENERATED ALWAYS AS (
+                        CASE WHEN resource_ref LIKE 'account:%' THEN 'tenant_data' ELSE 'tenant_template' END
+                    ) STORED,
+                    ADD COLUMN legal_hold_active boolean NOT NULL DEFAULT false,
+                    ADD COLUMN template_version integer CHECK (template_version >= 1),
+                    ADD COLUMN schema_digest char(64) CHECK (schema_digest ~ '^[0-9a-f]{64}$'),
+                    ADD COLUMN schema_digest_signature text,
+                    ADD COLUMN signing_kid text,
+                    ADD CONSTRAINT chk_tenant_binding_resource CHECK (
+                        resource_ref ~ '^template:template_flexcrm_v[1-9][0-9]*$'
+                        OR resource_ref = 'account:' || account_id::text AND account_id IS NOT NULL
+                    ),
+                    ADD CONSTRAINT chk_tenant_binding_signature CHECK (
+                        num_nonnulls(template_version, schema_digest, schema_digest_signature, signing_kid) IN (0, 4)
+                        AND (schema_digest_signature IS NULL OR schema_digest_signature ~ '^[A-Za-z0-9_-]{86}$')
+                        AND (signing_kid IS NULL OR btrim(signing_kid) <> '')
+                    );
+                SQL);
+        }
+        $stagingPdo->prepare('INSERT INTO public.tenant_binding (singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation) VALUES (true, ?, ?, ?, ?, ?)')
+            ->execute([$marker['protocol'], $marker['owner_id'], $marker['resource_ref'], $marker['incarnation'], $marker['recovery_generation']]);
+        $stagingPdo->exec('REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC');
+        $stagingPdo->exec(<<<'SQL'
+            GRANT SELECT ON TABLE public.tenant_binding
+                TO crm_core_runtime, crm_core_worker, crm_core_maintenance,
+                   office_files_runtime, office_files_worker, office_files_maintenance,
+                   messenger_runtime, messenger_worker, messenger_maintenance,
+                   feed_runtime, feed_worker, feed_maintenance,
+                   ai_gateway_runtime, ai_gateway_worker, ai_gateway_maintenance,
+                   org_tree_reader, flexcrm_archiver, flexcrm_replicator;
+            GRANT SELECT, UPDATE ON TABLE public.tenant_binding TO cp_migrator, cp_owner;
+            GRANT SELECT ON TABLE public.tenant_binding TO cp_maintenance;
+            SQL);
     }
 
     /** @param list<array<string, mixed>> $orderedMigrations */
