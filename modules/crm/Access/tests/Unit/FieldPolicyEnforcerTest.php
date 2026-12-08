@@ -454,6 +454,7 @@ final class FieldPolicyEnforcerTest extends TestCase
             headers: [],
             traceId: '2af7651916cd43dd8448eb211c80319e',
             deadlineMonotonicNs: $nowNs + 2_000 * 1_000_000,
+            idempotencyKey: 'fls-update',
         );
 
         try {

@@ -82,7 +82,7 @@ final class OperationPipelineFieldProjectionHookTest extends TestCase
         $pipeline = $this->pipeline($hook);
         $result = $pipeline->execute(
             $this->spec(mutation: true),
-            $this->envelope('{"title":"Order #1"}'),
+            $this->envelope('{"title":"Order #1"}', idempotencyKey: 'key-1'),
         );
 
         self::assertSame(['FlsWrite@0', 'Handler@1', 'FlsRead@0'], $this->trace);
@@ -206,7 +206,7 @@ final class OperationPipelineFieldProjectionHookTest extends TestCase
         try {
             $result = $pipeline->execute(
                 $this->spec(mutation: true),
-                $this->envelope('{"title":"Order #5","hidden_cost":"999999"}'),
+                $this->envelope('{"title":"Order #5","hidden_cost":"999999"}', idempotencyKey: 'key-5'),
             );
             self::fail('Expected write denial in Tx0, got status '.$result->httpStatus);
         } catch (DomainProblem $problem) {
@@ -262,7 +262,7 @@ final class OperationPipelineFieldProjectionHookTest extends TestCase
         );
     }
 
-    private function envelope(string $body, OperationChannel $channel = OperationChannel::REST): OperationRequestEnvelope
+    private function envelope(string $body, OperationChannel $channel = OperationChannel::REST, ?string $idempotencyKey = null): OperationRequestEnvelope
     {
         return new OperationRequestEnvelope(
             channel: $channel,
@@ -272,6 +272,7 @@ final class OperationPipelineFieldProjectionHookTest extends TestCase
             headers: [],
             traceId: '1af7651916cd43dd8448eb211c80319d',
             deadlineMonotonicNs: self::NOW_NS + 2_000 * 1_000_000,
+            idempotencyKey: $idempotencyKey,
         );
     }
 

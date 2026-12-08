@@ -79,6 +79,16 @@ final readonly class OperationPipeline
         $input = $this->bindTransportParameters($spec, $envelope, $decoded);
         $this->hooks->schemaValidator($input, $spec->inputSchema);
 
+        $idempotencyKey = $spec->mutation ? $envelope->idempotencyKey : null;
+        if ($spec->mutation && $idempotencyKey === null && str_starts_with($spec->idempotencyPolicy, 'required_')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'protocol.idempotency_key_required',
+                detail: 'This operation requires an idempotency key.',
+                httpStatusOverride: 400,
+            );
+        }
+
         $resolvedScope = $this->hooks->scopeResolver($envelope, $spec);
         $scope = $resolvedScope->withStatementTimeoutMs(self::statementBudgetMs($remainingMs, $spec));
 
@@ -98,7 +108,6 @@ final readonly class OperationPipeline
         $this->fieldProjectionHook->assertInputWritable($spec, $input, $context);
         ExternalIoGuard::assertOutsideTransaction($db, 'operation_pipeline.tx0');
 
-        $idempotencyKey = $spec->mutation ? $envelope->idempotencyKey : null;
         $digest = $idempotencyKey === null
             ? null
             : JcsDigest::ofCanonical($this->jcs->canonicalizeValue($input))->value;

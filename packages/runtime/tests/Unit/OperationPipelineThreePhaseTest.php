@@ -81,6 +81,50 @@ final class OperationPipelineThreePhaseTest extends TestCase
         self::assertSame(1, array_count_values($this->trace)['DirtySet@0'] ?? 0, 'Replays do not re-signal the dirty set.');
     }
 
+    /** @return iterable<string, array{string, OperationChannel}> */
+    public static function requiredIdempotencyPolicies(): iterable
+    {
+        yield '24 hours' => ['required_jcs_24h', OperationChannel::REST];
+        yield '7 days' => ['required_jcs_7d', OperationChannel::WIRE];
+        yield '30 days' => ['required_jcs_30d', OperationChannel::MCP];
+        yield 'legacy 24 hours' => ['required_24h', OperationChannel::IN_PROCESS];
+    }
+
+    #[DataProvider('requiredIdempotencyPolicies')]
+    public function testRequiredKeyIsCheckedBeforeConfirmationAndExecution(string $policy, OperationChannel $channel): void
+    {
+        $spec = $this->spec(mutation: true, hitl: OperationPipeline::HITL_CONFIRMATION_GATE, idempotency: $policy);
+
+        try {
+            $result = $this->pipeline()->execute($spec, $this->envelope('{"title":"Deal"}', channel: $channel));
+            self::fail('Mutation without its required key returned '.$result->httpStatus);
+        } catch (DomainProblem $problem) {
+            self::assertSame('protocol.idempotency_key_required', $problem->errorCode);
+            self::assertSame(400, $problem->httpStatus());
+            self::assertFalse($problem->isRetryable());
+        }
+
+        self::assertNotContains('ConfirmationGate@0', $this->trace);
+        self::assertSame(0, $this->db->begins);
+        self::assertSame(0, $this->handlerCalls);
+    }
+
+    public function testOptionalMutationCanRunUnkeyedAndReplayAKeyedCall(): void
+    {
+        $pipeline = $this->pipeline();
+        $spec = $this->spec(mutation: true, idempotency: 'optional');
+        $withoutKey = $pipeline->execute($spec, $this->envelope('{}'));
+        $withKey = $this->envelope('{}', idempotencyKey: 'key-optional');
+        $first = $pipeline->execute($spec, $withKey);
+        $replay = $pipeline->execute($spec, $withKey);
+
+        self::assertFalse($withoutKey->replayed);
+        self::assertFalse($first->replayed);
+        self::assertTrue($replay->replayed);
+        self::assertSame(2, $this->handlerCalls);
+        self::assertCount(1, $this->receipts);
+    }
+
     public function testPositiveIdempotentReplayAppliesCurrentChannelSuccessStatus(): void
     {
         $pipeline = $this->pipeline();
@@ -331,7 +375,7 @@ final class OperationPipelineThreePhaseTest extends TestCase
         self::assertContains('DirtySet@0', $this->trace);
     }
 
-    private function spec(bool $mutation, string $hitl = 'none'): CompiledOperationSpec
+    private function spec(bool $mutation, string $hitl = 'none', ?string $idempotency = null): CompiledOperationSpec
     {
         return new CompiledOperationSpec(
             operationId: 'sales.deals.create',
@@ -339,7 +383,7 @@ final class OperationPipelineThreePhaseTest extends TestCase
             inputClass: 'Sales\\CreateDealInput',
             outputClass: 'Sales\\DealOutput',
             mutation: $mutation,
-            idempotencyPolicy: $mutation ? 'required_24h' : 'read_only',
+            idempotencyPolicy: $idempotency ?? ($mutation ? 'required_jcs_24h' : 'none'),
             hitlPolicy: $hitl,
             transactional: true,
             defaultTimeoutMs: 5_000,
