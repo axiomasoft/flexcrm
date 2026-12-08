@@ -9,6 +9,7 @@ use FlexChassis\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\ResilientReverbRealtimePublisher;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
+use Illuminate\Container\Attributes\Give;
 use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Redis\Connections\Connection as RedisConnection;
@@ -22,7 +23,7 @@ final readonly class ReverbRealtimePublisher implements RealtimeBroker
         ReverbCredentials $credentials,
         RealtimeChannelNames $names,
         ConnectionHygiene $hygiene,
-        RedisFactory|RedisConnection $redis,
+        #[Give(RedisFactory::class)] RedisFactory|RedisConnection $redis,
         ?Closure $clockMs = null,
     ) {
         $this->inner = new ResilientReverbRealtimePublisher(
