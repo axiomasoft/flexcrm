@@ -59,7 +59,7 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
             $app->make(Messages::class),
             $app->make(RealtimeBroker::class),
             static fn (string $accountId, string $subjectId, string $jobId): array => $app->make(RealtimeSessions::class)->revoke($accountId, $subjectId, $jobId),
-            $app->make(StateMachineSqlGuard::class),
+            stateGuard: $app->make(StateMachineSqlGuard::class),
         ));
         $app->bind(MessengerErasureWireController::class, static fn ($app): MessengerErasureWireController => new MessengerErasureWireController(
             $app->make(DatabaseManager::class),

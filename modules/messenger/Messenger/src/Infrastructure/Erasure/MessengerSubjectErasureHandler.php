@@ -27,6 +27,8 @@ final readonly class MessengerSubjectErasureHandler
 
     private const string EXECUTIONS = 'messenger.msg_erasure_executions';
 
+    private StateMachineSqlGuard $stateGuard;
+
     /** @var list<array{0: string, 1: string, 2: string}> */
     private const array SPACES = [
         ['chatom_msg', 'default', 'msg_channel_scopes'],
@@ -64,9 +66,11 @@ final readonly class MessengerSubjectErasureHandler
         private Messages $messages,
         private RealtimeBroker $realtime,
         private Closure $revokeSessions,
-        private StateMachineSqlGuard $stateGuard,
         private int $batchSize = 500,
-    ) {}
+        ?StateMachineSqlGuard $stateGuard = null,
+    ) {
+        $this->stateGuard = $stateGuard ?? new StateMachineSqlGuard();
+    }
 
     /**
      * @param list<array<string, mixed>> $heldArtifacts
@@ -82,6 +86,7 @@ final readonly class MessengerSubjectErasureHandler
         bool $filesTerminal = false,
     ): array {
         if (!Uuid::isValid($erasureJobId) || !Uuid::isValid($subjectId)
+            || strtolower($subjectId) === self::DELETED_USER
             || !in_array($subjectType, ['user', 'external_contact'], true)
             || !in_array($erasureMode, ['anonymize_business_context', 'full_purge'], true)) {
             throw new \InvalidArgumentException('Invalid Messenger subject erasure request.');
@@ -123,15 +128,6 @@ final readonly class MessengerSubjectErasureHandler
             }
 
             $checkpoint = $this->checkpoint($row, $subjectKey, $erasureMode);
-            // Bind an existing unfinished job before any effects, preserving its other checkpoint fields.
-            if ($row->status === 'running' && !isset($checkpoint['subject_key'])) {
-                $checkpoint['subject_key'] = $subjectKey;
-                $execution->update([
-                    'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
-                    'updated_at' => $this->db->raw('statement_timestamp()'),
-                ]);
-            }
-
             return ['status' => $this->status($row, $checkpoint), 'checkpoint' => $checkpoint];
         });
 
@@ -253,8 +249,11 @@ final readonly class MessengerSubjectErasureHandler
         if (!is_array($checkpoint)) {
             throw new LogicException('Invalid Messenger erasure checkpoint.');
         }
+        if ($subjectKey !== null && !isset($checkpoint['subject_key'])) {
+            throw new LogicException('Messenger cannot replay an erasure job without a subject binding.');
+        }
         if (($erasureMode !== null && $row->erasure_mode !== $erasureMode)
-            || ($subjectKey !== null && isset($checkpoint['subject_key']) && $checkpoint['subject_key'] !== $subjectKey)) {
+            || ($subjectKey !== null && $checkpoint['subject_key'] !== $subjectKey)) {
             throw new LogicException('Messenger erasure job is already bound to another request.');
         }
 
