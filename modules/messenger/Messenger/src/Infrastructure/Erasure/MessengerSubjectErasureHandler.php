@@ -73,7 +73,7 @@ final readonly class MessengerSubjectErasureHandler
     }
 
     /**
-     * @param list<array<string, mixed>> $heldArtifacts
+     * @param array<array-key, mixed> $heldArtifacts
      * @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>, replayed: bool}
      */
     public function purgeSubject(
@@ -97,6 +97,7 @@ final readonly class MessengerSubjectErasureHandler
 
         $erasureJobId = strtolower($erasureJobId);
         $subjectId = strtolower($subjectId);
+        $heldNodeIds = self::heldNodeIds($heldArtifacts);
         $erasureScope = $this->erasureScope($scope, $erasureJobId);
         $subjectKey = hash('sha256', $subjectId.':'.$subjectType);
         $execution = $this->execution($scope, $erasureJobId);
@@ -155,7 +156,7 @@ final readonly class MessengerSubjectErasureHandler
             $subjectType,
             $subjectKey,
             $erasureMode,
-            $heldArtifacts,
+            $heldNodeIds,
             $filesTerminal,
         ): array {
             $row = (clone $execution)->lock('FOR UPDATE NOWAIT')->first();
@@ -186,7 +187,7 @@ final readonly class MessengerSubjectErasureHandler
             // cascade attachment metadata, so defer it until Files reports a terminal state.
             $deferMessages = $subjectType === 'user' && $erasureMode === 'full_purge' && !$filesTerminal;
             if ($subjectType === 'user' && $filesTerminal) {
-                $redacted += $this->purgeAttachments($scope, $subjectId, $heldArtifacts);
+                $redacted += $this->purgeAttachments($scope, $subjectId, $heldNodeIds);
             }
 
             if (!$deferMessages && ($status !== 'accepted' || $erasureMode === 'full_purge')) {
@@ -299,10 +300,31 @@ final readonly class MessengerSubjectErasureHandler
         );
     }
 
-    /** @param list<array<string, mixed>> $heldArtifacts */
-    private function purgeAttachments(ScopeContext $scope, string $subjectId, array $heldArtifacts): int
+    /**
+     * @param array<array-key, mixed> $heldArtifacts
+     * @return array<string, true>
+     */
+    private static function heldNodeIds(array $heldArtifacts): array
     {
-        $holds = array_column($heldArtifacts, 'node_id');
+        if (!array_is_list($heldArtifacts)) {
+            throw new \InvalidArgumentException('Expected a list of held artifacts.');
+        }
+
+        $nodes = [];
+        foreach ($heldArtifacts as $hold) {
+            $nodeId = is_array($hold) ? ($hold['node_id'] ?? null) : null;
+            if (!is_string($nodeId) || !Uuid::isValid($nodeId)) {
+                throw new \InvalidArgumentException('Held artifact requires a valid node ID.');
+            }
+            $nodes[Uuid::fromString($nodeId)->toString()] = true;
+        }
+
+        return $nodes;
+    }
+
+    /** @param array<string, true> $heldNodeIds */
+    private function purgeAttachments(ScopeContext $scope, string $subjectId, array $heldNodeIds): int
+    {
         $total = 0;
 
         do {
@@ -323,7 +345,7 @@ final readonly class MessengerSubjectErasureHandler
                 $query = $this->db->table('messenger.msg_attachment_intents')
                     ->where('company_id', $scope->scopeId)
                     ->where('id', $intent->id);
-                $changed = in_array($node, $holds, true)
+                $changed = $node !== null && isset($heldNodeIds[$node])
                     ? $query->update(['actor_id' => self::DELETED_USER, 'waveform' => null])
                     : $query->delete();
                 if ($changed !== 1) {

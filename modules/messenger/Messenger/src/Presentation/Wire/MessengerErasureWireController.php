@@ -81,12 +81,17 @@ final readonly class MessengerErasureWireController
                 $subjectId = $payload->subject_id ?? null;
                 $subjectType = $payload->subject_type ?? null;
                 $erasureMode = $payload->erasure_mode ?? null;
-                $heldArtifacts = $payload->held_artifacts ?? [];
                 $filesTerminal = $payload->files_terminal ?? false;
+                $heldArtifacts = $payload->held_artifacts ?? null;
+                if ($filesTerminal === false && !property_exists($payload, 'held_artifacts')) {
+                    $heldArtifacts = [];
+                }
                 if (!is_string($jobId) || !Uuid::isValid($jobId)
                     || !is_string($subjectId) || !Uuid::isValid($subjectId)
                     || !is_string($subjectType) || !is_string($erasureMode)
-                    || !is_array($heldArtifacts)
+                    || !is_array($heldArtifacts) || !array_is_list($heldArtifacts)
+                    || !array_all($heldArtifacts, static fn (mixed $hold): bool => $hold instanceof \stdClass
+                        && is_string($hold->node_id ?? null) && Uuid::isValid($hold->node_id))
                     || !is_bool($filesTerminal)) {
                     throw new WireError('invalid_erasure_request', 422, 'Malformed Messenger erasure request.');
                 }
