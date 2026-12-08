@@ -53,6 +53,7 @@ use FlexCrm\Modules\Organization\Application\Ports\SettingsCipher;
 use FlexCrm\Modules\Organization\Contracts\CompanyTreeService as CompanyTreeServiceApi;
 use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
 use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
+use FlexCrm\Modules\Organization\Contracts\VerticalSlotReader;
 use FlexCrm\Modules\Organization\Contracts\DepartmentTreeService as DepartmentTreeServiceApi;
 use FlexCrm\Modules\Organization\Contracts\SettingsCascade;
 use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
@@ -151,25 +152,13 @@ final class OrgStructureBindings
         $app->singleton(CompanyTreeServiceApi::class, CompanyTreeService::class);
         $app->singleton(DepartmentTreeServiceApi::class, DepartmentTreeService::class);
         $app->singleton(SettingsCascade::class, OrgSettingsCascadeService::class);
-        $app->singleton(ProfileLookup::class, static function (Application $c): ControlPlaneProfileLookup {
-            $config = $c->make('config');
-            $db = $c->make(DatabaseManager::class);
-            $headers = new WireHeaderConfig('FlexCrm', 'central', ['crm', 'central'], signatureSuffix: 'Context-Sig');
-            $files = new FileSecrets((string) $config->get('org_structure.wire_key_directory', '/run/secrets/crm/wire'));
-            $transport = new CurlWireTransport(
-                ['central' => (string) $config->get('org_structure.control_plane_wire_origin', getenv('FLEXCRM_CONTROL_PLANE_WIRE_ORIGIN') ?: '')],
-                curl_init(...),
-                curl_exec(...),
-            );
-
-            return new ControlPlaneProfileLookup(
-                $c->make(OrgTransaction::class),
-                $c->make(PgConnectionResolver::class),
-                $c->make(UuidGenerator::class),
-                new WireClient(new WireProtocol($headers, new MountedProfileWireKeys($files)), $transport, $db->getConnections(...)),
-                $headers,
-            );
-        });
+        $app->singleton(ProfileLookup::class, static fn (Application $c): ControlPlaneProfileLookup => new ControlPlaneProfileLookup(
+            $c->make(OrgTransaction::class),
+            $c->make(PgConnectionResolver::class),
+            $c->make(UuidGenerator::class),
+            $c->make(WireClient::class),
+            $c->make(WireProtocol::class)->headers,
+        ));
         $app->singleton(OrgUserSyncService::class);
         $app->singleton(OrgUserSyncConsumer::class);
         $app->bindIf(OrgMutationPolicy::class, OrgLocalPolicy::class);
@@ -181,9 +170,12 @@ final class OrgStructureBindings
 
     private static function registerWireAndEntitlements(Application $app): void
     {
-        $app->singleton(WireProtocol::class, static fn (): WireProtocol => new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
-            new MountedProfileWireKeys(new FileSecrets((string) config('org_structure.wire_key_directory', '/run/secrets/crm/wire'))),
+        $app->singleton(WireProtocol::class, static fn (Application $c): WireProtocol => new WireProtocol(
+            new WireHeaderConfig(
+                'FlexCrm', 'crm', $c['config']->array('wire.cells'), $c['config']->string('wire.control_plane_cell'),
+                signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
+            ),
+            new MountedProfileWireKeys(new FileSecrets($c['config']->string('org_structure.wire_key_directory', '/run/secrets/crm/wire'))),
         ));
         $app->singleton(WireClient::class, static function (Application $c): WireClient {
             $transport = new CurlWireTransport([
@@ -225,7 +217,7 @@ final class OrgStructureBindings
 
                 return [$c->make(DatabaseManager::class)->connection('tenant'), $scope, $frame->resource->route['database']];
             }));
-        $app->bindIf(TariffGatePort::class, static fn (Application $c): ThreeTierEntitlementResolver => new ThreeTierEntitlementResolver(
+        $app->bind(ThreeTierEntitlementResolver::class, static fn (Application $c): ThreeTierEntitlementResolver => new ThreeTierEntitlementResolver(
             static fn () => $c->make('redis')->connection('central'),
             $c->make(WireClient::class),
             static fn (): WireContext => WireContext::fromClaims(
@@ -236,8 +228,8 @@ final class OrgStructureBindings
             $c->make(TenantEntitlementCacheRepository::class),
             $c->make(Ed25519SnapshotVerifier::class),
         ));
-        $app->bindIf(\FlexCrm\Modules\Organization\Contracts\VerticalSlotReader::class,
-            static fn (Application $c) => $c->make(TariffGatePort::class));
+        $app->bindIf(TariffGatePort::class, ThreeTierEntitlementResolver::class);
+        $app->bindIf(VerticalSlotReader::class, ThreeTierEntitlementResolver::class);
         $app->singleton(OpaqueCursorCodec::class, static function (): OpaqueCursorCodec {
             $key = (string) config('app.key', '');
 

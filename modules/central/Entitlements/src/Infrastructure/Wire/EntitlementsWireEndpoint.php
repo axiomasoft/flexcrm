@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
 use Closure;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\WireContext;
@@ -34,7 +35,7 @@ use Symfony\Component\HttpFoundation\Response;
 final readonly class EntitlementsWireEndpoint
 {
     public const string PREFIX = '/internal/v1/entitlements/';
-    private const array CALLERS = ['crm', 'files', 'comms', 'ai'];
+    private const array READ_CALLERS = ['crm', 'files', 'messenger', 'feed', 'ai'];
 
     public function __construct(
         private WireProtocol $wire,
@@ -51,21 +52,20 @@ final readonly class EntitlementsWireEndpoint
 
     public function handle(Request $request): Response
     {
-        try {
-            foreach ($this->connections->getConnections() as $connection) {
-                if ($connection->transactionLevel() !== 0) {
-                    throw new WireError('wire_inside_transaction', 503, 'Entitlement Wire requires Tx0.', true);
-                }
+        foreach ($this->connections->getConnections() as $connection) {
+            if (TransactionState::isOpen($connection)) {
+                return $this->http($this->wire->badRequest(new WireError('wire_inside_transaction', 503, 'Entitlement Wire requires Tx0.', true)));
             }
-            $path = $request->getPathInfo();
-            $operation = $this->operation($path);
-            $body = $request->getContent();
-            if (strlen($body) > 4096) {
+        }
+        $wireRequest = new WireRequest($request->method(), $request->getPathInfo(), $request->headers->all(), $request->getContent());
+        try {
+            $operation = $this->operation($wireRequest->path);
+            if (strlen($wireRequest->body) > 4096) {
                 throw new WireError('entitlement_request_too_large', 413, 'Entitlement Wire request exceeds its maximum size.');
             }
-            $call = $this->wire->verifyRequest(new WireRequest($request->method(), $path, $request->headers->all(), $body), $operation);
+            $call = $this->wire->verifyRequest($wireRequest, $operation);
         } catch (WireError $error) {
-            return $this->http($this->wire->badRequest($error));
+            return $this->http($this->wire->rejectRequest($wireRequest, $error));
         }
 
         try {
@@ -127,12 +127,15 @@ final readonly class EntitlementsWireEndpoint
     private function guard(WireCall $call): void
     {
         $context = $call->context;
-        if (!in_array($context->issuerCell, $call->operation->mutation ? ['crm'] : self::CALLERS, true)
+        if (!in_array($context->issuerCell, $call->operation->mutation ? ['crm'] : self::READ_CALLERS, true)
             || ($call->operation->mutation && ($call->payload()->account_id ?? null) !== $context->accountId)
             || (!$call->operation->mutation && $call->operation->path !== self::PREFIX.$context->accountId.'/snapshot')) {
             throw new WireError('invalid_tenant_binding', 403, 'Wire context is outside the entitlement operation scope.');
         }
         $this->store->assertActiveBinding($this->database->verified(), $call);
+        if (!$call->operation->mutation) {
+            return;
+        }
         $redis = $this->nonceStore instanceof Closure ? ($this->nonceStore)() : $this->nonceStore;
         if (!$redis->set('ent:wire:nonce:'.$context->issuerCell.':'.$context->nonce, '1', 'EX', 65, 'NX')) {
             throw new WireError('wire_replay_detected', 409, 'Wire request nonce was already used.');
@@ -171,8 +174,8 @@ final readonly class EntitlementsWireEndpoint
             $call->inputHash->value,
             $scope->issuerCell,
             $scope->actorId,
-            $scope->companyId,
-            $scope->companyMode->value,
+            $scope->scopeId,
+            $scope->scopeMode->value,
             $scope->activeRoleId,
             $scope->activeRoleSlug,
         );

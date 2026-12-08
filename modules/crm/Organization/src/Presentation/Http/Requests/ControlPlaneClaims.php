@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
@@ -23,6 +22,10 @@ final readonly class ControlPlaneClaims
 
         return $this->transactions->run(function () use ($proof): array {
             $scope = $this->transactions->scope();
+            if ($scope->accountId !== $proof->accountId() || $scope->scopeId !== $proof->companyId()
+                || $scope->actorId !== $proof->actorId() || $scope->activeRoleId !== $proof->roleId()) {
+                throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
+            }
 
             return [
                 'account_id' => $scope->accountId, 'incarnation' => $scope->incarnation,

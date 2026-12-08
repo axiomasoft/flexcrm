@@ -50,6 +50,24 @@ spl_autoload_register(static function (string $class): void {
 final class IdentityInvariantsH1H4Test extends TestCase
 {
     #[Group('identity-integration')]
+    public function test_wire_pins_the_signed_company_while_reading_the_account_route(): void
+    {
+        IdentityFeatureHarness::with(function (IdentityFeatureHarness $fixture): void {
+            $actor = $fixture->identity();
+            $account = $fixture->account($actor, 'signed-company');
+            $pinned = null;
+            $fixture->db->beforeExecuting(static function (string $sql, array $bindings, Connection $db) use (&$pinned): void {
+                if ($db->transactionLevel() > 0 && str_contains($sql, '"cp_control_routes"')) {
+                    $pinned = $db->getPdo()->query("SELECT pg_catalog.current_setting('flexcrm.company_id', true)")->fetchColumn();
+                }
+            });
+            $reply = $fixture->wire('list-tokens', $account, $actor, UuidV7::generate(), ['account_id' => $account['account']]);
+            self::assertSame(200, $reply->getStatusCode());
+            self::assertSame($account['company'], $pinned);
+        });
+    }
+
+    #[Group('identity-integration')]
     public function test_email_collision_is_an_error_and_phone_is_non_unique(): void
     {
         IdentityFeatureHarness::with(function (IdentityFeatureHarness $fixture): void {
@@ -343,7 +361,10 @@ final class IdentityFeatureHarness
     {
         $path = '/internal/v1/identity/'.$operation;
         $route = new WireOperation('cp.identity.'.str_replace('-', '_', $operation), 'POST', $path, $key !== null, true);
-        $headers = new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        $headers = new WireHeaderConfig(
+            'FlexCrm', 'crm', $this->app['config']->get('wire.cells'), $this->app['config']->get('wire.control_plane_cell'),
+            signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
+        );
         $context = WireContext::fromClaims([
             'account_id' => $account['account'], 'incarnation' => $account['incarnation'], 'company_id' => $account['company'],
             'company_mode' => ScopeMode::Scoped->value, 'actor_id' => $actor, 'active_role_id' => $role, 'active_role_slug' => 'owner',
