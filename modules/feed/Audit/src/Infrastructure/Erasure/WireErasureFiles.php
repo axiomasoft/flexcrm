@@ -54,6 +54,9 @@ final readonly class WireErasureFiles
             if (!in_array($status, $allowed, true)) {
                 throw self::invalidReceipt();
             }
+            if ($previous === null && $status === 'completed' && !self::validTimestamp($data->purged_at ?? null)) {
+                throw self::invalidReceipt();
+            }
         } else {
             throw new DomainProblem(ProblemCategory::Unavailable, 'audit.files_erasure_unavailable', 'Files erasure service is unavailable.');
         }
@@ -73,6 +76,16 @@ final readonly class WireErasureFiles
         } catch (UnexpectedValueException) {
             throw self::invalidReceipt();
         }
+    }
+
+    private static function validTimestamp(mixed $value): bool
+    {
+        if (!is_string($value) || preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])\z/i', $value) !== 1) {
+            return false;
+        }
+        $parts = date_parse($value);
+
+        return $parts['warning_count'] === 0 && $parts['error_count'] === 0;
     }
 
     private static function invalidReceipt(): DomainProblem

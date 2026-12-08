@@ -215,6 +215,9 @@ final class CrossCellErasureWireTest extends TestCase
         $problem = ['status' => 423, 'code' => 'legal_hold_active'];
 
         yield 'completed request' => [$base + $completed, 200, null, 'completed'];
+        yield 'completed request without purge time' => [$base + ['status' => 'completed'], 200, null, null];
+        yield 'completed request with invalid purge date' => [$base + ['status' => 'completed', 'purged_at' => '2030-02-31T00:00:00Z'], 200, null, null];
+        yield 'completed request with fractional purge time' => [$base + ['status' => 'completed', 'purged_at' => '2030-01-01T04:30:00.123456789+04:30'], 200, null, 'completed'];
         yield 'accepted request' => [$base + ['status' => 'accepted'], 202, null, 'accepted'];
         yield 'request with no disposition' => [$base, 200, null, null];
         yield 'accepted request with no disposition' => [$base, 202, null, null];
