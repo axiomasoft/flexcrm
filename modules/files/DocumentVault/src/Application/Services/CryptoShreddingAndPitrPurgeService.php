@@ -77,19 +77,13 @@ final readonly class CryptoShreddingAndPitrPurgeService
                 'failed' => false,
             ];
 
-            if (! $this->passesS12HardBarrier($item, $now, $pitrOldestRecoverableLsn)) {
+            $blob = $this->deletionTarget($item, $now, $pitrOldestRecoverableLsn);
+            if ($blob === null) {
                 $itemStates[$itemKey]['failed'] = true;
                 ++$skippedByS12Barrier;
 
                 continue;
             }
-
-            $blob = new BlobDeletion(
-                blobId: (string) ($item['blob_id'] ?? $item['target_id']),
-                disk: (string) ($item['s3_disk'] ?? 's3'),
-                objectKey: (string) $item['s3_object_key'],
-                version: (string) $item['s3_version_id'],
-            );
 
             // S04: S3 DeleteObject + HeadObject=404 strictly outside any PG transaction
             $this->s3Deletion->delete($blob);
@@ -165,11 +159,11 @@ final readonly class CryptoShreddingAndPitrPurgeService
     /**
      * @param array<string, mixed> $item
      */
-    private function passesS12HardBarrier(
+    private function deletionTarget(
         array $item,
         DateTimeImmutable $now,
         string $pitrOldestRecoverableLsn,
-    ): bool {
+    ): ?BlobDeletion {
         // Proof 1 (fail-closed): custody verified + non-empty s3_version_id + matching custody_receipt_version_id + object key
         $custodyVerifiedAt = $item['custody_verified_at'] ?? null;
         $s3VersionId = isset($item['s3_version_id']) && is_string($item['s3_version_id']) ? $item['s3_version_id'] : '';
@@ -178,33 +172,45 @@ final readonly class CryptoShreddingAndPitrPurgeService
             : '';
         $s3ObjectKey = isset($item['s3_object_key']) && is_string($item['s3_object_key']) ? $item['s3_object_key'] : '';
 
-        if (! is_string($custodyVerifiedAt) || trim($custodyVerifiedAt) === ''
+        $disk = $item['s3_disk'] ?? null;
+        if (! is_string($disk) || ! is_string($custodyVerifiedAt) || trim($custodyVerifiedAt) === ''
             || $s3VersionId === ''
             || $custodyReceiptVersionId === ''
             || $s3ObjectKey === ''
             || ! hash_equals($custodyReceiptVersionId, $s3VersionId)) {
-            return false;
+            return null;
+        }
+
+        try {
+            $blob = new BlobDeletion(
+                id: (string) ($item['blob_id'] ?? $item['target_id']),
+                objectKey: $s3ObjectKey,
+                disk: $disk,
+                version: $s3VersionId,
+            );
+        } catch (\InvalidArgumentException) {
+            return null;
         }
 
         // Proof 2: cluster PITR oldest recoverable LSN > dek_shred_lsn AND NOW() > pitr_safe_after
         $dekShredLsn = (string) ($item['dek_shred_lsn'] ?? '');
         $pitrSafeAfterRaw = $item['pitr_safe_after'] ?? null;
         if ($dekShredLsn === '' || ! is_string($pitrSafeAfterRaw) || $pitrSafeAfterRaw === '') {
-            return false;
+            return null;
         }
 
         try {
             $pitrSafeAfter = new DateTimeImmutable($pitrSafeAfterRaw);
         } catch (\Throwable) {
-            return false;
+            return null;
         }
 
         if ($now <= $pitrSafeAfter) {
-            return false;
+            return null;
         }
 
         if (self::comparePgLsn($pitrOldestRecoverableLsn, $dekShredLsn) <= 0) {
-            return false;
+            return null;
         }
 
         // Proof 3: live LegalHold re-check immediately before S3 DeleteObject across target, blob_pointer, and linked node_id
@@ -214,7 +220,7 @@ final readonly class CryptoShreddingAndPitrPurgeService
         $targetId = strtolower((string) ($item['target_id'] ?? ''));
 
         if ($accountId === '' || $companyId === '' || $targetId === '') {
-            return false;
+            return null;
         }
 
         $evalTargets = [
@@ -236,12 +242,12 @@ final readonly class CryptoShreddingAndPitrPurgeService
         $eval = $this->holds->evaluateBatch($accountId, $companyId, $evalTargets);
         foreach ($evalTargets as $check) {
             $entry = $eval[$check['target_type'].':'.$check['target_id']] ?? null;
-            if (($entry['held'] ?? false) === true) {
-                return false;
+            if (($entry['held'] ?? null) !== false) {
+                return null;
             }
         }
 
-        return true;
+        return $blob;
     }
 
     /**
