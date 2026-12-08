@@ -20,6 +20,7 @@
             "plane": "control",
             "app_path": "apps/central",
             "contracts_path": "contracts/central",
+            "compiled_contracts": ["mcp-tools.json"],
             "ast_facts_path": "architecture/generated/ast-facts/central.json",
             "deptrac_config": "tools/deptrac/modules-central.yaml",
             "module_dirs": [
@@ -68,6 +69,7 @@
             "plane": "tenant",
             "app_path": "apps/crm",
             "contracts_path": "contracts/crm",
+            "compiled_contracts": ["openapi.yaml", "wire.json", "asyncapi.yaml", "mcp-tools.json"],
             "ast_facts_path": "architecture/generated/ast-facts/crm.json",
             "deptrac_config": "tools/deptrac/modules-crm.yaml",
             "module_dirs": [
@@ -152,6 +154,7 @@
             "plane": "tenant",
             "app_path": "apps/files",
             "contracts_path": "contracts/files",
+            "compiled_contracts": ["openapi.yaml", "asyncapi.yaml", "mcp-tools.json"],
             "ast_facts_path": "architecture/generated/ast-facts/files.json",
             "deptrac_config": "tools/deptrac/modules-files.yaml",
             "module_dirs": [
@@ -191,6 +194,7 @@
             "plane": "tenant",
             "app_path": "apps/messenger",
             "contracts_path": "contracts/messenger",
+            "compiled_contracts": ["mcp-tools.json"],
             "ast_facts_path": "architecture/generated/ast-facts/messenger.json",
             "deptrac_config": "tools/deptrac/modules-messenger.yaml",
             "module_dirs": [
@@ -234,6 +238,7 @@
             "plane": "tenant",
             "app_path": "apps/feed",
             "contracts_path": "contracts/feed",
+            "compiled_contracts": ["mcp-tools.json"],
             "ast_facts_path": "architecture/generated/ast-facts/feed.json",
             "deptrac_config": "tools/deptrac/modules-feed.yaml",
             "module_dirs": [
@@ -278,6 +283,7 @@
             "plane": "tenant",
             "app_path": "apps/ai",
             "contracts_path": "contracts/ai",
+            "compiled_contracts": ["mcp-tools.json"],
             "ast_facts_path": "architecture/generated/ast-facts/ai.json",
             "deptrac_config": "tools/deptrac/modules-ai.yaml",
             "module_dirs": [

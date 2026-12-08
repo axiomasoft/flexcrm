@@ -349,13 +349,10 @@ final readonly class ManifestCompiler
         bool $checkOnly = false,
     ): bool {
         $contractsDir = rtrim($config->contractsOutputDir, '/');
-        $targets = [
-            $config->phpCachePath => $result->phpCacheContent,
-            $contractsDir.'/openapi.yaml' => $result->openApiYaml,
-            $contractsDir.'/wire.json' => $result->wireJson,
-            $contractsDir.'/asyncapi.yaml' => $result->asyncApiYaml,
-            $contractsDir.'/mcp-tools.json' => $result->mcpToolsJson,
-        ];
+        $targets = [$config->phpCachePath => $result->phpCacheContent];
+        foreach ($result->contractFiles() as $fileName => $bytes) {
+            $targets[$contractsDir.'/'.$fileName] = $bytes;
+        }
 
         if ($checkOnly) {
             foreach ($targets as $filePath => $expectedBytes) {

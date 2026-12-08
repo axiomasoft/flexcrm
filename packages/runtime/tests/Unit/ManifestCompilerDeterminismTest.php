@@ -24,8 +24,9 @@ use FlexCrm\Sdk\ModuleManifest;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
-if (is_file(dirname(__DIR__, 4).'/vendor/autoload.php')) {
+if (! interface_exists(ModuleManifest::class) && is_file(dirname(__DIR__, 4).'/vendor/autoload.php')) {
     require_once dirname(__DIR__, 4).'/vendor/autoload.php';
 }
 if (! class_exists(SdkManifestBridge::class)) {
@@ -313,6 +314,41 @@ final class ManifestCompilerDeterminismTest extends TestCase
         self::assertCount(1, $mcpDecoded->tools);
         self::assertSame('sales_move_deal_stage', $mcpDecoded->tools[0]->name);
         self::assertSame('sales.move_deal_stage', $mcpDecoded->tools[0]->{'x-flexcrm-logical-tool'});
+    }
+
+    public function testCliRestoresOwnedContractsAndReportsDriftWithoutReadingAnOwnershipMarker(): void
+    {
+        $root = dirname(__DIR__, 4);
+        $fixture = $this->tempDir;
+        mkdir($fixture.'/tools/bin', 0700, true);
+        mkdir($fixture.'/architecture/manifests', 0700, true);
+        mkdir($fixture.'/contracts/files', 0700, true);
+        copy($root.'/tools/bin/manifest-compile', $fixture.'/tools/bin/manifest-compile');
+        copy($root.'/architecture/manifests/cells.json', $fixture.'/architecture/manifests/cells.json');
+        symlink($root.'/packages', $fixture.'/packages');
+        symlink($root.'/tools/src', $fixture.'/tools/src');
+        symlink($root.'/tools/vendor', $fixture.'/tools/vendor');
+
+        $compile = static fn (string ...$options): Process => new Process(
+            [PHP_BINARY, $fixture.'/tools/bin/manifest-compile', '--cell=files', ...$options],
+        );
+        $authored = $fixture.'/contracts/files/wire.json';
+        file_put_contents($authored, '{"audience":"files"}');
+        $compile()->mustRun();
+        $openApi = $fixture.'/contracts/files/openapi.yaml';
+        $asyncApi = $fixture.'/contracts/files/asyncapi.yaml';
+        self::assertFileExists($openApi);
+        self::assertFileExists($asyncApi);
+        unlink($openApi);
+        file_put_contents($asyncApi, 'truncated');
+        $check = $compile('--check');
+        self::assertSame(1, $check->run());
+        self::assertStringContainsString('[MISSING] '.$openApi, $check->getErrorOutput());
+        self::assertStringContainsString('[MISMATCH] '.$asyncApi, $check->getErrorOutput());
+
+        $compile()->mustRun();
+        $compile('--check')->mustRun();
+        self::assertSame('{"audience":"files"}', file_get_contents($authored));
     }
 
     public function testRejectsOperationIdCollisionAcrossModules(): void

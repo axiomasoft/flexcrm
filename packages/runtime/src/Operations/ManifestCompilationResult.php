@@ -34,4 +34,15 @@ final readonly class ManifestCompilationResult
             throw new InvalidArgumentException('ManifestCompilationResult counts must be >= 0.');
         }
     }
+
+    /** @return array<string, string> Contract filenames and their compiled bytes. */
+    public function contractFiles(): array
+    {
+        return [
+            'openapi.yaml' => $this->openApiYaml,
+            'wire.json' => $this->wireJson,
+            'asyncapi.yaml' => $this->asyncApiYaml,
+            'mcp-tools.json' => $this->mcpToolsJson,
+        ];
+    }
 }

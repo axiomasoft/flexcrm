@@ -446,41 +446,12 @@ $main = static function (array $argv, string $root): int {
     $compiler = new ManifestCompiler();
     $diffs = [];
 
-    $shouldManageArtifact = static function (string $targetPath, string $artifactName, ?string $outDir): bool {
-        if ($outDir !== null) {
-            return true;
-        }
-
-        if ($artifactName === 'mcp-tools.json') {
-            return true;
-        }
-
-        if ($artifactName === 'flex_manifest.php') {
-            return true;
-        }
-
-        if (! is_file($targetPath)) {
-            return false;
-        }
-
-        $existing = file_get_contents($targetPath);
-        if (! is_string($existing)) {
-            return false;
-        }
-
-        if ($artifactName === 'wire.json') {
-            $decoded = json_decode($existing, true);
-
-            return is_array($decoded)
-                && isset($decoded['manifest_hash'])
-                && ! isset($decoded['wire_identity'])
-                && ! isset($decoded['$schema'])
-                && ! isset($decoded['audience']);
-        }
-
-        // Preserve handcrafted OpenAPI / AsyncAPI contracts lacking compiler x-manifest-hash marker
-        return str_contains($existing, 'x-manifest-hash:');
-    };
+    $cellManifest = json_decode(
+        (string) file_get_contents($root.'/architecture/manifests/cells.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+    $cellDefinitions = array_column($cellManifest['cells'], null, 'id');
 
     foreach ($cells as $cellId) {
         $baseDir = $outDir !== null ? rtrim($outDir, '/') : $root;
@@ -491,23 +462,30 @@ $main = static function (array $argv, string $root): int {
         $modules = $bridge->discoverCellManifests($root, $cellId);
         $result = $compiler->compile($modules, $config);
 
-        $expectedFiles = [
-            'flex_manifest.php' => [$phpCachePath, $result->phpCacheContent],
-            'openapi.yaml' => [$contractsDir.'/openapi.yaml', $result->openApiYaml],
-            'wire.json' => [$contractsDir.'/wire.json', $result->wireJson],
-            'asyncapi.yaml' => [$contractsDir.'/asyncapi.yaml', $result->asyncApiYaml],
-            'mcp-tools.json' => [$contractsDir.'/mcp-tools.json', $result->mcpToolsJson],
-        ];
+        $contractFiles = $result->contractFiles();
+        $owned = $cellDefinitions[$cellId]['compiled_contracts'] ?? null;
+        if (! is_array($owned) || ! array_is_list($owned) || ! in_array('mcp-tools.json', $owned, true)) {
+            throw new RuntimeException(sprintf('Missing compiled contract ownership for cell "%s".', $cellId));
+        }
+        foreach ($owned as $name) {
+            if (! is_string($name) || ! array_key_exists($name, $contractFiles)) {
+                throw new RuntimeException(sprintf('Unknown compiled contract in cell "%s".', $cellId));
+            }
+        }
+
+        $expectedFiles = [];
+        // The OPcache manifest is generated at build time and is absent on a clean checkout.
+        if (! $checkOnly || $outDir !== null || is_file($phpCachePath)) {
+            $expectedFiles[$phpCachePath] = $result->phpCacheContent;
+        }
+        foreach ($contractFiles as $name => $bytes) {
+            if ($outDir !== null || in_array($name, $owned, true)) {
+                $expectedFiles[$contractsDir.'/'.$name] = $bytes;
+            }
+        }
 
         if ($checkOnly) {
-            foreach ($expectedFiles as $artifactName => [$targetPath, $expectedBytes]) {
-                if (! $shouldManageArtifact($targetPath, $artifactName, $outDir)) {
-                    continue;
-                }
-                if ($artifactName === 'flex_manifest.php' && $outDir === null && ! is_file($targetPath)) {
-                    // Gitignored flex_manifest.php may be absent on a clean worktree checkout
-                    continue;
-                }
+            foreach ($expectedFiles as $targetPath => $expectedBytes) {
                 if (! is_file($targetPath)) {
                     $diffs[] = sprintf('[MISSING] %s (expected sha256=%s)', $targetPath, hash('sha256', $expectedBytes));
 
@@ -527,10 +505,7 @@ $main = static function (array $argv, string $root): int {
             continue;
         }
 
-        foreach ($expectedFiles as $artifactName => [$targetPath, $expectedBytes]) {
-            if (! $shouldManageArtifact($targetPath, $artifactName, $outDir)) {
-                continue;
-            }
+        foreach ($expectedFiles as $targetPath => $expectedBytes) {
             $dir = dirname($targetPath);
             if (! is_dir($dir) && ! mkdir($dir, 0755, true) && ! is_dir($dir)) {
                 throw new RuntimeException(sprintf('Unable to create directory "%s".', $dir));
