@@ -563,7 +563,7 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         $childNodeId = (string) Str::uuid7();
         $childBlobId = (string) Str::uuid7();
 
-        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $now = DateTimeImmutable::createFromTimestamp(time());
         $jcs = new JcsCanonicalizer();
         $s3 = new InMemoryS3ObjectDeletion();
         $s3->objects['s3/live-free.enc@v-live-free'] = 'cipher-free';
