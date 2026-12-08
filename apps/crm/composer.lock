@@ -2879,15 +2879,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/verticals/Construction",
-                "reference": "7d0b25235047bbf73159e253743408761e04bb22"
+                "reference": "c2f8d2893063a2f0785478e6ed158b11196eaa5f"
             },
             "require": {
                 "axiomasoft/flex-kernel": "1.0.0",
                 "axiomasoft/flex-runtime": "1.0.0",
                 "axiomasoft/flex-sdk": "1.0.0",
                 "axiomasoft/flex-wire": "1.0.0",
+                "axiomasoft/packman-modules": "0.1.2",
                 "brick/math": "^1.0",
                 "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-vertical-host": "^0.1 || ^1.0",
                 "php": "^8.6"
             },
             "type": "packman-module",

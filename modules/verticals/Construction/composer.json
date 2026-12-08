@@ -9,8 +9,10 @@
         "axiomasoft/flex-runtime": "1.0.0",
         "axiomasoft/flex-sdk": "1.0.0",
         "axiomasoft/flex-wire": "1.0.0",
+        "axiomasoft/packman-modules": "0.1.2",
         "brick/math": "^1.0",
-        "flexcrm/mod-access": "^0.1"
+        "flexcrm/mod-access": "^0.1",
+        "flexcrm/mod-vertical-host": "^0.1 || ^1.0"
     },
     "autoload": {
         "psr-4": {
