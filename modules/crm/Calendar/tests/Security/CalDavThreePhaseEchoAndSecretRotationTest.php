@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Tests\Security;
 
 use DateTimeImmutable;
+use DOMDocument;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -27,16 +28,79 @@ use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use FlexCrm\Modules\Calendar\Domain\RruleFirewall;
 use FlexCrm\Modules\Calendar\Infrastructure\CaldavEventCodec;
 use FlexCrm\Modules\Calendar\Infrastructure\JcsCanonicalCalendarJson;
+use FlexCrm\Modules\Calendar\Infrastructure\Repositories\PgCaldavObjectRepository;
 use FlexCrm\Modules\Calendar\Infrastructure\SodiumSyncSecretCipher;
 use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use Illuminate\Database\Connection;
+use Illuminate\Database\SQLiteConnection;
+use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Sabre\DAV\Server;
+use Sabre\HTTP\Request;
+use Sabre\HTTP\ResponseInterface;
+use Sabre\HTTP\Sapi;
 
 require_once dirname(__DIR__).'/bootstrap.php';
 
 final class CalDavThreePhaseEchoAndSecretRotationTest extends TestCase
 {
+    #[DataProvider('resultLimits')]
+    public function testResultOverflowReturnsTheDavLimitPostcondition(string $operation, int $rows, ?string $token, ?int $limit): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec("ATTACH DATABASE ':memory:' AS office_ops");
+        $pdo->exec('CREATE TABLE office_ops.cal_events (calendar_id text, ical_object_uri text, status text)');
+        $pdo->exec('CREATE TABLE office_ops.cal_calendar_changes (calendar_id text, sync_token_seq integer, object_uri text, change_kind text)');
+        $events = $pdo->prepare("INSERT INTO office_ops.cal_events VALUES ('calendar', ?, 'active')");
+        $changes = $pdo->prepare("INSERT INTO office_ops.cal_calendar_changes VALUES ('calendar', ?, ?, 'modified')");
+        for ($i = 1; $i <= $rows; ++$i) {
+            $uri = $i.'.ics';
+            $events->execute([$uri]);
+            $changes->execute([$i + 1, $rows > 1000 ? 'repeated.ics' : $uri]);
+        }
+        $db = new SQLiteConnection($pdo);
+        $repository = new PgCaldavObjectRepository();
+        $calendar = (object) ['id' => 'calendar', 'sync_token_seq' => $rows + 1];
+        if ($rows === 2) {
+            self::assertCount(2, $repository->objects($db, $calendar->id));
+        }
+
+        $sapi = new class extends Sapi {
+            public static function sendResponse(ResponseInterface $response): void {}
+        };
+        $server = new Server([], $sapi);
+        $server->setBaseUri('/');
+        $server->httpRequest = new Request('REPORT', '/', ['Content-Type' => 'application/xml'],
+            '<d:sync-collection xmlns:d="DAV:"><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>');
+        $server->on('method:REPORT', static function () use ($operation, $repository, $db, $calendar, $token, $limit): void {
+            if ($operation === 'objects') {
+                $repository->objects($db, $calendar->id);
+            } else {
+                $repository->changes($db, $calendar, $token, $limit);
+            }
+        }, 1);
+        $server->start();
+
+        self::assertSame(403, $server->httpResponse->getStatus());
+        self::assertStringStartsWith('application/xml', $server->httpResponse->getHeader('Content-Type'));
+        $xml = new DOMDocument();
+        self::assertTrue($xml->loadXML($server->httpResponse->getBodyAsString()));
+        self::assertSame(1, $xml->getElementsByTagNameNS('DAV:', 'number-of-matches-within-limits')->length);
+    }
+
+    /** @return array<string, array{string, int, ?string, ?int}> */
+    public static function resultLimits(): array
+    {
+        return [
+            'object count' => ['objects', 1001, null, null],
+            'initial client limit' => ['changes', 2, null, 1],
+            'change row count before coalescing' => ['changes', 1001, '1', null],
+            'incremental client limit' => ['changes', 2, '1', 1],
+        ];
+    }
+
     public function testReformattedIcalendarHashesToTheSameValue(): void
     {
         $firewall = new RruleFirewall();

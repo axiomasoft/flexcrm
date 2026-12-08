@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
-use Sabre\DAV\Exception\TooMuchMatches;
+use Sabre\DAV\Exception\TooManyMatches;
 
 final class PgCaldavObjectRepository implements CaldavObjectStore
 {
@@ -25,7 +25,7 @@ final class PgCaldavObjectRepository implements CaldavObjectStore
     {
         $items = $this->query($db, $calendar)->orderBy('ical_object_uri')->limit(1001)->get();
         if ($items->count() > 1000) {
-            throw new TooMuchMatches();
+            throw new TooManyMatches();
         }
 
         return $items->all();
@@ -38,7 +38,7 @@ final class PgCaldavObjectRepository implements CaldavObjectStore
         if ($token === null) {
             $result['added'] = array_column($this->objects($db, $calendar->id), 'ical_object_uri');
             if (count($result['added']) > $max) {
-                throw new TooMuchMatches();
+                throw new TooManyMatches();
             }
 
             return $result;
@@ -50,7 +50,7 @@ final class PgCaldavObjectRepository implements CaldavObjectStore
             ->where('sync_token_seq', '>', $token)->where('sync_token_seq', '<=', $calendar->sync_token_seq)
             ->orderBy('sync_token_seq')->limit(1001)->get();
         if ($rows->count() > 1000) {
-            throw new TooMuchMatches();
+            throw new TooManyMatches();
         }
         $changes = [];
         foreach ($rows as $row) {
@@ -63,7 +63,7 @@ final class PgCaldavObjectRepository implements CaldavObjectStore
             };
         }
         if (count(array_filter($changes)) > $max) {
-            throw new TooMuchMatches();
+            throw new TooManyMatches();
         }
         foreach ($changes as $uri => $kind) {
             if ($kind !== null) {
