@@ -64,6 +64,12 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
             }
         };
 
+        $dsn = getenv('FLEXCRM_TEST_PG_DSN');
+        if (is_string($dsn) && $dsn !== '') {
+            $pdo = new PDO($dsn, getenv('FLEXCRM_TEST_PG_USER') ?: null, getenv('FLEXCRM_TEST_PG_PASSWORD') ?: null);
+            self::assertSame(19, intdiv((int) $pdo->query('SHOW server_version_num')->fetchColumn(), 10000));
+        }
+
         $calc = new SchemaDigestCalculator();
         $signed = $calc->computeAndSign(
             pdo: $pdo,
@@ -72,6 +78,7 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
         );
 
         self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $signed['schema_digest']);
+        self::assertSame($signed['schema_digest'], $calc->computeDigestHex($pdo));
         self::assertSame('k-test', $signed['signing_kid']);
         self::assertTrue($calc->verifySignature($signed['schema_digest'], $signed['signature'], $pubB64));
         self::assertFalse($calc->verifySignature(str_repeat('a', 64), $signed['signature'], $pubB64));

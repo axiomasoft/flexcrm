@@ -189,7 +189,7 @@ final readonly class SchemaDigestCalculator
                              CASE
                                  WHEN relacl IS NULL THEN NULL
                                  ELSE (
-                                     SELECT pg_catalog.coalesce(
+                                     SELECT COALESCE(
                                          pg_catalog.array_agg(a::text ORDER BY a::text COLLATE "C"),
                                          ARRAY[]::text[]
                                      )
@@ -238,7 +238,7 @@ final readonly class SchemaDigestCalculator
                              CASE
                                  WHEN p.proacl IS NULL THEN NULL
                                  ELSE (
-                                     SELECT pg_catalog.coalesce(
+                                     SELECT COALESCE(
                                          pg_catalog.array_agg(a::text ORDER BY a::text COLLATE "C"),
                                          ARRAY[]::text[]
                                      )
