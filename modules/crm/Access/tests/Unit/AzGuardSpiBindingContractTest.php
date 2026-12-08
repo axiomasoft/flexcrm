@@ -43,6 +43,7 @@ use AzGuard\Panels\PanelSettings;
 use AzGuard\Panels\Reads;
 use AzGuard\Panels\StateRefresh;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
@@ -151,6 +152,14 @@ final class AzGuardSpiBindingContractTest extends TestCase
             PermissionKey::of('crm', 'construction.site.manage'),
         )->inTenant($tenant);
         $ctx = $this->makeEvaluationContext($panel, AccessScope::in($tenant));
+
+        $gate = $this->createMock(TariffGatePort::class);
+        $gate->expects(self::once())->method('hasFeature')->with($tenant->id(), 'app:construction', true)->willReturn(false);
+        $tariff = new TariffEntitlementRestriction(tariffGate: $gate, catalog: $catalog);
+        self::assertTrue($tariff->appliesTo($request, $ctx));
+        self::assertSame('tariff_feature_disabled', $tariff->check($request, $ctx)->reason());
+        $unknown = AccessRequest::for($request->subject(), PermissionKey::of('crm', 'construction.unknown.view'))->inTenant($tenant);
+        self::assertFalse($tariff->appliesTo($unknown, $ctx));
 
         self::assertTrue($deniedSeatRestriction->check($request, $ctx)->denied());
         self::assertSame('app_seat_required', $deniedSeatRestriction->check($request, $ctx)->reason());

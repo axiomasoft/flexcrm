@@ -117,7 +117,7 @@ final readonly class OverQuotaReadOnlyRestriction implements Restriction, Filter
             if ($this->poolStateResolver !== null) {
                 $state = ($this->poolStateResolver)($accountId, $subjectId, $permission);
             } elseif ($this->signedTariffGate !== null) {
-                $slot = $this->catalog?->find($permission)?->tariffSlot ?? SignedTariffGate::BASE_SLOT_KEY;
+                $slot = $this->catalog?->get($permission)?->tariffSlot ?? SignedTariffGate::BASE_SLOT_KEY;
                 $state = $this->signedTariffGate->resolveEffectiveSeatWriteState($accountId, $subjectId, $slot);
             } else {
                 return false;
