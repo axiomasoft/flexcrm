@@ -162,6 +162,20 @@ final class GateBehaviorTest extends TestCase
         }
     }
 
+    public function testPackmanStagesEveryWorkspacePackageIncludingTheSdk(): void
+    {
+        $out = $this->temp.'/packman';
+        [$code, $stdout, $stderr] = $this->cli([ROOT.'/tools/bin/workspace', 'packman-config', '--out='.$out]);
+        self::assertSame(0, $code, $stdout.$stderr);
+        $packages = array_column(json($out.'/packman.json')['packages'], 'path', 'name');
+        self::assertSame('packages/sdk', $packages['axiomasoft/flex-sdk'] ?? null);
+        foreach (glob(ROOT.'/packages/*/composer.json') as $manifest) {
+            $path = $packages[json($manifest)['name']] ?? null;
+            self::assertIsString($path);
+            self::assertSame(realpath($manifest), realpath($out.'/'.$path.'/composer.json'));
+        }
+    }
+
     public function testCtxSliceBudget(): void
     {
         self::assertLessThanOrEqual(2048, filesize(ROOT.'/AGENTS.md'));

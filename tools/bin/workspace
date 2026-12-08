@@ -577,8 +577,10 @@ function preparePackman(string $out): void
             'layer' => $module === null ? 'L1' : 'L2', 'type' => $module === null ? 'kernel' : 'addon',
             'owns' => $module['owns_prefixes'] ?? []];
     };
-    foreach (['kernel', 'wire', 'outbox', 'runtime', 'testing'] as $package) {
-        $add('packages/'.$package);
+    $packageManifests = glob(ROOT.'/packages/*/composer.json');
+    requireThat(is_array($packageManifests) && $packageManifests !== [], 'No workspace Composer packages found');
+    foreach ($packageManifests as $packageManifest) {
+        $add('packages/'.basename(dirname($packageManifest)));
     }
     foreach (modules() as $module) {
         if (is_file(ROOT.'/'.$module['path'].'/composer.json')) {
