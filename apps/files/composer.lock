@@ -514,7 +514,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
+                "reference": "5f5fc7421d7108f5dc8c621c86d7b1eb629bac59"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -533,7 +533,14 @@
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
-                }
+                },
+                "files": [
+                    "src/Jcs/DuplicateJsonKeyException.php",
+                    "src/Jcs/JsonObject.php",
+                    "src/Jcs/StreamingJsonLexer.php",
+                    "src/Jcs/JcsDigest.php",
+                    "src/Jcs/JcsCanonicalizer.php"
+                ]
             },
             "autoload-dev": {
                 "psr-4": {

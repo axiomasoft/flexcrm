@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6dbf8033e68b3bda433e93be435f8435",
+    "content-hash": "cb38f75a0239ba50dcca54452fa636ef",
     "packages": [
         {
             "name": "axiomasoft/billium-contracts",
@@ -868,7 +868,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/wire",
-                "reference": "fb4e3351970462001ebf04ea43c63ca142b732ea"
+                "reference": "5f5fc7421d7108f5dc8c621c86d7b1eb629bac59"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -887,7 +887,14 @@
             "autoload": {
                 "psr-4": {
                     "FlexChassis\\Wire\\": "src/"
-                }
+                },
+                "files": [
+                    "src/Jcs/DuplicateJsonKeyException.php",
+                    "src/Jcs/JsonObject.php",
+                    "src/Jcs/StreamingJsonLexer.php",
+                    "src/Jcs/JcsDigest.php",
+                    "src/Jcs/JcsCanonicalizer.php"
+                ]
             },
             "autoload-dev": {
                 "psr-4": {
@@ -2286,13 +2293,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Provisioning",
-                "reference": "d0fbf5e9f0964d6d28e0659d5881ecf37cf53730"
+                "reference": "6d48ac359af8a28913d721b0477bfa808f5d29ff"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
+                "axiomasoft/proxyma-core": "0.1.0",
                 "axiomasoft/tenant": "1.0.0",
                 "axiomasoft/tenant-postgres": "1.0.0",
                 "brick/math": "^1.0",
