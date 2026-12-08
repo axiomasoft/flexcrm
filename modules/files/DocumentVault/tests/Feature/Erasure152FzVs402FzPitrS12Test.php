@@ -14,6 +14,7 @@ use FlexChassis\Kernel\Json\JcsDigest;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PlaceLegalHoldAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PlaceLegalHoldInput;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReleaseLegalHoldAction;
@@ -35,6 +36,7 @@ use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\PgErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgLegalHoldRepository;
+use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use Illuminate\Container\Container;
@@ -204,15 +206,28 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         $erasureConsumer = new FilesErasureOrchestrationConsumer($requestErasure);
 
         $runId = '01950000-0000-7000-8000-000000000500';
-        $erasureConsumer->handle(new ConsumedDelivery(1, new EventEnvelope(
+        $outbox = new OutboxWriter(jcs: $jcs);
+        $subject = EntityRef::of('crm.contact', self::SUBJECT_ID);
+        $erasureConsumer->handle($this->makeDelivery('01950000-0000-7000-8000-000000000511', $outbox->buildEnvelope(
             eventId: '01950000-0000-7000-8000-000000000501',
             eventType: 'core.entity.erasure_requested.v1',
+            producerCell: 'crm',
+            routingScope: 'intra_account',
             accountId: self::ACCOUNT_ID,
             scopeId: self::COMPANY_ID,
-            originScopeType: 'crm.contact',
-            originScopeId: self::SUBJECT_ID,
+            originScopeType: 'company',
+            originScopeId: self::COMPANY_ID,
+            actorType: 'human',
             actorId: self::PLACER_ID,
+            activeRoleId: '01950000-0000-7000-8000-000000000099',
+            orderingKey: 'entity:'.$subject->toUrn(),
+            orderingSeq: 1,
+            revision: 0,
+            traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
             payload: [
+                'entity_type' => $subject->type->value,
+                'entity_id' => $subject->id->value,
+                'entity_urn' => $subject->toUrn(),
                 'company_id' => self::COMPANY_ID,
                 'erasure_request_id' => $runId,
                 'subject_person_id' => self::SUBJECT_ID,
@@ -220,6 +235,7 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
                 'legal_basis' => '152fz_art21_ch3',
                 'deadline_at' => '2026-12-18T00:00:00+00:00',
             ],
+            schemaVersion: 1,
             occurredAt: $now,
         )));
 
@@ -265,15 +281,18 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
 
         $purgeService = new CryptoShreddingAndPitrPurgeService($store, $store, $s3);
 
+        self::assertIsString($job['pitr_safe_after']);
+        $pitrSafeAfter = new DateTimeImmutable($job['pitr_safe_after']);
+
         // NEGATIVE S12: Before pitr_safe_after -> 0 calls to S3 DeleteObject
-        $beforeHorizon = $now->modify('+1 hour');
+        $beforeHorizon = $pitrSafeAfter->modify('-1 hour');
         $earlyResult = $purgeService->processPendingPurges($beforeHorizon, '0/2000000');
         self::assertSame(0, $earlyResult->purgedCount);
         self::assertSame(0, $s3->deleteCalls);
         self::assertArrayHasKey('s3/anketa.enc@v1-anketa', $s3->objects);
 
         // NEGATIVE S12: Even after pitr_safe_after, if cluster pitr_oldest_recoverable_lsn <= dek_shred_lsn -> 0 calls
-        $afterHorizon = $now->modify('+169 hours');
+        $afterHorizon = $pitrSafeAfter->modify('+1 hour');
         $unrecoveredResult = $purgeService->processPendingPurges($afterHorizon, '0/1000000');
         self::assertSame(0, $unrecoveredResult->purgedCount);
         self::assertSame(0, $s3->deleteCalls);
@@ -348,15 +367,33 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         self::assertSame('files.legal_hold.released.v1', $releaseOut->outboxEvent);
 
         $reeval = new LegalHoldReleasedReevalConsumer($store);
-        $reeval->handle(new ConsumedDelivery(2, new EventEnvelope(
+        $reeval->handle($this->makeDelivery('01950000-0000-7000-8000-000000000512', $outbox->buildEnvelope(
             eventId: '01950000-0000-7000-8000-000000000502',
             eventType: 'files.legal_hold.released.v1',
+            producerCell: 'files',
+            routingScope: 'intra_account',
             accountId: self::ACCOUNT_ID,
             scopeId: self::COMPANY_ID,
-            originScopeType: 'files.legal_hold',
+            originScopeType: 'entity',
             originScopeId: $holdOut->legalHoldId,
+            actorType: 'human',
             actorId: self::RELEASER_ID,
-            payload: ['legal_hold_id' => $holdOut->legalHoldId],
+            activeRoleId: '01950000-0000-7000-8000-000000000099',
+            orderingKey: 'files:legal_hold:'.$holdOut->legalHoldId,
+            orderingSeq: 2,
+            revision: 2,
+            traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
+            payload: [
+                'legal_hold_id' => $holdOut->legalHoldId,
+                'account_id' => self::ACCOUNT_ID,
+                'company_id' => self::COMPANY_ID,
+                'scope_type' => 'node',
+                'scope_id' => self::CONTRACT_BLOB_ID,
+                'released_by_user_id' => self::RELEASER_ID,
+                'dual_control_approver_id' => self::APPROVER_ID,
+                'released_at' => $afterHorizon->format(DATE_ATOM),
+            ],
+            schemaVersion: 1,
             occurredAt: $afterHorizon,
         )));
 
@@ -881,6 +918,23 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         }
 
         return sprintf('%X/%X', $hi, $lo);
+    }
+
+    private function makeDelivery(string $deliveryId, EventEnvelope $envelope): ConsumedDelivery
+    {
+        $occurredAt = $envelope->occurredAt->format(DATE_ATOM);
+
+        return new ConsumedDelivery(
+            deliveryId: $deliveryId,
+            deliveryCreatedAtRaw: $occurredAt,
+            eventId: $envelope->eventId,
+            eventCreatedAtRaw: $occurredAt,
+            leaseToken: $deliveryId,
+            workerFencingToken: 1,
+            attempts: 1,
+            outOfOrderDeferrals: 0,
+            envelope: $envelope,
+        );
     }
 
     private function makeContext(
