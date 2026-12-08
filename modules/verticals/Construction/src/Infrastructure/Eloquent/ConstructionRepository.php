@@ -75,7 +75,11 @@ final readonly class ConstructionRepository implements ConstructionQueries, Vert
 
     public static function table(ConnectionInterface $db, string $table, ?string $company = null): Builder
     {
-        $query = $db->table('vert_construction.cns_'.$table);
+        $physical = match ($table) {
+            'estimates', 'estimate_items', 'work_orders' => 'cns_object_'.$table,
+            default => 'cns_'.$table,
+        };
+        $query = $db->table('vert_construction.'.$physical);
         return $company === null ? $query : $query->where('company_id', $company);
     }
 

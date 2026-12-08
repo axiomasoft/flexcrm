@@ -83,7 +83,7 @@ final class Ks2AntiOverbillingConcurrency50ConnTest extends ConstructionDatabase
         $destination = $this->act($db, $fixture);
         $co = $this->sql($db, "INSERT INTO cns_change_orders (company_id,object_id,estimate_id,co_number,status)
             VALUES (?,?,?,'CO-1','approved') RETURNING id", [$company, $object, $estimate])->fetchColumn();
-        $this->sql($db, 'UPDATE cns_estimate_items SET approved_co_delta_qty = 1 WHERE id = ?', [$item]);
+        $this->sql($db, 'UPDATE cns_object_estimate_items SET approved_co_delta_qty = 1 WHERE id = ?', [$item]);
         $this->sql($db, 'INSERT INTO cns_ks_act_lines
             (company_id,ks_act_id,estimate_item_id,change_order_id,line_no,accepted_qty,unit_price_minor,line_total_minor)
             VALUES (?,?,?,?,2,1,100,100)', [$company, $id, $item, $co]);

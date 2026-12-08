@@ -27,10 +27,10 @@ final class KsLegalHoldDatabaseTest extends ConstructionDatabaseTest
         $this->transition($db, $act, 'rejected');
         $this->rejects('55000', 'CNS_LEGAL_HOLD_402FZ', fn () => $this->sql($db,
             'DELETE FROM cns_ks_acts WHERE id = ?', [$act]));
-        $this->sql($db, "UPDATE cns_estimates SET status = 'approved_immutable', legal_hold_id = gen_random_uuid() WHERE id = ?", [$fixture[2]]);
+        $this->sql($db, "UPDATE cns_object_estimates SET status = 'approved_immutable', legal_hold_id = gen_random_uuid() WHERE id = ?", [$fixture[2]]);
         $this->rejects('55000', 'CNS_ESTIMATE_IMMUTABLE', fn () => $this->sql($db,
-            'UPDATE cns_estimate_items SET qty = 200 WHERE id = ?', [$fixture[3]]));
+            'UPDATE cns_object_estimate_items SET qty = 200 WHERE id = ?', [$fixture[3]]));
         $this->rejects('55000', 'CNS_LEGAL_HOLD_402FZ', fn () => $this->sql($db,
-            'DELETE FROM cns_estimates WHERE id = ?', [$fixture[2]]));
+            'DELETE FROM cns_object_estimates WHERE id = ?', [$fixture[2]]));
     }
 }
