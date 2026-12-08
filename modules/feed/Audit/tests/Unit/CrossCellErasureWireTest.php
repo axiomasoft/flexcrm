@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
@@ -19,6 +20,7 @@ use FlexCrm\Modules\Audit\Infrastructure\Erasure\{CommsErasureParticipants, Wire
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories\PgErasureInventory;
 use FlexCrm\Modules\Feed\Domain\Contracts\FeedSubjectErasure;
 use Illuminate\Database\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
 
@@ -205,6 +207,49 @@ final class CrossCellErasureWireTest extends TestCase
         self::assertSame(1, $statusCalls);
     }
 
+    public static function messengerReceipts(): iterable
+    {
+        yield 'running operation' => [['cell' => 'messenger', 'operation_id' => F::ROLE, 'status' => 'running', 'spaces_checked' => []], 202, 'accepted'];
+        yield 'completed operation' => [['cell' => 'messenger', 'operation_id' => F::ROLE, 'status' => 'completed', 'spaces_checked' => ['chatom_msg']], 200, 'completed'];
+        yield 'current handler, still running' => [['erasure_job_id' => F::ROLE, 'status' => 'running'], 200, 'accepted'];
+        yield 'legacy receipt' => [['erasure_id' => F::ROLE, 'status' => 'completed'], 200, 'completed'];
+        yield 'other job' => [['erasure_job_id' => F::ACTOR, 'status' => 'completed'], 200, null];
+        yield 'missing disposition' => [['erasure_job_id' => F::ROLE], 200, null];
+        yield 'failed' => [['erasure_job_id' => F::ROLE, 'status' => 'failed'], 200, null];
+        yield 'invalid completion status code' => [['erasure_job_id' => F::ROLE, 'status' => 'completed'], 202, null];
+        yield 'foreign cell receipt' => [['cell' => 'files', 'operation_id' => F::ROLE, 'status' => 'completed', 'spaces_checked' => []], 200, null];
+        yield 'malformed space report' => [['cell' => 'messenger', 'operation_id' => F::ROLE, 'status' => 'completed', 'spaces_checked' => [42]], 200, null];
+    }
+
+    #[DataProvider('messengerReceipts')]
+    public function testSignedMessengerReceiptReconcilesOnlyAnExplicitJobDisposition(array $data, int $httpStatus, ?string $expected): void
+    {
+        $fixture = new F();
+        $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+        $headers = new WireHeaderConfig('FlexCrm', 'feed', $cells, 'central');
+        $client = new WireProtocol($headers, $fixture, static fn (): int => F::NOW);
+        $server = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central'), $fixture,
+            static fn (): int => F::NOW, nonceStore: new InMemoryRingNonceStore(),
+        );
+        $wire = new ContractDouble(new DoubleServer(
+            $server,
+            new WireOperation(WireErasureMessenger::PURGE_OPERATION, 'POST', WireErasureMessenger::PURGE_PATH),
+            static fn (): WireResult => WireResult::applied((object) $data, status: $httpStatus),
+        ));
+        $identity = WireContext::fromClaims(array_replace(F::claims(), ['issuer_cell' => 'feed', 'audience_cell' => 'messenger']), $headers);
+        $participant = new WireErasureMessenger(new WireClient($client, $wire, static fn (): array => []));
+        if ($expected === null) {
+            $this->expectException(DomainProblem::class);
+            $this->expectExceptionMessage('Messenger erasure receipt is invalid.');
+        }
+        $receipt = $participant->reconcile($identity, [
+            'id' => F::ROLE, 'subject_id' => F::ACTOR, 'subject_type' => 'user', 'erasure_mode' => 'full_purge',
+        ]);
+        self::assertSame(F::ROLE, $receipt->operationId);
+        self::assertSame($expected, $receipt->status);
+    }
+
     public function testWireErasureMessengerFinalizesDeferredAttachmentsWithHoldsAfterFilesTerminates(): void
     {
         $jobId = Uuid::uuid7()->toString();
@@ -257,7 +302,15 @@ final class CrossCellErasureWireTest extends TestCase
 
         $job['cell_receipts_json']['messenger'] = ['operation_id' => $deferred->operationId, 'status' => 'accepted'];
         $job['cell_receipts_json']['files'] = ['operation_id' => F::SCOPE, 'status' => 'legally_held', 'holds' => [$hold]];
-        $job['held_artifacts'] = [$hold];
+        $job['held_artifacts'] = [array_replace($hold, ['node_id' => F::ROLE])];
+        try {
+            $messenger->reconcile($identity, $job);
+            self::fail('Conflicting custody records must stop the continuation.');
+        } catch (DomainProblem $error) {
+            self::assertSame('audit.files_erasure_invalid_receipt', $error->errorCode);
+            self::assertCount(1, $seenCalls);
+        }
+        unset($job['held_artifacts']);
 
         $finalized = $messenger->reconcile($identity, $job);
         self::assertSame('completed', $finalized->status);
@@ -267,6 +320,6 @@ final class CrossCellErasureWireTest extends TestCase
         self::assertSame([], $seenCalls[0]['held_artifacts']);
         self::assertSame($jobId.':attachments', $seenCalls[1]['idempotency_key']);
         self::assertTrue($seenCalls[1]['files_terminal']);
-        self::assertCount(1, $seenCalls[1]['held_artifacts']);
+        self::assertEquals([(object) $hold], $seenCalls[1]['held_artifacts']);
     }
 }

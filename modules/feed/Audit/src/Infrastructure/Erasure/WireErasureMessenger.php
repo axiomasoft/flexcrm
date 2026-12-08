@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexChassis\Wire\Client\{WireClient, WireDeadlineBudget};
 use FlexChassis\Wire\Signing\WireContext;
@@ -22,15 +23,25 @@ final readonly class WireErasureMessenger
 
     public function reconcile(WireContext $identity, array $job): ErasureCellReceipt
     {
-        $filesStatus = $job['cell_receipts_json']['files']['status'] ?? null;
-        $filesTerminal = in_array($filesStatus, ['completed', 'legally_held'], true);
+        $files = $job['cell_receipts_json']['files'] ?? null;
+        $filesReceipt = $files === null ? null : new ErasureCellReceipt(
+            $files['operation_id'], $files['status'], $files['holds'] ?? $job['held_artifacts'] ?? [],
+        );
+        $filesTerminal = $filesReceipt?->terminal() ?? false;
+        $savedHolds = $job['held_artifacts'] ?? [];
+        if ($filesReceipt !== null && $filesTerminal && $savedHolds !== []) {
+            $json = new JcsCanonicalizer();
+            if ($json->canonicalizeValue($savedHolds) !== $json->canonicalizeValue($filesReceipt->holds)) {
+                throw new DomainProblem(ProblemCategory::Unavailable, 'audit.files_erasure_invalid_receipt', 'Stored Files erasure holds disagree.');
+            }
+        }
         $previous = $job['cell_receipts_json']['messenger']['operation_id'] ?? null;
         $prevStatus = $job['cell_receipts_json']['messenger']['status'] ?? null;
+        if ($previous !== null && (!is_string($previous) || !Uuid::isValid($previous))) {
+            throw self::invalidReceipt();
+        }
 
         if ($previous === null || ($prevStatus === 'accepted' && $filesTerminal)) {
-            if ($previous !== null && !Uuid::isValid($previous)) {
-                throw new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_invalid_receipt', 'Messenger erasure receipt is invalid.');
-            }
             $operation = new WireOperation(self::PURGE_OPERATION, 'POST', self::PURGE_PATH);
             $idempotencyKey = $previous === null ? $job['id'] : $job['id'].':attachments';
             $payload = [
@@ -38,13 +49,10 @@ final readonly class WireErasureMessenger
                 'subject_id' => $job['subject_id'],
                 'subject_type' => $job['subject_type'],
                 'erasure_mode' => $job['erasure_mode'],
-                'held_artifacts' => $filesTerminal ? ($job['held_artifacts'] ?? []) : [],
+                'held_artifacts' => $filesReceipt?->holds ?? [],
                 'files_terminal' => $filesTerminal,
             ];
         } else {
-            if (!Uuid::isValid($previous)) {
-                throw new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_invalid_receipt', 'Messenger erasure receipt is invalid.');
-            }
             $operation = new WireOperation(
                 self::STATUS_OPERATION,
                 'GET',
@@ -69,17 +77,36 @@ final readonly class WireErasureMessenger
         }
 
         $data = $result->data;
-        $id = $data->erasure_job_id ?? $data->erasure_id ?? null;
-        $status = $result->status === 202 ? 'accepted' : 'completed';
-        if ($previous !== null && ($data->status ?? null) === 'accepted') {
-            $status = 'accepted';
+        if ($data === null) {
+            throw self::invalidReceipt();
+        }
+        if (property_exists($data, 'operation_id')) {
+            $id = $data->operation_id;
+            $spaces = $data->spaces_checked ?? null;
+            if (($data->cell ?? null) !== 'messenger' || !is_array($spaces) || !array_is_list($spaces)
+                || !array_all($spaces, static fn (mixed $space): bool => is_string($space))) {
+                throw self::invalidReceipt();
+            }
+        } else {
+            $id = $data->erasure_job_id ?? $data->erasure_id ?? null;
         }
         if (!is_string($id) || !Uuid::isValid($id)
             || ($previous !== null && $id !== $previous)
-            || ($data->status ?? $status) !== $status) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_invalid_receipt', 'Messenger erasure receipt is invalid.');
+            || (property_exists($data, 'erasure_job_id') && $data->erasure_job_id !== $job['id'])) {
+            throw self::invalidReceipt();
         }
 
+        $status = match ($data->status ?? null) {
+            'running', 'accepted' => 'accepted',
+            'completed' => $result->status === 200 ? 'completed' : throw self::invalidReceipt(),
+            default => throw self::invalidReceipt(),
+        };
+
         return new ErasureCellReceipt($id, $status);
+    }
+
+    private static function invalidReceipt(): DomainProblem
+    {
+        return new DomainProblem(ProblemCategory::Unavailable, 'audit.messenger_erasure_invalid_receipt', 'Messenger erasure receipt is invalid.');
     }
 }
