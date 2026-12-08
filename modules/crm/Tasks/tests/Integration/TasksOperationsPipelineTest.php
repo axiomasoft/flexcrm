@@ -12,8 +12,6 @@ use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskInput;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskInput;
-use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusAction;
-use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusInput;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskChecklistAction;
 use FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskChecklistInput;
@@ -25,7 +23,6 @@ use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
 use FlexCrm\Modules\Tasks\Domain\Entities\Checklist;
 use FlexCrm\Modules\Tasks\Domain\Entities\ChecklistItem;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
-use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -98,7 +95,7 @@ final class TasksOperationsPipelineTest extends TestCase
         self::assertSame('0000zz', $card->boardPositions[1]->rankKey);
     }
 
-    public function test_full_lifecycle_checklist_dod_transition_and_hitl_delete(): void
+    public function test_task_update_checklist_completion_and_hitl_delete(): void
     {
         $mutationsToTasks = 0;
         $tasksTable = [];
@@ -136,15 +133,8 @@ final class TasksOperationsPipelineTest extends TestCase
         ), $ctx);
         self::assertSame(0, $clOut->incompleteMandatoryCount);
 
-        $transition = new TransitionTaskStatusAction($pgTasks, $checklistRepo);
-        $inProgress = $transition->execute(new TransitionTaskStatusInput($created->taskId, TaskStatus::InProgress, 2), $ctx);
-        self::assertSame('in_progress', $inProgress->currentStatus);
-
-        $done = $transition->execute(new TransitionTaskStatusInput($created->taskId, TaskStatus::Done, $inProgress->newVersion), $ctx);
-        self::assertSame('done', $done->currentStatus);
-
         $deleteCtx = $this->makeContext(idempotencyKey: 'at1:approved-delete-ticket');
-        $deleted = (new DeleteTaskAction($pgTasks))->execute(new DeleteTaskInput($created->taskId, $done->newVersion), $deleteCtx);
+        $deleted = (new DeleteTaskAction($pgTasks))->execute(new DeleteTaskInput($created->taskId, $updated->version), $deleteCtx);
         self::assertTrue($deleted->deleted);
     }
 
@@ -160,7 +150,7 @@ final class TasksOperationsPipelineTest extends TestCase
         self::assertStringContainsString('DROP COLUMN IF EXISTS kanban_rank', $joined);
         self::assertStringContainsString('ENABLE ROW LEVEL SECURITY', $joined);
         self::assertStringContainsString('FORCE ROW LEVEL SECURITY', $joined);
-        self::assertStringContainsString('flexcrm.account_id', $joined);
+        self::assertStringContainsString('flexcrm.visible_company_ids', $joined);
         self::assertStringContainsString('flexcrm.active_company_id', $joined);
         self::assertStringContainsString('FOR SELECT TO', $joined);
         self::assertStringContainsString('FOR INSERT TO', $joined);
@@ -254,23 +244,6 @@ final class TasksOperationsPipelineTest extends TestCase
                     $tasksTable[$taskId] = $row;
 
                     return (object) ['version' => $row['version']];
-                }
-
-                if (str_contains($query, 'UPDATE tasks.tsk_tasks') && str_contains($query, 'SET status = ?')) {
-                    ++$taskMutations;
-                    $companyId = (string) $bindings[2];
-                    $taskId = (string) $bindings[3];
-                    $expectedVersion = (int) $bindings[4];
-                    $row = $tasksTable[$taskId] ?? null;
-                    if ($row === null || $row['company_id'] !== $companyId || $row['version'] !== $expectedVersion || $row['deleted_at'] !== null) {
-                        return null;
-                    }
-                    $row['status'] = (string) $bindings[0];
-                    $row['completed_at'] = $bindings[1];
-                    $row['version'] = $expectedVersion + 1;
-                    $tasksTable[$taskId] = $row;
-
-                    return (object) $row;
                 }
 
                 if (str_contains($query, 'UPDATE tasks.tsk_tasks')) {

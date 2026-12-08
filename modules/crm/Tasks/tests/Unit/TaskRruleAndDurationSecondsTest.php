@@ -23,13 +23,10 @@ use FlexCrm\Modules\Tasks\Application\Actions\ScheduleWakeupInput;
 use FlexCrm\Modules\Tasks\Application\Actions\SpawnTasksFromEventAction;
 use FlexCrm\Modules\Tasks\Application\Actions\SpawnTasksFromEventInput;
 use FlexCrm\Modules\Tasks\Application\Actions\SpawnTaskSpecInput;
-use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusAction;
-use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetMemberKpiInput;
 use FlexCrm\Modules\Tasks\Application\Queries\GetMemberKpiQuery;
 use FlexCrm\Modules\Tasks\Application\Services\RecurrenceMaterializerService;
 use FlexCrm\Modules\Tasks\Application\Services\WorkdayScheduleMathService;
-use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\KpiCalculator;
 use FlexCrm\Modules\Tasks\Domain\Contracts\RecurrenceRepository;
@@ -338,21 +335,12 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
             self::assertSame('tasks.invalid_duration', $problem->errorCode);
         }
 
-        // TransitionTaskStatusAction to done with incomplete DoD checklist => 422 tasks.dod_incomplete
-        $checklistRepo = new class implements ChecklistRepository {
-            public function findByTask(string $companyId, string $taskId): Checklist
-            {
-                return new Checklist($taskId, $companyId, [
-                    new ChecklistItem('0194f3a0-0000-7000-8000-000000000001', $companyId, $taskId, 'Run tests', isCompleted: false, isMandatory: true),
-                ]);
-            }
-            public function saveItems(string $companyId, string $taskId, array $items): Checklist { return new Checklist($taskId, $companyId, $items); }
-        };
-
-        $transitionAction = new TransitionTaskStatusAction($tasks, $checklistRepo);
+        $checklist = new Checklist(self::TASK_ID, self::COMPANY_ID, [
+            new ChecklistItem('0194f3a0-0000-7000-8000-000000000001', self::COMPANY_ID, self::TASK_ID,
+                'Run tests', isCompleted: false, isMandatory: true),
+        ]);
         try {
-            $ignored = $transitionAction->execute(new TransitionTaskStatusInput(self::TASK_ID, TaskStatus::Done, 1), $ctx);
-            unset($ignored);
+            $checklist->assertAllMandatoryCompleted();
             self::fail('Expected incomplete DoD checklist to block done transition with 422.');
         } catch (DomainProblem $problem) {
             self::assertSame(422, $problem->httpStatus());
@@ -434,7 +422,6 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
             public function search(string $companyId, array $filters, int $limit = 50, ?string $afterId = null): array { return array_values($this->store); }
             public function create(Task $task): Task { $this->store[strtolower($task->id)] = $task; return $task; }
             public function updateWithOcc(Task $task, int $expectedVersion): Task { $this->store[strtolower($task->id)] = $task; return $task; }
-            public function transitionStatus(Task $task, int $expectedVersion): Task { $this->store[strtolower($task->id)] = $task; return $task; }
             public function softDelete(string $companyId, string $taskId, int $expectedVersion): int { return $expectedVersion + 1; }
             public function findBoardPositions(string $companyId, string $taskId): array { return []; }
             public function spawnFromEventIdempotent(string $companyId, string $eventId, array $tasksToCreate): array

@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
@@ -109,12 +110,16 @@ final class TaskTransitionPublicationTest extends TasksCorePostgresTestCase
     public function testRuntimeCannotSupplyOrReplaceTransitionContext(): void
     {
         $task = $this->seedTask($this->actor);
-        $this->assertSqlState('42501', fn () => $this->seedTask($this->actor, ['transition_actor_id' => $this->actor]));
         $this->assertSqlState('42501', fn () => $this->tenantTx($this->runtime, fn (PostgresConnection $db) =>
-            $db->table('tasks.tsk_tasks')->where('id', $task)->update(['transition_role_id' => $this->roleId])));
+            $db->table(TaskTable::Tasks->qualified($db))->insert([
+                'company_id' => $this->company, 'author_id' => $this->actor, 'assignee_id' => $this->actor,
+                'title' => 'Forged transition context', 'transition_actor_id' => $this->actor,
+            ])));
+        $this->assertSqlState('42501', fn () => $this->tenantTx($this->runtime, fn (PostgresConnection $db) =>
+            $db->table(TaskTable::Tasks->qualified($db))->where('id', $task)->update(['transition_role_id' => $this->roleId])));
         $this->assertSqlState('42501', fn () => $this->tenantTx($this->runtime, function (PostgresConnection $db) use ($task): void {
             $db->selectOne("SELECT set_config('flexcrm.fsm_guard_token', repeat('a', 32), true)", [], false);
-            $db->table('tasks.tsk_tasks')->where('id', $task)->update(['status' => 'done']);
+            $db->table(TaskTable::Tasks->qualified($db))->where('id', $task)->update(['status' => 'done']);
         }));
     }
 

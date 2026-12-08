@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
@@ -25,32 +26,45 @@ final readonly class TransitionTaskAction
     {
         $actor = $this->access->actor();
         $snapshot = $this->access->snapshot($id);
-        TaskRules::assertAssignee($snapshot, $actor, $action);
-        $grant = $action->reviewDecision()
-            ? $this->access->authorizeReview($snapshot, $actor)
-            : $this->access->authorize($snapshot, match ($action) {
+        $grant = $this->authorize($snapshot, $actor, $action);
+
+        return $this->access->withLockedTask($snapshot, $grant, function (TaskSnapshot $task) use ($grant, $action, $reason, $version): array {
+            if ($version !== null && $task->version !== $version) {
+                throw TaskRuleViolation::conflict('stale_version', 'The task changed. Refresh and retry.');
+            }
+            $nextVersion = $this->applyLocked($task, $action, $grant, $reason);
+
+            return ['id' => $task->id, 'status' => $action->target(), 'version' => $nextVersion];
+        });
+    }
+
+    public function authorize(TaskSnapshot $task, string $actor, TaskTransition $action): PreparedAuthorization
+    {
+        TaskRules::assertAssignee($task, $actor, $action);
+
+        return $action->reviewDecision()
+            ? $this->access->authorizeReview($task, $actor)
+            : $this->access->authorize($task, match ($action) {
                 TaskTransition::Submit => 'tsk.task.submit',
                 TaskTransition::Complete => 'tsk.task.complete',
                 default => 'tsk.task.edit',
             });
-        $canAccept = $grant->permission === 'tsk.task.accept';
+    }
 
-        return $this->access->withLockedTask($snapshot, $grant, function (TaskSnapshot $task) use ($actor, $action, $canAccept, $reason, $version): array {
-            if ($version !== null && $task->version !== $version) {
-                throw TaskRuleViolation::conflict('stale_version', 'The task changed. Refresh and retry.');
-            }
-            TaskRules::assertTransition($task, $actor, $action, $canAccept, $reason);
-            $nextVersion = $this->machine->fire($task, $action, $reason === null ? null : trim($reason));
-            foreach ($action->events() as $event) {
-                $this->events->publish($event, $task->id, $nextVersion, [
-                    'assignee_id' => $task->assigneeId,
-                    'from_status' => $task->status,
-                    'status' => $action->target(),
-                    'action' => $action->value,
-                ]);
-            }
+    public function applyLocked(TaskSnapshot $task, TaskTransition $action, PreparedAuthorization $grant, ?string $reason): int
+    {
+        $canAccept = in_array($grant->permission, ['tasks.task.accept', 'tsk.task.accept'], true);
+        TaskRules::assertTransition($task, $grant->actorId, $action, $canAccept, $reason);
+        $nextVersion = $this->machine->fire($task, $action, $reason === null ? null : trim($reason));
+        foreach ($action->events() as $event) {
+            $this->events->publish($event, $task->id, $nextVersion, [
+                'assignee_id' => $task->assigneeId,
+                'from_status' => $task->status,
+                'status' => $action->target(),
+                'action' => $action->value,
+            ]);
+        }
 
-            return ['id' => $task->id, 'status' => $action->target(), 'version' => $nextVersion];
-        });
+        return $nextVersion;
     }
 }

@@ -105,7 +105,7 @@ final readonly class UpdateTaskChecklistAction
         );
 
         $taskId = strtolower(trim($in->taskId));
-        $task = $this->tasks->findById($companyId, $taskId);
+        $task = $this->tasks->findById($companyId, $taskId, forUpdate: true);
         if ($task === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,

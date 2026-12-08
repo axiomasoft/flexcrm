@@ -231,42 +231,6 @@ final readonly class PgTaskRepository implements TaskRepository
         return $this->hydrate($row);
     }
 
-    public function transitionStatus(Task $task, int $expectedVersion): Task
-    {
-        $db = $this->connection();
-        $row = $db->selectOne(
-            'UPDATE '.TaskTable::Tasks->qualified($db).'
-             SET status = ?,
-                 completed_at = ?::timestamptz,
-                 updated_at = pg_catalog.clock_timestamp(),
-                 version = version + 1
-             WHERE company_id = ?::uuid
-               AND id = ?::uuid
-               AND version = ?
-               AND deleted_at IS NULL
-             RETURNING *',
-            [
-                $task->status->value,
-                $task->completedAt?->format(DateTimeImmutable::ATOM),
-                $task->companyId,
-                $task->id,
-                $expectedVersion,
-            ],
-            false,
-        );
-
-        if ($row === null) {
-            throw new DomainProblem(
-                category: ProblemCategory::Conflict,
-                errorCode: 'tasks.version_conflict',
-                detail: sprintf('Task "%s" status transition version conflict (expected v%d).', $task->id, $expectedVersion),
-                context: ['task_id' => $task->id, 'expected_version' => $expectedVersion],
-            );
-        }
-
-        return $this->hydrate($row);
-    }
-
     public function softDelete(string $companyId, string $taskId, int $expectedVersion): int
     {
         $db = $this->connection();

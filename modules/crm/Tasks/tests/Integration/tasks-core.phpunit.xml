@@ -7,6 +7,8 @@
             <file>../Unit/TasksCoreHttpTest.php</file>
             <file>TaskAssigneeOnlyAndKpiTest.php</file>
             <file>TaskTransitionPublicationTest.php</file>
+            <file>CanonicalTaskTransitionTest.php</file>
+            <file>CanonicalTaskTransitionHttpTest.php</file>
             <file>OrderedCrmPublicationTest.php</file>
             <file>TaskAcceptRejectAndChecklistRoleTest.php</file>
             <file>TaskPerParentCapsAndTimerConcurrencyTest.php</file>

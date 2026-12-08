@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox;
 
 use Closure;
+use FlexChassis\Kernel\Events\EventEnvelope;
 use FlexChassis\Kernel\Identifiers\UuidV7 as UuidV7Generator;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
@@ -59,18 +60,20 @@ final readonly class EntityLifecycleOutboxPublisher
 
     /**
      * @param ConnectionInterface|(Closure(): ConnectionInterface) $db
+     * @param (Closure(ConnectionInterface, EventEnvelope): OutboxPublishReceipt)|null $publishToSubscribers
      */
     public function __construct(
         private ConnectionInterface|Closure $db,
         private OutboxWriter $writer = new OutboxWriter('integration', rejectFloats: true),
+        private ?Closure $publishToSubscribers = null,
     ) {}
 
     /**
      * @param array{account_id: string, company_id: string, actor_id: ?string, active_role_id: ?string, traceparent: ?string, operation_id?: string} $context
      */
-    public function created(EntityRef $ref, array $context, array $consumers = []): OutboxPublishReceipt
+    public function created(EntityRef $ref, array $context): OutboxPublishReceipt
     {
-        return $this->publish(self::CREATED, $ref, [], $context, $consumers);
+        return $this->publish(self::CREATED, $ref, [], $context);
     }
 
     /**
@@ -141,7 +144,7 @@ final readonly class EntityLifecycleOutboxPublisher
      * @param array<string, mixed> $payload
      * @param array{account_id: string, company_id: string, actor_id: ?string, active_role_id: ?string, traceparent: ?string, operation_id?: string} $context
      */
-    public function publish(string $eventType, EntityRef $ref, array $payload, array $context, array $consumers = []): OutboxPublishReceipt
+    public function publish(string $eventType, EntityRef $ref, array $payload, array $context): OutboxPublishReceipt
     {
         if (! in_array($eventType, self::CANONICAL_EVENT_TYPES, true)) {
             throw self::invalid(sprintf('"%s" is not a canonical core.entity.*.v1 event.', $eventType));
@@ -181,7 +184,9 @@ final readonly class EntityLifecycleOutboxPublisher
             causationId: $context['operation_id'] ?? null,
         );
 
-        return $this->writer->write($this->connection(), $envelope, $consumers);
+        return $this->publishToSubscribers === null
+            ? $this->writer->write($this->connection(), $envelope)
+            : ($this->publishToSubscribers)($this->connection(), $envelope);
     }
 
     /**

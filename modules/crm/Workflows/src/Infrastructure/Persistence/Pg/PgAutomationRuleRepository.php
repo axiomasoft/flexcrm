@@ -15,26 +15,27 @@ use Illuminate\Database\ConnectionInterface;
  */
 final readonly class PgAutomationRuleRepository implements AutomationRuleRepository
 {
-    /** @var Closure(): ConnectionInterface */
-    private Closure $connection;
+    /** @var Closure(Closure): mixed */
+    private Closure $withConnection;
 
     /**
      * @param ConnectionInterface|(Closure(): ConnectionInterface) $connection
+     * @param (Closure(Closure): mixed)|null $withinTenant Runs one repository operation in the verified tenant scope.
      */
-    public function __construct(ConnectionInterface|Closure $connection)
+    public function __construct(ConnectionInterface|Closure $connection, ?Closure $withinTenant = null)
     {
-        $this->connection = $connection instanceof Closure
-            ? $connection
-            : static fn (): ConnectionInterface => $connection;
+        $run = $withinTenant ?? static fn (Closure $work): mixed => $work();
+        $this->withConnection = static fn (Closure $work): mixed =>
+            $run(static fn (): mixed => $work($connection instanceof Closure ? $connection() : $connection));
     }
 
     public function findById(string $companyId, string $ruleId): ?AutomationRule
     {
-        $row = ($this->connection)()->selectOne(
+        $row = ($this->withConnection)(static fn (ConnectionInterface $db) => $db->selectOne(
             'SELECT * FROM workflows.automation_rules WHERE company_id = ?::uuid AND id = ?::uuid LIMIT 1',
             [$companyId, $ruleId],
             false,
-        );
+        ));
 
         return $row !== null ? $this->hydrate((array) $row) : null;
     }
@@ -70,7 +71,7 @@ final readonly class PgAutomationRuleRepository implements AutomationRuleReposit
         $sql .= ' ORDER BY priority ASC, id ASC LIMIT ?';
         $bindings[] = max(1, min(200, $limit));
 
-        $rows = ($this->connection)()->select($sql, $bindings, false);
+        $rows = ($this->withConnection)(static fn (ConnectionInterface $db): array => $db->select($sql, $bindings, false));
 
         return array_map(fn (mixed $r): AutomationRule => $this->hydrate((array) $r), $rows);
     }
@@ -102,7 +103,7 @@ final readonly class PgAutomationRuleRepository implements AutomationRuleReposit
         }
         $sql .= ' ORDER BY priority ASC, id ASC';
 
-        $rows = ($this->connection)()->select($sql, $bindings, false);
+        $rows = ($this->withConnection)(static fn (ConnectionInterface $db): array => $db->select($sql, $bindings, false));
 
         return array_map(fn (mixed $r): AutomationRule => $this->hydrate((array) $r), $rows);
     }
@@ -114,7 +115,7 @@ final readonly class PgAutomationRuleRepository implements AutomationRuleReposit
             $rule->watchedFields,
         )).'}';
 
-        ($this->connection)()->statement(
+        ($this->withConnection)(static fn (ConnectionInterface $db) => $db->statement(
             <<<'SQL'
             INSERT INTO workflows.automation_rules (
                 id, account_id, company_id, name, entity_type, board_id, stage_id,
@@ -169,7 +170,7 @@ final readonly class PgAutomationRuleRepository implements AutomationRuleReposit
                 $rule->blueprintHash,
                 $rule->createdByUserId,
             ],
-        );
+        ));
 
         return $rule;
     }

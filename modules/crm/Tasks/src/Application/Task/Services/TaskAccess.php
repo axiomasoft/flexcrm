@@ -49,7 +49,7 @@ final readonly class TaskAccess
         TaskSnapshot $task, string $permission, ?array $input = [], array $fields = [],
         bool $asAuthor = false, array $destination = [],
     ): PreparedAuthorization {
-        $facts = $destination + $this->accessFacts($task);
+        $facts = $destination + $this->resourceFacts($task);
         if ($asAuthor && $this->actor() === $task->authorId) {
             $facts['owner_id'] = $task->authorId;
         }
@@ -98,10 +98,10 @@ final readonly class TaskAccess
         return $this->access->execute($grant, $execute);
     }
 
-    public function lockSnapshot(TaskSnapshot $snapshot): TaskSnapshot
+    public function lockSnapshot(TaskSnapshot $snapshot, bool $requireSameVersion = true): TaskSnapshot
     {
         $task = $this->tasks->find($snapshot->companyId, $snapshot->id, lock: true);
-        if ($task->version !== $snapshot->version || $this->accessFacts($task) !== $this->accessFacts($snapshot)) {
+        if (($requireSameVersion && $task->version !== $snapshot->version) || $this->resourceFacts($task) !== $this->resourceFacts($snapshot)) {
             throw TaskRuleViolation::conflict('stale_version', 'The task changed. Refresh and retry.');
         }
 
@@ -118,7 +118,7 @@ final readonly class TaskAccess
     }
 
     /** @return array<string, mixed> */
-    private function accessFacts(TaskSnapshot $task): array
+    public function resourceFacts(TaskSnapshot $task): array
     {
         $actor = $this->actor();
 

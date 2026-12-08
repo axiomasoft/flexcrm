@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Checklist\Ports\ChecklistRepository;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Database\Query\Builder;
 
 final readonly class PgChecklistRepository implements ChecklistRepository
@@ -32,7 +33,7 @@ final readonly class PgChecklistRepository implements ChecklistRepository
     public function toggle(string $company, string $taskId, string $itemId, string $actor, ?bool $completed): bool
     {
         $item = $this->items($company, $taskId)->where('id', $itemId);
-        $previous = $item->value('is_completed');
+        $previous = (clone $item)->value('is_completed');
         if (!is_bool($previous)) {
             throw new WireError('tsk_checklist_item_not_found', 404, 'Checklist item not found.');
         }
@@ -55,6 +56,8 @@ final readonly class PgChecklistRepository implements ChecklistRepository
 
     private function items(string $company, string $taskId): Builder
     {
-        return $this->db->connection()->table('tasks.tsk_checklist_items')->where('company_id', $company)->where('task_id', $taskId);
+        $db = $this->db->connection();
+
+        return $db->table(TaskTable::ChecklistItems->qualified($db))->where('company_id', $company)->where('task_id', $taskId);
     }
 }
