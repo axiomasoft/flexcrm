@@ -40,7 +40,6 @@ return (new Configuration())
         'axiomasoft/commerz-shipping',
         'axiomasoft/commerz-stored-value',
         'axiomasoft/commerz-subscriptions',
-        'axiomasoft/flex-sdk',
         'axiomasoft/packman',
         'axiomasoft/packman-modules',
         'axiomasoft/packman-panels',
@@ -48,7 +47,6 @@ return (new Configuration())
         'axiomasoft/packman-schema',
         'brick/math',
         'flexcrm/vertical-hospitality',
-        'opis/json-schema',
         'rlanvin/php-rrule',
         'sabre/dav',
     ], [ErrorType::UNUSED_DEPENDENCY])
