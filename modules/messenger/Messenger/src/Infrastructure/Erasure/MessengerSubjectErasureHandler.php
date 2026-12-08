@@ -8,8 +8,9 @@ use Chatom\Messages\Contracts\Messages;
 use Chatom\Messages\Data\{MessageId, PurgeMessage};
 use Chatom\Spaces\Data\SpaceId;
 use Closure;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Database\{StateMachineSqlGuard, TenantSqlTransaction};
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Kernel\StateMachine\{StateMachine, TransitionGraph};
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
@@ -22,6 +23,8 @@ use Ramsey\Uuid\Uuid;
 final readonly class MessengerSubjectErasureHandler
 {
     public const string DELETED_USER = '00000000-0000-7000-8000-000000000001';
+
+    private const string EXECUTIONS = 'messenger.msg_erasure_executions';
 
     /** @var list<array{0: string, 1: string, 2: string}> */
     private const array SPACES = [
@@ -60,6 +63,7 @@ final readonly class MessengerSubjectErasureHandler
         private Messages $messages,
         private RealtimeBroker $realtime,
         private Closure $revokeSessions,
+        private StateMachineSqlGuard $stateGuard,
         private int $batchSize = 500,
     ) {}
 
@@ -206,7 +210,7 @@ final readonly class MessengerSubjectErasureHandler
 
             $status = $subjectType === 'user' && !$filesTerminal ? 'accepted' : 'completed';
 
-            return $this->finish($execution, $checkpoint, $erasureJobId, $subjectId, $redacted, $status);
+            return $this->finish($execution, $row, $checkpoint, $erasureJobId, $subjectId, $redacted, $status);
         });
     }
 
@@ -235,7 +239,7 @@ final readonly class MessengerSubjectErasureHandler
 
     private function execution(ScopeContext $scope, string $erasureJobId): Builder
     {
-        return $this->db->table('messenger.msg_erasure_executions')
+        return $this->db->table(self::EXECUTIONS)
             ->where('account_id', $scope->accountId)
             ->where('company_id', $scope->scopeId)
             ->where('erasure_job_id', $erasureJobId);
@@ -272,17 +276,20 @@ final readonly class MessengerSubjectErasureHandler
             throw new LogicException('Messenger erasure requires a system scope.');
         }
 
+        $visible = in_array($scope->scopeId, $scope->visibleScopeIds, true) ? [$scope->scopeId] : [];
+
         return new ScopeContext(
             'flexcrm',
             $scope->accountId,
             $scope->incarnation,
             $scope->scopeId,
             $scope->scopeMode,
-            [],
+            $visible,
             $scope->actorId,
-            null,
+            $scope->activeRoleId,
             $scope->searchPath,
             ['messenger.erasure_job' => $erasureJobId],
+            activeRoleSlug: $scope->activeRoleSlug,
             scopeGucNoun: 'company',
             binding: $scope->binding,
             statementTimeoutMs: $scope->statementTimeoutMs,
@@ -350,7 +357,7 @@ final readonly class MessengerSubjectErasureHandler
 
             foreach ($ids as $id) {
                 if ($erasureMode === 'full_purge') {
-                    $this->messages->purge(new PurgeMessage(new MessageId((string) $id), new SpaceId($name)));
+                    $this->messages->purge(new PurgeMessage(MessageId::from((string) $id), SpaceId::from($name)));
                     if ($this->db->table($table)->where('id', $id)->exists()) {
                         throw new LogicException('Chatom did not purge the message.');
                     }
@@ -426,6 +433,7 @@ final readonly class MessengerSubjectErasureHandler
      */
     private function finish(
         Builder $execution,
+        object $row,
         array $checkpoint,
         string $erasureJobId,
         string $subjectId,
@@ -437,16 +445,28 @@ final readonly class MessengerSubjectErasureHandler
         if ($status === 'completed') {
             $checkpoint['receipt_sha256'] = hash('sha256', $erasureJobId.':'.$subjectId.':'.$redacted);
         }
-        $updated = (clone $execution)
-            ->whereRaw('lease_until > pg_catalog.statement_timestamp()')
-            ->update([
-                'status' => $status === 'accepted' ? 'running' : $status,
-                'spaces_checked' => '{'.implode(',', array_column(self::SPACES, 0)).'}',
-                'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
-                'lease_token' => null,
-                'lease_until' => null,
-                'updated_at' => $this->db->raw('statement_timestamp()'),
-            ]);
+        $query = (clone $execution)->whereRaw('lease_until > pg_catalog.statement_timestamp()');
+        $changes = [
+            'spaces_checked' => '{'.implode(',', array_column(self::SPACES, 0)).'}',
+            'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
+            'lease_token' => null,
+            'lease_until' => null,
+            'updated_at' => $this->db->raw('statement_timestamp()'),
+        ];
+        if ($status === 'completed') {
+            $machine = new StateMachine(
+                graph: TransitionGraph::fromArray(['running' => ['completed']]),
+                sqlGuard: $this->stateGuard,
+                allowedTablesOrConnection: [self::EXECUTIONS],
+                connectionOrStateReader: $this->db,
+                stateReaderOrGucName: static fn (object $execution): string => (string) $execution->status,
+                gucName: 'flexcrm.fsm_guard_token',
+            );
+            $updated = $machine->fire($row, 'completed', fn (object $execution, string $target): int =>
+                $query->update($changes + ['status' => $target]));
+        } else {
+            $updated = $query->update($changes);
+        }
         if ($updated !== 1) {
             throw new LogicException('Messenger erasure execution lease expired.');
         }

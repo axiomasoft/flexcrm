@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Messenger;
 
 use Chatom\Messages\Contracts\Messages;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
@@ -58,6 +59,7 @@ final class MessengerFeaturesServiceProvider extends ServiceProvider
             $app->make(Messages::class),
             $app->make(RealtimeBroker::class),
             static fn (string $accountId, string $subjectId, string $jobId): array => $app->make(RealtimeSessions::class)->revoke($accountId, $subjectId, $jobId),
+            $app->make(StateMachineSqlGuard::class),
         ));
         $app->bind(MessengerErasureWireController::class, static fn ($app): MessengerErasureWireController => new MessengerErasureWireController(
             $app->make(DatabaseManager::class),
