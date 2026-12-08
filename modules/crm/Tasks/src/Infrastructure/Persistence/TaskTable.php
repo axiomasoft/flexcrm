@@ -10,6 +10,8 @@ use LogicException;
 enum TaskTable: string
 {
     case Tasks = 'tasks';
+    case Templates = 'templates';
+    case TemplateChildren = 'template_children';
     case TaskCoassignees = 'task_coassignees';
     case Projects = 'projects';
     case ChecklistItems = 'checklist_items';

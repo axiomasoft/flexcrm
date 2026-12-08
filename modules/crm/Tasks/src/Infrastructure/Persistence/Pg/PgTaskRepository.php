@@ -652,12 +652,12 @@ final readonly class PgTaskRepository implements TaskRepository
             public function findById(string $companyId, string $templateId): ?TaskTemplate
             {
                 $conn = ($this->db)();
-                $row = $conn->selectOne('SELECT * FROM tasks.tsk_templates WHERE company_id = ?::uuid AND id = ?::uuid AND archived_at IS NULL LIMIT 1', [$companyId, $templateId]);
+                $row = $conn->selectOne('SELECT * FROM '.TaskTable::Templates->qualified($conn).' WHERE company_id = ?::uuid AND id = ?::uuid AND archived_at IS NULL LIMIT 1', [$companyId, $templateId]);
                 if ($row === null) {
                     return null;
                 }
                 $d = $row instanceof stdClass ? (array) $row : (array) $row;
-                $childRows = $conn->select('SELECT * FROM tasks.tsk_template_children WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
+                $childRows = $conn->select('SELECT * FROM '.TaskTable::TemplateChildren->qualified($conn).' WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
                 $nodes = [];
                 foreach ($childRows as $cRow) {
                     $cd = $cRow instanceof stdClass ? (array) $cRow : (array) $cRow;
@@ -680,6 +680,8 @@ final readonly class PgTaskRepository implements TaskRepository
                         'relative_offset_workdays' => isset($meta['relative_offset_workdays'])
                             ? max(0, (int) $meta['relative_offset_workdays'])
                             : max(0, intdiv($startMin, CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES)),
+                        'relative_start_offset_min' => $startMin,
+                        'relative_due_offset_min' => (int) $cd['relative_due_offset_min'],
                         'estimated_seconds' => max(0, (int) ($meta['estimated_seconds'] ?? 0)),
                         'requires_acceptance' => (bool) ($meta['requires_acceptance'] ?? false),
                     ];
@@ -705,10 +707,17 @@ final readonly class PgTaskRepository implements TaskRepository
 
             public function save(TaskTemplate $template): TaskTemplate
             {
-                $nodes = $template->nodesParentFirst();
                 $conn = ($this->db)();
+
+                return $conn->transaction(fn (): TaskTemplate => $this->insertTemplate($conn, $template));
+            }
+
+            private function insertTemplate(ConnectionInterface $conn, TaskTemplate $template): TaskTemplate
+            {
+                $nodes = $template->nodesParentFirst();
+                $children = TaskTable::TemplateChildren->qualified($conn);
                 $conn->statement(
-                    'INSERT INTO tasks.tsk_templates (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
+                    'INSERT INTO '.TaskTable::Templates->qualified($conn).' (id, company_id, title, author_id, role_bindings_json, dag_edges_json, recurrence_rrule, version)
                      VALUES (?::uuid, ?::uuid, ?, ?::uuid, ?::jsonb, ?::jsonb, ?, ?)',
                     [
                         $template->id,
@@ -735,7 +744,7 @@ final readonly class PgTaskRepository implements TaskRepository
                     ]], JSON_THROW_ON_ERROR);
 
                     $conn->statement(
-                        'INSERT INTO tasks.tsk_template_children (
+                        'INSERT INTO '.$children.' (
                             company_id, template_id, node_key, parent_node_key, title,
                             relative_start_offset_min, relative_due_offset_min, calendar_mode, intra_dependencies_json
                          ) VALUES (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?::jsonb)',

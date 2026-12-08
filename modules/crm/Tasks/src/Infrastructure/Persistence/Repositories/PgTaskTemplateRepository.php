@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Template\TaskTemplateTree;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Database\Query\Builder;
 
 final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
@@ -60,7 +61,8 @@ final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
 
     public function setTaskStart(string $company, string $id, string $startAt): void
     {
-        $this->db->connection()->table('tasks.tsk_tasks')
+        $db = $this->db->connection();
+        $db->table(TaskTable::Tasks->qualified($db))
             ->where('company_id', $company)->where('id', $id)->update(['planned_start_at' => $startAt]);
     }
 
@@ -72,16 +74,20 @@ final readonly class PgTaskTemplateRepository implements TaskTemplateRepository
             $row['intra_dependencies_json'] = json_encode($node->dependencies, JSON_THROW_ON_ERROR);
             $rows[] = ['company_id' => $company, 'template_id' => $id] + $row;
         }
-        $this->db->connection()->table('tasks.tsk_template_children')->insert($rows);
+        $this->children($company)->insert($rows);
     }
 
     private function templates(string $company): Builder
     {
-        return $this->db->connection()->table('tasks.tsk_templates')->where('company_id', $company);
+        $db = $this->db->connection();
+
+        return $db->table(TaskTable::Templates->qualified($db))->where('company_id', $company);
     }
 
     private function children(string $company): Builder
     {
-        return $this->db->connection()->table('tasks.tsk_template_children')->where('company_id', $company);
+        $db = $this->db->connection();
+
+        return $db->table(TaskTable::TemplateChildren->qualified($db))->where('company_id', $company);
     }
 }
