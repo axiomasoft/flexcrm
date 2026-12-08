@@ -32,7 +32,7 @@ final class OperationRuntimeBindings
             $prefix = $config->get('runtime.problem_type_prefix');
 
             return ProblemProjectorConfig::forEnvironment(
-                (string) $app->environment(),
+                $app->environment(),
                 is_string($prefix) && $prefix !== '' ? $prefix : 'urn:chassis:error:',
                 (bool) $config->get('runtime.problem_emit_legacy_v1', true),
                 (bool) $config->get('app.debug', false),

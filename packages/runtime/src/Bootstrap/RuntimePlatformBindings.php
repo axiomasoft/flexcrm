@@ -23,7 +23,6 @@ final class RuntimePlatformBindings
     public static function register(Application $app): void
     {
         $enforcePinnedFlags = static function () use ($app): void {
-            /** @var ConfigRepository $config */
             $config = $app->make('config');
             $config->set('cache.serializable_classes', false);
             $pinnedFalse = $config->get('runtime.pinned_config_false', []);
@@ -45,7 +44,6 @@ final class RuntimePlatformBindings
         $app->singleton(ProgressHeartbeat::class, static fn (Application $app) =>
             new ProgressHeartbeat($app->storagePath('runtime-progress')));
         $app->singleton(FileSecrets::class, static function (Application $app): FileSecrets {
-            /** @var ConfigRepository $config */
             $config = $app->make('config');
             $dir = $config->get('runtime.secrets_dir');
             if (is_string($dir) && $dir !== '') {
@@ -73,7 +71,6 @@ final class RuntimePlatformBindings
 
             $config = $app->make(ConfigRepository::class);
             $rawExtraKeys = $config->get('runtime.otel_pii.extra_sensitive_key_patterns', []);
-            /** @var list<string> $extraKeys */
             $extraKeys = is_array($rawExtraKeys)
                 ? array_values(array_filter($rawExtraKeys, static fn (mixed $v): bool => is_string($v) && $v !== ''))
                 : [];
@@ -90,7 +87,6 @@ final class RuntimePlatformBindings
             }
 
             $rawPreserve = $config->get('runtime.otel_pii.preserve_keys');
-            /** @var list<string> $preserveKeys */
             $preserveKeys = is_array($rawPreserve)
                 ? array_values(array_filter($rawPreserve, static fn (mixed $v): bool => is_string($v) && $v !== ''))
                 : OtelPiiRedactor::DEFAULT_PRESERVE_KEYS;
