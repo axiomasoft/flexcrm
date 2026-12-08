@@ -11,6 +11,7 @@ use FlexChassis\Wire\Client\WireInTransactionException;
 use FlexChassis\Wire\Client\WireTransportException;
 use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\KeyRingInterface;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
@@ -340,22 +341,25 @@ final class SnapshotTestKeys
             }
         };
 
-        return new WireProtocol(new WireHeaderConfig('FlexCrm', $cell, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'), $keys);
+        return new WireProtocol(self::headers($cell), $keys, nonceStore: new InMemoryRingNonceStore());
     }
 
     public static function context(string $account): WireContext
     {
+        $headers = self::headers('crm');
+
         return WireContext::fromClaims([
-            'account_id' => $account, 'incarnation' => 'test-incarnation', 'company_id' => null, 'company_mode' => 'system',
+            'account_id' => $account, 'incarnation' => 'test-incarnation',
+            $headers->scopeIdClaim => null, $headers->scopeModeClaim => 'system',
             'actor_id' => self::ACCOUNT, 'active_role_id' => null, 'active_role_slug' => null, 'role_revision' => 0, 'policy_epoch' => 1,
             'access_epoch' => 0, 'org_epoch' => 0, 'issuer_cell' => 'crm', 'audience_cell' => 'central',
             'issued_at_unix_ms' => 0, 'nonce' => str_repeat('a', 16), 'hop_count' => 0,
-        ], self::headers(), accountLevel: true);
+        ], $headers, accountLevel: true);
     }
 
-    private static function headers(): WireHeaderConfig
+    private static function headers(string $cell): WireHeaderConfig
     {
-        return new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
+        return new WireHeaderConfig('FlexCrm', $cell, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
     }
 }
 
