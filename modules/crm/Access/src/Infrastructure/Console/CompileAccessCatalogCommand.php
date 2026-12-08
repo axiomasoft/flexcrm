@@ -65,20 +65,33 @@ final class CompileAccessCatalogCommand extends Command
 
         $decoded = json_decode((string) file_get_contents($modulesJsonPath), true, flags: JSON_THROW_ON_ERROR);
         $ownershipMap = [];
+        $manifestFiles = [];
         foreach ($decoded['modules'] ?? [] as $mod) {
             if (!is_array($mod) || !is_string($mod['id'] ?? null)) {
                 continue;
             }
             $id = $mod['id'];
+            if (($mod['kind'] ?? '') !== 'vertical' && isset($mod['path'])) {
+                $moduleFile = $root.'/'.$mod['path'].'/src/'.$id.'Module.php';
+                if (is_file($moduleFile)) {
+                    $manifestFiles[] = $moduleFile;
+                }
+            }
             $schemas = is_array($mod['owns_schemas'] ?? null) ? array_values(array_map(strval(...), $mod['owns_schemas'])) : [];
             $domains = $schemas;
-            if ($id === 'Organization') {
+            // Vertical permission domains follow their registered app slot (e.g. construction).
+            if (($mod['kind'] ?? '') === 'vertical'
+                && preg_match('/\Aapp:([a-z][a-z0-9_]*)\z/', (string) ($mod['tariff_slot'] ?? ''), $slot) === 1
+                && in_array('vert_'.$slot[1], $schemas, true)) {
+                $domains[] = $slot[1];
+            }
+            if ($id === 'VerticalHost') {
+                $domains[] = 'vertical_host';
+            } elseif ($id === 'Organization') {
                 $domains[] = 'org';
             } elseif ($id === 'Access') {
                 $domains[] = 'wire';
                 $domains[] = 'webhooks';
-            } elseif ($id === 'EntityDirectory') {
-                $domains[] = 'wire';
             }
             $ownershipMap[$id] = [
                 'module' => $id,
@@ -93,7 +106,6 @@ final class CompileAccessCatalogCommand extends Command
             $root.'/modules/*/*/src/Infrastructure/*Manifest.php',
         ];
 
-        $manifestFiles = [];
         foreach ($manifestPatterns as $pattern) {
             foreach (glob($pattern) ?: [] as $file) {
                 $manifestFiles[] = $file;
@@ -163,9 +175,6 @@ final class CompileAccessCatalogCommand extends Command
 
                 if (!isset($ownershipMap[$moduleName])) {
                     $domains = $manifest->ownedSchemas();
-                    if ($moduleName === 'EntityDirectory') {
-                        $domains[] = 'wire';
-                    }
                     $ownershipMap[$moduleName] = [
                         'module' => $moduleName,
                         'cell' => $manifest->cellId(),

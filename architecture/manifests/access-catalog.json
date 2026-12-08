@@ -1,7 +1,6 @@
 {
-    "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "a1cf9f412084bce383c8640c74f83989af646e91ddd9dfa85a7e46c89d1ae07c",
-    "epoch_tag": "a1cf9f412084bce3",
+    "catalog_sha256": "08b22ac3f9e3c0b3074c6a4852b8a0e81b5d65fe304e640bc94e89257cb351e7",
+    "epoch_tag": "08b22ac3f9e3c0b3",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -280,6 +279,24 @@
             "tariff_slot": "plan:base",
             "title": "Read billing invoices"
         },
+        "billing.portal.view": {
+            "description": "View account billing balance, credit reserves, and dunning posture.",
+            "domain": "billing",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "billing.portal.view",
+            "legacy_aliases": [],
+            "owner_module": "Billing",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View billing account portal"
+        },
         "billing.quote.calculate": {
             "description": "Calculate exact kopek modular tariff quotes across plans, app slots, discounts, and VAT.",
             "domain": "billing",
@@ -399,6 +416,319 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Plan Scrum sprints"
+        },
+        "construction.contractors.manage": {
+            "description": "Bind standalone app:construction_external users to specific sites and WBS subtrees.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.contractors.manage",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Manage external site contractors"
+        },
+        "construction.estimates.approve": {
+            "description": "Approve validated 421/pr construction estimates for execution.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.estimates.approve",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Approve estimates"
+        },
+        "construction.estimates.import": {
+            "description": "Import GGE XML / ARPS / XLSX estimates into construction sites.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.estimates.import",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Import estimates"
+        },
+        "construction.estimates.validate": {
+            "description": "Run isolated Minstroy Order 421/pr validation via AgentHub::SmetaValidator.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.estimates.validate",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Validate estimates under 421/pr"
+        },
+        "construction.estimates.view": {
+            "description": "Read construction estimates and line items.",
+            "domain": "construction",
+            "fls_fields": {
+                "internal_margin_minor": "Hidden",
+                "internal_unit_cost_minor": "Hidden"
+            },
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.estimates.view",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company",
+                "holding_subtree",
+                "holding_all"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "View estimates"
+        },
+        "construction.ks2.dispatch_edo": {
+            "description": "Generate and dispatch formalized FNS 691@ XML via Proxyma.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.ks2.dispatch_edo",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Dispatch KS-2 XML 691@ via EDO"
+        },
+        "construction.ks2.finalize": {
+            "description": "Seal accepted_final KS-2 with 5-year 402-FZ statutory hold and publish finance event.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.ks2.finalize",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Finalize KS-2 act (402-FZ)"
+        },
+        "construction.ks2.generate": {
+            "description": "Generate KS-2 acts from accepted progress under estimate volume guard.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.ks2.generate",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Generate KS-2 acts and KS-3 certificates"
+        },
+        "construction.ks2.view": {
+            "description": "Read KS-2 acceptance acts and KS-3 cost summaries.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.ks2.view",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company",
+                "holding_subtree",
+                "holding_all",
+                "assigned_object"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View KS-2 acts and KS-3 certificates"
+        },
+        "construction.sites.create": {
+            "description": "Create construction sites and initial WBS root nodes.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.sites.create",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company",
+                "holding_subtree"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Create construction sites"
+        },
+        "construction.sites.edit_wbs": {
+            "description": "Update construction site WBS path and parent site bindings.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.sites.edit_wbs",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company",
+                "holding_subtree"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Edit site WBS hierarchy"
+        },
+        "construction.sites.view": {
+            "description": "Read construction site cards, WBS hierarchy, and public budget metadata.",
+            "domain": "construction",
+            "fls_fields": {
+                "internal_cost_cap_minor": "Hidden"
+            },
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.sites.view",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "own",
+                "department",
+                "department_tree",
+                "company",
+                "holding_subtree",
+                "holding_all",
+                "assigned_object"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View construction sites"
+        },
+        "construction.work_orders.accept_progress": {
+            "description": "Accept or reject submitted KS-6a progress rows for inclusion in KS-2 acts.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.work_orders.accept_progress",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "department",
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Accept work order progress"
+        },
+        "construction.work_orders.create": {
+            "description": "Issue work orders against approved construction estimates.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.work_orders.create",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "department",
+                "company"
+            ],
+            "tariff_slot": "app:construction",
+            "title": "Create work orders"
+        },
+        "construction.work_orders.report_progress": {
+            "description": "Submit daily work order progress and Vaulter evidence for internal crews or external subcontractors.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.work_orders.report_progress",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "own",
+                "assigned_object",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Report KS-6a work order progress"
+        },
+        "construction.work_orders.view": {
+            "description": "Read work orders and KS-6a progress logs.",
+            "domain": "construction",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "construction.work_orders.view",
+            "legacy_aliases": [],
+            "owner_module": "Construction",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "own",
+                "department",
+                "company",
+                "assigned_object"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View work orders"
         },
         "entities.record.view": {
             "description": "Allows global entity search filtered by the EntityAuthority.",
@@ -746,6 +1076,225 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Vote in feed polls"
+        },
+        "hospitality.availability.read": {
+            "description": "Allows checking room availability and viewing the PMS chessboard.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.availability.read",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Read room availability"
+        },
+        "hospitality.bookings.read": {
+            "description": "Allows viewing reservation details and guest contact references.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.bookings.read",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company",
+                "own"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Read reservations"
+        },
+        "hospitality.bookings.write": {
+            "description": "Allows creating bookings, assigning rooms, and performing check-in.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.bookings.write",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company",
+                "own"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Manage reservations"
+        },
+        "hospitality.folios.checkout": {
+            "description": "Allows closing folios, checking out guests, and emitting finance documents.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.folios.checkout",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Checkout guest folios"
+        },
+        "hospitality.folios.read": {
+            "description": "Allows viewing folio statements, charges, and tax breakdowns.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.folios.read",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company",
+                "own"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Read guest folios"
+        },
+        "hospitality.folios.write": {
+            "description": "Allows posting room and ancillary service charges onto open folios.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.folios.write",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Post folio charges"
+        },
+        "hospitality.rates.manage": {
+            "description": "Allows creating and updating rate plans and seasonal pricing intervals.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.rates.manage",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Manage seasonal rates"
+        },
+        "hospitality.rates.read": {
+            "description": "Allows viewing rate plans and seasonal pricing windows.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.rates.read",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Read rate plans and seasonal rates"
+        },
+        "hospitality.rooms.manage": {
+            "description": "Allows updating room assignments and housekeeping statuses.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.rooms.manage",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Manage rooms and housekeeping"
+        },
+        "hospitality.rooms.read": {
+            "description": "Allows viewing hotel properties, room types, and housekeeping statuses.",
+            "domain": "hospitality",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "hospitality.rooms.read",
+            "legacy_aliases": [],
+            "owner_module": "Hospitality",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:hospitality",
+            "title": "Read properties and rooms"
+        },
+        "identity.profile.view": {
+            "description": "Read verified profile details for the authenticated actor.",
+            "domain": "identity",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "identity.profile.view",
+            "legacy_aliases": [],
+            "owner_module": "Identity",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "own"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View current actor profile"
+        },
+        "identity.token.view": {
+            "description": "List personal access token metadata without exposing secrets.",
+            "domain": "identity",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "identity.token.view",
+            "legacy_aliases": [],
+            "owner_module": "Identity",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "own"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View personal access token metadata"
         },
         "messenger.channel.read": {
             "description": "Read channels, threads, unread counts and mark channels as read.",
@@ -1433,6 +1982,193 @@
             "tariff_slot": "plan:base",
             "title": "View smart-process types and schemas"
         },
+        "tasks.kpi.view": {
+            "description": "Allows reading member task KPI summaries in integer seconds.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.kpi.view",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View task KPI"
+        },
+        "tasks.task.create": {
+            "description": "Allows creating tasks and instantiating task templates.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.create",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create tasks"
+        },
+        "tasks.task.delete": {
+            "description": "Allows soft-deleting tasks via two-phase ConfirmationGate approval.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.delete",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Delete tasks"
+        },
+        "tasks.task.edit": {
+            "description": "Allows updating tasks, checklists, DAG links, and RRULE recurrences.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.edit",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit tasks"
+        },
+        "tasks.task.transition": {
+            "description": "Allows transitioning task lifecycle statuses under StateMachineSqlGuard and DoD checks.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.transition",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Transition task status"
+        },
+        "tasks.task.view": {
+            "description": "Allows searching tasks, reading task cards, and inspecting DAG dependencies.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.view",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View tasks"
+        },
+        "tasks.template.create": {
+            "description": "Allows creating reusable task templates with roleBinding and dag_edges.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.template.create",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create task templates"
+        },
+        "tasks.time.log": {
+            "description": "Allows recording time entries in whole seconds on tasks.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.time.log",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Log task time"
+        },
+        "vertical_host.apps.view": {
+            "description": "View installed vertical and federated application states.",
+            "domain": "vertical_host",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "vertical_host.apps.view",
+            "legacy_aliases": [],
+            "owner_module": "VerticalHost",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View installed applications"
+        },
         "vertical_host.placement.read": {
             "description": "Resolve visible UI placements across native modules, verticals, and federated sibling apps.",
             "domain": "vertical_host",
@@ -1452,6 +2188,27 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Read UI placements"
+        },
+        "vertical_host.placements.view": {
+            "description": "Resolve authorized AppPlacements across entity cards and navigation slots.",
+            "domain": "vertical_host",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "vertical_host.placements.view",
+            "legacy_aliases": [],
+            "owner_module": "VerticalHost",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Resolve UI placements"
         },
         "views.view.create": {
             "description": "Allows creating private or shared saved views.",
@@ -1989,6 +2746,24 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Dispatch notifications via Wire"
+        },
+        "wire.tasks.schedule_wakeup": {
+            "description": "Internal Wire capability to schedule or cancel delayed task wakeups.",
+            "domain": "wire",
+            "fls_fields": [],
+            "grantable_to_custom_roles": false,
+            "is_system_capability": false,
+            "key": "wire.tasks.schedule_wakeup",
+            "legacy_aliases": [],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Schedule task wakeups via Wire"
         }
     },
     "presets": {
@@ -2015,6 +2790,481 @@
             "required_app_slot": null,
             "requires_app_seat": false,
             "role_code": "auditor",
+            "scope_ceiling": "company",
+            "target_archetype": null
+        },
+        "construction.foreman": {
+            "assign_by_default": false,
+            "grants": {
+                "construction.ks2.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "construction.sites.view": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                },
+                "construction.work_orders.report_progress": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "construction.work_orders.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Construction Foreman",
+            "permission_keys": [
+                "construction.ks2.view",
+                "construction.sites.view",
+                "construction.work_orders.report_progress",
+                "construction.work_orders.view"
+            ],
+            "preset_hash": "ddd0ac3448f7b8672d35dd2dcbcf43829172f89355191e93155b16f057abca32",
+            "preset_key": "construction.foreman",
+            "required_app_slot": "app:construction",
+            "requires_app_seat": true,
+            "role_code": "construction_foreman",
+            "scope_ceiling": "company",
+            "target_archetype": null
+        },
+        "construction.project_director": {
+            "assign_by_default": false,
+            "grants": {
+                "construction.contractors.manage": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.estimates.approve": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.estimates.import": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.estimates.validate": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.estimates.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.ks2.dispatch_edo": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.ks2.finalize": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.ks2.generate": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.ks2.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.sites.create": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.sites.edit_wbs": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.sites.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.work_orders.accept_progress": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.work_orders.create": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.work_orders.report_progress": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "construction.work_orders.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Construction Project Director",
+            "permission_keys": [
+                "construction.contractors.manage",
+                "construction.estimates.approve",
+                "construction.estimates.import",
+                "construction.estimates.validate",
+                "construction.estimates.view",
+                "construction.ks2.dispatch_edo",
+                "construction.ks2.finalize",
+                "construction.ks2.generate",
+                "construction.ks2.view",
+                "construction.sites.create",
+                "construction.sites.edit_wbs",
+                "construction.sites.view",
+                "construction.work_orders.accept_progress",
+                "construction.work_orders.create",
+                "construction.work_orders.report_progress",
+                "construction.work_orders.view"
+            ],
+            "preset_hash": "cd2b0ae731ec8531d78d802530f2282a3a97c6f58e5903d7ef453ac44a755af3",
+            "preset_key": "construction.project_director",
+            "required_app_slot": "app:construction",
+            "requires_app_seat": true,
+            "role_code": "construction_project_director",
+            "scope_ceiling": "holding_all",
+            "target_archetype": null
+        },
+        "construction.pto_engineer": {
+            "assign_by_default": false,
+            "grants": {
+                "construction.estimates.import": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.estimates.validate": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.estimates.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.ks2.generate": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.ks2.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.sites.create": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.sites.edit_wbs": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.sites.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.work_orders.accept_progress": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.work_orders.create": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "construction.work_orders.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Construction Pto Engineer",
+            "permission_keys": [
+                "construction.estimates.import",
+                "construction.estimates.validate",
+                "construction.estimates.view",
+                "construction.ks2.generate",
+                "construction.ks2.view",
+                "construction.sites.create",
+                "construction.sites.edit_wbs",
+                "construction.sites.view",
+                "construction.work_orders.accept_progress",
+                "construction.work_orders.create",
+                "construction.work_orders.view"
+            ],
+            "preset_hash": "92e80a292dac93b98ee3739a0d2a038e230ea16d5a782afe8354e861ab3bebc9",
+            "preset_key": "construction.pto_engineer",
+            "required_app_slot": "app:construction",
+            "requires_app_seat": true,
+            "role_code": "construction_pto_engineer",
+            "scope_ceiling": "holding_subtree",
+            "target_archetype": null
+        },
+        "construction.subcontractor_foreman": {
+            "assign_by_default": false,
+            "grants": {
+                "construction.ks2.view": {
+                    "data_scope": "assigned_object",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                },
+                "construction.sites.view": {
+                    "data_scope": "assigned_object",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                },
+                "construction.work_orders.report_progress": {
+                    "data_scope": "assigned_object",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                },
+                "construction.work_orders.view": {
+                    "data_scope": "assigned_object",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Construction Subcontractor Foreman",
+            "permission_keys": [
+                "construction.ks2.view",
+                "construction.sites.view",
+                "construction.work_orders.report_progress",
+                "construction.work_orders.view"
+            ],
+            "preset_hash": "3d1031e1364f509367f0dd98664fe4a4536ec97b1fb3e29c4dad305749125deb",
+            "preset_key": "construction.subcontractor_foreman",
+            "required_app_slot": "app:construction_external",
+            "requires_app_seat": true,
+            "role_code": "construction_subcontractor_foreman",
+            "scope_ceiling": "assigned_object",
+            "target_archetype": null
+        },
+        "construction.subcontractor_viewer": {
+            "assign_by_default": false,
+            "grants": {
+                "construction.ks2.view": {
+                    "data_scope": "assigned_object",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                },
+                "construction.sites.view": {
+                    "data_scope": "assigned_object",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                },
+                "construction.work_orders.view": {
+                    "data_scope": "assigned_object",
+                    "field_policy": {
+                        "internal_cost_cap_minor": "Hidden",
+                        "internal_margin_minor": "Hidden",
+                        "internal_unit_cost_minor": "Hidden"
+                    }
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Construction Subcontractor Viewer",
+            "permission_keys": [
+                "construction.ks2.view",
+                "construction.sites.view",
+                "construction.work_orders.view"
+            ],
+            "preset_hash": "2889f92e03b762f3e4aaba3fe6c91bca26835be623fd7ece1c1f6004e063ed9a",
+            "preset_key": "construction.subcontractor_viewer",
+            "required_app_slot": "app:construction_external",
+            "requires_app_seat": true,
+            "role_code": "construction_subcontractor_viewer",
+            "scope_ceiling": "assigned_object",
+            "target_archetype": null
+        },
+        "hospitality_front_desk": {
+            "assign_by_default": false,
+            "grants": {
+                "hospitality.availability.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.bookings.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.bookings.write": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.folios.checkout": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.folios.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.folios.write": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rates.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rooms.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rooms.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Hospitality Front Desk",
+            "permission_keys": [
+                "hospitality.availability.read",
+                "hospitality.bookings.read",
+                "hospitality.bookings.write",
+                "hospitality.folios.checkout",
+                "hospitality.folios.read",
+                "hospitality.folios.write",
+                "hospitality.rates.read",
+                "hospitality.rooms.manage",
+                "hospitality.rooms.read"
+            ],
+            "preset_hash": "1a69b3e84835f3e76d75ba30daca5071a1277af2fe06326daa14b4fccf0d2659",
+            "preset_key": "hospitality_front_desk",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "hospitality_front_desk",
+            "scope_ceiling": "company",
+            "target_archetype": null
+        },
+        "hospitality_general_manager": {
+            "assign_by_default": false,
+            "grants": {
+                "hospitality.availability.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.bookings.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.bookings.write": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.folios.checkout": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.folios.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.folios.write": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rates.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rates.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rooms.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rooms.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Hospitality General Manager",
+            "permission_keys": [
+                "hospitality.availability.read",
+                "hospitality.bookings.read",
+                "hospitality.bookings.write",
+                "hospitality.folios.checkout",
+                "hospitality.folios.read",
+                "hospitality.folios.write",
+                "hospitality.rates.manage",
+                "hospitality.rates.read",
+                "hospitality.rooms.manage",
+                "hospitality.rooms.read"
+            ],
+            "preset_hash": "d140559056f510061ecb5e46cb640c0a1f50e21a9e62d7dd0271239b20bc0f09",
+            "preset_key": "hospitality_general_manager",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "hospitality_general_manager",
+            "scope_ceiling": "company",
+            "target_archetype": null
+        },
+        "hospitality_revenue_manager": {
+            "assign_by_default": false,
+            "grants": {
+                "hospitality.availability.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.bookings.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.folios.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rates.manage": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rates.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
+                "hospitality.rooms.read": {
+                    "data_scope": "company",
+                    "field_policy": []
+                }
+            },
+            "hierarchy_rank": 60,
+            "name": "Hospitality Revenue Manager",
+            "permission_keys": [
+                "hospitality.availability.read",
+                "hospitality.bookings.read",
+                "hospitality.folios.read",
+                "hospitality.rates.manage",
+                "hospitality.rates.read",
+                "hospitality.rooms.read"
+            ],
+            "preset_hash": "3d5fa9ec9959de5c3a832809d24b241354363a0588516bb428decfe57c376ad8",
+            "preset_key": "hospitality_revenue_manager",
+            "required_app_slot": null,
+            "requires_app_seat": false,
+            "role_code": "hospitality_revenue_manager",
             "scope_ceiling": "company",
             "target_archetype": null
         },
@@ -2069,6 +3319,10 @@
                     "data_scope": "holding_all",
                     "field_policy": []
                 },
+                "billing.portal.view": {
+                    "data_scope": "holding_all",
+                    "field_policy": []
+                },
                 "billing.quote.calculate": {
                     "data_scope": "holding_all",
                     "field_policy": []
@@ -2091,6 +3345,14 @@
                 },
                 "entitlements.subscription.read": {
                     "data_scope": "holding_all",
+                    "field_policy": []
+                },
+                "identity.profile.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "identity.token.view": {
+                    "data_scope": "own",
                     "field_policy": []
                 },
                 "org.account.manage_ownership": {
@@ -2125,18 +3387,21 @@
                 "ai_metering.usage.read",
                 "billing.amendment.create_draft",
                 "billing.invoices.read",
+                "billing.portal.view",
                 "billing.quote.calculate",
                 "billing.settlement.manage",
                 "entitlements.apps.manage",
                 "entitlements.catalog.view",
                 "entitlements.snapshot.sync",
                 "entitlements.subscription.read",
+                "identity.profile.view",
+                "identity.token.view",
                 "org.account.manage_ownership",
                 "org.seats.manage",
                 "org.seats.read",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "614918db48323937d8495752d09409ee3c5826e858ed3ae0276d6003d7606a0e",
+            "preset_hash": "ad2e22616a217417629904b47063346d99affd13a254eec4710459293732e92d",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -2187,6 +3452,10 @@
                     "data_scope": "company",
                     "field_policy": []
                 },
+                "billing.portal.view": {
+                    "data_scope": "company",
+                    "field_policy": []
+                },
                 "billing.quote.calculate": {
                     "data_scope": "company",
                     "field_policy": []
@@ -2197,6 +3466,14 @@
                 },
                 "entitlements.subscription.read": {
                     "data_scope": "company",
+                    "field_policy": []
+                },
+                "identity.profile.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "identity.token.view": {
+                    "data_scope": "own",
                     "field_policy": []
                 },
                 "org.seats.manage": {
@@ -2225,14 +3502,17 @@
                 "access.share.manage",
                 "ai_metering.usage.read",
                 "billing.invoices.read",
+                "billing.portal.view",
                 "billing.quote.calculate",
                 "entitlements.catalog.view",
                 "entitlements.subscription.read",
+                "identity.profile.view",
+                "identity.token.view",
                 "org.seats.manage",
                 "org.seats.read",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "e8e16b5cbe5d94be400dfc0e7ffcece606a20dd7a1a0a493e886ef02c4c51b4a",
+            "preset_hash": "772e8eda2a3b140e33e7ffe7d2dff039fff0be382245cba526aa8acfc011b0e6",
             "preset_key": "system.company_admin",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -2400,6 +3680,14 @@
                     "data_scope": "coassignee",
                     "field_policy": []
                 },
+                "identity.profile.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
+                "identity.token.view": {
+                    "data_scope": "own",
+                    "field_policy": []
+                },
                 "messenger.channel.read": {
                     "data_scope": "coassignee",
                     "field_policy": []
@@ -2461,6 +3749,8 @@
                 "feed.post.create",
                 "feed.post.view",
                 "feed.post.vote",
+                "identity.profile.view",
+                "identity.token.view",
                 "messenger.channel.read",
                 "messenger.channel.search",
                 "messenger.message.attach",
@@ -2474,7 +3764,7 @@
                 "notifications.subscription.view",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "46a8d7ac631e7544b42663695a7b432c958d6bad218fd8b0fa3a0b07d3d5c9d9",
+            "preset_hash": "e17638fc5b43a85148d615ece747c0adb155709ca5a8e39f4d27b7e29a7251b7",
             "preset_key": "system.employee",
             "required_app_slot": null,
             "requires_app_seat": false,

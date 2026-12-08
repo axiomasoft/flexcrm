@@ -207,7 +207,10 @@ final readonly class PermissionCatalogCompilationPass
         }
 
         // Invariant 3: Domain ownership (S15).
-        if ($ownership['domains'] === [] || !in_array($domain, $ownership['domains'], true)) {
+        // Module-owned Wire capabilities are named wire.<owned domain>.<action>.
+        $ownsDomain = in_array($domain, $ownership['domains'], true)
+            || ($domain === 'wire' && in_array($segments[1], $ownership['domains'], true));
+        if (!$ownsDomain) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'access.catalog_domain_ownership_violation',

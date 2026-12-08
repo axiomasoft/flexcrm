@@ -11,6 +11,7 @@ use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;
+use FlexCrm\Modules\Access\Infrastructure\Console\CompileAccessCatalogCommand;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
@@ -245,6 +246,55 @@ final class PermissionCatalogCompilationPassTest extends TestCase
                 $hijacker::class => ['module' => 'Access', 'cell' => 'crm', 'kind' => 'core', 'domains' => ['access']],
             ]);
             self::fail('Expected domain ownership violation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('access.catalog_domain_ownership_violation', $problem->errorCode);
+        }
+    }
+
+    public function test_workspace_catalog_preserves_owners_and_published_role_scopes(): void
+    {
+        $root = dirname(__DIR__, 5);
+        [$contributors, $ownership] = CompileAccessCatalogCommand::discoverFromWorkspace($root, strict: true);
+        $catalog = (new PermissionCatalogCompilationPass())->compile($contributors, $ownership);
+        $published = json_decode(file_get_contents($root.'/architecture/manifests/access-catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($published['catalog_sha256'], $catalog->catalogSha256);
+        self::assertSame('Tasks', $catalog->get('wire.tasks.schedule_wakeup')?->ownerModule);
+        self::assertFalse($catalog->get('wire.tasks.schedule_wakeup')->grantableToCustomRoles);
+        self::assertSame('EntityDirectory', $catalog->get('wire.entities.resolve_access')?->ownerModule);
+        self::assertSame('Construction', $catalog->get('construction.sites.view')?->ownerModule);
+        self::assertSame('Entitlements', $catalog->get('entitlements.apps.manage')?->ownerModule);
+        self::assertSame('Organization', $catalog->get('org.seats.read')?->ownerModule);
+        self::assertSame('VerticalHost', $catalog->get('vertical_host.placement.read')?->ownerModule);
+        $seatScopes = $placementScopes = [];
+        foreach ($catalog->presets as $preset => $row) {
+            if (isset($row['grants']['org.seats.read'])) {
+                $seatScopes[$preset] = $row['grants']['org.seats.read']['data_scope'];
+            }
+            if (isset($row['grants']['vertical_host.placement.read'])) {
+                $placementScopes[$preset] = $row['grants']['vertical_host.placement.read']['data_scope'];
+            }
+        }
+        self::assertSame(['system.account_owner' => 'holding_all', 'system.company_admin' => 'company'], $seatScopes);
+        self::assertSame($seatScopes + ['system.department_head' => 'own', 'system.employee' => 'own', 'system.external_collaborator' => 'own'], $placementScopes);
+    }
+
+    public function test_wire_service_owner_cannot_claim_another_modules_wire_permission(): void
+    {
+        $contributor = new class implements PermissionCatalogContributor {
+            public function permissions(): array
+            {
+                return [new PermissionDefinition('wire.entities.resolve_access', 'wire', 'Resolve access', 'Entity access.')];
+            }
+
+            public function rolePresetGrants(): array
+            {
+                return [];
+            }
+        };
+
+        try {
+            (void) (new PermissionCatalogCompilationPass())->compile([$contributor], [$contributor::class => ['tasks']]);
+            self::fail('Tasks cannot declare an EntityDirectory Wire capability.');
         } catch (DomainProblem $problem) {
             self::assertSame('access.catalog_domain_ownership_violation', $problem->errorCode);
         }
