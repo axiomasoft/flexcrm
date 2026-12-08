@@ -3,6 +3,7 @@
     <testsuites>
         <testsuite name="Messenger PostgreSQL">
             <file>Integration/MessengerCompanyIsolationTest.php</file>
+            <file>Integration/MessengerSubjectErasurePostgresTest.php</file>
             <file>Integration/EntityDiscussionsPostgresTest.php</file>
             <file>Integration/OmnichannelWhisperPostgresTest.php</file>
         </testsuite>
