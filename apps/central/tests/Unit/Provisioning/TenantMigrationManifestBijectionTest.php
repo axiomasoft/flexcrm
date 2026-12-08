@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
+use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\TemplateMigrationWorkers;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -45,6 +48,77 @@ final class TenantMigrationManifestBijectionTest extends TestCase
                 $entry['checksum_sha256'],
                 'Checksum drift for '.$entry['migration_id'],
             );
+        }
+    }
+
+    #[DataProvider('invalidWorkerAssignments')]
+    public function test_worker_rejects_a_foreign_cell_database_or_unregistered_range_before_connecting(
+        string $database, string $cell, int $first, int $last, string $error,
+    ): void {
+        $root = dirname(__DIR__, 5);
+        $manifest = (new ManifestValidator())->validateFromWorkspace($root);
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($error);
+
+        (new LaravelTenantMigrationExecutor())->executePending(
+            static fn () => self::fail('An invalid assignment opened a database connection.'),
+            $database, $manifest, $root, templateBatch: ['cell' => $cell, 'first' => $first, 'last' => $last],
+        );
+    }
+
+    /** @return iterable<string, array{string, string, int, int, string}> */
+    public static function invalidWorkerAssignments(): iterable
+    {
+        yield 'published template' => ['template_flexcrm_v31', 'crm', 1, 1, 'staging database'];
+        yield 'unrelated cell' => ['template_flexcrm_v31_build', 'files', 1, 1, 'different cell'];
+        yield 'mixed owners' => ['template_flexcrm_v31_build', 'crm', 1, 2, 'different cell'];
+        yield 'unregistered sequence' => ['template_flexcrm_v31_build', 'crm', 99999, 99999, 'not registered'];
+    }
+
+    public function test_only_assigned_credentials_reach_each_worker_via_stdin(): void
+    {
+        $manifest = (new ManifestValidator())->validateFromWorkspace(dirname(__DIR__, 5));
+        $manifest['migrations'] = array_slice($manifest['migrations'], 0, 3);
+        $workspace = sys_get_temp_dir().'/template-workers-'.bin2hex(random_bytes(6));
+        $bin = $workspace.'/modules/central/Provisioning/bin';
+        mkdir($bin, 0700, true);
+        $script = $bin.'/apply-template-migrations.php';
+        file_put_contents($script, <<<'PHP'
+            <?php
+            $request = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
+            $roles = ['crm' => 'crm_core_migrator', 'feed' => 'feed_migrator'];
+            $role = $roles[$request['cell']];
+            if (count($argv) !== 1 || getenv('DB_USERNAME') !== $role || $request['password'] !== $role.'-isolated'
+                || getenv('FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY') !== false
+                || getenv('FLEXCRM_DB_PASSWORD_CRM_CORE_MIGRATOR') !== false
+                || getenv('FLEXCRM_DB_PASSWORD_FEED_MIGRATOR') !== false || getenv('DB_PASSWORD') !== false
+                || ($request['cell'] === 'feed' && [$request['first'], $request['last']] !== [2, 3])) {
+                exit(1);
+            }
+            echo $request['last'] - $request['first'] + 1;
+            PHP);
+        $env = [
+            'FLEXCRM_DB_PASSWORD_CRM_CORE_MIGRATOR' => 'crm_core_migrator-isolated',
+            'FLEXCRM_DB_PASSWORD_FEED_MIGRATOR' => 'feed_migrator-isolated',
+            'FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY' => 'parent-only',
+            'DB_PASSWORD' => 'dba-only',
+        ];
+        $previous = [];
+        try {
+            foreach ($env as $key => $value) {
+                $previous[$key] = getenv($key);
+                putenv($key.'='.$value);
+            }
+            $workers = new TemplateMigrationWorkers($workspace, 'architecture/manifests/tenant-migrations.json', 'localhost', '1', 'disable');
+            self::assertSame(3, $workers->apply('template_flexcrm_v31_build', $manifest));
+        } finally {
+            foreach ($previous as $key => $value) {
+                putenv($value === false ? $key : $key.'='.$value);
+            }
+            unlink($script);
+            foreach ([$bin, dirname($bin), dirname($bin, 2), dirname($bin, 3), $workspace] as $dir) {
+                rmdir($dir);
+            }
         }
     }
 
