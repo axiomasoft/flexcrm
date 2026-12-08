@@ -402,6 +402,53 @@ final class SchemaCompilerBoundaryGuardTest extends TestCase
         self::assertArrayHasKey('twoField', $defs[$twoKey]['properties']);
     }
 
+    public function testPhpDocListsUseTheImportsOfTheDeclaringNamespace(): void
+    {
+        $namespace = 'SchemaImports'.bin2hex(random_bytes(8));
+        $file = sys_get_temp_dir().'/'.$namespace.'.php';
+        $source = <<<'PHP'
+            <?php
+            namespace SchemaImports\Source {
+                use FlexChassis\Runtime\Tests\{SampleAddressDto as Entry, function lookup as Entry};
+
+                readonly class Batch {
+                    /** @param list<Entry> $rows */
+                    public function __construct(public array $rows) {}
+                }
+            }
+            namespace SchemaImports\Consumer {
+                use FlexChassis\Runtime\Tests\SampleMoneyCodeVo as Entry;
+
+                final readonly class InheritedBatch extends \SchemaImports\Source\Batch {}
+
+                final readonly class Batch {
+                    /**
+                     * @param list<entry> $rows
+                     * @param list<namespace\InheritedBatch> $nested
+                     */
+                    public function __construct(public array $rows, public array $nested) {}
+                }
+            }
+            PHP;
+        try {
+            file_put_contents($file, str_replace('SchemaImports', $namespace, $source));
+            require $file;
+
+            $compiler = new SchemaCompiler();
+            $sourceSchema = $compiler->compileDtoClass($namespace.'\Source\Batch', $this->productPolicy);
+            self::assertSame(['$ref' => '#/$defs/SampleAddressDto'], $sourceSchema['properties']['rows']['items']);
+
+            $inheritedSchema = $compiler->compileDtoClass($namespace.'\Consumer\InheritedBatch', $this->productPolicy);
+            self::assertSame($sourceSchema, $inheritedSchema);
+
+            $consumerSchema = $compiler->compileDtoClass($namespace.'\Consumer\Batch', $this->productPolicy);
+            self::assertSame(['type' => 'string'], $consumerSchema['properties']['rows']['items']);
+            self::assertSame(['$ref' => '#/$defs/InheritedBatch'], $consumerSchema['properties']['nested']['items']);
+        } finally {
+            unlink($file);
+        }
+    }
+
     public function testCompilesOverlappingIntFloatUnionsWithAnyOf(): void
     {
         $compiler = new SchemaCompiler();
