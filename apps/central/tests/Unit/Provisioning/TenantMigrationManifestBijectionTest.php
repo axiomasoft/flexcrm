@@ -89,6 +89,7 @@ final class TenantMigrationManifestBijectionTest extends TestCase
             $roles = ['crm' => 'crm_core_migrator', 'feed' => 'feed_migrator'];
             $role = $roles[$request['cell']];
             if (count($argv) !== 1 || getenv('DB_USERNAME') !== $role || $request['password'] !== $role.'-isolated'
+                || getenv('FLEXCRM_PHP_MEMORY_LIMIT') !== '160M' || getenv('PHP_MEMORY_LIMIT') !== '256M'
                 || getenv('FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY') !== false
                 || getenv('FLEXCRM_DB_PASSWORD_CRM_CORE_MIGRATOR') !== false
                 || getenv('FLEXCRM_DB_PASSWORD_FEED_MIGRATOR') !== false || getenv('DB_PASSWORD') !== false
@@ -101,6 +102,8 @@ final class TenantMigrationManifestBijectionTest extends TestCase
             'FLEXCRM_DB_PASSWORD_CRM_CORE_MIGRATOR' => 'crm_core_migrator-isolated',
             'FLEXCRM_DB_PASSWORD_FEED_MIGRATOR' => 'feed_migrator-isolated',
             'FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY' => 'parent-only',
+            'FLEXCRM_PHP_MEMORY_LIMIT' => '160M',
+            'PHP_MEMORY_LIMIT' => '256M',
             'DB_PASSWORD' => 'dba-only',
         ];
         $previous = [];

@@ -52,6 +52,10 @@ final readonly class TemplateMigrationWorkers
         $password = ConsoleDirectPdoHelper::requireEnv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
         $input = json_encode(['password' => $password, 'manifest' => $this->manifestPath, 'hash' => $manifestHash] + $batch, JSON_THROW_ON_ERROR);
         $env = ['DB_HOST' => $this->host, 'DB_PORT' => $this->port, 'DB_SSLMODE' => $this->sslmode, 'DB_DATABASE' => $database, 'DB_USERNAME' => $role];
+        // Both the project ini and its base image expand their memory setting at process startup.
+        $effectiveLimit = (string) ini_get('memory_limit');
+        $env['PHP_MEMORY_LIMIT'] = getenv('PHP_MEMORY_LIMIT') ?: $effectiveLimit;
+        $env['FLEXCRM_PHP_MEMORY_LIMIT'] = getenv('FLEXCRM_PHP_MEMORY_LIMIT') ?: $effectiveLimit;
         foreach (['APP_ENV', 'PHPRC', 'PHP_INI_SCAN_DIR', 'PGSSLROOTCERT', 'FLEXCRM_TEST_RUN_ID', 'FLEXCRM_TEST_ALLOWED_DB_HOSTS'] as $key) {
             $value = getenv($key);
             if ($value !== false) {
