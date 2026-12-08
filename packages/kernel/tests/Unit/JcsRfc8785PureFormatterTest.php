@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest;
 use FlexChassis\Kernel\Json\JsonObject;
+use FlexChassis\Kernel\Json\StreamingJsonLexer;
 use JsonException;
 use JsonSerializable;
 use PHPUnit\Framework\TestCase;
@@ -179,6 +180,48 @@ final class JcsRfc8785PureFormatterTest extends TestCase
 
         $this->expectException(JsonException::class);
         $jcs->canonicalizeValue(['amount' => 1.0], zeroFloat: true);
+    }
+
+    public function test_member_values_are_evaluated_in_input_order_and_emitted_in_utf16_order(): void
+    {
+        $sequence = new class implements JsonSerializable {
+            private int $calls = 0;
+
+            public function jsonSerialize(): int
+            {
+                return ++$this->calls;
+            }
+        };
+        $members = ['דּ' => $sequence, '😀' => $sequence, 0 => new JsonObject([])];
+
+        self::assertSame('{"0":{},"😀":2,"דּ":1}', (new JcsCanonicalizer())->canonicalizeValue($members));
+    }
+
+    public function test_php_integer_outside_safe_range_rounds_to_binary64_unless_zero_float_is_required(): void
+    {
+        $jcs = new JcsCanonicalizer();
+        $values = [9_007_199_254_740_993, -9_007_199_254_740_993];
+        self::assertSame('[9007199254740992,-9007199254740992]', $jcs->canonicalizeValue($values));
+
+        $this->expectException(JsonException::class);
+        $this->expectExceptionMessage('safe integers');
+        $jcs->canonicalizeValue($values, zeroFloat: true);
+    }
+
+    public function test_nested_php_values_respect_the_container_depth_limit(): void
+    {
+        $depth = StreamingJsonLexer::MAX_DEPTH;
+        $value = null;
+        for ($i = 0; $i < $depth; ++$i) {
+            $value = [$value];
+        }
+
+        $jcs = new JcsCanonicalizer();
+        self::assertSame(str_repeat('[', $depth).'null'.str_repeat(']', $depth), $jcs->canonicalizeValue($value));
+
+        $this->expectException(JsonException::class);
+        $this->expectExceptionMessage('JSON nesting limit exceeded.');
+        $jcs->canonicalizeValue([$value]);
     }
 
     public function test_nan_and_infinity_are_rejected_with_json_exception(): void
