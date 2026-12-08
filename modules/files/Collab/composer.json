@@ -12,7 +12,8 @@
         "axiomasoft/flex-wire": "^1.0",
         "axiomasoft/vaulter-collaboration": "1.0.0",
         "axiomasoft/vaulter-documents": "1.0.0",
-        "axiomasoft/vaulter-drive": "1.0.0"
+        "axiomasoft/vaulter-drive": "1.0.0",
+        "flexcrm/mod-document-vault": "^0.1"
     },
     "autoload": {
         "psr-4": {

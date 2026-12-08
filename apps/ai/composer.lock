@@ -2243,7 +2243,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/ai/OfficeAiBridge",
-                "reference": "8dd99d4e8b4ccd9618a2566b1f3e6ab8c7cfedc7"
+                "reference": "3dc5352c18433e3de132196c10bc40a9a8696002"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2252,6 +2252,8 @@
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-ai-agentools": "1.0.0",
                 "axiomasoft/vaulter-ai-laravel-ai": "1.0.0",
+                "flexcrm/mod-agent-runtime": "^0.1",
+                "flexcrm/mod-mcp-hub": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },

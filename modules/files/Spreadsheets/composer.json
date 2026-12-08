@@ -9,7 +9,9 @@
         "axiomasoft/flex-runtime": "^1.0",
         "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
-        "axiomasoft/vaulter-sheets": "1.0.0"
+        "axiomasoft/vaulter-sheets": "1.0.0",
+        "flexcrm/mod-collab": "^0.1",
+        "flexcrm/mod-document-vault": "^0.1"
     },
     "autoload": {
         "psr-4": {

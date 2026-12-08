@@ -2816,7 +2816,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Collab",
-                "reference": "15b46f6341cc2d26bda9c43c308b648c881b0ad3"
+                "reference": "02871897ec27615104cebb15f27add7f178876fd"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2827,6 +2827,7 @@
                 "axiomasoft/vaulter-collaboration": "1.0.0",
                 "axiomasoft/vaulter-documents": "1.0.0",
                 "axiomasoft/vaulter-drive": "1.0.0",
+                "flexcrm/mod-document-vault": "^0.1",
                 "php": "^8.6"
             },
             "type": "library",
@@ -2918,7 +2919,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Spreadsheets",
-                "reference": "80c3de9aaa3bb457ded4b13c49a98b26007677ba"
+                "reference": "90be8b228ce0d41d6b5e8b8d235b1084dfeceb1b"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2926,6 +2927,8 @@
                 "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-sheets": "1.0.0",
+                "flexcrm/mod-collab": "^0.1",
+                "flexcrm/mod-document-vault": "^0.1",
                 "php": "^8.6"
             },
             "type": "library",
