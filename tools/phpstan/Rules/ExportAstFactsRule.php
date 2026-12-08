@@ -506,6 +506,26 @@ final class ExportAstFactsRule implements Rule
         return $issues;
     }
 
+    /** @return array{feature_key: array<string, true>, quota_key: array<string, true>, app_slot: array<string, true>} */
+    private static function tariffGateKeys(): array
+    {
+        $legacy = json(ROOT.'/architecture/manifests/tariff-catalog.json');
+        $features = array_fill_keys(array_column($legacy['features'], 'key'), true);
+        $quotas = array_fill_keys(array_column($legacy['limits'], 'key'), true);
+        $slots = array_fill_keys(array_column($legacy['slots'], 'slot'), true);
+
+        // The published v2 catalog stores SKU slots on components and snapshot keys on their editions.
+        foreach (json(ROOT.'/architecture/catalogs/tariff-catalog.v2.json')['components'] as $component) {
+            $slots[$component['slot_key']] = true;
+            foreach ($component['editions'] as $edition) {
+                $features += array_fill_keys(array_keys($edition['features'] ?? []), true);
+                $quotas += array_fill_keys(array_keys($edition['limits'] ?? []), true);
+            }
+        }
+
+        return ['feature_key' => $features, 'quota_key' => $quotas, 'app_slot' => $slots];
+    }
+
     public function processNode(Node $node, Scope $scope): array
     {
         $errors = [];
@@ -517,21 +537,26 @@ final class ExportAstFactsRule implements Rule
         $tenantSchemas = array_merge(['public'], array_column($ownership['tenant_plane']['schemas'], 'schema'));
         $inventory = array_values(array_merge($ownership['tenant_plane']['schemas'], $ownership['control_plane']['schemas']));
         $exceptions = json(ROOT.'/architecture/manifests/rls-exceptions.json')['exceptions'];
-        $tariff = json(ROOT.'/architecture/manifests/tariff-catalog.json');
-        $keys = array_merge(
-            array_column($tariff['features'] ?? [], 'key'),
-            array_column($tariff['limits'] ?? [], 'key'),
-            array_column($tariff['slots'] ?? [], 'slot'),
-        );
+        $tariffKeys = self::tariffGateKeys();
 
         // 1. TariffGateCollector
         $tariffHandlers = [];
         foreach ($node->get(TariffGateCollector::class) as $file => $facts) {
             foreach ($facts as $fact) {
-                $key = $fact['key'] ?? null;
-                if ($key !== null && ! in_array($key, $keys, true)) {
+                $valid = true;
+                foreach ($tariffKeys as $field => $knownKeys) {
+                    $key = $fact[$field] ?? null;
+                    if ($key === null || isset($knownKeys[$key])) {
+                        continue;
+                    }
+                    // SignedTariffGate::requireFeature/hasFeature also accept a published slot.
+                    if ($field === 'feature_key' && $fact['kind'] === 'tariff_call' && isset($tariffKeys['app_slot'][$key])) {
+                        continue;
+                    }
+                    $valid = false;
                     $errors[] = $this->error('W10', 'Invalid TariffGate key: '.$key, (string) $file, (int) ($fact['line'] ?? 1));
-                } elseif (isset($fact['handler'])) {
+                }
+                if ($valid && isset($fact['handler'])) {
                     $tariffHandlers[$fact['handler']][$fact['method'] ?? '*'] = true;
                 }
             }
@@ -545,8 +570,7 @@ final class ExportAstFactsRule implements Rule
                     $handlerTariff = $tariffHandlers[$fact['handler']] ?? [];
                     $valid = (bool) ($fact['exempt'] ?? false)
                         || ((bool) ($fact['authorized'] ?? false) && (
-                            in_array($fact['entitlement'] ?? null, $keys, true)
-                            || isset($handlerTariff[$fact['method']])
+                            isset($handlerTariff[$fact['method']])
                             || isset($handlerTariff['*'])
                         ));
                     $checks[$fact['handler']][$fact['method']] = $valid;

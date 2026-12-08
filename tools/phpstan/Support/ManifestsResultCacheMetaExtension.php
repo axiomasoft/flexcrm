@@ -28,6 +28,7 @@ final class ManifestsResultCacheMetaExtension implements ResultCacheMetaExtensio
         'architecture/manifests/in-tx-allowlist.json',
         'architecture/manifests/rls-exceptions.json',
         'architecture/manifests/tariff-catalog.json',
+        'architecture/catalogs/tariff-catalog.v2.json',
         'tools/phpstan/phpstan.neon',
         'tools/phpstan/phpstan-l9.neon',
         'tools/phpstan/ast-facts.neon',

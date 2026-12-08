@@ -441,6 +441,64 @@ final class AstCollectorsParityTest extends RuleTestCase
         self::assertCount(6, glob($outDir.'/*.json') ?: []);
     }
 
+    public function test_tariff_gates_check_published_features_quotas_and_slots_at_their_actual_arguments(): void
+    {
+        $fixture = $this->writeFixture('modules/crm/Sales/src/Fixture.php', <<<'PHP'
+            <?php
+            namespace FlexCrm\Modules\Sales;
+            use FlexChassis\Kernel\Entitlements\TariffGatePort;
+            use FlexChassis\Kernel\Entitlements\RequiresEntitlement as KernelGate;
+            use FlexCrm\Sdk\Attributes\RequiresEntitlement as Sku;
+
+            #[Sku(featureKey: 'crm.core.enabled', quotaKey: 'crm.contacts.limit', appSlot: 'plan:base')]
+            #[Sku(featureKey: 'sales.core.enabled', appSlot: 'app:invented')]
+            #[KernelGate('org.holding_mode', 'app:construction')]
+            class Consumer {
+                public function check(TariffGatePort $gate, SignedTariffGate $seats): void {
+                    $gate->requireFeature(featureKey: 'mcp.write.enabled', accountId: 'account-id');
+                    $gate->hasFeature('account-id', 'app:hospitality');
+                    $gate->requireFeature('account-id', 'ai.mcp_write.enabled');
+                    $gate->limitFor('account-id', 'ai.agents.max');
+                    $gate->limitFor(quotaKey: 'messenger.core.enabled', accountId: 'account-id');
+                    $seats->requireAppSeat('account-id', 'actor-id', 'app:construction_external');
+                    $seats->requireAppSeat(appSlot: 'crm.core.enabled', actorId: 'actor-id', accountId: 'account-id');
+                    $seats->loadVerifiedSnapshot('account-id');
+                }
+            }
+            final class SignedTariffGate {
+                public function requireAppSeat(string $accountId, string $actorId, string $appSlot): void {}
+                public function loadVerifiedSnapshot(string $accountId): void {}
+            }
+            PHP);
+
+        self::assertSame([], $this->gatherAnalyserErrors([$fixture]));
+        $facts = $this->capturedData[TariffGateCollector::class][$fixture];
+        self::assertCount(10, $facts);
+        self::assertSame('FlexCrm\\Modules\\Sales\\Consumer', $facts[0]['handler']);
+        self::assertSame('check', $facts[3]['method']);
+        $node = new CollectedDataNode([$fixture => [TariffGateCollector::class => $facts]], onlyFiles: true);
+        $errors = (new ExportAstFactsRule())->processNode($node, $this->createStub(Scope::class));
+        $messages = array_map(static fn ($error): string => $error->getMessage(), $errors);
+        self::assertEqualsCanonicalizing([
+            'W10 Invalid TariffGate key: sales.core.enabled',
+            'W10 Invalid TariffGate key: app:invented',
+            'W10 Invalid TariffGate key: ai.mcp_write.enabled',
+            'W10 Invalid TariffGate key: messenger.core.enabled',
+            'W10 Invalid TariffGate key: crm.core.enabled',
+        ], $messages);
+    }
+
+    public function test_published_tariff_catalog_invalidates_cached_phpstan_facts(): void
+    {
+        $cache = new ManifestsResultCacheMetaExtension($this->tempDir);
+        $missing = $cache->getHash();
+        $file = $this->writeFixture('architecture/catalogs/tariff-catalog.v2.json', '{"components":[]}');
+        $published = $cache->getHash();
+        self::assertNotSame($missing, $published);
+        file_put_contents($file, '{"components":[{"slot_key":"plan:base","editions":[]}]}');
+        self::assertNotSame($published, $cache->getHash());
+    }
+
     public function test_sql_collector_flags_unresolved_db_raw_and_ignores_builder_update_arrays(): void
     {
         $fixture = $this->writeFixture('modules/crm/Sales/src/Infrastructure/QueryRepo.php', <<<'PHP'
