@@ -10,6 +10,8 @@ use FlexChassis\Wire\WireError;
 
 final readonly class WireContext
 {
+    public const string UUID_V7 = UuidV7::PATTERN;
+
     private function __construct(
         public string $accountId,
         public string $incarnation,
