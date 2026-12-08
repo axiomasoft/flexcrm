@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Analysis;
 
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\CollectedDataNode;
@@ -12,6 +13,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 require_once __DIR__.'/../../bin/workspace';
+require_once __DIR__.'/../../../modules/central/Provisioning/src/Domain/Migrations/ManifestValidator.php';
 $analysisAutoload = getenv('FLEXCRM_ANALYSIS_AUTOLOAD');
 if (is_string($analysisAutoload) && $analysisAutoload !== '' && is_file($analysisAutoload)) {
     require_once $analysisAutoload;
@@ -301,7 +303,7 @@ final class ExportAstFactsRule implements Rule
     }
 
     /**
-     * App migrations have a registered cell and target schemas. Only exact tenant inventory entries have module owners here.
+     * Tenant app migrations have a registered cell and target schemas for every verified source revision.
      *
      * @param array<string, list<array<string, mixed>>> $migrationsByPath
      * @param list<array<string, mixed>> $schemas
@@ -317,7 +319,8 @@ final class ExportAstFactsRule implements Rule
     ): array {
         $relative = str_starts_with($file, $root.'/') ? substr($file, strlen($root) + 1) : $file;
         $entries = $migrationsByPath[$relative] ?? [];
-        if (count($entries) !== 1 || preg_match('~\Aapps/([a-z0-9_-]+)/database/migrations/[^/]+\.php\z~', $relative, $match) !== 1) {
+        $original = ManifestValidator::originalPath($relative);
+        if (count($entries) !== 1 || preg_match('~\Aapps/(crm|files|messenger|feed|ai)/database/migrations/(?:mod/|integration/)?[^/]+\.php\z~', $original, $match) !== 1) {
             return [];
         }
         $entry = $entries[0];
@@ -629,8 +632,11 @@ final class ExportAstFactsRule implements Rule
 
         // 6. SqlTableAccessCollector (replaces EloquentTableAccessCollector)
         $migrationsByPath = [];
-        foreach (json(ROOT.'/architecture/manifests/tenant-migrations.json')['migrations'] as $entry) {
-            $migrationsByPath[$entry['path']][] = $entry;
+        $tenantMigrations = (new ManifestValidator())->validateFromWorkspace($resolver->repoRoot());
+        foreach ($tenantMigrations['migrations'] as $entry) {
+            foreach (ManifestValidator::migrationSources($entry) as $path => $digest) {
+                $migrationsByPath[$path][] = ['path' => $path, 'checksum_sha256' => $digest] + $entry;
+            }
         }
         foreach ($node->get(SqlTableAccessCollector::class) as $file => $facts) {
             $migrationTables = self::registeredMigrationTables((string) $file, $resolver->repoRoot(), $migrationsByPath,

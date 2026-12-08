@@ -22,7 +22,9 @@ use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use PHPStan\Node\CollectedDataNode;
+use PHPStan\Rules\FileRuleError;
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\RuleError;
 use PHPStan\Testing\RuleTestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -331,25 +333,49 @@ final class AstCollectorsParityTest extends RuleTestCase
         $modules['Audit']['cell'] = 'crm';
         self::assertSame([], $tables([$entry], $modules));
 
-        $fact = static fn (string $cell, string $table): array => ['cell' => $cell, 'tables' => [
-            ['schema' => 'audit', 'table' => $table, 'access' => 'READ'],
+        $fact = static fn (string $cell, string $schema, string $table, string $access = 'READ'): array => ['cell' => $cell, 'tables' => [
+            ['schema' => $schema, 'table' => $table, 'access' => $access],
         ]];
         $unregistered = $this->writeFixture($path, (string) file_get_contents($file));
+        $directory = 'apps/crm/database/migrations/';
+        $filename = '2026_12_03_000001_create_settings_schema.php';
+        $historical = $root.'/'.$directory.$filename;
+        $active = $root.'/'.$directory.'revisions/v2/'.$filename;
+        $copy = $this->writeFixture($directory.'revisions/v2/'.$filename, (string) file_get_contents($active));
+        $central = $root.'/apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php';
+        $settings = $fact('crm', 'settings', 'setting_definitions', 'WRITE');
+
         $node = new CollectedDataNode([
             $file => [SqlTableAccessCollector::class => [
-                $fact('feed', 'sys_erasure_jobs'), $fact('crm', 'sys_erasure_receipts'),
-                $fact('feed', 'sys_erasure_unregistered'), ['cell' => 'feed', 'dynamic_sql_unverifiable' => true],
+                $fact('feed', 'audit', 'sys_erasure_jobs'),
+                $fact('crm', 'audit', 'sys_erasure_receipts'),
+                $fact('feed', 'audit', 'sys_erasure_unregistered'),
             ]],
-            $unregistered => [SqlTableAccessCollector::class => [$fact('feed', 'sys_erasure_jobs')]],
+            $unregistered => [SqlTableAccessCollector::class => [$fact('feed', 'audit', 'sys_erasure_jobs')]],
+            $historical => [SqlTableAccessCollector::class => [$settings, $fact('crm', 'access', 'acc_epoch_fence')]],
+            $active => [SqlTableAccessCollector::class => [
+                $settings,
+                $fact('files', 'settings', 'setting_overrides', 'WRITE'),
+                ['cell' => 'crm', 'dynamic_sql_unverifiable' => true],
+            ]],
+            $copy => [SqlTableAccessCollector::class => [$settings]],
+            $central => [SqlTableAccessCollector::class => [$fact('central', 'identity', 'cp_identities')]],
         ], onlyFiles: true);
         $errors = $rule->processNode($node, $this->createStub(Scope::class));
-        $messages = array_map(static fn ($error) => $error->getMessage(), $errors);
         self::assertEqualsCanonicalizing([
-            'W11 Unowned or unresolved table audit.sys_erasure_receipts',
-            'W11 Unowned or unresolved table audit.sys_erasure_unregistered',
-            'W11 Unowned or unresolved table <dynamic> (fail-closed dynamic SQL)',
-            'W11 Unowned or unresolved table audit.sys_erasure_jobs',
-        ], $messages);
+            [$file, 'W11 Unowned or unresolved table audit.sys_erasure_receipts'],
+            [$file, 'W11 Unowned or unresolved table audit.sys_erasure_unregistered'],
+            [$unregistered, 'W11 Unowned or unresolved table audit.sys_erasure_jobs'],
+            [$historical, 'W11 Unowned or unresolved table access.acc_epoch_fence'],
+            [$active, 'W11 Unowned or unresolved table settings.setting_overrides'],
+            [$active, 'W11 Unowned or unresolved table <dynamic> (fail-closed dynamic SQL)'],
+            [$copy, 'W11 Unowned or unresolved table settings.setting_definitions'],
+            [$central, 'W11 Unowned or unresolved table identity.cp_identities'],
+        ], array_map(static function (RuleError $error): array {
+            self::assertInstanceOf(FileRuleError::class, $error);
+
+            return [$error->getFile(), $error->getMessage()];
+        }, $errors));
     }
 
     public function test_tenant_migration_registry_changes_the_result_cache_key(): void
