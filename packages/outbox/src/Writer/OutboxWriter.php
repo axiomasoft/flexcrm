@@ -17,7 +17,7 @@ use stdClass;
 
 /**
  * Atomically persists validated outbox envelopes inside the caller's write transaction
- * exclusively via SECURITY DEFINER `<schema>.publish_event_v1(...)`.
+ * via the configured schema’s SECURITY DEFINER publication API.
  */
 final readonly class OutboxWriter
 {
@@ -117,6 +117,8 @@ final readonly class OutboxWriter
      * Persists an event into `<schema>.events` (and optional `<schema>.deliveries` rows)
      * strictly within an active database transaction.
      *
+     * With assignOrderingSequence, the host’s publish_ordered_event_v1 assigns the persisted key and sequence for this aggregate and event kind.
+     *
      * @param  list<string>  $consumers
      * @param  array<string, mixed>  $headers
      */
@@ -125,6 +127,7 @@ final readonly class OutboxWriter
         EventEnvelope $envelope,
         array $consumers = [],
         array $headers = [],
+        bool $assignOrderingSequence = false,
     ): OutboxPublishReceipt {
         if ($db->transactionLevel() <= 0) {
             throw new OutboxTransactionRequiredException(
@@ -162,9 +165,10 @@ final readonly class OutboxWriter
         $occurredAtMs = ((int) $occurredAtUtc->format('U')) * 1000 + intdiv((int) $occurredAtUtc->format('u'), 1000);
 
         $qSchema = '"'.$this->schema.'"';
+        $routine = $assignOrderingSequence ? 'publish_ordered_event_v1' : 'publish_event_v1';
         $row = $db->selectOne(
             <<<SQL
-            SELECT {$qSchema}.publish_event_v1(
+            SELECT {$qSchema}.{$routine}(
                 CAST(? AS uuid),
                 CAST(? AS text),
                 CAST(? AS text),
@@ -196,7 +200,7 @@ final readonly class OutboxWriter
                 $envelope->routingScope,
                 $envelope->eventType,
                 $envelope->orderingKey,
-                $envelope->orderingSeq,
+                $assignOrderingSequence ? null : $envelope->orderingSeq,
                 $envelope->accountId,
                 $envelope->scopeId,
                 $envelope->originScopeType,
@@ -224,7 +228,7 @@ final readonly class OutboxWriter
             default => null,
         };
         if (! is_string($createdAtRaw) || $createdAtRaw === '') {
-            throw new LogicException(sprintf('Outbox publish_event_v1 did not return created_at for event "%s".', $envelope->eventId));
+            throw new LogicException(sprintf('Outbox %s did not return created_at for event "%s".', $routine, $envelope->eventId));
         }
 
         return new OutboxPublishReceipt(

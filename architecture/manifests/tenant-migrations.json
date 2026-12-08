@@ -1809,6 +1809,26 @@
       "depends_on": [
         "crm:2026_12_08_000001_bind_task_transitions_to_publications"
       ]
+    },
+    {
+      "seq": 93,
+      "wave": 3,
+      "migration_id": "feed:2026_12_08_000006_publish_ordered_crm_events",
+      "cell": "feed",
+      "phase": "kernel_infra",
+      "path": "apps/feed/database/migrations/2026_12_08_000006_publish_ordered_crm_events.php",
+      "checksum_sha256": "b8a32ea3061c1eba93393dc6eb459c06afe735c777e51cefb82c0c5b7ff6fa06",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "feed:2026_01_01_000002_integration_schema_installer",
+        "feed:2026_12_08_000005_create_operation_receipts"
+      ]
     }
   ]
 }

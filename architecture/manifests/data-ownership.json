@@ -959,6 +959,7 @@
                         "deliveries"
                     ],
                     "cross_cell_security_definer_routines": [
+                        "integration.publish_ordered_event_v1(...)",
                         "integration.fence_operation_v1(...)",
                         "integration.store_operation_v1(...)",
                         "integration.aifina_upsert_entity_link_v1(...)",
@@ -978,6 +979,7 @@
                     ],
                     "key_tables": [
                         "events",
+                        "ordered_event_streams",
                         "idempotency_keys",
                         "deliveries",
                         "carrier_outbox",
