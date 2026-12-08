@@ -89,7 +89,7 @@ final readonly class RlsPolicyBuilder
     {
         $guc = self::assertGucName($gucName);
 
-        return "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('{$guc}', true), '')::uuid[], ARRAY[]::uuid[]))";
+        return "(SELECT COALESCE(NULLIF(pg_catalog.current_setting('{$guc}', true), '')::uuid[], ARRAY[]::uuid[]))::uuid[]";
     }
 
     public function forTable(string $table, ?string $policyPrefix = null): self
@@ -190,12 +190,12 @@ final readonly class RlsPolicyBuilder
         $visibleExpr = self::gucUuidArrayExpr($visibleScopesGuc);
         if ($visibleScopesFunctionCall !== null) {
             $validFn = self::assertFunctionCall($visibleScopesFunctionCall);
-            $visibleExpr = sprintf('(SELECT %s)', $validFn);
+            $visibleExpr = sprintf('(SELECT %s)::uuid[]', $validFn);
         }
 
         $quotedColumn = sprintf('"%s"', $validColumn);
         $multiScopeExpr = sprintf(
-            "(%s IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND %s = ANY(%s::uuid[]))",
+            "(%s IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND %s = ANY(%s))",
             $modeExpr,
             $quotedColumn,
             $visibleExpr,
@@ -548,14 +548,14 @@ final readonly class RlsPolicyBuilder
         $visibleExpr = self::gucUuidArrayExpr($visibleScopesGuc);
         if ($visibleScopesFunctionCall !== null) {
             $validFn = self::assertFunctionCall($visibleScopesFunctionCall);
-            $visibleExpr = sprintf('(SELECT %s)', $validFn);
+            $visibleExpr = sprintf('(SELECT %s)::uuid[]', $validFn);
         }
 
         $qualifiedTable = sprintf('"%s"."%s"', $validSchema, $validTable);
         $quotedColumn = sprintf('"%s"', $validColumn);
 
         $multiScopeExpr = sprintf(
-            "(%s IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND %s = ANY(%s::uuid[]))",
+            "(%s IN ('holding', 'holding_all', 'holding_subtree', 'subtree') AND %s = ANY(%s))",
             $modeExpr,
             $quotedColumn,
             $visibleExpr,
@@ -743,7 +743,7 @@ final readonly class RlsPolicyBuilder
             : self::gucUuidExpr($validPrefix.'.account_id');
 
         $visibleScopesExpr = $visibleScopesFunctionCall !== null
-            ? sprintf('(SELECT %s)', self::assertFunctionCall($visibleScopesFunctionCall))
+            ? sprintf('(SELECT %s)::uuid[]', self::assertFunctionCall($visibleScopesFunctionCall))
             : self::gucUuidArrayExpr($validPrefix.'.visible_'.$validScopeNoun.'_ids');
 
         $activeScopeExpr = self::gucUuidFallbackExpr(
@@ -759,7 +759,7 @@ final readonly class RlsPolicyBuilder
         $quotedScopeCol = sprintf('"%s"', $validScopeCol);
 
         $orgReadPred = sprintf(
-            '(%s = %s AND (%s = %s OR %s = ANY(%s::uuid[])))',
+            '(%s = %s AND (%s = %s OR %s = ANY(%s)))',
             $quotedAccountCol,
             $accountExpr,
             $quotedScopeCol,
