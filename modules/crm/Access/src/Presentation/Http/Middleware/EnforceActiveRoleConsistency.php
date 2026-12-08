@@ -65,7 +65,7 @@ final readonly class EnforceActiveRoleConsistency
                 initial: true,
             );
             if ($activation['policy_epoch'] !== $proof->policyEpoch()) {
-                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
             }
             $request->attributes->set(
                 AccessProof::REQUEST_ATTRIBUTE,

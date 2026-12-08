@@ -44,7 +44,7 @@ final readonly class GrantRoleAssignmentAction
             function (object $db, array $state) use ($auth, $command, $input): array {
                 $user = $input['user_id'];
                 if (!$this->assignments->tryLockUserAccess($db, $user)) {
-                    throw AccessControlProblems::fromCode('command_in_progress', 409, true);
+                    throw AccessControlProblems::fromCode('command_in_progress', 409, retryable: true);
                 }
                 $department = $input['department_id'] ?? null;
                 $this->assignments->assertActiveMemberAndDepartment($db, $auth->companyId, $user, $department);

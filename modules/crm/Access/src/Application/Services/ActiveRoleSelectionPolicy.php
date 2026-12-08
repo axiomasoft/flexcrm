@@ -69,7 +69,7 @@ final class ActiveRoleSelectionPolicy
     {
         $now = time();
         if (strtotime($policy->issued_at) > $now || strtotime($policy->expires_at) <= $now) {
-            throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, true);
+            throw AccessControlProblems::fromCode('entitlement_snapshot_stale', 503, retryable: true);
         }
     }
 

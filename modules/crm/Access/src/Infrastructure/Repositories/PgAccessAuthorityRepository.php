@@ -52,7 +52,7 @@ final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
             ->where('id', 1)
             ->where('account_id', $accountId)
             ->first(['payload_jcs', 'key_id', 'ed25519_sig'])
-            ?? throw AccessControlProblems::fromCode('acl_authority_unavailable', 503, true);
+            ?? throw AccessControlProblems::fromCode('acl_authority_unavailable', 503, retryable: true);
     }
 
     public function fetchActiveRoleState(object $db, AccessEvaluationContext $context, ?array $session = null): ?object

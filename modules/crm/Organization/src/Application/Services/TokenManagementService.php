@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Services;
 
-use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
 use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
 use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 
 final readonly class TokenManagementService
 {

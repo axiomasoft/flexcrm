@@ -32,6 +32,6 @@ final readonly class PolicySnapshotVerifier
 
     public static function unavailable(): DomainProblem
     {
-        return AccessControlProblems::fromCode('acl_authority_unavailable', 503, true);
+        return AccessControlProblems::fromCode('acl_authority_unavailable', 503, retryable: true);
     }
 }

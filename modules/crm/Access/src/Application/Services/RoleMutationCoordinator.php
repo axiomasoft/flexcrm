@@ -57,7 +57,7 @@ final readonly class RoleMutationCoordinator
             }
             $current = $loadState($db, true);
             if ($current != $initial) {
-                throw AccessControlProblems::fromCode('authorization_changed', 409, true);
+                throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
             }
             RoleAntiEscalationGuard::guard($auth, $operation, $current, $licensed);
             [$outcome, $payload, $eventType] = $persist($db, $current);

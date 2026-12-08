@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application;
 
-use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Actions\EvaluateAccessBatchAction;
 use FlexCrm\Modules\Access\Application\Actions\FetchEntityAclSnapshotAction;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Services\ResourceGrantMatcher;
+use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use stdClass;
 
 final readonly class AccessBatchEvaluator
@@ -55,6 +56,6 @@ final readonly class AccessBatchEvaluator
 
     public static function unavailable(): DomainProblem
     {
-        return AccessControlProblems::fromCode('acl_authority_unavailable', 503, true);
+        return AccessControlProblems::fromCode('acl_authority_unavailable', 503, retryable: true);
     }
 }
