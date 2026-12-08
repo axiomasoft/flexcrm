@@ -34,11 +34,11 @@ use FlexCrm\Modules\Tasks\Domain\Entities\Sprint;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskTemplate;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
-use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Template\TemplateNode;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
 use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\TasksSavedViewEntityExecutor;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\StoredTaskTemplate;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RlanvinRruleEvaluator;
 use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
@@ -661,28 +661,14 @@ final readonly class PgTaskRepository implements TaskRepository
                 $d = $row instanceof stdClass ? (array) $row : (array) $row;
                 $childRows = $conn->select('SELECT * FROM '.TaskTable::TemplateChildren->qualified($conn).' WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
                 $nodes = [];
-                $usesMinuteOffsets = false;
-                /** @var list<array{from: string, to: string, dependency_type?: string, lag_work_minutes?: int}> $edges */
-                $edges = json_decode((string) ($d['dag_edges_json'] ?? '[]'), true, 16, JSON_THROW_ON_ERROR);
+                $usesWorkdayOffsets = null;
+                $stored = StoredTaskTemplate::header($d);
+                $edges = $stored->edges;
                 foreach ($childRows as $cRow) {
                     $cd = (array) $cRow;
-                    $entries = json_decode((string) $cd['intra_dependencies_json'], true, 16, JSON_THROW_ON_ERROR);
-                    $meta = null;
-                    $dependencies = [];
-                    if (!is_array($entries) || !array_is_list($entries)) {
-                        throw TaskRuleViolation::invalidInput('Invalid persisted template dependencies.', 'validation_failed');
-                    }
-                    foreach ($entries as $entry) {
-                        if (is_array($entry) && ($entry['kind'] ?? null) === 'node_meta') {
-                            $meta = $entry;
-                            continue;
-                        }
-                        if (is_array($entry) && array_key_exists('kind', $entry)) {
-                            throw TaskRuleViolation::invalidInput('Invalid persisted template dependencies.', 'validation_failed');
-                        }
-                        $dependencies[] = $entry;
-                    }
-                    if ($meta === null || $dependencies !== []) {
+                    [$meta, $dependencies] = $stored->child($cd['intra_dependencies_json'], $usesWorkdayOffsets);
+                    $usesWorkdayOffsets = $meta !== null;
+                    if (!$usesWorkdayOffsets) {
                         $node = TemplateNode::fromArray(array_replace($cd, ['intra_dependencies_json' => $dependencies]));
                         foreach ($node->dependencies as $edge) {
                             $edges[] = [
@@ -693,7 +679,6 @@ final readonly class PgTaskRepository implements TaskRepository
                             ];
                         }
                     }
-                    $usesMinuteOffsets = $usesMinuteOffsets || $meta === null;
                     $startMin = (int) $cd['relative_start_offset_min'];
                     $nodes[] = [
                         'node_key' => (string) ($cd['node_key'] ?? ''),
@@ -711,25 +696,29 @@ final readonly class PgTaskRepository implements TaskRepository
                     ];
                 }
 
-                /** @var array<string, string> $bindings */
-                $bindings = json_decode((string) ($d['role_bindings_json'] ?? '{}'), true) ?: [];
-
                 return new TaskTemplate(
                     id: (string) ($d['id'] ?? $templateId),
                     companyId: (string) ($d['company_id'] ?? $companyId),
                     title: (string) ($d['title'] ?? ''),
                     authorUserId: (string) ($d['author_id'] ?? ''),
                     nodes: $nodes,
-                    roleBindings: $bindings,
+                    roleBindings: $stored->bindings,
                     dagEdges: $edges,
-                    recurrenceRrule: isset($d['recurrence_rrule']) && is_string($d['recurrence_rrule']) ? $d['recurrence_rrule'] : null,
+                    recurrenceRrule: $stored->recurrence,
                     version: (int) ($d['version'] ?? 1),
-                    usesMinuteOffsets: $usesMinuteOffsets,
+                    usesMinuteOffsets: $usesWorkdayOffsets === false,
                 );
             }
 
             public function save(TaskTemplate $template): TaskTemplate
             {
+                if ($template->usesMinuteOffsets) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Validation,
+                        errorCode: 'tasks.template_incompatible_format',
+                        detail: 'This operation cannot save templates persisted with minute offsets.',
+                    );
+                }
                 $conn = ($this->db)();
 
                 return $conn->transaction(fn (): TaskTemplate => $this->insertTemplate($conn, $template));
@@ -747,7 +736,7 @@ final readonly class PgTaskRepository implements TaskRepository
                         $template->companyId,
                         $template->title,
                         $template->authorUserId,
-                        json_encode($template->roleBindings === [] ? (object) [] : $template->roleBindings, JSON_THROW_ON_ERROR),
+                        json_encode((object) $template->roleBindings, JSON_THROW_ON_ERROR),
                         json_encode($template->dagEdges, JSON_THROW_ON_ERROR),
                         $template->recurrenceRrule,
                         $template->version,

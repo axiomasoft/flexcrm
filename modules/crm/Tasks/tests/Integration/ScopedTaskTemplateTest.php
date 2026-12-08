@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository as BlueprintRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskTemplateRepository;
@@ -62,6 +63,30 @@ final class ScopedTaskTemplateTest extends CanonicalTaskHttpTestCase
             $finish = $legacy->nodesParentFirst()[1];
             self::assertSame([-25, 80, 'calendar'], [$finish['relative_start_offset_min'], $finish['relative_due_offset_min'], $finish['calendar_mode']]);
             self::assertSame([['from' => 'start', 'to' => 'finish', 'dependency_type' => 'FF', 'lag_work_minutes' => 9]], $legacy->dagEdges);
+
+            try {
+                $_ = $repo->save($legacy);
+                self::fail('Saving a minute-offset projection must fail before attempting to insert it.');
+            } catch (DomainProblem $error) {
+                self::assertSame('tasks.template_incompatible_format', $error->errorCode);
+            }
+            self::assertEquals($legacy, $repo->findById($this->activeCompany, $id));
+
+            try {
+                $_ = $blueprints->create($this->activeCompany, self::ACTOR, 'Lossy copy', $crossRead);
+                self::fail('Copying a workday-offset projection through the legacy port must fail.');
+            } catch (TaskRuleViolation $error) {
+                self::assertSame('tsk_template_incompatible_format', $error->errorCode);
+            }
+            self::assertFalse($db->connection()->table('tasks.templates')->where('title', 'Lossy copy')->exists());
+
+            try {
+                $blueprints->replace($this->activeCompany, $id, 'Lossy replacement', $crossRead);
+                self::fail('Replacing with a workday-offset projection must fail.');
+            } catch (TaskRuleViolation $error) {
+                self::assertSame('tsk_template_incompatible_format', $error->errorCode);
+            }
+            self::assertEquals($legacy, $repo->findById($this->activeCompany, $id));
 
             $blueprints->replace($this->activeCompany, $id, 'Renamed Blueprint', $tree);
             self::assertSame('Renamed Blueprint', $blueprints->find($this->activeCompany, $id)['title']);
