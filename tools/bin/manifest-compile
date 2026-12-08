@@ -107,10 +107,16 @@ $repoRoot = dirname(__DIR__, 2);
  * Bootstrap autoloading via Composer ClassLoader when installed, with deterministic
  * multi-pass file-level fallback (strictly zero direct autoloader registration calls).
  */
-(static function (string $root): void {
+(static function (string $root, array $arguments): void {
+    $loaderCell = 'crm';
+    foreach ($arguments as $argument) {
+        if (preg_match('/\A--cell=(central|crm|files|messenger|feed|ai)\z/', $argument, $match) === 1) {
+            $loaderCell = $match[1];
+        }
+    }
     $loadedComposer = false;
     foreach ([
-        $root.'/apps/crm/vendor/autoload.php',
+        $root.'/apps/'.$loaderCell.'/vendor/autoload.php',
         $root.'/vendor/autoload.php',
         $root.'/tools/vendor/autoload.php',
     ] as $autoloadFile) {
@@ -119,10 +125,13 @@ $repoRoot = dirname(__DIR__, 2);
         }
         $loader = require $autoloadFile;
         if ($loader instanceof ClassLoader) {
-            $loader->addPsr4('FlexChassis\\Kernel\\', [$root.'/packages/kernel/src/']);
-            $loader->addPsr4('FlexChassis\\Runtime\\', [$root.'/packages/runtime/src/']);
-            $loader->addPsr4('FlexCrm\\Sdk\\', [$root.'/packages/sdk/src/']);
-            $loader->addPsr4('FlexCrm\\Tools\\Manifest\\', [$root.'/tools/src/Manifest/']);
+            // Production loaders may be authoritative. Tooling and the selected module sources
+            // have their own PSR-4 loader for the duration of this build process.
+            $buildLoader = new ClassLoader();
+            $buildLoader->addPsr4('FlexChassis\\Kernel\\', [$root.'/packages/kernel/src/']);
+            $buildLoader->addPsr4('FlexChassis\\Runtime\\', [$root.'/packages/runtime/src/']);
+            $buildLoader->addPsr4('FlexCrm\\Sdk\\', [$root.'/packages/sdk/src/']);
+            $buildLoader->addPsr4('FlexCrm\\Tools\\Manifest\\', [$root.'/tools/src/Manifest/']);
             $moduleComposerFiles = array_merge(
                 glob($root.'/modules/*/composer.json') ?: [],
                 glob($root.'/modules/*/*/composer.json') ?: [],
@@ -149,10 +158,11 @@ $repoRoot = dirname(__DIR__, 2);
                         }
                     }
                     if ($resolvedPaths !== []) {
-                        $loader->addPsr4($prefix, $resolvedPaths);
+                        $buildLoader->addPsr4($prefix, $resolvedPaths);
                     }
                 }
             }
+            $buildLoader->register();
             $loadedComposer = true;
             break;
         }
@@ -390,7 +400,7 @@ $repoRoot = dirname(__DIR__, 2);
             }
         }
     }
-})($repoRoot);
+})($repoRoot, $argv);
 
 /**
  * @param list<string> $argv

@@ -187,6 +187,8 @@ COPY .private-vendor/ ./.private-vendor/
 COPY apps/ ./apps/
 
 RUN --mount=type=secret,id=composer_auth,target=/root/.composer/auth.json,required=false \
+    --mount=type=bind,source=tools/bin/manifest-compile,target=/opt/flexcrm/tools/bin/manifest-compile \
+    --mount=type=bind,source=tools/src/Manifest,target=/opt/flexcrm/tools/src/Manifest \
     set -eu; \
     case "${CELL}" in \
         central|crm|files|messenger|feed|ai) ;; \
@@ -222,6 +224,7 @@ RUN --mount=type=secret,id=composer_auth,target=/root/.composer/auth.json,requir
     ' "${CELL}"; \
     cd "/opt/flexcrm/apps/${CELL}"; \
     composer install --no-dev --prefer-dist --classmap-authoritative --no-interaction; \
+    php /opt/flexcrm/tools/bin/manifest-compile --cell="${CELL}"; \
     php -d opcache.file_cache_read_only=0 -r ' \
         $dirs = ["/opt/flexcrm/apps/'"${CELL}"'/vendor", "/opt/flexcrm/packages", "/opt/flexcrm/modules"]; \
         foreach ($dirs as $dir) { \
