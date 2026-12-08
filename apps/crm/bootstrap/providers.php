@@ -60,4 +60,5 @@ return [
     TenantCommerceServiceProvider::class,
     ConstructionServiceProvider::class,
     VerticalHostServiceProvider::class,
+    App\Operations\OperationServiceProvider::class,
 ];

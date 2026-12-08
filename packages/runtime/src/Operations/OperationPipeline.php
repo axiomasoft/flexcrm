@@ -51,6 +51,7 @@ final readonly class OperationPipeline
         private int $minReceiverBudgetMs = self::MIN_RECEIVER_BUDGET_MS,
         private ?LoggerInterface $logger = null,
         private FieldProjectionHook $fieldProjectionHook = new NullFieldProjectionHook(),
+        private ?Closure $withinTenantScope = null,
     ) {
         if ($this->minReceiverBudgetMs < self::MIN_RECEIVER_BUDGET_MS) {
             throw new InvalidArgumentException(sprintf(
@@ -118,9 +119,11 @@ final readonly class OperationPipeline
             $outcome = TenantSqlTransaction::run(
                 $db,
                 $scope,
-                fn (ConnectionInterface $tx, ScopeContext $txScope): array => $this->runTransactional(
-                    $tx, $txScope, $spec, $envelope, $input, $context, $idempotencyKey, $digest,
-                ),
+                function (ConnectionInterface $tx, ScopeContext $txScope) use ($spec, $envelope, $input, $context, $idempotencyKey, $digest): array {
+                    $work = fn (): array => $this->runTransactional($tx, $txScope, $spec, $envelope, $input, $context, $idempotencyKey, $digest);
+
+                    return $this->withinTenantScope === null ? $work() : ($this->withinTenantScope)($tx, $txScope, $work);
+                },
                 readOnly: ! $spec->mutation,
             );
         } else {

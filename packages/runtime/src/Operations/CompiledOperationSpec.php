@@ -11,6 +11,22 @@ use InvalidArgumentException;
  */
 final readonly class CompiledOperationSpec
 {
+    /** @param array<string, mixed> $entry An operation emitted by ManifestCompiler. */
+    public static function fromManifest(array $entry): self
+    {
+        return new self(
+            operationId: $entry['operation_id'], handlerClass: $entry['handler_class'],
+            inputClass: $entry['input_class'], outputClass: $entry['output_class'],
+            mutation: $entry['mutation'], idempotencyPolicy: $entry['idempotency_policy'],
+            hitlPolicy: $entry['hitl_policy'], transactional: $entry['transactional'],
+            defaultTimeoutMs: $entry['default_timeout_ms'], summary: $entry['summary'],
+            rest: $entry['rest'], wire: $entry['wire'], mcp: $entry['mcp'],
+            entitlements: $entry['entitlements'], permissions: $entry['permissions'],
+            inputSchema: $entry['input_schema'], outputSchema: $entry['output_schema'],
+            contractHash: $entry['contract_hash'],
+        );
+    }
+
     /**
      * @param array<string, mixed>|null $rest
      * @param array<string, mixed>|null $wire

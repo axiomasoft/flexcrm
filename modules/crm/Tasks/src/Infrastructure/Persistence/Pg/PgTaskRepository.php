@@ -37,6 +37,7 @@ use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
 use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\TasksSavedViewEntityExecutor;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RlanvinRruleEvaluator;
 use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
@@ -62,13 +63,14 @@ final readonly class PgTaskRepository implements TaskRepository
 
     public function findById(string $companyId, string $taskId, bool $forUpdate = false): ?Task
     {
-        $sql = 'SELECT * FROM tasks.tsk_tasks
+        $db = $this->connection();
+        $sql = 'SELECT * FROM '.TaskTable::Tasks->qualified($db).'
                 WHERE company_id = ?::uuid AND id = ?::uuid AND deleted_at IS NULL';
         if ($forUpdate) {
             $sql .= ' FOR UPDATE';
         }
 
-        $row = $this->connection()->selectOne($sql, [$companyId, $taskId], useReadPdo: ! $forUpdate);
+        $row = $db->selectOne($sql, [$companyId, $taskId], useReadPdo: ! $forUpdate);
 
         return $row !== null ? $this->hydrate($row) : null;
     }
@@ -83,8 +85,10 @@ final readonly class PgTaskRepository implements TaskRepository
         $status = isset($filters['status']) && is_string($filters['status']) ? strtolower(trim($filters['status'])) : null;
         $assigneeId = isset($filters['assignee_user_id']) && is_string($filters['assignee_user_id']) ? strtolower(trim($filters['assignee_user_id'])) : null;
 
-        $rows = $this->connection()->select(
-            "SELECT * FROM tasks.tsk_tasks
+        $db = $this->connection();
+        $table = TaskTable::Tasks->qualified($db);
+        $rows = $db->select(
+            "SELECT * FROM {$table}
              WHERE company_id = ?::uuid
                AND deleted_at IS NULL
                AND (?::text IS NULL OR title ILIKE ? ESCAPE '\\')
@@ -125,8 +129,9 @@ final readonly class PgTaskRepository implements TaskRepository
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
 
-        $row = $this->connection()->selectOne(
-            'INSERT INTO tasks.tsk_tasks (
+        $db = $this->connection();
+        $row = $db->selectOne(
+            'INSERT INTO '.TaskTable::Tasks->qualified($db).' (
                 id, company_id, project_id, stage_id, sprint_id, parent_task_id, task_type_id,
                 title, description, status, priority, requires_acceptance,
                 author_id, assignee_id, planned_start_at, due_at,
@@ -172,8 +177,9 @@ final readonly class PgTaskRepository implements TaskRepository
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
 
-        $row = $this->connection()->selectOne(
-            'UPDATE tasks.tsk_tasks
+        $db = $this->connection();
+        $row = $db->selectOne(
+            'UPDATE '.TaskTable::Tasks->qualified($db).'
              SET title = ?,
                  description = ?,
                  priority = ?,
@@ -227,8 +233,9 @@ final readonly class PgTaskRepository implements TaskRepository
 
     public function transitionStatus(Task $task, int $expectedVersion): Task
     {
-        $row = $this->connection()->selectOne(
-            'UPDATE tasks.tsk_tasks
+        $db = $this->connection();
+        $row = $db->selectOne(
+            'UPDATE '.TaskTable::Tasks->qualified($db).'
              SET status = ?,
                  completed_at = ?::timestamptz,
                  updated_at = pg_catalog.clock_timestamp(),
@@ -262,8 +269,9 @@ final readonly class PgTaskRepository implements TaskRepository
 
     public function softDelete(string $companyId, string $taskId, int $expectedVersion): int
     {
-        $row = $this->connection()->selectOne(
-            'UPDATE tasks.tsk_tasks
+        $db = $this->connection();
+        $row = $db->selectOne(
+            'UPDATE '.TaskTable::Tasks->qualified($db).'
              SET deleted_at = pg_catalog.clock_timestamp(),
                  updated_at = pg_catalog.clock_timestamp(),
                  version = version + 1
@@ -586,8 +594,9 @@ final readonly class PgTaskRepository implements TaskRepository
 
             public function findByTask(string $companyId, string $taskId): Checklist
             {
-                $rows = ($this->db)()->select(
-                    'SELECT * FROM tasks.tsk_checklist_items WHERE company_id = ?::uuid AND task_id = ?::uuid ORDER BY sort_order ASC, id ASC',
+                $db = ($this->db)();
+                $rows = $db->select(
+                    'SELECT * FROM '.TaskTable::ChecklistItems->qualified($db).' WHERE company_id = ?::uuid AND task_id = ?::uuid ORDER BY sort_order ASC, id ASC',
                     [$companyId, $taskId],
                 );
                 $items = [];

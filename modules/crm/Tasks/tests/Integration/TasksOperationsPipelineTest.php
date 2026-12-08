@@ -194,6 +194,7 @@ final class TasksOperationsPipelineTest extends TestCase
     private function createPgSimConnection(array &$tasksTable, array &$boardPositions, int &$taskMutations): ConnectionInterface
     {
         $conn = $this->createStub(ConnectionInterface::class);
+        $conn->method('scalar')->willReturn('tsk_tasks');
 
         $conn->method('selectOne')->willReturnCallback(
             static function (string $query, array $bindings = []) use (&$tasksTable, &$taskMutations): ?object {

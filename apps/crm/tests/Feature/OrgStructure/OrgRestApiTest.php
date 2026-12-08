@@ -69,12 +69,14 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
     protected string $host;
     protected int $port;
     protected string $database;
+    protected string $activeCompany = self::COMPANY;
+    protected ?object $bindingMarker = null;
     private string $adminUser;
     private string $adminPassword;
     private GuardedPostgresProvisioner $provisioner;
     private array $ownedDatabases = [];
     private string $entitlementKeys;
-    private SignedSnapshot $entitlementSnapshot;
+    protected SignedSnapshot $entitlementSnapshot;
     private array $webSessions = [];
 
     protected function setUp(): void
@@ -90,7 +92,8 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
             $this->adminUser, $this->adminPassword))->catalog();
         $this->provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
         $this->database = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$guard->runId();
-        $this->createDatabase($this->database);
+        $template = $this->migratedTemplate();
+        $this->createDatabase($this->database, $template ?? 'template0');
         $admin = $this->pdo($this->database, $this->adminUser, $this->adminPassword);
         self::assertSame(19, intdiv((int) $admin->query('SHOW server_version_num')->fetchColumn(), 10000));
         $passwords = [];
@@ -100,30 +103,42 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         (new ClusterRoleBootstrapper())->bootstrapClusterRoles($admin, $passwords);
         $admin->exec('GRANT org_tree_reader TO CURRENT_USER WITH ADMIN OPTION');
         $admin->exec('GRANT CONNECT ON DATABASE "'.$this->database.'" TO crm_core_runtime');
+        $route = ['host' => $this->host, 'port' => $this->port, 'database' => $this->database];
+        if ($template !== null) {
+            $marker = $admin->query('SELECT resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton')->fetch(PDO::FETCH_OBJ);
+            self::assertIsObject($marker);
+            self::assertMatchesRegularExpression('/^account:([0-9a-f-]{36})$/D', $marker->resource_ref);
+            $this->bindingMarker = $marker;
+            $this->accountId = substr($marker->resource_ref, strlen('account:'));
+            $route += (array) $marker;
+        }
         $this->app = $this->bootRuntime(
             static fn (array $route): PDO => new PostgresConnector()->connect($route),
-            routeOverrides: ['host' => $this->host, 'port' => $this->port, 'database' => $this->database],
+            routeOverrides: $route,
             password: $passwords['crm_core_runtime'],
         );
         $base = [
             'driver' => 'pgsql', 'host' => $this->host, 'port' => $this->port, 'database' => $this->database,
             'username' => $this->adminUser, 'password' => $this->adminPassword, 'url' => null, 'sslmode' => 'prefer',
         ];
+        $fixtureConnection = $template === null ? 'tenant_direct' : 'task_fixture_admin';
         $this->app['config']->set([
             'app.key' => 'base64:'.base64_encode(str_repeat('p', 32)),
-            'database.connections.tenant_direct' => $base,
+            'database.connections.'.$fixtureConnection => $base,
             'database.connections.tenant_bootstrap_admin' => $base,
         ]);
         if (!$this->app->getProvider(OrgStructureServiceProvider::class)) {
             $this->app->register(OrgStructureServiceProvider::class);
         }
-        $migrator = $this->app->make('migrator');
-        $migrator->setConnection('tenant_direct');
-        $migrator->getRepository()->createRepository();
-        $migrator->run([$this->app->databasePath('migrations')]);
-        $this->admin = $this->app['db']->connection('tenant_direct');
-        (new IntegrationSchemaInstaller())->install($this->admin, ownerRole: 'crm_core_owner',
-            executeRoles: ['crm_core_runtime'], workerRoles: ['crm_core_worker'], daysBefore: 0, daysAhead: 0);
+        $this->admin = $this->app['db']->connection($fixtureConnection);
+        if ($template === null) {
+            $migrator = $this->app->make('migrator');
+            $migrator->setConnection('tenant_direct');
+            $migrator->getRepository()->createRepository();
+            $migrator->run([$this->app->databasePath('migrations')]);
+            (new IntegrationSchemaInstaller())->install($this->admin, ownerRole: 'crm_core_owner',
+                executeRoles: ['crm_core_runtime'], workerRoles: ['crm_core_worker'], daysBefore: 0, daysAhead: 0);
+        }
         $this->prepareEntitlementSnapshot();
         $this->seed();
     }
@@ -176,13 +191,18 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         ]], JSON_THROW_ON_ERROR));
         $this->app['config']->set('org_structure.entitlement_public_keys', $this->entitlementKeys);
         $this->entitlementSnapshot = (new Ed25519SnapshotSigner(new JcsCanonicalizer()))
-            ->sign(self::ACCOUNT, 1, new DateTimeImmutable(), $this->entitlementPolicy(), $keyId, sodium_crypto_sign_secretkey($pair));
+            ->sign($this->accountId, 1, new DateTimeImmutable(), $this->entitlementPolicy(), $keyId, sodium_crypto_sign_secretkey($pair));
         sodium_memzero($pair);
     }
 
-    private function createDatabase(string $database): void
+    protected function migratedTemplate(): ?string
     {
-        $this->provisioner->create($database);
+        return null;
+    }
+
+    private function createDatabase(string $database, string $template = 'template0'): void
+    {
+        $this->provisioner->create($database, $template);
         $this->ownedDatabases[] = $database;
     }
 
@@ -206,7 +226,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
     }
 
     /** @param class-string<PDO> $pdoClass */
-    private function pdo(string $db, string $login, string $password, string $pdoClass = PDO::class): PDO
+    protected function pdo(string $db, string $login, string $password, string $pdoClass = PDO::class): PDO
     {
         $pdo = new $pdoClass("pgsql:host={$this->host};port={$this->port};dbname={$db};connect_timeout=5", $login, $password, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_PERSISTENT => false,
@@ -217,7 +237,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         return $pdo;
     }
 
-    private function seed(): void
+    protected function seed(): void
     {
         $this->member = UuidV7::generate();
         $this->foreignUser = UuidV7::generate();
@@ -251,7 +271,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
             }
             $snapshot = $this->entitlementSnapshot->provisioningFields();
             $claims = $this->entitlementSnapshot->claims();
-            $db->table('org.org_entitlement_cache')->insert(['id' => 1, 'account_id' => self::ACCOUNT, 'policy_epoch' => 1,
+            $db->table('org.org_entitlement_cache')->insert(['id' => 1, 'account_id' => $this->accountId, 'policy_epoch' => 1,
                 'base_plan_version' => $claims->slots->{'base:plan'}->plan_version, 'org_mode' => $claims->org_mode,
                 'payload_json' => $snapshot['payload'], 'payload_jcs' => $snapshot['payload'],
                 'key_id' => $snapshot['key_id'], 'ed25519_sig' => $snapshot['signature'], 'issued_at' => $snapshot['issued_at'],
@@ -268,14 +288,22 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         });
     }
 
+    protected function bindFixtureScope(Connection $db): void
+    {
+        $db->selectOne("SELECT set_config('flexcrm.account_id', ?, true), set_config('flexcrm.company_id', ?, true),
+            set_config('flexcrm.visible_company_ids', ?, true), set_config('flexcrm.actor_id', ?, true), set_config('flexcrm.active_role_id', ?, true)",
+            [$this->accountId, $this->activeCompany, '{'.$this->activeCompany.'}', self::ACTOR, self::ROLE], false);
+    }
+
     protected function insertAccessRole(string $id, string $slug, array $permissions): void
     {
-        $this->admin->table('access.acc_roles')->insert([
-            'id' => $id, 'company_id' => self::COMPANY, 'code' => $slug, 'name' => $slug, 'scope_ceiling' => 'holding_all',
+        $account = $this->migratedTemplate() === null ? [] : ['account_id' => $this->accountId];
+        $this->admin->table('access.acc_roles')->insert($account + [
+            'id' => $id, 'company_id' => $this->activeCompany, 'code' => $slug, 'name' => $slug, 'scope_ceiling' => 'holding_all',
         ]);
         foreach ($permissions as $permission => $definition) {
             [$module, $entity, $action] = explode('.', $permission);
-            $this->admin->table('access.acc_role_permissions')->insert([
+            $this->admin->table('access.acc_role_permissions')->insert($account + [
                 'role_id' => $id, 'module_key' => $module, 'entity_key' => $entity, 'action' => $action,
                 'permission_key' => $permission, 'data_scope' => $definition['scope'] ?? 'company',
                 'effect' => $definition['effect'] ?? 'allow',
@@ -292,16 +320,24 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $key = hash('sha256', $session);
         $revision = (int) $this->admin->table('access.acc_roles')->where('id', $role)->value('role_revision');
         $this->admin->table('access.acc_user_role_assignments')->insert([
-            'id' => $assignment, 'principal_type' => 'user', 'principal_id' => $actor, 'role_id' => $role, 'company_id' => self::COMPANY,
+            'id' => $assignment, 'principal_type' => 'user', 'principal_id' => $actor, 'role_id' => $role, 'company_id' => $this->activeCompany,
         ]);
-        $this->admin->table('access.acc_active_role_sessions')->insert([
+        $accountSession = [];
+        if ($this->migratedTemplate() !== null) {
+            $this->admin->table('access.acc_role_assignments')->insert([
+                'account_id' => $this->accountId, 'id' => $assignment, 'user_id' => $actor, 'role_id' => $role,
+                'scope_kind' => 'company', 'scope_company_id' => $this->activeCompany,
+            ]);
+            $accountSession = ['account_id' => $this->accountId, 'session_id' => $session, 'active_assignment_id' => $assignment];
+        }
+        $this->admin->table('access.acc_active_role_sessions')->insert($accountSession + [
             'id' => $session, 'session_key' => $key, 'channel' => 'web_session', 'principal_type' => 'user',
-            'principal_id' => $actor, 'company_id' => self::COMPANY, 'active_role_id' => $role,
+            'principal_id' => $actor, 'company_id' => $this->activeCompany, 'active_role_id' => $role,
             'assignment_id' => $assignment, 'bound_role_revision' => $revision, 'session_epoch' => 1,
         ]);
 
         $accessEpoch = (int) $this->admin->table('access.acc_epoch_fence')->where('principal_type', 'user')
-            ->where('principal_id', $actor)->where('company_id', self::COMPANY)->value('access_epoch');
+            ->where('principal_id', $actor)->where('company_id', $this->activeCompany)->value('access_epoch');
 
         return ['key' => $key, 'session' => $session, 'assignment' => $assignment, 'revision' => $revision, 'access_epoch' => $accessEpoch];
     }
@@ -331,7 +367,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $request->headers->add($headers);
         $session = $principal === 'spa' ? $this->webSessions[$actor] ?? null : null;
         $request->attributes->set(OrgAccessProof::class, new OrgAccessProof(
-            self::ACCOUNT, self::COMPANY, $actor, self::ROLE, $principal, $principalId ?? $actor, $session['access_epoch'] ?? 1, 1, $this->epoch(),
+            $this->accountId, self::COMPANY, $actor, self::ROLE, $principal, $principalId ?? $actor, $session['access_epoch'] ?? 1, 1, $this->epoch(),
             ['org.company.view', 'org.company.create', 'org.company.edit', 'org.department.view', 'org.department.create',
                 'org.department.edit', 'org.member.view', 'org.member.edit', 'org.settings.view', 'org.settings.edit',
                 'wsp.member.remove', 'org.member.invite', 'holding_tree'],

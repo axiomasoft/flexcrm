@@ -68,9 +68,9 @@ final readonly class EntityLifecycleOutboxPublisher
     /**
      * @param array{account_id: string, company_id: string, actor_id: ?string, active_role_id: ?string, traceparent: ?string, operation_id?: string} $context
      */
-    public function created(EntityRef $ref, array $context): OutboxPublishReceipt
+    public function created(EntityRef $ref, array $context, array $consumers = []): OutboxPublishReceipt
     {
-        return $this->publish(self::CREATED, $ref, [], $context);
+        return $this->publish(self::CREATED, $ref, [], $context, $consumers);
     }
 
     /**
@@ -141,7 +141,7 @@ final readonly class EntityLifecycleOutboxPublisher
      * @param array<string, mixed> $payload
      * @param array{account_id: string, company_id: string, actor_id: ?string, active_role_id: ?string, traceparent: ?string, operation_id?: string} $context
      */
-    public function publish(string $eventType, EntityRef $ref, array $payload, array $context): OutboxPublishReceipt
+    public function publish(string $eventType, EntityRef $ref, array $payload, array $context, array $consumers = []): OutboxPublishReceipt
     {
         if (! in_array($eventType, self::CANONICAL_EVENT_TYPES, true)) {
             throw self::invalid(sprintf('"%s" is not a canonical core.entity.*.v1 event.', $eventType));
@@ -181,7 +181,7 @@ final readonly class EntityLifecycleOutboxPublisher
             causationId: $context['operation_id'] ?? null,
         );
 
-        return $this->writer->write($this->connection(), $envelope);
+        return $this->writer->write($this->connection(), $envelope, $consumers);
     }
 
     /**

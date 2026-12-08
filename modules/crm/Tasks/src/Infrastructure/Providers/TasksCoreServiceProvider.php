@@ -22,6 +22,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Outbox\TaskDeadlineWakeupHandler;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories as Pg;
 use FlexCrm\Modules\Tasks\Infrastructure\StateMachine\TaskStateMachine;
 use Illuminate\Routing\Router;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Support\ServiceProvider;
 
 final class TasksCoreServiceProvider extends ServiceProvider
@@ -54,17 +55,21 @@ final class TasksCoreServiceProvider extends ServiceProvider
 
     public function boot(TenantSqlGuard $tenant, SqlGuardChain $guards): void
     {
-        foreach ([
-            'tsk_task_types', 'tsk_projects', 'tsk_stages', 'tsk_sprints', 'tsk_tasks', 'tsk_task_targets',
-            'tsk_task_coassignees', 'tsk_task_watchers', 'tsk_checklist_items', 'tsk_timers',
+        $tables = [
+            'tsk_task_types', 'tsk_stages', 'tsk_sprints', 'tsk_task_targets', 'tsk_task_watchers',
             'tsk_time_logs', 'tsk_user_performance_daily',
-        ] as $table) {
-            foreach (['tenant', 'tenant_queue'] as $connection) {
+        ];
+        foreach (TaskTable::cases() as $table) {
+            array_push($tables, ...$table->names());
+        }
+        foreach (['tenant', 'tenant_queue'] as $connection) {
+            foreach ($tables as $table) {
                 $tenant->register($connection, 'tasks', $table, 'company_id');
             }
+            foreach (TaskTable::Tasks->names() as $table) {
+                $guards->protectState($connection, 'tasks.'.$table, ['status']);
+            }
         }
-        $guards->protectState('tenant', 'tasks.tsk_tasks', ['status']);
-        $guards->protectState('tenant_queue', 'tasks.tsk_tasks', ['status']);
         TasksEndpointCatalog::registerCore($this->app->make(Router::class), $this->app);
     }
 }

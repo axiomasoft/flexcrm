@@ -174,6 +174,7 @@ final class TasksMcpAndFlsSecurityTest extends TestCase
         ];
 
         $conn = $this->createStub(ConnectionInterface::class);
+        $conn->method('scalar')->willReturn('tsk_tasks');
         $conn->method('select')->willReturnCallback(
             static function (string $query, array $bindings = []) use ($rows, $rlsActiveCompany): array {
                 if (str_contains($query, 'FROM tasks.tsk_tasks')) {
