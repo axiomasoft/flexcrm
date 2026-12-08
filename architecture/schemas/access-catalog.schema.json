@@ -4,6 +4,7 @@
   "title": "FlexCrmAccessCatalogManifest",
   "type": "object",
   "required": [
+    "$schema",
     "schema_version",
     "catalog_sha256",
     "epoch_tag",
@@ -12,7 +13,7 @@
     "presets"
   ],
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": { "const": "../schemas/access-catalog.schema.json" },
     "schema_version": { "type": "integer", "const": 1 },
     "catalog_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "epoch_tag": { "type": "string", "minLength": 1 },
@@ -52,7 +53,16 @@
           "requires_app_seat": { "type": "boolean" },
           "tariff_slot": { "type": ["string", "null"] },
           "supported_scopes": { "type": "array", "items": { "type": "string" } },
-          "fls_fields": { "type": "array", "items": { "type": "string" } },
+          "fls_fields": {
+            "oneOf": [
+              { "type": "array", "items": { "type": "string" } },
+              {
+                "type": "object",
+                "propertyNames": { "minLength": 1 },
+                "additionalProperties": { "type": "string", "minLength": 1 }
+              }
+            ]
+          },
           "legacy_aliases": { "type": "array", "items": { "type": "string" } }
         }
       }

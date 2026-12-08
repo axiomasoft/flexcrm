@@ -15,6 +15,7 @@ use FlexCrm\Modules\Access\Infrastructure\Console\CompileAccessCatalogCommand;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
+use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 
 final class PermissionCatalogCompilationPassTest extends TestCase
@@ -276,6 +277,38 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         }
         self::assertSame(['system.account_owner' => 'holding_all', 'system.company_admin' => 'company'], $seatScopes);
         self::assertSame($seatScopes + ['system.department_head' => 'own', 'system.employee' => 'own', 'system.external_collaborator' => 'own'], $placementScopes);
+    }
+
+    public function test_workspace_catalog_regenerates_the_published_manifest_and_runtime_cache(): void
+    {
+        $root = dirname(__DIR__, 5);
+        [$contributors, $ownership] = CompileAccessCatalogCommand::discoverFromWorkspace($root, strict: true);
+        $catalog = (new PermissionCatalogCompilationPass())->compile($contributors, $ownership);
+        $output = sys_get_temp_dir().'/access-catalog-'.bin2hex(random_bytes(6));
+        $phpPath = $output.'/access_catalog.php';
+        $jsonPath = $output.'/access-catalog.json';
+
+        try {
+            CompileAccessCatalogCommand::writeCatalogArtifacts($catalog, $phpPath, $jsonPath);
+
+            $manifestPath = $root.'/architecture/manifests/access-catalog.json';
+            $json = file_get_contents($jsonPath);
+            self::assertSame(file_get_contents($manifestPath), $json);
+            self::assertSame($catalog->toArray(), require $phpPath);
+            $manifest = json_decode($json, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('../schemas/access-catalog.schema.json', $manifest->{'$schema'});
+
+            $schema = json_decode(file_get_contents(dirname($manifestPath).'/'.$manifest->{'$schema'}), flags: JSON_THROW_ON_ERROR);
+            $validator = new Validator();
+            self::assertTrue($validator->validate($manifest, $schema)->isValid());
+
+            $manifest->permissions->{'construction.sites.view'}->fls_fields->internal_cost_cap_minor = false;
+            self::assertFalse($validator->validate($manifest, $schema)->isValid());
+        } finally {
+            @unlink($jsonPath);
+            @unlink($phpPath);
+            @rmdir($output);
+        }
     }
 
     public function test_legacy_task_keys_keep_the_owner_grant_and_reject_foreign_alias_claims(): void

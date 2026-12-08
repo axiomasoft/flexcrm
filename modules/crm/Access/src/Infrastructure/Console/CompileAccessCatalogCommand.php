@@ -86,7 +86,7 @@ final class CompileAccessCatalogCommand extends Command
                     $legacyDomains[] = $match[1];
                 }
             }
-            // Vertical permission domains follow their registered app slot (e.g. construction).
+            // Vertical permission domains follow their registered app slot.
             if (($mod['kind'] ?? '') === 'vertical'
                 && preg_match('/\Aapp:([a-z][a-z0-9_]*)\z/', (string) ($mod['tariff_slot'] ?? ''), $slot) === 1
                 && in_array('vert_'.$slot[1], $schemas, true)) {
@@ -292,7 +292,8 @@ final class CompileAccessCatalogCommand extends Command
         $phpContent = "<?php\n\ndeclare(strict_types=1);\n\nreturn ".var_export($payload, true).";\n";
 
         $canonicalizer = new JcsCanonicalizer();
-        $canonicalJson = $canonicalizer->canonicalizeValue($payload, zeroFloat: true);
+        $jsonPayload = ['$schema' => '../schemas/access-catalog.schema.json'] + $payload;
+        $canonicalJson = $canonicalizer->canonicalizeValue($jsonPayload, zeroFloat: true);
         $decodedCanonical = json_decode($canonicalJson, true, flags: JSON_THROW_ON_ERROR);
         $jsonContent = json_encode(
             $decodedCanonical,
