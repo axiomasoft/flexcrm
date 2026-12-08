@@ -8,7 +8,6 @@ use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
-use FlexChassis\Runtime\Tenancy\TenantTransactionRunner;
 use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeAdmission;
 use Illuminate\Console\Command;
@@ -26,11 +25,11 @@ use Tenant\Contracts\Verification\RuntimeConnectionVerifier;
 use Tenant\Data\Context\Selection;
 use Tenant\Exceptions\Context\ScopeRequired;
 use Tenant\Laravel\Http\ContextRequestBoundary;
+
 final class TenantRuntimeServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton(TenantTransactionRunner::class);
         $this->app->bind(CalendarCredentialRouting::class, CalendarCredentialAdmission::class);
         $this->app->singleton('tenant.decorate', static fn () => OrgScopeFacility::decorate(...));
         $this->app->singleton(QueueBoundaryFactory::class, static fn (Application $app) => new QueueBoundaryFactory(

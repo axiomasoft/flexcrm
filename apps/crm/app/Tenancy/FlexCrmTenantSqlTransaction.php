@@ -6,6 +6,7 @@ namespace App\Tenancy;
 
 use FlexChassis\Kernel\Database\IsolationLevel;
 use FlexChassis\Kernel\Database\TenantBindingMismatchException;
+use FlexChassis\Kernel\Database\TenantContextSwitchException;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
@@ -25,6 +26,7 @@ use PDO;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Laravel\Configuration\TenantOptions;
+use WeakMap;
 
 final readonly class FlexCrmTenantSqlTransaction
 {
@@ -38,6 +40,9 @@ final readonly class FlexCrmTenantSqlTransaction
 
     public function run(callable $fn, ?IsolationLevel $isolation = null): mixed
     {
+        /** @var WeakMap<ScopeContext, ActiveScopeFrame> $verifiedFrames */
+        static $verifiedFrames = new WeakMap();
+
         $context = $this->runtime->current()->context;
         $scope = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
         if (!$scope instanceof ActiveScopeFrame || $context != $scope->isolation
@@ -65,7 +70,14 @@ final readonly class FlexCrmTenantSqlTransaction
 
         $activeContext = $this->guard->activeContextOrNull($connection);
         if ($activeContext !== null) {
-            $nestedContext = $this->buildScopeContext($scope, $activeContext->visibleScopeIds);
+            $rootFrame = $verifiedFrames[$activeContext] ?? null;
+            if ($rootFrame !== null && $rootFrame != $scope) {
+                throw new TenantContextSwitchException('Cannot switch tenant scope inside an open CRM transaction.');
+            }
+            // Reuse vertical access computed at entry. Other transaction owners supply their own kernel context.
+            $nestedContext = $rootFrame !== null
+                ? $activeContext
+                : $this->buildScopeContext($scope, $activeContext->visibleScopeIds);
 
             return TenantSqlTransaction::run(
                 $connection,
@@ -80,7 +92,14 @@ final readonly class FlexCrmTenantSqlTransaction
         return TenantSqlTransaction::run(
             $connection,
             null,
-            fn (ConnectionInterface $db, ScopeContext $ctx): mixed => $this->guard->within($connection, $ctx, static fn (): mixed => $fn($connection)),
+            function (ConnectionInterface $db, ScopeContext $ctx) use ($verifiedFrames, $scope, $connection, $fn): mixed {
+                $verifiedFrames[$ctx] = $scope;
+                try {
+                    return $this->guard->within($connection, $ctx, static fn (): mixed => $fn($connection));
+                } finally {
+                    unset($verifiedFrames[$ctx]);
+                }
+            },
             $isolation,
             customInitializer: fn (PDO $pdo): array => $this->initialize($pdo, $scope, $preResolvedEntitlements),
         );
