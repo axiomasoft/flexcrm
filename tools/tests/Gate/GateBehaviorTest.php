@@ -168,13 +168,102 @@ final class GateBehaviorTest extends TestCase
         $started = hrtime(true);
         [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'locate', 'TenantSqlTransaction']), ['ctx locate failed']);
         self::assertSame(0, $status, $err);
-        self::assertNotEmpty(json_decode($out, true, 512, JSON_THROW_ON_ERROR)['matches']);
+        self::assertLessThanOrEqual(2560, strlen($out));
+        $symbol = json_decode($out, true, flags: JSON_THROW_ON_ERROR)['matches'][0];
+        self::assertSame('packages/kernel/src/Database/TenantSqlTransaction.php', $symbol['path']);
+        self::assertSame('FlexChassis\\Kernel\\Database\\TenantSqlTransaction', $symbol['name']);
         self::assertLessThan(40_000_000, hrtime(true) - $started);
         $started = hrtime(true);
         [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'slice', 'wire', '--compact']), ['ctx slice failed']);
         self::assertSame(0, $status, $err);
         self::assertLessThanOrEqual(12288, strlen($out));
         self::assertLessThan(150_000_000, hrtime(true) - $started);
+    }
+
+    public function testCtxRanksExactOwnersAndFallsBackWhenAstEvidenceIsUnusable(): void
+    {
+        $repo = $this->temp;
+        foreach (['tools/bin', 'architecture/manifests', 'architecture/generated/ast-facts', 'packages/kernel/src/Database',
+            'packages/kernel/tests/Unit', 'contracts/_shared'] as $dir) {
+            mkdir("$repo/$dir", 0700, true);
+        }
+        foreach (['ctx', 'workspace'] as $script) {
+            copy(ROOT."/tools/bin/$script", "$repo/tools/bin/$script");
+        }
+        $file = 'packages/kernel/src/Database/TenantSqlTransaction.php';
+        copy(ROOT.'/'.$file, "$repo/$file");
+        copy(ROOT.'/packages/kernel/composer.json', "$repo/packages/kernel/composer.json");
+        foreach (['modules', 'data-ownership'] as $manifest) {
+            copy(ROOT."/architecture/manifests/$manifest.json", "$repo/architecture/manifests/$manifest.json");
+        }
+        foreach (CELLS as $cell) {
+            mkdir("$repo/apps/$cell", 0700, true);
+            copy(ROOT."/apps/$cell/service.json", "$repo/apps/$cell/service.json");
+        }
+        $service = json("$repo/apps/central/service.json");
+        $service['rest_prefixes'][] = '/test/TenantSqlTransaction';
+        writeJson("$repo/apps/central/service.json", $service);
+        touch("$repo/contracts/_shared/TenantSqlTransaction.json");
+        touch("$repo/packages/kernel/tests/Unit/TenantSqlTransactionTest.php");
+        self::assertSame(0, run(['git', 'init', '-q', $repo])[0]);
+        self::assertSame(0, run(['git', 'add', '.'], $repo)[0]);
+        self::assertSame(0, run(['git', '-c', 'user.name=Context test', '-c', 'user.email=test@example.invalid',
+            '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture'], $repo)[0]);
+        [$status, $out] = $this->cli(['-r', 'require "tools/bin/workspace"; echo json_encode(\FlexCrm\Gate\sourceFacts("HEAD"));'], cwd: $repo);
+        self::assertSame(0, $status);
+        $hashes = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+        $locate = function (string $query, bool $slice = false) use ($repo): array {
+            $args = $slice ? ['slice', $query, '--compact'] : ['locate', $query];
+            [$status, $out, $err] = $this->cli(["$repo/tools/bin/ctx", ...$args], cwd: $repo);
+            self::assertSame(0, $status, $err);
+            self::assertLessThanOrEqual($slice ? 12288 : 2560, strlen($out));
+            return json_decode($out, true, flags: JSON_THROW_ON_ERROR);
+        };
+        $factFile = static fn (string $cell): string => "$repo/architecture/generated/ast-facts/$cell.json";
+        $symbol = 'FlexChassis\\Kernel\\Database\\TenantSqlTransaction';
+        foreach (CELLS as $cell) {
+            $rows = [];
+            if ($cell === 'central') {
+                $rows[] = ['symbol' => $symbol, 'path' => $file, 'line' => 20];
+                // More competing exact short names than a locate response can fit.
+                foreach (range(1, 25) as $i) {
+                    $rows[] = ['symbol' => "Example\\Part$i\\Identity", 'path' => $file, 'line' => $i];
+                }
+            }
+            writeJson($factFile($cell), ['schema_version' => 'flexcrm.ast-facts.v2', 'cell' => $cell,
+                'coverage' => ['status' => 'complete', 'scanned_php_files' => 1], 'source_sha256' => $hashes[$cell],
+                'facts' => ['call_edges' => $rows]]);
+        }
+        $owner = $locate('Identity')['matches'][0];
+        self::assertSame(['Identity', 'modules/central/Identity', 'central'], [$owner['name'], $owner['module_root'], $owner['cell']]);
+        self::assertSame('tier1_ast_fact', $locate($symbol)['matches'][0]['evidence_tier']);
+        self::assertSame(['tier1_ast_fact', 'tier2_contract_schema', 'tier3_manifest_policy', 'tier4_test_invariant', 'tier5_doc_adr'],
+            array_values(array_unique(array_column($locate('TenantSqlTransaction', true)['matches'], 'evidence_tier'))));
+
+        $fact = json($factFile('central'));
+        writeJson($factFile('central'), array_replace($fact, ['source_sha256' => str_repeat('0', 64)]));
+        unlink($factFile('feed'));
+        writeJson($factFile('files'), array_replace(json($factFile('files')), ['coverage' => ['status' => 'partial']]));
+        $result = $locate('TenantSqlTransaction');
+        self::assertSame(['central'], $result['ast_facts_stale']);
+        self::assertSame(['feed'], $result['ast_facts_missing']);
+        self::assertSame(['files'], $result['ast_facts_incomplete']);
+        $mapped = $result['matches'][0];
+        self::assertSame([$symbol, $file, 'packages/kernel/composer.json', 'composer_psr4'],
+            [$mapped['name'], $mapped['path'], $mapped['manifest'], $mapped['source']]);
+        self::assertArrayNotHasKey('line', $mapped);
+        self::assertSame($owner, $locate('modules/central/Identity')['matches'][0]);
+
+        writeJson($factFile('central'), $fact);
+        file_put_contents("$repo/$file", "\n", FILE_APPEND);
+        $result = $locate('TenantSqlTransaction');
+        self::assertSame(['central'], $result['ast_facts_worktree_changes']);
+        self::assertSame($mapped, $result['matches'][0]);
+
+        rename("$repo/.git", "$repo/archived-git");
+        $result = $locate($symbol);
+        self::assertContains('central', $result['ast_facts_unverified']);
+        self::assertSame($mapped, $result['matches'][0]);
     }
 
     public function testCtxSliceFindsPackageTestsInBothSuites(): void

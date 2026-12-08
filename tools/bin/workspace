@@ -139,34 +139,50 @@ function cellContractRoots(string $cell): array
         : ["contracts/$cell"];
 }
 
-function sourceFacts(string $revision): array
+/** @return array<string, string> repository path => Git blob ID */
+function sourceTree(string $revision): array
 {
     requireThat(preg_match('/\A(?:HEAD|[a-f0-9]{40})\z/', $revision) === 1, 'Invalid tree revision');
-    $roots = [];
-    foreach (CELLS as $cell) {
-        $roots[$cell] = cellRoots($cell);
-    }
     $tree = checked(['git', 'ls-tree', '-rz', $revision, '--', 'apps', 'modules', 'packages', 'architecture/manifests', 'contracts']);
-    $records = array_fill_keys(CELLS, []);
+    $blobs = [];
     foreach (explode("\0", $tree) as $entry) {
         if ($entry === '') {
             continue;
         }
         requireThat(preg_match('/\A\d+ blob ([a-f0-9]{40,64})\t(.+)\z/s', $entry, $match) === 1, 'Invalid tree entry');
         [, $blob, $path] = $match;
-        // Test suites, platform lockfiles and generated facts are independent of the analyzed sources.
         if (str_contains($path, '/tests/') || str_ends_with($path, '/composer.lock')) {
             continue;
         }
-        foreach ($roots as $cell => $paths) {
-            $shared = preg_match('~\A(?:packages|architecture/manifests|contracts/_shared)/~', $path) === 1;
-            foreach (array_merge($paths, cellContractRoots($cell)) as $root) {
-                if (str_starts_with($path, $root.'/')) {
-                    $shared = true;
+        $blobs[$path] = $blob;
+    }
+    return $blobs;
+}
+
+function sourceFacts(string $revision): array
+{
+    return cellSourceHashes(sourceTree($revision));
+}
+
+/** @param array<string, string> $blobs */
+function cellSourceHashes(array $blobs): array
+{
+    $owners = ['packages' => CELLS, 'architecture/manifests' => CELLS, 'contracts/_shared' => CELLS];
+    foreach (CELLS as $cell) {
+        foreach (array_merge(cellRoots($cell), cellContractRoots($cell)) as $root) {
+            $owners[$root][] = $cell;
+        }
+    }
+    $records = array_fill_keys(CELLS, []);
+    foreach ($blobs as $path => $blob) {
+        // A cell's module roots lie under its own module directory or under the separately owned verticals.
+        for ($slash = strpos($path, '/'); $slash !== false; $slash = strpos($path, '/', $slash + 1)) {
+            $root = substr($path, 0, $slash);
+            if (isset($owners[$root])) {
+                foreach ($owners[$root] as $cell) {
+                    $records[$cell][$path] = $blob;
                 }
-            }
-            if ($shared) {
-                $records[$cell][$path] = $blob;
+                break;
             }
         }
     }
