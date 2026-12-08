@@ -139,6 +139,41 @@
             ]
         },
         {
+            "id": "Settings",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Settings",
+            "namespace": "FlexCrm\\Modules\\Settings",
+            "depends_on": [
+                "Organization"
+            ],
+            "owns_schemas": [
+                "settings"
+            ],
+            "owns_prefixes": [
+                "setting_definitions",
+                "setting_overrides",
+                "encrypted_secret_values"
+            ]
+        },
+        {
+            "id": "EntityDirectory",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/EntityDirectory",
+            "namespace": "FlexCrm\\Modules\\EntityDirectory",
+            "depends_on": [],
+            "owns_schemas": [
+                "entities"
+            ],
+            "owns_prefixes": [
+                "entity_type_catalog",
+                "entity_relations",
+                "search_documents",
+                "idempotency_keys"
+            ]
+        },
+        {
             "id": "Access",
             "cell": "crm",
             "kind": "core",
@@ -231,6 +266,24 @@
             ]
         },
         {
+            "id": "SavedViews",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/SavedViews",
+            "namespace": "FlexCrm\\Modules\\SavedViews",
+            "depends_on": [
+                "Access"
+            ],
+            "owns_schemas": [
+                "views"
+            ],
+            "owns_prefixes": [
+                "saved_views",
+                "saved_view_shares",
+                "saved_view_pins"
+            ]
+        },
+        {
             "id": "Tasks",
             "cell": "crm",
             "kind": "core",
@@ -239,7 +292,8 @@
             "depends_on": [
                 "Organization",
                 "Access",
-                "Sales"
+                "Sales",
+                "SavedViews"
             ],
             "owns_schemas": [
                 "tasks"
@@ -248,6 +302,43 @@
                 "tsk_",
                 "sys_saved_view",
                 "sys_wakeups"
+            ]
+        },
+        {
+            "id": "Projects",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Projects",
+            "namespace": "FlexCrm\\Modules\\Projects",
+            "depends_on": [
+                "Tasks"
+            ],
+            "owns_schemas": [
+                "projects"
+            ],
+            "owns_prefixes": [
+                "projects",
+                "project_members",
+                "project_department_bindings",
+                "project_entity_links",
+                "outbox_events"
+            ]
+        },
+        {
+            "id": "Boards",
+            "cell": "crm",
+            "kind": "core",
+            "path": "modules/crm/Boards",
+            "namespace": "FlexCrm\\Modules\\Boards",
+            "depends_on": [],
+            "owns_schemas": [
+                "boards"
+            ],
+            "owns_prefixes": [
+                "boards",
+                "board_columns",
+                "board_card_positions",
+                "entity_dependencies"
             ]
         },
         {
@@ -260,7 +351,8 @@
                 "Organization",
                 "Access",
                 "Tasks",
-                "Workflows"
+                "Workflows",
+                "EntityDirectory"
             ],
             "owns_schemas": [
                 "smart_process",
@@ -321,7 +413,8 @@
                 "Organization",
                 "Access",
                 "Sales",
-                "Tasks"
+                "Tasks",
+                "SavedViews"
             ],
             "owns_schemas": [
                 "calendar",
@@ -424,6 +517,25 @@
                 "cns_"
             ],
             "deptrac_isolated_layer": "Vertical_Construction_Internal",
+            "in_tx_port_allowed": false
+        },
+        {
+            "id": "Hospitality",
+            "cell": "crm",
+            "kind": "vertical",
+            "tariff_slot": "app:hospitality",
+            "path": "modules/verticals/Hospitality",
+            "namespace": "FlexCrm\\Verticals\\Hospitality",
+            "depends_on": [
+                "VerticalHost"
+            ],
+            "owns_schemas": [
+                "vert_hospitality"
+            ],
+            "owns_prefixes": [
+                "htl_"
+            ],
+            "deptrac_isolated_layer": "Vertical_Hospitality_Internal",
             "in_tx_port_allowed": false
         },
         {
