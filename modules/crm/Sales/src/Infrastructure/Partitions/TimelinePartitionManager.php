@@ -15,7 +15,7 @@ final class TimelinePartitionManager
     public function detach(Connection $maintenance, Connection $ddl, DateTimeImmutable $month, string $resource, string $incarnation, string $generation): void
     {
         $utc = new DateTimeZone('UTC');
-        $cutoff = new DateTimeImmutable('first day of this month 00:00:00', $utc)->modify('-36 months');
+        $cutoff = (new DateTimeImmutable('first day of this month 00:00:00', $utc))->modify('-36 months');
         if ($month->getTimezone()->getName() !== 'UTC' || $month->format('d H:i:s.u') !== '01 00:00:00.000000' || $month >= $cutoff) {
             throw new LogicException('Detach requires an expired UTC calendar month.');
         }

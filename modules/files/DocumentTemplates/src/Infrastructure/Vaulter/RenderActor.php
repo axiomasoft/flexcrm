@@ -32,6 +32,6 @@ final class RenderActor extends User
             throw DocumentTemplatesProblems::fromCode('render_access_denied', 403);
         }
 
-        return new self()->forceFill(['id' => $scope->actorId]);
+        return (new self())->forceFill(['id' => $scope->actorId]);
     }
 }

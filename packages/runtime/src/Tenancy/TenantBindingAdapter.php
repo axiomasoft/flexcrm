@@ -47,7 +47,7 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
         $access = $this->validatedAccess($input);
         try {
             $pdo = $this->connect === null
-                ? new PostgresConnector()->connect($access->route)
+                ? (new PostgresConnector())->connect($access->route)
                 : ($this->connect)($access->route);
         } catch (Throwable) {
             throw new BindingMismatch();
@@ -157,7 +157,7 @@ final readonly class TenantBindingAdapter implements RuntimeConnectionVerifier, 
         unset($signed['signature']);
 
         try {
-            $json = new JcsCanonicalizer()->canonicalize(json_encode($signed, JSON_THROW_ON_ERROR), zeroFloat: true);
+            $json = (new JcsCanonicalizer())->canonicalize(json_encode($signed, JSON_THROW_ON_ERROR), zeroFloat: true);
         } catch (Throwable) {
             throw new BindingMismatch();
         }

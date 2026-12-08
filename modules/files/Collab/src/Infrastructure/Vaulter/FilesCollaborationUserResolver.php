@@ -33,6 +33,6 @@ final readonly class FilesCollaborationUserResolver implements HostUserResolver
             return null;
         }
 
-        return new CollaborationUser()->forceFill(['id' => $principal->id]);
+        return (new CollaborationUser())->forceFill(['id' => $principal->id]);
     }
 }

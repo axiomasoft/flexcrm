@@ -26,6 +26,6 @@ final readonly class NodeCapabilitiesController
             throw new NotFoundHttpException();
         }
 
-        return new JsonResource(['abilities' => $this->access->abilitiesFor($actor, $target)])->response($request);
+        return (new JsonResource(['abilities' => $this->access->abilitiesFor($actor, $target)]))->response($request);
     }
 }
