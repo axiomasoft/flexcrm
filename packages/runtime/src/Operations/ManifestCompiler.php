@@ -641,8 +641,18 @@ final readonly class ManifestCompiler
                 throw new RuntimeException(sprintf('Unable to create vertical cache directory "%s".', $cacheDir));
             }
             $phpCode = "<?php\n\ndeclare(strict_types=1);\n\nreturn ".$this->exportPhpValue($compiledPayload, 0).";\n";
-            if (file_put_contents($outputCachePath, $phpCode) === false) {
-                throw new RuntimeException(sprintf('Unable to write vertical registry cache "%s".', $outputCachePath));
+            $temporary = $outputCachePath.'.'.bin2hex(random_bytes(12)).'.tmp';
+            try {
+                if (file_put_contents($temporary, $phpCode) !== strlen($phpCode) || !rename($temporary, $outputCachePath)) {
+                    throw new RuntimeException(sprintf('Unable to write vertical registry cache "%s".', $outputCachePath));
+                }
+            } finally {
+                if (is_file($temporary)) {
+                    unlink($temporary);
+                }
+            }
+            if (function_exists('opcache_invalidate')) {
+                opcache_invalidate($outputCachePath, true);
             }
         }
 

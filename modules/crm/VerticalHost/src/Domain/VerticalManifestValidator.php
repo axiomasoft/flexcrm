@@ -40,13 +40,14 @@ final readonly class VerticalManifestValidator
 
         foreach (['feature_flags', 'quota_metrics'] as $key) {
             foreach ($manifest[$key] ?? [] as $value) {
-                if (!str_starts_with($value, 'vert.'.$slug.'.')) {
+                if (!str_starts_with($value, $slug.'.') && !str_starts_with($value, 'vert.'.$slug.'.')) {
                     throw new InvalidArgumentException('Vertical feature or quota namespace is invalid.');
                 }
             }
         }
+        $legacyToolPrefix = str_replace('_', '', $slug).'.';
         foreach ($manifest['mcp_tools'] as $tool) {
-            if (!str_starts_with($tool, str_replace('_', '', $slug).'.')) {
+            if (!str_starts_with($tool, $slug.'_') && !str_starts_with($tool, $legacyToolPrefix)) {
                 throw new InvalidArgumentException('Vertical MCP tool namespace is invalid.');
             }
         }

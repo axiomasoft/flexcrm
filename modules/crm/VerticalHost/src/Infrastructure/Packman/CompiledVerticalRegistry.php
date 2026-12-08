@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Packman;
 
+use Closure;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry;
 use FlexCrm\Sdk\Verticals\VerticalModule;
 use RuntimeException;
@@ -23,10 +24,12 @@ final readonly class CompiledVerticalRegistry implements VerticalRegistry
     /**
      * @param array<string, array<string, mixed>> $manifestsBySlug
      * @param iterable<VerticalModule> $taggedModules
+     * @param (Closure(class-string<VerticalModule>): object)|null $resolveNative
      */
     public function __construct(
         array $manifestsBySlug = [],
         iterable $taggedModules = [],
+        private ?Closure $resolveNative = null,
     ) {
         $this->manifestsBySlug = $manifestsBySlug;
 
@@ -39,9 +42,10 @@ final readonly class CompiledVerticalRegistry implements VerticalRegistry
 
     /**
      * @param iterable<VerticalModule> $taggedModules
+     * @param (Closure(class-string<VerticalModule>): object)|null $resolveNative
      */
     #[\NoDiscard]
-    public static function fromCacheFile(string $cacheFilePath, iterable $taggedModules = []): self
+    public static function fromCacheFile(string $cacheFilePath, iterable $taggedModules = [], ?Closure $resolveNative = null): self
     {
         if (! is_file($cacheFilePath)) {
             throw new RuntimeException(sprintf('Compiled vertical cache file "%s" does not exist.', $cacheFilePath));
@@ -62,7 +66,7 @@ final readonly class CompiledVerticalRegistry implements VerticalRegistry
             }
         }
 
-        return new self($manifests, $taggedModules);
+        return new self($manifests, $taggedModules, $resolveNative);
     }
 
     #[\NoDiscard]
@@ -80,6 +84,22 @@ final readonly class CompiledVerticalRegistry implements VerticalRegistry
     #[\NoDiscard]
     public function resolveModule(string $slug): ?VerticalModule
     {
-        return $this->modulesBySlug[$slug] ?? null;
+        if (isset($this->modulesBySlug[$slug])) {
+            return $this->modulesBySlug[$slug];
+        }
+        $manifest = $this->manifestsBySlug[$slug] ?? null;
+        if ($this->resolveNative === null || ($manifest['delivery_tier'] ?? null) !== 'native_vertical') {
+            return null;
+        }
+        $class = $manifest['php_entrypoints']['module_class'] ?? null;
+        if (!is_string($class) || !is_subclass_of($class, VerticalModule::class)) {
+            throw new RuntimeException(sprintf('Invalid native module class for vertical "%s".', $slug));
+        }
+        $module = ($this->resolveNative)($class);
+        if (!$module instanceof VerticalModule || $module->slug() !== $slug) {
+            throw new RuntimeException(sprintf('Resolved native module disagrees with vertical "%s".', $slug));
+        }
+
+        return $module;
     }
 }

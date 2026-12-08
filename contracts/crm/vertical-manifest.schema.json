@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.flexcrm.internal/crm-core/v1/vertical-manifest.schema.json",
   "title": "VerticalHostManifest",
-  "description": "Declarative manifest validated by crm-core VerticalHost during module registration and CI gate checks. Requires explicit SemVer version and rls_posture='enable_force_rls', composition over inheritance (distinct contract_class implementing VerticalModuleContract and extension_plugin_class implementing Packman ExtensionPlugin), slug-derived schema_name ('vert_<slug>'), schema_set_name ('vert-<kebab-slug>'), tariff_slot ('app:<slug>'), and rest_prefix ('/api/v1/apps/<kebab-slug>'), namespace-owned permissions/feature_flags/quota_metrics/2-segment MCP tools (collision-checked against core and sibling verticals at registration), and zero_runtime_ddl = true (all vertical DDL ships strictly via SchemaSet / cp_fleet_migrations; live PG RLS posture is verified independently by V4/V5).",
+  "description": "Declarative manifest validated by crm-core VerticalHost during module registration and CI gate checks. Requires explicit SemVer version and rls_posture='enable_force_rls', composition over inheritance (distinct contract_class implementing VerticalModuleContract and extension_plugin_class implementing Packman ExtensionPlugin), slug-derived schema_name ('vert_<slug>'), schema_set_name ('vert-<kebab-slug>'), tariff_slot ('app:<slug>'), and rest_prefix ('/api/v1/apps/<kebab-slug>'), namespace-owned permissions/feature_flags/quota_metrics/slug-prefixed MCP tools (collision-checked against core and sibling verticals at registration), and zero_runtime_ddl = true (all vertical DDL ships strictly via SchemaSet / cp_fleet_migrations; live PG RLS posture is verified independently by V4/V5).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -85,20 +85,20 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^vert\\.[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "pattern": "^(?:vert\\.)?[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
         "maxLength": 120
       },
-      "description": "Tariffler Class A feature flags strictly under vert.<slug>.* namespace."
+      "description": "Tariffler Class A feature flags owned by <slug>.* or the legacy vert.<slug>.* namespace."
     },
     "quota_metrics": {
       "type": "array",
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^vert\\.[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
+        "pattern": "^(?:vert\\.)?[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]+)+$",
         "maxLength": 120
       },
-      "description": "Tariffler quota metric keys strictly under vert.<slug>.* namespace."
+      "description": "Tariffler quota metric keys owned by <slug>.* or the legacy vert.<slug>.* namespace."
     },
     "permissions": {
       "type": "array",
@@ -117,9 +117,9 @@
       "items": {
         "type": "string",
         "maxLength": 64,
-        "pattern": "^[a-z][a-z0-9]{1,15}\\.[a-z][a-z0-9_]{2,47}$"
+        "pattern": "^[a-z][a-z0-9]{1,15}[._][a-z][a-z0-9_]{2,47}$"
       },
-      "description": "Strict 2-segment canonical MCP tools (<slug>.<verb>_<noun>) contributed by this vertical to ai-gateway CanonicalToolRegistry; prefix ownership and non-collision verified at registration."
+      "description": "Slug-prefixed MCP tools (<slug>_<verb>_<noun> or the legacy <slug>.<verb>_<noun>) contributed by this vertical to ai-gateway CanonicalToolRegistry; prefix ownership and non-collision verified at registration."
     },
     "drive_profiles": {
       "type": "array",

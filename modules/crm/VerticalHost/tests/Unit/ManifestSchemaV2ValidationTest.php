@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCrm\Modules\VerticalHost\Domain\VerticalManifestValidator;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -45,6 +47,50 @@ final class ManifestSchemaV2ValidationTest extends TestCase
             rmdir($this->tempDir);
         }
         parent::tearDown();
+    }
+
+    #[Test]
+    public function constructionLegacySchemaAcceptsPublishedAndPreviouslySupportedNames(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $published = json_decode((string) file_get_contents($root.'/modules/verticals/Construction/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+        $previous = $published;
+        $previous['feature_flags'] = ['vert.construction.feature'];
+        $previous['quota_metrics'] = ['vert.construction.limit'];
+        $previous['mcp_tools'] = ['construction.list_objects'];
+
+        // The shared schema calls the CRM cell "crm", while the v1 CRM schema calls it "crm-core".
+        // Omit that optional legacy spelling when testing the shared identifier grammar.
+        unset($published['owner_cell'], $previous['owner_cell']);
+        foreach (['crm', '_shared'] as $directory) {
+            $validator = new VerticalManifestValidator((string) file_get_contents($root.'/contracts/'.$directory.'/vertical-manifest.schema.json'));
+            self::assertSame('construction', $validator->validate($published)->slug);
+            self::assertSame('construction', $validator->validate($previous)->slug);
+        }
+    }
+
+    #[Test]
+    #[DataProvider('invalidLegacyNames')]
+    public function constructionLegacyNamespacesRejectForeignAndMalformedNames(string $field, string $value): void
+    {
+        $root = dirname(__DIR__, 5);
+        $manifest = json_decode((string) file_get_contents($root.'/modules/verticals/Construction/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+        $manifest[$field] = [$value];
+        $validator = new VerticalManifestValidator((string) file_get_contents($root.'/contracts/crm/vertical-manifest.schema.json'));
+        $this->expectException(InvalidArgumentException::class);
+        $validator->validate($manifest);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function invalidLegacyNames(): array
+    {
+        return [
+            'foreign features' => ['feature_flags', 'sales.core.enabled'],
+            'foreign legacy quota' => ['quota_metrics', 'vert.sales.objects.limit'],
+            'empty nested segment' => ['quota_metrics', 'construction..limit'],
+            'foreign tool' => ['mcp_tools', 'constructionx_list_objects'],
+            'nested tool' => ['mcp_tools', 'construction.list.objects'],
+        ];
     }
 
     #[Test]

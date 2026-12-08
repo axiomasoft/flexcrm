@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
+use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry as SdkVerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalManifestValidator;
 use FlexCrm\Modules\VerticalHost\Domain\ZeroRuntimeDdlGuard;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Foundation\Application;
@@ -22,12 +24,10 @@ final class VerticalHostServiceProvider extends ServiceProvider
         ZeroRuntimeDdlGuard::assertConfiguration(
             config('packman.schema', []), config('packman.modules', []), config('verticals', []),
         );
-        if (config('verticals.manifests', []) !== []) {
-            $this->app->bind(ContextResolverInterface::class, VerticalPackmanContext::class);
-            $this->app->register(PackmanServiceProvider::class);
-            $this->app->register(SchemaServiceProvider::class);
-            $this->app->register(ModulesServiceProvider::class);
-        }
+        $this->app->bind(ContextResolverInterface::class, VerticalPackmanContext::class);
+        $this->app->register(PackmanServiceProvider::class);
+        $this->app->register(SchemaServiceProvider::class);
+        $this->app->register(ModulesServiceProvider::class);
         $this->app->singleton(VerticalManifestValidator::class, static fn (Application $app): VerticalManifestValidator =>
             new VerticalManifestValidator((string) file_get_contents($app->basePath('../../contracts/crm/vertical-manifest.schema.json'))));
         $this->app->singleton(VerticalRegistry::class, static function (Application $app): VerticalRegistry {
@@ -36,15 +36,21 @@ final class VerticalHostServiceProvider extends ServiceProvider
             }
 
             return new VerticalRegistry(VerticalRegistryArtifact::read(
-                $app->bootstrapPath('cache/modules.php'), config('verticals.manifests'), config('verticals.reserved', []),
+                $app->basePath(config('packman.modules.cache_path', 'bootstrap/cache/modules.php')),
+                config('verticals.manifests'), config('verticals.reserved', []),
             ), $app);
+        });
+        $this->app->singleton(SdkVerticalRegistry::class, static function (Application $app): SdkVerticalRegistry {
+            $cache = $app->basePath(config('packman.modules.cache_path', 'bootstrap/cache/modules.php'));
+
+            return CompiledVerticalRegistry::fromCacheFile(dirname($cache).'/verticals.php', resolveNative: $app->make(...));
         });
     }
 
     public function boot(): void
     {
         $this->loadRoutesFrom(__DIR__.'/../Presentation/Http/Routes/api.php');
-        if ($this->app->runningInConsole() && config('verticals.manifests', []) !== []) {
+        if ($this->app->runningInConsole()) {
             $this->app->make(Dispatcher::class)->listen(CommandFinished::class, VerticalRegistryListener::class);
         }
     }

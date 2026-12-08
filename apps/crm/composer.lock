@@ -2843,7 +2843,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/verticals/Construction",
-                "reference": "5b9796fae44cf5152b8d08d85483e7360ba4f051"
+                "reference": "c991c1e1a24f0268e682957ac0a38cfbd8469b52"
             },
             "require": {
                 "axiomasoft/flex-kernel": "1.0.0",
@@ -2851,7 +2851,12 @@
                 "brick/math": "^1.0",
                 "php": "^8.6"
             },
-            "type": "library",
+            "type": "packman-module",
+            "extra": {
+                "packman": {
+                    "module": "FlexCrm\\Verticals\\Construction\\Domain\\ConstructionVerticalModule"
+                }
+            },
             "autoload": {
                 "psr-4": {
                     "FlexCrm\\Verticals\\Construction\\": "src/"

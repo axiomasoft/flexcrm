@@ -19,6 +19,7 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\ResolvedPlacement;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 use FlexCrm\Sdk\Verticals\VerticalModule;
+use Illuminate\Support\ServiceProvider;
 use Packman\Context\Contracts\ContextScopeInterface;
 use Packman\Modules\Contracts\Definition\ModuleRegistrar;
 use Packman\Modules\Contracts\Entities\EntityRegistry;
@@ -140,7 +141,7 @@ final readonly class PackmanVerticalAdapter
             $moduleClass = is_string($entrypoints['module_class'] ?? null) && $entrypoints['module_class'] !== ''
                 ? $entrypoints['module_class']
                 : null;
-            if ($moduleClass !== null && (class_exists($moduleClass) || interface_exists($moduleClass))) {
+            if ($moduleClass !== null && is_subclass_of($moduleClass, ServiceProvider::class)) {
                 $providersToRegister[] = $moduleClass;
             }
 
