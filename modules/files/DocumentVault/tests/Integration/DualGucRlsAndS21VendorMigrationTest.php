@@ -153,6 +153,32 @@ final class DualGucRlsAndS21VendorMigrationTest extends TestCase
     }
 
     #[Group('live-postgres')]
+    public function testScanRequestPoliciesUseTheTenantOfTheReferencedObligation(): void
+    {
+        $dsn = getenv('FILES_RLS_TEST_DSN') ?: throw new RuntimeException('Set FILES_RLS_TEST_DSN to an isolated migrated PG 19 database.');
+        $db = new \PDO($dsn, 'office_files_runtime', getenv('FILES_RLS_TEST_PASSWORD') ?: null);
+        $foreignKey = $db->query(<<<'SQL'
+            SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint
+             WHERE conrelid = 'files.v_scan_requests'::regclass AND contype = 'f'
+               AND confrelid = 'files.v_scan_obligations'::regclass
+            SQL)->fetchColumn();
+        self::assertStringContainsString('FOREIGN KEY (obligation_id)', $foreignKey);
+        $policies = $db->query(<<<'SQL'
+            SELECT cmd, qual, with_check FROM pg_catalog.pg_policies
+             WHERE schemaname = 'files' AND tablename = 'v_scan_requests' AND 'office_files_runtime' = ANY(roles)
+               AND permissive = 'PERMISSIVE' ORDER BY cmd
+            SQL)->fetchAll(\PDO::FETCH_ASSOC);
+        self::assertSame(['DELETE', 'INSERT', 'SELECT', 'UPDATE'], array_column($policies, 'cmd'));
+        foreach ($policies as $policy) {
+            foreach (array_filter([$policy['qual'], $policy['with_check']]) as $predicate) {
+                self::assertStringContainsString('v_scan_obligations', $predicate);
+                self::assertStringContainsString('obligation_id', $predicate);
+                self::assertStringContainsString('tenant_id', $predicate);
+            }
+        }
+    }
+
+    #[Group('live-postgres')]
     public function testCompanyBSeesNoVaulterRowsOwnedByCompanyA(): void
     {
         $dsn = getenv('FILES_RLS_TEST_DSN') ?: throw new RuntimeException('Set FILES_RLS_TEST_DSN to an isolated migrated PG 19 database.');

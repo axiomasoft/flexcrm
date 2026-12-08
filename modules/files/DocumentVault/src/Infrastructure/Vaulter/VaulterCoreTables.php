@@ -31,6 +31,7 @@ final class VaulterCoreTables
         'v_outbox_deliveries' => [['outbox_seq', 'v_outbox', 'outbox_seq']],
         'v_blob_references' => [['blob_id', 'v_blobs', 'id']],
         'v_file_revision_blobs' => [['file_revision_id', 'v_file_revisions', 'id'], ['blob_id', 'v_blobs', 'id']],
+        'v_scan_requests' => [['obligation_id', 'v_scan_obligations', 'id']],
         'v_upload_parts' => [['upload_session_id', 'v_upload_sessions', 'id']],
         'v_document_payloads' => [['document_id', 'v_documents', 'id']],
         'v_document_sync_states' => [['document_id', 'v_documents', 'id']],
