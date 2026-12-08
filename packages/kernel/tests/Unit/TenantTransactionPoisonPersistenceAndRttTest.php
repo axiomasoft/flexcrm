@@ -17,11 +17,14 @@ use FlexChassis\Kernel\Tests\Support\FakePdo;
 use FlexChassis\Kernel\Tests\Support\FakePgConnection;
 use Generator;
 use Illuminate\Contracts\Database\Query\Expression;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
 use InvalidArgumentException;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class TenantTransactionPoisonPersistenceAndRttTest extends TestCase
 {
@@ -131,6 +134,56 @@ final class TenantTransactionPoisonPersistenceAndRttTest extends TestCase
             static fn (string $sql): bool => $sql === 'SELECT pg_catalog.pg_backend_pid() AS backend_pid',
         );
         $this->assertCount(0, $pidProbeQueries);
+    }
+
+    public function test_replaced_pdo_rolls_back_its_original_transaction_and_preserves_the_replacement_work(): void
+    {
+        $original = new PDO('sqlite::memory:');
+        $replacement = new PDO('sqlite::memory:');
+        $db = new Connection($original);
+        $ctx = $this->makeContext();
+
+        try {
+            TenantSqlTransaction::run($db, null, static function () use ($db, $replacement): void {
+                $db->setPdo($replacement);
+                $db->beginTransaction();
+                $replacement->exec('CREATE TABLE replacement_work (id INTEGER)');
+            }, customInitializer: static fn (): array => ['context' => $ctx, 'backendPid' => 42]);
+            self::fail('Connection replacement committed the original transaction.');
+        } catch (TenantConnectionLostException) {
+            self::assertFalse($original->inTransaction());
+            self::assertTrue($replacement->inTransaction());
+            self::assertTrue(TenantSqlTransaction::isPoisoned($original));
+            self::assertTrue(TenantSqlTransaction::isPoisoned($replacement));
+            $db->commit();
+            self::assertSame('replacement_work', $replacement->query('SELECT name FROM sqlite_master')->fetchColumn());
+        }
+    }
+
+    public function test_failed_rollback_on_replaced_pdo_preserves_the_callback_exception_and_poison(): void
+    {
+        $original = $this->getMockBuilder(PDO::class)->setConstructorArgs(['sqlite::memory:'])
+            ->onlyMethods(['rollBack'])->getMock();
+        $original->expects(self::once())->method('rollBack')->willThrowException(new PDOException('Disconnected.'));
+        $replacement = new PDO('sqlite::memory:');
+        $db = new Connection($original);
+        $ctx = $this->makeContext();
+        $domainFailure = new RuntimeException('Domain operation failed.');
+
+        try {
+            TenantSqlTransaction::run($db, null, static function () use ($db, $replacement, $domainFailure): void {
+                $db->setPdo($replacement);
+                $db->beginTransaction();
+                throw $domainFailure;
+            }, customInitializer: static fn (): array => ['context' => $ctx, 'backendPid' => 42]);
+            self::fail('The failed callback returned.');
+        } catch (RuntimeException $error) {
+            self::assertSame($domainFailure, $error);
+            self::assertTrue(TenantSqlTransaction::isPoisoned($original));
+            self::assertTrue(TenantSqlTransaction::isPoisoned($replacement));
+            self::assertTrue($replacement->inTransaction());
+            $db->rollBack();
+        }
     }
 
     public function test_cross_tx_silent_reconnect_on_reused_pdo_detects_pid_change_and_poisons_pdo(): void
