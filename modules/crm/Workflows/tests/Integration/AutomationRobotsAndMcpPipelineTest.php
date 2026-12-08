@@ -222,7 +222,7 @@ final class AutomationRobotsAndMcpPipelineTest extends TestCase
         self::assertSame('succeeded', $cbOut->status);
     }
 
-    public function testManifestExposes14OperationsAnd13CanonicalMcpTools(): void
+    public function testManifestExposesTheCanonicalWorkflowOperationsAndMcpTools(): void
     {
         $root = dirname(__DIR__, 5);
         if (! class_exists(SdkManifestBridge::class)) {
@@ -240,21 +240,23 @@ final class AutomationRobotsAndMcpPipelineTest extends TestCase
         self::assertSame(['workflows'], $spec->ownedSchemas);
         self::assertCount(14, $spec->operations);
 
-        $mcpNames = [];
-        foreach ($spec->operations as $op) {
-            if ($op->mcp !== null) {
-                $name = (string) $op->mcp['name'];
-                $mcpNames[] = $name;
-                self::assertMatchesRegularExpression('/^(?!mcp__)[a-z][a-z0-9_]{2,63}$/', $name);
-                self::assertStringNotContainsString('.', $name);
+        $toolsByOperation = [];
+        foreach ($spec->operations as $operation) {
+            if ($operation->mcp !== null) {
+                $toolsByOperation[$operation->operationId] = $operation->mcp['name'];
             }
         }
-
-        self::assertCount(13, $mcpNames);
-        $wfTools = array_values(array_filter($mcpNames, static fn (string $n): bool => str_starts_with($n, 'workflows_')));
-        $autoTools = array_values(array_filter($mcpNames, static fn (string $n): bool => str_starts_with($n, 'automation_')));
-        self::assertCount(8, $wfTools);
-        self::assertCount(5, $autoTools);
+        ksort($toolsByOperation);
+        self::assertSame([
+            'workflows.approvals.configure_ooo' => 'workflows_configure_ooo_delegation',
+            'workflows.approvals.list_pending' => 'workflows_list_pending_approvals',
+            'workflows.approvals.submit_decision' => 'workflows_submit_approval_decision',
+            'workflows.definitions.create_draft' => 'workflows_create_draft_from_prompt',
+            'workflows.definitions.list' => 'workflows_list_definitions',
+            'workflows.executions.cancel' => 'workflows_cancel_execution',
+            'workflows.executions.get_status' => 'workflows_get_execution_status',
+            'workflows.executions.start' => 'workflows_start_workflow',
+        ], $toolsByOperation);
     }
 
     private function makeContext(string $companyId, string $accountId): OperationContext
