@@ -23,6 +23,7 @@ use AzGuard\Storage\Internal\StorageRegistry;
 use AzGuard\Tenancy\ModelTenantDefinition;
 use AzGuard\Tenancy\TenantPolicy;
 use Closure;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Application\BatchAuthorizationAdapter;
 use FlexCrm\Modules\Access\Application\DualNarrowingPolicyCombiner;
@@ -96,13 +97,13 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
     }
 
     /** The callback may build AzGuard visibility queries at transaction level zero. */
-    public function withReadSnapshot(ConnectionInterface $db, string $permission, ?string $feature, bool $write, ?array $facts, Closure $work): mixed
+    public function withReadSnapshot(ConnectionInterface $db, string $permission, ?string $feature, bool $write, ?array $facts, Closure $work, bool $includeAliases = false): mixed
     {
         SixStageAccessPipeline::assertOutsideTransaction($db);
         $host = $this->app->make(FlexCrmAccessContext::class);
 
-        return $host->within(function () use ($db, $host, $permission, $feature, $write, $facts, $work): mixed {
-            $host->assertAdmittedPermission($permission, $facts);
+        return $this->app->make(TariffGatePort::class)->withinRequest(fn () => $host->within(function () use ($db, $host, $permission, $feature, $write, $facts, $work, $includeAliases): mixed {
+            $host->assertAdmittedPermission($permission, $facts, $includeAliases);
             $host->verifyEntitlement($permission, $feature, $write);
             $storage = $this->app->make(StorageRegistry::class)->get('default');
             if ($storage->connection() !== $db) {
@@ -120,7 +121,7 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
             }
 
             return $result;
-        });
+        }));
     }
 
     public function authorize(ConnectionInterface $db, string $permission, array $fields, ?string $feature, bool $write,
@@ -130,13 +131,14 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
             function (FlexCrmAccessContext $host) use ($db, $permission, $fields, $facts, $narrowing, $collection, $write): PreparedAuthorization {
                 $claims = $host->claims();
                 $snapshot = $host->snapshot();
-                $grant = $snapshot['permissions'][$permission] ?? null;
-                if ($host->tariffApplies($permission) && !$host->featureEnabled($permission) && $grant === null) {
+                if ($host->tariffApplies($permission) && !$host->featureEnabled($permission)) {
                     throw new WireError('tariff_feature_disabled', 403, 'The selected plan or slot does not license this feature.');
                 }
-                if ($grant === null || ($claims['agent_id'] !== null && $narrowing === [])) {
+                $permission = $host->storedGrantKey($permission, $facts);
+                if ($permission === null || ($claims['agent_id'] !== null && $narrowing === [])) {
                     throw self::denied();
                 }
+                $grant = $snapshot['permissions'][$permission];
                 $tenant = TenantRef::of('account', $claims['account_id']);
                 $scope = AccessScope::in($tenant);
                 $subject = SubjectRef::of($claims['principal_type'], $claims['principal_id']);
@@ -171,7 +173,7 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
                     $snapshot['policy_epoch'], $snapshot['access_epoch'], $snapshot['org_scope_epoch'], $snapshot['hierarchy_epoch'],
                     $permission, $policy, $host->entitlementSnapshot()?->stale ?? false, $grant['data_scope'],
                     $snapshot['departments'][$permission] ?? [], $grant['condition'], $grant['stage_scope'], $companies, $write);
-            });
+            }, includeAliases: true);
     }
 
     private function resource(AccessScope $scope, ?array $facts, bool $collection): ?object

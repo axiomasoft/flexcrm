@@ -11,6 +11,7 @@ use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgActiveSessionSnapshotRepository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\ConnectionInterface;
@@ -56,12 +57,15 @@ final class FlexCrmAccessContext
 
     public function snapshot(): array { return $this->snapshot ?? throw self::inactive(); }
 
-    public function assertAdmittedPermission(string $permission, ?array $resource): void
+    public function assertAdmittedPermission(string $permission, ?array $resource, bool $includeAliases = false): void
     {
         $claims = $this->claims();
-        if (!$claims['proof']->allows($permission) || ($resource['resource_acl_allowed'] ?? true) !== true
-            || ($claims['agent_id'] !== null && (!in_array($permission, $claims['agent_permissions'], true)
-                || !in_array($claims['tool_id'], $claims['tool_allowlist'], true) || ($resource['agent_acl_allowed'] ?? false) !== true))) {
+        $keys = $includeAliases ? $this->app->make(CompiledPermissionCatalog::class)->keysFor($permission) : [$permission];
+        $allowed = array_any($keys, static fn (string $key): bool => $claims['proof']->allows($key)
+            && ($claims['agent_id'] === null || in_array($key, $claims['agent_permissions'], true)));
+        if (!$allowed || ($resource['resource_acl_allowed'] ?? true) !== true
+            || ($claims['agent_id'] !== null && (!in_array($claims['tool_id'], $claims['tool_allowlist'], true)
+                || ($resource['agent_acl_allowed'] ?? false) !== true))) {
             throw new WireError('authorization_denied', 403, 'The requested operation is unavailable.');
         }
     }
@@ -86,6 +90,24 @@ final class FlexCrmAccessContext
                 throw $error;
             }
         }
+    }
+
+    public function storedGrantKey(string $permission, ?array $facts): ?string
+    {
+        if (!$this->verifiedPermission($permission)) {
+            return null;
+        }
+        $snapshot = $this->snapshot();
+        $key = $this->app->make(CompiledPermissionCatalog::class)->storedGrantKey(
+            $permission, $snapshot['permissions'], $snapshot['departments'],
+        );
+        if ($key !== null) {
+            // The exact stored key must be permitted by the principal and its token or delegation.
+            $this->assertAdmittedPermission($key, $facts);
+            $this->licensedPermission = $key;
+        }
+
+        return $key;
     }
 
     public function admitPreparedMutation(PreparedAuthorization $authorization): void

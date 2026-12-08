@@ -79,6 +79,13 @@ final class CompileAccessCatalogCommand extends Command
             }
             $schemas = is_array($mod['owns_schemas'] ?? null) ? array_values(array_map(strval(...), $mod['owns_schemas'])) : [];
             $domains = $schemas;
+            $legacyDomains = [];
+            // Pre-rename permission domains use their module's registered table prefix.
+            foreach ($mod['owns_prefixes'] ?? [] as $prefix) {
+                if (preg_match('/\A([a-z][a-z0-9]*)_\z/', $prefix, $match) === 1) {
+                    $legacyDomains[] = $match[1];
+                }
+            }
             // Vertical permission domains follow their registered app slot (e.g. construction).
             if (($mod['kind'] ?? '') === 'vertical'
                 && preg_match('/\Aapp:([a-z][a-z0-9_]*)\z/', (string) ($mod['tariff_slot'] ?? ''), $slot) === 1
@@ -98,6 +105,7 @@ final class CompileAccessCatalogCommand extends Command
                 'cell' => (string) ($mod['cell'] ?? ''),
                 'kind' => (string) ($mod['kind'] ?? 'core'),
                 'domains' => array_values(array_unique($domains)),
+                'legacy_domains' => $legacyDomains,
             ];
         }
 

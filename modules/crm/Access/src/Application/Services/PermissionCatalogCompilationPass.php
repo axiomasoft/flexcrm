@@ -160,7 +160,7 @@ final readonly class PermissionCatalogCompilationPass
 
     /**
      * @param array<string, mixed> $meta
-     * @param array{module: string, domains: list<string>, is_core_crm: bool} $ownership
+     * @param array{module: string, domains: list<string>, legacy_domains?: list<string>, is_core_crm: bool} $ownership
      */
     private function validateAndBuildEntry(
         PermissionDefinition $definition,
@@ -285,9 +285,14 @@ final readonly class PermissionCatalogCompilationPass
         $legacyAliases = [];
         if (is_array($meta['legacy_aliases'] ?? null)) {
             foreach ($meta['legacy_aliases'] as $alias) {
-                if (is_string($alias) && $alias !== '') {
-                    $legacyAliases[] = $alias;
+                $parts = is_string($alias) ? explode('.', $alias) : [];
+                if (!is_string($alias) || preg_match('/\A[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){2,3}\z/', $alias) !== 1
+                    || (!in_array($parts[0], $ownership['domains'], true)
+                    && !in_array($parts[0], $ownership['legacy_domains'] ?? [], true))) {
+                    throw new DomainProblem(ProblemCategory::Authorization, 'access.catalog_domain_ownership_violation',
+                        sprintf('Contributor "%s" cannot declare an unowned permission alias on "%s".', $contributorClass, $key));
                 }
+                $legacyAliases[] = $alias;
             }
         }
         sort($legacyAliases, SORT_STRING);
@@ -510,7 +515,7 @@ final readonly class PermissionCatalogCompilationPass
 
     /**
      * @param array<string, mixed> $rawMap
-     * @return array{by_class: array<string, array{module: string, domains: list<string>, is_core_crm: bool}>, by_module: array<string, array{module: string, domains: list<string>, is_core_crm: bool}>, by_domain: array<string, array{module: string, is_core_crm: bool}>}
+     * @return array{by_class: array<string, array{module: string, domains: list<string>, legacy_domains?: list<string>, is_core_crm: bool}>, by_module: array<string, array{module: string, domains: list<string>, legacy_domains?: list<string>, is_core_crm: bool}>, by_domain: array<string, array{module: string, is_core_crm: bool}>}
      */
     private function normalizeOwnershipMap(array $rawMap): array
     {
@@ -551,7 +556,7 @@ final readonly class PermissionCatalogCompilationPass
                 ? array_values(array_map(strval(...), $value['domains']))
                 : [$key];
 
-            $entry = ['module' => $module, 'domains' => $domains, 'is_core_crm' => $isCoreCrm];
+            $entry = ['module' => $module, 'domains' => $domains, 'legacy_domains' => $value['legacy_domains'] ?? [], 'is_core_crm' => $isCoreCrm];
             if (is_string($value['class'] ?? null)) {
                 $byClass[$value['class']] = $entry;
             }
@@ -572,8 +577,8 @@ final readonly class PermissionCatalogCompilationPass
     }
 
     /**
-     * @param array{by_class: array<string, array{module: string, domains: list<string>, is_core_crm: bool}>, by_module: array<string, array{module: string, domains: list<string>, is_core_crm: bool}>, by_domain: array<string, array{module: string, is_core_crm: bool}>} $index
-     * @return array{module: string, domains: list<string>, is_core_crm: bool}
+     * @param array{by_class: array<string, array{module: string, domains: list<string>, legacy_domains?: list<string>, is_core_crm: bool}>, by_module: array<string, array{module: string, domains: list<string>, legacy_domains?: list<string>, is_core_crm: bool}>, by_domain: array<string, array{module: string, is_core_crm: bool}>} $index
+     * @return array{module: string, domains: list<string>, legacy_domains?: list<string>, is_core_crm: bool}
      */
     private function resolveOwnershipForContributor(string $contributorClass, array $index): array
     {

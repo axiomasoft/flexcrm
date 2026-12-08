@@ -1,10 +1,15 @@
 {
-    "catalog_sha256": "08b22ac3f9e3c0b3074c6a4852b8a0e81b5d65fe304e640bc94e89257cb351e7",
-    "epoch_tag": "08b22ac3f9e3c0b3",
+    "catalog_sha256": "1ab0597fbf10bb94fc62f50de3d5dbdcc00d47d6dc78880216b20e277892c175",
+    "epoch_tag": "1ab0597fbf10bb94",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
-        "access.role.manage": "access.roles.manage"
+        "access.role.manage": "access.roles.manage",
+        "tsk.task.accept": "tasks.task.accept",
+        "tsk.task.complete": "tasks.task.complete",
+        "tsk.task.create": "tasks.task.create",
+        "tsk.task.edit": "tasks.task.edit",
+        "tsk.task.submit": "tasks.task.submit"
     },
     "permissions": {
         "access.assignments.manage": {
@@ -2003,6 +2008,52 @@
             "tariff_slot": "plan:base",
             "title": "View task KPI"
         },
+        "tasks.task.accept": {
+            "description": "Allows accepting or rejecting submitted tasks within the granted scope.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.accept",
+            "legacy_aliases": [
+                "tsk.task.accept"
+            ],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Review submitted tasks"
+        },
+        "tasks.task.complete": {
+            "description": "Allows assignees to complete their tasks.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.complete",
+            "legacy_aliases": [
+                "tsk.task.complete"
+            ],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Complete assigned tasks"
+        },
         "tasks.task.create": {
             "description": "Allows creating tasks and instantiating task templates.",
             "domain": "tasks",
@@ -2010,7 +2061,9 @@
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
             "key": "tasks.task.create",
-            "legacy_aliases": [],
+            "legacy_aliases": [
+                "tsk.task.create"
+            ],
             "owner_module": "Tasks",
             "requires_app_seat": false,
             "risk_class": "standard",
@@ -2052,7 +2105,9 @@
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
             "key": "tasks.task.edit",
-            "legacy_aliases": [],
+            "legacy_aliases": [
+                "tsk.task.edit"
+            ],
             "owner_module": "Tasks",
             "requires_app_seat": false,
             "risk_class": "standard",
@@ -2065,6 +2120,29 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Edit tasks"
+        },
+        "tasks.task.submit": {
+            "description": "Allows assignees to submit their tasks for review.",
+            "domain": "tasks",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.task.submit",
+            "legacy_aliases": [
+                "tsk.task.submit"
+            ],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Submit tasks for review"
         },
         "tasks.task.transition": {
             "description": "Allows transitioning task lifecycle statuses under StateMachineSqlGuard and DoD checks.",

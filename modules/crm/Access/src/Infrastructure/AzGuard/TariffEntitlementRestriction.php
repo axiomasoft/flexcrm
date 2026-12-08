@@ -60,7 +60,7 @@ final readonly class TariffEntitlementRestriction implements Restriction, Filter
         }
 
         if ($this->catalog !== null) {
-            return $this->catalog->get($permission) !== null;
+            return $this->catalog->entryForKeyOrAlias($permission) !== null;
         }
 
         return true;
@@ -92,7 +92,7 @@ final readonly class TariffEntitlementRestriction implements Restriction, Filter
             return $this->context->featureEnabled($permission);
         }
 
-        $slot = $this->catalog?->get($permission)?->tariffSlot ?? 'plan:base';
+        $slot = $this->catalog?->entryForKeyOrAlias($permission)?->tariffSlot ?? 'plan:base';
         if ($this->tariffGate === null) {
             // Without an external TariffGate wired, only plan:base is permitted in E6.2 baseline; paid slots fail closed.
             return $slot === 'plan:base';
