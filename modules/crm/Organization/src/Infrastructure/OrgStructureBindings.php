@@ -10,6 +10,7 @@ use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryRepos
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryWriter;
 use App\Tenancy\FlexCrmTenantSqlTransaction;
 use App\Tenancy\OrgScopeFacility;
+use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Database\TenantBindingMismatchException;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
@@ -212,7 +213,7 @@ final class OrgStructureBindings
         $app->singleton(TenantEntitlementCacheRepository::class, static fn (Application $c): TenantEntitlementCacheRepository =>
             new TenantEntitlementCacheRepository(static function (string $accountId) use ($c): array {
                 $frame = $c->bound(OrgScopeFacility::ACTIVE) ? $c->make(OrgScopeFacility::ACTIVE) : null;
-                if (!$frame instanceof OrgScopeFacility || $frame->isolation->identity->id !== $accountId
+                if (!$frame instanceof ActiveScopeFrame || $frame->isolation->identity->id !== $accountId
                     || ($binding = $frame->isolation->binding) === null) {
                     throw new TenantBindingMismatchException('No active entitlement cache binding.');
                 }
