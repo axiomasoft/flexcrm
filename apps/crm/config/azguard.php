@@ -65,6 +65,7 @@ return [
     ],
 
     'cache' => [
+        'salt_provider' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\ActiveRoleCacheKeySaltProvider::class,
         'max_memo_entries' => 1024,
         'max_state_entries' => 1024,
         'namespace' => env('AZGUARD_CACHE_NAMESPACE', 'flexcrm-azg-v1'),
@@ -81,11 +82,9 @@ return [
 
     'storages' => [
         'default' => [
-            // Null static connection; upstream `PR-A2` (`P0.3`, `L1-13`, `L2-04`, `L2-05`) registers BOTH
-            // `connection_resolver` and `transaction_initializer` (`TransactionContextInitializer`) in
-            // `config.schema.json` + `AzGuardOptions.php` to resolve active `acc_<hex>` dynamically at Tx0
-            // and initialize the 7-GUC RLS context inside AzGuard's joint authority transaction root.
             'connection' => null,
+            'connection_resolver' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver::class,
+            'transaction_initializer' => \FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAzGuardTransactionContextInitializer::class,
             'table_prefix' => 'azg_',
             'host_keys' => 'uuid',
         ],

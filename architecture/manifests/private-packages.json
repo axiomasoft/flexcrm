@@ -230,7 +230,7 @@
       "local_path": "~/projects/packages/azguard",
       "url": "https://github.com/axiomasoft/azguard.git",
       "base_sha": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
-      "commit": "72c7174ed2ef72e697d148e1983a3bc0ed22c257",
+      "commit": "f249d7c86bc2af3f9e2bd3087be41a6f10b0b5e7",
       "token_env": "AZGUARD_TOKEN",
       "consumers": [
         "crm",
@@ -272,7 +272,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "459dc4b1660d223db35605ec97987444fb6fa035",
+      "tree_sha256": "7be1c3223971ed7092fbc1c32214a44734bc0abd",
       "branch": "main",
       "worktree_clean": true
     },

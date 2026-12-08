@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/core",
-                "reference": "7c1adcc81a3577e747c29b7d9f48f34329d75d72"
+                "reference": "7747acd5d6609f2512a2703fa2ac7d789517ed75"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -29,7 +29,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "suggest": {
                 "dragonmantank/cron-expression": "Required to validate cron expressions and run Laravel scheduled maintenance without laravel/framework."
@@ -124,7 +124,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/audit",
-                "reference": "65aac58a70459ea182acd56459c135a77f4bf341"
+                "reference": "423f99c856f5cda0456ef9cd1e8fcd0f4d0288ca"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -136,7 +136,7 @@
                 "illuminate/database": "^13.0",
                 "illuminate/filesystem": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -198,7 +198,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/scopes",
-                "reference": "2eeddae9626f0ca7a0cc7f3c48867e0b0f24c480"
+                "reference": "b76fde48e6391f1b8b4a67a797c63363e82fa31c"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -206,7 +206,7 @@
                 "axiomasoft/packman-plugins": "^0.1.1",
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {

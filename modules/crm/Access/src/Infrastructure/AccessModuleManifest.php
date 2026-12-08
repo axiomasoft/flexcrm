@@ -155,7 +155,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(
             RedisEntitlementSeatCache::class,
             static fn (Application $c): RedisEntitlementSeatCache => new RedisEntitlementSeatCache(
-                redis: $c->make('redis')->connection('tenant'),
+                redis: $c->make('redis')->connection($c->make('config')->get('cache.stores.tenant.connection')),
                 transactionGuard: $txGuard($c),
             ),
         );
@@ -226,7 +226,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(AntiEscalationChangeParticipant::class);
         $this->app->singleton(ActorSubjectResolver::class);
         $this->app->singleton(RedisAuthzEpochCache::class, static fn (Application $c): RedisAuthzEpochCache => new RedisAuthzEpochCache(
-            redis: $c->make('redis')->connection('tenant'),
+            redis: $c->make('redis')->connection($c->make('config')->get('cache.stores.tenant.connection')),
             wireClient: $c->bound(WireClient::class) ? $c->make(WireClient::class) : null,
             wireContextResolver: static fn (): ?WireContext => $c->bound(WireContext::class) ? $c->make(WireContext::class) : null,
             transactionGuard: static function () use ($c): void {
@@ -364,7 +364,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
                 $registeredPlacements = self::resolveRegisteredPlacements($c);
                 $guard = $txGuard($c);
                 $redisConnection = static fn (): mixed => $c->bound('redis')
-                    ? $c->make('redis')->connection('tenant')
+                    ? $c->make('redis')->connection($c->make('config')->get('cache.stores.tenant.connection'))
                     : null;
 
                 return new PlacementResolver(

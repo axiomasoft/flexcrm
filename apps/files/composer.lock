@@ -239,7 +239,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/core",
-                "reference": "7c1adcc81a3577e747c29b7d9f48f34329d75d72"
+                "reference": "7747acd5d6609f2512a2703fa2ac7d789517ed75"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -256,7 +256,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "suggest": {
                 "dragonmantank/cron-expression": "Required to validate cron expressions and run Laravel scheduled maintenance without laravel/framework."
