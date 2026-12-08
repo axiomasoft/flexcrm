@@ -33,3 +33,21 @@ Independent live CRM–Central HTTP on Entitlements commit `8c3db3ecddce2fd4b0f9
 ## Qualification boundary
 
 The Messenger erasure handler probe reached the canonical table and failed with `42703` for `msg_erasure_executions.redacted_count` before reaching Chatom cleanup. A later Central Billing migration was outside the template catalog fixture and failed while resolving `billium_event_contract`. The local isolation receipts do not substitute for the release gate's signed live evidence and approved N−1 archive. Raw build, clone, seed, role, compatibility, partition and Wire receipts are in the handoff directory.
+
+## v36 review-role follow-up
+
+The same isolated PostgreSQL 19.0 and PHP 8.6.0 setup built `template_flexcrm_v36` with the normal Artisan command. The source checkout was `3cc95f162fd9c9225b350eaba97d2ec9d28f8488`. The manifest SHA-256 was `d44a197d63977aec27024d2740f083840569c206d7ae00d5cf7b2d52f2092dc9`. The diff to the published code `90b3a87c092db8e2d180ec42a183ed709885c3f0` affects task and workflow application code, their tests, and AST fact collection. The tenant manifest and migrations, template orchestration, signing and verification source are unchanged across those commits.
+
+| Check | Result |
+| --- | --- |
+| Publication | READY with 101 journal entries and 250 partitions. v35 remained sealed and was retired by normal publication. |
+| Catalog schema hash | `5c300d5ddf3d3dd778768b86bdefcdf37b5f13a6e8e7b62458a73e1665df5a00` |
+| Signed physical digest | `0ad094ccee3507ff9e88da8351e34f8a574faf5d29fd7d06c221382b647da58c` |
+| Clone and seed | `TenantDatabaseCloner` verified Ed25519 and the marker before opening runtime access. Initial seeding produced one owner, one company, one membership, one root department and one signed snapshot. Unbound runtime read zero rows and repeated seeding was refused. |
+| Journal CSV SHA-256 | `d71eafb8e5838166db19a732682f42073ca0c5fb74719fac4610b5c92479491c`. All 101 source SHA-256 values and migration roles matched. |
+| Unseeded clone dump SHA-256 | `b852dd9b1011992dd007c39066c40e3f78db78e3562a6f052175bca6cef38a37`. A separate default-search-path restore reproduced the journal export byte for byte. |
+| Verification | All V1–V8 and 9,006 role/table checks passed with actual TCP roles. |
+
+A rollback-only visibility probe used current role `crm_core_owner` without superuser or BYPASSRLS. Across 13 cases the new SELECT policies exposed only the current assigned account-wide or company-scoped role and its two review permission aliases. The unrelated read permission stayed hidden. Other companies and accounts, invisible scope, unbound scope, wrong actor or principal type, expired or revoked assignments, and archived or deleted roles returned no rows. The pre-existing ACLs, owners, forced RLS flags and policies on the three inspected access tables were byte-identical between v35 and v36.
+
+The detailed receipts are `build-v36.log`, `clone-v36.log`, `clone-v36-seed.log`, `journal-v36-clone-seq101.json`, `clone-v36-live-role-matrix.json`, `restore-v36-journal.sha256` and `clone-v36-review-owner-visibility.log` in the same handoff directory.
