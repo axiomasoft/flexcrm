@@ -2319,7 +2319,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Attendance",
-                "reference": "1876828e395b28edf0efd3345d877ef3533d10fa"
+                "reference": "55db93b0e905b7810d4f53c5f6ce7d376970c301"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2328,6 +2328,8 @@
                 "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-sodium": "*",
+                "flexcrm/mod-calendar": "^0.1",
+                "flexcrm/mod-tasks": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2392,7 +2394,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Calendar",
-                "reference": "06a2f44764d28f37eb5c6b3c1bd8c2262d47bb5e"
+                "reference": "534fd9d06e0122e06dfaecc24f5a082b89bb82cc"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2404,6 +2406,7 @@
                 "ext-sodium": "*",
                 "flexcrm/mod-access": "^0.1",
                 "flexcrm/mod-sales": "^0.1",
+                "flexcrm/mod-saved-views": "^0.1",
                 "flexcrm/mod-tasks": "^0.1",
                 "guzzlehttp/guzzle": "^7.0 || ^8.0",
                 "laravel/framework": "^13.44",
@@ -2588,7 +2591,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Sales",
-                "reference": "2cdf32573554a933a584568b6719bdf416200b02"
+                "reference": "522f74dc2ce29590e8365dcd960317d87ccbc769"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2597,6 +2600,8 @@
                 "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "ext-mbstring": "*",
+                "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2700,7 +2705,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/SmartProcesses",
-                "reference": "21276953947847de7e333a8f839734c0cacc5fea"
+                "reference": "a48b270a3ccf469b64a487402de9d3f6a1dd8d79"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2711,6 +2716,7 @@
                 "brick/math": "^1.0",
                 "ext-mbstring": "*",
                 "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-tasks": "^0.1",
                 "flexcrm/mod-workflows": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
@@ -2741,7 +2747,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Tasks",
-                "reference": "e0eb3f70f935d96b255994b06d90c740790bc856"
+                "reference": "52986f86cbe91b788a73a5295138d4f8304e74b6"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2754,6 +2760,7 @@
                 "axiomasoft/tenant-laravel": "1.0.0",
                 "brick/math": "^1.0",
                 "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
                 "flexcrm/mod-saved-views": "*@dev",
                 "laravel/framework": "^13.44",
                 "php": "^8.6",
@@ -2827,7 +2834,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Workflows",
-                "reference": "4d1cd1affe92acc38c39b3d4d4056936c19ad1a2"
+                "reference": "e34c0ec52c7cc5a7833271ce4372b2d6b3b2d5ec"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2838,6 +2845,8 @@
                 "brick/math": "^1.0",
                 "ext-mbstring": "*",
                 "flexcrm/mod-access": "^0.1",
+                "flexcrm/mod-organization": "^0.1",
+                "flexcrm/mod-tasks": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },

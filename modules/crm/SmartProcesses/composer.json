@@ -13,6 +13,7 @@
         "axiomasoft/flex-wire": "^1.0",
         "brick/math": "^1.0",
         "flexcrm/mod-access": "^0.1",
+        "flexcrm/mod-tasks": "^0.1",
         "flexcrm/mod-workflows": "^0.1",
         "laravel/framework": "^13.44"
     },
