@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Testing\PostgresCatalog;
 use FlexChassis\Testing\TestGuardConfig;

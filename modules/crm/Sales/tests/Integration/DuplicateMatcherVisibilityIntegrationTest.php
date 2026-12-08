@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;

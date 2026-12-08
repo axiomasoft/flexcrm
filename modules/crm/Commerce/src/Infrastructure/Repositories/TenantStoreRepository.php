@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexChassis\Kernel\Problem\DomainProblem;

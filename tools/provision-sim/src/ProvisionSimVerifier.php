@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Testing\TestGuardConfig;
 use FlexCrm\DbVerify\CatalogVerifier;
 use FlexChassis\Kernel\Problem\DomainProblem;

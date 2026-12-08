@@ -7,7 +7,7 @@ namespace FlexCrm\CrmCore\Tests\Feature\Quotas;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapGuard;

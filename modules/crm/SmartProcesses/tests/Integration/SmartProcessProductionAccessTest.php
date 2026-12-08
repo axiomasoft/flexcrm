@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Tests\CrmCore\Feature\AccessControl\AccessHttpPostgresTestCase;

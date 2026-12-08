@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Sales\Domain\Activity\ActivityInput;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgActivityRepository;

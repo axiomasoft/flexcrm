@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Identity\Contracts\PatAuthorization;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;

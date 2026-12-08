@@ -8,7 +8,7 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use Closure;
 use FlexChassis\Kernel\Events\DomainEvent;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Testing\GuardedPostgresProvisioner;
 use FlexChassis\Testing\PostgresAdmin;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Application\Draft\Actions\SaveWorkflowDraftAction;
 use FlexCrm\Modules\Workflows\Application\Publish\Actions\PublishWorkflowAction;
 use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;

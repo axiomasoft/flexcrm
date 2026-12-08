@@ -6,7 +6,7 @@ namespace FlexCrm\Tests\CrmCore\E2E\Security;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Organization\Application\LocaleResolver;

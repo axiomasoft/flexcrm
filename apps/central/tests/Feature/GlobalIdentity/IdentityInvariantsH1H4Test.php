@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
 use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;

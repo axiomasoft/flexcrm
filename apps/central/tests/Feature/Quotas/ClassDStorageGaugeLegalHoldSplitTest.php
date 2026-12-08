@@ -6,7 +6,7 @@ namespace FlexCrm\ControlPlane\Tests\Feature\Quotas;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;

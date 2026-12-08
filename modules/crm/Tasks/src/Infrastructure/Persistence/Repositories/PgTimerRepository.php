@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\TimeLog\Ports\TimerRepository;
 use FlexCrm\Modules\Tasks\Domain\TimeLog\ActiveTimer;

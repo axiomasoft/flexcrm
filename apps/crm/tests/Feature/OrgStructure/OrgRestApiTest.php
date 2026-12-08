@@ -6,7 +6,7 @@ namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use DateTimeImmutable;
 use FlexChassis\Outbox\Database\Migrations\IntegrationSchemaInstaller;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Testing\GuardedPostgresProvisioner;

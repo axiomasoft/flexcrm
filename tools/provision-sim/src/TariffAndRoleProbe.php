@@ -12,7 +12,7 @@ use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\TenantRef;
 use Closure;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;

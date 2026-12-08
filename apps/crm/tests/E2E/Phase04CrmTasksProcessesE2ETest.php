@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\PostgresIdentity;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ResolveInboundConversationAction;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;

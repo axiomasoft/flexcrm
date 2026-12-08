@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Application\Approval\AbsenceLookup;
 use FlexCrm\Modules\Workflows\Application\Approval\ApproverDirectory;
 use FlexCrm\Modules\Workflows\Application\Draft\Actions\SaveWorkflowDraftAction;

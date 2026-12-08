@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use FlexChassis\Kernel\Database\DirectStateMutationException;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 

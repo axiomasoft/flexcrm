@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
-use FlexChassis\Outbox\Intent\UuidV7;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Provisioning\Application\Ports\ProvisionAccountStore;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
