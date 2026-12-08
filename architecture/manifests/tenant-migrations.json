@@ -1751,6 +1751,45 @@
       "depends_on": [
         "feed:2026_12_08_000001_expand_outbox_event_origin_scopes"
       ]
+    },
+    {
+      "seq": 90,
+      "wave": 2,
+      "migration_id": "feed:2026_12_08_000003_verify_current_crm_publication",
+      "cell": "feed",
+      "phase": "kernel_infra",
+      "path": "apps/feed/database/migrations/2026_12_08_000003_verify_current_crm_publication.php",
+      "checksum_sha256": "30f02bf169ed4c0900fec642833604855785486dcd96bd442657efd02d461a87",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "feed:2026_12_08_000002_validate_outbox_event_origin_scopes"
+      ]
+    },
+    {
+      "seq": 91,
+      "wave": 2,
+      "migration_id": "crm:2026_12_08_000001_bind_task_transitions_to_publications",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_08_000001_bind_task_transitions_to_publications.php",
+      "checksum_sha256": "d14432180dd39846003810bd329438686c14e2f53c2826434ae69d6a8c00dee8",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "crm:2026_12_01_000702_polish_tasks_schema_no_kanban_rank",
+        "feed:2026_12_08_000003_verify_current_crm_publication"
+      ]
     }
   ]
 }

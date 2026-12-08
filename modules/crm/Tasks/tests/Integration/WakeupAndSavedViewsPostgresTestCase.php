@@ -82,8 +82,8 @@ abstract class WakeupAndSavedViewsPostgresTestCase extends TestCase
             $db->selectOne(<<<'SQL'
                 SELECT set_config('flexcrm.account_id', ?, true), set_config('flexcrm.company_id', ?, true),
                     set_config('flexcrm.visible_company_ids', ?, true), set_config('flexcrm.actor_id', ?, true),
-                    set_config('flexcrm.manage_shared_views', 'off', true)
-                SQL, [$this->account, $company, '{'.$company.'}', $actor], false);
+                    set_config('flexcrm.active_role_id', ?, true), set_config('flexcrm.manage_shared_views', 'off', true)
+                SQL, [$this->account, $company, '{'.$company.'}', $actor, $this->roleId], false);
 
             return $work($db);
         });

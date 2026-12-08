@@ -6,6 +6,7 @@
             <file>../Unit/TasksCoreProviderTest.php</file>
             <file>../Unit/TasksCoreHttpTest.php</file>
             <file>TaskAssigneeOnlyAndKpiTest.php</file>
+            <file>TaskTransitionPublicationTest.php</file>
             <file>TaskAcceptRejectAndChecklistRoleTest.php</file>
             <file>TaskPerParentCapsAndTimerConcurrencyTest.php</file>
             <file>TasksRlsAndTariffIsolationTest.php</file>
