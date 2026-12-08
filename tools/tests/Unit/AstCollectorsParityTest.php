@@ -306,6 +306,61 @@ final class AstCollectorsParityTest extends RuleTestCase
         self::assertSame($h1, $h2);
     }
 
+    public function test_registered_app_migration_checks_the_digest_cell_and_exact_table_ownership(): void
+    {
+        $rule = new ExportAstFactsRule();
+        $root = ManifestPathResolver::default()->repoRoot();
+        $path = 'apps/feed/database/migrations/2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables.php';
+        $file = $root.'/'.$path;
+        $entries = \FlexCrm\Gate\json($root.'/architecture/manifests/tenant-migrations.json')['migrations'];
+        $entry = array_column($entries, null, 'path')[$path];
+        $schemas = \FlexCrm\Gate\json($root.'/architecture/manifests/data-ownership.json')['planes']['tenant_plane']['schemas'];
+        $modules = array_column(\FlexCrm\Gate\modules(), null, 'id');
+        $tables = static fn (array $registered, array $owners): array => ExportAstFactsRule::registeredMigrationTables(
+            $file, $root, [$path => $registered], $schemas, $owners,
+        );
+        $allowed = $tables([$entry], $modules)['feed'];
+        self::assertArrayHasKey('audit.sys_erasure_jobs', $allowed);
+        self::assertArrayHasKey('audit.sys_erasure_receipts', $allowed);
+        self::assertArrayNotHasKey('audit.sys_erasure_unregistered', $allowed);
+        self::assertArrayNotHasKey('feed.feed_stream_entries', $allowed);
+        self::assertSame([], $tables([], $modules));
+        self::assertSame([], $tables([$entry, $entry], $modules));
+        self::assertSame([], $tables([array_replace($entry, ['cell' => 'crm'])], $modules));
+        self::assertSame([], $tables([array_replace($entry, ['checksum_sha256' => str_repeat('0', 64)])], $modules));
+        $modules['Audit']['cell'] = 'crm';
+        self::assertSame([], $tables([$entry], $modules));
+
+        $fact = static fn (string $cell, string $table): array => ['cell' => $cell, 'tables' => [
+            ['schema' => 'audit', 'table' => $table, 'access' => 'READ'],
+        ]];
+        $unregistered = $this->writeFixture($path, (string) file_get_contents($file));
+        $node = new CollectedDataNode([
+            $file => [SqlTableAccessCollector::class => [
+                $fact('feed', 'sys_erasure_jobs'), $fact('crm', 'sys_erasure_receipts'),
+                $fact('feed', 'sys_erasure_unregistered'), ['cell' => 'feed', 'dynamic_sql_unverifiable' => true],
+            ]],
+            $unregistered => [SqlTableAccessCollector::class => [$fact('feed', 'sys_erasure_jobs')]],
+        ], onlyFiles: true);
+        $errors = $rule->processNode($node, $this->createStub(Scope::class));
+        $messages = array_map(static fn ($error) => $error->getMessage(), $errors);
+        self::assertEqualsCanonicalizing([
+            'W11 Unowned or unresolved table audit.sys_erasure_receipts',
+            'W11 Unowned or unresolved table audit.sys_erasure_unregistered',
+            'W11 Unowned or unresolved table <dynamic> (fail-closed dynamic SQL)',
+            'W11 Unowned or unresolved table audit.sys_erasure_jobs',
+        ], $messages);
+    }
+
+    public function test_tenant_migration_registry_changes_the_result_cache_key(): void
+    {
+        $registry = $this->writeFixture('architecture/manifests/tenant-migrations.json', '{"migrations":[]}');
+        $cache = new ManifestsResultCacheMetaExtension($this->tempDir);
+        $original = $cache->getHash();
+        file_put_contents($registry, '{"migrations":[{"target_schemas":["audit"]}]}');
+        self::assertNotSame($original, $cache->getHash());
+    }
+
     public function test_mcp_contract_references_are_local_to_each_descriptor_schema(): void
     {
         $schema = [

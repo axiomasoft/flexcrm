@@ -301,6 +301,58 @@ final class ExportAstFactsRule implements Rule
     }
 
     /**
+     * App migrations have a registered cell and target schemas. Only exact tenant inventory entries have module owners here.
+     *
+     * @param array<string, list<array<string, mixed>>> $migrationsByPath
+     * @param list<array<string, mixed>> $schemas
+     * @param array<string, array<string, mixed>> $modulesById
+     * @return array<string, array<string, true>> cell => qualified tables
+     */
+    public static function registeredMigrationTables(
+        string $file,
+        string $root,
+        array $migrationsByPath,
+        array $schemas,
+        array $modulesById,
+    ): array {
+        $relative = str_starts_with($file, $root.'/') ? substr($file, strlen($root) + 1) : $file;
+        $entries = $migrationsByPath[$relative] ?? [];
+        if (count($entries) !== 1 || preg_match('~\Aapps/([a-z0-9_-]+)/database/migrations/[^/]+\.php\z~', $relative, $match) !== 1) {
+            return [];
+        }
+        $entry = $entries[0];
+        $cell = $match[1];
+        $absolute = $root.'/'.$relative;
+        if (($entry['path'] ?? null) !== $relative || ($entry['cell'] ?? null) !== $cell || ! is_array($entry['target_schemas'] ?? null)
+            || ! is_string($entry['checksum_sha256'] ?? null) || realpath($absolute) !== $absolute
+            || ! is_file($absolute) || hash_file('sha256', $absolute) !== $entry['checksum_sha256']) {
+            return [];
+        }
+
+        $tables = [];
+        foreach ($schemas as $schema) {
+            $name = $schema['schema'];
+            if (($schema['owner_cell'] ?? null) !== $cell || ! in_array($name, $entry['target_schemas'], true)) {
+                continue;
+            }
+            foreach ($schema['owner_modules'] ?? [] as $id) {
+                $module = $modulesById[$id] ?? [];
+                if (($module['cell'] ?? null) !== $cell || ! in_array($name, $module['owns_schemas'] ?? [], true)) {
+                    continue;
+                }
+                foreach ($schema['key_tables'] ?? [] as $table) {
+                    if (is_string($table) && preg_match('/\A[a-z_][a-z0-9_]*\z/', $table) === 1) {
+                        $tables[$cell][$name.'.'.$table] = true;
+                    }
+                }
+                break;
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
      * @param list<string> $created
      * @param list<array<string, mixed>> $exceptions
      * @param list<string> $tenantSchemas
@@ -552,7 +604,13 @@ final class ExportAstFactsRule implements Rule
         }
 
         // 6. SqlTableAccessCollector (replaces EloquentTableAccessCollector)
+        $migrationsByPath = [];
+        foreach (json(ROOT.'/architecture/manifests/tenant-migrations.json')['migrations'] as $entry) {
+            $migrationsByPath[$entry['path']][] = $entry;
+        }
         foreach ($node->get(SqlTableAccessCollector::class) as $file => $facts) {
+            $migrationTables = self::registeredMigrationTables((string) $file, $resolver->repoRoot(), $migrationsByPath,
+                $ownership['tenant_plane']['schemas'], $moduleRows);
             foreach ($facts as $fact) {
                 $ownerModule = $moduleRows[$fact['owner'] ?? ''] ?? null;
                 if (($fact['dynamic_sql_unverifiable'] ?? false) === true) {
@@ -566,7 +624,7 @@ final class ExportAstFactsRule implements Rule
                 }
                 foreach ($tables as $ref) {
                     $qualified = ($ref['schema'] !== null && $ref['schema'] !== '' ? $ref['schema'].'.' : '').$ref['table'];
-                    if (! $this->ownsTable($ownerModule, $qualified, $inventory)) {
+                    if (! isset($migrationTables[$fact['cell'] ?? ''][$qualified]) && ! $this->ownsTable($ownerModule, $qualified, $inventory)) {
                         $errors[] = $this->error('W11', 'Unowned or unresolved table '.$qualified, (string) $file, (int) ($fact['line'] ?? 1));
                     }
                 }

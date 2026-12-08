@@ -24,6 +24,7 @@ final class ManifestsResultCacheMetaExtension implements ResultCacheMetaExtensio
         'architecture/manifests/modules.json',
         'architecture/manifests/capabilities.json',
         'architecture/manifests/data-ownership.json',
+        'architecture/manifests/tenant-migrations.json',
         'architecture/manifests/in-tx-allowlist.json',
         'architecture/manifests/rls-exceptions.json',
         'architecture/manifests/tariff-catalog.json',
