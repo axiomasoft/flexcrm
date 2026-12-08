@@ -14,7 +14,6 @@ return (new Configuration())
         __DIR__.'/routes',
     ], false)
     ->ignoreUnknownClasses([
-        'AzGuard\Contracts\Sources\ProvidesGrants',
         'FlexChassis\Testing\TestGuardConfig',
     ])
     ->ignoreErrorsOnPackages([
