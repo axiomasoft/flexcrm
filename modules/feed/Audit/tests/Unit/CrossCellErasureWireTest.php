@@ -26,6 +26,10 @@ use Ramsey\Uuid\Uuid;
 
 require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
 
+/**
+ * @phpstan-type FilesReceiptData array{erasure_id: string, status?: string|int, purged_at?: string, code?: string, error_code?: string, held_artifacts?: list<object|int>|null}
+ * @phpstan-type FilesHold array{node_id: string, hold_id: string, retain_until: string, legal_basis: string}
+ */
 final class CrossCellErasureWireTest extends TestCase
 {
     public function testAuditOrchestratorUsesWireForMessengerAndIntraCellPortForFeed(): void
@@ -207,6 +211,7 @@ final class CrossCellErasureWireTest extends TestCase
         self::assertSame(1, $statusCalls);
     }
 
+    /** @return iterable<string, array{FilesReceiptData, int, ?string, ?string, 4?: list<FilesHold>}> */
     public static function filesReceipts(): iterable
     {
         $base = ['erasure_id' => F::ROLE];
@@ -239,6 +244,10 @@ final class CrossCellErasureWireTest extends TestCase
         yield 'conflicting completed data' => [$base + $completed + ['held_artifacts' => [(object) $hold]], 200, null, null];
     }
 
+    /**
+     * @param FilesReceiptData $data
+     * @param list<FilesHold> $holds
+     */
     #[DataProvider('filesReceipts')]
     public function testSignedFilesReceiptRequiresVerifiableDisposition(
         array $data, int $httpStatus, ?string $previous, ?string $expected, array $holds = [],

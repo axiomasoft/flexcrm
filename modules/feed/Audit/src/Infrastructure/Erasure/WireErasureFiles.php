@@ -61,6 +61,9 @@ final readonly class WireErasureFiles
             throw new DomainProblem(ProblemCategory::Unavailable, 'audit.files_erasure_unavailable', 'Files erasure service is unavailable.');
         }
 
+        if ($data === null) {
+            throw self::invalidReceipt();
+        }
         $id = $data->erasure_id ?? null;
         if (!is_string($id) || !Uuid::isValid($id) || ($previous !== null && $id !== $previous)) {
             throw self::invalidReceipt();
