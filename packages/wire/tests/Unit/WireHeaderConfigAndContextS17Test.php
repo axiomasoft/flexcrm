@@ -24,6 +24,8 @@ use FlexChassis\Wire\Tests\Support\WireFixture as F;
 use FlexChassis\Wire\WireProtocol;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -147,6 +149,21 @@ final class WireHeaderConfigAndContextS17Test extends TestCase
             scopeIdClaim: $scopeIdClaim,
             scopeModeClaim: $scopeModeClaim,
         );
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testWireNamesMatchKernelValuesBeforeCallingWire(): void
+    {
+        self::assertTrue(KernelStreamingJsonLexer::scan('{}') instanceof JsonObject);
+        try {
+            KernelStreamingJsonLexer::scan('{"duplicate":1,"duplicate":2}');
+        } catch (DuplicateJsonKeyException $exception) {
+            self::assertSame(400, $exception->getCode());
+
+            return;
+        }
+        self::fail('Duplicate JSON keys must throw the public Wire exception.');
     }
 
     public function testEpochFenceDocblockAndJcsClassAliasesAreClean(): void

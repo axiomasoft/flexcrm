@@ -19,7 +19,14 @@
     "autoload": {
         "psr-4": {
             "FlexChassis\\Wire\\": "src/"
-        }
+        },
+        "files": [
+            "src/Jcs/DuplicateJsonKeyException.php",
+            "src/Jcs/JsonObject.php",
+            "src/Jcs/StreamingJsonLexer.php",
+            "src/Jcs/JcsDigest.php",
+            "src/Jcs/JcsCanonicalizer.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {
