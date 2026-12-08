@@ -783,7 +783,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
+                "reference": "1590028b09bcfd8ebfaf08ba8165b762b9e72bc6"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -802,6 +802,9 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "suggest": {
+                "axiomasoft/flex-testing": "Enforces destructive database guards when the host configures a test guard prefix."
             },
             "type": "library",
             "autoload": {
@@ -2127,15 +2130,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/AiMetering",
-                "reference": "75025ee5079946a98a38de8d3e70b2f3f98ae9d3"
+                "reference": "f9066e0f51d7879d7055eb89bebcb975b30dd98a"
             },
             "require": {
                 "axiomasoft/controllm": "0.1.0",
                 "axiomasoft/controllm-contracts": "0.1.0",
                 "axiomasoft/controllm-laravel": "0.1.0",
                 "axiomasoft/controllm-tariffler": "0.1.0",
+                "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/packman-plugins": "0.1.2",
                 "axiomasoft/tariffler": "0.1.0",
@@ -2167,7 +2172,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Billing",
-                "reference": "f0d3c3659c3668da12818031b4575b98f2db2732"
+                "reference": "a093fef9f81dc4cdacdad8dba979e2cd8d6f368d"
             },
             "require": {
                 "axiomasoft/billium-contracts": "0.1.0",
@@ -2184,6 +2189,7 @@
                 "axiomasoft/tariffler": "0.1.0",
                 "axiomasoft/tariffler-quotas": "0.1.0",
                 "brick/math": "^1.0",
+                "flexcrm/mod-entitlements": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6",
                 "psr/clock": "^1.0",
@@ -2213,11 +2219,12 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Entitlements",
-                "reference": "5fab52fa1739dc227e291332dadf36c13ac34d54"
+                "reference": "18ebaa2f0690b48017ad6259914b18d6aa111c50"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/packman-plugins": "0.1.2",
                 "axiomasoft/tariffler": "0.1.0",
@@ -2247,12 +2254,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Identity",
-                "reference": "bd7d648bf1328eabfe6618529e491c50ed3e8e7d"
+                "reference": "8c7b218bdf1c4dd552808d59e741ae2e15ef918d"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "laravel/framework": "^13.44",
                 "laravel/sanctum": "^4.5",
@@ -2278,15 +2286,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Provisioning",
-                "reference": "ae95ebf6a5d366b44fbe86132da3d8d2f0f9c33e"
+                "reference": "d0fbf5e9f0964d6d28e0659d5881ecf37cf53730"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
                 "axiomasoft/flex-outbox": "^1.0",
                 "axiomasoft/flex-runtime": "^1.0",
                 "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/tenant": "1.0.0",
                 "axiomasoft/tenant-postgres": "1.0.0",
                 "brick/math": "^1.0",
+                "flexcrm/mod-entitlements": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },

@@ -6,6 +6,7 @@
         "php": "^8.6",
         "axiomasoft/flex-kernel": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
+        "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
         "axiomasoft/packman-plugins": "0.1.2",
         "axiomasoft/tariffler": "0.1.0",

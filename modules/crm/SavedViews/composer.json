@@ -9,7 +9,8 @@
         "axiomasoft/flex-outbox": "^1.0",
         "axiomasoft/flex-runtime": "^1.0",
         "axiomasoft/flex-sdk": "^1.0",
-        "axiomasoft/flex-wire": "^1.0"
+        "axiomasoft/flex-wire": "^1.0",
+        "flexcrm/mod-access": "^0.1"
     },
     "autoload": {
         "psr-4": {

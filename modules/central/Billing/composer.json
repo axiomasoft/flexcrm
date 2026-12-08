@@ -19,6 +19,7 @@
         "axiomasoft/tariffler": "0.1.0",
         "axiomasoft/tariffler-quotas": "0.1.0",
         "brick/math": "^1.0",
+        "flexcrm/mod-entitlements": "^0.1",
         "laravel/framework": "^13.44",
         "psr/clock": "^1.0",
         "symfony/clock": "^8.0"

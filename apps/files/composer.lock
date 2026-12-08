@@ -429,7 +429,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/runtime",
-                "reference": "a3b700338491b87c9c1d9f3119542615657aad45"
+                "reference": "1590028b09bcfd8ebfaf08ba8165b762b9e72bc6"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -448,6 +448,9 @@
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "suggest": {
+                "axiomasoft/flex-testing": "Enforces destructive database guards when the host configures a test guard prefix."
             },
             "type": "library",
             "autoload": {
@@ -2806,9 +2809,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Collab",
-                "reference": "7742d41266a0f682f1b96e20c3816f87b928f726"
+                "reference": "15b46f6341cc2d26bda9c43c308b648c881b0ad3"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-collaboration": "1.0.0",
                 "axiomasoft/vaulter-documents": "1.0.0",
                 "axiomasoft/vaulter-drive": "1.0.0",
@@ -2835,9 +2843,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/DocumentTemplates",
-                "reference": "671ffc512f7c4ac13aa561801477e6d691b2a99f"
+                "reference": "374086e66291e11490a96c4a166ce91d346fbf30"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-editor-pro-exchange": "1.0.0",
                 "ext-dom": "*",
                 "ext-sodium": "*",
@@ -2864,10 +2877,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/DocumentVault",
-                "reference": "582a9cfe0ac5c828bd94674373b846c1a3a121ef"
+                "reference": "3e46bfa386938793ada01bfdba4c81a0c394306f"
             },
             "require": {
                 "aws/aws-sdk-php": "^3.322.9",
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-outbox": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-core": "1.0.0",
                 "axiomasoft/vaulter-documents": "1.0.0",
                 "axiomasoft/vaulter-drive": "1.0.0",
@@ -2893,9 +2911,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/files/Spreadsheets",
-                "reference": "63dc070267d48fa9d4125011983474428d4fed07"
+                "reference": "80c3de9aaa3bb457ded4b13c49a98b26007677ba"
             },
             "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-runtime": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "axiomasoft/flex-wire": "^1.0",
                 "axiomasoft/vaulter-sheets": "1.0.0",
                 "php": "^8.6"
             },
@@ -9659,5 +9681,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

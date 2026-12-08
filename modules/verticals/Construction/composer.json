@@ -6,8 +6,11 @@
     "require": {
         "php": "^8.6",
         "axiomasoft/flex-kernel": "1.0.0",
+        "axiomasoft/flex-runtime": "1.0.0",
         "axiomasoft/flex-sdk": "1.0.0",
-        "brick/math": "^1.0"
+        "axiomasoft/flex-wire": "1.0.0",
+        "brick/math": "^1.0",
+        "flexcrm/mod-access": "^0.1"
     },
     "autoload": {
         "psr-4": {
