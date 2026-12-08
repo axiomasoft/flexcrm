@@ -343,8 +343,8 @@
       "status": "existing_pr_required",
       "local_path": "~/projects/packages/billium",
       "url": "https://github.com/axiomasoft/billium.git",
-      "base_sha": "4eec4883148da97310d3c8186dc9558a10386b9a",
-      "commit": "535a5b2985baf0493f22b2e4fa6a981a0b5e7dc7",
+      "base_sha": "535a5b2985baf0493f22b2e4fa6a981a0b5e7dc7",
+      "commit": "897c602e59219edf7ab56ef7bc4d6ba6163f66d3",
       "token_env": "BILLIUM_TOKEN",
       "consumers": [
         "central"
@@ -354,6 +354,7 @@
         "versions": {
           "axiomasoft/billium-contracts": "0.1.0",
           "axiomasoft/billium-core": "0.1.0",
+          "axiomasoft/billium-server": "0.1.0",
           "axiomasoft/billium-testkit": "0.1.0"
         }
       },
@@ -375,6 +376,14 @@
           ]
         },
         {
+          "name": "axiomasoft/billium-server",
+          "subdir": "packages/server",
+          "version": "0.1.0",
+          "consumers": [
+            "central"
+          ]
+        },
+        {
           "name": "axiomasoft/billium-testkit",
           "subdir": "packages/testkit",
           "version": "0.1.0",
@@ -385,9 +394,9 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "a84a21724fe6d9c5471fac76611fc5d396495b90",
-      "branch": "main",
-      "worktree_clean": false
+      "tree_sha256": "317a7e2616e5777632bfbcf3fb94c1a076bb09a1",
+      "branch": "flexcrm/billing-schema-compat-20261208",
+      "worktree_clean": true
     },
     {
       "id": "commerz",

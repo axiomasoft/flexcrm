@@ -12,14 +12,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/contracts",
-                "reference": "ab88f480732bb7dfb9580671b244b7b72ab6bee8"
+                "reference": "a06ef797900c924519bc3304d255b4c9a9fe8776"
             },
             "require": {
-                "axiomasoft/packman": "^0.1",
+                "axiomasoft/packman": "^0.1.2",
                 "brick/math": "~0.15.0 || ~0.16.0 || ~0.17.0 || ~0.18.0 || ~0.19.0 || ~0.20.0 || ^1.0",
                 "brick/money": "^0.15",
                 "ext-mbstring": "*",
-                "php": "^8.6"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -62,16 +62,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/core",
-                "reference": "242adb85e69b0b90137f868a88e5e88664b4e54a"
+                "reference": "2f27ab0e343fe95719b8ebf3a72220624ed9a8a6"
             },
             "require": {
                 "axiomasoft/billium-contracts": "^0.1",
-                "axiomasoft/packman": "^0.1.1",
-                "axiomasoft/packman-plugins": "^0.1.1",
-                "axiomasoft/packman-schema": "^0.1.1",
+                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman-plugins": "^0.1.2",
+                "axiomasoft/packman-schema": "^0.1.2",
                 "ext-pdo_pgsql": "*",
                 "laravel/framework": "^13.0",
-                "php": "^8.6"
+                "php": ">=8.4 <8.7"
             },
             "replace": {
                 "axiomasoft/billium-collection": "self.version",
@@ -142,15 +142,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/server",
-                "reference": "2c5cf3218e87d69ebaaae78d8246717ff47c7055"
+                "reference": "14272cc2f0860ac1f0924fbf1b7c5040f80d88f6"
             },
             "require": {
                 "axiomasoft/billium-contracts": "^0.1",
                 "axiomasoft/billium-core": "^0.1",
                 "axiomasoft/billium-ledger": "^0.1",
-                "axiomasoft/packman": "^0.1.1",
+                "axiomasoft/packman": "^0.1.2",
                 "laravel/framework": "^13.0",
-                "php": "^8.6"
+                "php": ">=8.4 <8.7"
             },
             "suggest": {
                 "axiomasoft/billium-collection": "Core module for collection commands when enabled.",
@@ -7873,7 +7873,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/testkit",
-                "reference": "c3ea660a32a93b8914e45f6dc5b10bfba4ca0743"
+                "reference": "ae33b7c72bebc6b17d3dbc02e89635036acf53f3"
             },
             "require": {
                 "axiomasoft/billium-collection": "^0.1",
@@ -7882,9 +7882,9 @@
                 "axiomasoft/billium-documents": "^0.1",
                 "axiomasoft/billium-execution": "^0.1",
                 "axiomasoft/billium-platform": "^0.1",
-                "axiomasoft/packman": "^0.1",
+                "axiomasoft/packman": "^0.1.2",
                 "laravel/framework": "^13.0",
-                "php": "^8.6"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
