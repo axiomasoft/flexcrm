@@ -60,6 +60,11 @@ require __DIR__.'/bootstrap.php';
         }
         $baseDir = dirname($cf);
         foreach (['autoload', 'autoload-dev'] as $section) {
+            foreach ($data[$section]['files'] ?? [] as $relativePath) {
+                // Use Composer's identifier so a later cell loader can share this eager file.
+                $id = md5($data['name'].':'.$relativePath);
+                $autoloadFiles[$id] ??= $baseDir.'/'.$relativePath;
+            }
             foreach ($data[$section]['psr-4'] ?? [] as $prefix => $paths) {
                 if ($skipPrefix((string) $prefix)) {
                     continue;
