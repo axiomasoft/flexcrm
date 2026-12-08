@@ -292,10 +292,10 @@ pass
 start 5
 DEPTRAC_BIN="$(resolve_bin FLEXCRM_DEPTRAC_BIN tools/vendor/bin/deptrac deptrac)"
 pick_version "$DEPTRAC_BIN" 3.0 '(^|[^0-9.])v?3\.0\.[0-9]+([^0-9.]|$)'
-"$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file=tools/deptrac/layers.yaml --no-progress --report-uncovered --fail-on-uncovered
+"$PHP_BIN" tools/bin/workspace deptrac-check "--binary=$DEPTRAC_BIN" --config=tools/deptrac/layers.yaml
 "$PHP_BIN" tools/bin/workspace deptrac-config "--out=$work"
 for cell in $(jq -r '.cells[]' <<<"$impact_json"); do
-  "$PHP_BIN" "$DEPTRAC_BIN" analyse --config-file="$work/modules-$cell.yaml" --no-progress --report-uncovered --fail-on-uncovered
+  "$PHP_BIN" tools/bin/workspace deptrac-check "--binary=$DEPTRAC_BIN" "--config=$work/modules-$cell.yaml"
 done
 update '.deptrac_violations = 0'
 pass

@@ -705,10 +705,33 @@ function unitChecks(string $cells): void
     requireThat($failed === [], 'Failing unit suites: '.implode(', ', $failed));
 }
 
+function checkDeptrac(string $binary, string $config): int
+{
+    [$status, $output] = run([PHP_BINARY, $binary, 'analyse', '--config-file='.$config, '--no-progress',
+        '--report-uncovered', '--fail-on-uncovered', '--formatter=json']);
+    if ($status !== 0) {
+        echo $output;
+        return $status;
+    }
+
+    // Deptrac 3 can print parser errors before its JSON and still exit successfully.
+    $report = json_decode($output, true)['Report'] ?? null;
+    if (!is_array($report) || !is_int($report['Allowed'] ?? null)
+        || ($report['Violations'] ?? null) !== 0 || ($report['Uncovered'] ?? null) !== 0
+        || ($report['Skipped violations'] ?? null) !== 0 || ($report['Errors'] ?? null) !== 0) {
+        echo $output;
+        fwrite(STDERR, "Incomplete or failing Deptrac report for $config\n");
+        return 1;
+    }
+
+    echo encoded($report);
+    return 0;
+}
+
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
-    cli(static function () use ($argv): void {
+    cli(static function () use ($argv): ?int {
         $command = $argv[1] ?? '';
-        $opts = options(array_slice($argv, 2), ['cell', 'out', 'cells', 'verify-dir']);
+        $opts = options(array_slice($argv, 2), ['cell', 'out', 'cells', 'verify-dir', 'binary', 'config']);
         switch ($command) {
             case 'check':
                 requireThat($opts === [], 'workspace check accepts no options');
@@ -731,6 +754,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             case 'analysis-paths':
                 echo implode("\n", analysisPaths(required($opts, 'cell')))."\n";
                 break;
+            case 'deptrac-check':
+                return checkDeptrac(required($opts, 'binary'), required($opts, 'config'));
             case 'deptrac-config':
                 $out = required($opts, 'out');
                 requireThat(is_dir($out), 'Deptrac output directory does not exist');
@@ -758,7 +783,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
                 unitChecks(required($opts, 'cells'));
                 break;
             default:
-                throw new RuntimeException('Usage: workspace {check|providers-check|packman-config|facts-check|analysis-paths|deptrac-config|boot-check|units}');
+                throw new RuntimeException('Usage: workspace {check|providers-check|packman-config|facts-check|analysis-paths|deptrac-check|deptrac-config|boot-check|units}');
         }
+        return null;
     });
 }

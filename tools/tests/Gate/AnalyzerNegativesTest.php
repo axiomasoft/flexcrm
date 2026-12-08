@@ -106,7 +106,8 @@ final class AnalyzerNegativesTest extends TestCase
         }
     }
 
-    public function testDeptracRejectsContractsImportingDomainAndVendorTypes(): void
+    /** @return array{string, string} */
+    private function deptracFixture(): array
     {
         $bin = getenv('FLEXCRM_DEPTRAC_BIN') ?: (is_file(ROOT.'/tools/vendor/bin/deptrac') ? ROOT.'/tools/vendor/bin/deptrac' : ROOT.'/vendor/bin/deptrac');
         self::assertFileExists($bin);
@@ -115,6 +116,12 @@ final class AnalyzerNegativesTest extends TestCase
         $layersYaml = (string) preg_replace('/^  paths:\n(?:\s+- [^\n]+\n)+/m', "  paths:\n    - ./modules\n", $layersYaml);
         file_put_contents($config, $layersYaml);
         mkdir($this->root.'/modules');
+        return [$bin, $config];
+    }
+
+    public function testDeptracRejectsContractsImportingDomainAndVendorTypes(): void
+    {
+        [$bin, $config] = $this->deptracFixture();
         file_put_contents($this->root.'/modules/Fixture.php', <<<'FIXTURE'
             <?php
             namespace FlexCrm\Modules\Crm\Domain {
@@ -133,5 +140,20 @@ final class AnalyzerNegativesTest extends TestCase
         self::assertSame(1, $code, $out);
         self::assertMatchesRegularExpression('/"Violations"\s*:\s*2\b/i', $out);
         self::assertStringContainsString('Contracts', $out);
+    }
+
+    public function testDeptracRejectsAPartialReportWhenAFileCannotBeParsed(): void
+    {
+        [$bin, $config] = $this->deptracFixture();
+        $check = [PHP_BINARY, ROOT.'/tools/bin/workspace', 'deptrac-check', '--binary='.$bin, '--config='.$config];
+        file_put_contents($this->root.'/modules/Value.php', '<?php namespace FlexCrm\Modules\Crm\Domain; final class Value {}');
+        [$code, $out] = run($check);
+        self::assertSame(0, $code, $out);
+        self::assertSame(0, json_decode($out, true, flags: JSON_THROW_ON_ERROR)['Errors']);
+
+        file_put_contents($this->root.'/modules/Broken.php', '<?php final class Broken {');
+        [$code, $out] = run($check);
+        self::assertSame(1, $code, $out);
+        self::assertStringContainsString('Syntax Error on File', $out);
     }
 }
