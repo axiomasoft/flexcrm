@@ -114,13 +114,15 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         $this->subscribe($socket, $id, $old);
         $inbox = 'private-'.$names->accountChannel($principal->accountHex, 'user', $scope->actorId);
         $this->subscribe($socket, $id, $inbox);
+        $broker = $this->app->make(RealtimeBroker::class);
+        $broker->probe();
 
         $message = $this->postMessage($scope, $channel);
         $this->rotate($scope, $channel);
         $database = $this->workerDatabase();
         $runtime = new SafeTenantRuntime(new ConnectionHygiene($database), new TenantSqlGuard());
         $worker = new RealtimeIntentWorker(new PgRealtimeIntents($database, $runtime, new PgChannelVersions($database)),
-            $this->app->make(RealtimeSessions::class), $names, $this->app->make(RealtimeBroker::class));
+            $this->app->make(RealtimeSessions::class), $names, $broker);
         self::assertTrue($worker->process($system));
         self::assertTrue($worker->process($system));
         $rotation = $socket->receive();
