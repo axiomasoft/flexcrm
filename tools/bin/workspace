@@ -675,28 +675,31 @@ function bootCheck(string $cell, string $junit): void
 function unitChecks(string $cells): void
 {
     require_once __DIR__.'/suite';
-    $selected = explode(',', $cells);
+    loadToolsAutoload();
+    $selected = array_unique(explode(',', $cells));
     requireThat($selected !== [] && array_diff($selected, CELLS) === [], 'Unknown unit cell');
+    $roots = array_merge(...array_map(cellRoots(...), array_values($selected)));
+    $suiteFiles = (new \FlexCrm\Tools\Gate\OrphanedTestFileCheck())->filesBySuite(ROOT);
+    $phpunit = [PHP_BINARY, phpunitPath(), '--configuration', ROOT.'/phpunit.xml', '--do-not-cache-result',
+        '--fail-on-empty-test-suite', '--fail-on-skipped', '--fail-on-incomplete', '--fail-on-risky', '--fail-on-warning'];
     $failed = [];
-    $execute = static function (string $name, array $arguments, string $cwd) use (&$failed): void {
+    foreach (['unit-packages', 'unit-modules', 'unit-apps', 'unit-tools'] as $name) {
+        requireThat(($suiteFiles[$name] ?? []) !== [], "Empty or missing root suite: $name");
+        $arguments = ['--testsuite='.$name];
+        if (count($selected) < count(CELLS) && in_array($name, ['unit-modules', 'unit-apps'], true)) {
+            $arguments = array_values(array_filter($suiteFiles[$name], static fn (string $file): bool =>
+                array_any($roots, static fn (string $root): bool => str_starts_with($file, $root.'/'))));
+            if ($arguments === []) {
+                continue;
+            }
+        }
         echo "Unit suite $name\n";
-        [$code, $output] = run($arguments, $cwd);
+        [$code, $output] = run([...$phpunit, ...$arguments], ROOT);
         echo $output;
         if ($code !== 0) {
             $failed[] = $name;
         }
-    };
-    foreach ($selected as $cell) {
-        $base = realpath(ROOT."/apps/$cell");
-        $execute($cell, [PHP_BINARY, phpunitPath($cell), '-c', "$base/phpunit-unit.xml", '--do-not-cache-result', '--fail-on-skipped'], $base);
     }
-    $phpunit = phpunitPath('crm');
-    foreach (['kernel', 'wire', 'outbox'] as $package) {
-        $base = realpath(ROOT.'/packages/'.$package);
-        $execute($package, [PHP_BINARY, $phpunit, '-c', "$base/tests/phpunit.xml", '--do-not-cache-result', '--fail-on-skipped', "$base/tests/Unit"], $base);
-    }
-    $execute('gate', [PHP_BINARY, $phpunit, '--no-configuration', '--do-not-cache-result', '--fail-on-skipped',
-        ROOT.'/tools/tests/Gate'], ROOT);
     requireThat($failed === [], 'Failing unit suites: '.implode(', ', $failed));
 }
 

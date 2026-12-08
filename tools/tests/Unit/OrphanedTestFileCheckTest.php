@@ -84,6 +84,10 @@ final class OrphanedTestFileCheckTest extends TestCase
         self::assertSame([], $result['orphaned_files']);
         self::assertSame([], $result['duplicate_files']);
         self::assertSame([], $result['local_app_phpunit_configs']);
+        self::assertSame([
+            'unit-packages' => ['packages/kernel/tests/Unit/SampleKernelTest.php'],
+            'unit-tools' => ['tools/tests/Unit/SampleToolsTest.php'],
+        ], $this->check->filesBySuite($this->tempDir));
     }
 
     public function test_negative_fails_and_reports_exact_path_for_uncovered_orphan_test_file(): void
