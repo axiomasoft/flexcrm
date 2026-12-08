@@ -172,7 +172,36 @@ final class GateBehaviorTest extends TestCase
         foreach (glob(ROOT.'/packages/*/composer.json') as $manifest) {
             $path = $packages[json($manifest)['name']] ?? null;
             self::assertIsString($path);
-            self::assertSame(realpath($manifest), realpath($out.'/'.$path.'/composer.json'));
+            self::assertFileEquals($manifest, $out.'/'.$path.'/composer.json');
+        }
+
+        $modules = json(ROOT.'/architecture/manifests/modules.json')['modules'];
+        $core = array_column(json($out.'/core-leakage/packman.json')['packages'], 'path');
+        $legacy = array_column(json($out.'/legacy-leakage/packman.json')['packages'], 'path');
+        foreach ($modules as $module) {
+            $path = $module['path'];
+            self::assertContains($path, $packages);
+            self::assertContains($path, $legacy);
+            self::assertSame($module['kind'] === 'core', in_array($path, $core, true), $path);
+        }
+        foreach ($packages as $path) {
+            self::assertContains($path, $legacy);
+            if (str_starts_with($path, 'packages/')) {
+                self::assertContains($path, $core);
+            }
+        }
+        foreach (CELLS as $cell) {
+            self::assertContains("apps/$cell", $legacy);
+        }
+        foreach ([
+            'packages/kernel/src/Database/TenantSqlTransaction.php',
+            'packages/wire/database/schema/wire_commands_template.sql',
+            'modules/crm/Calendar/src/Infrastructure/Eloquent/calendar-tables.sql',
+            'modules/verticals/Construction/src/Infrastructure/Eloquent/tables.sql',
+        ] as $path) {
+            self::assertFileEquals(ROOT.'/'.$path, $out.'/'.$path);
+            self::assertFileEquals(ROOT.'/'.$path, $out.'/legacy-leakage/'.$path);
+            self::assertFalse(is_link(dirname($out.'/legacy-leakage/'.$path)));
         }
     }
 
@@ -278,6 +307,12 @@ final class GateBehaviorTest extends TestCase
         $result = $locate($symbol);
         self::assertContains('central', $result['ast_facts_unverified']);
         self::assertSame($mapped, $result['matches'][0]);
+
+        $newFile = 'packages/kernel/src/Database/NewContextSymbol.php';
+        touch("$repo/$newFile");
+        $new = $locate('FlexChassis\\Kernel\\Database\\NewContextSymbol')['matches'][0];
+        self::assertSame([$newFile, 'composer_psr4'], [$new['path'], $new['source']]);
+        self::assertSame([], $locate('UnregisteredContextSymbol')['matches']);
     }
 
     public function testCtxSliceFindsPackageTestsInBothSuites(): void

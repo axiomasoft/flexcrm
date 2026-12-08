@@ -34,7 +34,12 @@ function mappedClasses(string $query, array $sourceBlobs): array
     $paths = preg_grep('~(?:^|/)'.preg_quote($fileName, '~').'\z~i', array_keys($sourceBlobs));
     if (!$paths) {
         // A new class or a source archive may have no entry in the Git tree.
-        foreach (glob(ROOT.'/{apps/*/app,modules/*/*/src,packages/*/src}', GLOB_BRACE | GLOB_ONLYDIR) ?: [] as $dir) {
+        $sourceDirs = array_merge(
+            glob(ROOT.'/apps/*/app', GLOB_ONLYDIR) ?: [],
+            glob(ROOT.'/modules/*/*/src', GLOB_ONLYDIR) ?: [],
+            glob(ROOT.'/packages/*/src', GLOB_ONLYDIR) ?: [],
+        );
+        foreach ($sourceDirs as $dir) {
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $file) {
                 if (strcasecmp($file->getFilename(), $fileName) === 0) {
                     $paths[] = substr($file->getPathname(), strlen(ROOT) + 1);
