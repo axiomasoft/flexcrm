@@ -12,6 +12,7 @@ use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use LogicException;
 use Ramsey\Uuid\Uuid;
 
@@ -38,17 +39,17 @@ final readonly class MessengerSubjectErasureHandler
         ['receipts', 'actor', 'resource_id', true],
     ];
 
-    /** @var list<array{0: string, 1: string}> */
+    /** @var list<array{0: string, 1: string, 2: string}> */
     private const array DERIVED = [
-        ['messenger.msg_member_watermarks', 'user_id'],
-        ['messenger.msg_thread_subscriptions', 'user_id'],
-        ['messenger.msg_entity_subscriptions', 'user_id'],
-        ['messenger.msg_search_index', 'sender_id'],
-        ['messenger.msg_realtime_publish_intents', 'recipient_id'],
-        ['notifications.ntf_notifications', 'recipient_id'],
-        ['notifications.ntf_preferences', 'user_id'],
-        ['notifications.ntf_realtime_delivery_intents', 'recipient_id'],
-        ['notifications.ntf_group_members_ref', 'user_id'],
+        ['messenger.msg_member_watermarks', 'user_id', 'id'],
+        ['messenger.msg_thread_subscriptions', 'user_id', 'id'],
+        ['messenger.msg_entity_subscriptions', 'user_id', 'id'],
+        ['messenger.msg_search_index', 'sender_id', 'message_id'],
+        ['messenger.msg_realtime_publish_intents', 'recipient_id', 'id'],
+        ['notifications.ntf_notifications', 'recipient_id', 'id'],
+        ['notifications.ntf_preferences', 'user_id', 'user_id, category'],
+        ['notifications.ntf_realtime_delivery_intents', 'recipient_id', 'id'],
+        ['notifications.ntf_group_members_ref', 'user_id', 'company_id, group_id, user_id'],
     ];
 
     /**
@@ -81,21 +82,62 @@ final readonly class MessengerSubjectErasureHandler
             throw new \InvalidArgumentException('Invalid Messenger subject erasure request.');
         }
 
+        $erasureJobId = strtolower($erasureJobId);
+        $subjectId = strtolower($subjectId);
         $erasureScope = $this->erasureScope($scope, $erasureJobId);
-        $existing = TenantSqlTransaction::readOnly($this->db, $erasureScope, fn (): ?object => $this->db
-            ->table('messenger.msg_erasure_executions')
-            ->where('erasure_job_id', $erasureJobId)
-            ->first(['erasure_job_id', 'status', 'redacted_count']));
+        $subjectKey = hash('sha256', $subjectId.':'.$subjectType);
+        $execution = $this->execution($scope, $erasureJobId);
 
-        if ($existing !== null && $existing->status === 'completed') {
-            return $this->receipt($erasureJobId, (int) $existing->redacted_count, replayed: true);
-        }
-        if ($existing !== null && $existing->status === 'accepted' && ($subjectType !== 'user' || !$filesTerminal)) {
-            return $this->receipt($erasureJobId, (int) $existing->redacted_count, replayed: true, status: 'accepted');
+        $existing = TenantSqlTransaction::run($this->db, $erasureScope, function () use (
+            $scope,
+            $execution,
+            $erasureJobId,
+            $erasureMode,
+            $subjectKey,
+        ): array {
+            $lock = $this->db->selectOne(
+                'SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0)) AS acquired',
+                ["messenger.erasure:{$scope->accountId}:{$scope->scopeId}:{$erasureJobId}"],
+            );
+            if ($lock->acquired !== true) {
+                throw new LogicException('Messenger erasure execution is busy.');
+            }
+
+            $row = (clone $execution)->lock('FOR UPDATE NOWAIT')->first();
+            if ($row === null) {
+                $checkpoint = ['subject_key' => $subjectKey];
+                $execution->insert([
+                    'account_id' => $scope->accountId,
+                    'company_id' => $scope->scopeId,
+                    'erasure_job_id' => $erasureJobId,
+                    'erasure_mode' => $erasureMode,
+                    'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
+                ]);
+
+                return ['status' => 'running', 'checkpoint' => $checkpoint];
+            }
+
+            $checkpoint = $this->checkpoint($row, $subjectKey, $erasureMode);
+            // Bind an existing unfinished job before any effects, preserving its other checkpoint fields.
+            if ($row->status === 'running' && !isset($checkpoint['subject_key'])) {
+                $checkpoint['subject_key'] = $subjectKey;
+                $execution->update([
+                    'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
+                    'updated_at' => $this->db->raw('statement_timestamp()'),
+                ]);
+            }
+
+            return ['status' => $this->status($row, $checkpoint), 'checkpoint' => $checkpoint];
+        });
+
+        if (in_array($existing['status'], ['completed', 'failed'], true)
+            || ($existing['status'] === 'accepted' && !$filesTerminal)) {
+            return $this->receipt($erasureJobId, (int) ($existing['checkpoint']['redacted_count'] ?? 0),
+                replayed: true, status: $existing['status']);
         }
 
-        if ($existing === null) {
-            // Revoke Redis sessions and close active Reverb WS connections outside DB transactions (S04).
+        if ($existing['status'] === 'running' && $subjectType === 'user') {
+            // The erasure job ID also fences repeated Redis revocations after an interrupted request.
             foreach (($this->revokeSessions)($scope->accountId, $subjectId, $erasureJobId) as $connectionKey) {
                 $this->realtime->terminate($connectionKey);
             }
@@ -103,67 +145,68 @@ final readonly class MessengerSubjectErasureHandler
 
         return TenantSqlTransaction::run($this->db, $erasureScope, function () use (
             $scope,
+            $execution,
             $erasureJobId,
             $subjectId,
             $subjectType,
+            $subjectKey,
             $erasureMode,
             $heldArtifacts,
             $filesTerminal,
         ): array {
-            $this->db->affectingStatement(
-                "INSERT INTO messenger.msg_erasure_executions
-                    (account_id, company_id, erasure_job_id, subject_id, subject_type, erasure_mode, status)
-                 VALUES (?, ?, ?, ?, ?, ?, 'running')
-                 ON CONFLICT (erasure_job_id) DO NOTHING",
-                [$scope->accountId, $scope->scopeId, $erasureJobId, $subjectId, $subjectType, $erasureMode],
-            );
-
-            $row = $this->db->table('messenger.msg_erasure_executions')
-                ->where('erasure_job_id', $erasureJobId)
-                ->lock('FOR UPDATE')
-                ->first(['erasure_job_id', 'status', 'redacted_count']);
-
-            if ($row !== null && $row->status === 'completed') {
-                return $this->receipt($erasureJobId, (int) $row->redacted_count, replayed: true);
+            $row = (clone $execution)->lock('FOR UPDATE NOWAIT')->first();
+            if ($row === null) {
+                throw new LogicException('Messenger erasure execution disappeared.');
             }
 
-            if ($row !== null && $row->status === 'accepted') {
-                $redacted = (int) $row->redacted_count;
-                if ($subjectType === 'user' && !$filesTerminal) {
-                    return $this->receipt($erasureJobId, $redacted, replayed: true, status: 'accepted');
-                }
-                if ($subjectType === 'user') {
-                    $redacted += $this->purgeAttachments($scope, $subjectId, $heldArtifacts);
-                }
-
-                return $this->completeExecution($erasureJobId, $subjectId, $redacted);
+            $checkpoint = $this->checkpoint($row, $subjectKey, $erasureMode);
+            $status = $this->status($row, $checkpoint);
+            $redacted = (int) ($checkpoint['redacted_count'] ?? 0);
+            if (in_array($status, ['completed', 'failed'], true) || ($status === 'accepted' && !$filesTerminal)) {
+                return $this->receipt($erasureJobId, $redacted, replayed: true, status: $status);
             }
 
-            $redacted = 0;
-            foreach (self::SPACES as $space) {
-                $redacted += $this->purgeSpaceMessages($scope, $subjectId, $subjectType, $erasureMode, $space);
-                foreach (self::CHATOM_DERIVED as $target) {
-                    $redacted += $this->purgeChatomDerived($scope, $subjectId, $subjectType, $space, $target);
-                }
+            $lease = Uuid::uuid7()->toString();
+            $claimed = (clone $execution)
+                ->whereRaw('(lease_until IS NULL OR lease_until <= pg_catalog.statement_timestamp())')
+                ->update([
+                    'lease_token' => $lease,
+                    'lease_until' => $this->db->raw("pg_catalog.statement_timestamp() + interval '5 minutes'"),
+                ]);
+            if ($claimed !== 1) {
+                throw new LogicException('Messenger erasure execution is already leased.');
             }
-            if ($subjectType === 'user') {
-                foreach (self::DERIVED as [$table, $column]) {
-                    $redacted += $this->purgeTableRows($table, $column, (string) $scope->scopeId, $subjectId);
-                }
-                if (!$filesTerminal) {
-                    $this->db->table('messenger.msg_erasure_executions')
-                        ->where('erasure_job_id', $erasureJobId)
-                        ->update([
-                            'status' => 'accepted',
-                            'redacted_count' => $redacted,
-                        ]);
+            $this->db->selectOne("SELECT pg_catalog.set_config('messenger.erasure_lease', ?, true)", [$lease]);
 
-                    return $this->receipt($erasureJobId, $redacted, replayed: false, status: 'accepted');
-                }
+            // Files owns custody of pointer-backed attachments. Chatom full purge may
+            // cascade attachment metadata, so defer it until Files reports a terminal state.
+            $deferMessages = $subjectType === 'user' && $erasureMode === 'full_purge' && !$filesTerminal;
+            if ($subjectType === 'user' && $filesTerminal) {
                 $redacted += $this->purgeAttachments($scope, $subjectId, $heldArtifacts);
             }
 
-            return $this->completeExecution($erasureJobId, $subjectId, $redacted);
+            if (!$deferMessages && ($status !== 'accepted' || $erasureMode === 'full_purge')) {
+                foreach (self::SPACES as $space) {
+                    $redacted += $this->purgeSpaceMessages($scope, $subjectId, $subjectType, $erasureMode, $space);
+                }
+            }
+
+            if ($status !== 'accepted') {
+                foreach (self::SPACES as $space) {
+                    foreach (self::CHATOM_DERIVED as $target) {
+                        $redacted += $this->purgeChatomDerived($scope, $subjectId, $subjectType, $space, $target);
+                    }
+                }
+                if ($subjectType === 'user') {
+                    foreach (self::DERIVED as [$table, $column, $key]) {
+                        $redacted += $this->purgeTableRows($table, $column, $key, (string) $scope->scopeId, $subjectId);
+                    }
+                }
+            }
+
+            $status = $subjectType === 'user' && !$filesTerminal ? 'accepted' : 'completed';
+
+            return $this->finish($execution, $checkpoint, $erasureJobId, $subjectId, $redacted, $status);
         });
     }
 
@@ -174,25 +217,58 @@ final readonly class MessengerSubjectErasureHandler
             throw new \InvalidArgumentException('Invalid erasure_job_id.');
         }
 
-        $row = TenantSqlTransaction::readOnly($this->db, $this->erasureScope($scope, $erasureJobId), fn (): ?object => $this->db
-            ->table('messenger.msg_erasure_executions')
-            ->where('erasure_job_id', $erasureJobId)
-            ->first(['erasure_job_id', 'status', 'redacted_count']));
+        $row = TenantSqlTransaction::readOnly($this->db, $this->erasureScope($scope, $erasureJobId),
+            fn (): ?object => $this->execution($scope, $erasureJobId)->first());
 
         if ($row === null) {
             return null;
         }
 
+        $checkpoint = $this->checkpoint($row);
+
         return [
             'erasure_job_id' => (string) $row->erasure_job_id,
-            'status' => (string) $row->status,
-            'redacted_count' => (int) $row->redacted_count,
+            'status' => $this->status($row, $checkpoint),
+            'redacted_count' => (int) ($checkpoint['redacted_count'] ?? 0),
         ];
+    }
+
+    private function execution(ScopeContext $scope, string $erasureJobId): Builder
+    {
+        return $this->db->table('messenger.msg_erasure_executions')
+            ->where('account_id', $scope->accountId)
+            ->where('company_id', $scope->scopeId)
+            ->where('erasure_job_id', $erasureJobId);
+    }
+
+    /** @return array<string, mixed> */
+    private function checkpoint(object $row, ?string $subjectKey = null, ?string $erasureMode = null): array
+    {
+        $checkpoint = json_decode((string) $row->checkpoint, associative: true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($checkpoint)) {
+            throw new LogicException('Invalid Messenger erasure checkpoint.');
+        }
+        if (($erasureMode !== null && $row->erasure_mode !== $erasureMode)
+            || ($subjectKey !== null && isset($checkpoint['subject_key']) && $checkpoint['subject_key'] !== $subjectKey)) {
+            throw new LogicException('Messenger erasure job is already bound to another request.');
+        }
+
+        return $checkpoint;
+    }
+
+    /** @param array<string, mixed> $checkpoint */
+    private function status(object $row, array $checkpoint): string
+    {
+        if ($row->status === 'running' && ($checkpoint['awaiting_files'] ?? false) === true) {
+            return 'accepted';
+        }
+
+        return (string) $row->status;
     }
 
     private function erasureScope(ScopeContext $scope, string $erasureJobId): ScopeContext
     {
-        if (!$scope->scopeMode->isSystem()) {
+        if (!$scope->scopeMode->isSystem() || $scope->scopeId === null) {
             throw new LogicException('Messenger erasure requires a system scope.');
         }
 
@@ -234,13 +310,16 @@ final readonly class MessengerSubjectErasureHandler
                 }
                 $node = explode(':', $intent->pointer ?? '')[2] ?? null;
                 $this->db->table('messenger.chatom_msg_attachments')->where('id', $intent->id)->delete();
-                $query = $this->db->table('messenger.msg_attachment_intents')->where('id', $intent->id);
-                if (in_array($node, $holds, true)) {
-                    $query->update(['actor_id' => self::DELETED_USER, 'waveform' => null]);
-                } else {
-                    $query->delete();
+                $query = $this->db->table('messenger.msg_attachment_intents')
+                    ->where('company_id', $scope->scopeId)
+                    ->where('id', $intent->id);
+                $changed = in_array($node, $holds, true)
+                    ? $query->update(['actor_id' => self::DELETED_USER, 'waveform' => null])
+                    : $query->delete();
+                if ($changed !== 1) {
+                    throw new LogicException('Messenger could not erase the attachment intent.');
                 }
-                ++$total;
+                $total += $changed;
             }
         } while ($intents->count() === $this->batchSize);
 
@@ -272,15 +351,22 @@ final readonly class MessengerSubjectErasureHandler
             foreach ($ids as $id) {
                 if ($erasureMode === 'full_purge') {
                     $this->messages->purge(new PurgeMessage(new MessageId((string) $id), new SpaceId($name)));
+                    if ($this->db->table($table)->where('id', $id)->exists()) {
+                        throw new LogicException('Chatom did not purge the message.');
+                    }
+                    ++$total;
                 } else {
-                    $this->db->table($table)->where('id', $id)->update([
+                    $updated = $this->db->table($table)->where('id', $id)->update([
                         'sender_type' => 'user',
                         'sender_id' => self::DELETED_USER,
                     ]);
+                    if ($updated !== 1) {
+                        throw new LogicException('Messenger could not anonymize the message.');
+                    }
+                    $total += $updated;
                 }
-                ++$total;
             }
-        } while ($ids->count() === $this->batchSize && $erasureMode === 'full_purge');
+        } while ($ids->count() === $this->batchSize);
 
         return $total;
     }
@@ -318,13 +404,15 @@ final readonly class MessengerSubjectErasureHandler
         return $total;
     }
 
-    private function purgeTableRows(string $table, string $column, string $companyId, string $subjectId): int
+    private function purgeTableRows(string $table, string $column, string $key, string $companyId, string $subjectId): int
     {
         $total = 0;
         do {
             $deleted = $this->db->delete(
-                "DELETE FROM {$table} WHERE ctid IN (SELECT ctid FROM {$table} WHERE company_id = ? AND {$column} = ? LIMIT ?)",
-                [$companyId, $subjectId, $this->batchSize],
+                "DELETE FROM {$table} WHERE company_id = ? AND ({$key}) IN (
+                    SELECT {$key} FROM {$table} WHERE company_id = ? AND {$column} = ? LIMIT ?
+                )",
+                [$companyId, $companyId, $subjectId, $this->batchSize],
             );
             $total += $deleted;
         } while ($deleted === $this->batchSize);
@@ -332,20 +420,38 @@ final readonly class MessengerSubjectErasureHandler
         return $total;
     }
 
-    /** @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>, replayed: bool} */
-    private function completeExecution(string $erasureJobId, string $subjectId, int $redacted): array
-    {
-        $hash = hash('sha256', $erasureJobId.':'.$subjectId.':'.$redacted);
-        $this->db->table('messenger.msg_erasure_executions')
-            ->where('erasure_job_id', $erasureJobId)
+    /**
+     * @param array<string, mixed> $checkpoint
+     * @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>, replayed: bool}
+     */
+    private function finish(
+        Builder $execution,
+        array $checkpoint,
+        string $erasureJobId,
+        string $subjectId,
+        int $redacted,
+        string $status,
+    ): array {
+        $checkpoint['redacted_count'] = $redacted;
+        $checkpoint['awaiting_files'] = $status === 'accepted';
+        if ($status === 'completed') {
+            $checkpoint['receipt_sha256'] = hash('sha256', $erasureJobId.':'.$subjectId.':'.$redacted);
+        }
+        $updated = (clone $execution)
+            ->whereRaw('lease_until > pg_catalog.statement_timestamp()')
             ->update([
-                'status' => 'completed',
-                'redacted_count' => $redacted,
-                'receipt_sha256' => $hash,
-                'completed_at' => $this->db->raw('statement_timestamp()'),
+                'status' => $status === 'accepted' ? 'running' : $status,
+                'spaces_checked' => '{'.implode(',', array_column(self::SPACES, 0)).'}',
+                'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
+                'lease_token' => null,
+                'lease_until' => null,
+                'updated_at' => $this->db->raw('statement_timestamp()'),
             ]);
+        if ($updated !== 1) {
+            throw new LogicException('Messenger erasure execution lease expired.');
+        }
 
-        return $this->receipt($erasureJobId, $redacted, replayed: false);
+        return $this->receipt($erasureJobId, $redacted, replayed: false, status: $status);
     }
 
     /** @return array{erasure_job_id: string, status: string, redacted_count: int, spaces_checked: list<string>, replayed: bool} */
