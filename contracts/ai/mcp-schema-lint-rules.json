@@ -1,5 +1,5 @@
 {
-  "_governing_spec": "plan-new/03-MCP-AND-AI-COMPLETE-CATALOG.md (262 tools: identity_* read-only, access_switch_active_role, settings_*_override HITL, account_overrides? hard-blocked)",
+  "_source_descriptor_schema": "contracts/_shared/mcp-tool-descriptor.v2.schema.json",
   "minimum_tools": 70,
   "required_namespaces": ["flex", "sales", "tasks", "workflows", "sp", "files", "office", "messenger", "feed", "notifications", "audit", "knowledge", "tariffs"],
   "meta_tools": ["flex_discover_tools", "flex_describe_tool", "flex_invoke_deferred"],
