@@ -52,7 +52,7 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
         $this->app['config']->set('database.connections.control_plane', $config);
         $migrations = [
             $root.'/apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php',
-            $root.'/modules/central/Identity/src/Infrastructure/Migrations/2026_01_01_000003_add_global_identity_auth_state.php',
+            $root.'/apps/central/database/migrations/2026_01_01_000003_add_global_identity_auth_state.php',
         ];
         foreach ($migrations as $path) {
             $migration = require $path;
