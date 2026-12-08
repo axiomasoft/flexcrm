@@ -6,9 +6,12 @@ namespace FlexChassis\Runtime\Tests;
 
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\Database\DatabaseConfigFactory;
+use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Http\CellBootstrap;
 use FlexChassis\Runtime\Http\CellBootstrapConfig;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexChassis\Runtime\RuntimeServiceProvider;
+use Illuminate\Config\Repository;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
@@ -39,6 +42,33 @@ use Tenant\Laravel\Http\ContextRequestBoundary;
 final class CellBootstrapAndDatabaseFactoryTest extends TestCase
 {
     private const array CELLS = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+
+    public function testRuntimeBindingsUseTheApplicationThatRegisteredTheProvider(): void
+    {
+        $previous = Container::getInstance();
+        try {
+            $owner = new Application();
+            $ownerConfig = new Repository([
+                'cache' => ['serializable_classes' => true],
+                'runtime' => ['service_id' => 'service-a', 'pinned_config_false' => ['feature.enabled']],
+                'feature' => ['enabled' => true],
+            ]);
+            $owner->instance('config', $ownerConfig);
+
+            $other = new Application();
+            $otherConfig = new Repository(['cache' => ['serializable_classes' => true]]);
+            $other->instance('config', $otherConfig);
+
+            $owner->register(RuntimeServiceProvider::class);
+
+            self::assertFalse($ownerConfig->get('cache.serializable_classes'));
+            self::assertFalse($ownerConfig->get('feature.enabled'));
+            self::assertTrue($otherConfig->get('cache.serializable_classes'));
+            self::assertInstanceOf(FileSecrets::class, $owner->make(FileSecrets::class));
+        } finally {
+            Container::setInstance($previous);
+        }
+    }
 
     public function testPositiveDatabaseFactoryPinsPgBouncerSafePdoOptions(): void
     {
