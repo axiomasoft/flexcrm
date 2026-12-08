@@ -13,7 +13,6 @@ use FlexCrm\Modules\Tasks\Application\Actions\CancelTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CompleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateSprintAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateStageAction;
-use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
@@ -89,6 +88,7 @@ use FlexCrm\Modules\Tasks\Application\Queries\ListStagesQuery;
 use FlexCrm\Modules\Tasks\Application\Queries\ListTasksQuery;
 use FlexCrm\Modules\Tasks\Application\Queries\ListTaskTypesQuery;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http\TasksHttpBoundary;
+use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\CreateTaskController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\ListTaskConfigurationController;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
@@ -113,7 +113,7 @@ final class TasksEndpointCatalog
         ];
 
         $writeSpecs = [
-            ['method' => 'POST', 'path' => 'tasks', 'handler' => CreateTaskAction::class, 'input' => CreateTaskInput::class, 'operation_id' => 'tasks.task.create', 'success_status' => 201, 'envelope_key' => 'data'],
+            ['method' => 'POST', 'path' => 'tasks', 'handler' => CreateTaskController::class, 'input' => CreateTaskInput::class, 'operation_id' => 'tasks.task.create', 'success_status' => 201, 'envelope_key' => 'data'],
             ['method' => 'PATCH', 'path' => 'tasks/{id}', 'handler' => UpdateTaskAction::class, 'input' => UpdateTaskInput::class, 'operation_id' => 'tasks.task.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => 'tasks/{id}', 'handler' => DeleteTaskAction::class, 'input' => DeleteTaskInput::class, 'operation_id' => 'tasks.task.delete', 'success_status' => 204, 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/start', 'handler' => StartTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],

@@ -144,41 +144,6 @@ final class TasksCoreHttpTest extends TestCase
         }
         $this->app->bind(ProjectRecords::class, ProjectRecordsAdapter::class);
         $this->app->bind(
-            \FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction::class,
-            static function (\Illuminate\Contracts\Foundation\Application $app): object {
-                $action = $app->make(\FlexCrm\Modules\Tasks\Application\Task\Actions\CreateTaskAction::class);
-
-                return new class($action) {
-                    public function __construct(
-                        private readonly \FlexCrm\Modules\Tasks\Application\Task\Actions\CreateTaskAction $action,
-                    ) {}
-
-                    public function execute(
-                        \FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskInput $in,
-                        \FlexCrm\Sdk\Operations\OperationContext $ctx,
-                    ): \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput {
-                        $fields = array_filter([
-                            'title' => $in->title,
-                            'assignee_id' => $in->assigneeId,
-                            'description' => $in->description,
-                            'project_id' => $in->projectId,
-                            'stage_id' => $in->stageId,
-                            'sprint_id' => $in->sprintId,
-                            'task_type_id' => $in->taskTypeId,
-                            'parent_task_id' => $in->parentTaskId,
-                            'department_id' => $in->departmentId,
-                            'requires_acceptance' => $in->requiresAcceptance,
-                            'due_at' => $in->dueAt,
-                            'custom_data' => $in->customData,
-                        ], static fn (mixed $v): bool => $v !== null);
-
-                        return new \FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput($this->action->execute($fields));
-                    }
-                };
-            },
-        );
-
-        $this->app->bind(
             \FlexCrm\Modules\Tasks\Application\Actions\UpdateTaskAction::class,
             static function (\Illuminate\Contracts\Foundation\Application $app): object {
                 $action = $app->make(\FlexCrm\Modules\Tasks\Application\Task\Actions\UpdateTaskAction::class);
@@ -278,11 +243,13 @@ final class TasksCoreHttpTest extends TestCase
         self::assertSame('authorization_denied', $this->dispatch('POST', '/tasks', [
             'title' => 'New task', 'assignee_id' => self::OTHER,
         ], 403)['error_code']);
-        $this->dispatch('POST', '/tasks', ['title' => 'New task'], 201);
+        $created = $this->dispatch('POST', '/tasks', ['title' => 'New task', 'description' => null], 201);
+        self::assertSame(['data' => ['id' => self::TASK, 'version' => 1]], $created);
+        self::assertSame(['id' => self::TASK, 'title' => 'New task', 'description' => null, 'assignee_id' => self::ACTOR], $this->record);
         $this->scope = 'department';
         $this->dispatch('POST', '/tasks', [
             'title' => 'New task', 'assignee_id' => self::OTHER, 'department_id' => self::DEPARTMENT,
-            'project_id' => self::PROJECT, 'stage_id' => self::STAGE,
+            'project_id' => strtoupper(self::PROJECT), 'stage_id' => self::STAGE,
         ], 201);
         self::assertSame('authorization_denied', $this->dispatch('POST', '/tasks', [
             'title' => 'New task', 'department_id' => self::DEPARTMENT, 'project_id' => self::PROJECT, 'stage_id' => self::OTHER,
