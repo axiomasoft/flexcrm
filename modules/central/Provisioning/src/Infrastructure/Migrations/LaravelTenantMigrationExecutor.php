@@ -95,6 +95,7 @@ final readonly class LaravelTenantMigrationExecutor
 
         $appliedIds = [];
         $skippedCount = 0;
+        $modulesByPath = null;
 
         foreach ($validated['migrations'] as $entry) {
             if ($onlyPhase !== null && $entry['phase'] !== $onlyPhase) {
@@ -129,12 +130,22 @@ final readonly class LaravelTenantMigrationExecutor
             }
 
             $contour = $this->validator->contourForCell($validated, (string) $entry['cell']);
-            $migratorRole = $contour.'_migrator';
+            $roles = $validated['role_contours'][$contour];
+            $migratorRole = $roles['migrator'];
+            $vertical = null;
+            if ($entry['cell'] === 'vertical') {
+                $modulesByPath ??= array_column(json_decode(
+                    (string) file_get_contents($workspaceRoot.'/architecture/manifests/modules.json'),
+                    true,
+                    flags: JSON_THROW_ON_ERROR,
+                )['modules'], null, 'path');
+                $vertical = $modulesByPath[dirname($entry['path'], 3)] ?? null;
+            }
             $pdo = $roleConnector($database, $migratorRole);
             $this->assertSessionIdentity($pdo, $database, $migratorRole);
 
             $stepStarted = hrtime(true);
-            $this->executeSingleMigration($pdo, $database, $migratorRole, $entry, $fullPath);
+            $this->executeSingleMigration($pdo, $database, $roles, $entry, $fullPath, $vertical);
             $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
 
             if (!$entry['transactional']) {
@@ -158,9 +169,15 @@ final readonly class LaravelTenantMigrationExecutor
      * Validates a loaded migration instance against its manifest contract before execution.
      *
      * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>|null  $vertical  Registered module owning the migration path.
+     * @param  array<string, mixed>|null  $roles  Validated role contour for the journal cell.
      */
-    public static function assertMigrationInstanceMatchesManifest(object $instance, array $entry): void
-    {
+    public static function assertMigrationInstanceMatchesManifest(
+        object $instance,
+        array $entry,
+        ?array $vertical = null,
+        ?array $roles = null,
+    ): void {
         if (!$instance instanceof FlexTenantMigration) {
             throw new LogicException(sprintf(
                 'Tenant migration "%s" must extend %s.',
@@ -177,7 +194,28 @@ final readonly class LaravelTenantMigrationExecutor
             ));
         }
 
-        if ($instance->cell() !== null && $instance->cell() !== $entry['cell']) {
+        $allowedCells = [$entry['cell']];
+        if ($entry['cell'] === 'vertical' || ($entry['phase'] ?? null) === 'vertical_packs'
+            || str_starts_with($entry['path'] ?? '', 'modules/verticals/')) {
+            $slug = $entry['vertical_slug'] ?? null;
+            $schema = 'vert_'.$slug;
+            if ($entry['cell'] !== 'vertical' || ($entry['phase'] ?? null) !== 'vertical_packs'
+                || !is_string($slug) || $slug === ''
+                || ($vertical['kind'] ?? null) !== 'vertical'
+                || ($vertical['path'] ?? null) !== dirname($entry['path'], 3)
+                || !in_array($vertical['cell'], $roles['cells'] ?? [], true)
+                || !in_array($schema, $vertical['owns_schemas'], true)
+                || $entry['target_schemas'] !== [$schema]
+                || $instance->targetSchemaName() !== $schema
+                || $instance->ownerRoleName() !== ($roles['owner'] ?? null)) {
+                throw new LogicException(sprintf('Vertical migration "%s" must match its registered module, schema and role contour.', $entry['migration_id']));
+            }
+
+            // Native migrations can declare the host application cell. The journal always records "vertical".
+            $allowedCells[] = $vertical['cell'];
+        }
+
+        if ($instance->cell() !== null && !in_array($instance->cell(), $allowedCells, true)) {
             throw new LogicException(sprintf(
                 'Tenant migration "%s" declares cell "%s", manifest declares "%s".',
                 (string) $entry['migration_id'],
@@ -242,9 +280,17 @@ final readonly class LaravelTenantMigrationExecutor
 
     /**
      * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>  $roles
+     * @param  array<string, mixed>|null  $vertical
      */
-    private function executeSingleMigration(PDO $pdo, string $database, string $migratorRole, array $entry, string $fullPath): void
-    {
+    private function executeSingleMigration(
+        PDO $pdo,
+        string $database,
+        array $roles,
+        array $entry,
+        string $fullPath,
+        ?array $vertical,
+    ): void {
         $lockMs = (int) $entry['max_lock_timeout_ms'];
         $stmtMs = (int) $entry['max_statement_timeout_ms'];
         $transactional = (bool) $entry['transactional'];
@@ -257,7 +303,7 @@ final readonly class LaravelTenantMigrationExecutor
             config(['database.connections.tenant_direct' => [
                 'driver' => 'pgsql',
                 'database' => $database,
-                'username' => $migratorRole,
+                'username' => $roles['migrator'],
                 'name' => 'tenant_direct',
                 'prefix' => '',
             ]]);
@@ -280,7 +326,7 @@ final readonly class LaravelTenantMigrationExecutor
                 return;
             }
 
-            self::assertMigrationInstanceMatchesManifest($loaded, $entry);
+            self::assertMigrationInstanceMatchesManifest($loaded, $entry, $vertical, $roles);
             $loaded->withTimeouts($lockMs, $stmtMs);
 
             if ($transactional) {

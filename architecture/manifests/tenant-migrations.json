@@ -1693,6 +1693,25 @@
       "depends_on": [
         "vertical:2026_01_01_000100_create_vert_hospitality_schema"
       ]
+    },
+    {
+      "seq": 87,
+      "migration_id": "vertical:2026_12_05_000300_add_htl_folio_charges_folio_lines_index",
+      "cell": "vertical",
+      "vertical_slug": "hospitality",
+      "phase": "vertical_packs",
+      "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_12_05_000300_add_htl_folio_charges_folio_lines_index.php",
+      "checksum_sha256": "c9cf196ad82f7b6ed48a31f33e264195a6b9b3a5909b7fc7763f7f96ff2595ac",
+      "target_schemas": [
+        "vert_hospitality"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "vertical:2026_01_01_000200_apply_vert_hospitality_rls"
+      ]
     }
   ]
 }
