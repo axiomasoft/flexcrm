@@ -179,6 +179,22 @@ final class DualGucRlsAndS21VendorMigrationTest extends TestCase
     }
 
     #[Group('live-postgres')]
+    public function testLegalHoldLifecycleAndRuntimePoliciesCoexist(): void
+    {
+        $dsn = getenv('FILES_RLS_TEST_DSN') ?: throw new RuntimeException('Set FILES_RLS_TEST_DSN to an isolated migrated PG 19 database.');
+        $db = new \PDO($dsn, 'office_files_runtime', getenv('FILES_RLS_TEST_PASSWORD') ?: null);
+        $policies = $db->query(<<<'SQL'
+            SELECT roles::text || ':' || cmd FROM pg_catalog.pg_policies
+             WHERE schemaname = 'files' AND tablename = 'doc_legal_holds_events' AND cmd IN ('SELECT', 'INSERT')
+            SQL)->fetchAll(\PDO::FETCH_COLUMN);
+        sort($policies);
+        self::assertSame([
+            '{office_files_maintenance}:SELECT', '{office_files_owner}:INSERT',
+            '{office_files_runtime,office_files_worker}:INSERT', '{office_files_runtime,office_files_worker}:SELECT',
+        ], $policies);
+    }
+
+    #[Group('live-postgres')]
     public function testCompanyBSeesNoVaulterRowsOwnedByCompanyA(): void
     {
         $dsn = getenv('FILES_RLS_TEST_DSN') ?: throw new RuntimeException('Set FILES_RLS_TEST_DSN to an isolated migrated PG 19 database.');

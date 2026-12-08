@@ -138,11 +138,11 @@ final class LegalHoldSchema
 
             ALTER TABLE files.doc_legal_holds_events ENABLE ROW LEVEL SECURITY;
             ALTER TABLE files.doc_legal_holds_events FORCE ROW LEVEL SECURITY;
-            CREATE POLICY p_doc_legal_hold_events_insert ON files.doc_legal_holds_events
+            CREATE POLICY p_doc_legal_hold_events_owner_insert ON files.doc_legal_holds_events
                 FOR INSERT TO office_files_owner
                 WITH CHECK (company_id = (SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid));
             GRANT SELECT ON files.doc_legal_holds_events TO office_files_maintenance;
-            CREATE POLICY p_doc_legal_hold_events_select ON files.doc_legal_holds_events
+            CREATE POLICY p_doc_legal_hold_events_maintenance_select ON files.doc_legal_holds_events
                 FOR SELECT TO office_files_maintenance
                 USING (company_id = (SELECT NULLIF(current_setting('flexcrm.company_id', true), '')::uuid));
 
