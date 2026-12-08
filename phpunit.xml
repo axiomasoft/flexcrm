@@ -31,11 +31,14 @@
             <directory>modules/central/AiMetering/tests/Unit</directory>
             <directory>modules/central/Billing/tests/Unit</directory>
             <directory>modules/central/Entitlements/tests/Unit</directory>
+            <directory>modules/central/Identity/tests/Unit</directory>
+            <directory>modules/central/Provisioning/tests/Unit</directory>
             <directory>modules/crm/Access/tests/Unit</directory>
             <directory>modules/crm/Attendance/tests/Unit</directory>
             <directory>modules/crm/Boards/tests/Unit</directory>
             <directory>modules/crm/Calendar/tests/Unit</directory>
             <directory>modules/crm/EntityDirectory/tests/Unit</directory>
+            <directory>modules/crm/Organization/tests/Unit</directory>
             <directory>modules/crm/Projects/tests/Unit</directory>
             <directory>modules/crm/Sales/tests/Unit</directory>
             <directory>modules/crm/SavedViews/tests/Unit</directory>
@@ -162,6 +165,7 @@
             <directory>apps/files/tests/Component</directory>
             <directory>apps/files/tests/Contract</directory>
             <directory>apps/files/tests/E2E</directory>
+            <directory>apps/files/tests/Feature</directory>
             <directory>apps/messenger/tests/Component</directory>
             <directory>apps/messenger/tests/Feature</directory>
         </testsuite>
