@@ -108,10 +108,9 @@ final class NotificationSchema
     public function uninstall(): void
     {
         DB::unprepared(<<<'SQL'
-            DROP FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid);
+            DROP FUNCTION notifications.can_subscribe_realtime_scope_v1(text, uuid);
             DROP FUNCTION notifications.dispatch_notification_batch_v1(uuid, jsonb, boolean);
             DROP FUNCTION notifications.dispatch_notification_v1(uuid, uuid, uuid, text, text, text, jsonb, boolean);
-            REVOKE USAGE ON SCHEMA audit FROM org_tree_reader;
             REVOKE USAGE ON SCHEMA notifications FROM org_tree_reader;
             DROP TABLE notifications.ntf_group_members_ref;
             DROP TABLE notifications.ntf_realtime_delivery_intents, notifications.ntf_preferences, notifications.ntf_notifications;

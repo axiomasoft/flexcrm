@@ -68,7 +68,7 @@ final readonly class PgRealtimeChannelResources implements RealtimeChannelResour
 
     public function member(string $type, string $resource): bool
     {
-        return $this->database->connection('pgsql')->scalar('SELECT audit.can_subscribe_realtime_scope_v1(?, ?)',
+        return $this->database->connection('pgsql')->scalar('SELECT notifications.can_subscribe_realtime_scope_v1(?, ?)',
             [$type, $resource], false) === true;
     }
 }

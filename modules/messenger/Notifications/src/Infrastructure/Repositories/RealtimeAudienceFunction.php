@@ -10,11 +10,12 @@ final class RealtimeAudienceFunction
 {
     public function install(): void
     {
-        DB::unprepared(<<<'SQL'
-            GRANT USAGE, CREATE ON SCHEMA audit TO org_tree_reader;
-            CREATE FUNCTION audit.can_subscribe_realtime_scope_v1(p_type text, p_resource uuid) RETURNS boolean
-            LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-                WITH ctx AS (
+        $db = DB::connection();
+        $db->unprepared(<<<'SQL'
+            CREATE FUNCTION notifications.can_subscribe_realtime_scope_v1(p_type text, p_resource uuid) RETURNS boolean
+            LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+            BEGIN
+                RETURN (WITH ctx AS (
                     SELECT NULLIF(current_setting('flexcrm.account_id', true), '')::uuid AS account,
                            NULLIF(current_setting('flexcrm.actor_id', true), '')::uuid AS actor,
                            NULLIF(current_setting('flexcrm.active_role_id', true), '')::uuid AS role,
@@ -41,12 +42,18 @@ final class RealtimeAudienceFunction
                         )
                         ELSE false
                         END
-                )
+                ));
+            END
             $$;
-            REVOKE ALL ON FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid) TO messenger_runtime;
-            ALTER FUNCTION audit.can_subscribe_realtime_scope_v1(text, uuid) OWNER TO org_tree_reader;
-            REVOKE CREATE ON SCHEMA audit FROM org_tree_reader;
+            REVOKE ALL ON FUNCTION notifications.can_subscribe_realtime_scope_v1(text, uuid) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION notifications.can_subscribe_realtime_scope_v1(text, uuid) TO messenger_runtime;
             SQL);
+        if (config('provisioning.staging_database') !== $db->getDatabaseName()) {
+            $db->unprepared(<<<'SQL'
+                GRANT CREATE ON SCHEMA notifications TO org_tree_reader;
+                ALTER FUNCTION notifications.can_subscribe_realtime_scope_v1(text, uuid) OWNER TO org_tree_reader;
+                REVOKE CREATE ON SCHEMA notifications FROM org_tree_reader;
+                SQL);
+        }
     }
 }
