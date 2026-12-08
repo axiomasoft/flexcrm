@@ -17,7 +17,12 @@ foreach (['APP_PACKAGES_CACHE' => 'packages.php', 'APP_SERVICES_CACHE' => 'servi
     putenv($variable.'='.$value);
     $_ENV[$variable] = $_SERVER[$variable] = $value;
 }
-register_shutdown_function(static function () use ($cacheDirectory): void {
+$cacheOwnerPid = getmypid();
+register_shutdown_function(static function () use ($cacheDirectory, $cacheOwnerPid): void {
+    if (getmypid() !== $cacheOwnerPid) {
+        return;
+    }
+
     foreach (glob($cacheDirectory.'/*') ?: [] as $path) {
         unlink($path);
     }
