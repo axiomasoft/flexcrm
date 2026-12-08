@@ -207,6 +207,71 @@ final class CrossCellErasureWireTest extends TestCase
         self::assertSame(1, $statusCalls);
     }
 
+    public static function filesReceipts(): iterable
+    {
+        $base = ['erasure_id' => F::ROLE];
+        $hold = ['node_id' => F::ACTOR, 'hold_id' => F::ROLE, 'retain_until' => '2030-01-01T00:00:00Z', 'legal_basis' => '402-ФЗ Art. 29'];
+        $completed = ['status' => 'completed', 'purged_at' => '2030-01-01T00:00:00Z'];
+        $problem = ['status' => 423, 'code' => 'legal_hold_active'];
+
+        yield 'completed request' => [$base + $completed, 200, null, 'completed'];
+        yield 'accepted request' => [$base + ['status' => 'accepted'], 202, null, 'accepted'];
+        yield 'request with no disposition' => [$base, 200, null, null];
+        yield 'accepted request with no disposition' => [$base, 202, null, null];
+        yield 'invalid operation ID' => [['erasure_id' => 'bad-id'] + $completed, 200, null, null];
+        yield 'pending status' => [$base + ['status' => 'accepted'], 200, F::ROLE, 'accepted'];
+        yield 'completed status' => [$base + ['status' => 'completed'], 200, F::ROLE, 'completed'];
+        yield 'completed status for a different operation' => [$base + $completed, 200, F::ACTOR, null];
+        yield 'poll response with no disposition' => [$base, 200, F::ROLE, null];
+        yield 'held status' => [$base + ['status' => 'legally_held', 'held_artifacts' => [(object) $hold]], 200, F::ROLE, 'legally_held', [$hold]];
+        yield 'legacy hold problem' => [$base + $problem + ['held_artifacts' => [(object) $hold]], 423, null, 'legally_held', [$hold]];
+        yield 'hold problem' => [$base + ['status' => 423, 'error_code' => 'legal_hold_active', 'held_artifacts' => [(object) $hold]], 423, null, 'legally_held', [$hold]];
+        yield 'conflicting hold codes' => [$base + ['status' => 423, 'error_code' => 'legal_hold_active', 'code' => 'other', 'held_artifacts' => [(object) $hold]], 423, null, null];
+        yield 'empty hold problem' => [$base + $problem + ['held_artifacts' => []], 423, null, null];
+        yield 'unverifiable hold details' => [$base + $problem + [
+            'held_artifacts' => [(object) ['node_id' => F::ACTOR, 'legal_hold_id' => F::ROLE, 'hold_until' => null]],
+        ], 423, null, null];
+        yield 'null hold list' => [$base + $completed + ['held_artifacts' => null], 200, null, null];
+        yield 'invalid hold item' => [$base + $completed + ['held_artifacts' => [42]], 200, null, null];
+        yield 'conflicting completed data' => [$base + $completed + ['held_artifacts' => [(object) $hold]], 200, null, null];
+    }
+
+    #[DataProvider('filesReceipts')]
+    public function testSignedFilesReceiptRequiresVerifiableDisposition(
+        array $data, int $httpStatus, ?string $previous, ?string $expected, array $holds = [],
+    ): void {
+        $fixture = new F();
+        $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
+        $headers = new WireHeaderConfig('FlexCrm', 'feed', $cells, 'central');
+        $client = new WireProtocol($headers, $fixture, static fn (): int => F::NOW);
+        $server = new WireProtocol(
+            new WireHeaderConfig('FlexCrm', 'files', $cells, 'central'), $fixture,
+            static fn (): int => F::NOW, nonceStore: new InMemoryRingNonceStore(),
+        );
+        $operation = $previous === null
+            ? new WireOperation('files.nodes.request_erasure', 'POST', '/internal/v1/files/nodes/request-erasure')
+            : new WireOperation('files.nodes.get_erasure_status', 'GET', '/internal/v1/files/nodes/erasure/'.$previous, mutation: false);
+        $wire = new ContractDouble(new DoubleServer(
+            $server, $operation,
+            static fn (): WireResult => $httpStatus === 423
+                ? new WireResult(423, WireOutcome::NotApplied, problem: (object) $data)
+                : WireResult::applied((object) $data, status: $httpStatus),
+        ));
+        $identity = WireContext::fromClaims(array_replace(F::claims(), ['issuer_cell' => 'feed', 'audience_cell' => 'files']), $headers);
+        $participant = new WireErasureFiles(new WireClient($client, $wire, static fn (): array => []));
+        if ($expected === null) {
+            $this->expectException(DomainProblem::class);
+            $this->expectExceptionMessage('Files erasure receipt is invalid.');
+        }
+        $receipt = $participant->reconcile($identity, [
+            'id' => F::SCOPE, 'subject_id' => F::ACTOR, 'subject_type' => 'user',
+            'cell_receipts_json' => $previous === null ? [] : ['files' => ['operation_id' => $previous, 'status' => 'accepted']],
+        ]);
+        self::assertSame(F::ROLE, $receipt->operationId);
+        self::assertSame($expected, $receipt->status);
+        self::assertEquals($holds, $receipt->holds);
+    }
+
     public static function messengerReceipts(): iterable
     {
         yield 'running operation' => [['cell' => 'messenger', 'operation_id' => F::ROLE, 'status' => 'running', 'spaces_checked' => []], 202, 'accepted'];
