@@ -8,7 +8,7 @@ use Chatom\Messages\Contracts\Messages;
 use Chatom\Messages\Data\{MessageId, PurgeMessage};
 use Chatom\Spaces\Data\SpaceId;
 use Closure;
-use FlexChassis\Kernel\Database\{StateMachineSqlGuard, TenantSqlTransaction};
+use FlexChassis\Kernel\Database\{ExternalIoGuard, StateMachineSqlGuard, TenantSqlTransaction};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\StateMachine\{StateMachine, TransitionGraph};
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
@@ -85,6 +85,9 @@ final readonly class MessengerSubjectErasureHandler
         array $heldArtifacts = [],
         bool $filesTerminal = false,
     ): array {
+        // A nested transaction would leave the erasure intent uncommitted during session revocation.
+        ExternalIoGuard::assertOutsideTransaction($this->db, 'messenger.subject_erasure');
+
         if (!Uuid::isValid($erasureJobId) || !Uuid::isValid($subjectId)
             || strtolower($subjectId) === self::DELETED_USER
             || !in_array($subjectType, ['user', 'external_contact'], true)
