@@ -196,51 +196,22 @@ final readonly class GrantsApplier
                     $dbaPdo->exec("GRANT USAGE, CREATE ON SCHEMA {$qSchema} TO {$qOwner}, {$qMigrator}");
                     $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA {$qSchema} FROM PUBLIC");
 
+                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE ALL ON TABLES FROM PUBLIC");
+                    $dbaPdo->exec("REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} FROM {$qRuntime}, {$qWorker}");
+                    $dbaPdo->exec("GRANT MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} TO {$qMaint}");
+
+                    // Module migrations grant data access per table or column. Broad DML here would
+                    // undo field protection, WORM rules and the boundaries around package tables.
                     if ($schema === 'meta') {
-                        // Zero privileges on `meta` for any runtime/worker role (`ADR-N34`, V8)
                         $migrators = implode(', ', array_map(ClusterRoleCatalog::quoteIdent(...), ClusterRoleCatalog::TENANT_MIGRATOR_ROLES));
-                        $dbaPdo->exec("GRANT USAGE ON SCHEMA meta TO {$migrators}, crm_core_maintenance");
-                        $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA meta FROM ".$this->quotedAllTenantRuntimeWorker());
-                        $dbaPdo->exec('GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA meta TO crm_core_maintenance');
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA meta REVOKE ALL ON TABLES FROM PUBLIC");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA meta GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO crm_core_maintenance");
-                        $hardened[] = $schema;
-                        continue;
-                    }
-
-                    $dbaPdo->exec("GRANT USAGE ON SCHEMA {$qSchema} TO {$qMaint}, {$qRuntime}, {$qWorker}, flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("GRANT SELECT ON ALL TABLES IN SCHEMA {$qSchema} TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("GRANT SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("REVOKE USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA {$qSchema} FROM flexcrm_archiver");
-
-                    if ($schema === 'audit') {
-                        // WORM posture: SELECT + INSERT only for runtime/worker; MAINTAIN for maintenance
-                        $dbaPdo->exec("REVOKE UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA audit FROM {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA audit TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT, MAINTAIN ON ALL TABLES IN SCHEMA audit TO {$qMaint}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit REVOKE ALL ON TABLES FROM PUBLIC");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit GRANT SELECT, INSERT ON TABLES TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA audit GRANT SELECT, INSERT, MAINTAIN ON TABLES TO {$qMaint}");
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA meta TO {$migrators}, {$qMaint}");
+                        $dbaPdo->exec('REVOKE ALL ON ALL TABLES IN SCHEMA meta FROM '.$this->quotedAllTenantRuntimeWorker());
                     } elseif ($schema === 'integration') {
-                        $dbaPdo->exec("REVOKE ALL ON ALL TABLES IN SCHEMA integration FROM {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA integration TO {$qMaint}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA integration REVOKE ALL ON TABLES FROM PUBLIC, {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA integration GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO {$qMaint}");
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA integration TO {$qMaint}, {$qRuntime}, {$qWorker}");
+                        $dbaPdo->exec('REVOKE ALL ON ALL TABLES IN SCHEMA integration FROM '.$this->quotedAllTenantRuntimeWorker());
                     } else {
-                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {$qSchema} TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("REVOKE TRUNCATE, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} FROM {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA {$qSchema} TO {$qMaint}");
-                        $dbaPdo->exec("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$qRuntime}, {$qWorker}, {$qMaint}");
-
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE ALL ON TABLES FROM PUBLIC");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$qRuntime}, {$qWorker}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO {$qMaint}");
-                        $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$qRuntime}, {$qWorker}, {$qMaint}");
+                        $dbaPdo->exec("GRANT USAGE ON SCHEMA {$qSchema} TO {$qMaint}, {$qRuntime}, {$qWorker}");
                     }
-
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator");
-                    $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$qOwner} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
 
                     $hardened[] = $schema;
                 }

@@ -17,6 +17,10 @@ final readonly class PgAgentReplyRetention implements AgentReplyRetention
     {
         $prefix = $this->prefix($space);
         $database = $this->database->connection('pgsql');
+        $removed = $this->pruneRegistered($space, true, $cutoff, $limit);
+        if ($removed !== null) {
+            return $removed;
+        }
 
         return $database->affectingStatement("
             WITH expired AS (
@@ -33,6 +37,10 @@ final readonly class PgAgentReplyRetention implements AgentReplyRetention
     {
         $prefix = $this->prefix($space);
         $database = $this->database->connection('pgsql');
+        $removed = $this->pruneRegistered($space, false, $cutoff, $limit);
+        if ($removed !== null) {
+            return $removed;
+        }
 
         // A remaining change makes the slot ineligible. FK RESTRICT is the final concurrency guard.
         return $database->affectingStatement("
@@ -45,6 +53,17 @@ final readonly class PgAgentReplyRetention implements AgentReplyRetention
             )
             DELETE FROM {$prefix}_agent_reply_slots AS slot USING expired WHERE slot.id = expired.id
             ", [$cutoff, $limit]);
+    }
+
+    private function pruneRegistered(string $space, bool $changes, DateTimeInterface $cutoff, int $limit): ?int
+    {
+        $db = $this->database->connection('pgsql');
+        if ($db->scalar("SELECT to_regprocedure('messenger.prune_agent_replies_v1(text,boolean,timestamptz,integer)')::text") === null) {
+            return null;
+        }
+
+        return (int) $db->scalar('SELECT messenger.prune_agent_replies_v1(?, ?::boolean, ?::timestamptz, ?::integer)',
+            [$space, $changes ? 'true' : 'false', $cutoff->format(DATE_ATOM), $limit]);
     }
 
     private function prefix(string $space): string

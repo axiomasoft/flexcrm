@@ -725,7 +725,7 @@
                     "migration_order": 80,
                     "rls_mode": "enable_and_force",
                     "package_table_counts": {
-                        "chatom": 36
+                        "chatom": 44
                     },
                     "table_group_rls": [
                         {
@@ -954,6 +954,10 @@
                             "schema_set_name": "integration-aifina"
                         }
                     ],
+                    "security_definer_tables": [
+                        "events", "deliveries", "ordered_event_streams", "consumer_stream_cursors", "worker_leases", "effects",
+                        "carrier_outbox", "carrier_inbox", "carrier_intents", "carrier_audit"
+                    ],
                     "daily_partitioned_no_default": [
                         "events",
                         "deliveries"
@@ -1035,6 +1039,8 @@
                         "card_layouts",
                         "blueprints",
                         "legacy_proc_records",
+                        "workflow_definition_keys",
+                        "workflow_instance_keys",
                         "custom_entities",
                         "field_schemas",
                         "field_defs",

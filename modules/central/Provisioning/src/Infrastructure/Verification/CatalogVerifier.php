@@ -253,21 +253,82 @@ final readonly class CatalogVerifier
             return;
         }
 
+        $manifestDir = dirname(__DIR__, 6).'/architecture/manifests/';
+        $exceptions = json_decode(file_get_contents($manifestDir.'rls-exceptions.json'), true, flags: JSON_THROW_ON_ERROR);
+        $ownership = json_decode(file_get_contents($manifestDir.'data-ownership.json'), true, flags: JSON_THROW_ON_ERROR);
+        $bySchema = array_column($ownership['planes']['tenant_plane']['schemas'], null, 'schema');
+        $outbox = $bySchema['integration'];
+        $vendors = array_filter($exceptions['exceptions'], static fn (array $exception): bool => $exception['mode'] === 'host_join_isolated');
+        $vendorTables = [];
+        $secured = [];
+
         $rows = $pdo->query(<<<'SQL'
-            SELECT n.nspname || '.' || c.relname AS fqname,
-                   c.relrowsecurity,
-                   c.relforcerowsecurity
+            SELECT n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity,
+                   pg_get_userbyid(c.relowner) AS owner,
+                   parent.relname AS parent_name, pn.nspname AS parent_schema,
+                   EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid) AS has_policy,
+                   CASE WHEN n.nspname = 'integration' THEN EXISTS (
+                       SELECT FROM pg_catalog.pg_roles r
+                        WHERE r.rolname ~ '_(runtime|worker)$'
+                          AND (pg_catalog.has_table_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                               OR pg_catalog.has_any_column_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'))
+                   ) ELSE false END AS exposed
               FROM pg_catalog.pg_class c
               JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname !~ '^pg_'
-               AND n.nspname NOT IN ('information_schema', 'ext', 'public')
+              LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid
+              LEFT JOIN pg_catalog.pg_class parent ON parent.oid = i.inhparent
+              LEFT JOIN pg_catalog.pg_namespace pn ON pn.oid = parent.relnamespace
+             WHERE n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'ext', 'public')
                AND c.relkind IN ('r', 'p')
-               AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)
-             ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C"
-            SQL)->fetchAll(PDO::FETCH_COLUMN);
-
-        foreach ($rows as $fqname) {
-            $v4[] = "missing_enable_or_force_rls:{$fqname}";
+            SQL)->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $schema = $row['nspname'];
+            $name = $row['relname'];
+            $relation = $schema.'.'.$name;
+            $protected = ClusterRoleCatalog::asBool($row['relrowsecurity']) && ClusterRoleCatalog::asBool($row['relforcerowsecurity']);
+            if ($protected && ClusterRoleCatalog::asBool($row['has_policy'])) {
+                $secured[$relation] = true;
+            }
+            foreach ($vendors as $vendor) {
+                if ($schema !== $vendor['schema'] || !fnmatch($vendor['table_pattern'], $name)) {
+                    continue;
+                }
+                $vendorTables[$schema][] = $name;
+                if ($row['owner'] !== $bySchema[$schema]['owner_role'] || $row['parent_name'] !== null
+                    || ClusterRoleCatalog::asBool($row['relrowsecurity']) !== $vendor['enable_rls']
+                    || ClusterRoleCatalog::asBool($row['relforcerowsecurity']) !== $vendor['force_rls']) {
+                    $v4[] = 'unexpected_vendor_relation:'.$relation;
+                }
+                continue 2;
+            }
+            if ($schema === 'integration' && $outbox['rls_mode'] === 'security_definer_api') {
+                $isOutboxBase = in_array($name, $outbox['security_definer_tables'], true);
+                $isOutboxLeaf = $row['parent_schema'] === $schema
+                    && in_array($row['parent_name'], $outbox['daily_partitioned_no_default'], true);
+                if ($isOutboxBase || $isOutboxLeaf) {
+                    if ($row['owner'] !== $outbox['owner_role'] || ClusterRoleCatalog::asBool($row['exposed'])) {
+                        $v4[] = 'outbox_direct_access_or_wrong_owner:'.$relation;
+                    }
+                    continue;
+                }
+            }
+            if (!$protected) {
+                $v4[] = 'missing_enable_or_force_rls:'.$relation;
+            }
+        }
+        foreach ($vendors as $vendor) {
+            $names = $vendorTables[$vendor['schema']] ?? [];
+            sort($names, SORT_STRING);
+            if (count($names) !== $vendor['table_count']) {
+                $v4[] = 'host_join_table_count:'.$vendor['target'];
+            } elseif (!hash_equals($vendor['table_names_sha256'], hash('sha256', implode("\n", $names)))) {
+                $v4[] = 'host_join_table_inventory:'.$vendor['target'];
+            }
+            foreach ($vendor['isolation_anchors'] as $anchor) {
+                if (!isset($secured[$anchor])) {
+                    $v4[] = 'unprotected_host_join_anchor:'.$anchor;
+                }
+            }
         }
     }
 

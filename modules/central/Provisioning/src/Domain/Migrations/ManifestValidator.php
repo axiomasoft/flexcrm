@@ -88,6 +88,7 @@ final readonly class ManifestValidator
         'phase',
         'path',
         'checksum_sha256',
+        'previous_checksums_sha256',
         'target_schemas',
         'ddl_phase',
         'transactional',
@@ -182,8 +183,6 @@ final readonly class ManifestValidator
             $id = $entry['migration_id'] ?? null;
             $cell = $entry['cell'] ?? null;
             $phase = $entry['phase'] ?? null;
-            $path = $entry['path'] ?? null;
-            $checksum = $entry['checksum_sha256'] ?? null;
             $targetSchemas = $entry['target_schemas'] ?? null;
             $ddlPhase = $entry['ddl_phase'] ?? null;
             $transactional = $entry['transactional'] ?? null;
@@ -267,34 +266,22 @@ final readonly class ManifestValidator
                 }
             }
 
-            if (!is_string($path) || $path === '') {
-                $violations[] = "Missing path at migration '{$id}'.";
-            } else {
-                if (str_starts_with($path, 'apps/central/')) {
-                    $violations[] = "Control-plane migration '{$path}' is forbidden in tenant-migrations.json.";
-                } elseif (preg_match('~(?:^|/)(?:vendor|\.private-vendor|\.private)(?:/|$)~', $path) === 1) {
-                    $violations[] = "Vendor migration '{$path}' violates S21.";
-                } elseif (preg_match(self::PATH_ALLOWLIST_PATTERN, $path) !== 1) {
-                    $violations[] = "Migration path '{$path}' at '{$label}' is outside the tenant migration allowlist.";
-                }
-                if (isset($seenPaths[$path])) {
-                    $violations[] = "Duplicate migration path '{$path}'.";
-                }
-                $seenPaths[$path] = true;
-
-                $fullPath = rtrim($workspaceRoot, '/').'/'.$path;
-                if (!is_file($fullPath)) {
-                    $violations[] = "Missing migration file on disk: '{$path}'.";
-                } elseif (is_string($checksum) && preg_match(self::SHA256_PATTERN, $checksum) === 1) {
-                    $actualHash = hash_file('sha256', $fullPath);
-                    if (!is_string($actualHash) || !hash_equals($checksum, $actualHash)) {
-                        $violations[] = "Checksum drift for '{$id}' ({$path}): manifest={$checksum}, disk={$actualHash}.";
+            try {
+                $sources = self::migrationSources($entry);
+                foreach ($sources as $source => $sha) {
+                    if (isset($seenPaths[$source])) {
+                        $violations[] = "Duplicate migration path '{$source}'.";
+                    }
+                    $seenPaths[$source] = true;
+                    $fullPath = rtrim($workspaceRoot, '/').'/'.$source;
+                    if (!is_file($fullPath)) {
+                        $violations[] = "Missing migration file on disk: '{$source}'.";
+                    } elseif (hash_file('sha256', $fullPath) !== $sha) {
+                        $violations[] = "Checksum drift for '{$label}' ({$source}): manifest={$sha}.";
                     }
                 }
-            }
-
-            if (!is_string($checksum) || preg_match(self::SHA256_PATTERN, $checksum) !== 1) {
-                $violations[] = "Invalid checksum_sha256 at migration '{$id}'.";
+            } catch (InvalidArgumentException $failure) {
+                $violations[] = $failure->getMessage();
             }
 
             if (!is_array($targetSchemas) || !array_is_list($targetSchemas) || $targetSchemas === []) {
@@ -386,6 +373,55 @@ final readonly class ManifestValidator
         return $manifest;
     }
 
+    /** Returns the immutable source path of the first revision. */
+    public static function originalPath(string $path): string
+    {
+        return (string) preg_replace('~/revisions/v[1-9][0-9]*(/[^/]+)$~D', '$1', $path);
+    }
+
+    /**
+     * A DAG entry keeps its identity and sequence. Its current path is the only executable
+     * source. Earlier digests must match immutable files of the same migration on disk.
+     *
+     * @param array<string, mixed> $entry
+     * @return array<string, string> paths in revision order, including the active source
+     */
+    public static function migrationSources(array $entry): array
+    {
+        $path = $entry['path'] ?? null;
+        if (!is_string($path) || $path === '') {
+            throw new InvalidArgumentException('Missing path at migration.');
+        }
+        $original = self::originalPath($path);
+        if (str_starts_with($original, 'apps/central/')) {
+            throw new InvalidArgumentException("Control-plane migration '{$original}' is forbidden in tenant-migrations.json.");
+        }
+        if (preg_match('~(?:^|/)(?:vendor|\.private-vendor|\.private)(?:/|$)~', $original) === 1) {
+            throw new InvalidArgumentException("Vendor migration '{$original}' violates S21.");
+        }
+        if (preg_match(self::PATH_ALLOWLIST_PATTERN, $original) !== 1) {
+            throw new InvalidArgumentException("Migration path '{$path}' is outside the tenant migration allowlist.");
+        }
+        $previous = $entry['previous_checksums_sha256'] ?? [];
+        if (!is_array($previous) || !array_is_list($previous)
+            || ($previous === [] && array_key_exists('previous_checksums_sha256', $entry))) {
+            throw new InvalidArgumentException("Invalid previous_checksums_sha256 for '{$path}'.");
+        }
+        $sources = [];
+        foreach ([...$previous, $entry['checksum_sha256'] ?? null] as $i => $digest) {
+            if (!is_string($digest) || preg_match(self::SHA256_PATTERN, $digest) !== 1 || in_array($digest, $sources, true)) {
+                throw new InvalidArgumentException("Invalid or duplicate checksum_sha256 for '{$path}'.");
+            }
+            $source = $i === 0 ? $original : dirname($original).'/revisions/v'.($i + 1).'/'.basename($original);
+            $sources[$source] = $digest;
+        }
+        if (array_key_last($sources) !== $path) {
+            throw new InvalidArgumentException("Active migration path '{$path}' does not match its revision history.");
+        }
+
+        return $sources;
+    }
+
     /**
      * Discovers all tenant migration files on disk across tenant apps, verticals, and chassis outbox.
      * Strictly excludes `apps/central/database/migrations/*` (Control Plane).
@@ -409,8 +445,9 @@ final readonly class ManifestValidator
             $root.'/packages/outbox/database/migrations/*.php',
         ];
 
+        $revisionPatterns = array_map(static fn (string $pattern): string => dirname($pattern).'/revisions/*/*.php', $patterns);
         $found = [];
-        foreach ($patterns as $pattern) {
+        foreach ([...$patterns, ...$revisionPatterns] as $pattern) {
             $matches = glob($pattern);
             if (!is_array($matches)) {
                 continue;

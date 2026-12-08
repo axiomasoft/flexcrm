@@ -11,6 +11,9 @@ use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigratio
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\TemplateMigrationWorkers;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ConsoleDirectPdoHelper;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator as TemplateCatalogHash;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTemplateProvisioner;
+use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresTemplateCatalogRepository;
 use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
 use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\PartitionLifecycleManager;
 use FlexCrm\Modules\Provisioning\Infrastructure\Templates\SchemaDigestCalculator;
@@ -184,12 +187,19 @@ final class BuildTemplateCommand extends Command
         $resourceRef = 'template:template_flexcrm_v'.$version;
         $qDb = ClusterRoleCatalog::quoteIdent($dbName);
         $qStaging = ClusterRoleCatalog::quoteIdent($stagingDb);
-        $createdName = null;
+        $templateDba = new StagingTemplateProvisioner();
+        $catalog = new PostgresTemplateCatalogRepository($templateDba);
+        $catalog->assertOutsideTransaction($controlPdo, $dbaPdo);
+        $catalog->assertSameCluster($controlPdo, $dbaPdo);
+        // Cluster DDL and the control table must commit in one local PostgreSQL transaction.
+        $publication = $controlPdo === $dbaPdo ? $dbaPdo : $roleConnector((string) $controlPdo->query('SELECT current_database()')->fetchColumn(), null);
+        $catalog->assertSameCluster($publication, $controlPdo);
+        $createdOid = null;
         $templatePdo = null;
 
         try {
             $dbaPdo->exec("CREATE DATABASE {$qStaging} TEMPLATE template0 ENCODING 'UTF8' STRATEGY WAL_LOG ALLOW_CONNECTIONS false");
-            $createdName = $stagingDb;
+            $createdOid = (string) ($templateDba->physicalTemplate($dbaPdo, $stagingDb)['oid'] ?? throw new RuntimeException('Cannot establish the staging database OID.'));
             $dbaPdo->exec("REVOKE ALL ON DATABASE {$qStaging} FROM PUBLIC");
             $dbaPdo->exec("ALTER DATABASE {$qStaging} ALLOW_CONNECTIONS true");
             $templatePdo = $roleConnector($stagingDb, null);
@@ -206,7 +216,7 @@ final class BuildTemplateCommand extends Command
                 workspaceRoot: $workspaceRoot,
             )['applied_count'];
 
-            // Step 4: Pre-create +3 months of range partitions for the 5 canonical partitioned tables
+            // Prepare partitions using each domain’s registered cadence.
             $partitions = $partitionManager->ensureFuturePartitions($templatePdo, 3);
 
             // Step 5: Apply canonical grants + ALTER DEFAULT PRIVILEGES FOR ROLE <cell>_owner
@@ -233,30 +243,30 @@ final class BuildTemplateCommand extends Command
                 writeToBinding: true,
             );
 
+            $templatePdo->exec('SET search_path = "$user", public');
+            $catalogHash = (new TemplateCatalogHash())->calculateTenantPostgresCatalogHash($templatePdo);
+            $templateId = UuidV7::generate();
             $templatePdo = null;
             self::closeDatabase($dbaPdo, $stagingDb);
 
             // PostgreSQL exposes the final name only when both the rename and sealing commit.
-            $dbaPdo->beginTransaction();
+            $publication->beginTransaction();
             try {
-                $dbaPdo->exec("ALTER DATABASE {$qStaging} RENAME TO {$qDb}");
-                $dbaPdo->exec("ALTER DATABASE {$qDb} WITH IS_TEMPLATE true");
-                if ($controlPdo === $dbaPdo) {
-                    self::registerReadyGoldenTemplate($controlPdo, $version, $dbName, $signed['schema_digest'], $signed['signature'], $signed['signing_kid']);
-                }
-                $dbaPdo->commit();
+                StagingTemplateProvisioner::recordIdentity($publication, $stagingDb, $dbName, $createdOid, $templateId, $version, $catalogHash, $marker);
+                $publication->exec("ALTER DATABASE {$qStaging} RENAME TO {$qDb}");
+                $publication->exec("ALTER DATABASE {$qDb} WITH IS_TEMPLATE true");
+                $catalog->registerSealedTemplate($publication, $templateId, $version, $dbName, $catalogHash);
+                $publication->commit();
             } catch (Throwable $failure) {
-                if ($dbaPdo->inTransaction()) {
-                    $dbaPdo->rollBack();
+                if ($publication->inTransaction()) {
+                    $publication->rollBack();
                 }
                 throw $failure;
             }
-            $createdName = $dbName;
-            if ($controlPdo !== $dbaPdo) {
-                self::registerReadyGoldenTemplate($controlPdo, $version, $dbName, $signed['schema_digest'], $signed['signature'], $signed['signing_kid']);
-            }
 
             return [
+                'template_id' => $templateId,
+                'schema_hash' => $catalogHash,
                 'version' => $version,
                 'db_name' => $dbName,
                 'resource_ref' => $resourceRef,
@@ -269,12 +279,13 @@ final class BuildTemplateCommand extends Command
             ];
         } catch (Throwable $failure) {
             $templatePdo = null;
-            if ($createdName !== null) {
+            if ($createdOid !== null) {
                 try {
-                    self::closeDatabase($dbaPdo, $createdName);
-                    $qCreated = ClusterRoleCatalog::quoteIdent($createdName);
-                    $dbaPdo->exec("ALTER DATABASE {$qCreated} IS_TEMPLATE false");
-                    $dbaPdo->exec("DROP DATABASE {$qCreated}");
+                    $staging = $templateDba->physicalTemplate($dbaPdo, $stagingDb);
+                    if ($staging !== null && (string) $staging['oid'] === $createdOid && !$staging['is_template']) {
+                        self::closeDatabase($dbaPdo, $stagingDb);
+                        $dbaPdo->exec("DROP DATABASE {$qStaging}");
+                    }
                 } catch (Throwable) {
                     // Preserve original build failure after best-effort cleanup.
                 }
@@ -288,29 +299,5 @@ final class BuildTemplateCommand extends Command
         $dbaPdo->exec('ALTER DATABASE '.ClusterRoleCatalog::quoteIdent($database).' ALLOW_CONNECTIONS false');
         $terminate = $dbaPdo->prepare('SELECT pg_catalog.pg_terminate_backend(pid, 5000) FROM pg_catalog.pg_stat_activity WHERE datname = ?');
         $terminate->execute([$database]);
-    }
-
-    private static function registerReadyGoldenTemplate(
-        PDO $controlPdo,
-        int $version,
-        string $dbName,
-        string $schemaDigest,
-        string $signature,
-        string $signingKid,
-    ): void {
-        $stmt = $controlPdo->prepare(<<<'SQL'
-            INSERT INTO provisioning.golden_templates (
-                template_version, db_name, schema_digest, schema_digest_signature, signing_kid, status, sealed_at
-            )
-            VALUES (?, ?, ?, ?, ?, 'READY', pg_catalog.clock_timestamp())
-            ON CONFLICT (template_version) DO UPDATE SET
-                db_name = EXCLUDED.db_name,
-                schema_digest = EXCLUDED.schema_digest,
-                schema_digest_signature = EXCLUDED.schema_digest_signature,
-                signing_kid = EXCLUDED.signing_kid,
-                status = 'READY',
-                sealed_at = pg_catalog.clock_timestamp()
-            SQL);
-        $stmt->execute([$version, $dbName, $schemaDigest, $signature, $signingKid]);
     }
 }

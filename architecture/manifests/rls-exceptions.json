@@ -75,6 +75,8 @@
       "force_rls": false,
       "mode": "host_join_isolated",
       "table_count": 113,
+      "table_names_sha256": "7df5011a66bfb721f7da70fcad19324932b46bdb2b2d6a3ad3b69da8f0482e86",
+      "isolation_anchors": ["commerce.company_stores"],
       "rationale": "Commerz tables carry zero tenant_id columns (schema_scope=tenant); company isolation is enforced via INNER JOIN against ENABLE+FORCE tcom_company_stores."
     },
     {
@@ -85,7 +87,9 @@
       "enable_rls": false,
       "force_rls": false,
       "mode": "host_join_isolated",
-      "table_count": 36,
+      "table_count": 44,
+      "table_names_sha256": "9b0d139408d260f184feea7d3880332c0bb82cd0e5bc46f3a74057f764ee60d5",
+      "isolation_anchors": ["messenger.channel_scopes", "messenger.channel_company_grants"],
       "rationale": "Chatom uses 3 static prefixed spaces without tenant_id; company isolation is enforced via ENABLE+FORCE RLS on host msg_* tables."
     }
   ]

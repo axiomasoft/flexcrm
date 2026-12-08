@@ -83,6 +83,8 @@ final class ConstructionMigrationCompatibilityTest extends TestCase
             VALUES (?, ?, ?, 1, 3) RETURNING id', [self::COMPANY, $estimate, $section]);
         $order = $this->db->scalar("INSERT INTO vert_construction.cns_work_orders (company_id, object_id, title, assignee_kind)
             VALUES (?, ?, 'Object order', 'own_crew') RETURNING id", [self::COMPANY, $object]);
+        self::assertSame('OBJ-1', ConstructionRepository::table($this->db, 'estimates', self::COMPANY)->where('id', $estimate)->value('estimate_code'));
+        self::assertSame('Object order', ConstructionRepository::table($this->db, 'work_orders', self::COMPANY)->where('id', $order)->value('title'));
         $before = $this->objectIdentity('');
 
         $this->apply($this->siteDir.'revisions/v2/'.self::SITE_SCHEMA.'.php');

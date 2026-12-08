@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'template_public_keys' => json_decode((string) env('FLEXCRM_TEMPLATE_PUBLIC_KEYS', '{}'), true, flags: JSON_THROW_ON_ERROR),
     'storage' => [
         'anchor' => [
             'endpoint' => env('RECOVERY_ANCHOR_S3_ENDPOINT'),

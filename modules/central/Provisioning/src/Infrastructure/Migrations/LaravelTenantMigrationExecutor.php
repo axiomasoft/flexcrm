@@ -100,20 +100,7 @@ final readonly class LaravelTenantMigrationExecutor
             }
             $reader = $validated['role_contours'][$contour]['migrator'];
         }
-        $applied = $this->loadAppliedMigrations($roleConnector, $database, $reader);
-
-        // Verify no checksum drift for already-applied migrations before executing anything new.
-        foreach ($validated['migrations'] as $entry) {
-            $id = (string) $entry['migration_id'];
-            if (isset($applied[$id]) && !hash_equals((string) $applied[$id], (string) $entry['checksum_sha256'])) {
-                throw new RuntimeException(sprintf(
-                    'Migration checksum drift detected in meta.schema_migrations for "%s": recorded=%s manifest=%s (SQLSTATE P0002).',
-                    $id,
-                    (string) $applied[$id],
-                    (string) $entry['checksum_sha256'],
-                ));
-            }
-        }
+        $applied = $this->loadAppliedMigrations($roleConnector, $database, $reader, $validated);
 
         $appliedIds = [];
         $skippedCount = 0;
@@ -161,7 +148,7 @@ final readonly class LaravelTenantMigrationExecutor
                     true,
                     flags: JSON_THROW_ON_ERROR,
                 )['modules'], null, 'path');
-                $vertical = $modulesByPath[dirname($entry['path'], 3)] ?? null;
+                $vertical = $modulesByPath[dirname(ManifestValidator::originalPath($entry['path']), 3)] ?? null;
             }
             $pdo = $roleConnector($database, $migratorRole);
             $this->assertSessionIdentity($pdo, $database, $migratorRole);
@@ -224,7 +211,7 @@ final readonly class LaravelTenantMigrationExecutor
             if ($entry['cell'] !== 'vertical' || ($entry['phase'] ?? null) !== 'vertical_packs'
                 || !is_string($slug) || $slug === ''
                 || ($vertical['kind'] ?? null) !== 'vertical'
-                || ($vertical['path'] ?? null) !== dirname($entry['path'], 3)
+                || ($vertical['path'] ?? null) !== dirname(ManifestValidator::originalPath($entry['path']), 3)
                 || !in_array($vertical['cell'], $roles['cells'] ?? [], true)
                 || !in_array($schema, $vertical['owns_schemas'], true)
                 || $entry['target_schemas'] !== [$schema]
@@ -267,9 +254,10 @@ final readonly class LaravelTenantMigrationExecutor
 
     /**
      * @param  callable(string, string): PDO  $roleConnector
+     * @param  array<string, mixed> $manifest Validated with all historical source files.
      * @return array<string, string>  map of migration_id => checksum_sha256
      */
-    private function loadAppliedMigrations(callable $roleConnector, string $database, string $reader): array
+    private function loadAppliedMigrations(callable $roleConnector, string $database, string $reader, array $manifest): array
     {
         $pdo = $roleConnector($database, $reader);
         $this->assertSessionIdentity($pdo, $database, $reader);
@@ -289,12 +277,27 @@ final readonly class LaravelTenantMigrationExecutor
             return [];
         }
 
-        $rows = $pdo->query('SELECT migration_id, checksum_sha256 FROM meta.list_applied_migrations_v1()')
+        $rows = $pdo->query('SELECT seq, migration_id, cell_id, phase, ddl_phase, executed_by_role, checksum_sha256 FROM meta.list_applied_migrations_v1()')
             ->fetchAll(PDO::FETCH_ASSOC);
 
+        $entries = array_column($manifest['migrations'], null, 'migration_id');
         $map = [];
         foreach ($rows as $row) {
-            $map[(string) $row['migration_id']] = trim((string) $row['checksum_sha256']);
+            $id = (string) $row['migration_id'];
+            $digest = trim((string) $row['checksum_sha256']);
+            $entry = $entries[$id] ?? null;
+            if ($entry !== null) {
+                $contour = $this->validator->contourForCell($manifest, $entry['cell']);
+                if ((int) $row['seq'] !== $entry['seq'] || $row['cell_id'] !== $entry['cell']
+                    || $row['phase'] !== $entry['phase'] || $row['ddl_phase'] !== $entry['ddl_phase']
+                    || $row['executed_by_role'] !== $manifest['role_contours'][$contour]['migrator']) {
+                    throw new RuntimeException("Migration journal identity mismatch for {$id}.");
+                }
+                if (!in_array($digest, ManifestValidator::migrationSources($entry), true)) {
+                    throw new RuntimeException("Migration checksum drift detected in meta.schema_migrations for {$id}: recorded={$digest} (SQLSTATE P0002).");
+                }
+            }
+            $map[$id] = $digest;
         }
 
         return $map;

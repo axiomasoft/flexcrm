@@ -113,34 +113,11 @@ final readonly class SchemaDigestCalculator
         if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/', $accountId) !== 1) {
             throw new InvalidArgumentException("Invalid account UUID: {$accountId}");
         }
-        if (preg_match('/\A[0-9a-f]{64}\z/', $expectedSchemaDigest) !== 1) {
-            throw new InvalidArgumentException("Invalid expected schema_digest: {$expectedSchemaDigest}");
-        }
         if ($templateVersion < 1) {
             throw new InvalidArgumentException("Invalid template_version: {$templateVersion}");
         }
-        if (trim($signingKid) === '') {
-            throw new InvalidArgumentException('Signing key_id (signing_kid) must not be empty.');
-        }
-
-        $trustedPublicKey = $trustedPublicKeys[$signingKid] ?? null;
-        if (!is_string($trustedPublicKey) || trim($trustedPublicKey) === '') {
-            throw new RuntimeException("No trusted Ed25519 public key configured for signing_kid '{$signingKid}'.");
-        }
-        if (trim($signature) === '' || !$this->verifySignature($expectedSchemaDigest, $signature, $trustedPublicKey)) {
-            throw new RuntimeException("Invalid Ed25519 schema_digest signature for signing_kid '{$signingKid}'.");
-        }
-
-        $actualDigest = $this->computeDigestHex($accountPdo);
-        if (!hash_equals($expectedSchemaDigest, $actualDigest)) {
-            throw new RuntimeException(sprintf(
-                'Post-clone schema_digest mismatch for account:%s (expected=%s, actual=%s).',
-                $accountId,
-                $expectedSchemaDigest,
-                $actualDigest,
-            ));
-        }
-
+        $this->verifySignedDigest($accountPdo, $expectedSchemaDigest, $signature, $signingKid, $trustedPublicKeys);
+        $actualDigest = $expectedSchemaDigest;
         $resourceRef = 'account:'.$accountId;
         if ($this->usesRuntimeMarker($accountPdo)) {
             $stmt = $accountPdo->prepare(<<<'SQL'
@@ -178,6 +155,34 @@ final readonly class SchemaDigestCalculator
                 updated_at = pg_catalog.clock_timestamp()
             SQL);
         $stmt->execute([$accountId, $resourceRef, $templateVersion, $actualDigest, $signature, $signingKid]);
+    }
+
+    /** @param array<string, string> $trustedPublicKeys */
+    public function verifySignedDigest(PDO $accountPdo, string $expectedSchemaDigest, string $signature, string $signingKid, array $trustedPublicKeys): void
+    {
+        if (preg_match('/\A[0-9a-f]{64}\z/', $expectedSchemaDigest) !== 1) {
+            throw new InvalidArgumentException("Invalid expected schema_digest: {$expectedSchemaDigest}");
+        }
+        if (trim($signingKid) === '') {
+            throw new InvalidArgumentException('Signing key_id (signing_kid) must not be empty.');
+        }
+
+        $trustedPublicKey = $trustedPublicKeys[$signingKid] ?? null;
+        if (!is_string($trustedPublicKey) || trim($trustedPublicKey) === '') {
+            throw new RuntimeException("No trusted Ed25519 public key configured for signing_kid '{$signingKid}'.");
+        }
+        if (trim($signature) === '' || !$this->verifySignature($expectedSchemaDigest, $signature, $trustedPublicKey)) {
+            throw new RuntimeException("Invalid Ed25519 schema_digest signature for signing_kid '{$signingKid}'.");
+        }
+
+        $actualDigest = $this->computeDigestHex($accountPdo);
+        if (!hash_equals($expectedSchemaDigest, $actualDigest)) {
+            throw new RuntimeException(sprintf(
+                'Post-clone schema_digest mismatch (expected=%s, actual=%s).',
+                $expectedSchemaDigest,
+                $actualDigest,
+            ));
+        }
     }
 
     /**

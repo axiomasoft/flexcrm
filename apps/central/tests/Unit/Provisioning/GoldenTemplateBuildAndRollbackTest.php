@@ -261,6 +261,11 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
                 $this->log[] = $query;
 
                 return new class extends PDOStatement {
+                    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): array
+                    {
+                        return ['oid' => '42', 'identity' => null, 'is_template' => false, 'allow_connections' => true];
+                    }
+
                     public function execute(?array $params = null): bool
                     {
                         return true;
@@ -300,7 +305,7 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
         self::assertContains('DROP DATABASE "template_flexcrm_v99_build"', $executedSql);
         self::assertContains('REVOKE ALL ON DATABASE "template_flexcrm_v99_build" FROM PUBLIC', $executedSql);
         self::assertNotContains('DROP DATABASE "template_flexcrm_v99"', $executedSql);
-        self::assertStringNotContainsString('INSERT INTO provisioning.golden_templates', implode("\n", $executedSql));
+        self::assertStringNotContainsString('INSERT INTO provisioning.tenant_pg_templates', implode("\n", $executedSql));
     }
 
     /** @param array<string, mixed> $row */

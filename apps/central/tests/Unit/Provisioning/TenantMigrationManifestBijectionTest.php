@@ -37,7 +37,10 @@ final class TenantMigrationManifestBijectionTest extends TestCase
         self::assertGreaterThanOrEqual(52, count($manifest['migrations']));
 
         $diskFiles = $validator->discoverTenantMigrationFiles($root);
-        $manifestPaths = array_column($manifest['migrations'], 'path');
+        $manifestPaths = [];
+        foreach ($manifest['migrations'] as $entry) {
+            array_push($manifestPaths, ...array_keys(ManifestValidator::migrationSources($entry)));
+        }
         sort($manifestPaths, SORT_STRING);
         self::assertSame($diskFiles, $manifestPaths);
 
@@ -49,6 +52,24 @@ final class TenantMigrationManifestBijectionTest extends TestCase
                 'Checksum drift for '.$entry['migration_id'],
             );
         }
+    }
+
+    public function test_a_revision_cannot_accept_a_checksum_without_its_original_bytes(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $validator = new ManifestValidator();
+        $manifest = $validator->validateFromWorkspace($root);
+        $index = array_search(51, array_column($manifest['migrations'], 'seq'), true);
+        $sources = ManifestValidator::migrationSources($manifest['migrations'][$index]);
+        $original = 'apps/crm/database/migrations/2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views.php';
+        self::assertSame('f677b04f4ec1ed8f7572dd5d09f81bd7d7d3113474885f08c6ae36e00de419c5', $sources[$original]);
+        self::assertSame(hash_file('sha256', $root.'/'.$original), $sources[$original]);
+        self::assertSame($manifest['migrations'][$index]['path'], array_key_last($sources));
+
+        $manifest['migrations'][$index]['previous_checksums_sha256'][0] = str_repeat('0', 64);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Checksum drift');
+        $validator->validate($manifest, $root);
     }
 
     #[DataProvider('invalidWorkerAssignments')]

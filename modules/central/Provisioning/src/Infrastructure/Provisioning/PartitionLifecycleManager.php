@@ -6,19 +6,14 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure\Provisioning;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Outbox\Schema\PartitionMaintainer;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
+use Illuminate\Database\PostgresConnection;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
 
-/**
- * Manages PG 19 range partitions across the 5 canonical partitioned tenant tables (`ADR-N34`, `S09`, `S12`):
- * 1. `sales.crm_timeline_entries` (or `crm.crm_timeline_entries`)
- * 2. `audit.sys_audit_log` (or `audit.audit_log`)
- * 3. `integration.events`
- * 4. `integration.deliveries`
- * 5. `ai_pxm.cllm_metering_records`
- */
+/** Prepares the outbox's daily UTC ranges and the domain-owned monthly ranges. */
 final readonly class PartitionLifecycleManager
 {
     /**
@@ -28,22 +23,12 @@ final readonly class PartitionLifecycleManager
      */
     public const array PARTITIONED_TABLES = [
         'timeline_entries' => [
-            'candidates' => [['sales', 'crm_timeline_entries'], ['crm', 'crm_timeline_entries']],
+            'candidates' => [['sales', 'timeline_entries'], ['sales', 'crm_timeline_entries'], ['crm', 'crm_timeline_entries']],
             'owner' => 'crm_core_owner',
             'maintenance' => 'crm_core_maintenance',
         ],
         'audit_log' => [
             'candidates' => [['audit', 'sys_audit_log'], ['audit', 'audit_log']],
-            'owner' => 'feed_owner',
-            'maintenance' => 'feed_maintenance',
-        ],
-        'integration_events' => [
-            'candidates' => [['integration', 'events']],
-            'owner' => 'feed_owner',
-            'maintenance' => 'feed_maintenance',
-        ],
-        'integration_deliveries' => [
-            'candidates' => [['integration', 'deliveries']],
             'owner' => 'feed_owner',
             'maintenance' => 'feed_maintenance',
         ],
@@ -68,17 +53,40 @@ final readonly class PartitionLifecycleManager
             throw new InvalidArgumentException("monthsAhead must be between 1 and 24; got {$monthsAhead}.");
         }
 
-        $baseMonth = ($anchor ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
-            ->setTimezone(new DateTimeZone('UTC'))
-            ->modify('first day of this month')
-            ->setTime(0, 0, 0);
-
+        $utc = new DateTimeZone('UTC');
+        $day = ($anchor ?? new DateTimeImmutable('now', $utc))->setTimezone($utc)->setTime(0, 0);
+        $baseMonth = $day->modify('first day of this month');
         $ensured = [];
+        $outbox = new PartitionMaintainer();
+        $connection = new PostgresConnection($pdo);
+        $ranges = [];
+        // Pre-create daily outbox leaves across the same horizon as monthly domains.
+        // On the first days of a month keep the package's late-event window as well.
+        $start = min($baseMonth, $day->modify('-3 days'));
+        $end = $baseMonth->modify('+'.($monthsAhead + 1).' months');
+        while ($start < $end) {
+            $count = min(90, (int) $start->diff($end)->days);
+            $outbox->ensureDailyPartitions($connection, $start, daysBefore: 0, daysAhead: $count - 1, ownerRole: 'feed_owner');
+            for ($offset = 0; $offset < $count; $offset++) {
+                $date = $start->modify("+{$offset} days");
+                foreach (['events', 'deliveries'] as $parent) {
+                    $leaf = $parent.'_p'.$date->format('Y_m_d');
+                    $ensured['integration.'.$parent][] = $leaf;
+                    $ranges[] = ['integration', $parent, $leaf, $date->format(DATE_ATOM), $date->modify('+1 day')->format(DATE_ATOM)];
+                }
+            }
+            $start = $start->modify("+{$count} days");
+        }
 
-        foreach (self::PARTITIONED_TABLES as $spec) {
+        foreach (self::PARTITIONED_TABLES as $domain => $spec) {
             $resolved = $this->resolveExistingPartitionedParent($pdo, $spec['candidates']);
             if ($resolved === null) {
-                continue;
+                // Current manifests place ControLLM metering in Central. Older tenant
+                // installations may still carry a partitioned ai_pxm metering parent.
+                if ($domain === 'ai_metering_records') {
+                    continue;
+                }
+                throw new RuntimeException("Missing required partitioned parent for {$domain}.");
             }
 
             [$schema, $table] = $resolved;
@@ -88,28 +96,32 @@ final readonly class PartitionLifecycleManager
             for ($offset = 0; $offset <= $monthsAhead; $offset++) {
                 $monthStart = $baseMonth->modify("+{$offset} months");
                 $monthEnd = $monthStart->modify('+1 month');
-                $partitionName = $table.'_p'.$monthStart->format('Y_m');
+                $partitionName = $qualifiedParent === 'sales.timeline_entries'
+                    ? 'timeline_entries_y'.$monthStart->format('Y').'m'.$monthStart->format('m')
+                    : $table.'_p'.$monthStart->format('Y_m');
 
                 if ($schema === 'audit' && $this->functionExists($pdo, 'audit.ensure_partition_v1(date)')) {
                     $stmt = $pdo->prepare('SELECT audit.ensure_partition_v1(?::date)');
                     $stmt->execute([$monthStart->format('Y-m-d')]);
-                    $ensured[$qualifiedParent][] = $partitionName;
-                    continue;
+                    $partitionName = (string) $stmt->fetchColumn();
+                } else {
+                    $this->ensureMonthlyPartition(
+                        pdo: $pdo,
+                        schema: $schema,
+                        parentTable: $table,
+                        partitionName: $partitionName,
+                        fromIso: $monthStart->format('Y-m-d\T00:00:00+00:00'),
+                        toIso: $monthEnd->format('Y-m-d\T00:00:00+00:00'),
+                        ownerRole: $spec['owner'],
+                        maintenanceRole: $spec['maintenance'],
+                    );
                 }
-
-                $this->ensureMonthlyPartition(
-                    pdo: $pdo,
-                    schema: $schema,
-                    parentTable: $table,
-                    partitionName: $partitionName,
-                    fromIso: $monthStart->format('Y-m-d\T00:00:00+00:00'),
-                    toIso: $monthEnd->format('Y-m-d\T00:00:00+00:00'),
-                    ownerRole: $spec['owner'],
-                    maintenanceRole: $spec['maintenance'],
-                );
+                $ranges[] = [$schema, $table, $partitionName, $monthStart->format(DATE_ATOM), $monthEnd->format(DATE_ATOM)];
                 $ensured[$qualifiedParent][] = $partitionName;
             }
         }
+
+        $this->assertAttachedRanges($pdo, $ranges);
 
         return $ensured;
     }
@@ -235,17 +247,6 @@ final readonly class PartitionLifecycleManager
         string $ownerRole,
         string $maintenanceRole,
     ): void {
-        $existsStmt = $pdo->prepare(<<<'SQL'
-            SELECT 1
-              FROM pg_catalog.pg_class c
-              JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = ? AND c.relname = ?
-            SQL);
-        $existsStmt->execute([$schema, $partitionName]);
-        if ($existsStmt->fetchColumn() !== false) {
-            return;
-        }
-
         $qSchema = ClusterRoleCatalog::quoteIdent($schema);
         $qParent = ClusterRoleCatalog::quoteIdent($parentTable);
         $qPart = ClusterRoleCatalog::quoteIdent($partitionName);
@@ -254,8 +255,15 @@ final readonly class PartitionLifecycleManager
         $fromQuoted = $pdo->quote($fromIso);
         $toQuoted = $pdo->quote($toIso);
 
+        $attached = $pdo->prepare('SELECT inhparent::regclass = to_regclass(?) FROM pg_catalog.pg_inherits WHERE inhrelid = to_regclass(?)');
+        $attached->execute([$schema.'.'.$parentTable, $schema.'.'.$partitionName]);
+        $parentMatches = $attached->fetchColumn();
+        if (ClusterRoleCatalog::asBool($parentMatches)) {
+            return;
+        }
+
         $pdo->exec(<<<SQL
-            CREATE TABLE IF NOT EXISTS {$qSchema}.{$qPart}
+            CREATE TABLE {$qSchema}.{$qPart}
                 PARTITION OF {$qSchema}.{$qParent}
                 FOR VALUES FROM ({$fromQuoted}) TO ({$toQuoted});
             ALTER TABLE {$qSchema}.{$qPart} OWNER TO {$qOwner};
@@ -264,6 +272,33 @@ final readonly class PartitionLifecycleManager
             REVOKE ALL ON TABLE {$qSchema}.{$qPart} FROM PUBLIC;
             GRANT MAINTAIN ON TABLE {$qSchema}.{$qPart} TO {$qMaint};
             SQL);
+    }
+
+    /** @param list<array{string, string, string, string, string}> $ranges */
+    private function assertAttachedRanges(PDO $pdo, array $ranges): void
+    {
+        $stmt = $pdo->prepare(<<<'SQL'
+            WITH expected AS (
+                SELECT item->>0 AS schema_name, item->>1 AS parent_name, item->>2 AS leaf,
+                       (item->>3)::timestamptz AS starts, (item->>4)::timestamptz AS ends
+                  FROM jsonb_array_elements(?::jsonb) item
+            ), actual AS (
+                SELECT e.*, i.inhparent, to_regclass(format('%I.%I', e.schema_name, e.parent_name)) AS parent,
+                       regexp_match(pg_get_expr(c.relpartbound, c.oid), '^FOR VALUES FROM \(''([^'']+)''\) TO \(''([^'']+)''\)$') AS bounds
+                  FROM expected e
+                  LEFT JOIN pg_catalog.pg_class c ON c.oid = to_regclass(format('%I.%I', e.schema_name, e.leaf))
+                  LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid AND NOT i.inhdetachpending
+            )
+            SELECT schema_name || '.' || leaf FROM actual
+             WHERE inhparent IS DISTINCT FROM parent OR bounds IS NULL
+                OR bounds[1]::timestamptz <> starts OR bounds[2]::timestamptz <> ends
+             ORDER BY schema_name, leaf LIMIT 1
+            SQL);
+        $stmt->execute([json_encode($ranges, JSON_THROW_ON_ERROR)]);
+        $invalid = $stmt->fetchColumn();
+        if ($invalid !== false) {
+            throw new RuntimeException("Unexpected partition parent or UTC range for {$invalid}.");
+        }
     }
 
     private function functionExists(PDO $pdo, string $signature): bool
