@@ -606,112 +606,91 @@ final readonly class PgErasureJobRepository implements ErasureJobRepository
                 static function (Connection $tx) use ($tenantAccountId, $trimmedLsn, $nowIso, $remaining): array {
                     $selected = $tx->select(
                         <<<'SQL'
-                        SELECT
-                            i.id::text AS item_id,
-                            i.account_id::text AS account_id,
-                            i.erasure_job_id::text AS erasure_job_id,
-                            i.target_type,
-                            i.target_id::text AS target_id,
-                            i.dek_shred_lsn::text AS dek_shred_lsn,
-                            j.orchestrator_run_id::text AS orchestrator_run_id,
-                            j.subject_person_id::text AS subject_person_id,
-                            j.legal_basis,
-                            j.pitr_safe_after::text AS pitr_safe_after,
-                            bp.id::text AS blob_pointer_id,
-                            bp.blob_id::text AS blob_id,
-                            bp.company_id::text AS company_id,
-                            COALESCE(
-                                bp.node_id,
-                                CASE
+                        WITH claimable_items AS MATERIALIZED (
+                            SELECT i.id, i.account_id, i.erasure_job_id, i.target_type, i.target_id,
+                                   i.dek_shred_lsn, j.orchestrator_run_id, j.subject_person_id, j.legal_basis,
+                                   j.pitr_safe_after, versions.pointer_ids
+                            FROM files.erasure_job_items i
+                            JOIN files.erasure_jobs j ON j.id = i.erasure_job_id AND j.account_id = i.account_id
+                            CROSS JOIN LATERAL (
+                                SELECT pg_catalog.array_agg(bp.id) AS pointer_ids
+                                FROM files.blob_pointers bp
+                                CROSS JOIN LATERAL (VALUES (COALESCE(bp.node_id, CASE
                                     WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id
-                                    WHEN i.target_type = 'node' THEN i.target_id
-                                    ELSE NULL
-                                END
-                            )::text AS node_id,
-                            bp.s3_disk,
-                            bp.s3_object_key,
-                            bp.s3_version_id,
-                            bp.custody_receipt_version_id,
-                            bp.custody_verified_at::text AS custody_verified_at
-                        FROM files.erasure_job_items i
-                        JOIN files.erasure_jobs j
-                          ON j.id = i.erasure_job_id
-                         AND j.account_id = i.account_id
-                        JOIN files.blob_pointers bp
-                          ON bp.account_id = i.account_id
-                         AND (
-                             (i.target_type = 'blob_pointer' AND bp.id = i.target_id)
-                             OR (
-                                 i.target_type = 'node'
-                                 AND (
-                                     bp.node_id = i.target_id
-                                     OR (bp.owner_entity_type = 'files.node' AND bp.owner_entity_id = i.target_id)
-                                 )
-                             )
-                         )
-                        WHERE i.account_id = ?::uuid
-                          AND (
-                              i.state = 'dek_shredded'
-                              OR (i.state = 's3_purging' AND i.claimed_until IS NOT NULL AND i.claimed_until < pg_catalog.now())
-                          )
-                          AND i.dek_shred_lsn IS NOT NULL
-                          AND bp.custody_verified_at IS NOT NULL
-                          AND bp.custody_receipt_version_id IS NOT NULL
-                          AND bp.custody_receipt_version_id <> ''
-                          AND bp.s3_version_id IS NOT NULL
-                          AND bp.s3_version_id <> ''
-                          AND bp.custody_receipt_version_id = bp.s3_version_id
-                          AND bp.s3_object_key IS NOT NULL
-                          AND bp.s3_object_key <> ''
-                          AND ?::pg_lsn > i.dek_shred_lsn
-                          AND j.pitr_safe_after IS NOT NULL
-                          AND LEAST(pg_catalog.now(), ?::timestamptz) > j.pitr_safe_after
-                          AND NOT EXISTS (
-                              SELECT 1
-                              FROM files.legal_holds h
-                              WHERE h.account_id = i.account_id
-                                AND h.company_id = bp.company_id
-                                AND h.status = 'active'
-                                AND (
-                                    h.scope_id = i.target_id
-                                    OR h.scope_id = bp.id
-                                    OR (
-                                        COALESCE(bp.node_id, CASE WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id WHEN i.target_type = 'node' THEN i.target_id ELSE NULL END) IS NOT NULL
-                                        AND h.scope_type = 'node'
-                                        AND h.scope_id = COALESCE(bp.node_id, CASE WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id WHEN i.target_type = 'node' THEN i.target_id ELSE NULL END)
-                                    )
-                                    OR (
-                                        COALESCE(bp.node_id, CASE WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id WHEN i.target_type = 'node' THEN i.target_id ELSE NULL END) IS NOT NULL
-                                        AND h.scope_type = 'folder_subtree'
-                                        AND EXISTS (
-                                            SELECT 1
-                                            FROM files.v_node_ancestors a
-                                            WHERE a.tenant_id = h.company_id
-                                              AND a.ancestor_id = h.scope_id
-                                              AND a.descendant_id = COALESCE(bp.node_id, CASE WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id WHEN i.target_type = 'node' THEN i.target_id ELSE NULL END)
-                                        )
-                                    )
-                                    OR (
-                                        h.scope_type = 'entity_drive'
-                                        AND (
-                                            h.scope_id = bp.owner_entity_id
-                                            OR (
-                                                COALESCE(bp.node_id, CASE WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id WHEN i.target_type = 'node' THEN i.target_id ELSE NULL END) IS NOT NULL
-                                                AND EXISTS (
-                                                    SELECT 1
-                                                    FROM files.v_nodes n
-                                                    WHERE n.tenant_id = h.company_id
-                                                      AND n.drive_id = h.scope_id
-                                                      AND n.id = COALESCE(bp.node_id, CASE WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id WHEN i.target_type = 'node' THEN i.target_id ELSE NULL END)
-                                                )
-                                            )
-                                        )
+                                    WHEN i.target_type = 'node' THEN i.target_id END))) AS target(node_id)
+                                WHERE bp.account_id = i.account_id
+                                  AND ((i.target_type = 'blob_pointer' AND bp.id = i.target_id)
+                                    OR (i.target_type = 'node' AND (bp.node_id = i.target_id
+                                        OR (bp.owner_entity_type = 'files.node' AND bp.owner_entity_id = i.target_id))))
+                                HAVING pg_catalog.bool_and(
+                                    bp.custody_verified_at IS NOT NULL
+                                    AND bp.custody_receipt_version_id IS NOT NULL AND bp.custody_receipt_version_id <> ''
+                                    AND bp.s3_version_id IS NOT NULL AND bp.custody_receipt_version_id = bp.s3_version_id
+                                    AND bp.s3_disk IS NOT NULL AND bp.s3_disk = 'vaulter_s3'
+                                    AND bp.s3_object_key IS NOT NULL AND bp.s3_object_key <> ''
+                                    AND NOT EXISTS (
+                                        SELECT 1
+                                        FROM files.legal_holds h
+                                        WHERE h.account_id = i.account_id
+                                          AND h.company_id = bp.company_id
+                                          AND h.status = 'active'
+                                          AND (
+                                              h.scope_id = i.target_id
+                                              OR h.scope_id = bp.id
+                                              OR (
+                                                  target.node_id IS NOT NULL
+                                                  AND h.scope_type = 'node'
+                                                  AND h.scope_id = target.node_id
+                                              )
+                                              OR (
+                                                  target.node_id IS NOT NULL
+                                                  AND h.scope_type = 'folder_subtree'
+                                                  AND EXISTS (
+                                                      SELECT 1
+                                                      FROM files.v_node_ancestors a
+                                                      WHERE a.tenant_id = h.company_id
+                                                        AND a.ancestor_id = h.scope_id
+                                                        AND a.descendant_id = target.node_id
+                                                  )
+                                              )
+                                              OR (
+                                                  h.scope_type = 'entity_drive'
+                                                  AND (
+                                                      h.scope_id = bp.owner_entity_id
+                                                      OR (
+                                                          target.node_id IS NOT NULL
+                                                          AND EXISTS (
+                                                              SELECT 1
+                                                              FROM files.v_nodes n
+                                                              WHERE n.tenant_id = h.company_id
+                                                                AND n.drive_id = h.scope_id
+                                                                AND n.id = target.node_id
+                                                          )
+                                                      )
+                                                  )
+                                              )
+                                          )
                                     )
                                 )
-                          )
-                        ORDER BY i.id ASC
-                        LIMIT ?
-                        FOR UPDATE OF i SKIP LOCKED
+                            ) versions
+                            WHERE i.account_id = ?::uuid
+                              AND (i.state = 'dek_shredded' OR (i.state = 's3_purging' AND i.claimed_until < pg_catalog.now()))
+                              AND ?::pg_lsn > i.dek_shred_lsn
+                              AND LEAST(pg_catalog.now(), ?::timestamptz) > j.pitr_safe_after
+                            ORDER BY i.id
+                            LIMIT ?
+                            FOR UPDATE OF i SKIP LOCKED
+                        )
+                        SELECT i.id::text AS item_id, i.account_id::text, i.erasure_job_id::text, i.target_type, i.target_id::text,
+                               i.dek_shred_lsn::text, i.orchestrator_run_id::text, i.subject_person_id::text, i.legal_basis,
+                               i.pitr_safe_after::text, bp.id::text AS blob_pointer_id, bp.blob_id::text, bp.company_id::text,
+                               COALESCE(bp.node_id, CASE WHEN bp.owner_entity_type = 'files.node' THEN bp.owner_entity_id
+                                                        WHEN i.target_type = 'node' THEN i.target_id END)::text AS node_id,
+                               bp.s3_disk, bp.s3_object_key, bp.s3_version_id, bp.custody_receipt_version_id, bp.custody_verified_at::text
+                        FROM claimable_items i
+                        CROSS JOIN LATERAL pg_catalog.unnest(i.pointer_ids) AS pointer(id)
+                        JOIN files.blob_pointers bp ON bp.id = pointer.id AND bp.account_id = i.account_id
+                        ORDER BY i.id, bp.id
                         SQL,
                         [$tenantAccountId, $trimmedLsn, $nowIso, $remaining],
                         false,
@@ -762,11 +741,8 @@ final readonly class PgErasureJobRepository implements ErasureJobRepository
 
             foreach ($rows as $row) {
                 $claimed[] = $row;
-                --$remaining;
-                if ($remaining <= 0) {
-                    break;
-                }
             }
+            $remaining -= count(array_unique(array_column($rows, 'item_id')));
         }
 
         return $claimed;
