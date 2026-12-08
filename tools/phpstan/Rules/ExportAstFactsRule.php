@@ -303,6 +303,49 @@ final class ExportAstFactsRule implements Rule
     }
 
     /**
+     * Central host migrations declare exact table access alongside the control-plane inventory.
+     *
+     * @param array<string, mixed> $controlPlane
+     * @param array<string, array<string, mixed>> $modulesById
+     * @return array<string, array<string, true>>
+     */
+    public function centralMigrationTables(string $file, string $root, array $controlPlane, array $modulesById): array
+    {
+        if (! str_starts_with($file, $root.'/apps/central/database/migrations/')) {
+            return [];
+        }
+        $relative = substr($file, strlen($root) + 1);
+        $declared = $controlPlane['migration_table_access'][$relative] ?? [];
+        if ($declared === [] || realpath($file) !== $file || ! is_file($file)) {
+            return [];
+        }
+
+        $inventory = $controlPlane['schemas'];
+        $schemas = array_column($inventory, null, 'schema');
+        $tables = [];
+        foreach ($declared as $table) {
+            if (preg_match('/\A([a-z_][a-z0-9_]*)\.[a-z_][a-z0-9_]*\z/', $table, $parts) !== 1) {
+                continue;
+            }
+
+            $schema = $schemas[$parts[1]] ?? [];
+            if (($schema['owner_cell'] ?? null) !== 'central') {
+                continue;
+            }
+
+            foreach ($schema['owner_modules'] as $id) {
+                $module = $modulesById[$id] ?? null;
+                if (($module['cell'] ?? null) === 'central' && $this->ownsTable($module, $table, $inventory)) {
+                    $tables['central'][$table] = true;
+                    break;
+                }
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
      * Tenant app migrations have a registered cell and target schemas for every verified source revision.
      *
      * @param array<string, list<array<string, mixed>>> $migrationsByPath
@@ -640,7 +683,8 @@ final class ExportAstFactsRule implements Rule
         }
         foreach ($node->get(SqlTableAccessCollector::class) as $file => $facts) {
             $migrationTables = self::registeredMigrationTables((string) $file, $resolver->repoRoot(), $migrationsByPath,
-                $ownership['tenant_plane']['schemas'], $moduleRows);
+                $ownership['tenant_plane']['schemas'], $moduleRows)
+                + $this->centralMigrationTables((string) $file, $resolver->repoRoot(), $ownership['control_plane'], $moduleRows);
             foreach ($facts as $fact) {
                 $ownerModule = $moduleRows[$fact['owner'] ?? ''] ?? null;
                 if (($fact['dynamic_sql_unverifiable'] ?? false) === true) {

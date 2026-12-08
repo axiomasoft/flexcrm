@@ -144,6 +144,173 @@
             "database": "flexcrm_control",
             "public_schema_tables_allowed": 0,
             "schema_count": 6,
+            "migration_table_access": {
+                "apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php": [
+                    "identity.cp_identities",
+                    "identity.cp_identity_accounts",
+                    "identity.cp_idp_sessions",
+                    "identity.cp_impersonation_grants",
+                    "identity.cp_oauth_clients",
+                    "identity.cp_refresh_tokens",
+                    "identity.cp_revocation_epochs",
+                    "provisioning.cp_accounts",
+                    "provisioning.cp_control_routes",
+                    "provisioning.cp_domains",
+                    "provisioning.cp_fleet_migrations",
+                    "provisioning.cp_ops_maintenance_jobs",
+                    "provisioning.cp_provisioning_sagas",
+                    "provisioning.cp_schema_states"
+                ],
+                "apps/central/database/migrations/2026_01_01_000002_wrap_tenant_postgres_catalog_tables.php": [
+                    "provisioning.tenant_pg_clusters",
+                    "provisioning.tenant_pg_control",
+                    "provisioning.tenant_pg_lifecycle_operations",
+                    "provisioning.tenant_pg_lifecycle_outbox",
+                    "provisioning.tenant_pg_operations",
+                    "provisioning.tenant_pg_provision_attempts",
+                    "provisioning.tenant_pg_resources",
+                    "provisioning.tenant_pg_templates"
+                ],
+                "apps/central/database/migrations/2026_01_01_000003_add_global_identity_auth_state.php": [
+                    "identity.cp_identities",
+                    "identity.cp_refresh_tokens",
+                    "identity.cp_revocation_epochs"
+                ],
+                "apps/central/database/migrations/2026_01_01_000010_create_control_plane_entitlements_tariffler_tables.php": [
+                    "entitlements.trf_assignment_revisions",
+                    "entitlements.trf_assignments",
+                    "entitlements.trf_authority_heads",
+                    "entitlements.trf_binding_windows",
+                    "entitlements.trf_capacity_allocations",
+                    "entitlements.trf_commands",
+                    "entitlements.trf_consent_windows",
+                    "entitlements.trf_consents",
+                    "entitlements.trf_coverages",
+                    "entitlements.trf_decision_snapshots",
+                    "entitlements.trf_features",
+                    "entitlements.trf_gauge_samples",
+                    "entitlements.trf_grants",
+                    "entitlements.trf_meters",
+                    "entitlements.trf_movements",
+                    "entitlements.trf_outbox",
+                    "entitlements.trf_outbox_sequences",
+                    "entitlements.trf_overrides",
+                    "entitlements.trf_plan_terms",
+                    "entitlements.trf_plan_versions",
+                    "entitlements.trf_plans",
+                    "entitlements.trf_pool_balances",
+                    "entitlements.trf_pool_binding_pools",
+                    "entitlements.trf_pool_bindings",
+                    "entitlements.trf_pools",
+                    "entitlements.trf_reservation_parts",
+                    "entitlements.trf_reservations",
+                    "entitlements.trf_resolutions",
+                    "entitlements.trf_seat_allocations",
+                    "entitlements.trf_source_attestations",
+                    "entitlements.trf_source_inputs",
+                    "entitlements.trf_spaces",
+                    "entitlements.trf_stream_windows",
+                    "entitlements.trf_usage_allocations",
+                    "entitlements.trf_usage_revisions",
+                    "entitlements.trf_window_manifests",
+                    "entitlements.trf_window_series",
+                    "entitlements.trf_window_sources",
+                    "entitlements.trf_window_work"
+                ],
+                "apps/central/database/migrations/2026_01_01_000011_create_control_plane_entitlements_host_tables.php": [
+                    "entitlements.cp_entitlement_epoch_heads",
+                    "entitlements.cp_entitlement_outbox",
+                    "entitlements.cp_entitlement_snapshots",
+                    "entitlements.cp_signing_keys",
+                    "entitlements.cp_vertical_catalog",
+                    "entitlements.trf_grant_freezes"
+                ],
+                "apps/central/database/migrations/2026_01_01_000012_wire_entitlement_snapshot_runtime.php": [
+                    "entitlements.cp_entitlement_epoch_heads",
+                    "entitlements.cp_entitlement_outbox",
+                    "entitlements.cp_entitlement_snapshots",
+                    "entitlements.trf_assignment_revisions",
+                    "entitlements.trf_assignments",
+                    "entitlements.trf_commands",
+                    "entitlements.trf_plan_versions",
+                    "entitlements.trf_spaces"
+                ],
+                "apps/central/database/migrations/2026_01_01_000013_allow_runtime_quota_wire_commands.php": [
+                    "entitlements.trf_authority_heads",
+                    "entitlements.trf_capacity_allocations",
+                    "entitlements.trf_gauge_samples",
+                    "entitlements.trf_meters",
+                    "entitlements.trf_movements",
+                    "entitlements.trf_pool_balances",
+                    "entitlements.trf_pools",
+                    "entitlements.trf_seat_allocations",
+                    "entitlements.trf_source_attestations",
+                    "entitlements.trf_source_inputs",
+                    "entitlements.trf_stream_windows",
+                    "entitlements.trf_window_series",
+                    "entitlements.trf_window_sources"
+                ],
+                "apps/central/database/migrations/2026_01_01_000020_create_control_plane_billing_billium_tables_and_rls.php": [
+                    "billing.billium_authority_route",
+                    "billing.billium_document_delivery",
+                    "billing.billium_document_finalization",
+                    "billing.billium_document_legal",
+                    "billing.billium_document_series",
+                    "billing.billium_intent_binding"
+                ],
+                "apps/central/database/migrations/2026_01_01_000021_create_control_plane_tax_seller_profiles_table.php": [
+                    "billing.cp_tax_seller_profiles"
+                ],
+                "apps/central/database/migrations/2026_01_01_000022_create_control_plane_central_commerz_ord01_tables.php": [
+                    "billing.cmz_billing_intents",
+                    "billing.cmz_cart_placements",
+                    "billing.cmz_fiscal_lines",
+                    "billing.cmz_order_events",
+                    "billing.cmz_order_groups",
+                    "billing.cmz_orders",
+                    "billing.cmz_refunds"
+                ],
+                "apps/central/database/migrations/2026_01_01_000023_create_control_plane_aifina_cursors_and_reconciliation_tables.php": [
+                    "billing.cp_aifina_export_cursors",
+                    "billing.cp_aifina_facts",
+                    "billing.cp_aifina_reconciliation_runs"
+                ],
+                "apps/central/database/migrations/2026_07_01_000001_create_control_plane_ai_metering_tables.php": [
+                    "ai_metering.cllm_external_effect_intents",
+                    "ai_metering.cllm_metering_records",
+                    "ai_metering.cllm_policy_accounts",
+                    "ai_metering.cllm_rate_cards",
+                    "ai_metering.cllm_usage_receipts",
+                    "ai_metering.cp_ai_budget_routes",
+                    "entitlements.trf_binding_windows",
+                    "entitlements.trf_consent_windows",
+                    "entitlements.trf_consents",
+                    "entitlements.trf_decision_snapshots",
+                    "entitlements.trf_grant_freezes",
+                    "entitlements.trf_grants",
+                    "entitlements.trf_outbox",
+                    "entitlements.trf_outbox_sequences",
+                    "entitlements.trf_pool_binding_pools",
+                    "entitlements.trf_pool_bindings",
+                    "entitlements.trf_reservation_parts",
+                    "entitlements.trf_reservations",
+                    "entitlements.trf_stream_windows",
+                    "entitlements.trf_usage_allocations",
+                    "entitlements.trf_usage_revisions",
+                    "entitlements.trf_window_series",
+                    "entitlements.trf_window_work"
+                ],
+                "apps/central/database/migrations/2026_07_01_000002_create_billable_feed_checkpoints.php": [
+                    "entitlements.trf_window_manifests"
+                ],
+                "apps/central/database/migrations/2026_12_01_000604_create_entitlements_catalog_v2_and_seat_pools.php": [
+                    "entitlements.cp_signing_keys"
+                ],
+                "apps/central/database/migrations/2026_12_01_000605_create_pricing_quotes_billing_rls_and_ai_metering.php": [
+                    "billing.billium_ar_invoices",
+                    "billing.billium_subledger_outbox"
+                ]
+            },
             "schemas": [
                 {
                     "schema": "provisioning",

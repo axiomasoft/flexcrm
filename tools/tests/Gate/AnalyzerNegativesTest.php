@@ -106,6 +106,27 @@ final class AnalyzerNegativesTest extends TestCase
         }
     }
 
+    public function testCentralMigrationTableAccessRequiresCanonicalPathAndCentralOwner(): void
+    {
+        require_once ROOT.'/tools/phpstan/Rules/ExportAstFactsRule.php';
+        $rule = new \FlexCrm\Analysis\ExportAstFactsRule();
+        $migration = 'apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php';
+        $controlPlane = json(ROOT.'/architecture/manifests/data-ownership.json')['planes']['control_plane'];
+        $modules = array_column(\FlexCrm\Gate\modules(), null, 'id');
+        array_push($controlPlane['migration_table_access'][$migration], 'files.fs_versions', 'identity.unregistered', 'cp_identities');
+        $tables = $rule->centralMigrationTables(ROOT.'/'.$migration, ROOT, $controlPlane, $modules);
+        self::assertArrayHasKey('identity.cp_identities', $tables['central']);
+        self::assertArrayHasKey('provisioning.cp_accounts', $tables['central']);
+        self::assertArrayNotHasKey('provisioning.tenant_pg_clusters', $tables['central']);
+        self::assertArrayNotHasKey('files.fs_versions', $tables['central']);
+        self::assertArrayNotHasKey('identity.unregistered', $tables['central']);
+        self::assertArrayNotHasKey('cp_identities', $tables['central']);
+
+        mkdir(dirname($this->root.'/'.$migration), 0700, true);
+        copy(ROOT.'/'.$migration, $this->root.'/'.$migration);
+        self::assertSame([], $rule->centralMigrationTables($this->root.'/'.$migration, ROOT, $controlPlane, $modules));
+    }
+
     /** @return array{string, string} */
     private function deptracFixture(): array
     {

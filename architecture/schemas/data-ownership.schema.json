@@ -37,7 +37,21 @@
       "type": "object",
       "required": ["control_plane", "tenant_plane", "auxiliary_databases"],
       "properties": {
-        "control_plane": { "type": "object" },
+        "control_plane": {
+          "type": "object",
+          "properties": {
+            "migration_table_access": {
+              "type": "object",
+              "propertyNames": { "pattern": "^apps/central/database/migrations/[0-9_]+[a-z][a-z0-9_]+\\.php$" },
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$" }
+              }
+            }
+          }
+        },
         "tenant_plane": { "type": "object" },
         "auxiliary_databases": { "type": "array" }
       }
