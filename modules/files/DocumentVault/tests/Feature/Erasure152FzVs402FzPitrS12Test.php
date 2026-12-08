@@ -538,17 +538,7 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         self::assertSame('office_files_runtime', $runtimePdo->query('SELECT current_user')->fetchColumn());
         self::assertSame('office_files_worker', $workerPdo->query('SELECT current_user')->fetchColumn());
 
-        // Apply E8.3 migration idempotently as migrator (if not already migrated)
-        $migratorConn = $this->wrapPdoAsConnection($migratorPdo);
-        $migratorConn->transaction(function (PostgresConnection $tx): void {
-            $tx->statement('SET LOCAL ROLE office_files_owner');
-            $migration = require dirname(__DIR__, 5)
-                .'/apps/files/database/migrations/2026_12_04_000001_create_files_legal_holds_erasure_and_blob_pointers.php';
-            $rls = new RlsPolicyBuilder($tx, 'files');
-            $ref = new \ReflectionMethod($migration, 'upTenant');
-            $ref->setAccessible(true);
-            $ref->invoke($migration, $tx, $rls);
-        });
+        $this->ensureLiveErasureSchema($this->wrapPdoAsConnection($migratorPdo));
 
         $runtimeDb = $this->wrapConnectionAsManager($this->wrapPdoAsConnection($runtimePdo));
         $workerDb = $this->wrapConnectionAsManager($this->wrapPdoAsConnection($workerPdo));
@@ -883,6 +873,165 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         self::assertSame('released', $releaseOut->status);
         $releasedEvents = (int) $migratorPdo->query("SELECT count(*) FROM integration.events WHERE account_id = '{$accountId}'::uuid AND event_type = 'files.legal_hold.released.v1'")->fetchColumn();
         self::assertSame(1, $releasedEvents);
+    }
+
+    private function ensureLiveErasureSchema(PostgresConnection $migrator): void
+    {
+        $state = $migrator->selectOne(<<<'SQL'
+            SELECT pg_catalog.to_regclass('files.blob_pointers') IS NOT NULL AS pointers,
+                   pg_catalog.to_regclass('files.legal_holds') IS NOT NULL AS holds,
+                   pg_catalog.to_regclass('files.erasure_jobs') IS NOT NULL AS jobs,
+                   pg_catalog.to_regclass('files.erasure_job_items') IS NOT NULL AS items,
+                   pg_catalog.to_regclass('files.hitl_confirmation_tickets') IS NOT NULL AS tickets,
+                   pg_catalog.to_regclass('files.rkn179_destruction_acts') IS NOT NULL AS acts,
+                   pg_catalog.to_regprocedure('files.list_pitr_pending_tenants_v1(uuid)') IS NOT NULL AS tenant_discovery,
+                   EXISTS (
+                       SELECT FROM pg_catalog.pg_attribute
+                       WHERE attrelid = pg_catalog.to_regclass('files.blob_pointers')
+                         AND attname = 'custody_receipt_version_id' AND NOT attisdropped
+                   ) AS custody_receipt,
+                   EXISTS (
+                       SELECT FROM pg_catalog.pg_attribute
+                       WHERE attrelid = pg_catalog.to_regclass('files.erasure_job_items')
+                         AND attname = 'claim_lease_token' AND NOT attisdropped
+                   ) AS claim_fencing
+            SQL);
+        $present = array_filter((array) $state);
+        if (count($present) === count((array) $state)) {
+            return;
+        }
+        self::assertSame([], array_keys($present), 'The isolated database has a partial or incompatible E8.3 schema.');
+
+        $migrator->transaction(function (PostgresConnection $tx): void {
+            $tx->statement('SET LOCAL ROLE office_files_owner');
+            $migration = require dirname(__DIR__, 5)
+                .'/apps/files/database/migrations/2026_12_04_000001_create_files_legal_holds_erasure_and_blob_pointers.php';
+            $rls = new RlsPolicyBuilder($tx, 'files');
+            (new \ReflectionMethod($migration, 'upTenant'))->invoke($migration, $tx, $rls);
+        });
+    }
+
+    #[Group('live-postgres')]
+    #[DataProvider('nodeClaimCases')]
+    public function testLivePostgresClaimsEveryPointerOrNoneForOneNodeItem(string $secondPointer): void
+    {
+        [$dsn, $runtimePass, $workerPass, $migratorPass] = $this->resolveLivePgConfig();
+        $runtime = $this->wrapPdoAsConnection(new PDO($dsn, 'office_files_runtime', $runtimePass));
+        $connectWorker = function () use ($dsn, $workerPass): PgErasureJobRepository {
+            $connection = $this->wrapPdoAsConnection(new PDO($dsn, 'office_files_worker', $workerPass));
+            $connection->statement("SET statement_timeout = '2s'");
+
+            return new PgErasureJobRepository($this->wrapConnectionAsManager($connection));
+        };
+        self::assertStringEndsWith('_test', $runtime->getDatabaseName());
+        self::assertGreaterThanOrEqual(190000, (int) $runtime->selectOne('SHOW server_version_num')->server_version_num);
+
+        $migrator = new PDO($dsn, 'office_files_migrator', $migratorPass);
+        $this->ensureLiveErasureSchema($this->wrapPdoAsConnection($migrator));
+
+        $accountId = (string) Str::uuid7();
+        $companyId = (string) Str::uuid7();
+        $jobId = (string) Str::uuid7();
+        $nodeId = (string) Str::uuid7();
+        $driveId = (string) Str::uuid7();
+        $firstPointerId = (string) Str::uuid7();
+        $secondPointerId = (string) Str::uuid7();
+        $worker = $connectWorker();
+        $otherWorker = $connectWorker();
+        $now = new DateTimeImmutable();
+        $bindScope = static function (PostgresConnection $tx) use ($accountId, $companyId): void {
+            $tx->selectOne(
+                <<<'SQL'
+                SELECT pg_catalog.set_config('flexcrm.account_id', ?, true),
+                       pg_catalog.set_config('flexcrm.company_id', ?, true),
+                       pg_catalog.set_config('flexcrm.company_mode', 'company', true),
+                       pg_catalog.set_config('flexcrm.visible_company_ids', ?, true),
+                       pg_catalog.set_config('vaulter.tenant_id', ?, true)
+                SQL,
+                [$accountId, $companyId, '{'.$companyId.'}', $companyId],
+            );
+        };
+
+        $runtime->transaction(function (PostgresConnection $tx) use (
+            $bindScope, $accountId, $companyId, $jobId, $nodeId, $driveId, $firstPointerId, $secondPointerId, $secondPointer,
+        ): void {
+            $bindScope($tx);
+            $tx->insert(
+                <<<'SQL'
+                INSERT INTO files.erasure_jobs (
+                    id, account_id, orchestrator_run_id, legal_basis, statutory_deadline_at, state, pitr_safe_after
+                ) VALUES (?, ?, ?, '152fz_art21', now() + interval '1 day', 'awaiting_pitr_horizon', now() - interval '1 hour')
+                SQL,
+                [$jobId, $accountId, (string) Str::uuid7()],
+            );
+            $tx->insert(
+                <<<'SQL'
+                INSERT INTO files.erasure_job_items (account_id, erasure_job_id, target_type, target_id, state, dek_shred_lsn)
+                VALUES (?, ?, 'node', ?, 'dek_shredded', '0/10')
+                SQL,
+                [$accountId, $jobId, $nodeId],
+            );
+            foreach ([
+                [$firstPointerId, 'files.node', $nodeId, 'version-one', 'version-one'],
+                [$secondPointerId, 'files.drive', $driveId, 'version-two', $secondPointer === 'missing custody' ? null : 'version-two'],
+            ] as [$pointerId, $ownerType, $ownerId, $version, $receiptVersion]) {
+                $tx->insert(
+                    <<<'SQL'
+                    INSERT INTO files.blob_pointers (
+                        id, account_id, company_id, blob_id, node_id, owner_cell, owner_entity_type, owner_entity_id,
+                        sha256_plain, byte_size, mime_type, scan_status, dek_shred_lsn, s3_disk, s3_object_key,
+                        s3_version_id, custody_receipt_version_id, custody_verified_at
+                    ) VALUES (?, ?, ?, ?, ?, 'files', ?, ?, ?, 128, 'application/pdf', 'clean', '0/10',
+                              'vaulter_s3', ?, ?, ?, CASE WHEN ?::text IS NULL THEN NULL ELSE now() END)
+                    SQL,
+                    [
+                        $pointerId, $accountId, $companyId, (string) Str::uuid7(), $nodeId, $ownerType, $ownerId,
+                        str_repeat('a', 64), 's3/claim-regression.enc', $version, $receiptVersion, $receiptVersion,
+                    ],
+                );
+            }
+            if ($secondPointer === 'held') {
+                $tx->insert(
+                    <<<'SQL'
+                    INSERT INTO files.legal_holds (
+                        account_id, company_id, scope_type, scope_id, hold_category, legal_basis_code, reason, placed_by_user_id
+                    ) VALUES (?, ?, 'entity_drive', ?, 'tax_audit', 'nk_art23', 'Keep the second pointer under active hold.', ?)
+                    SQL,
+                    [$accountId, $companyId, $driveId, (string) Str::uuid7()],
+                );
+            }
+        });
+
+        if ($secondPointer !== 'ready') {
+            self::assertSame([], $worker->claimPitrReadyItems($now, '0/20', 1, $accountId));
+
+            return;
+        }
+
+        $runtime->transaction(function (PostgresConnection $tx) use ($bindScope, $jobId, $otherWorker, $now, $accountId): void {
+            $bindScope($tx);
+            self::assertNotNull($tx->selectOne('SELECT id FROM files.erasure_job_items WHERE erasure_job_id = ? FOR UPDATE', [$jobId]));
+            self::assertSame([], $otherWorker->claimPitrReadyItems($now, '0/20', 1, $accountId));
+        });
+
+        $claims = $worker->claimPitrReadyItems($now, '0/20', 1, $accountId);
+        self::assertCount(2, $claims);
+        self::assertEqualsCanonicalizing([$firstPointerId, $secondPointerId], array_column($claims, 'blob_pointer_id'));
+        self::assertSame([$nodeId, $nodeId], array_column($claims, 'target_id'));
+        self::assertSame($claims[0]['item_id'], $claims[1]['item_id']);
+        self::assertNotEmpty($claims[0]['claim_lease_token']);
+        self::assertSame($claims[0]['claim_lease_token'], $claims[1]['claim_lease_token']);
+        self::assertSame([], $otherWorker->claimPitrReadyItems($now, '0/20', 1, $accountId));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function nodeClaimCases(): array
+    {
+        return [
+            'two eligible versions' => ['ready'],
+            'second version lacks custody' => ['missing custody'],
+            'second version is held' => ['held'],
+        ];
     }
 
     /**
