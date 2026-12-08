@@ -375,7 +375,7 @@ final class ExportAstFactsRule implements Rule
      * @param array<string, true> $visited
      * @return list<string>
      */
-    private function mcpSchemaIssues(array $schema, array $root, array $visited = []): array
+    private static function mcpSchemaIssues(array $schema, array $root, array $visited = []): array
     {
         $errors = [];
         foreach (array_keys($schema['properties'] ?? []) as $key) {
@@ -398,17 +398,60 @@ final class ExportAstFactsRule implements Rule
                 }
                 $errors = array_merge(
                     $errors,
-                    is_array($target) ? $this->mcpSchemaIssues($target, $root, $visited + [$ref => true]) : ['unresolved schema reference'],
+                    is_array($target) ? self::mcpSchemaIssues($target, $root, $visited + [$ref => true]) : ['unresolved schema reference'],
                 );
             }
         }
         foreach ($schema as $child) {
             if (is_array($child)) {
-                $errors = array_merge($errors, $this->mcpSchemaIssues($child, $root, $visited));
+                $errors = array_merge($errors, self::mcpSchemaIssues($child, $root, $visited));
             }
         }
 
         return $errors;
+    }
+
+    /**
+     * A standalone JSON Schema is its own reference root. In an MCP catalog each
+     * descriptor embeds independent input and output schemas with their own $defs.
+     *
+     * @param array<array-key, mixed> $document
+     * @return list<string>
+     */
+    public static function mcpContractIssues(array $document): array
+    {
+        if (array_key_exists('input_schema', $document)) {
+            $tools = [$document];
+        } elseif (array_key_exists('tools', $document)) {
+            $tools = $document['tools'];
+        } elseif (array_is_list($document)) {
+            $tools = $document;
+        } else {
+            return self::mcpSchemaIssues($document, $document);
+        }
+        if (! is_array($tools) || ! array_is_list($tools)) {
+            return ['tools must be a list of descriptors'];
+        }
+
+        $issues = [];
+        foreach ($tools as $index => $tool) {
+            if (! is_array($tool) || ! is_array($tool['input_schema'] ?? null)) {
+                $issues[] = sprintf('tools[%d] lacks an input schema', $index);
+                continue;
+            }
+            foreach (['input_schema', 'output_schema'] as $field) {
+                if (! array_key_exists($field, $tool)) {
+                    continue;
+                }
+                $schema = $tool[$field];
+                $schemaIssues = is_array($schema) ? self::mcpSchemaIssues($schema, $schema) : ['invalid schema'];
+                foreach (array_unique($schemaIssues) as $issue) {
+                    $issues[] = sprintf('tools[%d].%s: %s', $index, $field, $issue);
+                }
+            }
+        }
+
+        return $issues;
     }
 
     public function processNode(Node $node, Scope $scope): array
@@ -492,7 +535,7 @@ final class ExportAstFactsRule implements Rule
                     continue;
                 }
                 $document = json($contractFile->getPathname());
-                foreach (array_unique($this->mcpSchemaIssues($document, $document)) as $issue) {
+                foreach (array_unique(self::mcpContractIssues($document)) as $issue) {
                     $errors[] = $this->error('W9', "Forbidden MCP schema type or key: $issue", $contractFile->getPathname());
                 }
             }

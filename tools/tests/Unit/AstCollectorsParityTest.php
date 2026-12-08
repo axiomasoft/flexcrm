@@ -306,6 +306,24 @@ final class AstCollectorsParityTest extends RuleTestCase
         self::assertSame($h1, $h2);
     }
 
+    public function test_mcp_contract_references_are_local_to_each_descriptor_schema(): void
+    {
+        $schema = [
+            '$defs' => ['Item' => ['type' => 'string']],
+            'properties' => ['item' => ['$ref' => '#/$defs/Item']],
+        ];
+        $tool = ['input_schema' => $schema, 'output_schema' => $schema];
+        self::assertSame([], ExportAstFactsRule::mcpContractIssues($schema));
+        self::assertSame([], ExportAstFactsRule::mcpContractIssues($tool));
+        self::assertSame([], ExportAstFactsRule::mcpContractIssues([$tool]));
+        self::assertSame([], ExportAstFactsRule::mcpContractIssues(['tools' => [$tool]]));
+
+        unset($tool['output_schema']['$defs']);
+        self::assertSame(['tools[0].output_schema: unresolved schema reference'], ExportAstFactsRule::mcpContractIssues([$tool]));
+        $tool['output_schema']['$defs']['Item'] = ['properties' => ['tenant_id' => ['type' => 'string']]];
+        self::assertSame(['tools[0].output_schema: tenant_id'], ExportAstFactsRule::mcpContractIssues([$tool]));
+    }
+
     public function test_negative_export_ast_facts_rule_refuses_export_on_only_files_or_missing_cell(): void
     {
         $allSix = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
