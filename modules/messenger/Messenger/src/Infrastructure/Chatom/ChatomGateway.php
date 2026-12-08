@@ -17,6 +17,7 @@ use Chatom\Messages\Data\MessageView;
 use Chatom\Messages\Data\SendMessage;
 use Chatom\Reactions\Contracts\Reactions;
 use Chatom\Reactions\Data\AddReaction;
+use Closure;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use Illuminate\Database\DatabaseManager;
@@ -33,12 +34,16 @@ final readonly class ChatomGateway implements ChatGateway
 
     public function openDirect(string $actorId, string $recipientId): string
     {
-        return $this->channels->openDirect(new OpenDirectChannel($this->actor($actorId), $this->actor($recipientId)))->id->value;
+        return $this->vendorMutation(
+            fn (): string => $this->channels->openDirect(new OpenDirectChannel($this->actor($actorId), $this->actor($recipientId)))->id->value,
+        );
     }
 
     public function createChannel(string $actorId, string $kind, string $title): string
     {
-        return $this->channels->create(new CreateChannel($kind, $this->actor($actorId), title: $title))->id->value;
+        return $this->vendorMutation(
+            fn (): string => $this->channels->create(new CreateChannel($kind, $this->actor($actorId), title: $title))->id->value,
+        );
     }
 
     public function messages(string $actorId, string $channelId, ?string $cursor): array
@@ -55,7 +60,7 @@ final readonly class ChatomGateway implements ChatGateway
 
     public function react(string $actorId, string $messageId, string $emoji): void
     {
-        $this->reactions->add(new AddReaction(MessageId::from($messageId), $this->actor($actorId), $emoji));
+        $this->vendorMutation(fn () => $this->reactions->add(new AddReaction(MessageId::from($messageId), $this->actor($actorId), $emoji)), message: true);
     }
 
     public function createPoll(string $actorId, string $channelId, string $question, array $options, string $clientMessageId): array
@@ -99,32 +104,40 @@ final readonly class ChatomGateway implements ChatGateway
             clientMessageId: $clientMessageId,
             extraData: $extraData,
         ));
-        $sent = $this->stateGuard !== null && $this->database !== null
-            ? $this->stateGuard->runGuarded(
-                'messenger.chatom_message',
-                [
-                    'chatom_msg_messages',
-                    'chatom_msg_receipts',
-                    'chatom_msg_outbox',
-                    'messenger.chatom_msg_messages',
-                    'messenger.chatom_msg_receipts',
-                    'messenger.chatom_msg_outbox',
-                ],
-                static fn (): mixed => $send(),
-                $this->database->connection('pgsql'),
-            )
-            : $send();
+        $sent = $this->vendorMutation($send, message: true);
 
         return $this->project($sent->message) + ['blocks' => $blocks];
     }
 
     private function sendDocument(string $actorId, string $channelId, MessageDocument $document, string $clientMessageId): array
     {
-        $sent = $this->messagesApi->send(new SendMessage(
+        $sent = $this->vendorMutation(fn () => $this->messagesApi->send(new SendMessage(
             ChannelId::from($channelId), $this->actor($actorId), $document, clientMessageId: $clientMessageId,
-        ));
+        )), message: true);
 
         return $this->project($sent->message);
+    }
+
+    /** @template T @param Closure(): T $operation @return T */
+    private function vendorMutation(Closure $operation, bool $message = false): mixed
+    {
+        if ($this->stateGuard === null || $this->database === null) {
+            return $operation();
+        }
+
+        $tables = ['chatom_msg_outbox', 'chatom_msg_outbox_deliveries'];
+        if ($message) {
+            $tables[] = 'chatom_msg_messages';
+            $tables[] = 'chatom_msg_receipts';
+        }
+        $qualified = array_map(static fn (string $table): string => 'messenger.'.$table, $tables);
+
+        return $this->stateGuard->runGuarded(
+            $message ? 'messenger.chatom_message' : 'messenger.chatom_channel',
+            [...$tables, ...$qualified],
+            $operation,
+            $this->database->connection('pgsql'),
+        );
     }
 
     private function actor(string $id): ActorRef

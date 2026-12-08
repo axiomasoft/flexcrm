@@ -1991,6 +1991,46 @@
         "messenger:2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views",
         "ai:2026_12_08_000097_enforce_retention_view_invoker"
       ]
+    },
+    {
+      "seq": 99,
+      "wave": 4,
+      "migration_id": "messenger:2026_12_08_000099_lock_existing_reactions",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_12_08_000099_lock_existing_reactions.php",
+      "checksum_sha256": "63a3af440b8f8d1dce1b3f1af9a4c8d021e83212d6660cfcb3322667900f9d64",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_12_08_000098_grant_registered_chatom_operations"
+      ]
+    },
+    {
+      "seq": 100,
+      "wave": 4,
+      "migration_id": "crm:2026_12_08_000100_accept_registered_task_review_permission",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_08_000100_accept_registered_task_review_permission.php",
+      "checksum_sha256": "dba58c48c80202e83e272a4eff2f921cd202c7ec12cce72d1610599f5c2f1f9f",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout",
+        "crm:2026_12_08_000001_bind_task_transitions_to_publications",
+        "messenger:2026_12_08_000099_lock_existing_reactions"
+      ]
     }
   ]
 }

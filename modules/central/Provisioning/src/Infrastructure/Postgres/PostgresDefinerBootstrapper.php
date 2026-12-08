@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure\Postgres;
 
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use PDO;
+use RuntimeException;
 use Throwable;
 
 final class PostgresDefinerBootstrapper
@@ -59,6 +60,8 @@ final class PostgresDefinerBootstrapper
                     $dbaPdo->exec($sql);
                 }
 
+                $this->reconcileLegacyRealtimeFunction($dbaPdo);
+                $this->bindRealtimeReads($dbaPdo);
                 $searchPath = $dbaPdo->query('SHOW search_path')->fetchColumn();
                 $dbaPdo->exec('SET LOCAL search_path = pg_catalog');
                 $functions = $dbaPdo->query(<<<'SQL'
@@ -124,4 +127,106 @@ final class PostgresDefinerBootstrapper
             throw $failure;
         }
     }
+    /** Bind only the signed-in actor and audience projections on the owning base tables. */
+    private function bindRealtimeReads(PDO $pdo): void
+    {
+        $routine = $pdo->query(<<<'SQL'
+            SELECT p.prosrc, l.lanname
+              FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+             WHERE p.oid = to_regprocedure('notifications.can_subscribe_realtime_scope_v1(text,uuid)')
+            SQL)->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($routine)) {
+            return;
+        }
+
+        // Versions 51 and 53 kept the N−1 names as SELECT * invoker views.
+        // Using those views inside this definer would require access to their entire projection.
+        $relations = [
+            'org.org_users' => ['org.users', 'id, status, seat_state, deleted_at'],
+            'org.org_company_members' => ['org.company_members', 'user_id, deleted_at, company_id'],
+            'org.org_department_members' => ['org.department_members', 'department_id, company_id, user_id'],
+            'org.org_departments' => ['org.departments', 'id, company_id, deleted_at'],
+            'notifications.ntf_group_members_ref' => ['notifications.group_members_ref', 'company_id, group_id, user_id, state'],
+        ];
+        $originalNames = [];
+        foreach ($relations as $old => [$current]) {
+            $originalNames[$current] = $old;
+        }
+        $original = strtr($routine['prosrc'], $originalNames);
+        $published = [
+            'sql' => '96683068690aebf3fec3f2a3fc52e7c56bf0788c96f08f0945c289ce13d63ab7',
+            'plpgsql' => '0fdaf77127d9754aa88286bb8f8213179bff261206dc771599a5c6e210665685',
+        ];
+        $language = $routine['lanname'];
+        if (!isset($published[$language]) || !hash_equals($published[$language], hash('sha256', $original))) {
+            throw new RuntimeException('Unexpected Notifications audience function body.');
+        }
+
+        $pdo->exec('GRANT USAGE ON SCHEMA org, notifications TO org_tree_reader');
+        $physical = [];
+        $find = $pdo->prepare(<<<'SQL'
+            SELECT requested.name FROM (VALUES (?::text, 1), (?::text, 2)) requested(name, priority)
+            JOIN pg_catalog.pg_class c ON c.oid = to_regclass(requested.name)
+            WHERE c.relkind IN ('r','p') ORDER BY requested.priority LIMIT 1
+            SQL);
+        foreach ($relations as $old => [$current, $columns]) {
+            $find->execute([$current, $old]);
+            $name = $find->fetchColumn();
+            if ($name !== $current && $name !== $old) {
+                throw new RuntimeException("Missing physical audience relation {$current}.");
+            }
+            $pdo->exec("GRANT SELECT ({$columns}) ON {$name} TO org_tree_reader");
+            $physical[$old] = $name;
+        }
+
+        $body = strtr($original, $physical);
+        if ($body !== $routine['prosrc']) {
+            $pdo->exec("CREATE OR REPLACE FUNCTION notifications.can_subscribe_realtime_scope_v1(p_type text, p_resource uuid)
+                RETURNS boolean LANGUAGE {$language} STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS ".$pdo->quote($body));
+        }
+    }
+
+    /** Earlier Messenger journals installed the approved audience function in Audit under the DBA. */
+    private function reconcileLegacyRealtimeFunction(PDO $pdo): void
+    {
+        $pdo->exec(<<<'SQL'
+            DO $upgrade$
+            DECLARE
+                legacy oid := to_regprocedure('audit.can_subscribe_realtime_scope_v1(text,uuid)');
+                canonical oid := to_regprocedure('notifications.can_subscribe_realtime_scope_v1(text,uuid)');
+                old_body_sha constant text := '96683068690aebf3fec3f2a3fc52e7c56bf0788c96f08f0945c289ce13d63ab7';
+                wrapper constant text := 'SELECT notifications.can_subscribe_realtime_scope_v1(p_type, p_resource)';
+            BEGIN
+                IF legacy IS NULL THEN RETURN; END IF;
+                IF canonical IS NOT NULL AND EXISTS (
+                    SELECT FROM pg_catalog.pg_proc WHERE oid = legacy AND NOT prosecdef AND prosrc = wrapper
+                ) THEN RETURN; END IF;
+                IF NOT EXISTS (
+                    SELECT FROM pg_catalog.pg_proc p WHERE p.oid = legacy AND p.prosecdef
+                     AND p.proowner = 'org_tree_reader'::regrole AND p.prorettype = 'boolean'::regtype
+                     AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc, 'UTF8')), 'hex') = old_body_sha
+                     AND NOT EXISTS (
+                        SELECT FROM pg_catalog.aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                         WHERE a.grantee NOT IN ('org_tree_reader'::regrole, 'messenger_runtime'::regrole)
+                     )
+                ) THEN
+                    RAISE EXCEPTION 'Unrecognized legacy Realtime function or ACL' USING ERRCODE = '55000';
+                END IF;
+                IF canonical IS NULL THEN
+                    ALTER FUNCTION audit.can_subscribe_realtime_scope_v1(text,uuid) SET SCHEMA notifications;
+                ELSIF NOT EXISTS (
+                    SELECT FROM pg_catalog.pg_proc WHERE oid = canonical AND prosecdef AND prorettype = 'boolean'::regtype
+                     AND proowner IN ('org_tree_reader'::regrole, 'messenger_owner'::regrole)
+                ) THEN
+                    RAISE EXCEPTION 'Conflicting Notifications audience function' USING ERRCODE = '55000';
+                END IF;
+                EXECUTE format('CREATE OR REPLACE FUNCTION audit.can_subscribe_realtime_scope_v1(p_type text, p_resource uuid)
+                    RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS %L', wrapper);
+                ALTER FUNCTION audit.can_subscribe_realtime_scope_v1(text,uuid) OWNER TO org_tree_reader;
+                REVOKE ALL ON FUNCTION audit.can_subscribe_realtime_scope_v1(text,uuid) FROM PUBLIC;
+                GRANT EXECUTE ON FUNCTION audit.can_subscribe_realtime_scope_v1(text,uuid) TO messenger_runtime;
+            END $upgrade$;
+            SQL);
+    }
+
 }
