@@ -269,10 +269,21 @@ jq -e '.ok == true' "$work/prod-doctor.json" >/dev/null
 if [[ "$requested" == pre-signoff ]]; then
   PACKMAN_BIN="$(resolve_bin FLEXCRM_PACKMAN_BIN vendor/bin/packman packman)"
   "$PHP_BIN" tools/bin/workspace packman-config "--out=$work/packman"
+  packman_failed=0
   "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman" \
-    --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,extension-contract,naming,quality-ceiling,zero-leakage \
-    --json >"$work/packman.json"
-  jq -e '.ok == true and (.gates | length == 11 and all(.passed == true))' "$work/packman.json" >/dev/null
+    --only=package-graph,ownership,provider-size,table-ownership,table-write-ownership,migration-loading,error-registry,extension-contract,naming,quality-ceiling \
+    --json >"$work/packman.json" || packman_failed=1
+  jq -e '.ok == true and (.gates | length == 10 and all(.passed == true))' "$work/packman.json" >/dev/null || packman_failed=1
+  for scope in legacy-leakage core-leakage chassis-leakage; do
+    "$PHP_BIN" "$PACKMAN_BIN" gate "--root=$work/packman/$scope" --only=zero-leakage \
+      --json >"$work/packman-$scope.json" || packman_failed=1
+    jq -e '.ok == true and (.gates | length == 1 and all(.id == "zero-leakage" and .passed == true))' \
+      "$work/packman-$scope.json" >/dev/null || packman_failed=1
+  done
+  if (( packman_failed != 0 )); then
+    printf 'Packman reports: %s\n' "$work"/packman{,-legacy-leakage,-core-leakage,-chassis-leakage}.json >&2
+    exit 1
+  fi
 fi
 pass
 

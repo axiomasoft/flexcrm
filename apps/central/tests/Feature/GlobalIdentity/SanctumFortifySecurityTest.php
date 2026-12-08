@@ -165,7 +165,9 @@ final class SanctumFortifySecurityTest extends TestCase
             $shortHeaders = ['Authorization' => 'Bearer '.$short['token']];
             $roleSwitch = $fixture->call('POST', '/api/v1/auth/switch-role', headers: $sevenHeaders, spa: false);
             self::assertSame(403, $roleSwitch->getStatusCode());
-            self::assertSame('role_switch_forbidden_for_api_key', $fixture->body($roleSwitch)['error_code']);
+            $problem = $fixture->body($roleSwitch);
+            self::assertSame('identity.role_switch_forbidden_for_api_key', $problem['error_code']);
+            self::assertSame('role_switch_forbidden_for_api_key', $problem['legacy_error_code']);
             Carbon::setTestNow($issued->copy()->addHours(25));
             self::assertSame(200, $fixture->call('GET', '/api/v1/auth/me', headers: $sevenHeaders, spa: false)->getStatusCode());
             self::assertSame(401, $fixture->call('GET', '/api/v1/auth/me', headers: $shortHeaders, spa: false)->getStatusCode());

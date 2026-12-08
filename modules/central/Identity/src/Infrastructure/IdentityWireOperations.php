@@ -122,7 +122,7 @@ final readonly class IdentityWireOperations
     {
         $id = self::id($data, 'company_id');
 
-        return $id === $call->context->companyId ? $id : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
+        return $id === $call->context->scopeId ? $id : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
     }
 
     private function role(array $data, WireCall $call): string

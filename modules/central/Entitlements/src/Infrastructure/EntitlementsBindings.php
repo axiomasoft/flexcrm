@@ -5,11 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure;
 
 use Closure;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\Entitlements\Application\Actions\AssignVerticalSlotAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\ExportSnapshotAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\SyncSnapshotAction;
@@ -84,7 +80,7 @@ final class EntitlementsBindings
 
         self::bindPorts($app);
         self::bindContextual($app);
-        self::bindWireAndCatalog($app);
+        self::bindCatalog($app);
     }
 
     public static function bootWorker(Application $app, Dispatcher $events, callable $afterSchedule): void
@@ -158,12 +154,8 @@ final class EntitlementsBindings
         $app->when(PolicyEpochPublisher::class)->needs('$redis')->give($redisClosure);
     }
 
-    private static function bindWireAndCatalog(Application $app): void
+    private static function bindCatalog(Application $app): void
     {
-        $app->bindIf(WireProtocol::class, static fn (): WireProtocol => new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
-            new MountedWireKeys(new FileSecrets((string) config('auth_idp.wire_key_directory', '/run/secrets/central/wire'))),
-        ));
         $app->singleton(TariffCatalog::class, static function (Application $c): TariffCatalog {
             $json = file_get_contents(dirname($c->basePath(), 2).'/architecture/manifests/tariff-catalog.json');
             if ($json === false) {

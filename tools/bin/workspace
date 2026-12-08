@@ -549,48 +549,96 @@ function checkWorkspace(): void
     checked([PHP_BINARY, ROOT.'/tools/tests/static-arch/run.php', '--workspace']);
 }
 
+function stagePackmanSources(string $source, string $target): void
+{
+    requireThat(mkdir($target, 0755, true), "Cannot stage $target");
+    foreach (new \FilesystemIterator($source, \FilesystemIterator::SKIP_DOTS) as $entry) {
+        $name = $entry->getFilename();
+        if (in_array($name, ['.git', 'build', 'composer.lock', 'node_modules', 'storage', 'tests', 'vendor'], true)
+            || ($name === 'cache' && basename($source) === 'bootstrap')) {
+            continue;
+        }
+        $path = $entry->getPathname();
+        if ($entry->isDir()) {
+            requireThat(!$entry->isLink(), "Packman source must not be a symlink: $path");
+            stagePackmanSources($path, "$target/$name");
+        } elseif (in_array(strtolower($entry->getExtension()), ['php', 'sql', 'json', 'ts', 'tsx', 'toml'], true)) {
+            requireThat($entry->isFile() && !$entry->isLink() && copy($path, "$target/$name"), "Cannot stage $path");
+        }
+    }
+}
+
 function preparePackman(string $out): void
 {
     requireThat(!file_exists($out) && mkdir($out, 0700), 'Packman requires a fresh staging directory');
     $realRoot = realpath(ROOT);
     requireThat(is_string($realRoot), 'Cannot resolve workspace root');
-    foreach (['apps', 'vendor'] as $entry) {
-        requireThat(symlink($realRoot.'/'.$entry, $out.'/'.$entry), 'Cannot stage Packman workspace');
-    }
-    requireThat(mkdir($out.'/packages', 0755) && mkdir($out.'/modules', 0755), 'Cannot stage Packman package directories');
-    $descriptors = [];
-    $add = static function (string $path, ?array $module = null) use (&$descriptors, $out, $realRoot): void {
-        $pkgDir = $out.'/'.$path;
-        if (!is_dir($pkgDir)) {
-            requireThat(mkdir($pkgDir, 0755, true), "Cannot create Packman package dir: $path");
-        }
-        foreach (['composer.json', 'src', 'database'] as $item) {
-            if (file_exists($realRoot.'/'.$path.'/'.$item)) {
-                requireThat(symlink($realRoot.'/'.$path.'/'.$item, $pkgDir.'/'.$item), "Cannot stage $path/$item");
-            }
-        }
-        $manifest = json(ROOT.'/'.$path.'/composer.json');
+    requireThat(symlink($realRoot.'/vendor', $out.'/vendor'), 'Cannot stage Packman workspace autoloader');
+
+    $packageManifests = glob(ROOT.'/packages/*/composer.json');
+    requireThat(is_array($packageManifests) && $packageManifests !== [], 'No workspace Composer packages found');
+
+    $descriptor = static function (string $path, ?array $module = null) use ($out, $realRoot): array {
+        stagePackmanSources($realRoot.'/'.$path, $out.'/'.$path);
+        $manifest = json($out.'/'.$path.'/composer.json');
         $prefixes = array_keys($manifest['autoload']['psr-4'] ?? []);
-        requireThat(count($prefixes) === 1, "Expected one package namespace at $path");
-        $descriptors[] = ['name' => $manifest['name'], 'path' => $path, 'namespace' => $prefixes[0],
+        requireThat($prefixes !== [] && (str_starts_with($path, 'apps/') || count($prefixes) === 1),
+            "Expected one package namespace at $path");
+        return ['name' => $manifest['name'], 'path' => $path, 'namespace' => $prefixes[0],
             'profile' => $manifest['extra']['packman']['profile'] ?? ($module === null ? 'laravel-package' : 'packman-module'),
             'layer' => $module === null ? 'L1' : 'L2', 'type' => $module === null ? 'kernel' : 'addon',
             'owns' => $module['owns_prefixes'] ?? []];
     };
-    $packageManifests = glob(ROOT.'/packages/*/composer.json');
-    requireThat(is_array($packageManifests) && $packageManifests !== [], 'No workspace Composer packages found');
-    foreach ($packageManifests as $packageManifest) {
-        $add('packages/'.basename(dirname($packageManifest)));
-    }
+
+    $packages = array_map(static fn (string $manifest): array => $descriptor('packages/'.basename(dirname($manifest))), $packageManifests);
+    $graph = $core = $packages;
+    $verticalTerms = ['cns[_.]'];
     foreach (modules() as $module) {
         if (is_file(ROOT.'/'.$module['path'].'/composer.json')) {
-            $add($module['path'], $module);
+            $entry = $descriptor($module['path'], $module);
+            $graph[] = $entry;
+            if ($module['kind'] === 'core') {
+                $core[] = $entry;
+            }
+        }
+        if ($module['kind'] === 'vertical') {
+            foreach ($module['owns_schemas'] as $schema) {
+                $verticalTerms[] = preg_quote($schema, '~').'(?![a-z0-9_])';
+            }
+            foreach ($module['owns_prefixes'] as $prefix) {
+                $verticalTerms[] = preg_quote($prefix, '~');
+            }
         }
     }
-    writeJson($out.'/packman.json', ['schema_version' => 1, 'name' => 'flexcrm/workspace', 'profile' => 'modular-platform', 'php' => '^8.6',
-        'phpstan_level' => '8', 'provider_max_lines' => SERVICE_PROVIDER_MAX_LOC, 'packages' => $descriptors,
-        'gates' => ['strict_ownership' => true, 'disallow_internal_cross_imports' => true,
-            'zero_leakage' => ['forbidden_patterns' => ['/(?<![A-Za-z0-9_])(?:edufy|school_id|construction|smeta|ks2|402-fz)(?![A-Za-z0-9_])/i']]]]);
+    $config = ['schema_version' => 1, 'name' => 'flexcrm/workspace', 'profile' => 'modular-platform', 'php' => '^8.6',
+        'phpstan_level' => '8', 'provider_max_lines' => SERVICE_PROVIDER_MAX_LOC, 'packages' => $graph,
+        'gates' => ['strict_ownership' => true, 'disallow_internal_cross_imports' => true]];
+    writeJson($out.'/packman.json', $config);
+
+    // Packman applies each pattern to every descriptor in its configuration.
+    // Link at each package root, so its recursive scan starts inside the staged tree.
+    $legacy = array_merge($graph, array_map(static fn (string $cell): array => $descriptor("apps/$cell"), CELLS));
+    $verticalTerms[] = '(?:construction|smeta|ks2|ks3|421pr|gge)(?![a-z0-9])';
+    $chassis = array_values(array_filter($packages, static fn (array $package): bool => $package['path'] !== 'packages/sdk'));
+    $scopes = [
+        'legacy-leakage' => [$legacy, '~(?<![a-z0-9_])(?:edufy|school_id)(?![a-z0-9_])~i'],
+        'core-leakage' => [$core, '~(?<![a-z0-9])(?:'.implode('|', array_unique($verticalTerms)).')~i'],
+        'chassis-leakage' => [$chassis, '~(?<![a-z0-9_])(?:flexcrm|402-fz)(?![a-z0-9_])~i'],
+    ];
+    foreach ($scopes as $scope => [$entries, $pattern]) {
+        foreach ($entries as $entry) {
+            $path = $entry['path'];
+            $link = "$out/$scope/$path";
+            $source = realpath("$out/$path");
+            $parent = dirname($link);
+            requireThat(is_string($source) && (is_dir($parent) || mkdir($parent, 0755, true)) && symlink($source, $link),
+                "Cannot stage Packman scan scope $scope: $path");
+        }
+        writeJson("$out/$scope/packman.json", array_replace($config, [
+            'packages' => $entries,
+            'gates' => ['zero_leakage' => ['forbidden_patterns' => [$pattern]]],
+        ]));
+    }
 }
 
 function analysisPaths(string $cell): array
