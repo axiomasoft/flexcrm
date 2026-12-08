@@ -11,6 +11,7 @@ use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository as BlueprintRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskTemplate;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Template\TaskTemplateTree;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
@@ -39,10 +40,40 @@ final class ScopedTaskTemplateTest extends CanonicalTaskHttpTestCase
             self::assertSame(['child', 'root', 'reviewer', true], [$child['node_key'], $child['parent_node_key'], $child['role_slot'], $child['requires_acceptance']]);
 
             $blueprints = $this->app->make(BlueprintRepository::class);
-            $tree = new TaskTemplateTree([['node_key' => 'start', 'title' => 'Start']]);
+            $crossRead = $blueprints->tree($this->activeCompany, $template->id);
+            self::assertTrue($crossRead->usesWorkdayOffsets);
+            self::assertSame([30, 90], [$crossRead->nodes[0]->startOffset, $crossRead->nodes[0]->dueOffset]);
+            self::assertSame([
+                ['predecessor_node_key' => 'root', 'dependency_type' => 'SS', 'lag_minutes' => -17],
+            ], $crossRead->nodes[1]->dependencies);
+
+            $tree = new TaskTemplateTree([
+                ['node_key' => 'start', 'title' => 'Start'],
+                ['node_key' => 'finish', 'parent_node_key' => 'start', 'title' => 'Finish',
+                    'relative_start_offset_min' => -25, 'relative_due_offset_min' => 80, 'calendar_mode' => 'calendar',
+                    'intra_dependencies_json' => [['predecessor_node_key' => 'start', 'dependency_type' => 'FF', 'lag_minutes' => 9]]],
+            ]);
             $id = $blueprints->create($this->activeCompany, self::ACTOR, 'Blueprint', $tree);
             self::assertSame('Blueprint', $blueprints->find($this->activeCompany, $id)['title']);
             self::assertEquals($tree, $blueprints->tree($this->activeCompany, $id));
+            $legacy = $repo->findById($this->activeCompany, $id);
+            self::assertNotNull($legacy);
+            self::assertTrue($legacy->usesMinuteOffsets);
+            $finish = $legacy->nodesParentFirst()[1];
+            self::assertSame([-25, 80, 'calendar'], [$finish['relative_start_offset_min'], $finish['relative_due_offset_min'], $finish['calendar_mode']]);
+            self::assertSame([['from' => 'start', 'to' => 'finish', 'dependency_type' => 'FF', 'lag_work_minutes' => 9]], $legacy->dagEdges);
+
+            $blueprints->replace($this->activeCompany, $id, 'Renamed Blueprint', $tree);
+            self::assertSame('Renamed Blueprint', $blueprints->find($this->activeCompany, $id)['title']);
+            self::assertEquals($tree, $blueprints->tree($this->activeCompany, $id));
+
+            try {
+                $blueprints->replace($this->activeCompany, $template->id, 'Must stay unchanged', $tree);
+                self::fail('Replacing through the legacy port must preserve canonical metadata.');
+            } catch (TaskRuleViolation $error) {
+                self::assertSame('tsk_template_incompatible_format', $error->errorCode);
+            }
+            self::assertEquals($saved, $repo->findById($this->activeCompany, $template->id));
         });
 
         $other = UuidV7::generate();
@@ -95,7 +126,7 @@ final class ScopedTaskTemplateTest extends CanonicalTaskHttpTestCase
                 ['node_key' => 'child', 'parent_node_key' => 'root', 'title' => $childTitle, 'role_slot' => 'reviewer', 'requires_acceptance' => true],
                 ['node_key' => 'root', 'title' => 'Build', 'relative_start_offset_min' => 30, 'relative_due_offset_min' => 90],
             ],
-            roleBindings: ['reviewer' => self::ACTOR], dagEdges: [['from' => 'root', 'to' => 'child']],
+            roleBindings: ['reviewer' => self::ACTOR], dagEdges: [['from' => 'root', 'to' => 'child', 'dependency_type' => 'SS', 'lag_work_minutes' => -17]],
             recurrenceRrule: 'FREQ=WEEKLY',
         );
     }

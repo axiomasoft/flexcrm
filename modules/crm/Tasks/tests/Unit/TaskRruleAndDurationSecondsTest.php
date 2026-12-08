@@ -242,6 +242,31 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
         self::assertSame($first->spawnedTaskIds, $second->spawnedTaskIds);
     }
 
+    public function test_minute_offset_template_fails_before_creating_tasks_through_workday_operation(): void
+    {
+        $template = new TaskTemplate(self::TEMPLATE_ID, self::COMPANY_ID, 'Legacy template', self::ACTOR_ID, [
+            ['node_key' => 'root', 'title' => 'Build', 'relative_start_offset_min' => -25,
+                'relative_due_offset_min' => 80, 'calendar_mode' => 'calendar'],
+        ], usesMinuteOffsets: true);
+        $templates = $this->createStub(TaskTemplateRepository::class);
+        $templates->method('findById')->willReturn($template);
+        $tasks = $this->createMock(TaskRepository::class);
+        $tasks->expects(self::never())->method('create');
+        $dependencies = $this->createMock(DependencyGraphRepository::class);
+        $dependencies->expects(self::never())->method('upsertDependency');
+        $action = new InstantiateTaskTemplateAction(
+            $templates, $tasks, $dependencies, new WorkdayScheduleMathService(new CalendarModuleWorkReader()),
+        );
+
+        try {
+            $result = $action->execute(new InstantiateTaskTemplateInput(self::TEMPLATE_ID, '2026-04-30'), $this->makeContext());
+            self::fail('Created '.count($result->tasks).' tasks from a minute-offset template through the workday operation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(422, $problem->httpStatus());
+            self::assertSame('tasks.template_incompatible_format', $problem->errorCode);
+        }
+    }
+
     public function test_invalid_template_parent_graph_fails_before_creating_any_tasks(): void
     {
         foreach (['missing', 'child'] as $parentOfBranch) {

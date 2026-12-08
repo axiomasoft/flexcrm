@@ -77,6 +77,9 @@ final readonly class InstantiateTaskTemplateAction
                 TaskQuota::assertRoom($this->dependencies->countInProject($company, $project) + $edgeCount - 1, $limit);
             }
             $this->templates->assertCurrent($company, $template, lock: true);
+            if ($tree->usesWorkdayOffsets) {
+                throw TaskRuleViolation::conflict('tsk_template_incompatible_format', 'Instantiate this template through the workday-offset operation.');
+            }
             if ($this->projects->find(PlanningResource::Project, $company, $project, lock: true) !== $projectRow) {
                 throw TaskRuleViolation::conflict('stale_version', 'The project changed. Refresh and retry.');
             }

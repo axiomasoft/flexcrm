@@ -133,6 +133,14 @@ final readonly class InstantiateTaskTemplateAction
             );
         }
 
+        if ($template->usesMinuteOffsets) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'tasks.template_incompatible_format',
+                detail: 'Instantiate this template through the minute-offset operation.',
+            );
+        }
+
         try {
             $anchor = new DateTimeImmutable($in->anchorAtIso8601);
         } catch (Exception) {

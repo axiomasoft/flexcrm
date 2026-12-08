@@ -19,6 +19,7 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
  *     relative_offset_workdays?: int,
  *     relative_start_offset_min?: int,
  *     relative_due_offset_min?: int,
+ *     calendar_mode?: string,
  *     estimated_seconds?: int,
  *     requires_acceptance?: bool
  * }
@@ -41,6 +42,7 @@ final readonly class TaskTemplate
         public ?string $recurrenceRrule = null,
         public int $version = 1,
         public ?DateTimeImmutable $archivedAt = null,
+        public bool $usesMinuteOffsets = false,
     ) {}
 
     /** @return list<TemplateNode> */

@@ -34,6 +34,8 @@ use FlexCrm\Modules\Tasks\Domain\Entities\Sprint;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Domain\Entities\TaskTemplate;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
+use FlexCrm\Modules\Tasks\Domain\Template\TemplateNode;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
 use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\TasksSavedViewEntityExecutor;
@@ -659,19 +661,40 @@ final readonly class PgTaskRepository implements TaskRepository
                 $d = $row instanceof stdClass ? (array) $row : (array) $row;
                 $childRows = $conn->select('SELECT * FROM '.TaskTable::TemplateChildren->qualified($conn).' WHERE company_id = ?::uuid AND template_id = ?::uuid ORDER BY node_key ASC', [$companyId, $templateId]);
                 $nodes = [];
+                $usesMinuteOffsets = false;
+                /** @var list<array{from: string, to: string, dependency_type?: string, lag_work_minutes?: int}> $edges */
+                $edges = json_decode((string) ($d['dag_edges_json'] ?? '[]'), true, 16, JSON_THROW_ON_ERROR);
                 foreach ($childRows as $cRow) {
-                    $cd = $cRow instanceof stdClass ? (array) $cRow : (array) $cRow;
-                    $intra = json_decode((string) ($cd['intra_dependencies_json'] ?? '[]'), true) ?: [];
-                    $meta = [];
-                    if (is_array($intra)) {
-                        foreach ($intra as $entry) {
-                            if (is_array($entry) && ($entry['kind'] ?? null) === 'node_meta') {
-                                $meta = $entry;
-                                break;
-                            }
+                    $cd = (array) $cRow;
+                    $entries = json_decode((string) $cd['intra_dependencies_json'], true, 16, JSON_THROW_ON_ERROR);
+                    $meta = null;
+                    $dependencies = [];
+                    if (!is_array($entries) || !array_is_list($entries)) {
+                        throw TaskRuleViolation::invalidInput('Invalid persisted template dependencies.', 'validation_failed');
+                    }
+                    foreach ($entries as $entry) {
+                        if (is_array($entry) && ($entry['kind'] ?? null) === 'node_meta') {
+                            $meta = $entry;
+                            continue;
+                        }
+                        if (is_array($entry) && array_key_exists('kind', $entry)) {
+                            throw TaskRuleViolation::invalidInput('Invalid persisted template dependencies.', 'validation_failed');
+                        }
+                        $dependencies[] = $entry;
+                    }
+                    if ($meta === null || $dependencies !== []) {
+                        $node = TemplateNode::fromArray(array_replace($cd, ['intra_dependencies_json' => $dependencies]));
+                        foreach ($node->dependencies as $edge) {
+                            $edges[] = [
+                                'from' => $edge['predecessor_node_key'],
+                                'to' => $node->key,
+                                'dependency_type' => $edge['dependency_type'],
+                                'lag_work_minutes' => $edge['lag_minutes'],
+                            ];
                         }
                     }
-                    $startMin = (int) ($cd['relative_start_offset_min'] ?? 0);
+                    $usesMinuteOffsets = $usesMinuteOffsets || $meta === null;
+                    $startMin = (int) $cd['relative_start_offset_min'];
                     $nodes[] = [
                         'node_key' => (string) ($cd['node_key'] ?? ''),
                         'title' => (string) ($cd['title'] ?? ''),
@@ -679,9 +702,10 @@ final readonly class PgTaskRepository implements TaskRepository
                         'role_slot' => isset($meta['role_slot']) && is_string($meta['role_slot']) ? $meta['role_slot'] : null,
                         'relative_offset_workdays' => isset($meta['relative_offset_workdays'])
                             ? max(0, (int) $meta['relative_offset_workdays'])
-                            : max(0, intdiv($startMin, CalendarModuleWorkReader::DEFAULT_WORKDAY_MINUTES)),
+                            : 0,
                         'relative_start_offset_min' => $startMin,
                         'relative_due_offset_min' => (int) $cd['relative_due_offset_min'],
+                        ...($meta === null ? ['calendar_mode' => $cd['calendar_mode']] : []),
                         'estimated_seconds' => max(0, (int) ($meta['estimated_seconds'] ?? 0)),
                         'requires_acceptance' => (bool) ($meta['requires_acceptance'] ?? false),
                     ];
@@ -689,8 +713,6 @@ final readonly class PgTaskRepository implements TaskRepository
 
                 /** @var array<string, string> $bindings */
                 $bindings = json_decode((string) ($d['role_bindings_json'] ?? '{}'), true) ?: [];
-                /** @var list<array{from: string, to: string, dependency_type?: string, lag_work_minutes?: int}> $edges */
-                $edges = json_decode((string) ($d['dag_edges_json'] ?? '[]'), true) ?: [];
 
                 return new TaskTemplate(
                     id: (string) ($d['id'] ?? $templateId),
@@ -702,6 +724,7 @@ final readonly class PgTaskRepository implements TaskRepository
                     dagEdges: $edges,
                     recurrenceRrule: isset($d['recurrence_rrule']) && is_string($d['recurrence_rrule']) ? $d['recurrence_rrule'] : null,
                     version: (int) ($d['version'] ?? 1),
+                    usesMinuteOffsets: $usesMinuteOffsets,
                 );
             }
 
