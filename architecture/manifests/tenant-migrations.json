@@ -1712,6 +1712,45 @@
       "depends_on": [
         "vertical:2026_01_01_000200_apply_vert_hospitality_rls"
       ]
+    },
+    {
+      "seq": 88,
+      "wave": 2,
+      "migration_id": "feed:2026_12_08_000001_expand_outbox_event_origin_scopes",
+      "cell": "feed",
+      "phase": "kernel_infra",
+      "path": "apps/feed/database/migrations/2026_12_08_000001_expand_outbox_event_origin_scopes.php",
+      "checksum_sha256": "f76a7109b7c530b4d5d54daec693e1aa1c1142b06fd53d6b2f8039f04001212d",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 30000,
+      "depends_on": [
+        "feed:2026_01_01_000002_integration_schema_installer",
+        "vertical:2026_12_05_000300_add_htl_folio_charges_folio_lines_index"
+      ]
+    },
+    {
+      "seq": 89,
+      "wave": 2,
+      "migration_id": "feed:2026_12_08_000002_validate_outbox_event_origin_scopes",
+      "cell": "feed",
+      "phase": "kernel_infra",
+      "path": "apps/feed/database/migrations/2026_12_08_000002_validate_outbox_event_origin_scopes.php",
+      "checksum_sha256": "2d746b33f1c1622526fae5ffea633414a36aa15909e177840d9229faa7d475e0",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "validate",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 300000,
+      "depends_on": [
+        "feed:2026_12_08_000001_expand_outbox_event_origin_scopes"
+      ]
     }
   ]
 }

@@ -6,6 +6,7 @@ namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TenantMigrationManifestBijectionTest extends TestCase
@@ -57,6 +58,38 @@ final class TenantMigrationManifestBijectionTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('DAG ordering violation');
         $validator->validate($manifest, $root);
+    }
+
+    /** @param array<string, mixed> $changes */
+    #[DataProvider('invalidWaves')]
+    public function test_rollout_waves_require_the_previous_terminal_migration_and_ordered_phases(
+        int $migrationOffset,
+        array $changes,
+        string $violation,
+    ): void {
+        $root = dirname(__DIR__, 5);
+        $validator = new ManifestValidator();
+        $manifest = $validator->validateFromWorkspace($root);
+        $waves = array_map(static fn (array $entry): int => $entry['wave'] ?? 1, $manifest['migrations']);
+        $waveStart = array_search(2, $waves, true);
+        self::assertIsInt($waveStart);
+        $index = $waveStart + $migrationOffset;
+        $manifest['migrations'][$index] = array_replace($manifest['migrations'][$index], $changes);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($violation);
+        $validator->validate($manifest, $root);
+    }
+
+    /** @return iterable<string, array{int, array<string, mixed>, string}> */
+    public static function invalidWaves(): iterable
+    {
+        yield 'missing terminal dependency' => [0, [
+            'depends_on' => ['feed:2026_01_01_000002_integration_schema_installer'],
+        ], 'must depend on the final migration'];
+        yield 'skipped wave' => [0, ['wave' => 3], 'waves cannot regress or skip'];
+        yield 'return to an earlier wave' => [1, ['wave' => 1], 'waves cannot regress or skip'];
+        yield 'phase regression within a wave' => [1, ['phase' => 'bootstrap_meta'], 'Phase regression'];
     }
 
     public function test_validator_rejects_foreign_schema_ownership_violation(): void

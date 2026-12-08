@@ -145,7 +145,7 @@ final readonly class LaravelTenantMigrationExecutor
             $this->assertSessionIdentity($pdo, $database, $migratorRole);
 
             $stepStarted = hrtime(true);
-            $this->executeSingleMigration($pdo, $database, $roles, $entry, $fullPath, $vertical);
+            $this->executeSingleMigration($pdo, $database, $roles, $entry, $fullPath, $workspaceRoot, $vertical);
             $elapsedMs = max(0, intdiv(hrtime(true) - $stepStarted, 1_000_000));
 
             if (!$entry['transactional']) {
@@ -289,6 +289,7 @@ final readonly class LaravelTenantMigrationExecutor
         array $roles,
         array $entry,
         string $fullPath,
+        string $workspaceRoot,
         ?array $vertical,
     ): void {
         $lockMs = (int) $entry['max_lock_timeout_ms'];
@@ -321,7 +322,13 @@ final readonly class LaravelTenantMigrationExecutor
             }
 
             if ($loaded instanceof IntegrationSchemaInstaller) {
-                $this->runOutboxInstaller($connection, $pdo, $loaded, $entry, $lockMs, $stmtMs);
+                $eventSchema = json_decode(
+                    (string) file_get_contents($workspaceRoot.'/contracts/_shared/outbox-event.schema.json'),
+                    true,
+                    flags: JSON_THROW_ON_ERROR,
+                );
+                $config = new OutboxSchemaConfig(allowedOriginScopeTypes: $eventSchema['properties']['origin_scope_type']['enum']);
+                $this->runOutboxInstaller($connection, $pdo, $loaded, $config, $entry, $lockMs, $stmtMs);
 
                 return;
             }
@@ -369,18 +376,19 @@ final readonly class LaravelTenantMigrationExecutor
         ConnectionInterface $connection,
         PDO $pdo,
         IntegrationSchemaInstaller $installer,
+        OutboxSchemaConfig $config,
         array $entry,
         int $lockMs,
         int $stmtMs,
     ): void {
         $stepStarted = hrtime(true);
-        $connection->transaction(function () use ($connection, $pdo, $installer, $entry, $lockMs, $stmtMs, $stepStarted): void {
+        $connection->transaction(function () use ($connection, $pdo, $installer, $config, $entry, $lockMs, $stmtMs, $stepStarted): void {
             $connection->statement('SET LOCAL ROLE "feed_owner"');
             $connection->statement("SET LOCAL lock_timeout = '{$lockMs}ms'");
             $connection->statement("SET LOCAL statement_timeout = '{$stmtMs}ms'");
             $installer->installWithConfig(
                 db: $connection,
-                config: new OutboxSchemaConfig(schema: 'integration'),
+                config: $config,
                 roleMap: new OutboxRoleMap(
                     roleToCellMap: [
                         'crm_core_runtime' => 'crm',

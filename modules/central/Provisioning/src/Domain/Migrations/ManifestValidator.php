@@ -81,6 +81,7 @@ final readonly class ManifestValidator
     /** @var list<string> */
     private const array ENTRY_ALLOWED_KEYS = [
         'seq',
+        'wave',
         'migration_id',
         'cell',
         'vertical_slug',
@@ -167,6 +168,8 @@ final readonly class ManifestValidator
         $seenSeqs = [];
         $seenPaths = [];
         $prevSeq = 0;
+        $previousId = null;
+        $currentWave = 1;
         $maxPhaseIdx = 0;
 
         foreach ($migrations as $index => $entry) {
@@ -220,6 +223,18 @@ final readonly class ManifestValidator
             if (!is_string($cell) || !isset($cellToContour[$cell])) {
                 $violations[] = "Unknown cell at migration '{$id}'.";
             }
+
+            $wave = array_key_exists('wave', $entry) ? $entry['wave'] : 1;
+            if (!is_int($wave) || $wave < $currentWave || $wave > $currentWave + 1) {
+                $violations[] = "Invalid migration wave at '{$label}': waves cannot regress or skip a number.";
+            } elseif ($wave > $currentWave) {
+                if ($previousId === null || !is_array($dependsOn) || !in_array($previousId, $dependsOn, true)) {
+                    $violations[] = "Wave {$wave} at '{$label}' must depend on the final migration of the previous wave.";
+                }
+                $currentWave = $wave;
+                $maxPhaseIdx = 0;
+            }
+            $previousId = is_string($id) ? $id : null;
 
             if (!is_string($phase) || !isset($phaseOrder[$phase])) {
                 $violations[] = "Invalid phase at migration '{$id}'.";
