@@ -32,6 +32,7 @@ use Illuminate\Database\PostgresConnection;
 use Illuminate\Redis\Connections\Connection;
 use InvalidArgumentException;
 use Opis\JsonSchema\Validator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use stdClass;
@@ -164,34 +165,43 @@ final class Ed25519SnapshotCryptoAndStalenessTest extends TestCase
     {
         $account = SnapshotTestKeys::ACCOUNT;
         $snapshot = $this->keys->snapshot(6);
-        $data = json_decode($snapshot->envelope($this->keys->jcs), flags: JSON_THROW_ON_ERROR);
-        $transport = new class($data) implements WireTransportInterface {
-            public function __construct(private readonly stdClass $data) {}
-
-            public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
-            {
-                TestCase::assertSame('central', $audienceCell);
-                TestCase::assertSame('{"min_epoch":5}', $request->body);
-                $server = SnapshotTestKeys::wireProtocol($audienceCell);
-                $operation = new WireOperation('cp.entitlements.get_signed_snapshot', 'GET',
-                    '/internal/v1/entitlements/'.SnapshotTestKeys::ACCOUNT.'/snapshot', false, true);
-                $call = $server->verifyRequest($request, $operation);
-
-                return $server->response($call, WireResult::applied($this->data, revision: 6));
-            }
-        };
+        $transport = $this->signedSnapshotTransport($snapshot);
         $repo = $this->createMock(TenantEntitlementCacheRepository::class);
         $repo->expects(self::once())->method('find')->with($account)->willReturn($this->keys->row($this->keys->snapshot()));
         $repo->expects(self::once())->method('store')
             ->with($account, self::callback(static fn (stdClass $claims): bool => $claims->policy_epoch === 6),
                 $snapshot->payload, $snapshot->signature)->willReturn(true);
-        $resolver = new ThreeTierEntitlementResolver(
-            new SnapshotRedisDouble(), SnapshotTestKeys::wire($transport), SnapshotTestKeys::context(...),
-            $repo, $this->keys->verifier(), static fn (): int => SnapshotTestKeys::ISSUED + 100,
-        );
+        $resolver = $this->resolver(new SnapshotRedisDouble(), $repo, $transport, SnapshotTestKeys::ISSUED + 100);
         $decision = $resolver->requireFeature($account, 'org.holding_mode');
         self::assertSame(6, $decision->policyEpoch);
         self::assertFalse($decision->stale);
+    }
+
+    /** @return iterable<string, array{int, ?string, ?int}> */
+    public static function minimumEpochs(): iterable
+    {
+        yield 'caller' => [7, null, null];
+        yield 'Redis' => [1, '7', null];
+        yield 'tenant database' => [1, null, 7];
+    }
+
+    #[DataProvider('minimumEpochs')]
+    public function test_cold_refresh_rejects_an_older_signed_epoch_before_storage(
+        int $minimum,
+        ?string $redisEpoch,
+        ?int $storedEpoch,
+    ): void {
+        $redis = new SnapshotRedisDouble();
+        $redis->values = [null, null, $redisEpoch];
+        $repo = $this->createMock(TenantEntitlementCacheRepository::class);
+        $row = $storedEpoch === null ? null : $this->keys->row($this->keys->snapshot($storedEpoch));
+        $repo->method('find')->willReturn($row);
+        $repo->expects(self::never())->method('store');
+        $transport = $this->signedSnapshotTransport($this->keys->snapshot(6));
+        $resolver = $this->resolver($redis, $repo, $transport, SnapshotTestKeys::ISSUED + 100);
+
+        $this->assertProblem('entitlement_unverifiable', 403, static fn () =>
+            $resolver->requireFeature(SnapshotTestKeys::ACCOUNT, 'org.holding_mode', minimumEpoch: $minimum));
     }
 
     public function test_open_tenant_transaction_blocks_cache_and_wire_work(): void
@@ -237,8 +247,28 @@ final class Ed25519SnapshotCryptoAndStalenessTest extends TestCase
         }
     }
 
+    private function signedSnapshotTransport(SignedSnapshot $snapshot): WireTransportInterface
+    {
+        $data = json_decode($snapshot->envelope($this->keys->jcs), flags: JSON_THROW_ON_ERROR);
+
+        return new class($data, SnapshotTestKeys::wireProtocol('central')) implements WireTransportInterface {
+            public function __construct(private readonly stdClass $data, private readonly WireProtocol $server) {}
+
+            public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
+            {
+                TestCase::assertSame('central', $audienceCell);
+                TestCase::assertSame('', $request->body);
+                $operation = new WireOperation('cp.entitlements.get_signed_snapshot', 'GET',
+                    '/internal/v1/entitlements/'.SnapshotTestKeys::ACCOUNT.'/snapshot', false, true);
+                $call = $this->server->verifyRequest($request, $operation);
+
+                return $this->server->response($call, WireResult::applied($this->data, revision: $this->data->policy_epoch));
+            }
+        };
+    }
+
     private function resolver(
-        SnapshotRedisDouble $redis, TenantEntitlementCacheRepository $repo, DownSnapshotWire $transport, int $now,
+        SnapshotRedisDouble $redis, TenantEntitlementCacheRepository $repo, WireTransportInterface $transport, int $now,
     ): ThreeTierEntitlementResolver {
         return new ThreeTierEntitlementResolver(
             $redis, SnapshotTestKeys::wire($transport), SnapshotTestKeys::context(...), $repo, $this->keys->verifier(), static fn () => $now,

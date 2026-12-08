@@ -193,7 +193,7 @@ final class ThreeTierEntitlementResolver implements TariffGatePort, VerticalSlot
                 $context,
                 (string) Str::uuid7(),
                 null,
-                json_encode(['min_epoch' => $minimum], JSON_THROW_ON_ERROR),
+                '',
                 budget: WireDeadlineBudget::start(350),
             )->result;
         } catch (WireError $error) {
