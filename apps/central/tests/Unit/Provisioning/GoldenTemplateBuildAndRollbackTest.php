@@ -296,8 +296,10 @@ final class GoldenTemplateBuildAndRollbackTest extends TestCase
             self::assertSame('Simulated migration step failure.', $e->getMessage());
         }
 
-        self::assertContains('CREATE DATABASE "template_flexcrm_v99" TEMPLATE template0 ENCODING \'UTF8\' STRATEGY WAL_LOG', $executedSql);
-        self::assertContains('DROP DATABASE IF EXISTS "template_flexcrm_v99"', $executedSql);
+        self::assertContains('CREATE DATABASE "template_flexcrm_v99_build" TEMPLATE template0 ENCODING \'UTF8\' STRATEGY WAL_LOG ALLOW_CONNECTIONS false', $executedSql);
+        self::assertContains('DROP DATABASE "template_flexcrm_v99_build"', $executedSql);
+        self::assertContains('REVOKE ALL ON DATABASE "template_flexcrm_v99_build" FROM PUBLIC', $executedSql);
+        self::assertNotContains('DROP DATABASE "template_flexcrm_v99"', $executedSql);
         self::assertStringNotContainsString('INSERT INTO provisioning.golden_templates', implode("\n", $executedSql));
     }
 

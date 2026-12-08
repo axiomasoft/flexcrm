@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Presentation\Console;
 
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
+use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\TemplateMigrationWorkers;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ConsoleDirectPdoHelper;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
 use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\PartitionLifecycleManager;
 use FlexCrm\Modules\Provisioning\Infrastructure\Templates\SchemaDigestCalculator;
@@ -88,6 +91,7 @@ final class BuildTemplateCommand extends Command
                 'secret_key_base64url' => $signingSecret,
             ],
             templateDbOverride: $this->option('template-db') ?: null,
+            workers: new TemplateMigrationWorkers($workspace, $manifestPath, $host, $port, $sslmode),
         );
 
         if ($this->option('json')) {
@@ -160,6 +164,7 @@ final class BuildTemplateCommand extends Command
         CatalogVerifier $catalogVerifier = new CatalogVerifier(),
         RoleMatrixVerifier $roleMatrixVerifier = new RoleMatrixVerifier(),
         SchemaDigestCalculator $digestCalculator = new SchemaDigestCalculator(),
+        ?TemplateMigrationWorkers $workers = null,
     ): array {
         if ($version < 1) {
             throw new InvalidArgumentException("Template version must be >= 1; got {$version}.");
@@ -171,37 +176,48 @@ final class BuildTemplateCommand extends Command
         self::assertDirectPg19Session($dbaPdo);
 
         $dbName = $templateDbOverride ?? "template_flexcrm_v{$version}";
-        if (preg_match('/\Atemplate_flexcrm_v[0-9]+\z/', $dbName) !== 1
-            && preg_match('/\Aflexcrm_test_[a-z0-9_]+\z/', $dbName) !== 1) {
-            throw new InvalidArgumentException("Invalid template database name: {$dbName}");
+        $stagingDb = $dbName.'_build';
+        if (preg_match(LaravelTenantMigrationExecutor::STAGING_DATABASE_REGEX, $stagingDb) !== 1
+            || !str_ends_with($dbName, '_v'.$version) || strlen($stagingDb) > 63) {
+            throw new InvalidArgumentException("Invalid template database name for version {$version}: {$dbName}");
         }
-        $resourceRef = 'template:'.$dbName;
+        $resourceRef = 'template:template_flexcrm_v'.$version;
         $qDb = ClusterRoleCatalog::quoteIdent($dbName);
-        $databaseCreated = false;
+        $qStaging = ClusterRoleCatalog::quoteIdent($stagingDb);
+        $createdName = null;
         $templatePdo = null;
 
         try {
-            // Step 1: CREATE DATABASE template_flexcrm_vN TEMPLATE template0 ENCODING 'UTF8' STRATEGY WAL_LOG (autocommit)
-            $dbaPdo->exec("CREATE DATABASE {$qDb} TEMPLATE template0 ENCODING 'UTF8' STRATEGY WAL_LOG");
-            $databaseCreated = true;
+            $dbaPdo->exec("CREATE DATABASE {$qStaging} TEMPLATE template0 ENCODING 'UTF8' STRATEGY WAL_LOG ALLOW_CONNECTIONS false");
+            $createdName = $stagingDb;
+            $dbaPdo->exec("REVOKE ALL ON DATABASE {$qStaging} FROM PUBLIC");
+            $dbaPdo->exec("ALTER DATABASE {$qStaging} ALLOW_CONNECTIONS true");
+            $templatePdo = $roleConnector($stagingDb, null);
+            $marker = [
+                'protocol' => 'tenant.binding/1', 'owner_id' => 'tenant-postgres', 'resource_ref' => $resourceRef,
+                'incarnation' => UuidV7::generate(), 'recovery_generation' => bin2hex(random_bytes(16)),
+            ];
+            $grantsApplier->bootstrapDatabaseHygieneAndExtensions($templatePdo, $stagingDb, $marker);
 
-            $templatePdo = $roleConnector($dbName, null);
-
-            // Step 2: Bootstrap DB hygiene (REVOKE CREATE ON SCHEMA public FROM PUBLIC) and extensions in `ext`
-            $grantsApplier->bootstrapDatabaseHygieneAndExtensions($templatePdo, $dbName);
-
-            // Step 3: Execute all 4 topological phases of `tenant-migrations.json` (incl. empty `vert_*`)
-            $migrationReport = $migrationExecutor->executePending(
+            $applied = $workers !== null ? $workers->apply($stagingDb, $manifest) : $migrationExecutor->executePending(
                 roleConnector: static fn (string $db, string $role): PDO => $roleConnector($db, $role),
-                database: $dbName,
+                database: $stagingDb,
                 manifest: $manifest,
                 workspaceRoot: $workspaceRoot,
-            );
+            )['applied_count'];
 
             // Step 4: Pre-create +3 months of range partitions for the 5 canonical partitioned tables
             $partitions = $partitionManager->ensureFuturePartitions($templatePdo, 3);
 
             // Step 5: Apply canonical grants + ALTER DEFAULT PRIVILEGES FOR ROLE <cell>_owner
+            $templatePdo->exec('ALTER TABLE public.tenant_binding OWNER TO cp_owner');
+            (new ClusterRoleBootstrapper())->bootstrapDefinerFunctions($templatePdo, preInstallSqlStatements: [
+                'GRANT USAGE ON SCHEMA org TO org_tree_reader',
+                'GRANT SELECT (company_id, department_id, user_id) ON org.org_department_members TO org_tree_reader',
+                'GRANT SELECT (id, company_id, path, deleted_at) ON org.org_departments TO org_tree_reader',
+                'GRANT SELECT (company_id, user_id, deleted_at) ON org.org_company_members TO org_tree_reader',
+                'GRANT SELECT (id, status, seat_state, deleted_at) ON org.org_users TO org_tree_reader',
+            ]);
             $grantsApplier->applyCanonicalGrants($templatePdo, 'template');
 
             // Step 6: Verify CatalogVerifier V1-V8 and exhaustive RoleMatrixVerifier (0 LIMIT 1)
@@ -217,31 +233,34 @@ final class BuildTemplateCommand extends Command
                 writeToBinding: true,
             );
 
-            // Close template connection before terminating backends & sealing
             $templatePdo = null;
+            self::closeDatabase($dbaPdo, $stagingDb);
 
-            // Step 8: Terminate active sessions and seal as immutable template
-            $termStmt = $dbaPdo->prepare(
-                'SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE datname = ? AND pid <> pg_catalog.pg_backend_pid()',
-            );
-            $termStmt->execute([$dbName]);
-            $dbaPdo->exec("ALTER DATABASE {$qDb} WITH IS_TEMPLATE = true ALLOW_CONNECTIONS = false");
-
-            // Step 9: Register READY template in flexcrm_control.provisioning.golden_templates
-            self::registerReadyGoldenTemplate(
-                controlPdo: $controlPdo,
-                version: $version,
-                dbName: $dbName,
-                schemaDigest: $signed['schema_digest'],
-                signature: $signed['signature'],
-                signingKid: $signed['signing_kid'],
-            );
+            // PostgreSQL exposes the final name only when both the rename and sealing commit.
+            $dbaPdo->beginTransaction();
+            try {
+                $dbaPdo->exec("ALTER DATABASE {$qStaging} RENAME TO {$qDb}");
+                $dbaPdo->exec("ALTER DATABASE {$qDb} WITH IS_TEMPLATE true");
+                if ($controlPdo === $dbaPdo) {
+                    self::registerReadyGoldenTemplate($controlPdo, $version, $dbName, $signed['schema_digest'], $signed['signature'], $signed['signing_kid']);
+                }
+                $dbaPdo->commit();
+            } catch (Throwable $failure) {
+                if ($dbaPdo->inTransaction()) {
+                    $dbaPdo->rollBack();
+                }
+                throw $failure;
+            }
+            $createdName = $dbName;
+            if ($controlPdo !== $dbaPdo) {
+                self::registerReadyGoldenTemplate($controlPdo, $version, $dbName, $signed['schema_digest'], $signed['signature'], $signed['signing_kid']);
+            }
 
             return [
                 'version' => $version,
                 'db_name' => $dbName,
                 'resource_ref' => $resourceRef,
-                'applied_migrations' => $migrationReport['applied_count'],
+                'applied_migrations' => $applied,
                 'partitions_ensured' => $partitions,
                 'schema_digest' => $signed['schema_digest'],
                 'signature' => $signed['signature'],
@@ -250,20 +269,25 @@ final class BuildTemplateCommand extends Command
             ];
         } catch (Throwable $failure) {
             $templatePdo = null;
-            if ($databaseCreated) {
+            if ($createdName !== null) {
                 try {
-                    $termStmt = $dbaPdo->prepare(
-                        'SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE datname = ? AND pid <> pg_catalog.pg_backend_pid()',
-                    );
-                    $termStmt->execute([$dbName]);
-                    $dbaPdo->exec("ALTER DATABASE {$qDb} WITH IS_TEMPLATE = false ALLOW_CONNECTIONS = false");
-                    $dbaPdo->exec("DROP DATABASE IF EXISTS {$qDb}");
+                    self::closeDatabase($dbaPdo, $createdName);
+                    $qCreated = ClusterRoleCatalog::quoteIdent($createdName);
+                    $dbaPdo->exec("ALTER DATABASE {$qCreated} IS_TEMPLATE false");
+                    $dbaPdo->exec("DROP DATABASE {$qCreated}");
                 } catch (Throwable) {
                     // Preserve original build failure after best-effort cleanup.
                 }
             }
             throw $failure;
         }
+    }
+
+    private static function closeDatabase(PDO $dbaPdo, string $database): void
+    {
+        $dbaPdo->exec('ALTER DATABASE '.ClusterRoleCatalog::quoteIdent($database).' ALLOW_CONNECTIONS false');
+        $terminate = $dbaPdo->prepare('SELECT pg_catalog.pg_terminate_backend(pid, 5000) FROM pg_catalog.pg_stat_activity WHERE datname = ?');
+        $terminate->execute([$database]);
     }
 
     private static function registerReadyGoldenTemplate(
