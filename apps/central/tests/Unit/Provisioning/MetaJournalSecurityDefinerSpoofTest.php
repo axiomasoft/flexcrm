@@ -6,6 +6,7 @@ namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
 use FlexChassis\Kernel\Database\FlexTenantMigration;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
@@ -87,7 +88,9 @@ final class MetaJournalSecurityDefinerSpoofTest extends TestCase
                 continue;
             }
 
-            $package = $byPath[dirname($entry['path'], 3)];
+            $modulePath = dirname(ManifestValidator::originalPath($entry['path']), 3);
+            self::assertArrayHasKey($modulePath, $byPath);
+            $package = $byPath[$modulePath];
             $migration = require $root.'/'.$entry['path'];
             LaravelTenantMigrationExecutor::assertMigrationInstanceMatchesManifest($migration, $entry, $package, $roles);
             $hosts[$entry['vertical_slug']] = $package['cell'];
@@ -107,7 +110,10 @@ final class MetaJournalSecurityDefinerSpoofTest extends TestCase
         $manifest = json_decode((string) file_get_contents($root.'/architecture/manifests/tenant-migrations.json'), true, flags: JSON_THROW_ON_ERROR);
         $modules = json_decode((string) file_get_contents($root.'/architecture/manifests/modules.json'), true, flags: JSON_THROW_ON_ERROR);
         $entry = array_find($manifest['migrations'], static fn (array $entry): bool => ($entry['vertical_slug'] ?? '') === 'hospitality');
-        $module = array_column($modules['modules'], null, 'path')[dirname($entry['path'], 3)];
+        $byPath = array_column($modules['modules'], null, 'path');
+        $modulePath = dirname(ManifestValidator::originalPath($entry['path']), 3);
+        self::assertArrayHasKey($modulePath, $byPath);
+        $module = $byPath[$modulePath];
         $migration = require $root.'/'.$entry['path'];
 
         $this->expectException(LogicException::class);
