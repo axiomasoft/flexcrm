@@ -45,12 +45,16 @@ final class RobotRegistryService
     #[\NoDiscard]
     public function resolve(string $robotCode): RobotHandler
     {
-        if (isset($this->handlers[$robotCode])) {
-            return $this->handlers[$robotCode];
-        }
+        $this->assertRegistered($robotCode);
 
-        if (str_starts_with($robotCode, 'app.') && isset($this->handlers['app.*'])) {
-            return $this->handlers['app.*'];
+        return $this->handlers[$robotCode] ?? $this->handlers['app.*'];
+    }
+
+    /** Validate the same exact or partner handler used during execution, before reserving a run. */
+    public function assertRegistered(string $robotCode): void
+    {
+        if (isset($this->handlers[$robotCode]) || (str_starts_with($robotCode, 'app.') && isset($this->handlers['app.*']))) {
+            return;
         }
 
         throw WorkflowsProblems::fromCode(

@@ -20,9 +20,9 @@ use FlexCrm\Modules\Tasks\Infrastructure\Outbox\OutboxTaskEventPublisher;
 use FlexCrm\Modules\Tasks\Infrastructure\Outbox\ReconcileTaskPerformanceWakeupHandler;
 use FlexCrm\Modules\Tasks\Infrastructure\Outbox\TaskDeadlineWakeupHandler;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories as Pg;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Infrastructure\StateMachine\TaskStateMachine;
 use Illuminate\Routing\Router;
-use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Support\ServiceProvider;
 
 final class TasksCoreServiceProvider extends ServiceProvider
@@ -63,13 +63,19 @@ final class TasksCoreServiceProvider extends ServiceProvider
             array_push($tables, ...$table->names());
         }
         foreach (['tenant', 'tenant_queue'] as $connection) {
-            foreach ($tables as $table) {
-                $tenant->register($connection, 'tasks', $table, 'company_id');
-            }
-            foreach (TaskTable::Tasks->names() as $table) {
-                $guards->protectState($connection, 'tasks.'.$table, ['status']);
-            }
+            $this->registerTaskGuards($tenant, $guards, $connection, $tables);
         }
         TasksEndpointCatalog::registerCore($this->app->make(Router::class), $this->app);
+    }
+
+    /** @param list<string> $tables */
+    private function registerTaskGuards(TenantSqlGuard $tenant, SqlGuardChain $guards, string $connection, array $tables): void
+    {
+        foreach ($tables as $table) {
+            $tenant->register($connection, 'tasks', $table, 'company_id');
+        }
+        foreach (TaskTable::Tasks->names() as $table) {
+            $guards->protectState($connection, 'tasks.'.$table, ['status']);
+        }
     }
 }

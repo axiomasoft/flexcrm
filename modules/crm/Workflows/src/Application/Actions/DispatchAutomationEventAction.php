@@ -197,7 +197,7 @@ final readonly class DispatchAutomationEventAction
             return;
         }
         foreach ($rule->actionsSpec as $step) {
-            (void) $this->robots->resolve((string) ($step['robot_code'] ?? ''));
+            $this->robots->assertRegistered((string) ($step['robot_code'] ?? ''));
         }
     }
 

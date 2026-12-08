@@ -18,7 +18,6 @@ use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\HttpMethod;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
@@ -26,28 +25,6 @@ use FlexCrm\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
-
-final readonly class TransitionTaskStatusInput
-{
-    public function __construct(
-        #[FromRoute('taskId')]
-        public string $taskId,
-        public TaskStatus $targetStatus,
-        public int $expectedVersion,
-        public ?string $reason = null,
-    ) {}
-}
-
-final readonly class TransitionTaskStatusOutput
-{
-    public function __construct(
-        public string $taskId,
-        public string $previousStatus,
-        public string $currentStatus,
-        public int $newVersion,
-        public string $transitionedAtIso8601,
-    ) {}
-}
 
 #[Operation(
     id: 'tasks.tasks.transition_status',

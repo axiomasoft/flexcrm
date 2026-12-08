@@ -53,6 +53,32 @@ final class OperationServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->commands([ConsumeEntityUpdatesCommand::class]);
+        $this->registerOperationSpecs();
+        $this->app->scoped(CrmOperationHost::class);
+        $this->app->scoped(PipelineHooks::class, static fn (Application $app): PipelineHooks => $app->make(CrmOperationHost::class)->hooks());
+        $this->app->scoped(OperationPipeline::class, static fn (Application $app): OperationPipeline => new OperationPipeline(
+            $app->make(PipelineHooks::class), static fn () => $app->make(TenantDynamicConnectionResolver::class)->connection(),
+            logger: $app->make(LoggerInterface::class), withinTenantScope: $app->make(TenantSqlGuard::class)->within(...),
+        ));
+        $this->registerEntityDelivery();
+        $this->app->scoped(TaskCreationEvents::class);
+        $this->app->alias(TaskCreationEvents::class, TaskStatusEvents::class);
+        $this->app->alias(TransitionTaskResource::class, TaskStatusTransitionAdmission::class);
+        $this->app->scoped(TransitionTaskStatusAction::class);
+        $this->app->bind(CreateTaskAction::class, static fn (Application $app): CreateTaskAction => new CreateTaskAction(
+            $app->make(TaskRepository::class), $app->make(TaskCreationEvents::class)->publish(...),
+        ));
+    }
+
+    public function boot(Router $router): void
+    {
+        if (!$this->app->routesAreCached() && is_file($this->app->bootstrapPath('cache/flex_manifest.php'))) {
+            $this->registerManifestRoutes($router);
+        }
+    }
+
+    private function registerOperationSpecs(): void
+    {
         $this->app->singleton('crm.operations.manifest', static function (Application $app): array {
             $path = $app->bootstrapPath('cache/flex_manifest.php');
             if (!is_file($path)) {
@@ -65,12 +91,19 @@ final class OperationServiceProvider extends ServiceProvider
                 CompiledOperationSpec::fromManifest($app->make('crm.operations.manifest')['operations'][$id]));
             $this->app->scoped($resource);
         }
-        $this->app->scoped(CrmOperationHost::class);
-        $this->app->scoped(PipelineHooks::class, static fn (Application $app): PipelineHooks => $app->make(CrmOperationHost::class)->hooks());
-        $this->app->scoped(OperationPipeline::class, static fn (Application $app): OperationPipeline => new OperationPipeline(
-            $app->make(PipelineHooks::class), static fn () => $app->make(TenantDynamicConnectionResolver::class)->connection(),
-            logger: $app->make(LoggerInterface::class), withinTenantScope: $app->make(TenantSqlGuard::class)->within(...),
-        ));
+    }
+
+    private function registerManifestRoutes(Router $router): void
+    {
+        foreach (array_keys(self::REST_OPERATIONS) as $id) {
+            $spec = $this->app->make($id);
+            $router->match([$spec->rest['method']], $spec->rest['path'], RestOperationController::class)
+                ->middleware('api')->name($spec->operationId);
+        }
+    }
+
+    private function registerEntityDelivery(): void
+    {
         $this->app->singletonIf(DirtySetSignalInterface::class, static function (Application $app): DirtySetSignalInterface {
             $redis = $app->make('config')->get('database.redis.default');
             return new RedisDirtySetCoordinator(new PhpRedisDirtySetClient($redis['host'], (int) $redis['port'], $redis['password'] ?? null, (int) $redis['database']));
@@ -99,23 +132,5 @@ final class OperationServiceProvider extends ServiceProvider
                 publishToSubscribers: $app->make(CrmEventSubscriptions::class)->write(...)));
         $this->app->scoped(EntityRelationRepository::class, static fn (Application $app): EntityRelationRepository =>
             new PgEntityRelationRepository($app->make(ScopedDatabasePort::class)->connection(...), $app->make(EntityLifecycleOutboxPublisher::class)));
-        $this->app->scoped(TaskCreationEvents::class);
-        $this->app->alias(TaskCreationEvents::class, TaskStatusEvents::class);
-        $this->app->alias(TransitionTaskResource::class, TaskStatusTransitionAdmission::class);
-        $this->app->scoped(TransitionTaskStatusAction::class);
-        $this->app->bind(CreateTaskAction::class, static fn (Application $app): CreateTaskAction => new CreateTaskAction(
-            $app->make(TaskRepository::class), $app->make(TaskCreationEvents::class)->publish(...),
-        ));
-    }
-
-    public function boot(Router $router): void
-    {
-        if (!$this->app->routesAreCached() && is_file($this->app->bootstrapPath('cache/flex_manifest.php'))) {
-            foreach (array_keys(self::REST_OPERATIONS) as $id) {
-                $spec = $this->app->make($id);
-                $router->match([$spec->rest['method']], $spec->rest['path'], RestOperationController::class)
-                    ->middleware('api')->name($spec->operationId);
-            }
-        }
     }
 }
