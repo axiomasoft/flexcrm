@@ -11,6 +11,7 @@ use Closure;
 use FlexChassis\Kernel\Database\{StateMachineSqlGuard, TenantSqlTransaction};
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\StateMachine\{StateMachine, TransitionGraph};
+use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
@@ -315,7 +316,7 @@ final readonly class MessengerSubjectErasureHandler
                 if (in_array($intent->state, ['submitting', 'uncertain'], true)) {
                     throw new \RuntimeException('Attachment custody is still unsettled.');
                 }
-                $node = explode(':', $intent->pointer ?? '')[2] ?? null;
+                $node = $intent->pointer === null ? null : VaulterPointer::parse($intent->pointer)->nodeId;
                 $this->db->table('messenger.chatom_msg_attachments')->where('id', $intent->id)->delete();
                 $query = $this->db->table('messenger.msg_attachment_intents')
                     ->where('company_id', $scope->scopeId)
