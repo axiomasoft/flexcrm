@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/billium/packages/contracts",
-                "reference": "a06ef797900c924519bc3304d255b4c9a9fe8776"
+                "reference": "cecc6035651f47cfdce1d02f2929e5f513b130a8"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -24,7 +24,7 @@
             "type": "library",
             "extra": {
                 "billium": {
-                    "spec_rev": "2026-12"
+                    "spec_rev": "2027-01"
                 },
                 "packman": {
                     "schema-version": 1,
@@ -916,10 +916,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "16f888926e139e4d75d0191729e388d11d191aad"
+                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
             },
             "require": {
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1004,7 +1004,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "2b4f9ed5ca9da165601f9127c4322cad9cb5d94d"
+                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1012,7 +1012,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1070,7 +1070,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "dff24192326861ef6e827eb8771087a575ea3e7e"
+                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1078,7 +1078,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1137,7 +1137,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "ae255a8794d154fc85ed8701fcd249bf5507a74e"
+                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1145,7 +1145,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -1199,13 +1199,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/proxyma/packages/core",
-                "reference": "f95f18839f9cfc5b5357cc5b23480c2faeb966f4"
+                "reference": "b3c28c010671c13bbb3cc4fdfcfc9c5bb5a66977"
             },
             "require": {
-                "axiomasoft/packman": "^0.1",
-                "axiomasoft/packman-panels": "^0.1",
+                "axiomasoft/packman": "^0.1.2",
+                "axiomasoft/packman-panels": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1",
+                "axiomasoft/packman-schema": "^0.1.2",
                 "ext-curl": "*",
                 "ext-mbstring": "*",
                 "ext-openssl": "*",
@@ -1217,13 +1217,10 @@
                 "illuminate/encryption": "^13.0",
                 "illuminate/events": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "psr/log": "^3.0",
                 "symfony/http-foundation": "^7.4 || ^8.0",
                 "symfony/process": "^7.4 || ^8.0"
-            },
-            "replace": {
-                "axiomasoft/proxyma": "self.version"
             },
             "type": "library",
             "extra": {
@@ -1255,10 +1252,7 @@
             "autoload": {
                 "psr-4": {
                     "Proxyma\\": "src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                }
             },
             "license": [
                 "proprietary"
@@ -1392,7 +1386,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/core",
-                "reference": "1e746af217b2aea2913ae304f1475e0724bda842"
+                "reference": "b2fa852bbc5d5c9c1476483e4d5c8820820e09fd"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1423,10 +1417,7 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\": "src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                }
             },
             "license": [
                 "MIT"
@@ -1443,11 +1434,11 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/laravel",
-                "reference": "5cf235344a9151e090708145b1f6da702bdbc4f0"
+                "reference": "dd43101a52b6174005758cd8a413e539cda7f439"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant": "self.version",
                 "ext-intl": "*",
                 "ext-posix": "*",
                 "illuminate/cache": "^12.0 || ^13.0",
@@ -1494,10 +1485,7 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\Laravel\\": "src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                }
             },
             "license": [
                 "MIT"
@@ -1514,12 +1502,12 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/postgres",
-                "reference": "78ba759e428fee19b9547f47c18e63f014adde1a"
+                "reference": "5d0ec639f27b0d6dc8018a166250ec5961b55273"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-schema": "^0.1.2",
-                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant": "self.version",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
                 "ext-sodium": "*",
@@ -1553,12 +1541,8 @@
             },
             "autoload": {
                 "psr-4": {
-                    "Tenant\\Postgres\\": "src/",
-                    "Tenant\\Exceptions\\": "src/Exceptions/Public/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                    "Tenant\\Postgres\\": "src/"
+                }
             },
             "license": [
                 "MIT"

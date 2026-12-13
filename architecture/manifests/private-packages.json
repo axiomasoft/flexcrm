@@ -155,7 +155,7 @@
       "local_path": "~/projects/packages/tenant",
       "url": "https://github.com/axiomasoft/tenant.git",
       "base_sha": "6325c62d5a9c0afe1f7bce769b32b7b24c726294",
-      "commit": "3a9f2cff79a11450280ed595ea1ab8246338538d",
+      "commit": "d68d86d1343d2b8d0f27d059c1e6525c8be3a520",
       "token_env": "TENANT_TOKEN",
       "consumers": [
         "central",
@@ -219,7 +219,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "fe3e85ea33e92349984c210fd24152a8b6f949e8",
+      "tree_sha256": "9f5d339ca71d13606bba502aba2733c60679ee70",
       "branch": "main",
       "worktree_clean": true
     },
@@ -344,7 +344,7 @@
       "local_path": "~/projects/packages/billium",
       "url": "https://github.com/axiomasoft/billium.git",
       "base_sha": "535a5b2985baf0493f22b2e4fa6a981a0b5e7dc7",
-      "commit": "ec4bb1e8bb38864bae418e61c5759856b22a7560",
+      "commit": "a3910f4407d253e0277cb75ee8fb3abe20a08654",
       "token_env": "BILLIUM_TOKEN",
       "consumers": [
         "central"
@@ -394,7 +394,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "5fa1b6bf83a0e312ffe1873a646eb5989e8a8a9b",
+      "tree_sha256": "06df1d5cba5e3820eb868506de74c4bc93fa1c95",
       "branch": "main",
       "worktree_clean": true
     },
@@ -860,7 +860,7 @@
       "local_path": "~/projects/packages/chatom",
       "url": "https://github.com/axiomasoft/chatom.git",
       "base_sha": "90f17f453c8a420912117b4c62c0064376e88137",
-      "commit": "d8a319c3b83daad8aed37ea2df9349b3371e7f24",
+      "commit": "c44012aca009ff7dfcdedf52fa3424204dcfba71",
       "token_env": "CHATOM_TOKEN",
       "consumers": [
         "messenger",
@@ -948,7 +948,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "f02884085c292c9a2d760eca69891e083850b08e",
+      "tree_sha256": "7030ea7b8e592f2dafb6ca8b63fbefac2afe3d2d",
       "branch": "main",
       "worktree_clean": true
     },
@@ -1134,7 +1134,7 @@
       "local_path": "~/projects/packages/agentools",
       "url": "https://github.com/axiomasoft/agentools.git",
       "base_sha": "c35c2762ee693eb75f29208806cb5e4665c97413",
-      "commit": "8c3126d9219aa7cc1f12cbd6698dbc9acea03805",
+      "commit": "f76c1ae2f7614fb5b3f50176a9d9d3c39cc3bd63",
       "token_env": "AGENTOOLS_TOKEN",
       "consumers": [
         "files",
@@ -1213,7 +1213,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "dd4dba146acabe70f89c409800cb247c4714d96c",
+      "tree_sha256": "1e03323a26353b4a3355be557f64c1d666a3f8b9",
       "branch": "main",
       "worktree_clean": true
     },
@@ -1258,7 +1258,7 @@
       "local_path": "~/projects/packages/proxyma",
       "url": "https://github.com/axiomasoft/proxyma.git",
       "base_sha": "0e845e04800c2cb132fbe70eaed567e679f6405f",
-      "commit": "b62d5e2c0b2d1247f6c19066207b71fa45ac7a40",
+      "commit": "01bf0db08f01b13ed2502eda1a34fa8b8e2f23b7",
       "token_env": "PROXYMA_TOKEN",
       "consumers": [
         "central",
@@ -1282,8 +1282,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "b5132a0a0a8cfe73d72453b9298b6dffc70560bc",
-      "branch": "fix/mtls-schema-compatibility",
+      "tree_sha256": "f7e4ef4d50c53911e862a01624dc1231b2e61d62",
+      "branch": "main",
       "worktree_clean": true
     },
     {
