@@ -30,9 +30,9 @@ final readonly class ModelTransportRouter implements ModelBackend
         $principal = $run->initiator;
         $native = $dispatch->deployment === 'anthropic_native';
         if ($dispatch->runId !== $run->runId || $identity->accountId !== $principal->scope->accountId || $identity->incarnation !== $principal->scope->incarnation
-            || $identity->companyId !== $principal->company() || $identity->actorId !== $principal->actor()
+            || $identity->scopeId !== $principal->company() || $identity->actorId !== $principal->actor()
             || $identity->activeRoleId !== $principal->role() || $identity->policyEpoch !== $principal->policyEpoch
-            || $identity->issuerCell !== 'ai' || $identity->audienceCell !== 'central' || $identity->companyMode->isSystem()
+            || $identity->issuerCell !== 'ai' || $identity->audienceCell !== 'central' || $identity->scopeMode->isSystem()
             || !in_array($dispatch->deployment, ['rf_local', 'agenthub', 'anthropic_native'], true)
             || !in_array($route, ['rf_local', 'default'], true)
             || (($route === 'rf_local' || $run->rfLocalOnly) && $dispatch->deployment !== 'rf_local')

@@ -10,7 +10,7 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
@@ -21,7 +21,8 @@ use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\EnsureEntity
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\RevokeEntityChannelAccessAction;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use Illuminate\Contracts\Cache\Factory;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\EntityDiscussionNonceStore;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\MessengerWire;
 use Illuminate\Http\Request;
 use Ramsey\Uuid\Uuid;
 use stdClass;
@@ -38,7 +39,7 @@ final readonly class EntityDiscussionWireController
 
     public function __construct(
         private ConnectionHygiene $hygiene,
-        private Factory $cache,
+        private EntityDiscussionNonceStore $nonces,
         private EnsureEntityChannelHandler $ensure,
         private RevokeEntityChannelAccessAction $revoke,
         private CheckEntityChannelsExistAction $exists,
@@ -47,8 +48,9 @@ final readonly class EntityDiscussionWireController
     public function __invoke(Request $request): Response
     {
         $protocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
-            new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire'))),
+            MessengerWire::headers(),
+            new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire'))),
+            nonceStore: $this->nonces,
         );
         $path = $request->getPathInfo();
         $wireRequest = new WireRequest($request->method(), $path, $request->headers->all(), $request->getContent());
@@ -70,8 +72,10 @@ final readonly class EntityDiscussionWireController
             $call = $protocol->verifyRequest($wireRequest, $operation);
             $access = $request->attributes->get(MessengerAccess::class);
             $this->assertAdmitted($call, $access, $slug);
-            $nonce = 'msg:entity-wire:'.$call->context->issuerCell.':'.$call->context->nonce;
-            if (!$this->cache->store('central')->add($nonce, true, 65)) {
+            // WireProtocol already claims nonces for reads.
+            if ($operation->mutation && !$this->nonces->claimOnce(
+                'messenger:'.$call->context->issuerCell, $call->context->nonce, WireSignatureVerifier::NONCE_TTL_MS,
+            )) {
                 throw new WireError('wire_replay_detected', 409, 'The signed nonce has already been used.');
             }
             $result = WireResult::applied((object) $this->dispatch($call, $access, $slug));
@@ -105,8 +109,8 @@ final readonly class EntityDiscussionWireController
         $issuers = $slug === 'entities/exists-batch' ? ['crm'] : ['crm', 'files'];
         if (!in_array($context->issuerCell, $issuers, true) || !$access instanceof MessengerAccess
             || $context->accountId !== $access->scope->accountId || $context->incarnation !== $access->scope->incarnation
-            || $context->companyId !== $access->companyId || $context->actorId !== $access->actorId
-            || $context->activeRoleId !== $access->scope->activeRoleId || $context->companyMode !== $access->scope->scopeMode) {
+            || $context->scopeId !== $access->companyId || $context->actorId !== $access->actorId
+            || $context->activeRoleId !== $access->scope->activeRoleId || $context->scopeMode !== $access->scope->scopeMode) {
             throw new WireError('tenant_scope_mismatch', 403, 'The signed context does not match the admitted company and role.');
         }
     }

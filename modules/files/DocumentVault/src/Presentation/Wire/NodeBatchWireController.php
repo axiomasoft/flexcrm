@@ -99,7 +99,7 @@ final readonly class NodeBatchWireController
         $signed = $call->context;
         if (!$scope instanceof ScopeContext || $scope->scopeMode->isSystem()
             || $scope->accountId !== $signed->accountId || $scope->incarnation !== $signed->incarnation
-            || $scope->scopeId !== $signed->companyId || $scope->scopeMode !== $signed->companyMode
+            || $scope->scopeId !== $signed->scopeId || $scope->scopeMode !== $signed->scopeMode
             || $scope->activeRoleId !== $signed->activeRoleId || $scope->actorId !== $signed->actorId) {
             throw new WireError('invalid_tenant_binding', 403, 'A verified Files company scope is required.');
         }

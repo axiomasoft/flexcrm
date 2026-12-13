@@ -8,19 +8,28 @@ use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\KeyRingInterface;
 use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
+use FlexChassis\Wire\Signing\KeyRingInterface;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
 use FlexChassis\Wire\Testing\ContractDouble;
 use FlexChassis\Wire\Testing\DoubleServer;
+use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Infrastructure\Access\WireEntityAclAuthority;
+use FlexCrm\Modules\Messenger\Infrastructure\Media\MessengerWireClient;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\EntityDiscussionNonceStore;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\MessengerWire;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\WireEntityAuthorityClient;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Database\DatabaseManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -89,6 +98,36 @@ final class WireEntityAclAuthorityTest extends TestCase
             $authority->checkBatch(self::holdingAccess(), [$company, $otherCompany]));
     }
 
+    public function testFromEnvironmentUsesMessengerWireHeaders(): void
+    {
+        $database = $this->createStub(DatabaseManager::class);
+        $headers = MessengerWire::headers();
+        foreach ([WireEntityAclAuthority::fromEnvironment($database), WireEntityAuthorityClient::fromEnvironment($database)] as $client) {
+            $protocol = (new \ReflectionProperty($client, 'protocol'))->getValue($client);
+            self::assertEquals($headers, $protocol->headers);
+        }
+        $media = MessengerWireClient::fromEnvironment($database);
+        self::assertEquals($headers, (new \ReflectionProperty($media, 'headers'))->getValue($media));
+    }
+
+    public function testSignedDiscussionReadClaimsTheNonceOnceAcrossRequests(): void
+    {
+        $cache = $this->createMock(Factory::class);
+        $cache->expects(self::exactly(2))->method('store')->with('central')->willReturn(new Repository(new ArrayStore()));
+        [$messenger, $crm] = $this->protocols(new EntityDiscussionNonceStore($cache));
+        $operation = new WireOperation('messenger.channels.entities_exists_batch', 'POST', '/internal/v1/comms/entities/exists-batch', mutation: false);
+        $context = WireContext::fromClaims([
+            ...self::holdingAccess()->wireClaims, 'issuer_cell' => 'crm', 'audience_cell' => 'messenger',
+        ], $crm->headers);
+        $request = $crm->request($operation, $context, Fixture::MESSAGE, null, '{"entities":[]}', 500,
+            '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
+
+        self::assertSame(Fixture::COMPANY_A, $messenger->verifyRequest($request, $operation)->context->scopeId);
+        $this->expectException(WireError::class);
+        $this->expectExceptionCode(409);
+        $messenger->verifyRequest($request, $operation);
+    }
+
     private static function assertCompanyScope(WireCall $call): void
     {
         self::assertSame(ScopeMode::Scoped, $call->context->scopeMode);
@@ -105,15 +144,26 @@ final class WireEntityAclAuthorityTest extends TestCase
         ]);
     }
 
-    /** @param Closure(WireCall): WireResult $handler */
-    private function authority(string $operation, Closure $handler): WireEntityAclAuthority
+    /** @return array{WireProtocol, WireProtocol} */
+    private function protocols(?EntityDiscussionNonceStore $nonces = null): array
     {
         $keys = $this->createStub(KeyRingInterface::class);
         $keys->method('signingKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $keys->method('verificationKey')->willReturn(new WireKey('active', str_repeat('k', 32)));
         $cells = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
-        $comms = new WireProtocol(new WireHeaderConfig('FlexCrm', 'messenger', $cells, 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode'), $keys);
-        $crm = new WireProtocol(new WireHeaderConfig('FlexCrm', 'crm', $cells, 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode'), $keys, nonceStore: new InMemoryRingNonceStore());
+        $headers = new WireHeaderConfig('FlexCrm', 'crm', $cells, 'central',
+            signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode');
+
+        return [
+            new WireProtocol(MessengerWire::headers(), $keys, nonceStore: $nonces),
+            new WireProtocol($headers, $keys, nonceStore: new InMemoryRingNonceStore()),
+        ];
+    }
+
+    /** @param Closure(WireCall): WireResult $handler */
+    private function authority(string $operation, Closure $handler): WireEntityAclAuthority
+    {
+        [$comms, $crm] = $this->protocols();
         $rpc = new WireOperation('crm.access.'.$operation, 'POST', '/internal/v1/access/'.$operation, mutation: false);
         $database = $this->createStub(DatabaseManager::class);
         $database->method('getConnections')->willReturn([]);

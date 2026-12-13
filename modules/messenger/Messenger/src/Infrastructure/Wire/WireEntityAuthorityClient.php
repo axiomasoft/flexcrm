@@ -16,7 +16,6 @@ use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
@@ -64,7 +63,7 @@ final readonly class WireEntityAuthorityClient implements EntityAuthorityResolve
 
     public static function fromEnvironment(DatabaseManager $database): self
     {
-        $headers = new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+        $headers = MessengerWire::headers();
         $keys = new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire')));
         $transport = new CurlWireTransport([
             self::AUDIENCE_CELL => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),

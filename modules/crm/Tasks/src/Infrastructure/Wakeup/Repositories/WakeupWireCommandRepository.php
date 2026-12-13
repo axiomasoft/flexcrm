@@ -31,7 +31,7 @@ final readonly class WakeupWireCommandRepository implements WakeupWireCommand
                 $claim = $call->context;
                 $scope = $this->transactions->scope();
                 if ($scope->accountId !== $claim->accountId || $scope->incarnation !== $claim->incarnation
-                    || $scope->scopeId !== $claim->companyId || $scope->scopeMode !== $claim->companyMode
+                    || $scope->scopeId !== $claim->scopeId || $scope->scopeMode !== $claim->scopeMode
                     || $scope->actorId !== $claim->actorId || $scope->activeRoleId !== $claim->activeRoleId
                     || $scope->activeRoleSlug !== $claim->activeRoleSlug
                     || $db->selectOne("SELECT current_user = 'crm_core_runtime' AND session_user = current_user AS ok", [], false)?->ok !== true) {

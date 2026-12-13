@@ -40,15 +40,15 @@ final readonly class TenantMeteringDatabase
     {
         $db = $this->connection();
         $prefix = 'proxyma.policy.project_defaults.';
-        if ($context->companyId === null || $context->companyMode->isSystem()
+        if ($context->scopeId === null || $context->scopeMode->isSystem()
             || config($prefix.'tenant_account_id') !== $context->accountId
             || config($prefix.'tenant_incarnation') !== $context->incarnation) {
             throw new RuntimeException('AI metering requires a company-scoped context.');
         }
 
         return $this->runtime->run($db, new ScopeContext(
-            'flexcrm', $context->accountId, $context->incarnation, $context->companyId, $context->companyMode,
-            [$context->companyId], $context->actorId, $context->activeRoleId, SchemaSearchPath::from(['ai', 'ext', 'pg_temp']),
+            'flexcrm', $context->accountId, $context->incarnation, $context->scopeId, $context->scopeMode,
+            [$context->scopeId], $context->actorId, $context->activeRoleId, SchemaSearchPath::from(['ai', 'ext', 'pg_temp']),
             activeRoleSlug: $context->activeRoleSlug, scopeGucNoun: 'company',
             binding: new TenantBindingExpectation(
                 (string) config($prefix.'tenant_resource_ref'), $context->incarnation, (string) config($prefix.'tenant_recovery_generation'),

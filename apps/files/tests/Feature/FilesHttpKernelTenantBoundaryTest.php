@@ -14,20 +14,30 @@ use FlexChassis\Runtime\Http\CellBootstrap;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
+use FlexChassis\Wire\Server\AuthorizerInterface;
+use FlexChassis\Wire\Server\AuthzSnapshot;
+use FlexChassis\Wire\Server\EpochFenceReaderInterface;
+use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResponse;
+use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\RenderSnapshotWireHandler;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
+use Illuminate\Database\Connection;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Kernel as LaravelKernel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use Tenant\Contracts\Runtime\TenantRuntime;
+use Tenant\Enums\ContextKind;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 
 final class FilesHttpKernelTenantBoundaryTest extends TestCase
@@ -106,7 +116,7 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         });
 
         self::assertSame(200, $kernel->handle(Request::create('/up', 'GET'))->getStatusCode());
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         $okReq = Request::create('/api/v1/files/_boundary_probe', 'GET');
         $okReq->attributes->set(ScopeContext::class, $this->scope($accountId, $incarnation, $resourceRef, $recoveryGen));
@@ -118,7 +128,7 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
             'incarnation' => $incarnation,
         ], json_decode((string) $okRes->getContent(), true, flags: JSON_THROW_ON_ERROR));
         self::assertSame(1, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         self::assertNull($okReq->attributes->get(CellHttpTenantAdmission::SELECTION_ATTRIBUTE));
 
         $wrong = Request::create('/api/v1/files/_boundary_probe', 'GET');
@@ -138,13 +148,13 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         self::assertSame(403, $unauth->getStatusCode());
         self::assertSame('tenant_context_denied', $this->errorCode($unauth));
         self::assertSame(1, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         $next = Request::create('/api/v1/files/_boundary_probe', 'GET');
         $next->attributes->set(ScopeContext::class, $this->scope($accountId, $incarnation, $resourceRef, $recoveryGen));
         self::assertSame(200, $kernel->handle($next)->getStatusCode());
         self::assertSame(2, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
     }
 
     public function testSignedWireMatchesTheDeployedTenantAndUnsignedWireDoesNotReachTheRoute(): void
@@ -158,7 +168,15 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         $kernel->bootstrap();
 
         $sender = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'),
+            new WireHeaderConfig(
+                'FlexCrm',
+                'crm',
+                ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
+                'central',
+                signatureSuffix: 'Context-Sig',
+                scopeIdClaim: 'company_id',
+                scopeModeClaim: 'company_mode',
+            ),
             new MountedWireKeys(new FileSecrets($this->keyDirectory)),
         );
         $path = '/internal/v1/files/nodes/get-meta-batch';
@@ -167,7 +185,7 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         $unsigned = Request::create($path, 'POST', content: '{}');
         $unsignedRes = $kernel->handle($unsigned);
         self::assertSame(401, $unsignedRes->getStatusCode());
-        self::assertSame('missing', $app->make(TenantRuntime::class)->current()->kind);
+        self::assertSame(ContextKind::Missing, $app->make(TenantRuntime::class)->current()->kind);
 
         $wrong = $this->signed($sender, $operation, UuidV7::generate(), $incarnation);
         $wrongHttp = $kernel->handle($wrong['http']);
@@ -183,7 +201,59 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         $okHttp = $kernel->handle($ok['http']);
         self::assertNotSame(401, $okHttp->getStatusCode());
         self::assertNotSame('forbidden_issuer', $this->errorCode($okHttp));
-        self::assertSame('missing', $app->make(TenantRuntime::class)->current()->kind);
+        self::assertSame(ContextKind::Missing, $app->make(TenantRuntime::class)->current()->kind);
+    }
+
+    public function testCompanyClaimPassesAdmissionAndTheRenderWireKernel(): void
+    {
+        $accountId = UuidV7::generate();
+        $incarnation = UuidV7::generate();
+        $resourceRef = 'account:'.$accountId;
+        $app = $this->boot($accountId, $incarnation, $resourceRef, '1');
+        $app->bind(AuthorizerInterface::class, static fn (): AuthorizerInterface => new class implements AuthorizerInterface {
+            public function authorize(WireCall $call, ScopeContext $scope): AuthzSnapshot
+            {
+                throw new LogicException('The render kernel must refuse a missing company scope before authorization.');
+            }
+        });
+        $app->bind(EpochFenceReaderInterface::class, static fn (): EpochFenceReaderInterface => new class implements EpochFenceReaderInterface {
+            public function assertCurrent(ConnectionInterface $transaction, WireCall $call, AuthzSnapshot $snapshot): void {}
+        });
+        /** @var LaravelKernel $kernel */
+        $kernel = $app->make(HttpKernelContract::class);
+        $kernel->bootstrap();
+
+        $connection = $this->createStub(Connection::class);
+        $connection->method('transactionLevel')->willReturn(0);
+        $databases = $this->createStub(DatabaseManager::class);
+        $databases->method('connection')->willReturn($connection);
+        $app->instance(RenderSnapshotWireHandler::class, new RenderSnapshotWireHandler($app, $databases));
+
+        $sender = new WireProtocol(
+            new WireHeaderConfig(
+                'FlexCrm',
+                'crm',
+                ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
+                'central',
+                signatureSuffix: 'Context-Sig',
+                scopeIdClaim: 'company_id',
+                scopeModeClaim: 'company_mode',
+            ),
+            new MountedWireKeys(new FileSecrets($this->keyDirectory)),
+        );
+        $operation = new WireOperation(RenderSnapshotWireHandler::OPERATION, 'POST', RenderSnapshotWireHandler::PATH);
+        $signed = $this->signed($sender, $operation, $accountId, $incarnation);
+        $response = $kernel->handle($signed['http']);
+        $body = (string) $response->getContent();
+        $receipt = $sender->verifyResponse($signed['wire'], 'files', new WireResponse(
+            $response->getStatusCode(),
+            $response->headers->all(),
+            $body,
+        ));
+
+        self::assertSame(403, $response->getStatusCode(), $body);
+        self::assertSame('invalid_tenant_binding', $receipt->result->problem?->error_code, $body);
+        self::assertSame(ContextKind::Missing, $app->make(TenantRuntime::class)->current()->kind);
     }
 
     private function boot(string $accountId, string $incarnation, string $resourceRef, string $recoveryGen): Application
@@ -243,8 +313,8 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         $context = WireContext::fromClaims([
             'account_id' => $accountId,
             'incarnation' => $incarnation,
-            'scope_id' => UuidV7::generate(),
-            'scope_mode' => 'scoped',
+            'company_id' => UuidV7::generate(),
+            'company_mode' => 'scoped',
             'actor_id' => UuidV7::generate(),
             'active_role_id' => UuidV7::generate(),
             'active_role_slug' => 'files_user',
@@ -262,7 +332,7 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
             $operation,
             $context,
             UuidV7::generate(),
-            null,
+            $operation->mutation ? UuidV7::generate() : null,
             '{"node_ids":["'.UuidV7::generate().'"]}',
             10_000,
             $trace,

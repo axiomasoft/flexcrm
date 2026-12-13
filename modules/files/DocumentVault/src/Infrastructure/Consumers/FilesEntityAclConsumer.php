@@ -43,7 +43,7 @@ final readonly class FilesEntityAclConsumer implements ConsumerHandlerInterface
         if ($event->producerCell !== 'crm' || $event->routingScope !== 'intra_account'
             || $scope->accountId !== $event->accountId || $wire->accountId !== $event->accountId
             || $scope->incarnation !== $wire->incarnation
-            || $scope->scopeId === null || $scope->scopeId !== $wire->companyId || $scope->scopeId !== $event->scopeId
+            || $scope->scopeId === null || $scope->scopeId !== $wire->scopeId || $scope->scopeId !== $event->scopeId
             || $scope->scopeId !== ($payload['company_id'] ?? null) || !is_string($entity) || !is_int($epoch)) {
             throw new InvalidArgumentException('Files ACL delivery scope or epoch is invalid.');
         }

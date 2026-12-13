@@ -105,8 +105,8 @@ final readonly class OrgInternalWireController
     {
         $scope = $this->transactions->scope();
         $claims = $call->context;
-        if ($scope->accountId !== $claims->accountId || $scope->scopeId !== $claims->companyId
-            || $scope->incarnation !== $claims->incarnation || $scope->scopeMode !== $claims->companyMode
+        if ($scope->accountId !== $claims->accountId || $scope->scopeId !== $claims->scopeId
+            || $scope->incarnation !== $claims->incarnation || $scope->scopeMode !== $claims->scopeMode
             || $scope->actorId !== $claims->actorId || $scope->activeRoleId !== $claims->activeRoleId
             || $scope->activeRoleSlug !== $claims->activeRoleSlug) {
             throw new WireError('tenant_scope_mismatch', 403, 'Wire claims do not match the verified database binding.');

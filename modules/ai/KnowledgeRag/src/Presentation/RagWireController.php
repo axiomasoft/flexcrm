@@ -66,8 +66,8 @@ final readonly class RagWireController
         $signed = $call->context;
         $mutation = $call->operation->mutation;
         $issuers = $mutation ? ['central', 'crm', 'comms', 'files'] : ['crm', 'files', 'comms'];
-        if (!in_array($signed->issuerCell, $issuers, true) || $signed->companyId === null
-            || $signed->companyMode->isSystem() || $signed->activeRoleId === null || $signed->activeRoleSlug === null
+        if (!in_array($signed->issuerCell, $issuers, true) || $signed->scopeId === null
+            || $signed->scopeMode->isSystem() || $signed->activeRoleId === null || $signed->activeRoleSlug === null
             || $signed->accountId !== config('proxyma.policy.project_defaults.tenant_account_id')
             || $signed->incarnation !== config('proxyma.policy.project_defaults.tenant_incarnation')) {
             throw new WireError('forbidden_issuer', 403, 'A bound company caller is required.');
@@ -76,7 +76,7 @@ final readonly class RagWireController
         if (!$this->redis->connection()->set($nonce, '1', 'EX', 65, 'NX')) {
             throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
         }
-        $identity = new McpIdentity($signed->accountId, $signed->incarnation, $signed->companyId, $signed->companyMode->value,
+        $identity = new McpIdentity($signed->accountId, $signed->incarnation, $signed->scopeId, $signed->scopeMode->value,
             $signed->actorId, $signed->activeRoleId, $signed->activeRoleSlug, $signed->roleRevision, $signed->policyEpoch,
             $signed->accessEpoch, $signed->orgEpoch);
         $context = new McpCallContext(new McpPrincipal($identity, 'user', null, [], [], [], []), $deadline, $call->traceparent);

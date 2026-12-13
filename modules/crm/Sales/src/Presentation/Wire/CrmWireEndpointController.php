@@ -83,12 +83,12 @@ final readonly class CrmWireEndpointController
             );
             $claims = $call->context;
             $this->catalog->assertIssuer($call);
-            if ($claims->companyMode->isSystem()
-                || $claims->companyId === null || $claims->activeRoleId === null || $claims->activeRoleSlug === null) {
+            if ($claims->scopeMode->isSystem()
+                || $claims->scopeId === null || $claims->activeRoleId === null || $claims->activeRoleSlug === null) {
                 throw new WireError('issuer_forbidden', 403, 'The operation requires an authorized company-scoped issuer.');
             }
             $selection = $this->selections->resolve($claims->accountId, [
-                'companyId' => $claims->companyId, 'companyMode' => $claims->companyMode->value,
+                'companyId' => $claims->scopeId, 'companyMode' => $claims->scopeMode->value,
                 'activeRoleId' => $claims->activeRoleId, 'activeRoleSlug' => $claims->activeRoleSlug,
                 'orgEpoch' => (string) $claims->orgEpoch, 'actorId' => $claims->actorId,
             ], $claims->incarnation);
@@ -168,8 +168,8 @@ final readonly class CrmWireEndpointController
         $scope = $this->transactions->scope();
         $claims = $call->context;
         $db = $this->transactions->connection();
-        if ($scope->accountId !== $claims->accountId || $scope->scopeId !== $claims->companyId || $scope->scopeId === null
-            || $scope->incarnation !== $claims->incarnation || $scope->scopeMode !== $claims->companyMode
+        if ($scope->accountId !== $claims->accountId || $scope->scopeId !== $claims->scopeId || $scope->scopeId === null
+            || $scope->incarnation !== $claims->incarnation || $scope->scopeMode !== $claims->scopeMode
             || $scope->actorId !== $claims->actorId || $scope->activeRoleId !== $claims->activeRoleId
             || $scope->activeRoleSlug !== $claims->activeRoleSlug
             || $db->scalar("SELECT current_user = 'crm_core_runtime' AND session_user = current_user", [], false) !== true) {
@@ -187,7 +187,7 @@ final readonly class CrmWireEndpointController
     {
         $this->assertScope($call);
         $db = $this->transactions->connection();
-        $company = $call->context->companyId;
+        $company = $call->context->scopeId;
         if ($input instanceof InboundConversation) {
             $this->store->tryLock($db, $call);
             $replay = $this->store->observeReplay($db, $call);

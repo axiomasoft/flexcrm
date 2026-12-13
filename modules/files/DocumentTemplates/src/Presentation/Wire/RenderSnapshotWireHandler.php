@@ -5,17 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Presentation\Wire;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\AuthorizerInterface;
 use FlexChassis\Wire\Server\EpochFenceReaderInterface;
 use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\Server\WireKernel;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\PrepareRenderWireCommand;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Contracts\Container\Container;
@@ -39,10 +36,7 @@ final readonly class RenderSnapshotWireHandler
         }
         $authorizer = $this->container->make(PrepareRenderWireCommand::class);
         $kernel = new WireKernel(
-            new WireProtocol(
-                new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
-                new MountedWireKeys(new FileSecrets('/run/secrets/files/wire')),
-            ),
+            FilesWireReceiver::protocol($this->container),
             $this->database->connection('pgsql'),
             new WireCommandStore('files', 'files_wire_commands', false),
             $authorizer,

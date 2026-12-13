@@ -66,7 +66,7 @@ final readonly class ValidateEstimate421PrHandler
     {
         $row = $this->repository->write(self::PERMISSION, [], static function (ConnectionInterface $db) use ($context): ?object {
             self::assertWorkerScope($db, $context);
-            $pending = ConstructionRepository::table($db, 'estimates', $context->companyId)
+            $pending = ConstructionRepository::table($db, 'estimates', $context->scopeId)
                 ->where('validation_actor_id', $context->actorId)->where('status', 'validating')
                 ->whereNotNull('validation_operation_id')->whereNull('validation_agenthub_job_id')
                 ->whereRaw('(validation_dispatch_after IS NULL OR validation_dispatch_after <= pg_catalog.clock_timestamp())')
@@ -154,8 +154,8 @@ final readonly class ValidateEstimate421PrHandler
     private static function assertWorkerScope(ConnectionInterface $db, WireContext $context): void
     {
         if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai'
-            || $context->companyMode->isSystem()
-            || $db->scalar("SELECT current_setting('flexcrm.company_id')") !== $context->companyId
+            || $context->scopeMode->isSystem()
+            || $db->scalar("SELECT current_setting('flexcrm.company_id')") !== $context->scopeId
             || $db->scalar("SELECT current_setting('flexcrm.account_id')") !== $context->accountId
             || $db->scalar("SELECT current_setting('flexcrm.actor_id')") !== $context->actorId) {
             throw new ConflictHttpException('Worker context does not match the admitted estimate scope.');

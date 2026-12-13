@@ -23,8 +23,8 @@ final readonly class OfficeFilesKsRenderAdapter
     public function enqueue(WireContext $context, string $operationId, string $actId, string $form, string $format,
         array $snapshot, array $target, array $hold): string
     {
-        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'files' || $context->companyId === null
-            || $context->companyMode->isSystem()) {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'files' || $context->scopeId === null
+            || $context->scopeMode->isSystem()) {
             throw new WireError('tenant_scope_mismatch', 403, 'Invalid Files Wire context.');
         }
         $template = match ($form) {

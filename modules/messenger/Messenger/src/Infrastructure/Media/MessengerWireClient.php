@@ -16,6 +16,7 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\MessengerWire;
 use Illuminate\Database\DatabaseManager;
 use RuntimeException;
 
@@ -25,7 +26,7 @@ final readonly class MessengerWireClient
 
     public static function fromEnvironment(DatabaseManager $database): self
     {
-        $headers = new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+        $headers = MessengerWire::headers();
         $keys = new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire')));
         $transport = new CurlWireTransport([
             'files' => (string) getenv('FLEXCRM_FILES_WIRE_ORIGIN'),

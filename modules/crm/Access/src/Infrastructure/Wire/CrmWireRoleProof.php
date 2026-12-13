@@ -19,7 +19,7 @@ final readonly class CrmWireRoleProof implements AccessProof
     {
         $claims = $call->context;
         $context = new AccessEvaluationContext(
-            $claims->accountId, $claims->incarnation, (string) $claims->companyId, $claims->companyMode,
+            $claims->accountId, $claims->incarnation, (string) $claims->scopeId, $claims->scopeMode,
             $claims->actorId, (string) $claims->activeRoleId, (string) $claims->activeRoleSlug,
             $claims->roleRevision, $claims->policyEpoch, $claims->accessEpoch, $claims->orgEpoch,
             $call->deadline->remainingMs(...), $call->deadline->statementTimeoutMs(...),
@@ -38,7 +38,7 @@ final readonly class CrmWireRoleProof implements AccessProof
 
     public function allows(string $capability): bool { return in_array($capability, $this->permissions, true); }
     public function accountId(): string { return $this->call->context->accountId; }
-    public function companyId(): string { return (string) $this->call->context->companyId; }
+    public function companyId(): string { return (string) $this->call->context->scopeId; }
     public function actorId(): string { return $this->call->context->actorId; }
     public function roleId(): string { return (string) $this->call->context->activeRoleId; }
     public function principalType(): string { return 'assertion'; }

@@ -44,7 +44,7 @@ final readonly class BumpPermissionVersionWireHandler
 
     private function bump(WireCall $call, ConnectionInterface $db, AuthzSnapshot $authorization): WireResult
     {
-        $company = $call->context->companyId;
+        $company = $call->context->scopeId;
         if (!PermissionScope::isUuid($company) || !in_array($call->context->issuerCell, ['crm', 'central'], true)) {
             throw new WireError('issuer_forbidden', 403, 'A verified CRM or Central company scope is required.');
         }

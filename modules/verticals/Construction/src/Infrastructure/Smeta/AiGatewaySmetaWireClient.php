@@ -28,8 +28,8 @@ final readonly class AiGatewaySmetaWireClient
 
     private function call(WireContext $context, string $id, string $name, string $path, array $payload): array
     {
-        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->companyId === null
-            || $context->companyMode->isSystem()) {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->scopeId === null
+            || $context->scopeMode->isSystem()) {
             throw new WireError('tenant_scope_mismatch', 403, 'Invalid Smeta Wire context.');
         }
         $body = $this->json->canonicalize(json_encode(['operation_id' => $id] + $payload, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), true);

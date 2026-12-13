@@ -18,7 +18,7 @@ final readonly class PostgresDispatchGuardRepository implements DispatchGuardSto
     {
         $this->database->run($context, function (ConnectionInterface $db) use ($context, $run, $record, $reservation, $attempt): void {
             $db->table(self::TABLE)->insertOrIgnore([
-                'company_id' => $context->companyId, 'run_id' => $run, 'cllm_metering_record_id' => $record,
+                'company_id' => $context->scopeId, 'run_id' => $run, 'cllm_metering_record_id' => $record,
                 'tariffler_reservation_id' => $reservation, 'attempt_key' => $attempt, 'dispatch_state' => 'authorized',
             ]);
             if (!$this->guard($db, $context, $reservation, $attempt)->where('run_id', $run)
@@ -58,7 +58,7 @@ final readonly class PostgresDispatchGuardRepository implements DispatchGuardSto
 
     private function guard(ConnectionInterface $db, WireContext $context, string $reservation, string $attempt): \Illuminate\Database\Query\Builder
     {
-        return $db->table(self::TABLE)->where('company_id', $context->companyId)
+        return $db->table(self::TABLE)->where('company_id', $context->scopeId)
             ->where('tariffler_reservation_id', $reservation)->where('attempt_key', $attempt);
     }
 }

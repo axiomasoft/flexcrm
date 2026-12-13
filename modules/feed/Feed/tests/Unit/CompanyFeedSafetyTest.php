@@ -26,12 +26,24 @@ use FlexCrm\Modules\Feed\Contracts\PollDefinition;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Domain\FeedCursor;
+use FlexCrm\Modules\Feed\Infrastructure\Wire\FeedWireClient;
+use Illuminate\Database\DatabaseManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
 
 final class CompanyFeedSafetyTest extends TestCase
 {
+    public function testFeedWireClientUsesCompanyClaimsAndContextSignature(): void
+    {
+        $client = FeedWireClient::fromEnvironment($this->createStub(DatabaseManager::class));
+        $headers = (new \ReflectionProperty($client, 'headers'))->getValue($client);
+        self::assertSame('feed', $headers->localCell);
+        self::assertSame('FlexCrm-Context-Sig', $headers->signature());
+        self::assertSame('company_id', $headers->scopeIdClaim);
+        self::assertSame('company_mode', $headers->scopeModeClaim);
+    }
+
     /** @return iterable<string,array{int}> */
     public static function invalidAnonymityFloors(): iterable
     {

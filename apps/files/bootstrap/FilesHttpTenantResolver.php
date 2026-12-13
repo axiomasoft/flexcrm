@@ -5,15 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Files;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Tenancy\CellTenantBinding;
 use FlexChassis\Runtime\Tenancy\CellTenantRuntimeFactory;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Tenant\Contracts\Runtime\TenantRuntime;
@@ -31,9 +29,6 @@ use Throwable;
  */
 final class FilesHttpTenantResolver
 {
-    /** @var list<string> */
-    private const array CELLS = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
-
     /**
      * Published Wire paths. False means a read (no idempotency key required at admission).
      *
@@ -153,13 +148,13 @@ final class FilesHttpTenantResolver
         $path = $request->getPathInfo();
         $method = $request->method();
         if ($method === 'GET' && preg_match('#\A/internal/v1/files/nodes/erasure/[0-9A-Fa-f-]{36}\z#', $path) === 1) {
-            return self::wire($app, $request, $method, $path, false);
+            return self::wire($app, $method, $path, false);
         }
         if ($method !== 'POST' || !isset(self::WIRE_MUTATIONS[$path])) {
             return null;
         }
 
-        return self::wire($app, $request, $method, $path, self::WIRE_MUTATIONS[$path]);
+        return self::wire($app, $method, $path, self::WIRE_MUTATIONS[$path]);
     }
 
     public static function principalSelection(Request $request, CellTenantBinding $deployed): ?Selection
@@ -189,35 +184,14 @@ final class FilesHttpTenantResolver
     /**
      * @return array{protocol: WireProtocol, operation: WireOperation}
      */
-    private static function wire(Application $app, Request $request, string $method, string $path, bool $mutation): array
+    private static function wire(Application $app, string $method, string $path, bool $mutation): array
     {
-        $suffix = $request->headers->get('FlexCrm-Context-Sig');
         $slug = strtolower(trim(str_replace(['/', '-'], '_', $path), '_'));
 
         return [
-            'protocol' => new WireProtocol(
-                new WireHeaderConfig(
-                    'FlexCrm',
-                    'files',
-                    self::CELLS,
-                    'central',
-                    is_string($suffix) && $suffix !== '' ? 'Context-Sig' : 'Signature',
-                ),
-                new MountedWireKeys(new FileSecrets(self::wireKeyDirectory($app))),
-                requireReadReplayProtection: false,
-            ),
+            'protocol' => FilesWireReceiver::protocol($app, requireReadReplayProtection: false),
             'operation' => new WireOperation('files.'.$slug, $method, $path, $mutation),
         ];
-    }
-
-    private static function wireKeyDirectory(Application $app): string
-    {
-        $configured = $app->make('config')->get('files.wire_key_directory');
-        if (is_string($configured) && $configured !== '') {
-            return $configured;
-        }
-
-        return self::env('FILES_WIRE_KEY_DIR') ?? '/run/secrets/files/wire';
     }
 
     private static function env(string $name): ?string

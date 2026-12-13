@@ -13,8 +13,8 @@ final class UniverCfSafeWorktreeAdapter
     /** The Files port atomically consumes approval and compares the current workbook revision when committing. */
     public function apply(WireContext $context, array $draft, string $approvalId, Closure $commitApproved): array
     {
-        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'files' || $context->companyId === null
-            || $context->companyMode->isSystem() || !preg_match('/\Aat1:[a-zA-Z0-9_-]{8,128}\z/', $approvalId)) {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'files' || $context->scopeId === null
+            || $context->scopeMode->isSystem() || !preg_match('/\Aat1:[a-zA-Z0-9_-]{8,128}\z/', $approvalId)) {
             throw new WireError('smeta_approval_required', 403, 'A verified human approval is required.');
         }
         return $commitApproved($context, [

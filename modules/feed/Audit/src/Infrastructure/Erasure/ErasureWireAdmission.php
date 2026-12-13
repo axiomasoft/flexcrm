@@ -69,7 +69,7 @@ final class ErasureWireAdmission implements AuthorizerInterface, EpochFenceReade
     {
         $identity = $call->context;
         $grant = ($this->readGrant)();
-        $expected = ['account_id' => $identity->accountId, 'company_id' => $identity->companyId,
+        $expected = ['account_id' => $identity->accountId, 'company_id' => $identity->scopeId,
             'active_role_id' => $identity->activeRoleId, 'actor_id' => $identity->actorId,
             'incarnation' => $identity->incarnation, 'operation_id' => $call->operationId];
         foreach ($expected as $claim => $value) {

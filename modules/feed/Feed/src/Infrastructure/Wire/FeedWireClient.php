@@ -24,7 +24,15 @@ final readonly class FeedWireClient
 
     public static function fromEnvironment(DatabaseManager $database): self
     {
-        $headers = new WireHeaderConfig('FlexCrm', 'feed', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+        $headers = new WireHeaderConfig(
+            'FlexCrm',
+            'feed',
+            ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
+            'central',
+            signatureSuffix: 'Context-Sig',
+            scopeIdClaim: 'company_id',
+            scopeModeClaim: 'company_mode',
+        );
         $keys = new MountedWireKeys(new FileSecrets((string) (getenv('FEED_WIRE_KEY_DIR') ?: '/run/secrets/feed/wire')));
         $transport = new CurlWireTransport([
             'crm' => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),

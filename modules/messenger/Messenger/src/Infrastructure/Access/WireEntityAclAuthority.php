@@ -13,7 +13,6 @@ use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
@@ -21,6 +20,7 @@ use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAutho
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityAccessDecision;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\MessengerWire;
 use Illuminate\Database\DatabaseManager;
 use Ramsey\Uuid\Uuid;
 use stdClass;
@@ -36,7 +36,7 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
 
     public static function fromEnvironment(DatabaseManager $database): self
     {
-        $headers = new WireHeaderConfig('FlexCrm', 'messenger', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central');
+        $headers = MessengerWire::headers();
         $keys = new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire')));
         $transport = new CurlWireTransport([
             'crm' => (string) getenv('FLEXCRM_CRM_WIRE_ORIGIN'),

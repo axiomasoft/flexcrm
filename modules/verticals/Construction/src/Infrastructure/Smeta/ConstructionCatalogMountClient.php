@@ -17,8 +17,8 @@ final readonly class ConstructionCatalogMountClient
 
     public function verify(WireContext $context, string $operationId, string $code, array $pin): bool
     {
-        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->companyId === null
-            || $context->companyMode->isSystem()) {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->scopeId === null
+            || $context->scopeMode->isSystem()) {
             return false;
         }
         $payload = ['catalog_code' => $code, 'operation_id' => $operationId] + array_intersect_key($pin, array_flip([

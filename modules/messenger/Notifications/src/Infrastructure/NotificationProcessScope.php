@@ -32,13 +32,13 @@ final class NotificationProcessScope
         $process = $this->worker();
         $identity = $call->context;
         if ($identity->accountId !== $process->accountId || $identity->incarnation !== $process->incarnation
-            || $identity->companyId === null || $identity->activeRoleId === null || $identity->companyMode->isSystem()
+            || $identity->scopeId === null || $identity->activeRoleId === null || $identity->scopeMode->isSystem()
             || $call->operationId !== $call->idempotencyKey) {
             throw new WireError('notification_scope_denied', 403, 'The signed command does not match the Comms tenant and company.');
         }
 
-        return new ScopeContext('flexcrm', $process->accountId, $process->incarnation, $identity->companyId,
-            $identity->companyMode, [$identity->companyId], $identity->actorId, $identity->activeRoleId,
+        return new ScopeContext('flexcrm', $process->accountId, $process->incarnation, $identity->scopeId,
+            $identity->scopeMode, [$identity->scopeId], $identity->actorId, $identity->activeRoleId,
             $process->searchPath, activeRoleSlug: $identity->activeRoleSlug, scopeGucNoun: 'company', binding: $process->binding,
             statementTimeoutMs: $call->deadline->statementTimeoutMs());
     }

@@ -39,6 +39,29 @@ final class WireHeaderConfigAndContextS17Test extends TestCase
         self::assertSame(0, preg_match(WireContext::UUID_V7, F::ACCOUNT."\n"));
     }
 
+    public function testScopedAndAccountLevelClaimsRoundTrip(): void
+    {
+        $context = WireContext::fromClaims(F::claims(), (new F())->headerConfig());
+
+        self::assertSame(F::SCOPE, $context->scopeId);
+        self::assertSame(ScopeMode::Scoped, $context->scopeMode);
+        self::assertFalse($context->scopeMode->isSystem());
+        self::assertSame(F::SCOPE, $context->claims()['scope_id']);
+        self::assertArrayNotHasKey('company_id', $context->claims());
+        self::assertArrayNotHasKey('company_mode', $context->claims());
+
+        $accountClaims = F::claims();
+        $accountClaims['audience_cell'] = F::CONTROL_CELL;
+        $accountClaims['scope_id'] = null;
+        $accountClaims['scope_mode'] = 'system';
+        $accountClaims['active_role_id'] = null;
+        $accountClaims['active_role_slug'] = null;
+        $account = WireContext::fromClaims($accountClaims, (new F())->headerConfig(), accountLevel: true);
+
+        self::assertNull($account->scopeId);
+        self::assertTrue($account->scopeMode->isSystem());
+    }
+
     public function testCustomPrefixAndParameterizedScopeClaimsRoundTripAndVerify(): void
     {
         $f = new F();

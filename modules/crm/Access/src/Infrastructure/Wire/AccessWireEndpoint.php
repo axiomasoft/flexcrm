@@ -64,12 +64,12 @@ final readonly class AccessWireEndpoint
                 || !is_string($record['resource_ref'] ?? null) || !is_string($record['route_revision'] ?? null)) {
                 throw self::unavailable();
             }
-            if (($record['incarnation'] ?? null) !== $context->incarnation || $context->companyMode->isSystem()
-                || $context->companyId === null || $context->activeRoleId === null || $context->activeRoleSlug === null) {
+            if (($record['incarnation'] ?? null) !== $context->incarnation || $context->scopeMode->isSystem()
+                || $context->scopeId === null || $context->activeRoleId === null || $context->activeRoleSlug === null) {
                 throw new WireError('tenant_scope_mismatch', 403, 'The signed context does not match the tenant route.');
             }
             $scope = new ExtensionRef(OrgScopeExtensionDecoder::TYPE, OrgScopeExtensionDecoder::VERSION, true, [
-                'companyId' => $context->companyId, 'companyMode' => $context->companyMode->value,
+                'companyId' => $context->scopeId, 'companyMode' => $context->scopeMode->value,
                 'activeRoleId' => $context->activeRoleId, 'activeRoleSlug' => $context->activeRoleSlug,
                 'orgEpoch' => (string) $context->orgEpoch, 'actorId' => $context->actorId,
             ]);
@@ -158,8 +158,8 @@ final readonly class AccessWireEndpoint
         $context = new AccessEvaluationContext(
             $call->context->accountId,
             $call->context->incarnation,
-            (string) $call->context->companyId,
-            $call->context->companyMode,
+            (string) $call->context->scopeId,
+            $call->context->scopeMode,
             $call->context->actorId,
             (string) $call->context->activeRoleId,
             (string) $call->context->activeRoleSlug,

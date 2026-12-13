@@ -35,10 +35,11 @@ final readonly class EraseSubjectWireEndpoint
                 'feed',
                 ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
                 'central',
+                signatureSuffix: 'Context-Sig',
                 scopeIdClaim: 'company_id',
                 scopeModeClaim: 'company_mode',
             ),
-            new MountedWireKeys(new FileSecrets((string) (getenv('FEED_WIRE_KEY_DIR') ?: '/run/secrets/feed/wire'))),
+            new MountedWireKeys(new FileSecrets((string) (getenv('FEED_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/feed/wire'))),
         );
         $wireRequest = new WireRequest($request->method(), self::PATH, $request->headers->all(), $request->getContent());
         $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));

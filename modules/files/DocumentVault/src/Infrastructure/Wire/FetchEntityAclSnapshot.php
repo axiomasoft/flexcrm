@@ -20,7 +20,7 @@ final readonly class FetchEntityAclSnapshot
 
     public function execute(WireContext $context, string $entityType, string $entity, int $minimumEpoch): EntityAclSnapshot
     {
-        if ($context->issuerCell !== 'files' || $context->audienceCell !== 'crm' || $context->companyId === null
+        if ($context->issuerCell !== 'files' || $context->audienceCell !== 'crm' || $context->scopeId === null
             || !in_array($entityType, ['crm_deal', 'vertical_object'], true) || !Str::isUuid($entity)) {
             throw new InvalidArgumentException('Invalid Files-to-CRM ACL snapshot scope.');
         }

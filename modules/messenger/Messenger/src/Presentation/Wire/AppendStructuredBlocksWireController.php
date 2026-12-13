@@ -12,12 +12,12 @@ use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, PgAccessEpochFence, WireActiveSession, WireCall, WireCommandStore, WireKernel};
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\Messenger\Application\Actions\AppendStructuredBlocksAction;
 use FlexCrm\Modules\Messenger\Application\Dto\AppendStructuredBlocksInput;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\MessengerWire;
 use Illuminate\Database\{ConnectionInterface, DatabaseManager};
 use Illuminate\Http\Request;
 use Ramsey\Uuid\Uuid;
@@ -163,15 +163,7 @@ final readonly class AppendStructuredBlocksWireController
         }
 
         return new WireProtocol(
-            new WireHeaderConfig(
-                'FlexCrm',
-                'messenger',
-                ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
-                'central',
-                signatureSuffix: 'Context-Sig',
-                scopeIdClaim: 'company_id',
-                scopeModeClaim: 'company_mode',
-            ),
+            MessengerWire::headers(),
             new MountedWireKeys(new FileSecrets($dir)),
         );
     }

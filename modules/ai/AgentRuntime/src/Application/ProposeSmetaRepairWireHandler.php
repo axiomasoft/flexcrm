@@ -13,8 +13,8 @@ final class ProposeSmetaRepairWireHandler
     public function execute(WireCall $call, Closure $licensed, Closure $createFilesWorktree): array
     {
         $context = $call->context;
-        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->companyId === null
-            || $context->companyMode->isSystem() || !$licensed($context, 'vert.construction.smeta_ai')) {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->scopeId === null
+            || $context->scopeMode->isSystem() || !$licensed($context, 'vert.construction.smeta_ai')) {
             throw new WireError('smeta_not_licensed', 403, 'Estimate repair is unavailable.');
         }
         $preview = $createFilesWorktree($call);

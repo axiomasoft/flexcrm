@@ -21,8 +21,8 @@ final readonly class AnalyzeSmeta421PrWireHandler
     public function execute(WireCall $call, Closure $licensed, Closure $readSource, Closure $dispatchMetered): array
     {
         $context = $call->context;
-        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->companyId === null
-            || $context->companyMode->isSystem() || !$licensed($context, 'vert.construction.smeta_ai')) {
+        if ($context->issuerCell !== 'crm' || $context->audienceCell !== 'ai' || $context->scopeId === null
+            || $context->scopeMode->isSystem() || !$licensed($context, 'vert.construction.smeta_ai')) {
             throw new WireError('smeta_not_licensed', 403, 'Estimate analysis is unavailable.');
         }
         $input = $call->payload();

@@ -64,7 +64,7 @@ final readonly class CrmProductWireHandlers
         $subject = $call->context;
         $key = 'wire:'.hash('sha256', json_encode([
             $call->operation->name, $call->idempotencyKey, $subject->incarnation, $subject->issuerCell,
-            $subject->actorId, $subject->companyId, $subject->companyMode->value, $subject->activeRoleId, $subject->activeRoleSlug,
+            $subject->actorId, $subject->scopeId, $subject->scopeMode->value, $subject->activeRoleId, $subject->activeRoleSlug,
         ], JSON_THROW_ON_ERROR));
         $command = ['key' => $key, 'hash' => $call->inputHash->value];
         $wireResult = null;

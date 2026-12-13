@@ -13,9 +13,9 @@ use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, PgAccessEpochFence, PolicyEpochDriftException, WireActiveSession, WireCall, WireCommandStore, WireKernel};
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\MessengerWire;
 use Illuminate\Database\{ConnectionInterface, DatabaseManager};
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -199,15 +199,7 @@ final readonly class MessengerErasureWireController
         $dir = (string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire');
 
         return new WireProtocol(
-            new WireHeaderConfig(
-                'FlexCrm',
-                'messenger',
-                ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
-                'central',
-                signatureSuffix: 'Context-Sig',
-                scopeIdClaim: 'company_id',
-                scopeModeClaim: 'company_mode',
-            ),
+            MessengerWire::headers(),
             new MountedWireKeys(new FileSecrets($dir)),
             requireReadReplayProtection: $requireReadReplayProtection,
         );

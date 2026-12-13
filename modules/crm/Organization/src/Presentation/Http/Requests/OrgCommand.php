@@ -164,7 +164,7 @@ final readonly class OrgCommand
                     $this->connections->connection(), $actor->accountId, $actor->companyId, $call->operation->name,
                     $call->idempotencyKey, [
                         'actor_id' => $call->context->actorId, 'role_id' => $call->context->activeRoleId,
-                        'company_mode' => $call->context->companyMode->value, 'digest' => $call->inputHash->value,
+                        'company_mode' => $call->context->scopeMode->value, 'digest' => $call->inputHash->value,
                     ],
                 )['record'];
             } catch (CustodyDigestMismatchException|CustodyCasConflictException) {
@@ -210,7 +210,10 @@ final readonly class OrgCommand
             'policy_epoch' => $proof->policyEpoch(), 'org_epoch' => $proof->orgEpoch(), 'access_epoch' => $proof->accessEpoch(),
             'issuer_cell' => 'crm', 'audience_cell' => 'crm', 'issued_at_unix_ms' => 0,
             'nonce' => str_repeat('0', 32), 'hop_count' => 0,
-        ], new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central'));
+        ], new WireHeaderConfig(
+            'FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central',
+            scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
+        ));
         $digest = JcsDigest::ofCanonical(
             (new \FlexChassis\Wire\Jcs\JcsCanonicalizer())->canonicalize(json_encode([
                 'path' => $request->getPathInfo(), 'if_match' => $request->header('If-Match'),

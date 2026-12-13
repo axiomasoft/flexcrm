@@ -104,7 +104,7 @@ final readonly class AssembleAndSignKsActHandler
         $target = ['target_drive_id' => $driveId, 'target_folder_node_id' => $folderId];
         $pending = $this->repository->write('cns.ks_act.sign', [], static function (ConnectionInterface $db) use ($id, $context, $target): object {
             $company = self::company($db);
-            if ($company !== $context->companyId) {
+            if ($company !== $context->scopeId) {
                 throw new ConflictHttpException();
             }
             $query = ConstructionRepository::table($db, 'ks_acts', $company)->where('status', 'pending_sign')->where('id', $id);

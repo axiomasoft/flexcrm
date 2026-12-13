@@ -89,8 +89,8 @@ final readonly class SmetaWireController
         }
 
         try {
-            if ($call->context->issuerCell !== 'crm' || $call->context->companyMode->isSystem()
-                || $call->context->companyId === null || $call->idempotencyKey === null) {
+            if ($call->context->issuerCell !== 'crm' || $call->context->scopeMode->isSystem()
+                || $call->context->scopeId === null || $call->idempotencyKey === null) {
                 throw new WireError('forbidden_issuer', 403, 'An idempotent CRM Wire command is required.');
             }
             if (($call->payload()->operation_id ?? null) !== $call->operationId) {

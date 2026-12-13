@@ -9,9 +9,7 @@ use FlexChassis\Wire\Server\AuthorizerInterface;
 use FlexChassis\Wire\Server\EpochFenceReaderInterface;
 use FlexChassis\Wire\Server\WireCommandStore;
 use FlexChassis\Wire\Server\WireKernel;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
@@ -82,8 +80,7 @@ final class OfficeCollabBindings
         EpochFenceReaderInterface $fence,
     ): WireKernel {
         return new WireKernel(
-            new WireProtocol(new WireHeaderConfig('FlexCrm', 'files', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig'),
-                new MountedWireKeys(new FileSecrets('/run/secrets/files/wire'))),
+            FilesWireReceiver::protocol($app),
             $app->make(DatabaseManager::class)->connection('pgsql'),
             new WireCommandStore('files', 'files_wire_commands', false),
             $authorizer,

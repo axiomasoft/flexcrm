@@ -116,10 +116,10 @@ final readonly class NotificationDispatchWireController
                 }
 
                 try {
-                    $workerScope = $this->scope->worker($call->context->companyId);
+                    $workerScope = $this->scope->worker();
                     $accepted = 0;
                     $this->store->batch($workerScope, function () use ($call, $items, &$accepted): void {
-                        $accepted = $this->dispatch->handle($call->context->companyId, $items);
+                        $accepted = $this->dispatch->handle($call->context->scopeId, $items);
                     });
                 } catch (InvalidArgumentException) {
                     throw new WireError('invalid_notification_batch', 422, 'Invalid notification batch.');
@@ -140,6 +140,7 @@ final readonly class NotificationDispatchWireController
                 'messenger',
                 ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
                 'central',
+                signatureSuffix: 'Context-Sig',
                 scopeIdClaim: 'company_id',
                 scopeModeClaim: 'company_mode',
             ),
