@@ -8,10 +8,6 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
 use PHPUnit\Framework\TestCase;
 
-if (is_file(dirname(__DIR__, 4).'/vendor/autoload.php')) {
-    require_once dirname(__DIR__, 4).'/vendor/autoload.php';
-}
-
 final class StrictJsonLexicalGuardTest extends TestCase
 {
     public function testAcceptsValidNestedJsonEscapedUnicodeMonetaryStringsAndEmptyContainers(): void

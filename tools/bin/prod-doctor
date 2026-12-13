@@ -239,14 +239,16 @@ if ($strictCompose && !$uploadProgressDisabled) {
     $errors[] = 'docker/php/runtime.ini or FPM pool config must enforce session.upload_progress.enabled = 0.';
 }
 
-$hygieneClassExists = is_file($repoRoot.'/packages/runtime/src/ConnectionHygiene.php')
-    && is_file($repoRoot.'/packages/runtime/src/Fpm/FpmChildHygieneGuard.php')
-    && is_file($repoRoot.'/packages/runtime/src/Observability/OtelPiiRedactor.php');
-$runtimeProviderSource = (string) @file_get_contents($repoRoot.'/packages/runtime/src/RuntimeServiceProvider.php');
-$hygieneWired = $hygieneClassExists
-    && str_contains($runtimeProviderSource, 'ConnectionHygiene')
-    && str_contains($runtimeProviderSource, 'FpmChildHygieneGuard')
-    && str_contains($runtimeProviderSource, 'OtelPiiRedactor');
+$runtime = $repoRoot.'/packages/runtime/src';
+$provider = (string) @file_get_contents($runtime.'/RuntimeServiceProvider.php');
+$bindings = (string) @file_get_contents($runtime.'/Bootstrap/RuntimePlatformBindings.php');
+$hygieneWired = str_contains($provider, 'RuntimePlatformBindings::register($this->app)')
+    && is_file($runtime.'/ConnectionHygiene.php')
+    && is_file($runtime.'/Fpm/FpmChildHygieneGuard.php')
+    && is_file($runtime.'/Observability/OtelPiiRedactor.php')
+    && str_contains($bindings, '->singleton(ConnectionHygiene::class')
+    && str_contains($bindings, '->singleton(FpmChildHygieneGuard::class')
+    && str_contains($bindings, '->singleton(OtelPiiRedactor::class');
 $checks['connection_hygiene'] = $hygieneWired;
 if (!$hygieneWired) {
     $errors[] = 'ConnectionHygiene, FpmChildHygieneGuard, and OtelPiiRedactor must be present and registered in packages/runtime.';

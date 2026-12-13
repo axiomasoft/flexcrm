@@ -307,8 +307,20 @@ pass
 
 # ── Step 05: deptrac-arch ───────────────────────────────────────────────────────────
 start 5
-DEPTRAC_BIN="$(resolve_bin FLEXCRM_DEPTRAC_BIN tools/vendor/bin/deptrac deptrac)"
-pick_version "$DEPTRAC_BIN" 3.0 '(^|[^0-9.])v?3\.0\.[0-9]+([^0-9.]|$)'
+# The 3.0.0 distribution still prints 2.0.5. Run the package whose version and
+# source reference match the lock, and check standalone binaries by their CLI.
+if [[ -z "${FLEXCRM_DEPTRAC_BIN:-}" && -f tools/vendor/deptrac/deptrac/bin/deptrac ]]; then
+  DEPTRAC_BIN=tools/vendor/deptrac/deptrac/bin/deptrac
+  jq -e --slurpfile lock tools/composer.lock '
+    ($lock[0]["packages-dev"][] | select(.name == "deptrac/deptrac")) as $pin
+    | (.packages[] | select(.name == $pin.name))
+    | (.version | test("^v?3\\.0\\.[0-9]+$")) and .version == $pin.version
+      and (.source.reference | type == "string" and length > 0) and .source.reference == $pin.source.reference
+  ' tools/vendor/composer/installed.json >/dev/null
+else
+  DEPTRAC_BIN="$(resolve_bin FLEXCRM_DEPTRAC_BIN tools/vendor/bin/deptrac deptrac)"
+  pick_version "$DEPTRAC_BIN" 3.0 '(^|[^0-9.])v?3\.0\.[0-9]+([^0-9.]|$)'
+fi
 "$PHP_BIN" tools/bin/workspace deptrac-check "--binary=$DEPTRAC_BIN" --config=tools/deptrac/layers.yaml
 "$PHP_BIN" tools/bin/workspace deptrac-config "--out=$work"
 for cell in $(jq -r '.cells[]' <<<"$impact_json"); do

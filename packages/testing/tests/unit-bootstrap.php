@@ -8,105 +8,41 @@ require __DIR__.'/bootstrap.php';
 
 (static function (): void {
     $root = dirname(__DIR__, 3);
-    $psr4 = [];
-    $classmap = [];
-    $autoloadFiles = [];
-    $skipPrefix = static fn (string $name): bool => str_starts_with($name, 'PHPUnit\\') || str_starts_with($name, 'SebastianBergmann\\');
+    foreach (glob($root.'/apps/*/vendor/autoload.php') ?: [] as $autoload) {
+        require_once $autoload;
+    }
 
-    foreach (glob($root.'/apps/*/vendor/composer') ?: [] as $composerDir) {
-        if (is_file($composerDir.'/autoload_files.php')) {
-            /** @var array<string, string> $files */
-            $files = require $composerDir.'/autoload_files.php';
-            foreach ($files as $id => $file) {
-                if (! isset($autoloadFiles[$id]) && is_file($file)) {
-                    $autoloadFiles[$id] = $file;
-                }
-            }
-        }
-        if (is_file($composerDir.'/autoload_classmap.php')) {
-            /** @var array<string, string> $map */
-            $map = require $composerDir.'/autoload_classmap.php';
-            foreach ($map as $class => $file) {
-                if (! $skipPrefix($class) && ! isset($classmap[$class])) {
-                    $classmap[$class] = $file;
-                }
-            }
-        }
-        if (is_file($composerDir.'/autoload_psr4.php')) {
-            /** @var array<string, string|list<string>> $map */
-            $map = require $composerDir.'/autoload_psr4.php';
-            foreach ($map as $prefix => $dirs) {
-                if ($skipPrefix($prefix)) {
-                    continue;
-                }
-                foreach ((array) $dirs as $dir) {
-                    $psr4[$prefix][] = rtrim((string) $dir, '/').'/';
-                }
-            }
+    // The tools-only CI job maps chassis classes, but omits their eager aliases.
+    foreach (glob($root.'/packages/*/composer.json') ?: [] as $manifest) {
+        $package = json_decode(file_get_contents($manifest), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($package['autoload']['files'] ?? [] as $file) {
+            require_once dirname($manifest).'/'.$file;
         }
     }
 
-    $composerGlobs = array_merge(
-        glob($root.'/packages/*/composer.json') ?: [],
-        glob($root.'/modules/*/*/composer.json') ?: [],
-        glob($root.'/modules/*/composer.json') ?: [],
-        glob($root.'/tools/*/composer.json') ?: [],
-        glob($root.'/tools/composer.json') ?: [],
-    );
-    foreach ($composerGlobs as $cf) {
-        $data = json_decode((string) file_get_contents($cf), true);
-        if (! is_array($data)) {
+    // Composer omits the development namespaces of path dependencies.
+    $tests = new Composer\Autoload\ClassLoader();
+    foreach (glob($root.'/modules/*/*/composer.json') ?: [] as $manifest) {
+        $base = dirname($manifest);
+        if (!is_dir($base.'/tests')) {
             continue;
         }
-        $baseDir = dirname($cf);
-        foreach (['autoload', 'autoload-dev'] as $section) {
-            foreach ($data[$section]['files'] ?? [] as $relativePath) {
-                // Use Composer's identifier so a later cell loader can share this eager file.
-                $id = md5($data['name'].':'.$relativePath);
-                $autoloadFiles[$id] ??= $baseDir.'/'.$relativePath;
-            }
-            foreach ($data[$section]['psr-4'] ?? [] as $prefix => $paths) {
-                if ($skipPrefix((string) $prefix)) {
-                    continue;
-                }
-                foreach ((array) $paths as $rel) {
-                    $psr4[$prefix][] = rtrim($baseDir.'/'.trim((string) $rel, '/'), '/').'/';
-                }
+        $package = json_decode(file_get_contents($manifest), true, flags: JSON_THROW_ON_ERROR);
+        $source = $package['autoload']['psr-4'] ?? [];
+        $namespaces = $package['autoload-dev']['psr-4'] ?? [];
+        if ($namespaces === []) {
+            $prefix = array_key_first($source);
+            if ($prefix !== null) {
+                $namespaces[$prefix.'Tests\\'] = ['tests/', 'tests/Unit/'];
             }
         }
-        if (str_starts_with($cf, $root.'/modules/') && empty($data['autoload-dev']['psr-4']) && is_dir($baseDir.'/tests')) {
-            $firstPrefix = array_key_first($data['autoload']['psr-4'] ?? []);
-            if (is_string($firstPrefix) && $firstPrefix !== '') {
-                $psr4[rtrim($firstPrefix, '\\').'\\Tests\\'][] = $baseDir.'/tests/';
-                $psr4[rtrim($firstPrefix, '\\').'\\Tests\\'][] = $baseDir.'/tests/Unit/';
+        foreach ($namespaces + $source as $prefix => $paths) {
+            foreach ((array) $paths as $path) {
+                $tests->addPsr4($prefix, $base.'/'.$path);
             }
         }
     }
-
-    spl_autoload_register(static function (string $class) use ($psr4, $classmap): void {
-        if (isset($classmap[$class]) && is_file($classmap[$class])) {
-            require_once $classmap[$class];
-            return;
-        }
-        foreach ($psr4 as $prefix => $dirs) {
-            if (str_starts_with($class, $prefix)) {
-                $rel = str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
-                foreach ($dirs as $dir) {
-                    if (is_file($dir.$rel)) {
-                        require_once $dir.$rel;
-                        return;
-                    }
-                }
-            }
-        }
-    }, true, false);
-
-    foreach ($autoloadFiles as $id => $file) {
-        if (empty($GLOBALS['__composer_autoload_files'][$id])) {
-            $GLOBALS['__composer_autoload_files'][$id] = true;
-            require $file;
-        }
-    }
+    $tests->register();
 })();
 
 $run = getenv('FLEXCRM_TEST_RUN_ID');

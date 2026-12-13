@@ -12,10 +12,6 @@ use FlexCrm\Sdk\ValueObjects\UuidV7;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
-if (is_file(dirname(__DIR__, 4).'/vendor/autoload.php')) {
-    require_once dirname(__DIR__, 4).'/vendor/autoload.php';
-}
-
 enum SamplePriorityEnum: string
 {
     case LOW = 'low';

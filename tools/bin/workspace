@@ -763,7 +763,7 @@ function unitChecks(string $cells): void
 
 function checkDeptrac(string $binary, string $config): int
 {
-    [$status, $output] = run([PHP_BINARY, $binary, 'analyse', '--config-file='.$config, '--no-progress',
+    [$status, $output] = run([PHP_BINARY, '-d', 'display_errors=stderr', $binary, 'analyse', '--config-file='.$config, '--no-progress',
         '--report-uncovered', '--fail-on-uncovered', '--formatter=json']);
     if ($status !== 0) {
         echo $output;
