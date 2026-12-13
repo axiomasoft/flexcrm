@@ -224,6 +224,21 @@ final class JcsRfc8785PureFormatterTest extends TestCase
         $jcs->canonicalizeValue([$value]);
     }
 
+    public function test_deep_json_preserves_the_lexer_limit_without_changing_debugger_settings(): void
+    {
+        $jcs = new JcsCanonicalizer();
+        $depth = StreamingJsonLexer::MAX_DEPTH - 1;
+        $json = str_repeat('{"a":', $depth).'null'.str_repeat('}', $depth);
+        $before = ini_get('xdebug.max_nesting_level');
+
+        self::assertSame($json, $jcs->canonicalize($json));
+        self::assertSame($before, ini_get('xdebug.max_nesting_level'));
+
+        $this->expectException(JsonException::class);
+        $this->expectExceptionMessage('JSON nesting limit exceeded.');
+        $jcs->canonicalize('['.$json.']');
+    }
+
     public function test_nan_and_infinity_are_rejected_with_json_exception(): void
     {
         foreach ([NAN, INF, -INF] as $nonFinite) {

@@ -6,6 +6,7 @@ namespace FlexChassis\Kernel\Json;
 
 use BackedEnum;
 use Brick\Math\BigInteger;
+use Generator;
 use JsonException;
 use JsonSerializable;
 use UnitEnum;
@@ -32,10 +33,12 @@ final class JcsCanonicalizer
      */
     public function canonicalizeValue(mixed $value, bool $zeroFloat = false): string
     {
-        return $this->encodeValue($value, $zeroFloat, 0);
+        // As in the lexer, yield from delegates traversal without consuming a call frame per level.
+        return $this->encodeValue($value, $zeroFloat, 0)->getReturn();
     }
 
-    private function encodeValue(mixed $value, bool $zeroFloat, int $depth): string
+    /** @return Generator<never, never, void, string> */
+    private function encodeValue(mixed $value, bool $zeroFloat, int $depth): Generator
     {
         if ($value === null || is_bool($value) || is_string($value)) {
             return json_encode($value, self::JSON_FLAGS);
@@ -53,7 +56,7 @@ final class JcsCanonicalizer
         }
 
         if ($value instanceof BackedEnum) {
-            return $this->encodeValue($value->value, $zeroFloat, $depth);
+            return yield from $this->encodeValue($value->value, $zeroFloat, $depth);
         }
 
         if ($value instanceof UnitEnum) {
@@ -65,28 +68,28 @@ final class JcsCanonicalizer
         }
 
         if ($value instanceof JsonSerializable) {
-            return $this->encodeValue($value->jsonSerialize(), $zeroFloat, $depth + 1);
+            return yield from $this->encodeValue($value->jsonSerialize(), $zeroFloat, $depth + 1);
         }
 
         if ($value instanceof JsonObject) {
-            return $this->encodeObject($value->members, $zeroFloat, $depth + 1);
+            return yield from $this->encodeObject($value->members, $zeroFloat, $depth + 1);
         }
 
         if (is_array($value)) {
             if (array_is_list($value)) {
                 $items = [];
                 foreach ($value as $item) {
-                    $items[] = $this->encodeValue($item, $zeroFloat, $depth + 1);
+                    $items[] = yield from $this->encodeValue($item, $zeroFloat, $depth + 1);
                 }
 
                 return '['.implode(',', $items).']';
             }
 
-            return $this->encodeObject($value, $zeroFloat, $depth + 1);
+            return yield from $this->encodeObject($value, $zeroFloat, $depth + 1);
         }
 
         if (is_object($value)) {
-            return $this->encodeObject(get_object_vars($value), $zeroFloat, $depth + 1);
+            return yield from $this->encodeObject(get_object_vars($value), $zeroFloat, $depth + 1);
         }
 
         throw new JsonException('Unsupported PHP value type for JSON canonicalization.');
@@ -94,15 +97,16 @@ final class JcsCanonicalizer
 
     /**
      * @param  array<array-key, mixed>  $entries
+     * @return Generator<never, never, void, string>
      */
-    private function encodeObject(array $entries, bool $zeroFloat, int $nextDepth): string
+    private function encodeObject(array $entries, bool $zeroFloat, int $nextDepth): Generator
     {
         // Evaluate JsonSerializable members in input order, then order the results by UTF-16 name.
         $members = [];
         foreach ($entries as $key => $member) {
             $name = (string) $key;
             $sortKey = mb_convert_encoding($name, 'UTF-16BE', 'UTF-8');
-            $members[$sortKey] = json_encode($name, self::JSON_FLAGS).':'.$this->encodeValue($member, $zeroFloat, $nextDepth);
+            $members[$sortKey] = json_encode($name, self::JSON_FLAGS).':'.(yield from $this->encodeValue($member, $zeroFloat, $nextDepth));
         }
         ksort($members, SORT_STRING);
 
@@ -117,7 +121,7 @@ final class JcsCanonicalizer
         if (! is_finite($value)) {
             throw new JsonException('RFC 8785 forbids NaN and Infinity.');
         }
-        if ($value == 0.0) {
+        if ($value === 0.0) {
             return '0';
         }
 

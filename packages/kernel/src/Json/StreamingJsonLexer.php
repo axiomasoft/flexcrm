@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexChassis\Kernel\Json;
 
+use Generator;
 use JsonException;
 
 final class StreamingJsonLexer
@@ -29,7 +30,8 @@ final class StreamingJsonLexer
         }
 
         $lexer = new self($json, $zeroFloat);
-        $value = $lexer->value(0);
+        // Delegation keeps nested containers off the PHP call stack. Only the return value is used.
+        $value = $lexer->value(0)->getReturn();
         if ($lexer->peek() !== '') {
             throw new JsonException('Unexpected content after the JSON value.');
         }
@@ -37,15 +39,16 @@ final class StreamingJsonLexer
         return $value;
     }
 
-    private function value(int $depth): mixed
+    /** @return Generator<never, never, void, mixed> */
+    private function value(int $depth): Generator
     {
         if ($depth >= self::MAX_DEPTH) {
             throw new JsonException('JSON nesting limit exceeded.');
         }
 
         return match ($this->peek()) {
-            '{' => $this->object($depth + 1),
-            '[' => $this->array($depth + 1),
+            '{' => yield from $this->object($depth + 1),
+            '[' => yield from $this->array($depth + 1),
             '"' => $this->string(),
             't' => $this->literal('true', true),
             'f' => $this->literal('false', false),
@@ -54,7 +57,8 @@ final class StreamingJsonLexer
         };
     }
 
-    private function object(int $depth): JsonObject
+    /** @return Generator<never, never, void, JsonObject> */
+    private function object(int $depth): Generator
     {
         ++$this->offset;
         $members = [];
@@ -69,7 +73,7 @@ final class StreamingJsonLexer
                 throw new DuplicateJsonKeyException();
             }
             $this->expect(':');
-            $members[$key] = $this->value($depth);
+            $members[$key] = yield from $this->value($depth);
         } while ($this->consume(','));
 
         $this->expect('}');
@@ -77,8 +81,8 @@ final class StreamingJsonLexer
         return new JsonObject($members);
     }
 
-    /** @return list<mixed> */
-    private function array(int $depth): array
+    /** @return Generator<never, never, void, list<mixed>> */
+    private function array(int $depth): Generator
     {
         ++$this->offset;
         $items = [];
@@ -87,7 +91,7 @@ final class StreamingJsonLexer
         }
 
         do {
-            $items[] = $this->value($depth);
+            $items[] = yield from $this->value($depth);
         } while ($this->consume(','));
 
         $this->expect(']');
@@ -169,6 +173,11 @@ final class StreamingJsonLexer
 
     private function peek(): string
     {
+        // All four JSON whitespace bytes are at or below ASCII space.
+        $char = $this->json[$this->offset] ?? '';
+        if ($char > ' ') {
+            return $char;
+        }
         $this->offset += strspn($this->json, " \t\r\n", $this->offset);
 
         return $this->json[$this->offset] ?? '';
