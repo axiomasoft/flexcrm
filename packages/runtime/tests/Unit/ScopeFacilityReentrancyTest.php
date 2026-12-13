@@ -21,6 +21,7 @@ use Tenant\Data\Context\IsolationContext;
 use Tenant\Data\Context\IsolationIdentity;
 use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Verification\BindingExpectation;
+use Tenant\Enums\IsolationMode;
 use Tenant\Exceptions\Runtime\RuntimePoisoned;
 use Tenant\Laravel\Data\ResourceDescriptor;
 
@@ -143,7 +144,7 @@ final class ScopeFacilityReentrancyTest extends TestCase
     {
         $binding = new BindingExpectation('pg:'.$accountId, $accountId, '1');
         $isolation = new IsolationContext(
-            'tenant',
+            IsolationMode::Tenant,
             new IsolationIdentity('account', $accountId),
             new ProfileRef('tenant', 1),
             $binding,

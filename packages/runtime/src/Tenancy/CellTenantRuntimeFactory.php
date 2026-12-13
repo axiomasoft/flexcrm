@@ -19,6 +19,7 @@ use Tenant\Data\Context\ResolvedIsolation;
 use Tenant\Data\Context\Selection;
 use Tenant\Data\Verification\BindingVerificationInput;
 use Tenant\Data\Verification\VerifiedBinding;
+use Tenant\Enums\IsolationMode;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Exceptions\Context\ContextUnavailable;
 use Tenant\Exceptions\Context\ScopeRequired;
@@ -83,7 +84,8 @@ final class CellTenantRuntimeFactory
             {
                 $identity = $selection->identity;
                 $expected = $selection->expectedBinding;
-                if ($selection->mode !== 'tenant' || $identity === null || $identity->namespace !== 'account' || $expected === null) {
+                if ($selection->mode !== IsolationMode::Tenant || $expected === null
+                    || $identity === null || $identity->namespace !== 'account') {
                     throw new ContextDenied();
                 }
 
@@ -103,7 +105,7 @@ final class CellTenantRuntimeFactory
                 }
 
                 $isolation = new IsolationContext(
-                    'tenant',
+                    $selection->mode,
                     $identity,
                     $selection->expectedProfile,
                     $expected,
@@ -140,7 +142,7 @@ final class CellTenantRuntimeFactory
             $app,
             static function (Request $request) use ($select): Selection {
                 $selection = $select($request);
-                if (!$selection instanceof Selection || $selection->mode !== 'tenant' || $selection->expectedBinding === null) {
+                if (!TenantSelectionMode::isTenant($selection)) {
                     throw new ScopeRequired();
                 }
 

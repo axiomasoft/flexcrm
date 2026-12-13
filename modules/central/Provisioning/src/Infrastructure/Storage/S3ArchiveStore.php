@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Storage;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use Tenant\Exceptions\ArchiveUnverified;
 use Tenant\Postgres\ArchiveManifest;
 use Tenant\Postgres\Contracts\Lifecycle\ArchiveStore;
+use Tenant\Postgres\Exceptions\ArchiveUnverified;
 use Throwable;
 
 final readonly class S3ArchiveStore implements ArchiveStore

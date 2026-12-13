@@ -8,7 +8,7 @@ use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
-use Tenant\Exceptions\ArchiveUnverified;
+use Tenant\Postgres\Exceptions\ArchiveUnverified;
 
 /**
  * Validates and manages private off-node staging mounts and archive binaries.

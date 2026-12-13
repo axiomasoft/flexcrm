@@ -6,6 +6,7 @@ namespace FlexCrm\Tests\CrmCore\Tenancy;
 
 use App\Tenancy\OrgScopeFacility;
 use FlexChassis\Runtime\ConnectionHygiene;
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\QueueContextBoundary;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
@@ -21,6 +22,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Data\Context\Selection;
+use Tenant\Enums\ContextKind;
 
 require_once __DIR__.'/SafeTenantRuntimeL1L2Test.php';
 
@@ -28,8 +30,7 @@ final class QueueAndStreamBoundaryTest extends RuntimeTestCase
 {
     public function testStreamAndDownloadSendWithTheTenantContextAndRestoreIt(): void
     {
-        $pdo = $this->markerPdo();
-        $app = $this->bootRuntime(static fn () => $pdo);
+        $app = $this->bootRuntime(fn (): PDO => $this->markerPdo());
         $runtime = $app->make(TenantRuntime::class);
         $app['router']->get('/_stream_probe', static fn () => new StreamedResponse(static function () use ($runtime): void {
             self::assertSame(self::ACCOUNT, $runtime->current()->context->identity->id);
@@ -54,20 +55,29 @@ final class QueueAndStreamBoundaryTest extends RuntimeTestCase
                     return parent::sendContent();
                 }
             });
+            $kernel = $app->make(Kernel::class);
+            $middleware = $app->make(ContextRequestBoundaryMiddleware::class);
             foreach (['/_stream_probe' => 'streamed', '/_download_probe' => 'downloaded'] as $path => $content) {
+                $unmanaged = Request::create($path);
+                $unmanaged->attributes->set(Selection::class, $this->selection());
+                $response = $kernel->handle($unmanaged);
+                self::assertSame(500, $response->getStatusCode());
+                self::assertSame('streaming_response_requires_detached_transfer', json_decode(
+                    $response->getContent(), true, flags: JSON_THROW_ON_ERROR,
+                )['error_code']);
+                $kernel->terminate($unmanaged, $response);
+                self::assertSame(ContextKind::Missing, $runtime->current()->kind);
+
                 $request = Request::create($path);
                 $request->attributes->set(Selection::class, $this->selection());
-                $kernel = $app->make(Kernel::class);
-                $response = $kernel->handle($request);
                 ob_start();
                 try {
-                    $response->send(false);
+                    $middleware->send($request, $app['router']->dispatch(...), $kernel->terminate(...));
                     self::assertSame($content, ob_get_contents());
                 } finally {
                     ob_end_clean();
                 }
-                $kernel->terminate($request, $response);
-                self::assertSame('missing', $runtime->current()->kind);
+                self::assertSame(ContextKind::Missing, $runtime->current()->kind);
                 self::assertFalse($app->bound(OrgScopeFacility::ACTIVE));
             }
         } finally {
@@ -86,7 +96,7 @@ final class QueueAndStreamBoundaryTest extends RuntimeTestCase
         $raw = $this->createStub(PDO::class);
         $raw->method('exec')->willReturnCallback(static function (string $sql) use (&$resets, &$previous): int {
             $resets[] = $sql;
-            if ($sql === 'RESET ALL') {
+            if ($sql === 'DISCARD ALL') {
                 $previous = '';
             }
 
@@ -103,7 +113,7 @@ final class QueueAndStreamBoundaryTest extends RuntimeTestCase
             $app->make(QueueBoundaryFactory::class)->register('tenant.probe',
                 static function () use ($selection, &$previous, &$resets): Selection {
                     self::assertSame('', $previous);
-                    self::assertContains('SELECT pg_catalog.pg_advisory_unlock_all()', $resets);
+                    self::assertSame(['DISCARD ALL'], $resets);
 
                     return $selection;
                 },
@@ -114,8 +124,8 @@ final class QueueAndStreamBoundaryTest extends RuntimeTestCase
                 });
             $envelope = $registry->seal('tenant.probe', ['recovery_generation' => self::GENERATION]);
             self::assertSame('handled', new QueueContextBoundary($registry, $hygiene)->run($envelope));
-            self::assertSame(2, count(array_keys($resets, 'RESET ALL', true)));
-            self::assertSame('missing', $runtime->current()->kind);
+            self::assertSame(['DISCARD ALL', 'DISCARD ALL'], $resets);
+            self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         } finally {
             $this->removeKeys($directory);
         }

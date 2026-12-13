@@ -81,7 +81,7 @@ final readonly class CellHttpTenantAdmission
                 $selection = $admission($request);
             }
         }
-        if (!$selection instanceof Selection || $selection->mode !== 'tenant' || $selection->expectedBinding === null) {
+        if (!TenantSelectionMode::isTenant($selection)) {
             throw new ScopeRequired();
         }
 

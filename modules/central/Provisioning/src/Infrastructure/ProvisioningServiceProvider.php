@@ -28,8 +28,6 @@ final class ProvisioningServiceProvider extends ServiceProvider
             new S3RecoveryAnchor(ProvisioningBindings::storage($app, 'anchor')));
         $this->app->singleton(ArchiveStore::class, static fn (Application $app) =>
             new S3ArchiveStore(ProvisioningBindings::storage($app, 'archive'), $app->make('config')->get('tenant_postgres.archive')));
-        $this->app->alias(RecoveryAnchor::class, \Tenant\Postgres\Contracts\RecoveryAnchor::class);
-        $this->app->alias(ArchiveStore::class, \Tenant\Postgres\Contracts\ArchiveStore::class);
     }
 
     public function boot(Router $router): void

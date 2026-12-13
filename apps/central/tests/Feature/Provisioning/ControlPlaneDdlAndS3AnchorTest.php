@@ -21,10 +21,10 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Support\Str;
 use RuntimeException;
-use Tenant\Exceptions\RecoveryUnsupported;
 use Tenant\Postgres\ArchiveManifest;
 use Tenant\Postgres\Contracts\Lifecycle\ArchiveStore;
 use Tenant\Postgres\Contracts\Lifecycle\RecoveryAnchor;
+use Tenant\Postgres\Exceptions\RecoveryUnsupported;
 
 final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
 {

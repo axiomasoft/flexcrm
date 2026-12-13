@@ -8,6 +8,7 @@ use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\QueueRegistry;
 use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
+use FlexChassis\Runtime\Tenancy\TenantSelectionMode;
 use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeAdmission;
 use Illuminate\Console\Command;
@@ -61,28 +62,17 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
     {
         $selection = $request->attributes->get(CalendarCredentialAdmission::class)
             ?? $request->attributes->get(UnsubscribeAdmission::class);
-        $selection ??= self::resolveAppAdmission($request, $app);
-        self::assertTenantSelection($selection);
+
+        return self::requireTenant($selection ?? self::resolveAppAdmission($request, $app));
+    }
+
+    private static function requireTenant(mixed $selection): Selection
+    {
+        if (!TenantSelectionMode::isTenant($selection)) {
+            throw new ScopeRequired();
+        }
 
         return $selection;
-    }
-
-    private static function assertTenantSelection(mixed $selection): void
-    {
-        if (!$selection instanceof Selection) {
-            throw new ScopeRequired();
-        }
-        if ($selection->mode !== 'tenant') {
-            throw new ScopeRequired();
-        }
-        self::assertExpectedBinding($selection);
-    }
-
-    private static function assertExpectedBinding(Selection $selection): void
-    {
-        if ($selection->expectedBinding === null) {
-            throw new ScopeRequired();
-        }
     }
 
     private static function resolveAppAdmission(Request $request, Container $app): mixed

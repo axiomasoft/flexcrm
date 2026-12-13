@@ -37,6 +37,8 @@ use Tenant\Data\Context\Purpose;
 use Tenant\Data\Context\Selection;
 use Tenant\Data\Verification\BindingExpectation;
 use Tenant\Data\Verification\BindingVerificationInput;
+use Tenant\Enums\ContextKind;
+use Tenant\Enums\IsolationMode;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Exceptions\Context\ContextRestoreFailed;
 use Tenant\Exceptions\Runtime\RuntimePoisoned;
@@ -206,6 +208,9 @@ abstract class RuntimeTestCase extends TestCase
             'rolsuper' => false, 'rolbypassrls' => false, 'rolcanlogin' => true,
             'rolcreatedb' => false, 'rolcreaterole' => false, 'rolreplication' => false,
         ]);
+        if ($marker !== false) {
+            $marker['pg_now_sec'] = time();
+        }
         $binding = $this->createMock(PDOStatement::class);
         $binding->method('execute')->with([self::RESOURCE, self::INCARNATION, 'acc_fixture', $role])->willReturn(true);
         $binding->method('fetch')->willReturnOnConsecutiveCalls($marker, false, $marker, false);
@@ -254,7 +259,7 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         }
         $kernel->terminate($request, $response);
         self::assertSame(1, $connections);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         self::assertFalse($app->bound(OrgScopeFacility::ACTIVE));
     }
 
@@ -287,7 +292,7 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         } finally {
             ob_end_clean();
         }
-        self::assertSame('missing', $app->make(TenantRuntime::class)->current()->kind);
+        self::assertSame(ContextKind::Missing, $app->make(TenantRuntime::class)->current()->kind);
     }
 
     /** @return iterable<string, array{string, class-string}> */
@@ -343,7 +348,7 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         $selection = $this->selection();
         $phase = $this->createStub(PhaseContext::class);
         $phase->method('candidate')->willReturn(ContextState::active(new IsolationContext(
-            'tenant', $selection->identity, $selection->expectedProfile, $selection->expectedBinding, $selection->extensions,
+            IsolationMode::Tenant, $selection->identity, $selection->expectedProfile, $selection->expectedBinding, $selection->extensions,
         )));
         $this->expectException(ContextDenied::class);
         new OrgScopeExtensionDecoder()->validate($this->scopeRef(['activeRoleSlug' => 'administrator']), $phase, new Purpose('tenant:http'));
@@ -354,14 +359,13 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         $app = $this->bootRuntime(static fn () => self::fail('An untrusted request opened a PDO.'));
         $app['router']->post('/_untrusted', static fn () => self::fail('An untrusted request entered the application.'));
         $request = Request::create('/_untrusted?companyId='.self::COMPANY, 'POST', ['actorId' => self::ACTOR]);
-        ob_start();
-        try {
-            $app->handleRequest($request);
-            self::assertSame('{"code":"TENANT_CONTEXT_DENIED"}', ob_get_contents());
-        } finally {
-            ob_end_clean();
-        }
-        self::assertSame('missing', $app->make(TenantRuntime::class)->current()->kind);
+        $response = $app->make(Kernel::class)->handle($request);
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        $problem = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('tenant_context_denied', $problem['error_code']);
+        self::assertSame(403, $problem['status']);
+        self::assertSame(ContextKind::Missing, $app->make(TenantRuntime::class)->current()->kind);
     }
 
     public function testLeakedTransactionPoisonsTheRuntimeAndRemovesProductBinding(): void
@@ -369,8 +373,12 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         $pdo = $this->markerPdo();
         $app = $this->bootRuntime(static fn () => $pdo);
         $runtime = $app->make(TenantRuntime::class);
+        $app['config']->set([
+            'database.connections.central.database' => 'central_fixture',
+            'database.connections.central.username' => 'cp_runtime',
+        ]);
         $connection = $app->make(DatabaseManager::class)->connection('central');
-        $leaked = $this->createMock(PDO::class);
+        $leaked = $this->markerPdo(database: 'central_fixture', role: 'cp_runtime');
         $leaked->expects(self::once())->method('beginTransaction')->willReturn(true);
         $connection->setPdo($leaked);
         try {
@@ -386,12 +394,11 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         $runtime->run($this->selection(), new Purpose('tenant:http'), static fn () => self::fail('Poisoned runtime entered a new frame.'));
     }
 
-    public function testOpaqueDomainReferenceIsSeparateFromVaulterUuid(): void
+    public function testOpaqueDomainReferenceIsSeparateFromHostUuid(): void
     {
         $bridge = new TenantRefBridge('account:opaque-reference', self::COMPANY);
         self::assertSame('account:opaque-reference', $bridge->toDomainTenantRef());
-        self::assertSame(self::COMPANY, $bridge->toVaulterHostUuid());
-        self::assertSame(36, strlen($bridge->toVaulterHostUuid()));
+        self::assertSame(self::COMPANY, $bridge->toHostUuid());
         $this->expectException(InvalidArgumentException::class);
         new TenantRefBridge('account:opaque-reference', strtoupper(self::COMPANY));
     }

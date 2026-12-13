@@ -28,6 +28,7 @@ use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Redis\RedisManager;
 use PHPUnit\Framework\TestCase;
 use Tenant\Contracts\Runtime\TenantRuntime;
+use Tenant\Enums\ContextKind;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 
 final class AiHttpKernelTenantBoundaryTest extends TestCase
@@ -99,12 +100,12 @@ final class AiHttpKernelTenantBoundaryTest extends TestCase
         self::assertTrue($kernel->hasMiddleware(ContextRequestBoundaryMiddleware::class));
 
         $runtime = $app->make(TenantRuntime::class);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 1. Health endpoint passes through without activating tenant frame.
         $up = $kernel->handle(Request::create('/up', 'GET'));
         self::assertSame(200, $up->getStatusCode());
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 2. Positive signed Wire request activates verified tenant frame and resets afterwards.
         $observedStates = [];
@@ -151,11 +152,11 @@ final class AiHttpKernelTenantBoundaryTest extends TestCase
         self::assertSame(200, $firstReceipt->result->status);
         self::assertSame(WireOutcome::Applied, $firstReceipt->result->outcome);
         self::assertCount(1, $observedStates);
-        self::assertSame('active', $observedStates[0]['kind']);
+        self::assertSame(ContextKind::Active, $observedStates[0]['kind']);
         self::assertSame($this->accountId, $observedStates[0]['account']);
         self::assertSame($this->incarnation, $observedStates[0]['incarnation']);
         self::assertSame($this->resourceRef, $observedStates[0]['resource_ref']);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 3. Wrong account is refused with signed 403 BEFORE entering tenant frame or controller.
         $wrongAccount = UuidV7::generate();
@@ -169,12 +170,12 @@ final class AiHttpKernelTenantBoundaryTest extends TestCase
         self::assertSame(403, $wrongReceipt->result->status);
         self::assertSame('forbidden_issuer', $wrongReceipt->result->problem?->error_code);
         self::assertCount(1, $observedStates);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 4. Unauthenticated non-Wire request fails closed with 403 tenant_context_denied.
         $unauth = $kernel->handle(Request::create('/v1/runs', 'POST'));
         self::assertSame(403, $unauth->getStatusCode());
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 5. Subsequent valid request still succeeds cleanly with no leaked context.
         $thirdReq = $this->signedWebhookRequest($sender, $this->accountId, $this->incarnation);
@@ -186,7 +187,7 @@ final class AiHttpKernelTenantBoundaryTest extends TestCase
         ));
         self::assertSame(200, $thirdReceipt->result->status);
         self::assertCount(2, $observedStates);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
     }
 
     private function bootAiApp(): Application

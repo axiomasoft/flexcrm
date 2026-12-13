@@ -29,6 +29,8 @@ use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Purpose;
 use Tenant\Data\Context\ResolvedIsolation;
 use Tenant\Data\Context\Selection;
+use Tenant\Enums\IsolationMode;
+use Tenant\Enums\ParticipantStage;
 use Tenant\Data\Verification\BindingExpectation;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Laravel\Http\ContextRequestBoundary;
@@ -185,7 +187,7 @@ final class PoisonQualificationController
         $builder->register(new ParticipantDeclaration(
             id: 'qual:tenant-guard',
             spiVersion: 1,
-            stage: 'resource',
+            stage: ParticipantStage::Resource,
             provides: [],
             requires: [],
             exclusiveSlots: ['qual:active-tenant'],
@@ -251,7 +253,7 @@ final class PoisonQualificationController
         $resolver = new class implements ContextResolver {
             public function resolve(Selection $selection, Purpose $purpose): ResolvedIsolation
             {
-                if ($selection->mode === 'central') {
+                if ($selection->mode === IsolationMode::Central) {
                     return new ResolvedIsolation(ContextState::central(), new FacetBindings([]));
                 }
                 if ($selection->identity === null || $selection->expectedBinding === null) {
@@ -260,7 +262,7 @@ final class PoisonQualificationController
 
                 return new ResolvedIsolation(
                     ContextState::active(new IsolationContext(
-                        'tenant',
+                        IsolationMode::Tenant,
                         $selection->identity,
                         $selection->expectedProfile,
                         $selection->expectedBinding,

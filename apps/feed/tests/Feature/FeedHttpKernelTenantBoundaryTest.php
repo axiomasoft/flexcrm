@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use PHPUnit\Framework\TestCase;
 use Tenant\Contracts\Runtime\TenantRuntime;
+use Tenant\Enums\ContextKind;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 
 final class FeedHttpKernelTenantBoundaryTest extends TestCase
@@ -97,7 +98,7 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
         });
 
         self::assertSame(200, $kernel->handle(Request::create('/up', 'GET'))->getStatusCode());
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 1. Valid tenant request activates runtime frame and resets on completion.
         $okReq = Request::create('/api/v1/feed/_boundary_probe', 'GET');
@@ -110,7 +111,7 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
             'incarnation' => $incarnation,
         ], json_decode((string) $okRes->getContent(), true, flags: JSON_THROW_ON_ERROR));
         self::assertSame(1, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         self::assertNull($okReq->attributes->get(CellHttpTenantAdmission::SELECTION_ATTRIBUTE));
 
         // 2. Wrong account fails closed with 403 BEFORE reaching route.
@@ -120,13 +121,13 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
         $badRes = $kernel->handle($badReq);
         self::assertSame(403, $badRes->getStatusCode());
         self::assertSame(1, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 3. Unauthenticated request fails closed with 403 BEFORE reaching route.
         $unauthRes = $kernel->handle(Request::create('/api/v1/feed/_boundary_probe', 'GET'));
         self::assertSame(403, $unauthRes->getStatusCode());
         self::assertSame(1, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         // 4. Subsequent valid request still succeeds cleanly.
         $nextReq = Request::create('/api/v1/feed/_boundary_probe', 'GET');
@@ -134,7 +135,7 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
         $nextRes = $kernel->handle($nextReq);
         self::assertSame(200, $nextRes->getStatusCode());
         self::assertSame(2, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
     }
 
     private function access(string $accountId, string $incarnation, string $resourceRef, string $recoveryGen): FeedAccess

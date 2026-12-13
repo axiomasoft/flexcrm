@@ -27,6 +27,7 @@ use Tenant\Data\Context\ExtensionRef;
 use Tenant\Data\Context\IsolationContext;
 use Tenant\Data\Context\IsolationIdentity;
 use Tenant\Data\Verification\BindingExpectation;
+use Tenant\Enums\IsolationMode;
 use Tenant\Laravel\Configuration\TenantOptions;
 use Tenant\Laravel\Data\ResourceDescriptor;
 
@@ -110,7 +111,7 @@ final class TenantTxIsolationOrderTest extends RuntimeTestCase
         [$service, $db, $app] = $this->boundTransaction($pdo, $database);
         $frame = $app->make(OrgScopeFacility::ACTIVE);
         $changedScope = $this->scopeRef([...$this->liveScope()->refs, 'activeRoleId' => $roleId]);
-        $isolation = new IsolationContext('tenant', new IsolationIdentity('account', $accountId),
+        $isolation = new IsolationContext(IsolationMode::Tenant, new IsolationIdentity('account', $accountId),
             $frame->isolation->profile, $frame->isolation->binding, [$changedScope]);
         $changed = new ActiveScopeFrame($isolation, $this->resource($database, $gucs), $frame->recoveryGeneration);
 
@@ -215,7 +216,7 @@ final class TenantTxIsolationOrderTest extends RuntimeTestCase
         self::assertIsArray($marker);
         $selection = $this->selection($this->liveScope());
         $binding = new BindingExpectation($resourceRef ?? $marker['resource_ref'], $marker['incarnation'], '1');
-        $isolation = new IsolationContext('tenant', $selection->identity, $selection->expectedProfile, $binding, $selection->extensions);
+        $isolation = new IsolationContext(IsolationMode::Tenant, $selection->identity, $selection->expectedProfile, $binding, $selection->extensions);
         $app = new Container();
         $app->instance(ContainerContract::class, $app);
         $app->singleton(TenantSqlGuard::class);

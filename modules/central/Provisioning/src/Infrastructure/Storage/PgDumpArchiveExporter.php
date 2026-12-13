@@ -9,7 +9,7 @@ use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use PDO;
 use Pdo\Pgsql;
-use Tenant\Exceptions\ArchiveUnverified;
+use Tenant\Postgres\Exceptions\ArchiveUnverified;
 
 /**
  * Verifies tenant database binding and streams directory-format `pg_dump` + `tar` archive parts.

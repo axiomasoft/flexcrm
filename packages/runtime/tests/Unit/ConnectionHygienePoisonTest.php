@@ -74,7 +74,7 @@ final class ConnectionHygienePoisonTest extends TestCase
 
     public function testPoisonHandlerExits75(): void
     {
-        $autoload = getenv('TEST_FRAMEWORK_AUTOLOAD') ?: dirname((new \ReflectionClass(DatabaseManager::class))->getFileName(), 6).'/autoload.php';
+        $autoload = getenv('TEST_FRAMEWORK_AUTOLOAD') ?: dirname(__DIR__, 4).'/tools/vendor/autoload.php';
         $bootstrap = dirname(__DIR__, 2).'/src/bootstrap.php';
         $process = proc_open([PHP_BINARY, '-r', 'require $argv[1]; require $argv[2]; '.RuntimeServiceProvider::class.'::abortPoisoned(new '.RuntimePoisonedException::class.'("poison"));', $autoload, $bootstrap],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
@@ -88,7 +88,7 @@ final class ConnectionHygienePoisonTest extends TestCase
 
     public function testQueueContextBoundaryExits75WhenJobLeaksTransaction(): void
     {
-        $autoload = getenv('TEST_FRAMEWORK_AUTOLOAD') ?: dirname((new \ReflectionClass(DatabaseManager::class))->getFileName(), 6).'/autoload.php';
+        $autoload = getenv('TEST_FRAMEWORK_AUTOLOAD') ?: dirname(__DIR__, 4).'/tools/vendor/autoload.php';
         $bootstrap = dirname(__DIR__, 2).'/src/bootstrap.php';
         $secretsDir = sys_get_temp_dir().'/hygiene-secrets-'.bin2hex(random_bytes(8));
         mkdir($secretsDir, 0700);

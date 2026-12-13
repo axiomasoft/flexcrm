@@ -19,6 +19,7 @@ use Tenant\Data\Context\IsolationIdentity;
 use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Purpose;
 use Tenant\Data\Context\Selection;
+use Tenant\Enums\ContextKind;
 use Tenant\Exceptions\TenantFailure;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 use Tenant\Runtime\SafeTenantRuntime;
@@ -91,9 +92,9 @@ final class CentralHttpKernelContextBoundaryTest extends TestCase
             return new JsonResponse(['kind' => $runtime->current()->kind], 200);
         });
 
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         self::assertSame(200, $kernel->handle(Request::create('/up', 'GET'))->getStatusCode());
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         $ok = $kernel->handle(Request::create('/api/v1/_central_boundary_probe', 'GET'));
         self::assertSame(200, $ok->getStatusCode(), (string) $ok->getContent());
@@ -102,7 +103,7 @@ final class CentralHttpKernelContextBoundaryTest extends TestCase
             json_decode((string) $ok->getContent(), true, flags: JSON_THROW_ON_ERROR),
         );
         self::assertSame(1, $calls);
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
         $ran = false;
         try {
@@ -121,7 +122,7 @@ final class CentralHttpKernelContextBoundaryTest extends TestCase
             self::fail('A tenant selection without a binding proof was admitted.');
         } catch (TenantFailure) {
             self::assertFalse($ran);
-            self::assertSame('missing', $runtime->current()->kind);
+            self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         }
     }
 

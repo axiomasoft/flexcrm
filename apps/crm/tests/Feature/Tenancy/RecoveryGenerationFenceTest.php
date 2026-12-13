@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Data\Context\Selection;
+use Tenant\Enums\ContextKind;
 
 require_once __DIR__.'/SafeTenantRuntimeL1L2Test.php';
 
@@ -30,16 +31,14 @@ final class RecoveryGenerationFenceTest extends RuntimeTestCase
         $app['router']->get('/_fenced', static fn () => self::fail('A fenced HTTP handler ran.'));
         $request = Request::create('/_fenced');
         $request->attributes->set(Selection::class, $this->selection());
-        $kernel = $app->make(Kernel::class);
-        ob_start();
-        try {
-            $kernel->handle($request)->send(false);
-            self::assertSame(503, http_response_code());
-            self::assertSame('{"code":"FENCED_RECOVERY_GENERATION"}', ob_get_contents());
-        } finally {
-            ob_end_clean();
-        }
-        self::assertSame('missing', $app->make(TenantRuntime::class)->current()->kind);
+        $response = $app->make(Kernel::class)->handle($request);
+        self::assertSame(503, $response->getStatusCode());
+        self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        $problem = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('fenced_recovery_generation', $problem['error_code']);
+        self::assertSame(503, $problem['status']);
+        self::assertTrue($problem['retryable']);
+        self::assertSame(ContextKind::Missing, $app->make(TenantRuntime::class)->current()->kind);
     }
 
     public function testPublishedAnchorOrQueuedGenerationDriftFencesTheWorker(): void
@@ -60,7 +59,7 @@ final class RecoveryGenerationFenceTest extends RuntimeTestCase
         } finally {
             $this->removeKeys($directory);
         }
-        self::assertSame('missing', $runtime->current()->kind);
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         self::assertFalse($app->bound(OrgScopeFacility::ACTIVE));
     }
 

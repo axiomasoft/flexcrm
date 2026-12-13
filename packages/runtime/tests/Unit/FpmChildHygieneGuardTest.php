@@ -36,6 +36,7 @@ use Tenant\Data\Context\Purpose;
 use Tenant\Data\Context\Selection;
 use Tenant\Data\Runtime\FrameToken;
 use Tenant\Data\Verification\BindingExpectation;
+use Tenant\Enums\IsolationMode;
 use Tenant\Exceptions\Runtime\RuntimePoisoned;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 
@@ -808,7 +809,7 @@ final class FpmChildHygieneGuardTest extends TestCase
                 $binding = $selection->expectedBinding ?? new BindingExpectation('pg:acc-1', '0194f3a0-0001-7000-8000-000000000001', '1');
                 $identity = $selection->identity ?? new IsolationIdentity('account', '0194f3a0-0001-7000-8000-000000000001');
                 $this->state = ContextState::active(new IsolationContext(
-                    'tenant',
+                    IsolationMode::Tenant,
                     $identity,
                     $selection->expectedProfile,
                     $binding,

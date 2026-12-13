@@ -20,6 +20,8 @@ use Tenant\Contracts\Runtime\PhaseContext;
 use Tenant\Contracts\Runtime\RestoreContext;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Data\Composition\ParticipantDeclaration;
+use Tenant\Enums\IsolationMode;
+use Tenant\Enums\ParticipantStage;
 use Tenant\Data\Context\ContextState;
 use Tenant\Data\Context\FacetBindings;
 use Tenant\Data\Context\IsolationContext;
@@ -64,7 +66,7 @@ final readonly class OrgScopeFacility implements Facility
 
     public static function declaration(Container $app): ParticipantDeclaration
     {
-        return new ParticipantDeclaration('flexcrm:org-scope', 1, 'product', [], [], [], [], [], null,
+        return new ParticipantDeclaration('flexcrm:org-scope', 1, ParticipantStage::Product, [], [], [], [], [], null,
             new class($app) implements ParticipantFactory {
                 public function __construct(private readonly Container $app) {}
 
@@ -111,7 +113,8 @@ final readonly class OrgScopeRouteResolver implements ContextResolver
     {
         $identity = $selection->identity;
         $expected = $selection->expectedBinding;
-        if ($selection->mode !== 'tenant' || $identity === null || !UuidV7::isValid($identity->id) || $expected === null) {
+        if ($selection->mode !== IsolationMode::Tenant || $expected === null
+            || $identity === null || !UuidV7::isValid($identity->id)) {
             throw new ContextDenied();
         }
         // The publisher must replace this record atomically and expire it with the signed route.
@@ -153,7 +156,7 @@ final readonly class OrgScopeRouteResolver implements ContextResolver
             $route, $identity->id.':', '/tenant/'.$identity->id, '/tenant/'.$identity->id, '/tenant/'.$identity->id,
             ['signed_route' => $signed, 'recovery_generation' => $record['recovery_generation'] ?? null],
         );
-        $isolation = new IsolationContext('tenant', $identity, $selection->expectedProfile, $expected, $selection->extensions);
+        $isolation = new IsolationContext($selection->mode, $identity, $selection->expectedProfile, $expected, $selection->extensions);
 
         return new ResolvedIsolation(ContextState::active($isolation), new FacetBindings([
             'tenant:database' => $resource,

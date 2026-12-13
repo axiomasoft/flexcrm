@@ -12,6 +12,7 @@ use FlexCrm\Modules\McpHub\Infrastructure\FlexMcpScopeAuthenticator;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\TestCase;
+use Tenant\Enums\IsolationMode;
 
 final class AiPrincipalSelectionTest extends TestCase
 {
@@ -96,7 +97,7 @@ final class AiPrincipalSelectionTest extends TestCase
         $selection = AiHttpTenantResolver::principalSelection($app, $request, $deployed);
 
         self::assertNotNull($selection);
-        self::assertSame('tenant', $selection->mode);
+        self::assertSame(IsolationMode::Tenant, $selection->mode);
         self::assertNotNull($selection->expectedBinding);
         self::assertSame('account:'.$accountId, $selection->expectedBinding->resourceRef);
         self::assertSame($incarnation, $selection->expectedBinding->incarnation);

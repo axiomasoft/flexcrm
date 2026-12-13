@@ -14,6 +14,7 @@ use Tenant\Contracts\Runtime\PhaseContext;
 use Tenant\Contracts\Runtime\RestoreContext;
 use Tenant\Data\Composition\CapabilityId;
 use Tenant\Data\Context\IsolationContext;
+use Tenant\Enums\ContextKind;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Exceptions\Runtime\RuntimePoisoned;
 use Tenant\Laravel\Data\ResourceDescriptor;
@@ -42,11 +43,12 @@ final readonly class ScopeFacility implements Facility
         $state->put(self::STATE_PREVIOUS, $previous);
         $state->put(self::STATE_CURRENT, null);
 
-        if ($context->candidate()->kind !== 'active') {
+        $candidate = $context->candidate();
+        if ($candidate->kind !== ContextKind::Active) {
             return;
         }
 
-        $isolation = $context->candidate()->context;
+        $isolation = $candidate->context;
         if (!$isolation instanceof IsolationContext) {
             throw new ContextDenied();
         }
@@ -58,9 +60,10 @@ final readonly class ScopeFacility implements Facility
         }
 
         $generation = $access->options['recovery_generation'] ?? null;
+        $signed = $access->options['signed_route'] ?? null;
         RecoveryGenerationFence::assertMatches(
             $generation,
-            $access->options['signed_route']['recovery_generation'] ?? null,
+            is_array($signed) ? ($signed['recovery_generation'] ?? null) : null,
         );
 
         /** @var string $generation */
