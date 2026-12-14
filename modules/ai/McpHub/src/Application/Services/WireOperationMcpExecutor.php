@@ -6,7 +6,6 @@ namespace FlexCrm\Modules\McpHub\Application\Services;
 
 use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JsonObject;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusInput;
@@ -64,8 +63,8 @@ final readonly class WireOperationMcpExecutor
      *        `(array $proxyRequest): array` executing mTLS/HMAC + RFC 8707 call via Proxyma
      * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
      *        `(FlexMcpScopeContext $scope, string $audience, string $resource): string` issuing fresh scoped RFC 8707 token (`0` passthrough)
-     * @param ?Closure(string): (string|stdClass|JsonObject|array<string, mixed>|null) $liveAifinaSchemaProvider
-     *        Returns live remote `tools/list` descriptor from aiFina for local `aifina.lock.json` full-descriptor or legacy 3-field Rug-Pull verification
+     * @param ?Closure(string, int=): (string|array<string, mixed>|null) $liveAifinaSchemaProvider
+     *        Returns live remote `tools/list` descriptor from aiFina (original raw UTF-8 JSON bytes required for lock-anchored F01; array strictly for explicitly designated legacy tools)
      * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int, ?array<string, mixed>, array<string, mixed>): array<string, mixed> $confirmationGateCreator
      * @param ?Closure(FlexMcpScopeContext, string): ?array<string, mixed> $confirmationGateReader
      * @param ?Closure(): int $transactionLevelProbe
@@ -298,15 +297,12 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
+        $entryClockNs = $this->readMonotonicNs();
+
         // S04: Zero-TX assertion before any remote Wire / Proxyma I/O
-        if ($this->transactionLevelProbe !== null && ($this->transactionLevelProbe)() > 0) {
-            throw new DomainProblem(
-                category: ProblemCategory::Internal,
-                errorCode: 'mcp.tx0_boundary_violation',
-                detail: 'S04 Violation: WireOperationMcpExecutor must run outside any PostgreSQL transaction (transactionLevel === 0).',
-                httpStatusOverride: 500,
-            );
-        }
+        $this->assertZeroTransactionLevel(
+            'S04 Violation: WireOperationMcpExecutor must run outside any PostgreSQL transaction (transactionLevel === 0).',
+        );
 
         // Live {authz:<account_id>} epoch check
         $this->catalog->assertLiveScopeFresh($scope);
@@ -334,6 +330,7 @@ final readonly class WireOperationMcpExecutor
                 $rawArguments,
                 $deadlineMonotonicNs,
                 $nowMonotonicNs,
+                $entryClockNs,
                 $delegationDepth,
             );
         }
@@ -444,7 +441,7 @@ final readonly class WireOperationMcpExecutor
                 $outboundArguments,
                 $deadlineMonotonicNs,
                 $nowMonotonicNs,
-                $remainingBudgetMs,
+                $entryClockNs,
                 $requiresHitl ? $at1Key : null,
             );
         }
@@ -454,6 +451,11 @@ final readonly class WireOperationMcpExecutor
         if ($this->piiTokenResolver !== null) {
             $outboundArguments = $this->resolvePiiTokensRecursive($scope, $outboundArguments);
         }
+
+        $this->assertZeroTransactionLevel(
+            'S04 Violation: WireOperationMcpExecutor must run outside any PostgreSQL transaction before Wire RPC egress (transactionLevel === 0).',
+        );
+        $remainingBudgetMs = $this->computeRemainingBudgetMs($deadlineMonotonicNs, $nowMonotonicNs, $entryClockNs);
 
         return $this->executeNativeWireOperation(
             $scope,
@@ -493,18 +495,30 @@ final readonly class WireOperationMcpExecutor
     /**
      * Verifies federated live descriptor against FlexCRM's local `aifina.lock.json` trust anchor
      * (authoritative `fullDescriptorSha256` covering `outputSchema` and `_meta`) for mandatory/locked tools,
+     * requiring original raw UTF-8 JSON bytes (`S02` duplicate-key enforcement prior to decoding),
      * or against legacy 3-field `schema_sha256` strictly for explicitly designated legacy tools
      * (`Tool Poisoning / Rug-Pull` defense).
      *
      * @param array<string, mixed> $pinnedDescriptor
-     * @param string|stdClass|JsonObject|array<string, mixed> $liveRemoteDescriptor
      */
-    public function assertFederatedSchemaPinValid(array $pinnedDescriptor, string|stdClass|JsonObject|array $liveRemoteDescriptor): void
+    public function assertFederatedSchemaPinValid(array $pinnedDescriptor, mixed $liveRemoteDescriptor): void
     {
         $expectedName = (string) ($pinnedDescriptor['name'] ?? '');
         $verifier = $this->resolveAifinaFederationVerifier();
         if ($this->isMandatoryFederatedLockTool($expectedName, $pinnedDescriptor) || $verifier->hasLockedTool($expectedName)) {
             $this->assertMandatoryLockEntryConsistent($verifier, $expectedName);
+            if (! is_string($liveRemoteDescriptor)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.f01_raw_descriptor_bytes_required',
+                    detail: sprintf(
+                        'Fail-closed (S02): mandatory lock-anchored federated tool "%s" requires original raw UTF-8 JSON descriptor bytes; previously decoded arrays or objects are forbidden.',
+                        $expectedName,
+                    ),
+                    context: ['tool_name' => $expectedName],
+                    httpStatusOverride: 403,
+                );
+            }
             $verifier->verifyLiveDescriptorAgainstLock($expectedName, $liveRemoteDescriptor);
 
             return;
@@ -598,7 +612,7 @@ final readonly class WireOperationMcpExecutor
         array $arguments,
         int $deadlineMonotonicNs,
         int $nowMonotonicNs,
-        int $remainingBudgetMs,
+        int $entryClockNs,
         ?string $at1Ticket,
     ): array {
         $toolName = (string) $descriptor['name'];
@@ -644,13 +658,47 @@ final readonly class WireOperationMcpExecutor
 
         $expectedOrgId = '';
         $expectedDealUuid = '';
-        $dealOwnershipVerified = false;
         if ($isLockAnchored) {
+            if (trim($scope->companyId) === '' || trim($scope->activeRoleId) === '') {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'mcp.scope_context_mismatch',
+                    detail: 'Fail-closed (S08/S11): F01 execution requires non-empty verified companyId and activeRoleId in FlexMcpScopeContext.',
+                    httpStatusOverride: 403,
+                );
+            }
+
             if (array_key_exists('counterparty_ref', $arguments)) {
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
                     errorCode: 'aifina.f01_counterparty_ref_forbidden',
                     detail: 'Fail-closed: F01 requires dealUuid and forbids legacy counterparty_ref substitution.',
+                    httpStatusOverride: 422,
+                );
+            }
+
+            // M4: Enforce closed F01 input schema (`additionalProperties: false`) before ownership, descriptor, or proxy calls.
+            $allowedInputKeys = is_array($descriptor['input_schema']['properties'] ?? null)
+                ? array_keys($descriptor['input_schema']['properties'])
+                : ['dealUuid'];
+            $unexpectedKeys = [];
+            foreach (array_keys($arguments) as $argKey) {
+                if (! in_array($argKey, $allowedInputKeys, true)) {
+                    $unexpectedKeys[] = (string) $argKey;
+                }
+            }
+            if ($unexpectedKeys !== []) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.f01_unexpected_input_property',
+                    detail: sprintf(
+                        'Fail-closed: F01 input schema declares additionalProperties=false and rejects undeclared properties (%s).',
+                        implode(', ', $unexpectedKeys),
+                    ),
+                    context: [
+                        'tool_name' => $toolName,
+                        'unexpected_properties' => $unexpectedKeys,
+                    ],
                     httpStatusOverride: 422,
                 );
             }
@@ -666,6 +714,9 @@ final readonly class WireOperationMcpExecutor
                 );
             }
             $expectedDealUuid = $dealUuidArg;
+            if ($toolName === AifinaFederationResponseVerifier::F01_REMOTE_NAME) {
+                $arguments = ['dealUuid' => $expectedDealUuid];
+            }
 
             if ($this->aifinaTenantOrgResolver === null) {
                 throw new DomainProblem(
@@ -703,7 +754,6 @@ final readonly class WireOperationMcpExecutor
                     httpStatusOverride: 403,
                 );
             }
-            $dealOwnershipVerified = true;
         }
 
         if ($this->liveAifinaSchemaProvider === null) {
@@ -715,9 +765,20 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        // M5: Preserve monotonic deadline across descriptor acquisition + remote invocation, and classify
-        // descriptor-fetch timeouts/transport failures consistently as ReadOnly -> Unknown for F01.
-        $fetchStartedMonotonicNs = $this->readMonotonicNs();
+        // M5 (S04): Reassert zero transaction depth immediately before live descriptor acquisition (after ownership callbacks).
+        $this->assertZeroTransactionLevel(
+            'S04 Violation: Ownership/scope resolution left an open tenant transaction before live aiFina descriptor fetch (transactionLevel === 0).',
+        );
+
+        // M3 (S03): Recalculate remaining budget from executor entry immediately before live descriptor acquisition.
+        $remainingBudgetMs = $this->computeRemainingBudgetMs(
+            $deadlineMonotonicNs,
+            $nowMonotonicNs,
+            $entryClockNs,
+            $isLockAnchored,
+            $toolName,
+        );
+
         try {
             $liveRemote = ($this->liveAifinaSchemaProvider)($toolName, $remainingBudgetMs);
         } catch (DomainProblem $problem) {
@@ -743,18 +804,16 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        $elapsedFetchNs = max(0, $this->readMonotonicNs() - $fetchStartedMonotonicNs);
-        try {
-            $remainingBudgetMs = $this->assertWireDeadlineBudget($deadlineMonotonicNs, $nowMonotonicNs + $elapsedFetchNs);
-        } catch (DomainProblem $problem) {
-            if ($isLockAnchored) {
-                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
-            }
+        // M3 (S03): Account for elapsed descriptor acquisition time before verification and token issuance.
+        $remainingBudgetMs = $this->computeRemainingBudgetMs(
+            $deadlineMonotonicNs,
+            $nowMonotonicNs,
+            $entryClockNs,
+            $isLockAnchored,
+            $toolName,
+        );
 
-            throw $problem;
-        }
-
-        // Verify live tools/list descriptor against local aifina.lock.json (fullDescriptorSha256) or legacy 3-field pin BEFORE proxying
+        // Verify live tools/list descriptor against local aifina.lock.json (fullDescriptorSha256 over raw JSON bytes) or legacy 3-field pin BEFORE proxying
         $this->assertFederatedSchemaPinValid($descriptor, $liveRemote);
 
         // Issue fresh scoped RFC 8707 audience token for iFina (`0` token passthrough; fail-closed)
@@ -777,7 +836,15 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        $timeoutMs = min($remainingBudgetMs, self::MAX_PROXYMA_TIMEOUT_MS);
+        // M3 (S03): Account for descriptor verification + audience-token issuance before HMAC signing.
+        $remainingBudgetMs = $this->computeRemainingBudgetMs(
+            $deadlineMonotonicNs,
+            $nowMonotonicNs,
+            $entryClockNs,
+            $isLockAnchored,
+            $toolName,
+        );
+
         $canonicalArgsJson = $this->jcs->canonicalizeValue($arguments, true);
         $hmacPreimage = implode('|', [$scope->accountId, $scope->companyId, $toolName, $canonicalArgsJson]);
         if ($this->proxymaHmacSigner !== null) {
@@ -801,6 +868,30 @@ final readonly class WireOperationMcpExecutor
                 httpStatusOverride: 503,
             );
         }
+
+        if ($this->proxymaAifinaInvoker === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'ai.proxyma_aifina_unavailable',
+                detail: 'Proxyma mTLS/HMAC transport for iFina is not bound.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        // M5 (S04): Reassert zero transaction depth immediately before Proxyma remote egress.
+        $this->assertZeroTransactionLevel(
+            'S04 Violation: Pre-egress callback left an open tenant transaction before Proxyma aiFina invocation (transactionLevel === 0).',
+        );
+
+        // M3 (S03): Recalculate remaining budget from executor entry immediately before Proxyma remote egress (after token issuance + signing).
+        $remainingBudgetMs = $this->computeRemainingBudgetMs(
+            $deadlineMonotonicNs,
+            $nowMonotonicNs,
+            $entryClockNs,
+            $isLockAnchored,
+            $toolName,
+        );
+        $timeoutMs = min($remainingBudgetMs, self::MAX_PROXYMA_TIMEOUT_MS);
 
         $lockEntry = $verifier->lockedTool($toolName);
         $proxyEnvelope = [
@@ -831,15 +922,6 @@ final readonly class WireOperationMcpExecutor
                 ...(is_string($at1Ticket) ? ['FlexCrm-Idempotency-Key' => $at1Ticket] : []),
             ],
         ];
-
-        if ($this->proxymaAifinaInvoker === null) {
-            throw new DomainProblem(
-                category: ProblemCategory::Unavailable,
-                errorCode: 'ai.proxyma_aifina_unavailable',
-                detail: 'Proxyma mTLS/HMAC transport for iFina is not bound.',
-                httpStatusOverride: 503,
-            );
-        }
 
         try {
             $remoteResponse = ($this->proxymaAifinaInvoker)($proxyEnvelope);
@@ -886,8 +968,7 @@ final readonly class WireOperationMcpExecutor
                 expectedOrgId: $expectedOrgId,
                 expectedDealUuid: $expectedDealUuid,
                 httpStatus: $httpStatus,
-                tenantDealOwnershipVerifier: static fn (string $orgId, string $dealUuid): bool => $dealOwnershipVerified
-                    && hash_equals($expectedOrgId, $orgId)
+                tenantDealOwnershipVerifier: static fn (string $orgId, string $dealUuid): bool => hash_equals($expectedOrgId, $orgId)
                     && hash_equals($expectedDealUuid, $dealUuid),
             );
 
@@ -1144,6 +1225,39 @@ final readonly class WireOperationMcpExecutor
         return $this->monotonicClockNs !== null ? (int) ($this->monotonicClockNs)() : (int) hrtime(true);
     }
 
+    private function computeRemainingBudgetMs(
+        int $deadlineMonotonicNs,
+        int $initialNowMonotonicNs,
+        int $entryClockNs,
+        bool $classifyAsF01ReadOnlyTimeout = false,
+        string $toolName = '',
+    ): int {
+        $elapsedNs = max(0, $this->readMonotonicNs() - $entryClockNs);
+        $effectiveNowNs = $initialNowMonotonicNs + $elapsedNs;
+
+        try {
+            return $this->assertWireDeadlineBudget($deadlineMonotonicNs, $effectiveNowNs);
+        } catch (DomainProblem $problem) {
+            if ($classifyAsF01ReadOnlyTimeout) {
+                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+            }
+
+            throw $problem;
+        }
+    }
+
+    private function assertZeroTransactionLevel(string $detail): void
+    {
+        if ($this->transactionLevelProbe !== null && ($this->transactionLevelProbe)() > 0) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'mcp.tx0_boundary_violation',
+                detail: $detail,
+                httpStatusOverride: 500,
+            );
+        }
+    }
+
     /**
      * @param array<string, mixed> $descriptor
      * @param array<string, mixed> $arguments
@@ -1215,6 +1329,7 @@ final readonly class WireOperationMcpExecutor
         array $rawArguments,
         int $deadlineMonotonicNs,
         int $nowMonotonicNs,
+        int $entryClockNs,
         int $delegationDepth,
     ): array {
         if ($toolName === 'mcp_discover_tools') {
@@ -1347,12 +1462,14 @@ final readonly class WireOperationMcpExecutor
         $ticket = is_string($rawArguments['approval_ticket'] ?? null) ? $rawArguments['approval_ticket'] : null;
         $taintAck = (bool) ($rawArguments['explicit_taint_ack'] ?? false);
 
+        $elapsedNs = max(0, $this->readMonotonicNs() - $entryClockNs);
+
         return $this->execute(
             scope: $scope,
             toolName: $targetTool,
             rawArguments: $decodedArgs,
             deadlineMonotonicNs: $deadlineMonotonicNs,
-            nowMonotonicNs: $nowMonotonicNs,
+            nowMonotonicNs: $nowMonotonicNs + $elapsedNs,
             approvalTicket: $ticket,
             explicitTaintAck: $taintAck,
             delegationDepth: $delegationDepth + 1,
@@ -1730,14 +1847,7 @@ final readonly class WireOperationMcpExecutor
             'actor_id' => $scope->actorId,
         ]);
 
-        if ($this->transactionLevelProbe !== null && ($this->transactionLevelProbe)() > 0) {
-            throw new DomainProblem(
-                category: ProblemCategory::Internal,
-                errorCode: 'mcp.tx0_boundary_violation',
-                detail: $txViolationDetail,
-                httpStatusOverride: 500,
-            );
-        }
+        $this->assertZeroTransactionLevel($txViolationDetail);
 
         return $maskedPayload['masked_request'];
     }

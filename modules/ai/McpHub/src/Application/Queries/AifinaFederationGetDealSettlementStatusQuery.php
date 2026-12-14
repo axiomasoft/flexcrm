@@ -175,11 +175,17 @@ final readonly class AifinaFederationGetDealSettlementStatusQuery
         }
 
         $scope = ($this->scopeResolver)($ctx);
-        if ($scope->accountId !== $ctx->accountId->value || $scope->actorId !== $ctx->actorUserId->value) {
+        if ($ctx->activeCompanyId === null
+            || $ctx->activeRoleId === null
+            || $scope->accountId !== $ctx->accountId->value
+            || $scope->companyId !== $ctx->activeCompanyId->value
+            || ! in_array($scope->companyId, $ctx->visibleCompanyIds, true)
+            || $scope->actorId !== $ctx->actorUserId->value
+            || $scope->activeRoleId !== $ctx->activeRoleId->value) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'mcp.scope_context_mismatch',
-                detail: 'Resolved FlexMcpScopeContext does not match OperationContext boundary identity.',
+                detail: 'Resolved FlexMcpScopeContext does not match OperationContext boundary identity (account, active company, visible companies, actor, and active role).',
                 httpStatusOverride: 403,
             );
         }

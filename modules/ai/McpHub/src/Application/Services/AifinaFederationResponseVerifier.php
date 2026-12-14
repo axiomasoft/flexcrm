@@ -98,7 +98,7 @@ final readonly class AifinaFederationResponseVerifier
             );
         }
 
-        [$lockObject] = self::strictParseJsonObject($rawLock, false, 'aifina.lock_file_invalid');
+        [$lockObject] = self::strictParseJsonObject($rawLock, false, 'aifina.lock_file_invalid', 503);
 
         if (($lockObject->schema_version ?? null) !== self::EXPECTED_LOCK_SCHEMA_VERSION
             || ($lockObject->trust_anchor_owner ?? null) !== self::EXPECTED_TRUST_ANCHOR_OWNER
@@ -208,7 +208,7 @@ final readonly class AifinaFederationResponseVerifier
                 );
             }
 
-            [$schemaObj] = self::strictParseJsonObject($rawSchema, false, 'aifina.output_schema_invalid');
+            [$schemaObj] = self::strictParseJsonObject($rawSchema, false, 'aifina.output_schema_invalid', 503);
             $actualSchemaSha = 'sha256:'.hash('sha256', $canonicalizer->canonicalizeValue($schemaObj, false));
             if (! hash_equals($outputSchemaSha, $actualSchemaSha)) {
                 throw new DomainProblem(
@@ -279,36 +279,28 @@ final readonly class AifinaFederationResponseVerifier
      * rule: strip ONLY `_meta["com.axioma/schemaPin"]`, retain `_meta` (even if empty) and all other keys,
      * canonicalize with RFC 8785 JCS, and hash with SHA-256.
      *
-     * @param string|stdClass|JsonObject|array<string, mixed> $liveDescriptor
+     * Requires original raw UTF-8 JSON bytes so S02 duplicate-key and strict lexical checks run before decoding.
      */
     #[\NoDiscard]
-    public function computeFullDescriptorPin(string|stdClass|JsonObject|array $liveDescriptor): string
+    public function computeFullDescriptorPin(string $rawDescriptorJson): string
     {
-        $descriptorObj = $this->normalizeDescriptorToStdClass($liveDescriptor);
-        $stripped = self::cloneWithoutSchemaPin($descriptorObj);
+        [$descriptorObj] = self::strictParseJsonObject(
+            $rawDescriptorJson,
+            false,
+            'ai.federated_tool_schema_tampered',
+            403,
+        );
 
-        try {
-            $canonical = $this->jcs->canonicalizeValue($stripped, false);
-        } catch (JsonException $exception) {
-            throw new DomainProblem(
-                category: ProblemCategory::Validation,
-                errorCode: 'ai.federated_tool_schema_tampered',
-                detail: 'Failed to canonicalize live federated MCP tool descriptor.',
-                httpStatusOverride: 403,
-                previous: $exception,
-            );
-        }
-
-        return 'sha256:'.hash('sha256', $canonical);
+        return $this->computeFullDescriptorPinFromObject($descriptorObj);
     }
 
     /**
      * Verifies a live remote `tools/list` descriptor against the local `aifina.lock.json` trust anchor.
-     * Detects `outputSchema` tampering, `_meta` tampering, and self-published manifest spoofing.
-     *
-     * @param string|stdClass|JsonObject|array<string, mixed> $liveDescriptor
+     * Requires original raw UTF-8 JSON bytes so S02 duplicate-key, surrogate, and trailing-byte checks
+     * run prior to any lossy decoding. Detects `outputSchema` tampering, `_meta` tampering, and
+     * self-published manifest spoofing.
      */
-    public function verifyLiveDescriptorAgainstLock(string $remoteName, string|stdClass|JsonObject|array $liveDescriptor): void
+    public function verifyLiveDescriptorAgainstLock(string $remoteName, string $rawDescriptorJson): void
     {
         $lockEntry = $this->lockedToolsByRemoteName[$remoteName] ?? null;
         if (! $lockEntry instanceof stdClass) {
@@ -321,7 +313,12 @@ final readonly class AifinaFederationResponseVerifier
             );
         }
 
-        $descriptorObj = $this->normalizeDescriptorToStdClass($liveDescriptor);
+        [$descriptorObj] = self::strictParseJsonObject(
+            $rawDescriptorJson,
+            false,
+            'ai.federated_tool_schema_tampered',
+            403,
+        );
 
         $advertisedName = $descriptorObj->name ?? null;
         if (! is_string($advertisedName) || $advertisedName !== $remoteName) {
@@ -372,7 +369,7 @@ final readonly class AifinaFederationResponseVerifier
         }
 
         // Authoritative full-descriptor SHA-256 check (strip _meta["com.axioma/schemaPin"], keep _meta)
-        $actualFullPin = $this->computeFullDescriptorPin($descriptorObj);
+        $actualFullPin = $this->computeFullDescriptorPinFromObject($descriptorObj);
         $expectedFullPin = (string) $lockEntry->authoritative_full_descriptor_sha256;
         if (! hash_equals($expectedFullPin, $actualFullPin)) {
             throw new DomainProblem(
@@ -691,14 +688,18 @@ final readonly class AifinaFederationResponseVerifier
      *
      * @return array{0: stdClass, 1: JsonObject}
      */
-    private static function strictParseJsonObject(string $rawJson, bool $zeroFloat, string $errorCode): array
-    {
+    private static function strictParseJsonObject(
+        string $rawJson,
+        bool $zeroFloat,
+        string $errorCode,
+        int $httpStatusOverride = 502,
+    ): array {
         if ($rawJson === '' || strlen($rawJson) > self::MAX_PAYLOAD_BYTES) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
                 errorCode: $errorCode,
                 detail: 'Fail-closed: JSON payload is empty or exceeds maximum allowed size.',
-                httpStatusOverride: 502,
+                httpStatusOverride: $httpStatusOverride,
             );
         }
 
@@ -709,7 +710,7 @@ final readonly class AifinaFederationResponseVerifier
                 category: ProblemCategory::Validation,
                 errorCode: $errorCode,
                 detail: 'Fail-closed: duplicate JSON object keys are strictly forbidden (RFC 8785 / S02).',
-                httpStatusOverride: 502,
+                httpStatusOverride: $httpStatusOverride,
                 previous: $exception,
             );
         } catch (JsonException $exception) {
@@ -717,7 +718,7 @@ final readonly class AifinaFederationResponseVerifier
                 category: ProblemCategory::Validation,
                 errorCode: $errorCode,
                 detail: sprintf('Fail-closed: strict JSON lexical validation failed (%s).', $exception->getMessage()),
-                httpStatusOverride: 502,
+                httpStatusOverride: $httpStatusOverride,
                 previous: $exception,
             );
         }
@@ -727,7 +728,7 @@ final readonly class AifinaFederationResponseVerifier
                 category: ProblemCategory::Validation,
                 errorCode: $errorCode,
                 detail: 'Fail-closed: JSON root value must be an object.',
-                httpStatusOverride: 502,
+                httpStatusOverride: $httpStatusOverride,
             );
         }
 
@@ -739,7 +740,7 @@ final readonly class AifinaFederationResponseVerifier
                 category: ProblemCategory::Validation,
                 errorCode: $errorCode,
                 detail: sprintf('Fail-closed: JSON decoding failed (%s).', $exception->getMessage()),
-                httpStatusOverride: 502,
+                httpStatusOverride: $httpStatusOverride,
                 previous: $exception,
             );
         }
@@ -749,7 +750,7 @@ final readonly class AifinaFederationResponseVerifier
                 category: ProblemCategory::Validation,
                 errorCode: $errorCode,
                 detail: 'Fail-closed: decoded JSON root value must be stdClass.',
-                httpStatusOverride: 502,
+                httpStatusOverride: $httpStatusOverride,
             );
         }
 
@@ -796,43 +797,23 @@ final readonly class AifinaFederationResponseVerifier
         }
     }
 
-    /**
-     * @param string|stdClass|JsonObject|array<string, mixed> $liveDescriptor
-     */
-    private function normalizeDescriptorToStdClass(string|stdClass|JsonObject|array $liveDescriptor): stdClass
+    private function computeFullDescriptorPinFromObject(stdClass $descriptorObj): string
     {
-        if (is_string($liveDescriptor)) {
-            [$obj] = self::strictParseJsonObject($liveDescriptor, false, 'ai.federated_tool_schema_tampered');
-
-            return $obj;
-        }
-
-        if ($liveDescriptor instanceof stdClass) {
-            return $liveDescriptor;
-        }
-
-        if ($liveDescriptor instanceof JsonObject) {
-            $encoded = $this->jcs->canonicalizeValue($liveDescriptor, false);
-            [$obj] = self::strictParseJsonObject($encoded, false, 'ai.federated_tool_schema_tampered');
-
-            return $obj;
-        }
+        $stripped = self::cloneWithoutSchemaPin($descriptorObj);
 
         try {
-            $encoded = json_encode($liveDescriptor, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+            $canonical = $this->jcs->canonicalizeValue($stripped, false);
         } catch (JsonException $exception) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
                 errorCode: 'ai.federated_tool_schema_tampered',
-                detail: 'Failed to encode live remote descriptor array.',
+                detail: 'Failed to canonicalize live federated MCP tool descriptor.',
                 httpStatusOverride: 403,
                 previous: $exception,
             );
         }
 
-        [$obj] = self::strictParseJsonObject($encoded, false, 'ai.federated_tool_schema_tampered');
-
-        return $obj;
+        return 'sha256:'.hash('sha256', $canonical);
     }
 
     private static function cloneWithoutSchemaPin(stdClass $descriptor): stdClass
