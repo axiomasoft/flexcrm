@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\McpHub\Application\Services;
 
 use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JsonObject;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusInput;
@@ -13,7 +14,10 @@ use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusQuery;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use FlexCrm\Sdk\Attributes\Operation;
+use JsonException;
 use SensitiveParameter;
+use stdClass;
+use Throwable;
 
 /**
  * Unified in-process (`AgentRuntime`) and external (`POST /mcp`) MCP tool dispatcher (`ADR-N33`, `CF-22`):
@@ -60,8 +64,8 @@ final readonly class WireOperationMcpExecutor
      *        `(array $proxyRequest): array` executing mTLS/HMAC + RFC 8707 call via Proxyma
      * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
      *        `(FlexMcpScopeContext $scope, string $audience, string $resource): string` issuing fresh scoped RFC 8707 token (`0` passthrough)
-     * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
-     *        Returns live remote `{name, description, inputSchema}` descriptor from iFina for Rug-Pull verification
+     * @param ?Closure(string): (string|stdClass|JsonObject|array<string, mixed>|null) $liveAifinaSchemaProvider
+     *        Returns live remote `tools/list` descriptor from aiFina for local `aifina.lock.json` full-descriptor or legacy 3-field Rug-Pull verification
      * @param ?Closure(FlexMcpScopeContext, string, array<string, mixed>, string, bool, int, ?array<string, mixed>, array<string, mixed>): array<string, mixed> $confirmationGateCreator
      * @param ?Closure(FlexMcpScopeContext, string): ?array<string, mixed> $confirmationGateReader
      * @param ?Closure(): int $transactionLevelProbe
@@ -73,6 +77,10 @@ final readonly class WireOperationMcpExecutor
      * @param ?Closure(array<string, mixed>, array<string, mixed>): array{masked_request: array<string, mixed>, token_count: int, pii_map_id: ?string} $piiMasker
      * @param ?Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
      * @param ?Closure(FlexMcpScopeContext, string, string, ?string): ?string $piiTokenResolver
+     * @param ?Closure(FlexMcpScopeContext): ?string $aifinaTenantOrgResolver
+     *        Resolves the authoritative aiFina `orgId` (`org_<ULID>`) for the active FlexCRM company/tenant scope (Step 7)
+     * @param ?Closure(FlexMcpScopeContext, string): bool $aifinaDealOwnershipChecker
+     *        Optional FlexCRM deal ownership predicate `(FlexMcpScopeContext $scope, string $dealUuid): bool` (Step 7)
      */
     public function __construct(
         private DynamicToolsetCatalog $catalog,
@@ -96,6 +104,9 @@ final readonly class WireOperationMcpExecutor
         private ?Closure $piiMasker = null,
         private ?Closure $markdownOutputSanitizer = null,
         private ?Closure $piiTokenResolver = null,
+        private ?AifinaFederationResponseVerifier $aifinaFederationVerifier = null,
+        private ?Closure $aifinaTenantOrgResolver = null,
+        private ?Closure $aifinaDealOwnershipChecker = null,
     ) {}
 
     /**
@@ -422,14 +433,32 @@ final readonly class WireOperationMcpExecutor
     }
 
     /**
-     * Verifies federated `schema_sha256` against live remote descriptor (`Tool Poisoning / Rug-Pull` defense).
+     * Verifies federated live descriptor against FlexCRM's local `aifina.lock.json` trust anchor
+     * (authoritative `fullDescriptorSha256` covering `outputSchema` and `_meta`) for locked tools,
+     * or against legacy 3-field `schema_sha256` for non-locked tools (`Tool Poisoning / Rug-Pull` defense).
      *
      * @param array<string, mixed> $pinnedDescriptor
-     * @param array{name: string, description: string, inputSchema: array<string, mixed>} $liveRemoteDescriptor
+     * @param string|stdClass|JsonObject|array<string, mixed> $liveRemoteDescriptor
      */
-    public function assertFederatedSchemaPinValid(array $pinnedDescriptor, array $liveRemoteDescriptor): void
+    public function assertFederatedSchemaPinValid(array $pinnedDescriptor, string|stdClass|JsonObject|array $liveRemoteDescriptor): void
     {
         $expectedName = (string) ($pinnedDescriptor['name'] ?? '');
+        $verifier = $this->resolveAifinaFederationVerifier();
+        if ($verifier->hasLockedTool($expectedName)) {
+            $verifier->verifyLiveDescriptorAgainstLock($expectedName, $liveRemoteDescriptor);
+
+            return;
+        }
+
+        if (! is_array($liveRemoteDescriptor)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'ai.federated_tool_schema_tampered',
+                detail: sprintf('Legacy federated MCP tool "%s" requires an array descriptor.', $expectedName),
+                httpStatusOverride: 403,
+            );
+        }
+
         $expectedSha = is_string($pinnedDescriptor['schema_sha256'] ?? null)
             ? $pinnedDescriptor['schema_sha256']
             : '';
@@ -443,23 +472,26 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        if ($liveRemoteDescriptor['name'] !== $expectedName) {
+        $liveName = is_string($liveRemoteDescriptor['name'] ?? null) ? $liveRemoteDescriptor['name'] : '';
+        if ($liveName !== $expectedName) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'ai.federated_tool_schema_tampered',
                 detail: sprintf(
                     'Rug-Pull / Tool Poisoning blocked: expected tool name "%s", remote advertised "%s".',
                     $expectedName,
-                    $liveRemoteDescriptor['name'],
+                    $liveName,
                 ),
                 httpStatusOverride: 403,
             );
         }
 
+        /** @var array<string, mixed> $liveInputSchema */
+        $liveInputSchema = is_array($liveRemoteDescriptor['inputSchema'] ?? null) ? $liveRemoteDescriptor['inputSchema'] : [];
         $actualSha = CanonicalToolRegistry::computeSchemaSha256(
-            name: $liveRemoteDescriptor['name'],
-            description: $liveRemoteDescriptor['description'],
-            inputSchema: $liveRemoteDescriptor['inputSchema'],
+            name: $liveName,
+            description: is_string($liveRemoteDescriptor['description'] ?? null) ? $liveRemoteDescriptor['description'] : '',
+            inputSchema: $liveInputSchema,
         );
 
         if (! hash_equals($expectedSha, $actualSha)) {
@@ -495,6 +527,8 @@ final readonly class WireOperationMcpExecutor
         ?string $at1Ticket,
     ): array {
         $toolName = (string) $descriptor['name'];
+        $verifier = $this->resolveAifinaFederationVerifier();
+        $isLockAnchored = $verifier->hasLockedTool($toolName);
 
         // Re-assert D1 + D2 invariant explicitly for federated iFina (`app:accounting` slot + personal AppSeat)
         if (! $scope->hasTariffSlot('app:accounting')) {
@@ -512,6 +546,60 @@ final readonly class WireOperationMcpExecutor
                 detail: 'iFina MCP proxy requires personal AppSeat "app:accounting" (zero owner bypass).',
                 httpStatusOverride: 403,
             );
+        }
+
+        $expectedOrgId = '';
+        $expectedDealUuid = '';
+        if ($isLockAnchored) {
+            if (array_key_exists('counterparty_ref', $arguments)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.f01_counterparty_ref_forbidden',
+                    detail: 'Fail-closed: F01 requires dealUuid and forbids legacy counterparty_ref substitution.',
+                    httpStatusOverride: 422,
+                );
+            }
+
+            $dealUuidArg = $arguments['dealUuid'] ?? null;
+            if (! is_string($dealUuidArg)
+                || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/', $dealUuidArg) !== 1) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.f01_invalid_deal_uuid',
+                    detail: 'Fail-closed: F01 requires a valid lowercase UUID dealUuid argument.',
+                    httpStatusOverride: 422,
+                );
+            }
+            $expectedDealUuid = $dealUuidArg;
+
+            if ($this->aifinaTenantOrgResolver === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'aifina.f01_tenant_org_resolver_unavailable',
+                    detail: 'Fail-closed: aiFina tenant orgId resolver is not configured for F01 Step 7 ownership verification.',
+                    httpStatusOverride: 503,
+                );
+            }
+            $resolvedOrgId = ($this->aifinaTenantOrgResolver)($scope);
+            if (! is_string($resolvedOrgId) || $resolvedOrgId === '') {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'aifina.f01_tenant_org_unbound',
+                    detail: 'Fail-closed: active FlexCRM company is not bound to an authoritative aiFina orgId.',
+                    httpStatusOverride: 403,
+                );
+            }
+            $expectedOrgId = $resolvedOrgId;
+
+            if ($this->aifinaDealOwnershipChecker !== null
+                && ! ($this->aifinaDealOwnershipChecker)($scope, $expectedDealUuid)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'aifina.f01_deal_tenant_mismatch',
+                    detail: 'Fail-closed: requested dealUuid does not belong to the active caller tenant.',
+                    httpStatusOverride: 403,
+                );
+            }
         }
 
         if ($this->liveAifinaSchemaProvider === null) {
@@ -533,7 +621,7 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        // Verify schema_sha256 against Tool Poisoning / Rug-Pull BEFORE proxying
+        // Verify live tools/list descriptor against local aifina.lock.json (fullDescriptorSha256) or legacy 3-field pin BEFORE proxying
         $this->assertFederatedSchemaPinValid($descriptor, $liveRemote);
 
         // Issue fresh scoped RFC 8707 audience token for iFina (`0` token passthrough; fail-closed)
@@ -581,6 +669,7 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
+        $lockEntry = $verifier->lockedTool($toolName);
         $proxyEnvelope = [
             'app_slug' => self::AIFINA_APP_SLUG,
             'trust_tier' => 'first_party_sibling',
@@ -593,6 +682,9 @@ final readonly class WireOperationMcpExecutor
             'hmac_sha256' => $hmacSignature,
             'tool_name' => $toolName,
             'schema_sha256' => $descriptor['schema_sha256'],
+            ...($lockEntry instanceof stdClass
+                ? ['authoritative_full_descriptor_sha256' => (string) $lockEntry->authoritative_full_descriptor_sha256]
+                : []),
             'arguments' => $arguments,
             'timeout_ms' => $timeoutMs,
             'approval_ticket' => $at1Ticket,
@@ -616,7 +708,122 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        $remoteResponse = ($this->proxymaAifinaInvoker)($proxyEnvelope);
+        try {
+            $remoteResponse = ($this->proxymaAifinaInvoker)($proxyEnvelope);
+        } catch (DomainProblem $problem) {
+            if ($isLockAnchored && $problem->category === ProblemCategory::Timeout) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Timeout,
+                    errorCode: 'aifina.f01_readonly_timeout_unknown',
+                    detail: 'Fail-closed: F01 read-only call timed out; outcome classified as ReadOnly -> Unknown (retry allowed, never substitute zero debt).',
+                    context: [
+                        'tool_name' => $toolName,
+                        'outcome_classification' => 'ReadOnly -> Unknown',
+                        'retryable' => true,
+                    ],
+                    httpStatusOverride: 504,
+                    previous: $problem,
+                );
+            }
+
+            throw $problem;
+        } catch (Throwable $exception) {
+            if ($isLockAnchored) {
+                $msg = strtolower($exception->getMessage());
+                if (str_contains($msg, 'timeout') || str_contains($msg, 'timed out')) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Timeout,
+                        errorCode: 'aifina.f01_readonly_timeout_unknown',
+                        detail: 'Fail-closed: F01 read-only call timed out; outcome classified as ReadOnly -> Unknown (retry allowed, never substitute zero debt).',
+                        context: [
+                            'tool_name' => $toolName,
+                            'outcome_classification' => 'ReadOnly -> Unknown',
+                            'retryable' => true,
+                        ],
+                        httpStatusOverride: 504,
+                        previous: $exception,
+                    );
+                }
+
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'aifina.f01_upstream_transport_error',
+                    detail: sprintf('Fail-closed: aiFina F01 transport failed (%s); never substitute zero debt.', $exception->getMessage()),
+                    context: ['tool_name' => $toolName],
+                    httpStatusOverride: 502,
+                    previous: $exception,
+                );
+            }
+
+            throw $exception;
+        }
+
+        if ($isLockAnchored) {
+            if (($remoteResponse['timed_out'] ?? false) === true) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Timeout,
+                    errorCode: 'aifina.f01_readonly_timeout_unknown',
+                    detail: 'Fail-closed: F01 read-only call timed out; outcome classified as ReadOnly -> Unknown (retry allowed, never substitute zero debt).',
+                    context: [
+                        'tool_name' => $toolName,
+                        'outcome_classification' => 'ReadOnly -> Unknown',
+                        'retryable' => true,
+                    ],
+                    httpStatusOverride: 504,
+                );
+            }
+
+            $httpStatus = is_int($remoteResponse['http_status'] ?? null)
+                ? $remoteResponse['http_status']
+                : (is_int($remoteResponse['status'] ?? null) ? $remoteResponse['status'] : 200);
+
+            if (is_string($remoteResponse['raw_body'] ?? null)) {
+                $rawJsonBody = $remoteResponse['raw_body'];
+            } elseif (is_string($remoteResponse['raw_json'] ?? null)) {
+                $rawJsonBody = $remoteResponse['raw_json'];
+            } else {
+                $bodyPayload = $remoteResponse;
+                unset($bodyPayload['http_status'], $bodyPayload['status'], $bodyPayload['timed_out']);
+                try {
+                    $rawJsonBody = json_encode(
+                        $bodyPayload,
+                        JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION,
+                    );
+                } catch (JsonException $exception) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Validation,
+                        errorCode: 'aifina.f01_invalid_json',
+                        detail: 'Fail-closed: unable to serialize structured aiFina response for strict verification.',
+                        httpStatusOverride: 502,
+                        previous: $exception,
+                    );
+                }
+            }
+
+            // Steps 0..8: strict fail-closed verification returning strictly ONE canonical JCS(structuredContent) string.
+            $canonicalJcsJson = $verifier->verifyRawResponse(
+                remoteToolName: $toolName,
+                rawJsonBody: $rawJsonBody,
+                expectedOrgId: $expectedOrgId,
+                expectedDealUuid: $expectedDealUuid,
+                httpStatus: $httpStatus,
+            );
+
+            // Step 8: Pass strictly JCS(structuredContent) to the LLM (NEVER both structuredContent and content!).
+            return [
+                'resultType' => 'complete',
+                'isError' => false,
+                'ttlMs' => 0,
+                'cacheScope' => 'principal',
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => $canonicalJcsJson,
+                    ],
+                ],
+            ];
+        }
+
         $this->assertNoReverseSampling($remoteResponse);
 
         $structured = is_array($remoteResponse['structuredContent'] ?? null)
@@ -637,6 +844,11 @@ final readonly class WireOperationMcpExecutor
             'cacheScope' => 'principal',
             'structuredContent' => $structuredContent,
         ];
+    }
+
+    private function resolveAifinaFederationVerifier(): AifinaFederationResponseVerifier
+    {
+        return $this->aifinaFederationVerifier ?? AifinaFederationResponseVerifier::fromDefaultLockFile($this->jcs);
     }
 
     /**

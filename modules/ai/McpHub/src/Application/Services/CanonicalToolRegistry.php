@@ -22,7 +22,16 @@ use stdClass;
 final class CanonicalToolRegistry
 {
     public const string TOOL_NAME_PATTERN = '/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/';
-    public const string LOGICAL_TOOL_PATTERN = '/\A[a-z][a-z0-9_]{1,23}\.[a-z][a-z0-9_]{2,55}\z/';
+    public const string LOGICAL_TOOL_PATTERN = '/\A[a-z][a-z0-9_]{1,23}(?:\.[a-z][a-z0-9_]{2,55}){1,2}\z/';
+
+    /**
+     * Explicit bidirectional wire <-> logical mapping for federated aiFina tools (no regex/str_replace rewrites).
+     *
+     * @var array<string, string>
+     */
+    public const array AIFINA_FEDERATION_TOOL_NAME_MAP = [
+        'aifina_federation_get_deal_settlement_status' => 'aifina.federation.get_deal_settlement_status',
+    ];
 
     /** @var array<string, ToolDescriptor> */
     private array $tools = [];
@@ -44,6 +53,14 @@ final class CanonicalToolRegistry
         }
         $logicalTool = $descriptor->{'x-flexcrm-logical-tool'} ?? null;
         if ($logicalTool !== null && (! is_string($logicalTool) || ! preg_match(self::LOGICAL_TOOL_PATTERN, $logicalTool))) {
+            throw new McpFailure('invalid_canonical_tool_name');
+        }
+        if (str_starts_with($name, 'aifina_federation_') && ! isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])) {
+            throw new McpFailure('invalid_canonical_tool_name');
+        }
+        if (isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])
+            && $logicalTool !== null
+            && $logicalTool !== self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name]) {
             throw new McpFailure('invalid_canonical_tool_name');
         }
         $wireName = $name;
@@ -158,10 +175,14 @@ final class CanonicalToolRegistry
             ? json_decode(json_encode($descriptor->output_schema, JSON_THROW_ON_ERROR), true, 64, JSON_THROW_ON_ERROR)
             : ['type' => 'object', 'additionalProperties' => false, 'properties' => []];
 
+        $resolvedLogicalTool = isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])
+            ? self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name]
+            : (is_string($logicalTool) ? $logicalTool : str_replace('_', '.', $name));
+
         $this->v2Metadata[$wireName] = [
             'schema_version' => 2,
             'name' => $name,
-            'x-flexcrm-logical-tool' => is_string($logicalTool) ? $logicalTool : str_replace('_', '.', $name),
+            'x-flexcrm-logical-tool' => $resolvedLogicalTool,
             'operation_id' => is_string($descriptor->operation_id ?? null) ? $descriptor->operation_id : 'mcp.'.$name.'.execute',
             'handler_fqcn' => is_string($descriptor->handler_fqcn ?? null) ? $descriptor->handler_fqcn : '',
             'module' => is_string($descriptor->module ?? null) ? $descriptor->module : explode('_', $name)[0],
@@ -238,6 +259,26 @@ final class CanonicalToolRegistry
     public function v2Descriptor(string $toolName): ?array
     {
         return $this->v2Metadata[$toolName] ?? null;
+    }
+
+    /**
+     * Explicit lookup from remote aiFina wire tool name to logical FlexCRM name (no regex rewrites).
+     */
+    #[\NoDiscard]
+    public static function resolveAifinaLogicalName(string $remoteName): ?string
+    {
+        return self::AIFINA_FEDERATION_TOOL_NAME_MAP[$remoteName] ?? null;
+    }
+
+    /**
+     * Explicit lookup from logical FlexCRM name to remote aiFina wire tool name (no regex rewrites).
+     */
+    #[\NoDiscard]
+    public static function resolveAifinaRemoteName(string $logicalName): ?string
+    {
+        $found = array_search($logicalName, self::AIFINA_FEDERATION_TOOL_NAME_MAP, true);
+
+        return is_string($found) ? $found : null;
     }
 
     /**
@@ -450,24 +491,27 @@ final class CanonicalToolRegistry
     {
         return [
             self::buildDescriptor(
-                name: 'aifina_get_counterparty_balance',
-                logical: 'aifina.get_counterparty_balance',
-                operationId: 'aifina.ledger.get_counterparty_balance',
-                handlerFqcn: 'FlexCrm\\Modules\\McpHub\\Application\\Queries\\AifinaGetCounterpartyBalanceQuery',
+                name: 'aifina_federation_get_deal_settlement_status',
+                logical: self::AIFINA_FEDERATION_TOOL_NAME_MAP['aifina_federation_get_deal_settlement_status'],
+                operationId: 'aifina.federation.get_deal_settlement_status',
+                handlerFqcn: 'FlexCrm\\Modules\\McpHub\\Application\\Services\\WireOperationMcpExecutor',
                 module: 'aifina',
                 ownerCell: 'federated',
-                description: 'Read counterparty receivable (62) and payable (60) balances and open items from iFina.',
+                description: 'Чтение статуса оплаты счёта, авансов У.Е. `ADVANCE_LOCK` и дебиторки по `dealUuid`',
                 pinned: false,
                 riskMode: 'read',
                 tariffSlot: 'app:accounting',
                 tariffFeature: 'aifina.core.enabled',
                 appSeat: 'app:accounting',
-                permissions: ['aifina.ledger.view'],
+                permissions: ['treasury.calendar.read'],
                 inputProperties: [
-                    'counterparty_ref' => ['type' => 'string', 'minLength' => 3, 'maxLength' => 128],
-                    'as_of_date' => ['type' => 'string', 'format' => 'date'],
+                    'dealUuid' => [
+                        'type' => 'string',
+                        'x-provenance' => 'llm_free',
+                    ],
                 ],
-                required: ['counterparty_ref'],
+                required: ['dealUuid'],
+                outputSchema: self::f01DealSettlementOutputSchema(),
             ),
             self::buildDescriptor(
                 name: 'aifina_list_journal_entries',
@@ -649,6 +693,7 @@ final class CanonicalToolRegistry
      * @param list<string> $permissions
      * @param array<string, array<string, mixed>> $inputProperties
      * @param list<string> $required
+     * @param ?array<string, mixed> $outputSchema
      * @return array<string, mixed>
      */
     private static function buildDescriptor(
@@ -668,6 +713,7 @@ final class CanonicalToolRegistry
         array $inputProperties,
         array $required,
         bool $fourEyes = false,
+        ?array $outputSchema = null,
     ): array {
         $inputSchema = [
             'type' => 'object',
@@ -714,11 +760,99 @@ final class CanonicalToolRegistry
                 ? self::computeSchemaSha256($name, $description, $inputSchema)
                 : null,
             'input_schema' => $inputSchema,
-            'output_schema' => [
+            'output_schema' => $outputSchema ?? [
                 'type' => 'object',
                 'additionalProperties' => false,
                 'properties' => [
                     'status' => ['type' => 'string'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Pinned Draft 2020-12 output schema for F01 (`apps/ai/config/federation/schemas/f01-deal-settlement.v1.schema.json`).
+     *
+     * @return array<string, mixed>
+     */
+    private static function f01DealSettlementOutputSchema(): array
+    {
+        return [
+            '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+            '$id' => 'https://axiomasoft.dev/schemas/federation/f01-deal-settlement.v1.schema.json',
+            'title' => 'F01 Deal Settlement Status Output Schema',
+            'description' => 'Mandatory outputSchema for aifina_federation_get_deal_settlement_status (F01). All monetary amounts are decimal minor-unit strings (zero IEEE-754 floats). Fail-closed on missing or mismatched structuredContent vs content[0].text.',
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => [
+                'schema_version',
+                'dealUuid',
+                'orgId',
+                'currency',
+                'settlementState',
+                'invoicedMinor',
+                'paidMinor',
+                'outstandingMinor',
+                'advanceLockApplied',
+                'asOfUtc',
+            ],
+            'properties' => [
+                'schema_version' => [
+                    'const' => 'aifina.federation.f01_settlement_status.v1',
+                ],
+                'dealUuid' => [
+                    'type' => 'string',
+                    'pattern' => '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+                ],
+                'orgId' => [
+                    'type' => 'string',
+                    'pattern' => '^org_[0-7][0-9A-HJKMNP-TV-Z]{25}$',
+                ],
+                'currency' => [
+                    'type' => 'string',
+                    'pattern' => '^[A-Z]{3}$',
+                ],
+                'settlementState' => [
+                    'type' => 'string',
+                    'enum' => ['unbilled', 'open', 'partially_paid', 'paid', 'overpaid', 'disputed'],
+                ],
+                'invoicedMinor' => [
+                    'type' => 'string',
+                    'pattern' => '^-?(0|[1-9][0-9]{0,17})$',
+                ],
+                'paidMinor' => [
+                    'type' => 'string',
+                    'pattern' => '^-?(0|[1-9][0-9]{0,17})$',
+                ],
+                'outstandingMinor' => [
+                    'type' => 'string',
+                    'pattern' => '^-?(0|[1-9][0-9]{0,17})$',
+                ],
+                'advanceLockApplied' => [
+                    'type' => 'boolean',
+                ],
+                'advanceLockRate' => [
+                    'type' => ['string', 'null'],
+                    'pattern' => '^[0-9]+(\\.[0-9]{1,8})?$',
+                ],
+                'invoices' => [
+                    'type' => 'array',
+                    'maxItems' => 100,
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['docId', 'status', 'totalMinor', 'paidMinor'],
+                        'properties' => [
+                            'docId' => ['type' => 'string', 'pattern' => '^doc_[0-7][0-9A-HJKMNP-TV-Z]{25}$'],
+                            'status' => ['type' => 'string', 'enum' => ['draft', 'issued', 'partially_paid', 'paid', 'void']],
+                            'totalMinor' => ['type' => 'string', 'pattern' => '^-?(0|[1-9][0-9]{0,17})$'],
+                            'paidMinor' => ['type' => 'string', 'pattern' => '^-?(0|[1-9][0-9]{0,17})$'],
+                        ],
+                    ],
+                ],
+                'asOfUtc' => [
+                    'type' => 'string',
+                    'pattern' => '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$',
                 ],
             ],
         ];

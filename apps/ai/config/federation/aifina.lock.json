@@ -1,0 +1,32 @@
+{
+  "schema_version": "flexcrm.federation.lock.v1",
+  "trust_anchor_owner": "flexcrm",
+  "note": "Committed inside FlexCRM at apps/ai/config/federation/aifina.lock.json. Producer self-published manifests are NEVER trust anchors; pin updates require a reviewed PR.",
+  "producer": "aifina",
+  "mcp_protocol_version": "2026-07-28",
+  "text_encoding": "rfc8785",
+  "full_pin_rule": {
+    "algorithm": "sha256",
+    "canonicalization": "rfc8785-v1",
+    "strip_path": "_meta[\"com.axioma/schemaPin\"]",
+    "keep_meta_object": true
+  },
+  "tools": [
+    {
+      "id": "F01",
+      "remote_name": "aifina_federation_get_deal_settlement_status",
+      "logical_name": "aifina.federation.get_deal_settlement_status",
+      "required_ability": "treasury.calendar.read",
+      "side_effect": "read",
+      "require_structured_content": true,
+      "require_text_jcs_parity": true,
+      "pre_output_schema_baseline_full_pin": "sha256:4973303eced3c93d8a0c9fe8fd586b7702e0810055d7249b5b67f370e162d9ef",
+      "pre_output_schema_baseline_3field_pin": "sha256:d80c0127a5db2547",
+      "authoritative_full_descriptor_sha256": "sha256:e6adf1d68f4777fea030069060fe6992c5764caae20216158598388b3cab603c",
+      "output_schema_sha256": "sha256:12c871f6be6760d0dbcc6c1c2c9d86344fa838454e13a0b5b4240d530fc85901",
+      "output_schema_ref": "schemas/f01-deal-settlement.v1.schema.json",
+      "legacy_surface_3field_sha256": "sha256:d80c0127a5db2547e859665e95eac73fd4d419de934feac4a3c5ef45f3f82faa",
+      "legacy_surface_3field_sha256_sunset_at": "2027-03-31"
+    }
+  ]
+}
