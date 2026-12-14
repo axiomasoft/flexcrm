@@ -4284,6 +4284,251 @@ final class AifinaF01StrictVerificationTest extends TestCase
         }
     }
 
+    #[Test]
+    public function r7M1AssertsZeroTransactionDepthBeforePostDescriptorAndPostStep7LiveScopeReaders(): void
+    {
+        $registry = $this->makeRegistry();
+        $scope = $this->makeF01Scope();
+        $validLiveDescriptor = $this->makeValidP07LiveF01DescriptorJson();
+        $validRawResponse = $this->makeGoldenValidRawResponse(wrapJsonRpc: true);
+
+        $makeInstrumentedCatalog = function (
+            int &$txLevel,
+            array &$epochReaderDepths,
+            array &$entitlementReaderDepths,
+            bool &$revoked,
+        ) use ($registry, $scope): DynamicToolsetCatalog {
+            return $this->makeCatalog(
+                $registry,
+                liveAuthzEpochReader: static function () use (&$txLevel, &$epochReaderDepths, &$revoked): array {
+                    $epochReaderDepths[] = $txLevel;
+
+                    return [
+                        'pol' => 1,
+                        'rev' => $revoked ? 2 : 1,
+                        'rol' => 1,
+                        'seat' => $revoked ? 2 : 1,
+                    ];
+                },
+                liveEntitlementReader: static function () use (&$txLevel, &$entitlementReaderDepths, &$revoked, $scope): array {
+                    $entitlementReaderDepths[] = $txLevel;
+
+                    return [
+                        'tariff_slots' => ['plan:base', 'app:accounting'],
+                        'tariff_features' => ['ai.mcp.enabled', 'aifina.core.enabled'],
+                        'user_app_seats' => [$scope->actorId => $revoked ? [] : ['app:accounting']],
+                    ];
+                },
+            );
+        };
+
+        // 1. Stable control: all 3 live authz + entitlement reader invocations occur at txLevel === 0
+        $txLevel = 0;
+        $epochDepths = [];
+        $entitlementDepths = [];
+        $revoked = false;
+        $controlExec = new WireOperationMcpExecutor(
+            catalog: $makeInstrumentedCatalog($txLevel, $epochDepths, $entitlementDepths, $revoked),
+            proxymaAifinaInvoker: static fn (): array => ['http_status' => 200, 'raw_body' => $validRawResponse],
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r7_m1_ctrl',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static function () use (&$txLevel): int {
+                return $txLevel;
+            },
+            proxymaHmacSecret: 'r7-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        $controlResult = $controlExec->execute(
+            scope: $scope,
+            toolName: self::F01_REMOTE_NAME,
+            rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+            deadlineMonotonicNs: 5_000_000_000,
+            nowMonotonicNs: 1_000_000_000,
+        );
+        self::assertSame(self::GOLDEN_CANONICAL_TEXT, $controlResult['content'][0]['text'] ?? null);
+        self::assertSame([0, 0, 0], $epochDepths);
+        self::assertSame([0, 0, 0], $entitlementDepths);
+
+        // 2. Descriptor provider leaves DB transaction open -> 500 mcp.tx0_boundary_violation BEFORE 2nd reader call
+        $txLevel = 0;
+        $epochDepths = [];
+        $entitlementDepths = [];
+        $revoked = false;
+        $tokenIssued = 0;
+        $proxyCalls = 0;
+        $descriptorLeakExec = new WireOperationMcpExecutor(
+            catalog: $makeInstrumentedCatalog($txLevel, $epochDepths, $entitlementDepths, $revoked),
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static function () use (&$tokenIssued): string {
+                ++$tokenIssued;
+
+                return 'sibling_jwt:r7_m1_desc_leak';
+            },
+            liveAifinaSchemaProvider: static function () use (&$txLevel, $validLiveDescriptor): string {
+                $txLevel = 1;
+
+                return $validLiveDescriptor;
+            },
+            transactionLevelProbe: static function () use (&$txLevel): int {
+                return $txLevel;
+            },
+            proxymaHmacSecret: 'r7-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $descriptorLeakExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected descriptor-provider open transaction to fail closed before post-descriptor live scope readers.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(500, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Internal, $problem->category);
+            self::assertSame('mcp.tx0_boundary_violation', $problem->errorCode);
+        }
+        self::assertSame([0], $epochDepths, 'Live authz epoch reader must never execute at nonzero transaction depth.');
+        self::assertSame([0], $entitlementDepths, 'Live entitlement reader must never execute at nonzero transaction depth.');
+        self::assertSame(0, $tokenIssued);
+        self::assertSame(0, $proxyCalls);
+
+        // 3. Step 7 ownership checker leaves DB transaction open -> 500 mcp.tx0_boundary_violation BEFORE 3rd reader call
+        $txLevel = 0;
+        $epochDepths = [];
+        $entitlementDepths = [];
+        $revoked = false;
+        $ownershipCalls = 0;
+        $step7LeakExec = new WireOperationMcpExecutor(
+            catalog: $makeInstrumentedCatalog($txLevel, $epochDepths, $entitlementDepths, $revoked),
+            proxymaAifinaInvoker: static fn (): array => ['http_status' => 200, 'raw_body' => $validRawResponse],
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r7_m1_step7_leak',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static function () use (&$txLevel): int {
+                return $txLevel;
+            },
+            proxymaHmacSecret: 'r7-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$txLevel, &$ownershipCalls): bool {
+                ++$ownershipCalls;
+                if ($ownershipCalls === 2) {
+                    $txLevel = 1;
+                }
+
+                return true;
+            },
+        );
+        try {
+            (void) $step7LeakExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Step 7 ownership checker open transaction to fail closed before post-Step-7 live scope readers.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(500, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Internal, $problem->category);
+            self::assertSame('mcp.tx0_boundary_violation', $problem->errorCode);
+        }
+        self::assertSame([0, 0], $epochDepths, 'Live authz epoch reader must never execute at nonzero transaction depth after Step 7.');
+        self::assertSame([0, 0], $entitlementDepths, 'Live entitlement reader must never execute at nonzero transaction depth after Step 7.');
+
+        // 4. Step 7 ownership checker leaves DB transaction open AND entitlement is revoked ->
+        //    must still fail with 500 mcp.tx0_boundary_violation BEFORE calling live readers (never 409 after depth-1 Redis I/O)
+        $txLevel = 0;
+        $epochDepths = [];
+        $entitlementDepths = [];
+        $revoked = false;
+        $ownershipCalls = 0;
+        $step7LeakWithRevocationExec = new WireOperationMcpExecutor(
+            catalog: $makeInstrumentedCatalog($txLevel, $epochDepths, $entitlementDepths, $revoked),
+            proxymaAifinaInvoker: static fn (): array => ['http_status' => 200, 'raw_body' => $validRawResponse],
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r7_m1_step7_leak_revoked',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static function () use (&$txLevel): int {
+                return $txLevel;
+            },
+            proxymaHmacSecret: 'r7-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$txLevel, &$revoked, &$ownershipCalls): bool {
+                ++$ownershipCalls;
+                if ($ownershipCalls === 2) {
+                    $txLevel = 1;
+                    $revoked = true;
+                }
+
+                return true;
+            },
+        );
+        try {
+            (void) $step7LeakWithRevocationExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Step 7 transaction leak with concurrent revocation to fail closed with 500 before live scope readers.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(500, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Internal, $problem->category);
+            self::assertSame('mcp.tx0_boundary_violation', $problem->errorCode);
+        }
+        self::assertSame([0, 0], $epochDepths, 'Concurrent revocation must not invoke live authz reader at nonzero transaction depth.');
+        self::assertSame([0, 0], $entitlementDepths, 'Concurrent revocation must not invoke live entitlement reader at nonzero transaction depth.');
+
+        // 5. Step 7 tenant org resolver leaves DB transaction open -> 500 mcp.tx0_boundary_violation BEFORE 3rd reader call
+        $txLevel = 0;
+        $epochDepths = [];
+        $entitlementDepths = [];
+        $revoked = false;
+        $orgResolverCalls = 0;
+        $step7OrgLeakExec = new WireOperationMcpExecutor(
+            catalog: $makeInstrumentedCatalog($txLevel, $epochDepths, $entitlementDepths, $revoked),
+            proxymaAifinaInvoker: static fn (): array => ['http_status' => 200, 'raw_body' => $validRawResponse],
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r7_m1_step7_org_leak',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static function () use (&$txLevel): int {
+                return $txLevel;
+            },
+            proxymaHmacSecret: 'r7-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static function () use (&$txLevel, &$orgResolverCalls): string {
+                ++$orgResolverCalls;
+                if ($orgResolverCalls === 2) {
+                    $txLevel = 1;
+                }
+
+                return self::GOLDEN_ORG_ID;
+            },
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $step7OrgLeakExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Step 7 org resolver open transaction to fail closed before post-Step-7 live scope readers.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(500, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Internal, $problem->category);
+            self::assertSame('mcp.tx0_boundary_violation', $problem->errorCode);
+        }
+        self::assertSame([0, 0], $epochDepths, 'Live authz reader must never execute after Step 7 org resolver leaks a transaction.');
+        self::assertSame([0, 0], $entitlementDepths, 'Live entitlement reader must never execute after Step 7 org resolver leaks a transaction.');
+    }
+
     private function makeValidP07LiveF01DescriptorJson(): string
     {
         $schemaPath = dirname(__DIR__, 5).'/apps/ai/config/federation/schemas/f01-deal-settlement.v1.schema.json';

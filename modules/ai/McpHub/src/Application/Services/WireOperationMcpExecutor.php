@@ -125,7 +125,7 @@ final readonly class WireOperationMcpExecutor
      * @param Closure(string): array{sanitized: string, removed_count: int, blocked_urls: list<string>} $markdownOutputSanitizer
      * @param ?Closure(array<string, mixed>): array<string, mixed> $proxymaAifinaInvoker
      * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
-     * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
+     * @param ?Closure(string, int=): (string|array<string, mixed>|null) $liveAifinaSchemaProvider
      * @param ?Closure(FlexMcpScopeContext, string, string, ?string): ?string $piiTokenResolver
      * @param ?AifinaFederationResponseVerifier $aifinaFederationVerifier
      * @param ?Closure(FlexMcpScopeContext): ?string $aifinaTenantOrgResolver
@@ -195,7 +195,7 @@ final readonly class WireOperationMcpExecutor
      * @param Closure(): int $transactionLevelProbe
      * @param ?Closure(array<string, mixed>): array<string, mixed> $proxymaAifinaInvoker
      * @param ?Closure(FlexMcpScopeContext, string, string): string $rfc8707AudienceTokenIssuer
-     * @param ?Closure(string): ?array{name: string, description: string, inputSchema: array<string, mixed>} $liveAifinaSchemaProvider
+     * @param ?Closure(string, int=): (string|array<string, mixed>|null) $liveAifinaSchemaProvider
      * @param ?Closure(string, FlexMcpScopeContext, string): string $proxymaHmacSigner
      * @param ?Closure(): int $clockUnix
      * @param ?AifinaFederationResponseVerifier $aifinaFederationVerifier
@@ -908,6 +908,11 @@ final readonly class WireOperationMcpExecutor
         // Verify live tools/list descriptor against local aifina.lock.json (fullDescriptorSha256 over raw JSON bytes) or legacy 3-field pin BEFORE proxying
         $this->assertFederatedSchemaPinValid($descriptor, $liveRemote);
 
+        // M1 (S04): Reassert zero transaction depth before invoking Redis-backed live scope freshness readers.
+        $this->assertZeroTransactionLevel(
+            'S04 Violation: Live aiFina descriptor provider left an open tenant transaction before live scope revalidation (transactionLevel === 0).',
+        );
+
         // B1: Revalidate live {authz:<account_id>} epochs and entitlement snapshot after descriptor verification
         // and before issuing the scoped RFC 8707 audience token (blocks Proxyma egress on revoked seat/epoch).
         if ($isLockAnchored) {
@@ -1199,6 +1204,12 @@ final readonly class WireOperationMcpExecutor
 
                     return $stillOwned === true;
                 },
+            );
+
+            // M1 (S04): Reassert zero transaction depth after Step 7 authoritative ownership callbacks
+            // before invoking Redis-backed live scope freshness readers.
+            $this->assertZeroTransactionLevel(
+                'S04 Violation: Step 7 ownership verification left an open tenant transaction before live scope revalidation (transactionLevel === 0).',
             );
 
             // B1: Revalidate live {authz:<account_id>} epochs and entitlement snapshot after Step 7 ownership verification
