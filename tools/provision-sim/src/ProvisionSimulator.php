@@ -24,8 +24,8 @@ use FlexCrm\Modules\Entitlements\Domain\Contracts\SeatAllocationRepository;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\SeatPoolRepository;
 use FlexCrm\Modules\Entitlements\Domain\Entities\AccountSeatPool;
 use FlexCrm\Modules\Entitlements\Domain\Entities\SeatAllocation;
-use FlexCrm\Modules\McpHub\Application\Queries\AifinaGetCounterpartyBalanceInput;
-use FlexCrm\Modules\McpHub\Application\Queries\AifinaGetCounterpartyBalanceQuery;
+use FlexCrm\Modules\McpHub\Application\Queries\AifinaFederationGetDealSettlementStatusInput;
+use FlexCrm\Modules\McpHub\Application\Queries\AifinaFederationGetDealSettlementStatusQuery;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
@@ -507,19 +507,76 @@ final readonly class ProvisionSimulator
         };
         $toolRegistry = new CanonicalToolRegistry(new ToolSchemaValidator(), $jcs);
         $toolRegistry->registerCanonicalAiAndAifinaTools();
+        $goldenDealUuid = '01945000-0000-7000-8000-000000000007';
+        $goldenOrgId = 'org_01JFX000000000000000000001';
+        $goldenCanonicalText = '{"advanceLockApplied":true,"advanceLockRate":"91.80","asOfUtc":"2026-12-14T10:00:00Z","currency":"RUB","dealUuid":"01945000-0000-7000-8000-000000000007","invoicedMinor":"15000000","invoices":[{"docId":"doc_01JFX000000000000000000099","paidMinor":"9000000","status":"partially_paid","totalMinor":"15000000"}],"orgId":"org_01JFX000000000000000000001","outstandingMinor":"6000000","paidMinor":"9000000","schema_version":"aifina.federation.f01_settlement_status.v1","settlementState":"partially_paid"}';
+        $goldenRawBody = json_encode((object) [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'result' => (object) [
+                'structuredContent' => json_decode($goldenCanonicalText, false, 64, JSON_THROW_ON_ERROR),
+                'content' => [(object) ['type' => 'text', 'text' => $goldenCanonicalText]],
+                'isError' => false,
+            ],
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        $f01SchemaPath = dirname(__DIR__, 3).'/apps/ai/config/federation/schemas/f01-deal-settlement.v1.schema.json';
+        $f01OutputSchema = json_decode((string) file_get_contents($f01SchemaPath), false, 64, JSON_THROW_ON_ERROR);
+        $f01LiveDescriptorJson = (new JcsCanonicalizer())->canonicalizeValue((object) [
+            '_meta' => (object) [
+                'ability' => 'treasury.calendar.read',
+                'ai_forbidden' => false,
+                'annotations' => (object) [
+                    'destructiveHint' => false,
+                    'idempotentHint' => true,
+                    'openWorldHint' => false,
+                    'readOnlyHint' => true,
+                ],
+                'com.axioma/schemaPin' => 'sha256:e6adf1d68f4777fea030069060fe6992c5764caae20216158598388b3cab603c',
+                'dev.agentools/action' => (object) [
+                    'confirmation' => 'none',
+                    'idempotentCommit' => true,
+                    'idempotent_commit' => true,
+                    'sideEffect' => 'read',
+                    'side_effect' => 'read',
+                ],
+                'id' => 'F01',
+                'tier' => 0,
+            ],
+            'annotations' => (object) [
+                'destructiveHint' => false,
+                'idempotentHint' => true,
+                'openWorldHint' => false,
+                'readOnlyHint' => true,
+            ],
+            'description' => 'Чтение статуса оплаты счёта, авансов У.Е. `ADVANCE_LOCK` и дебиторки по `dealUuid`',
+            'inputSchema' => (object) [
+                'additionalProperties' => false,
+                'properties' => (object) [
+                    'dealUuid' => (object) [
+                        'type' => 'string',
+                        'x-provenance' => 'llm_free',
+                    ],
+                ],
+                'required' => ['dealUuid'],
+                'type' => 'object',
+            ],
+            'name' => 'aifina_federation_get_deal_settlement_status',
+            'outputSchema' => $f01OutputSchema,
+            'x-provenance' => 'S03.04',
+        ], false);
+
         $executor = new WireOperationMcpExecutor(
             catalog: new DynamicToolsetCatalog($toolRegistry),
-            proxymaAifinaInvoker: static fn (array $env): array => [
-                'structuredContent' => [
-                    'counterparty_ref' => $env['arguments']['counterparty_ref'],
-                    'receivable_62_minor' => 100000,
-                    'payable_60_minor' => 0,
-                    'net_balance_minor' => 100000,
-                    'currency_code' => 'RUB',
-                ],
+            proxymaAifinaInvoker: static fn (): array => [
+                'http_status' => 200,
+                'raw_body' => $goldenRawBody,
             ],
             rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:sim',
-            liveAifinaSchemaProvider: static function (string $toolName) use ($toolRegistry): ?array {
+            liveAifinaSchemaProvider: static function (string $toolName) use ($toolRegistry, $f01LiveDescriptorJson): string|array|null {
+                if ($toolName === 'aifina_federation_get_deal_settlement_status') {
+                    return $f01LiveDescriptorJson;
+                }
                 $desc = $toolRegistry->v2Descriptor($toolName);
                 if ($desc === null) {
                     return null;
@@ -532,12 +589,14 @@ final readonly class ProvisionSimulator
                 ];
             },
             proxymaHmacSecret: 'provision-sim-hmac-secret',
+            aifinaTenantOrgResolver: static fn (): string => $goldenOrgId,
+            aifinaDealOwnershipChecker: static fn (FlexMcpScopeContext $scope, string $dealUuid): bool => $dealUuid === $goldenDealUuid,
         );
 
         $mcpDeniedWithoutSeat = false;
         try {
-            $_denied = (new AifinaGetCounterpartyBalanceQuery($executor))->executeWithScope(
-                new AifinaGetCounterpartyBalanceInput('cp-sim-1'),
+            $_denied = (new AifinaFederationGetDealSettlementStatusQuery($executor))->executeWithScope(
+                new AifinaFederationGetDealSettlementStatusInput($goldenDealUuid),
                 $this->makeMcpScope($accountId, $companyId, []),
                 5_000_000_000,
                 1_000_000_000,
@@ -546,13 +605,14 @@ final readonly class ProvisionSimulator
             $mcpDeniedWithoutSeat = $problem->httpStatus() === 403 && $problem->errorCode === 'access.app_seat_required';
         }
 
-        $balance = (new AifinaGetCounterpartyBalanceQuery($executor))->executeWithScope(
-            new AifinaGetCounterpartyBalanceInput('cp-sim-1'),
+        $settlement = (new AifinaFederationGetDealSettlementStatusQuery($executor))->executeWithScope(
+            new AifinaFederationGetDealSettlementStatusInput($goldenDealUuid),
             $this->makeMcpScope($accountId, $companyId, ['app:accounting']),
             5_000_000_000,
             1_000_000_000,
         );
-        $mcpAllowedWithSeat = $balance->netBalanceMinor === 100000;
+        $mcpAllowedWithSeat = $settlement->outstandingMinor === '6000000'
+            && $settlement->canonicalJcsJson === $goldenCanonicalText;
 
         $snapshotInfo = $this->verifyGenericSnapshot($preset);
         $passed = $snapshotInfo['passed'] === true
@@ -1162,7 +1222,7 @@ final readonly class ProvisionSimulator
             accountTariffSlots: ['plan:base', 'app:accounting'],
             accountTariffFeatures: ['ai.mcp.enabled', 'aifina.core.enabled'],
             userAppSeats: $seats,
-            activeRoleCapabilities: ['ai.mcp.discover', 'aifina.ledger.view'],
+            activeRoleCapabilities: ['ai.mcp.discover', 'treasury.calendar.read', 'aifina.ledger.view'],
             agentAllowlist: null,
             revocationEpoch: 1,
             policyEpoch: 1,

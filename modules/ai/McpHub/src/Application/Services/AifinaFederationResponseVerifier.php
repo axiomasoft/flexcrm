@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Application\Services;
 
+use Closure;
 use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JsonObject;
@@ -36,6 +37,19 @@ final readonly class AifinaFederationResponseVerifier
     public const string F01_LOGICAL_NAME = 'aifina.federation.get_deal_settlement_status';
     public const int MAX_PAYLOAD_BYTES = 262_144;
     private const int MAX_SAFE_INTEGER = 9_007_199_254_740_991;
+
+    /**
+     * Mandatory federated tools that MUST always be anchored in local `aifina.lock.json`
+     * and can NEVER fall back to legacy 3-field verification.
+     *
+     * @var array<string, array{id: string, logical_name: string}>
+     */
+    public const array MANDATORY_LOCKED_TOOLS = [
+        self::F01_REMOTE_NAME => [
+            'id' => 'F01',
+            'logical_name' => self::F01_LOGICAL_NAME,
+        ],
+    ];
 
     /**
      * @param array<string, stdClass> $lockedToolsByRemoteName
@@ -150,14 +164,19 @@ final readonly class AifinaFederationResponseVerifier
             $fullPin = $entry->authoritative_full_descriptor_sha256 ?? null;
             $outputSchemaSha = $entry->output_schema_sha256 ?? null;
             $outputSchemaRef = $entry->output_schema_ref ?? null;
+            $sunsetAt = $entry->legacy_surface_3field_sha256_sunset_at ?? null;
 
             if (! is_string($remoteName) || $remoteName === ''
+                || isset($lockedTools[$remoteName])
                 || ! is_string($logicalName) || $logicalName === ''
                 || ! is_string($fullPin) || preg_match('/\Asha256:[0-9a-f]{64}\z/', $fullPin) !== 1
                 || ! is_string($outputSchemaSha) || preg_match('/\Asha256:[0-9a-f]{64}\z/', $outputSchemaSha) !== 1
                 || ! is_string($outputSchemaRef) || $outputSchemaRef === ''
                 || str_contains($outputSchemaRef, '..')
-                || str_starts_with($outputSchemaRef, '/')) {
+                || str_starts_with($outputSchemaRef, '/')
+                || ($entry->require_structured_content ?? null) !== true
+                || ($entry->require_text_jcs_parity ?? null) !== true
+                || ! is_string($sunsetAt) || preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $sunsetAt) !== 1) {
                 throw new DomainProblem(
                     category: ProblemCategory::Unavailable,
                     errorCode: 'aifina.lock_file_invalid',
@@ -210,7 +229,31 @@ final readonly class AifinaFederationResponseVerifier
             $pinnedSchemas[$remoteName] = $schemaObj;
         }
 
+        foreach (self::MANDATORY_LOCKED_TOOLS as $requiredRemote => $requiredMeta) {
+            $entry = $lockedTools[$requiredRemote] ?? null;
+            if (! $entry instanceof stdClass
+                || ($entry->id ?? null) !== $requiredMeta['id']
+                || ($entry->logical_name ?? null) !== $requiredMeta['logical_name']) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'aifina.lock_file_invalid',
+                    detail: sprintf(
+                        'Local FlexCRM trust anchor lock file is missing or inconsistent for mandatory federated tool "%s" (%s).',
+                        $requiredRemote,
+                        $requiredMeta['id'],
+                    ),
+                    httpStatusOverride: 503,
+                );
+            }
+        }
+
         return new self($lockFilePath, $lockedTools, $pinnedSchemas, $canonicalizer);
+    }
+
+    #[\NoDiscard]
+    public static function isMandatoryFederatedTool(string $remoteName): bool
+    {
+        return isset(self::MANDATORY_LOCKED_TOOLS[$remoteName]) || str_starts_with($remoteName, 'aifina_federation_');
     }
 
     #[\NoDiscard]
@@ -354,6 +397,9 @@ final readonly class AifinaFederationResponseVerifier
     /**
      * Executes the complete 8-step (Steps 0..8) strict fail-closed F01 verification pipeline
      * over raw UTF-8 JSON bytes and returns strictly `JCS(structuredContent)` for the LLM.
+     *
+     * @param Closure(string, string): bool $tenantDealOwnershipVerifier
+     *        Authoritative tenant+deal ownership predicate `(string $orgId, string $dealUuid): bool` (Step 7)
      */
     #[\NoDiscard]
     public function verifyRawResponse(
@@ -361,7 +407,8 @@ final readonly class AifinaFederationResponseVerifier
         string $rawJsonBody,
         string $expectedOrgId,
         string $expectedDealUuid,
-        int $httpStatus = 200,
+        int $httpStatus,
+        Closure $tenantDealOwnershipVerifier,
     ): string {
         $lockEntry = $this->lockedToolsByRemoteName[$remoteToolName] ?? null;
         $outputSchema = $this->pinnedOutputSchemasByRemoteName[$remoteToolName] ?? null;
@@ -566,6 +613,16 @@ final readonly class AifinaFederationResponseVerifier
                 category: ProblemCategory::Authorization,
                 errorCode: 'aifina.f01_deal_mismatch',
                 detail: 'Fail-closed: F01 response dealUuid does not match the requested dealUuid.',
+                context: ['tool_name' => $remoteToolName],
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ($tenantDealOwnershipVerifier($actualOrgId, $actualDealUuid) !== true) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.f01_deal_tenant_mismatch',
+                detail: 'Fail-closed: authoritative tenant/deal ownership verification denied F01 response.',
                 context: ['tool_name' => $remoteToolName],
                 httpStatusOverride: 403,
             );

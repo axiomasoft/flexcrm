@@ -153,6 +153,7 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
                 'ai.mcp.discover',
                 'knowledge.chunk.view',
                 'office_ai.session.use',
+                'treasury.calendar.read',
                 'aifina.ledger.view',
                 'aifina.payment.create',
                 'sales.item.view',
@@ -161,11 +162,11 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
         );
 
         $narrowed = $catalog->narrowTools($scopeWithoutSeat);
-        self::assertArrayNotHasKey('aifina_get_counterparty_balance', $narrowed);
+        self::assertArrayNotHasKey('aifina_federation_get_deal_settlement_status', $narrowed);
         self::assertArrayHasKey('sales_extra_tool_001', $narrowed);
 
         try {
-            (void) $catalog->authorizeToolCall($scopeWithoutSeat, 'aifina_get_counterparty_balance');
+            (void) $catalog->authorizeToolCall($scopeWithoutSeat, 'aifina_federation_get_deal_settlement_status');
             self::fail('Expected 403 access.app_seat_required when personal AppSeat is missing.');
         } catch (DomainProblem $problem) {
             self::assertSame(403, $problem->httpStatus());
@@ -181,6 +182,7 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
                 'ai.mcp.discover',
                 'knowledge.chunk.view',
                 'office_ai.session.use',
+                'treasury.calendar.read',
                 'aifina.ledger.view',
                 'aifina.payment.create',
                 'sales.item.view',
@@ -190,7 +192,7 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
         );
 
         $readonlyNarrowed = $catalog->narrowTools($readonlyScope);
-        self::assertArrayHasKey('aifina_get_counterparty_balance', $readonlyNarrowed);
+        self::assertArrayHasKey('aifina_federation_get_deal_settlement_status', $readonlyNarrowed);
         self::assertArrayNotHasKey('aifina_create_payment_draft', $readonlyNarrowed);
         self::assertArrayNotHasKey('sales_mutate_tool', $readonlyNarrowed);
 
@@ -199,11 +201,11 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
             slots: ['plan:base', 'app:accounting'],
             features: ['ai.mcp.enabled', 'aifina.core.enabled', 'sales.core.enabled'],
             seats: ['app:accounting'],
-            capabilities: ['ai.mcp.discover', 'aifina.ledger.view', 'sales.item.view'],
-            allowlist: ['mcp_discover_tools', 'aifina_get_counterparty_balance'],
+            capabilities: ['ai.mcp.discover', 'treasury.calendar.read', 'aifina.ledger.view', 'sales.item.view'],
+            allowlist: ['mcp_discover_tools', 'aifina_federation_get_deal_settlement_status'],
         );
         self::assertSame(
-            ['aifina_get_counterparty_balance', 'mcp_discover_tools'],
+            ['aifina_federation_get_deal_settlement_status', 'mcp_discover_tools'],
             array_keys($catalog->narrowTools($allowlistedScope)),
         );
     }
@@ -222,6 +224,7 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
                 'ai.mcp.discover',
                 'knowledge.chunk.view',
                 'office_ai.session.use',
+                'treasury.calendar.read',
                 'aifina.ledger.view',
                 'aifina.reconciliation.view',
                 'aifina.bank.view',
@@ -278,21 +281,21 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
             self::assertArrayNotHasKey('cache_control', $anthropicTools[$i]);
         }
 
-        $anthropicRefs = $catalog->discoverTools($scope, 'counterparty', 'aifina', 5, 'anthropic');
+        $anthropicRefs = $catalog->discoverTools($scope, 'settlement', 'aifina', 5, 'anthropic');
         self::assertSame(
-            [['type' => 'tool_reference', 'tool_name' => 'aifina_get_counterparty_balance']],
+            [['type' => 'tool_reference', 'tool_name' => 'aifina_federation_get_deal_settlement_status']],
             array_slice($anthropicRefs, 0, 1),
         );
 
         // 4. OpenAI / Gemini / Grok profile: frozen 8 pinned tools + developer domain index + tail message hydration
         $openAiTurn1 = $catalog->compileFrozenPinnedProviderProfile($scope, 'openai', [
-            ['role' => 'user', 'content' => 'Check counterparty balance'],
+            ['role' => 'user', 'content' => 'Check deal settlement status'],
         ]);
         $openAiTurn2 = $catalog->compileFrozenPinnedProviderProfile(
             $scope,
             'openai',
             $openAiTurn1['messages'],
-            ['aifina_get_counterparty_balance'],
+            ['aifina_federation_get_deal_settlement_status'],
         );
 
         self::assertCount(8, $openAiTurn1['tools']);

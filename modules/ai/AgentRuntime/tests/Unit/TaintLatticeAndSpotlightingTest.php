@@ -619,10 +619,18 @@ final class TaintLatticeAndSpotlightingTest extends TestCase
     #[Test]
     public function wireOperationMcpExecutorEnforcesNativeVsFederatedPiiBoundaryWithRealPiiVaultGateway(): void
     {
-        $registry = $this->makeRegistry();
+        $jcs = new class(new JcsCanonicalizer()) implements CanonicalJson {
+            public function __construct(private readonly JcsCanonicalizer $inner) {}
+
+            public function canonicalize(string $json, bool $zeroFloat = false): string
+            {
+                return $this->inner->canonicalize($json, $zeroFloat);
+            }
+        };
+        $registry = new CanonicalToolRegistry(new ToolSchemaValidator(), $jcs);
         $remoteSchema = [
-            'name' => 'aifina_test_counterparty_balance',
-            'description' => 'Read counterparty balance from iFina',
+            'name' => 'aifina_list_journal_entries',
+            'description' => 'Read journal entries from iFina with PII boundary check',
             'inputSchema' => [
                 'type' => 'object',
                 'additionalProperties' => false,
@@ -635,13 +643,13 @@ final class TaintLatticeAndSpotlightingTest extends TestCase
         ];
         $registry->registerArrayDescriptor([
             'schema_version' => 2,
-            'name' => 'aifina_test_counterparty_balance',
-            'x-flexcrm-logical-tool' => 'aifina.test_counterparty_balance',
+            'name' => 'aifina_list_journal_entries',
+            'x-flexcrm-logical-tool' => 'aifina.list_journal_entries',
             'description' => $remoteSchema['description'],
             'owner_cell' => 'federated',
             'module' => 'mcp_hub',
-            'operation_id' => 'aifina.counterparty.balance',
-            'handler_fqcn' => 'FlexCrm\\Modules\\McpHub\\Application\\Actions\\AifinaCounterpartyBalanceAction',
+            'operation_id' => 'aifina.ledger.list_journal_entries',
+            'handler_fqcn' => 'FlexCrm\\Modules\\McpHub\\Application\\Queries\\AifinaListJournalEntriesQuery',
             'pinned' => false,
             'deferred' => true,
             'cache_scope' => 'principal',
@@ -877,7 +885,7 @@ final class TaintLatticeAndSpotlightingTest extends TestCase
         );
         $federatedResult = $executor->execute(
             scope: $federatedScope,
-            toolName: 'aifina_test_counterparty_balance',
+            toolName: 'aifina_list_journal_entries',
             rawArguments: [
                 'email' => 'ivan.ivanov@example.ru',
                 'inn' => '7707083893',

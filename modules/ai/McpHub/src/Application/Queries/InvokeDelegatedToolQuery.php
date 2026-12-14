@@ -100,6 +100,16 @@ final readonly class InvokeDelegatedToolQuery
             delegationDepth: 1,
         );
 
+        $canonicalSingleText = WireOperationMcpExecutor::extractSingleCanonicalText($result);
+        if ($canonicalSingleText !== null) {
+            return new InvokeDelegatedToolOutput(
+                toolName: $input->toolName,
+                resultType: (string) ($result['resultType'] ?? 'complete'),
+                structuredContentJson: $canonicalSingleText,
+                confirmationGateId: null,
+            );
+        }
+
         $structured = is_array($result['structuredContent'] ?? null) ? $result['structuredContent'] : [];
         $gateId = isset($structured['gate_id']) && is_string($structured['gate_id']) && $structured['gate_id'] !== ''
             ? $structured['gate_id']

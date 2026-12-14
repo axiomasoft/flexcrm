@@ -22,15 +22,41 @@ use stdClass;
 final class CanonicalToolRegistry
 {
     public const string TOOL_NAME_PATTERN = '/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/';
-    public const string LOGICAL_TOOL_PATTERN = '/\A[a-z][a-z0-9_]{1,23}(?:\.[a-z][a-z0-9_]{2,55}){1,2}\z/';
+    public const string LOGICAL_TOOL_PATTERN = '/\A[a-z][a-z0-9_]{1,23}\.[a-z][a-z0-9_]{2,55}\z/';
 
     /**
-     * Explicit bidirectional wire <-> logical mapping for federated aiFina tools (no regex/str_replace rewrites).
+     * Explicit bidirectional wire <-> logical federation mapping for aiFina tools (no regex/str_replace rewrites).
      *
      * @var array<string, string>
      */
     public const array AIFINA_FEDERATION_TOOL_NAME_MAP = [
         'aifina_federation_get_deal_settlement_status' => 'aifina.federation.get_deal_settlement_status',
+    ];
+
+    /**
+     * Explicit v2 descriptor `x-flexcrm-logical-tool` adapter table conforming strictly to
+     * `contracts/_shared/mcp-tool-descriptor.v2.schema.json` (`<domain>.<tool>`, no regex rewrites).
+     *
+     * @var array<string, string>
+     */
+    public const array AIFINA_FEDERATION_V2_LOGICAL_TOOL_MAP = [
+        'aifina_federation_get_deal_settlement_status' => 'aifina.federation_get_deal_settlement_status',
+    ];
+
+    /**
+     * Explicitly designated legacy aiFina proxy tools permitted to use the transitional 3-field pin
+     * until sunset (`2027-03-31`). Mandatory federated tools (e.g. F01) are NEVER listed here.
+     *
+     * @var list<string>
+     */
+    public const array LEGACY_AIFINA_PROXY_TOOLS = [
+        'aifina_list_journal_entries',
+        'aifina_get_invoice_reconciliation',
+        'aifina_list_bank_statements',
+        'aifina_get_tax_calendar',
+        'aifina_create_payment_draft',
+        'aifina_post_primary_document',
+        'aifina_issue_upd_document',
     ];
 
     /** @var array<string, ToolDescriptor> */
@@ -58,10 +84,14 @@ final class CanonicalToolRegistry
         if (str_starts_with($name, 'aifina_federation_') && ! isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])) {
             throw new McpFailure('invalid_canonical_tool_name');
         }
-        if (isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])
-            && $logicalTool !== null
-            && $logicalTool !== self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name]) {
-            throw new McpFailure('invalid_canonical_tool_name');
+        if (isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])) {
+            if ($logicalTool !== null && $logicalTool !== self::AIFINA_FEDERATION_V2_LOGICAL_TOOL_MAP[$name]) {
+                throw new McpFailure('invalid_canonical_tool_name');
+            }
+            $opId = $descriptor->operation_id ?? null;
+            if ($opId !== null && $opId !== self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name]) {
+                throw new McpFailure('invalid_canonical_tool_name');
+            }
         }
         $wireName = $name;
         if ((property_exists($descriptor, 'wire_name') && $descriptor->wire_name !== $wireName) || isset($this->tools[$wireName])) {
@@ -175,15 +205,17 @@ final class CanonicalToolRegistry
             ? json_decode(json_encode($descriptor->output_schema, JSON_THROW_ON_ERROR), true, 64, JSON_THROW_ON_ERROR)
             : ['type' => 'object', 'additionalProperties' => false, 'properties' => []];
 
-        $resolvedLogicalTool = isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])
-            ? self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name]
+        $resolvedLogicalTool = isset(self::AIFINA_FEDERATION_V2_LOGICAL_TOOL_MAP[$name])
+            ? self::AIFINA_FEDERATION_V2_LOGICAL_TOOL_MAP[$name]
             : (is_string($logicalTool) ? $logicalTool : str_replace('_', '.', $name));
 
         $this->v2Metadata[$wireName] = [
             'schema_version' => 2,
             'name' => $name,
             'x-flexcrm-logical-tool' => $resolvedLogicalTool,
-            'operation_id' => is_string($descriptor->operation_id ?? null) ? $descriptor->operation_id : 'mcp.'.$name.'.execute',
+            'operation_id' => isset(self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name])
+                ? self::AIFINA_FEDERATION_TOOL_NAME_MAP[$name]
+                : (is_string($descriptor->operation_id ?? null) ? $descriptor->operation_id : 'mcp.'.$name.'.execute'),
             'handler_fqcn' => is_string($descriptor->handler_fqcn ?? null) ? $descriptor->handler_fqcn : '',
             'module' => is_string($descriptor->module ?? null) ? $descriptor->module : explode('_', $name)[0],
             'owner_cell' => $ownerCell,
@@ -492,9 +524,9 @@ final class CanonicalToolRegistry
         return [
             self::buildDescriptor(
                 name: 'aifina_federation_get_deal_settlement_status',
-                logical: self::AIFINA_FEDERATION_TOOL_NAME_MAP['aifina_federation_get_deal_settlement_status'],
-                operationId: 'aifina.federation.get_deal_settlement_status',
-                handlerFqcn: 'FlexCrm\\Modules\\McpHub\\Application\\Services\\WireOperationMcpExecutor',
+                logical: self::AIFINA_FEDERATION_V2_LOGICAL_TOOL_MAP['aifina_federation_get_deal_settlement_status'],
+                operationId: self::AIFINA_FEDERATION_TOOL_NAME_MAP['aifina_federation_get_deal_settlement_status'],
+                handlerFqcn: 'FlexCrm\\Modules\\McpHub\\Application\\Queries\\AifinaFederationGetDealSettlementStatusQuery',
                 module: 'aifina',
                 ownerCell: 'federated',
                 description: 'Чтение статуса оплаты счёта, авансов У.Е. `ADVANCE_LOCK` и дебиторки по `dealUuid`',

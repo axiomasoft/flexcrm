@@ -12,8 +12,8 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
-use FlexCrm\Modules\McpHub\Application\Queries\AifinaGetCounterpartyBalanceInput;
-use FlexCrm\Modules\McpHub\Application\Queries\AifinaGetCounterpartyBalanceQuery;
+use FlexCrm\Modules\McpHub\Application\Queries\AifinaFederationGetDealSettlementStatusInput;
+use FlexCrm\Modules\McpHub\Application\Queries\AifinaFederationGetDealSettlementStatusQuery;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
@@ -301,7 +301,7 @@ final class ProvisionSimPresetValidationTest extends TestCase
             accountTariffSlots: ['plan:base', 'app:accounting'],
             accountTariffFeatures: ['ai.mcp.enabled', 'aifina.core.enabled'],
             userAppSeats: [],
-            activeRoleCapabilities: ['ai.mcp.discover', 'aifina.ledger.view'],
+            activeRoleCapabilities: ['ai.mcp.discover', 'treasury.calendar.read', 'aifina.ledger.view'],
             agentAllowlist: null,
             revocationEpoch: 1,
             policyEpoch: 1,
@@ -323,8 +323,8 @@ final class ProvisionSimPresetValidationTest extends TestCase
         );
 
         try {
-            $_denied = (new AifinaGetCounterpartyBalanceQuery($executor))->executeWithScope(
-                new AifinaGetCounterpartyBalanceInput('cp-neg-1'),
+            $_denied = (new AifinaFederationGetDealSettlementStatusQuery($executor))->executeWithScope(
+                new AifinaFederationGetDealSettlementStatusInput('01945000-0000-7000-8000-000000000007'),
                 $unlicensedScope,
                 5_000_000_000,
                 1_000_000_000,

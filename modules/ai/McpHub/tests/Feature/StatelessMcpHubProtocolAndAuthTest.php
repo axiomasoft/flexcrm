@@ -726,6 +726,128 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         }
     }
 
+    #[Test]
+    public function deliversSingleCanonicalJcsPayloadForF01WithoutStructuredContentDuplication(): void
+    {
+        $goldenDealUuid = '01945000-0000-7000-8000-000000000007';
+        $goldenOrgId = 'org_01JFX000000000000000000001';
+        $goldenCanonicalText = '{"advanceLockApplied":true,"advanceLockRate":"91.80","asOfUtc":"2026-12-14T10:00:00Z","currency":"RUB","dealUuid":"01945000-0000-7000-8000-000000000007","invoicedMinor":"15000000","invoices":[{"docId":"doc_01JFX000000000000000000099","paidMinor":"9000000","status":"partially_paid","totalMinor":"15000000"}],"orgId":"org_01JFX000000000000000000001","outstandingMinor":"6000000","paidMinor":"9000000","schema_version":"aifina.federation.f01_settlement_status.v1","settlementState":"partially_paid"}';
+        $goldenRawBody = json_encode((object) [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'result' => (object) [
+                'structuredContent' => json_decode($goldenCanonicalText, false, 64, JSON_THROW_ON_ERROR),
+                'content' => [(object) ['type' => 'text', 'text' => $goldenCanonicalText]],
+                'isError' => false,
+            ],
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        $schemaPath = dirname(__DIR__, 5).'/apps/ai/config/federation/schemas/f01-deal-settlement.v1.schema.json';
+        $outputSchema = json_decode((string) file_get_contents($schemaPath), false, 64, JSON_THROW_ON_ERROR);
+        $liveDescriptorJson = (new JcsCanonicalizer())->canonicalizeValue((object) [
+            '_meta' => (object) [
+                'ability' => 'treasury.calendar.read',
+                'ai_forbidden' => false,
+                'annotations' => (object) [
+                    'destructiveHint' => false,
+                    'idempotentHint' => true,
+                    'openWorldHint' => false,
+                    'readOnlyHint' => true,
+                ],
+                'com.axioma/schemaPin' => 'sha256:e6adf1d68f4777fea030069060fe6992c5764caae20216158598388b3cab603c',
+                'dev.agentools/action' => (object) [
+                    'confirmation' => 'none',
+                    'idempotentCommit' => true,
+                    'idempotent_commit' => true,
+                    'sideEffect' => 'read',
+                    'side_effect' => 'read',
+                ],
+                'id' => 'F01',
+                'tier' => 0,
+            ],
+            'annotations' => (object) [
+                'destructiveHint' => false,
+                'idempotentHint' => true,
+                'openWorldHint' => false,
+                'readOnlyHint' => true,
+            ],
+            'description' => 'Чтение статуса оплаты счёта, авансов У.Е. `ADVANCE_LOCK` и дебиторки по `dealUuid`',
+            'inputSchema' => (object) [
+                'additionalProperties' => false,
+                'properties' => (object) [
+                    'dealUuid' => (object) [
+                        'type' => 'string',
+                        'x-provenance' => 'llm_free',
+                    ],
+                ],
+                'required' => ['dealUuid'],
+                'type' => 'object',
+            ],
+            'name' => 'aifina_federation_get_deal_settlement_status',
+            'outputSchema' => $outputSchema,
+            'x-provenance' => 'S03.04',
+        ], false);
+
+        $jcs = new class(new JcsCanonicalizer()) implements CanonicalJson {
+            public function __construct(private readonly JcsCanonicalizer $inner) {}
+
+            public function canonicalize(string $json, bool $zeroFloat = false): string
+            {
+                return $this->inner->canonicalize($json, $zeroFloat);
+            }
+        };
+
+        $registry = new CanonicalToolRegistry(new ToolSchemaValidator(), $jcs);
+        $registry->registerCanonicalAiAndAifinaTools();
+        $catalog = new DynamicToolsetCatalog($registry);
+        $executor = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static fn (): array => [
+                'http_status' => 200,
+                'raw_body' => $goldenRawBody,
+            ],
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:http_f01',
+            liveAifinaSchemaProvider: static fn (): string => $liveDescriptorJson,
+            proxymaHmacSecret: 'http-f01-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => $goldenOrgId,
+            aifinaDealOwnershipChecker: static fn ($scope, string $dealUuid): bool => $dealUuid === $goldenDealUuid,
+        );
+        $authenticator = new FlexMcpScopeAuthenticator(
+            allowedOrigins: ['https://app.flexcrm.ru'],
+            centralEd25519PublicKeys: ['central-v1' => $this->centralPublicKey],
+            oauthEd25519PublicKeys: ['oauth-v1' => $this->oauthPublicKey],
+            redisAuthzEpochReader: static fn (): array => ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1],
+            clockUnix: static fn (): int => self::FIXED_NOW,
+        );
+
+        $controller = new McpStreamableHttpController($authenticator, $catalog, $executor);
+        $resp = $controller->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true, includeAccountingClaims: true),
+            ],
+            rawBody: json_encode([
+                'jsonrpc' => '2.0',
+                'id' => 99,
+                'method' => 'tools/call',
+                'params' => [
+                    'name' => 'aifina_federation_get_deal_settlement_status',
+                    'arguments' => ['dealUuid' => $goldenDealUuid],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+
+        self::assertSame(200, $resp->getStatusCode());
+        $body = json_decode((string) $resp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame('complete', $body['result']['resultType']);
+        self::assertFalse($body['result']['isError']);
+        self::assertArrayNotHasKey('structuredContent', $body['result']);
+        self::assertCount(1, $body['result']['content']);
+        self::assertSame('text', $body['result']['content'][0]['type']);
+        self::assertSame($goldenCanonicalText, $body['result']['content'][0]['text']);
+    }
+
     /**
      * @param array{pol: int, rev: int, rol: int, seat: int} $liveEpochsRef
      * @param ?array<string, mixed> $liveSnapshotRef
@@ -829,6 +951,7 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
                 'ai.mcp.discover',
                 'knowledge.chunk.view',
                 'office_ai.session.use',
+                'treasury.calendar.read',
                 'aifina.ledger.view',
                 'aifina.reconciliation.view',
                 'aifina.bank.view',

@@ -402,6 +402,28 @@ final readonly class McpStreamableHttpController
         $upstreamResult = $this->unwrapUpstreamResult($upstreamResponse);
 
         $outcome = $capturedOutcome ?? [];
+        $canonicalSingleText = WireOperationMcpExecutor::extractSingleCanonicalText($outcome);
+        if ($canonicalSingleText !== null) {
+            $reply = [
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => $canonicalSingleText,
+                    ],
+                ],
+                'resultType' => (string) ($outcome['resultType'] ?? 'complete'),
+                'ttlMs' => isset($outcome['ttlMs']) ? (int) $outcome['ttlMs'] : 0,
+                'cacheScope' => (string) ($outcome['cacheScope'] ?? 'principal'),
+                'isError' => (bool) ($outcome['isError'] ?? $upstreamResult['isError'] ?? false),
+            ];
+
+            if (isset($outcome['inputRequired']) && is_array($outcome['inputRequired'])) {
+                $reply['inputRequired'] = $outcome['inputRequired'];
+            }
+
+            return $reply;
+        }
+
         $structured = is_array($upstreamResult['structuredContent'] ?? null)
             ? $upstreamResult['structuredContent']
             : (is_array($outcome['structuredContent'] ?? null) ? $outcome['structuredContent'] : []);

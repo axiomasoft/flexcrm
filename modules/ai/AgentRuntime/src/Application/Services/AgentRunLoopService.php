@@ -425,7 +425,16 @@ final readonly class AgentRunLoopService
                     $runTaint = $runTaint->join($this->taintPolicyEvaluator->resolveSourceTaint($toolResult['taint_source']));
                 }
 
-                $structuredResult = $toolResult['structuredContent'] ?? $toolResult;
+                $singleCanonicalText = ! array_key_exists('structuredContent', $toolResult)
+                    && is_array($toolResult['content'] ?? null)
+                    && array_is_list($toolResult['content'])
+                    && count($toolResult['content']) === 1
+                    && is_array($toolResult['content'][0] ?? null)
+                    && ($toolResult['content'][0]['type'] ?? null) === 'text'
+                    && is_string($toolResult['content'][0]['text'] ?? null)
+                        ? $toolResult['content'][0]['text']
+                        : null;
+                $structuredResult = $singleCanonicalText ?? ($toolResult['structuredContent'] ?? $toolResult);
                 if (is_string($toolResult['untrusted_content'] ?? null) && $this->contextSpotlighter !== null) {
                     $sourceKind = is_string($toolResult['taint_source'] ?? null)
                         ? $toolResult['taint_source']

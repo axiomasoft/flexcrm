@@ -139,16 +139,81 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
         $registry = $this->loadFull262PlusAifinaRegistry();
         $catalog = new DynamicToolsetCatalog($registry);
 
+        $goldenDealUuid = '01945000-0000-7000-8000-000000000007';
+        $goldenOrgId = 'org_01JFX000000000000000000001';
+        $goldenCanonicalText = '{"advanceLockApplied":true,"advanceLockRate":"91.80","asOfUtc":"2026-12-14T10:00:00Z","currency":"RUB","dealUuid":"01945000-0000-7000-8000-000000000007","invoicedMinor":"15000000","invoices":[{"docId":"doc_01JFX000000000000000000099","paidMinor":"9000000","status":"partially_paid","totalMinor":"15000000"}],"orgId":"org_01JFX000000000000000000001","outstandingMinor":"6000000","paidMinor":"9000000","schema_version":"aifina.federation.f01_settlement_status.v1","settlementState":"partially_paid"}';
+        $goldenRawBody = json_encode((object) [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'result' => (object) [
+                'structuredContent' => json_decode($goldenCanonicalText, false, 64, JSON_THROW_ON_ERROR),
+                'content' => [(object) ['type' => 'text', 'text' => $goldenCanonicalText]],
+                'isError' => false,
+            ],
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        $f01SchemaPath = dirname(__DIR__, 2).'/config/federation/schemas/f01-deal-settlement.v1.schema.json';
+        $f01OutputSchema = json_decode((string) file_get_contents($f01SchemaPath), false, 64, JSON_THROW_ON_ERROR);
+        $f01LiveDescriptorJson = (new JcsCanonicalizer())->canonicalizeValue((object) [
+            '_meta' => (object) [
+                'ability' => 'treasury.calendar.read',
+                'ai_forbidden' => false,
+                'annotations' => (object) [
+                    'destructiveHint' => false,
+                    'idempotentHint' => true,
+                    'openWorldHint' => false,
+                    'readOnlyHint' => true,
+                ],
+                'com.axioma/schemaPin' => 'sha256:e6adf1d68f4777fea030069060fe6992c5764caae20216158598388b3cab603c',
+                'dev.agentools/action' => (object) [
+                    'confirmation' => 'none',
+                    'idempotentCommit' => true,
+                    'idempotent_commit' => true,
+                    'sideEffect' => 'read',
+                    'side_effect' => 'read',
+                ],
+                'id' => 'F01',
+                'tier' => 0,
+            ],
+            'annotations' => (object) [
+                'destructiveHint' => false,
+                'idempotentHint' => true,
+                'openWorldHint' => false,
+                'readOnlyHint' => true,
+            ],
+            'description' => 'Чтение статуса оплаты счёта, авансов У.Е. `ADVANCE_LOCK` и дебиторки по `dealUuid`',
+            'inputSchema' => (object) [
+                'additionalProperties' => false,
+                'properties' => (object) [
+                    'dealUuid' => (object) [
+                        'type' => 'string',
+                        'x-provenance' => 'llm_free',
+                    ],
+                ],
+                'required' => ['dealUuid'],
+                'type' => 'object',
+            ],
+            'name' => 'aifina_federation_get_deal_settlement_status',
+            'outputSchema' => $f01OutputSchema,
+            'x-provenance' => 'S03.04',
+        ], false);
+
         $proxyInvocations = 0;
         $executor = new WireOperationMcpExecutor(
             catalog: $catalog,
-            proxymaAifinaInvoker: static function () use (&$proxyInvocations): array {
+            proxymaAifinaInvoker: static function () use (&$proxyInvocations, $goldenRawBody): array {
                 ++$proxyInvocations;
 
-                return ['structuredContent' => ['balance_minor' => 125_000]];
+                return [
+                    'http_status' => 200,
+                    'raw_body' => $goldenRawBody,
+                ];
             },
             rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:e105_aifina',
-            liveAifinaSchemaProvider: static function (string $toolName) use ($registry): ?array {
+            liveAifinaSchemaProvider: static function (string $toolName) use ($registry, $f01LiveDescriptorJson): string|array|null {
+                if ($toolName === 'aifina_federation_get_deal_settlement_status') {
+                    return $f01LiveDescriptorJson;
+                }
                 $d = $registry->v2Descriptor($toolName);
                 if ($d === null) {
                     return null;
@@ -163,6 +228,8 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
                 ];
             },
             proxymaHmacSecret: 'e105-proxyma-hmac-secret',
+            aifinaTenantOrgResolver: static fn (): string => $goldenOrgId,
+            aifinaDealOwnershipChecker: static fn (FlexMcpScopeContext $scope, string $dealUuid): bool => $dealUuid === $goldenDealUuid,
         );
 
         // company_owner has account slots app:accounting + app:construction_external & capabilities, but NO personal AppSeat
@@ -171,12 +238,12 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
             slots: ['plan:base', 'app:accounting', 'app:construction', 'app:construction_external'],
             features: ['ai.mcp.enabled', 'aifina.core.enabled', 'construction.core.enabled'],
             seats: [],
-            capabilities: ['ai.mcp.discover', 'aifina.ledger.view', 'construction.sites.view'],
+            capabilities: ['ai.mcp.discover', 'treasury.calendar.read', 'aifina.ledger.view', 'construction.sites.view'],
         );
 
         // D2: 403 access.app_seat_required on aifina_* AND construction_*
         foreach ([
-            ['aifina_get_counterparty_balance', ['counterparty_ref' => 'cp-1']],
+            ['aifina_federation_get_deal_settlement_status', ['dealUuid' => $goldenDealUuid]],
             ['construction_list_sites', []],
         ] as [$toolName, $args]) {
             try {
@@ -189,23 +256,24 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
         }
         self::assertSame(0, $proxyInvocations);
 
-        // Grant personal AppSeat app:accounting -> aifina_get_counterparty_balance succeeds via Proxyma + schema_sha256 check
+        // Grant personal AppSeat app:accounting -> aifina_federation_get_deal_settlement_status succeeds via Proxyma + local aifina.lock.json check
         $ownerWithSeat = $this->makeScope(
             actorId: self::REQUESTER_ID,
             slots: ['plan:base', 'app:accounting'],
             features: ['ai.mcp.enabled', 'aifina.core.enabled'],
             seats: ['app:accounting'],
-            capabilities: ['ai.mcp.discover', 'aifina.ledger.view'],
+            capabilities: ['ai.mcp.discover', 'treasury.calendar.read', 'aifina.ledger.view'],
         );
         $aifinaResult = $executor->execute(
             $ownerWithSeat,
-            'aifina_get_counterparty_balance',
-            ['counterparty_ref' => 'cp-1'],
+            'aifina_federation_get_deal_settlement_status',
+            ['dealUuid' => $goldenDealUuid],
             10_000_000_000,
             1_000_000_000,
         );
         self::assertSame(1, $proxyInvocations);
-        self::assertSame(125_000, $aifinaResult['structuredContent']['balance_minor']);
+        self::assertArrayNotHasKey('structuredContent', $aifinaResult);
+        self::assertSame($goldenCanonicalText, $aifinaResult['content'][0]['text']);
 
         // D4 AgentAllowlist narrowing strictly intersects D1..D3
         $d4NarrowedScope = $this->makeScope(
