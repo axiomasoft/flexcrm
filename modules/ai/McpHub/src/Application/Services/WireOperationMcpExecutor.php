@@ -359,7 +359,16 @@ final readonly class WireOperationMcpExecutor
         $riskMode = (string) ($descriptor['risk_mode'] ?? 'read');
         $taintCategory = (string) ($descriptor['taint_category'] ?? 'safe_internal');
         if ($this->taintPolicyEvaluator !== null) {
-            $taintDecision = ($this->taintPolicyEvaluator)($scope->runTaintLevel, $riskMode, $taintCategory);
+            $taintPolicyEvaluator = $this->taintPolicyEvaluator;
+            $taintDecision = $f01TimeoutToolName !== null
+                ? $this->runF01PreparationCallback(
+                    static fn (): array => $taintPolicyEvaluator($scope->runTaintLevel, $riskMode, $taintCategory),
+                    $f01TimeoutToolName,
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                )
+                : $taintPolicyEvaluator($scope->runTaintLevel, $riskMode, $taintCategory);
             $taintEscalated = $taintDecision['taint_escalated'];
             $requiresHitl = $taintDecision['requires_confirmation_gate'];
         } else {
@@ -771,15 +780,6 @@ final readonly class WireOperationMcpExecutor
                 $entryClockNs,
                 wrapGenericAsUnavailableCode: 'aifina.f01_ownership_verification_unavailable',
             );
-            if ($resolvedOrgId === null) {
-                $this->assertAbsoluteDeadlineNotExpired(
-                    $deadlineMonotonicNs,
-                    $nowMonotonicNs,
-                    $entryClockNs,
-                    true,
-                    $toolName,
-                );
-            }
             if (! is_string($resolvedOrgId)
                 || preg_match('/\Aorg_[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $resolvedOrgId) !== 1) {
                 throw new DomainProblem(
@@ -845,7 +845,7 @@ final readonly class WireOperationMcpExecutor
             $liveRemote = ($this->liveAifinaSchemaProvider)($toolName, $remainingBudgetMs);
         } catch (DomainProblem $problem) {
             if ($isLockAnchored) {
-                if ($problem->category === ProblemCategory::Timeout) {
+                if (self::hasTimeoutCauseInChain($problem)) {
                     $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
                 }
                 $this->assertAbsoluteDeadlineNotExpired(
@@ -907,6 +907,35 @@ final readonly class WireOperationMcpExecutor
 
         // Verify live tools/list descriptor against local aifina.lock.json (fullDescriptorSha256 over raw JSON bytes) or legacy 3-field pin BEFORE proxying
         $this->assertFederatedSchemaPinValid($descriptor, $liveRemote);
+
+        // B1: Revalidate live {authz:<account_id>} epochs and entitlement snapshot after descriptor verification
+        // and before issuing the scoped RFC 8707 audience token (blocks Proxyma egress on revoked seat/epoch).
+        if ($isLockAnchored) {
+            $this->runF01PreparationCallback(
+                function () use ($scope): void {
+                    $this->catalog->assertLiveScopeFresh($scope);
+                },
+                $toolName,
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+            );
+            $this->assertZeroTransactionLevel(
+                'S04 Violation: Pre-token live scope freshness check left an open tenant transaction before RFC 8707 token issuance (transactionLevel === 0).',
+            );
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
+            );
+        } else {
+            $this->catalog->assertLiveScopeFresh($scope);
+            $this->assertZeroTransactionLevel(
+                'S04 Violation: Pre-token live scope freshness check left an open tenant transaction before RFC 8707 token issuance (transactionLevel === 0).',
+            );
+        }
 
         // Issue fresh scoped RFC 8707 audience token for iFina (`0` token passthrough; fail-closed)
         if ($this->rfc8707AudienceTokenIssuer === null) {
@@ -1056,7 +1085,7 @@ final readonly class WireOperationMcpExecutor
             $remoteResponse = ($this->proxymaAifinaInvoker)($proxyEnvelope);
         } catch (DomainProblem $problem) {
             if ($isLockAnchored) {
-                if ($problem->category === ProblemCategory::Timeout) {
+                if (self::hasTimeoutCauseInChain($problem)) {
                     $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
                 }
                 $this->assertAbsoluteDeadlineNotExpired(
@@ -1153,18 +1182,8 @@ final readonly class WireOperationMcpExecutor
                         $entryClockNs,
                         wrapGenericAsUnavailableCode: 'aifina.f01_ownership_verification_unavailable',
                     );
-                    if (! is_string($currentOrgId)) {
-                        $this->assertAbsoluteDeadlineNotExpired(
-                            $deadlineMonotonicNs,
-                            $nowMonotonicNs,
-                            $entryClockNs,
-                            true,
-                            $toolName,
-                        );
-
-                        return false;
-                    }
-                    if (preg_match('/\Aorg_[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $currentOrgId) !== 1
+                    if (! is_string($currentOrgId)
+                        || preg_match('/\Aorg_[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $currentOrgId) !== 1
                         || ! hash_equals($currentOrgId, $orgId)) {
                         return false;
                     }
@@ -1182,9 +1201,21 @@ final readonly class WireOperationMcpExecutor
                 },
             );
 
-            // S04: Ensure Step 7 authoritative ownership callbacks did not leave an open transaction.
+            // B1: Revalidate live {authz:<account_id>} epochs and entitlement snapshot after Step 7 ownership verification
+            // and before releasing the canonical settlement payload (blocks release after in-flight seat/epoch revocation).
+            $this->runF01PreparationCallback(
+                function () use ($scope): void {
+                    $this->catalog->assertLiveScopeFresh($scope);
+                },
+                $toolName,
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+            );
+
+            // S04: Ensure Step 7 authoritative ownership and live scope revalidation callbacks did not leave an open transaction.
             $this->assertZeroTransactionLevel(
-                'S04 Violation: Step 7 ownership verification left an open tenant transaction before releasing F01 result (transactionLevel === 0).',
+                'S04 Violation: Step 7 ownership/scope verification left an open tenant transaction before releasing F01 result (transactionLevel === 0).',
             );
 
             // M2 (S03): Re-verify absolute deadline expiry immediately before releasing the verified result.
@@ -1482,6 +1513,24 @@ final readonly class WireOperationMcpExecutor
         );
     }
 
+    private static function hasTimeoutCauseInChain(DomainProblem $problem): bool
+    {
+        $cursor = $problem;
+        while ($cursor !== null) {
+            if ($cursor instanceof DomainProblem) {
+                if ($cursor->category === ProblemCategory::Timeout) {
+                    return true;
+                }
+            } elseif (self::isTimeoutLikeThrowable($cursor)) {
+                return true;
+            }
+
+            $cursor = $cursor->getPrevious();
+        }
+
+        return false;
+    }
+
     private static function isTimeoutLikeThrowable(Throwable $exception): bool
     {
         $cursor = $exception;
@@ -1522,9 +1571,9 @@ final readonly class WireOperationMcpExecutor
         ?string $wrapGenericAsUnavailableCode = null,
     ): mixed {
         try {
-            return $callback();
+            $result = $callback();
         } catch (DomainProblem $problem) {
-            if ($problem->category === ProblemCategory::Timeout) {
+            if (self::hasTimeoutCauseInChain($problem)) {
                 $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
             }
 
@@ -1568,6 +1617,16 @@ final readonly class WireOperationMcpExecutor
 
             throw $exception;
         }
+
+        $this->assertAbsoluteDeadlineNotExpired(
+            $deadlineMonotonicNs,
+            $initialNowMonotonicNs,
+            $entryClockNs,
+            true,
+            $toolName,
+        );
+
+        return $result;
     }
 
     private function readMonotonicNs(): int

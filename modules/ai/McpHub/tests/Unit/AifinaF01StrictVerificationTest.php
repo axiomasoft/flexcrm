@@ -3427,6 +3427,863 @@ final class AifinaF01StrictVerificationTest extends TestCase
         }
     }
 
+    #[Test]
+    public function r6B1RevalidatesLiveCallerScopeBeforeProxymaAndBeforeSettlementRelease(): void
+    {
+        $registry = $this->makeRegistry();
+        $scope = $this->makeF01Scope();
+        $validLiveDescriptor = $this->makeValidP07LiveF01DescriptorJson();
+        $validRawResponse = $this->makeGoldenValidRawResponse(wrapJsonRpc: true);
+
+        // 1. Positive control: stable accounting entitlement and epochs succeed and consult live readers 3 times
+        //    (executor entry, post-descriptor/pre-token, and post-Step-7/pre-release).
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+        $liveSnapshot = [
+            'snapshot_id' => 'snap_aifina_f01',
+            'user_app_seats' => [$scope->actorId => ['app:accounting']],
+        ];
+        $epochReads = 0;
+        $entitlementReads = 0;
+        $tokenCalls = 0;
+        $proxyCalls = 0;
+        $catalog = $this->makeCatalog(
+            $registry,
+            liveAuthzEpochReader: static function () use (&$liveEpochs, &$epochReads): array {
+                ++$epochReads;
+
+                return $liveEpochs;
+            },
+            liveEntitlementReader: static function () use (&$liveSnapshot, &$entitlementReads): array {
+                ++$entitlementReads;
+
+                return $liveSnapshot;
+            },
+        );
+        $stableExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static function () use (&$tokenCalls): string {
+                ++$tokenCalls;
+
+                return 'sibling_jwt:r6_b1';
+            },
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static fn (): int => 0,
+            proxymaHmacSecret: 'r6-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+
+        $stableResult = $stableExec->execute(
+            scope: $scope,
+            toolName: self::F01_REMOTE_NAME,
+            rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+            deadlineMonotonicNs: 5_000_000_000,
+            nowMonotonicNs: 1_000_000_000,
+        );
+        self::assertSame(self::GOLDEN_CANONICAL_TEXT, WireOperationMcpExecutor::extractSingleCanonicalText($stableResult));
+        self::assertSame(1, $tokenCalls);
+        self::assertSame(1, $proxyCalls);
+        self::assertSame(3, $epochReads);
+        self::assertSame(3, $entitlementReads);
+
+        // 2. Revoked before executor entry -> 409 mcp.scope_epoch_stale, 0 descriptor/token/Proxyma calls
+        $liveEpochs = ['pol' => 2, 'rev' => 1, 'rol' => 1, 'seat' => 2];
+        $liveSnapshot = [
+            'snapshot_id' => 'snap_aifina_f01',
+            'user_app_seats' => [$scope->actorId => []],
+        ];
+        $descriptorCalls = 0;
+        $tokenCalls = 0;
+        $proxyCalls = 0;
+        $entryRevokedExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static function () use (&$tokenCalls): string {
+                ++$tokenCalls;
+
+                return 'sibling_jwt:r6_b1';
+            },
+            liveAifinaSchemaProvider: static function () use (&$descriptorCalls, $validLiveDescriptor): string {
+                ++$descriptorCalls;
+
+                return $validLiveDescriptor;
+            },
+            transactionLevelProbe: static fn (): int => 0,
+            proxymaHmacSecret: 'r6-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $entryRevokedExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected pre-entry accounting seat revocation to reject with 409 mcp.scope_epoch_stale.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Conflict, $problem->category);
+            self::assertSame('mcp.scope_epoch_stale', $problem->errorCode);
+        }
+        self::assertSame(0, $descriptorCalls);
+        self::assertSame(0, $tokenCalls);
+        self::assertSame(0, $proxyCalls);
+
+        // 3. Exact Stage 2 R5 B1 reproduction: accounting seat revoked during descriptor acquisition
+        //    (org binding and deal ownership remain valid) -> MUST prevent token issuance and Proxyma invocation!
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+        $liveSnapshot = [
+            'snapshot_id' => 'snap_aifina_f01',
+            'user_app_seats' => [$scope->actorId => ['app:accounting']],
+        ];
+        $epochReads = 0;
+        $entitlementReads = 0;
+        $descriptorCalls = 0;
+        $tokenCalls = 0;
+        $proxyCalls = 0;
+        $revokedDuringDescriptorExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static function () use (&$tokenCalls): string {
+                ++$tokenCalls;
+
+                return 'sibling_jwt:r6_b1';
+            },
+            liveAifinaSchemaProvider: static function () use (&$descriptorCalls, &$liveEpochs, &$liveSnapshot, $scope, $validLiveDescriptor): string {
+                ++$descriptorCalls;
+                $liveEpochs = ['pol' => 2, 'rev' => 1, 'rol' => 1, 'seat' => 2];
+                $liveSnapshot = [
+                    'snapshot_id' => 'snap_aifina_f01',
+                    'user_app_seats' => [$scope->actorId => []],
+                ];
+
+                return $validLiveDescriptor;
+            },
+            transactionLevelProbe: static fn (): int => 0,
+            proxymaHmacSecret: 'r6-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $revokedDuringDescriptorExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected accounting seat revocation during descriptor acquisition to block Proxyma with 409 mcp.scope_epoch_stale.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Conflict, $problem->category);
+            self::assertSame('mcp.scope_epoch_stale', $problem->errorCode);
+        }
+        self::assertSame(1, $descriptorCalls);
+        self::assertSame(0, $tokenCalls);
+        self::assertSame(0, $proxyCalls);
+        self::assertSame(2, $epochReads);
+        self::assertSame(2, $entitlementReads);
+
+        // 4. Exact Stage 2 R5 B1 reproduction: accounting seat revoked during Proxyma execution
+        //    (org binding and deal ownership remain valid) -> MUST reject with 409 and NEVER release settlement!
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+        $liveSnapshot = [
+            'snapshot_id' => 'snap_aifina_f01',
+            'user_app_seats' => [$scope->actorId => ['app:accounting']],
+        ];
+        $epochReads = 0;
+        $entitlementReads = 0;
+        $proxyCalls = 0;
+        $revokedDuringProxyExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, &$liveEpochs, &$liveSnapshot, $scope, $validRawResponse): array {
+                ++$proxyCalls;
+                $liveEpochs = ['pol' => 2, 'rev' => 1, 'rol' => 1, 'seat' => 2];
+                $liveSnapshot = [
+                    'snapshot_id' => 'snap_aifina_f01',
+                    'user_app_seats' => [$scope->actorId => []],
+                ];
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_b1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static fn (): int => 0,
+            proxymaHmacSecret: 'r6-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $revokedDuringProxyExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected accounting seat revocation during Proxyma execution to prevent settlement release with 409 mcp.scope_epoch_stale.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Conflict, $problem->category);
+            self::assertSame('mcp.scope_epoch_stale', $problem->errorCode);
+        }
+        self::assertSame(1, $proxyCalls);
+        self::assertSame(3, $epochReads);
+        self::assertSame(3, $entitlementReads);
+
+        // 5. Entitlement-only seat removal (without epoch increment) during Proxyma execution -> 409 mcp.scope_epoch_stale
+        $liveEpochs = ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+        $liveSnapshot = [
+            'snapshot_id' => 'snap_aifina_f01',
+            'user_app_seats' => [$scope->actorId => ['app:accounting']],
+        ];
+        $entitlementOnlyRevokedExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$liveSnapshot, $scope, $validRawResponse): array {
+                $liveSnapshot = [
+                    'snapshot_id' => 'snap_aifina_f01',
+                    'user_app_seats' => [$scope->actorId => []],
+                ];
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_b1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static fn (): int => 0,
+            proxymaHmacSecret: 'r6-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $entitlementOnlyRevokedExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected live entitlement snapshot seat removal during remote call to reject with 409 mcp.scope_epoch_stale.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(409, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Conflict, $problem->category);
+            self::assertSame('mcp.scope_epoch_stale', $problem->errorCode);
+        }
+
+        // 6a. Post-Step-7 live scope recheck leaking an open DB transaction (S04) -> 500 mcp.tx0_boundary_violation
+        $txLevel = 0;
+        $txEpochCalls = 0;
+        $txCatalog = $this->makeCatalog(
+            $registry,
+            liveAuthzEpochReader: static function () use (&$txLevel, &$txEpochCalls): array {
+                ++$txEpochCalls;
+                if ($txEpochCalls === 3) {
+                    $txLevel = 1;
+                }
+
+                return ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+            },
+        );
+        $txLeakPostScopeExec = new WireOperationMcpExecutor(
+            catalog: $txCatalog,
+            proxymaAifinaInvoker: static fn (): array => ['http_status' => 200, 'raw_body' => $validRawResponse],
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_b1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            transactionLevelProbe: static function () use (&$txLevel): int {
+                return $txLevel;
+            },
+            proxymaHmacSecret: 'r6-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $txLeakPostScopeExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected post-Step-7 live scope recheck transaction leak to fail closed with mcp.tx0_boundary_violation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(500, $problem->httpStatus());
+            self::assertSame('mcp.tx0_boundary_violation', $problem->errorCode);
+        }
+
+        // 6b. Post-Step-7 live scope recheck exhausting absolute deadline (S03) -> 504 ReadOnly -> Unknown
+        $clockNs = 1_000_000_000;
+        $slowScopeCalls = 0;
+        $slowScopeCatalog = $this->makeCatalog(
+            $registry,
+            liveAuthzEpochReader: static function () use (&$clockNs, &$slowScopeCalls): array {
+                ++$slowScopeCalls;
+                if ($slowScopeCalls === 3) {
+                    $clockNs += 150_000_000; // 400ms + 150ms = 550ms > 500ms deadline
+                }
+
+                return ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+            },
+        );
+        $slowPostScopeExec = new WireOperationMcpExecutor(
+            catalog: $slowScopeCatalog,
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 400_000_000;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_b1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $slowPostScopeExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected post-Step-7 live scope recheck deadline expiry to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+    }
+
+    #[Test]
+    public function r6M1CompletesF01TimeoutNormalizationForLateNegativeDecisionsWrappedTimeoutsAndTaintEvaluator(): void
+    {
+        $registry = $this->makeRegistry();
+        $catalog = $this->makeCatalog($registry);
+        $scope = $this->makeF01Scope();
+        $validLiveDescriptor = $this->makeValidP07LiveF01DescriptorJson();
+        $validRawResponse = $this->makeGoldenValidRawResponse(wrapJsonRpc: true);
+
+        // 1. Pre-egress ownership returns false at 550ms (past 500ms deadline) -> 504 ReadOnly -> Unknown
+        $clockNs = 1_000_000_000;
+        $proxyCalls = 0;
+        $preEgressLateFalseExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$clockNs): bool {
+                $clockNs += 550_000_000;
+
+                return false;
+            },
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $preEgressLateFalseExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected pre-egress ownership returning false past deadline to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+        self::assertSame(0, $proxyCalls);
+
+        // 2. Step 7 ownership returns false at 550ms (past 500ms deadline) -> 504 ReadOnly -> Unknown
+        $clockNs = 1_000_000_000;
+        $ownershipCalls = 0;
+        $step7LateFalseExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 400_000_000;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$clockNs, &$ownershipCalls): bool {
+                ++$ownershipCalls;
+                if ($ownershipCalls === 2) {
+                    $clockNs += 150_000_000; // 550ms total > 500ms deadline
+
+                    return false;
+                }
+
+                return true;
+            },
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $step7LateFalseExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Step 7 ownership returning false past deadline to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        // 3. Step 7 organization changes to another org at 550ms (past 500ms deadline) -> 504 ReadOnly -> Unknown
+        $clockNs = 1_000_000_000;
+        $orgCalls = 0;
+        $step7LateOrgChangeExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 400_000_000;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static function () use (&$clockNs, &$orgCalls): string {
+                ++$orgCalls;
+                if ($orgCalls === 2) {
+                    $clockNs += 150_000_000; // 550ms total > 500ms deadline
+
+                    return 'org_01J00000000000000000000099';
+                }
+
+                return self::GOLDEN_ORG_ID;
+            },
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $step7LateOrgChangeExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Step 7 changed org past deadline to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        // 4a. Proxyma wraps typed ProblemCategory::Timeout inside ProblemCategory::Unavailable -> 504 ReadOnly -> Unknown
+        $clockNs = 1_000_000_000;
+        $proxyWrappedTimeoutExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$clockNs): array {
+                $clockNs += 100_000_000;
+
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'proxyma.unavailable',
+                    detail: 'Proxyma sibling hop unavailable.',
+                    httpStatusOverride: 503,
+                    previous: new DomainProblem(
+                        category: ProblemCategory::Timeout,
+                        errorCode: 'wire.deadline_exceeded',
+                        detail: 'Upstream aiFina read timed out.',
+                        httpStatusOverride: 504,
+                    ),
+                );
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $proxyWrappedTimeoutExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Proxyma Unavailable wrapping typed Timeout to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        // 4b. Descriptor provider and preparation callback wrapping typed Timeout inside Unavailable -> 504 ReadOnly -> Unknown
+        $descriptorWrappedTimeoutExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static function (): string {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'proxyma.unavailable',
+                    detail: 'Descriptor fetch unavailable.',
+                    httpStatusOverride: 503,
+                    previous: new DomainProblem(
+                        category: ProblemCategory::Timeout,
+                        errorCode: 'wire.deadline_exceeded',
+                        detail: 'Descriptor fetch timed out.',
+                        httpStatusOverride: 504,
+                    ),
+                );
+            },
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $descriptorWrappedTimeoutExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected descriptor Unavailable wrapping typed Timeout to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+        self::assertSame(0, $proxyCalls);
+
+        $tokenWrappedTimeoutExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static fn (): array => ['http_status' => 200, 'raw_body' => $validRawResponse],
+            rfc8707AudienceTokenIssuer: static function (): string {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'sts.unavailable',
+                    detail: 'STS unavailable.',
+                    httpStatusOverride: 503,
+                    previous: new DomainProblem(
+                        category: ProblemCategory::Timeout,
+                        errorCode: 'wire.deadline_exceeded',
+                        detail: 'STS token exchange timed out.',
+                        httpStatusOverride: 504,
+                    ),
+                );
+            },
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $tokenWrappedTimeoutExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected token issuer Unavailable wrapping typed Timeout to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        // 4c. Control: Genuine non-timeout Unavailable from Proxyma within deadline remains 503 proxyma.unavailable
+        $clockNs = 1_000_000_000;
+        $proxyGenuineUnavailableExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$clockNs): array {
+                $clockNs += 100_000_000;
+
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'proxyma.unavailable',
+                    detail: 'Proxyma circuit breaker open.',
+                    httpStatusOverride: 503,
+                    previous: new RuntimeException('TLS handshake refused'),
+                );
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $proxyGenuineUnavailableExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected genuine non-timeout Unavailable within deadline to remain 503 proxyma.unavailable.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(503, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Unavailable, $problem->category);
+            self::assertSame('proxyma.unavailable', $problem->errorCode);
+        }
+
+        // 5a. Configured taintPolicyEvaluator throws typed Timeout -> 504 ReadOnly -> Unknown
+        $taintTimeoutExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            taintPolicyEvaluator: static function (): array {
+                throw new DomainProblem(
+                    category: ProblemCategory::Timeout,
+                    errorCode: 'wire.deadline_exceeded',
+                    detail: 'Taint policy evaluator timed out.',
+                    httpStatusOverride: 504,
+                );
+            },
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+        );
+        try {
+            (void) $taintTimeoutExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 5_000_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected taint evaluator typed Timeout to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+        self::assertSame(0, $proxyCalls);
+
+        // 5b. Configured taintPolicyEvaluator exceeds deadline while returning normally -> 504 ReadOnly -> Unknown
+        $clockNs = 1_000_000_000;
+        $taintSlowExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            taintPolicyEvaluator: static function () use (&$clockNs): array {
+                $clockNs += 550_000_000;
+
+                return [
+                    'taint_escalated' => false,
+                    'requires_confirmation_gate' => false,
+                    'requires_explicit_taint_ack' => false,
+                ];
+            },
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $taintSlowExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected slow taint evaluator past deadline to classify as ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+        self::assertSame(0, $proxyCalls);
+
+        // 6. Within-deadline authorization controls retained: pre-egress false, Step 7 false, Step 7 org change -> 403
+        $clockNs = 1_000_000_000;
+        $timelyPreEgressDeniedExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static fn (): array => ['http_status' => 200, 'raw_body' => $validRawResponse],
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$clockNs): bool {
+                $clockNs += 100_000_000;
+
+                return false;
+            },
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $timelyPreEgressDeniedExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected pre-egress ownership denial within deadline to remain 403.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Authorization, $problem->category);
+            self::assertSame('aifina.f01_deal_tenant_mismatch', $problem->errorCode);
+        }
+
+        $clockNs = 1_000_000_000;
+        $timelyStep7Calls = 0;
+        $timelyStep7DeniedExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 100_000_000;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$clockNs, &$timelyStep7Calls): bool {
+                ++$timelyStep7Calls;
+                if ($timelyStep7Calls === 2) {
+                    $clockNs += 100_000_000;
+
+                    return false;
+                }
+
+                return true;
+            },
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $timelyStep7DeniedExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Step 7 ownership denial within deadline to remain 403.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Authorization, $problem->category);
+            self::assertSame('aifina.f01_deal_tenant_mismatch', $problem->errorCode);
+        }
+
+        $clockNs = 1_000_000_000;
+        $timelyStep7OrgCalls = 0;
+        $timelyStep7OrgChangeExec = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 100_000_000;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r6_m1',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r6-m1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static function () use (&$clockNs, &$timelyStep7OrgCalls): string {
+                ++$timelyStep7OrgCalls;
+                if ($timelyStep7OrgCalls === 2) {
+                    $clockNs += 100_000_000;
+
+                    return 'org_01J00000000000000000000099';
+                }
+
+                return self::GOLDEN_ORG_ID;
+            },
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+        try {
+            (void) $timelyStep7OrgChangeExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected Step 7 org change within deadline to remain 403.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Authorization, $problem->category);
+            self::assertSame('aifina.f01_deal_tenant_mismatch', $problem->errorCode);
+        }
+    }
+
     private function makeValidP07LiveF01DescriptorJson(): string
     {
         $schemaPath = dirname(__DIR__, 5).'/apps/ai/config/federation/schemas/f01-deal-settlement.v1.schema.json';
@@ -3521,13 +4378,19 @@ final class AifinaF01StrictVerificationTest extends TestCase
 
     /**
      * @param ?\Closure(string, string): array{pol: int, rev: int, rol: int, seat: int} $liveAuthzEpochReader
+     * @param ?\Closure(string): ?array<string, mixed> $liveEntitlementReader
      */
     private function makeCatalog(
         CanonicalToolRegistry $registry,
         ?\Closure $liveAuthzEpochReader = null,
+        ?\Closure $liveEntitlementReader = null,
     ): DynamicToolsetCatalog {
         if (class_exists(\KnowKit\ContextCompilers\Compiler\PromptCacheCompiler::class)) {
-            return new DynamicToolsetCatalog($registry, liveAuthzEpochReader: $liveAuthzEpochReader);
+            return new DynamicToolsetCatalog(
+                $registry,
+                liveAuthzEpochReader: $liveAuthzEpochReader,
+                liveEntitlementReader: $liveEntitlementReader,
+            );
         }
 
         // Pure unit fallback when running outside apps/ai vendor autoload (isolated worktree)
@@ -3536,7 +4399,7 @@ final class AifinaF01StrictVerificationTest extends TestCase
         $catalog = $ref->newInstanceWithoutConstructor();
         $ref->getProperty('registry')->setValue($catalog, $registry);
         $ref->getProperty('liveAuthzEpochReader')->setValue($catalog, $liveAuthzEpochReader);
-        $ref->getProperty('liveEntitlementReader')->setValue($catalog, null);
+        $ref->getProperty('liveEntitlementReader')->setValue($catalog, $liveEntitlementReader);
         $ref->getProperty('mcpNotificationSink')->setValue($catalog, null);
 
         return $catalog;
