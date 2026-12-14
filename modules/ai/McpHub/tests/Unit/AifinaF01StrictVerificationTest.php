@@ -2150,6 +2150,521 @@ final class AifinaF01StrictVerificationTest extends TestCase
         self::assertSame(0, $proxyCalls);
     }
 
+    #[Test]
+    public function r4B1EnforcesVerifiedAccountingEntitlementAndPolicyEpochOnTypedAndDelegatedF01Execution(): void
+    {
+        $registry = $this->makeRegistry();
+        $catalog = $this->makeCatalog($registry);
+        $resolvedScope = $this->makeF01Scope(); // licensed ['plan:base', 'app:accounting'], seat ['app:accounting'], policyEpoch = 1
+        $validLiveDescriptor = $this->makeValidP07LiveF01DescriptorJson();
+        $validRawResponse = $this->makeGoldenValidRawResponse(wrapJsonRpc: true);
+
+        $orgResolverCalls = 0;
+        $ownershipCalls = 0;
+        $descriptorCalls = 0;
+        $proxyCalls = 0;
+
+        $executor = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:r4_b1',
+            liveAifinaSchemaProvider: static function () use (&$descriptorCalls, $validLiveDescriptor): string {
+                ++$descriptorCalls;
+
+                return $validLiveDescriptor;
+            },
+            proxymaHmacSecret: 'r4-b1-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static function () use (&$orgResolverCalls): string {
+                ++$orgResolverCalls;
+
+                return self::GOLDEN_ORG_ID;
+            },
+            aifinaDealOwnershipChecker: static function () use (&$ownershipCalls): bool {
+                ++$ownershipCalls;
+
+                return true;
+            },
+        );
+
+        $typedQuery = new AifinaFederationGetDealSettlementStatusQuery(
+            executor: $executor,
+            scopeResolver: static fn (): FlexMcpScopeContext => $resolvedScope,
+            monotonicClock: static fn (): int => 1_000_000_000,
+        );
+        $delegatedQuery = new InvokeDelegatedToolQuery(
+            executor: $executor,
+            scopeResolver: static fn (): FlexMcpScopeContext => $resolvedScope,
+            monotonicClock: static fn (): int => 1_000_000_000,
+        );
+
+        // 1. Verified OperationContext only has plan:base (missing app:accounting) while stale resolved scope still claims app:accounting
+        $missingAccountingCtx = new OperationContext(
+            accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
+            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            companyMode: 'multi_company',
+            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
+            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
+            orgScopeLtree: null,
+            licensedAppSlots: ['plan:base'],
+            policyEpoch: 1,
+            operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000030'),
+            idempotencyKey: null,
+            traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+            deadlineMonotonicNs: 5_000_000_000,
+            channel: 'mcp',
+        );
+
+        try {
+            (void) $typedQuery->execute(
+                new AifinaFederationGetDealSettlementStatusInput(self::GOLDEN_DEAL_UUID),
+                $missingAccountingCtx,
+            );
+            self::fail('Expected typed F01 query to reject OperationContext missing app:accounting.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('entitlements.tariff_required', $problem->errorCode);
+        }
+
+        try {
+            (void) $delegatedQuery->execute(
+                new InvokeDelegatedToolInput(
+                    toolName: self::F01_REMOTE_NAME,
+                    argumentsJson: '{"dealUuid":"'.self::GOLDEN_DEAL_UUID.'"}',
+                ),
+                $missingAccountingCtx,
+            );
+            self::fail('Expected delegated F01 query to reject OperationContext missing app:accounting.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('entitlements.tariff_required', $problem->errorCode);
+        }
+
+        // 2. Verified OperationContext has policyEpoch 2 while stale resolved scope has policyEpoch 1
+        $staleEpochCtx = new OperationContext(
+            accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
+            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            companyMode: 'multi_company',
+            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
+            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
+            orgScopeLtree: null,
+            licensedAppSlots: ['plan:base', 'app:accounting'],
+            policyEpoch: 2,
+            operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000031'),
+            idempotencyKey: null,
+            traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+            deadlineMonotonicNs: 5_000_000_000,
+            channel: 'mcp',
+        );
+
+        try {
+            (void) $typedQuery->execute(
+                new AifinaFederationGetDealSettlementStatusInput(self::GOLDEN_DEAL_UUID),
+                $staleEpochCtx,
+            );
+            self::fail('Expected typed F01 query to reject resolved scope with mismatched policyEpoch.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('mcp.scope_context_mismatch', $problem->errorCode);
+        }
+
+        try {
+            (void) $delegatedQuery->execute(
+                new InvokeDelegatedToolInput(
+                    toolName: self::F01_REMOTE_NAME,
+                    argumentsJson: '{"dealUuid":"'.self::GOLDEN_DEAL_UUID.'"}',
+                ),
+                $staleEpochCtx,
+            );
+            self::fail('Expected delegated F01 query to reject resolved scope with mismatched policyEpoch.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('mcp.scope_context_mismatch', $problem->errorCode);
+        }
+
+        // 3. Resolved scope claiming an unverified extra tariff slot absent from OperationContext is rejected
+        $inflatedScope = $this->makeF01Scope(slots: ['plan:base', 'app:accounting', 'app:construction']);
+        $matchingCtx = new OperationContext(
+            accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
+            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            companyMode: 'multi_company',
+            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
+            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
+            orgScopeLtree: null,
+            licensedAppSlots: ['plan:base', 'app:accounting'],
+            policyEpoch: 1,
+            operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000032'),
+            idempotencyKey: null,
+            traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+            deadlineMonotonicNs: 5_000_000_000,
+            channel: 'mcp',
+        );
+
+        $inflatedTyped = new AifinaFederationGetDealSettlementStatusQuery(
+            executor: $executor,
+            scopeResolver: static fn (): FlexMcpScopeContext => $inflatedScope,
+            monotonicClock: static fn (): int => 1_000_000_000,
+        );
+        try {
+            (void) $inflatedTyped->execute(new AifinaFederationGetDealSettlementStatusInput(self::GOLDEN_DEAL_UUID), $matchingCtx);
+            self::fail('Expected inflated scope tariff slots to fail closed.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('mcp.scope_context_mismatch', $problem->errorCode);
+        }
+
+        // 4. Personal AppSeat check remains enforced even when OperationContext + policyEpoch match
+        $noSeatScope = $this->makeF01Scope(seats: []);
+        $noSeatTyped = new AifinaFederationGetDealSettlementStatusQuery(
+            executor: $executor,
+            scopeResolver: static fn (): FlexMcpScopeContext => $noSeatScope,
+            monotonicClock: static fn (): int => 1_000_000_000,
+        );
+        $noSeatDelegated = new InvokeDelegatedToolQuery(
+            executor: $executor,
+            scopeResolver: static fn (): FlexMcpScopeContext => $noSeatScope,
+            monotonicClock: static fn (): int => 1_000_000_000,
+        );
+
+        try {
+            (void) $noSeatTyped->execute(new AifinaFederationGetDealSettlementStatusInput(self::GOLDEN_DEAL_UUID), $matchingCtx);
+            self::fail('Expected missing personal accounting seat to fail closed on typed query.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.app_seat_required', $problem->errorCode);
+        }
+
+        try {
+            (void) $noSeatDelegated->execute(
+                new InvokeDelegatedToolInput(self::F01_REMOTE_NAME, '{"dealUuid":"'.self::GOLDEN_DEAL_UUID.'"}'),
+                $matchingCtx,
+            );
+            self::fail('Expected missing personal accounting seat to fail closed on delegated query.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(403, $problem->httpStatus());
+            self::assertSame('access.app_seat_required', $problem->errorCode);
+        }
+
+        // Zero ownership, descriptor, or Proxyma invocations across ALL negative cases!
+        self::assertSame(0, $orgResolverCalls);
+        self::assertSame(0, $ownershipCalls);
+        self::assertSame(0, $descriptorCalls);
+        self::assertSame(0, $proxyCalls);
+
+        // 5. Positive control: matching accounting entitlement, policyEpoch, and personal seat succeed
+        $typedOut = $typedQuery->execute(
+            new AifinaFederationGetDealSettlementStatusInput(self::GOLDEN_DEAL_UUID),
+            $matchingCtx,
+        );
+        self::assertSame(self::GOLDEN_CANONICAL_TEXT, $typedOut->canonicalJcsJson);
+        $delegatedOut = $delegatedQuery->execute(
+            new InvokeDelegatedToolInput(self::F01_REMOTE_NAME, '{"dealUuid":"'.self::GOLDEN_DEAL_UUID.'"}'),
+            $matchingCtx,
+        );
+        self::assertSame(self::GOLDEN_CANONICAL_TEXT, $delegatedOut->structuredContentJson);
+        self::assertSame(2, $proxyCalls);
+    }
+
+    #[Test]
+    public function r4M2EnforcesAbsoluteDeadlineAcrossPreExecutorDelayLateHttp200AndInitialF01Exhaustion(): void
+    {
+        $registry = $this->makeRegistry();
+        $scope = $this->makeF01Scope();
+        $validLiveDescriptor = $this->makeValidP07LiveF01DescriptorJson();
+        $validRawResponse = $this->makeGoldenValidRawResponse(wrapJsonRpc: true);
+
+        // 1. Late HTTP 200 Proxyma response (600ms consumed > 500ms budget -> 1600ms >= 1500ms) MUST be rejected as ReadOnly -> Unknown
+        $clockNs = 1_000_000_000;
+        $lateProxyExec = new WireOperationMcpExecutor(
+            catalog: $this->makeCatalog($registry),
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 600_000_000; // returns HTTP 200 at 1600ms > 1500ms deadline
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:late',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r4-m2-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+
+        try {
+            (void) $lateProxyExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected late HTTP 200 Proxyma response past absolute deadline to be rejected.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        // Exact-boundary expiry (Proxyma returns HTTP 200 at exactly 1500ms == deadline) MUST also be rejected
+        $clockNs = 1_000_000_000;
+        $exactBoundaryExec = new WireOperationMcpExecutor(
+            catalog: $this->makeCatalog($registry),
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 500_000_000; // returns at exact deadline 1500ms
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:boundary',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r4-m2-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+
+        try {
+            (void) $exactBoundaryExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected HTTP 200 Proxyma response at exact deadline expiry to be rejected.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+        }
+
+        // 2. Completed HTTP 200 before absolute expiry (450ms elapsed, 50ms remaining < 201ms, NOT expired) MUST be accepted!
+        $clockNs = 1_000_000_000;
+        $withinAbsoluteDeadlineExec = new WireOperationMcpExecutor(
+            catalog: $this->makeCatalog($registry),
+            proxymaAifinaInvoker: static function () use (&$clockNs, $validRawResponse): array {
+                $clockNs += 450_000_000; // 50ms remaining (< 201ms), still strictly before 1500ms absolute deadline
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:ontime',
+            liveAifinaSchemaProvider: static fn (): string => $validLiveDescriptor,
+            proxymaHmacSecret: 'r4-m2-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static fn (): bool => true,
+            monotonicClockNs: static function () use (&$clockNs): int {
+                return $clockNs;
+            },
+        );
+
+        $accepted = $withinAbsoluteDeadlineExec->execute(
+            scope: $scope,
+            toolName: self::F01_REMOTE_NAME,
+            rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+            deadlineMonotonicNs: 1_500_000_000,
+            nowMonotonicNs: 1_000_000_000,
+        );
+        self::assertSame(self::GOLDEN_CANONICAL_TEXT, WireOperationMcpExecutor::extractSingleCanonicalText($accepted));
+
+        // 3. Initially exhausted (0ms, -100ms) and sub-minimum (200ms < 201ms) F01 budgets MUST route consistently to ReadOnly -> Unknown
+        $descriptorCalls = 0;
+        $proxyCalls = 0;
+        $ownershipCalls = 0;
+        $countingExec = new WireOperationMcpExecutor(
+            catalog: $this->makeCatalog($registry),
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:initial',
+            liveAifinaSchemaProvider: static function () use (&$descriptorCalls, $validLiveDescriptor): string {
+                ++$descriptorCalls;
+
+                return $validLiveDescriptor;
+            },
+            proxymaHmacSecret: 'r4-m2-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$ownershipCalls): bool {
+                ++$ownershipCalls;
+
+                return true;
+            },
+        );
+
+        foreach ([1_300_000_000, 1_500_000_000, 1_600_000_000] as $nowNs) {
+            // Direct executor F01 call (200ms, 0ms, -100ms remaining)
+            try {
+                (void) $countingExec->execute(
+                    scope: $scope,
+                    toolName: self::F01_REMOTE_NAME,
+                    rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                    deadlineMonotonicNs: 1_500_000_000,
+                    nowMonotonicNs: $nowNs,
+                );
+                self::fail("Expected direct F01 call at now={$nowNs} to fail with ReadOnly -> Unknown.");
+            } catch (DomainProblem $problem) {
+                self::assertSame(504, $problem->httpStatus());
+                self::assertSame(ProblemCategory::Timeout, $problem->category);
+                self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+                self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+                self::assertTrue($problem->context['retryable'] ?? false);
+            }
+
+            // Meta-tool mcp_invoke_tool targeting F01
+            try {
+                (void) $countingExec->execute(
+                    scope: $scope,
+                    toolName: 'mcp_invoke_tool',
+                    rawArguments: [
+                        'tool_name' => self::F01_REMOTE_NAME,
+                        'arguments' => ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                    ],
+                    deadlineMonotonicNs: 1_500_000_000,
+                    nowMonotonicNs: $nowNs,
+                );
+                self::fail("Expected mcp_invoke_tool F01 call at now={$nowNs} to fail with ReadOnly -> Unknown.");
+            } catch (DomainProblem $problem) {
+                self::assertSame(504, $problem->httpStatus());
+                self::assertSame(ProblemCategory::Timeout, $problem->category);
+                self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+                self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+                self::assertTrue($problem->context['retryable'] ?? false);
+            }
+        }
+
+        // 4. Pre-executor delay inside scopeResolver (600ms consumed before executor entry on 500ms budget) rejects on both typed & delegated queries
+        $preDelayClockNs = 1_000_000_000;
+        $preDelayCtx = new OperationContext(
+            accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
+            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            companyMode: 'multi_company',
+            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
+            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
+            orgScopeLtree: null,
+            licensedAppSlots: ['plan:base', 'app:accounting'],
+            policyEpoch: 1,
+            operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000033'),
+            idempotencyKey: null,
+            traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+            deadlineMonotonicNs: 1_500_000_000,
+            channel: 'mcp',
+        );
+
+        $preDelayTyped = new AifinaFederationGetDealSettlementStatusQuery(
+            executor: $countingExec,
+            scopeResolver: static function () use (&$preDelayClockNs, $scope): FlexMcpScopeContext {
+                $preDelayClockNs += 600_000_000; // 600ms pre-executor delay
+
+                return $scope;
+            },
+            monotonicClock: static function () use (&$preDelayClockNs): int {
+                return $preDelayClockNs;
+            },
+        );
+        try {
+            (void) $preDelayTyped->execute(new AifinaFederationGetDealSettlementStatusInput(self::GOLDEN_DEAL_UUID), $preDelayCtx);
+            self::fail('Expected pre-executor scopeResolver delay exhausting deadline to fail with ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        $preDelayClockNs = 1_000_000_000;
+        $preDelayDelegated = new InvokeDelegatedToolQuery(
+            executor: $countingExec,
+            scopeResolver: static function () use (&$preDelayClockNs, $scope): FlexMcpScopeContext {
+                $preDelayClockNs += 600_000_000;
+
+                return $scope;
+            },
+            monotonicClock: static function () use (&$preDelayClockNs): int {
+                return $preDelayClockNs;
+            },
+        );
+        try {
+            (void) $preDelayDelegated->execute(
+                new InvokeDelegatedToolInput(self::F01_REMOTE_NAME, '{"dealUuid":"'.self::GOLDEN_DEAL_UUID.'"}'),
+                $preDelayCtx,
+            );
+            self::fail('Expected pre-executor scopeResolver delay on delegated F01 query to fail with ReadOnly -> Unknown.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        // 5. Live scope freshness check consuming 600ms inside executor entry aborts before ownership/descriptor/Proxyma
+        $freshClockNs = 1_000_000_000;
+        $slowEpochCatalog = $this->makeCatalog(
+            $registry,
+            liveAuthzEpochReader: static function () use (&$freshClockNs): array {
+                $freshClockNs += 600_000_000;
+
+                return ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+            },
+        );
+        $slowFreshExec = new WireOperationMcpExecutor(
+            catalog: $slowEpochCatalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $validRawResponse): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $validRawResponse];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:fresh',
+            liveAifinaSchemaProvider: static function () use (&$descriptorCalls, $validLiveDescriptor): string {
+                ++$descriptorCalls;
+
+                return $validLiveDescriptor;
+            },
+            proxymaHmacSecret: 'r4-m2-test-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => self::GOLDEN_ORG_ID,
+            aifinaDealOwnershipChecker: static function () use (&$ownershipCalls): bool {
+                ++$ownershipCalls;
+
+                return true;
+            },
+            monotonicClockNs: static function () use (&$freshClockNs): int {
+                return $freshClockNs;
+            },
+        );
+
+        try {
+            (void) $slowFreshExec->execute(
+                scope: $scope,
+                toolName: self::F01_REMOTE_NAME,
+                rawArguments: ['dealUuid' => self::GOLDEN_DEAL_UUID],
+                deadlineMonotonicNs: 1_500_000_000,
+                nowMonotonicNs: 1_000_000_000,
+            );
+            self::fail('Expected elapsed time in live authz epoch check to abort F01 before ownership/descriptor/Proxyma.');
+        } catch (DomainProblem $problem) {
+            self::assertSame(504, $problem->httpStatus());
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
+        }
+
+        self::assertSame(0, $ownershipCalls);
+        self::assertSame(0, $descriptorCalls);
+        self::assertSame(0, $proxyCalls);
+    }
+
     private function makeValidP07LiveF01DescriptorJson(): string
     {
         $schemaPath = dirname(__DIR__, 5).'/apps/ai/config/federation/schemas/f01-deal-settlement.v1.schema.json';
@@ -2242,10 +2757,15 @@ final class AifinaF01StrictVerificationTest extends TestCase
         return $registry;
     }
 
-    private function makeCatalog(CanonicalToolRegistry $registry): DynamicToolsetCatalog
-    {
+    /**
+     * @param ?\Closure(string, string): array{pol: int, rev: int, rol: int, seat: int} $liveAuthzEpochReader
+     */
+    private function makeCatalog(
+        CanonicalToolRegistry $registry,
+        ?\Closure $liveAuthzEpochReader = null,
+    ): DynamicToolsetCatalog {
         if (class_exists(\KnowKit\ContextCompilers\Compiler\PromptCacheCompiler::class)) {
-            return new DynamicToolsetCatalog($registry);
+            return new DynamicToolsetCatalog($registry, liveAuthzEpochReader: $liveAuthzEpochReader);
         }
 
         // Pure unit fallback when running outside apps/ai vendor autoload (isolated worktree)
@@ -2253,20 +2773,25 @@ final class AifinaF01StrictVerificationTest extends TestCase
         /** @var DynamicToolsetCatalog $catalog */
         $catalog = $ref->newInstanceWithoutConstructor();
         $ref->getProperty('registry')->setValue($catalog, $registry);
-        $ref->getProperty('liveAuthzEpochReader')->setValue($catalog, null);
+        $ref->getProperty('liveAuthzEpochReader')->setValue($catalog, $liveAuthzEpochReader);
         $ref->getProperty('liveEntitlementReader')->setValue($catalog, null);
         $ref->getProperty('mcpNotificationSink')->setValue($catalog, null);
 
         return $catalog;
     }
 
-    private function makeF01Scope(): FlexMcpScopeContext
-    {
+    /**
+     * @param list<string> $slots
+     * @param list<string> $seats
+     */
+    private function makeF01Scope(
+        array $slots = ['plan:base', 'app:accounting'],
+        array $seats = ['app:accounting'],
+    ): FlexMcpScopeContext {
         $accountId = '01950000-0000-7000-8000-000000000001';
         $companyId = '01950000-0000-7000-8000-000000000002';
         $actorId = '01950000-0000-7000-8000-000000000003';
         $roleId = '01950000-0000-7000-8000-000000000004';
-        $seats = ['app:accounting'];
 
         $hash = FlexMcpScopeContext::computeHostScopeHash(
             accountId: $accountId,
@@ -2286,7 +2811,7 @@ final class AifinaF01StrictVerificationTest extends TestCase
             companyId: $companyId,
             actorId: $actorId,
             activeRoleId: $roleId,
-            accountTariffSlots: ['plan:base', 'app:accounting'],
+            accountTariffSlots: $slots,
             accountTariffFeatures: ['ai.mcp.enabled', 'aifina.core.enabled'],
             userAppSeats: $seats,
             activeRoleCapabilities: ['ai.mcp.discover', 'treasury.calendar.read'],

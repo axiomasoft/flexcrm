@@ -7,6 +7,8 @@ namespace FlexCrm\Modules\McpHub\Application\Queries;
 use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\McpHub\Application\Services\AifinaFederationResponseVerifier;
+use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
@@ -74,7 +76,7 @@ final readonly class InvokeDelegatedToolQuery
     #[\NoDiscard]
     public function execute(InvokeDelegatedToolInput $input, OperationContext $ctx): InvokeDelegatedToolOutput
     {
-        $scope = $this->resolveScope($ctx);
+        $scope = $this->resolveScope($ctx, $input->toolName);
         $nowNs = $this->monotonicClock !== null ? (int) ($this->monotonicClock)() : (int) hrtime(true);
 
         return $this->executeWithScope($input, $scope, $ctx->deadlineMonotonicNs, max(0, $nowNs));
@@ -123,7 +125,7 @@ final readonly class InvokeDelegatedToolQuery
         );
     }
 
-    private function resolveScope(OperationContext $ctx): FlexMcpScopeContext
+    private function resolveScope(OperationContext $ctx, string $targetToolName): FlexMcpScopeContext
     {
         if ($this->scopeResolver === null) {
             throw new DomainProblem(
@@ -134,6 +136,21 @@ final readonly class InvokeDelegatedToolQuery
             );
         }
 
+        if (($targetToolName === AifinaFederationResponseVerifier::F01_REMOTE_NAME
+                || isset(CanonicalToolRegistry::AIFINA_FEDERATION_TOOL_NAME_MAP[$targetToolName])
+                || str_starts_with($targetToolName, 'aifina_'))
+            && ! $ctx->hasLicensedAppSlot('app:accounting')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.tariff_required',
+                detail: sprintf(
+                    'OperationContext lacks verified licensed app slot "app:accounting" required for delegated tool "%s" (fail-closed S11).',
+                    $targetToolName,
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
         $scope = ($this->scopeResolver)($ctx);
         if ($ctx->activeCompanyId === null
             || $ctx->activeRoleId === null
@@ -141,11 +158,13 @@ final readonly class InvokeDelegatedToolQuery
             || $scope->companyId !== $ctx->activeCompanyId->value
             || ! in_array($scope->companyId, $ctx->visibleCompanyIds, true)
             || $scope->actorId !== $ctx->actorUserId->value
-            || $scope->activeRoleId !== $ctx->activeRoleId->value) {
+            || $scope->activeRoleId !== $ctx->activeRoleId->value
+            || $scope->policyEpoch !== $ctx->policyEpoch
+            || array_diff($scope->accountTariffSlots, $ctx->licensedAppSlots) !== []) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'mcp.scope_context_mismatch',
-                detail: 'Resolved FlexMcpScopeContext does not match OperationContext boundary identity (account, active company, visible companies, actor, and active role).',
+                detail: 'Resolved FlexMcpScopeContext does not match OperationContext boundary identity, policy epoch, or verified licensed app slots.',
                 httpStatusOverride: 403,
             );
         }

@@ -174,6 +174,15 @@ final readonly class AifinaFederationGetDealSettlementStatusQuery
             );
         }
 
+        if (! $ctx->hasLicensedAppSlot('app:accounting')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'entitlements.tariff_required',
+                detail: 'OperationContext lacks verified licensed app slot "app:accounting" required for F01 execution (fail-closed S11).',
+                httpStatusOverride: 403,
+            );
+        }
+
         $scope = ($this->scopeResolver)($ctx);
         if ($ctx->activeCompanyId === null
             || $ctx->activeRoleId === null
@@ -181,11 +190,13 @@ final readonly class AifinaFederationGetDealSettlementStatusQuery
             || $scope->companyId !== $ctx->activeCompanyId->value
             || ! in_array($scope->companyId, $ctx->visibleCompanyIds, true)
             || $scope->actorId !== $ctx->actorUserId->value
-            || $scope->activeRoleId !== $ctx->activeRoleId->value) {
+            || $scope->activeRoleId !== $ctx->activeRoleId->value
+            || $scope->policyEpoch !== $ctx->policyEpoch
+            || array_diff($scope->accountTariffSlots, $ctx->licensedAppSlots) !== []) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'mcp.scope_context_mismatch',
-                detail: 'Resolved FlexMcpScopeContext does not match OperationContext boundary identity (account, active company, visible companies, actor, and active role).',
+                detail: 'Resolved FlexMcpScopeContext does not match OperationContext boundary identity, policy epoch, or verified licensed app slots.',
                 httpStatusOverride: 403,
             );
         }

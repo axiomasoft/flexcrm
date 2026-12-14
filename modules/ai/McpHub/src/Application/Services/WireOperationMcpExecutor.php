@@ -313,8 +313,15 @@ final readonly class WireOperationMcpExecutor
         // W9 / S11 recursive boundary & zero-float check on raw arguments
         DynamicToolsetCatalog::assertBoundaryFreeRecursive($rawArguments, '$');
 
-        // S03 monotonic WireDeadlineBudget >= 201ms
-        $remainingBudgetMs = $this->assertWireDeadlineBudget($deadlineMonotonicNs, $nowMonotonicNs);
+        // S03 monotonic WireDeadlineBudget >= 201ms (route F01 deadline exhaustion through ReadOnly -> Unknown)
+        $f01TimeoutToolName = $this->resolveF01TimeoutClassificationToolName($toolName, $descriptor, $rawArguments);
+        $remainingBudgetMs = $this->computeRemainingBudgetMs(
+            $deadlineMonotonicNs,
+            $nowMonotonicNs,
+            $entryClockNs,
+            $f01TimeoutToolName !== null,
+            $f01TimeoutToolName ?? $toolName,
+        );
 
         // Built-in Pinned Meta-Tools handled in-process
         if (in_array($toolName, [
@@ -940,6 +947,16 @@ final readonly class WireOperationMcpExecutor
         }
 
         if ($isLockAnchored) {
+            // M2 (S03): Enforce absolute deadline expiry immediately after Proxyma returns
+            // (201ms minimum applies to starting a remote hop; absolute expiry governs accepting a completed response).
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
+            );
+
             if (array_key_exists('timed_out', $remoteResponse)) {
                 if (! is_bool($remoteResponse['timed_out'])) {
                     throw new DomainProblem(
@@ -970,6 +987,15 @@ final readonly class WireOperationMcpExecutor
                 httpStatus: $httpStatus,
                 tenantDealOwnershipVerifier: static fn (string $orgId, string $dealUuid): bool => hash_equals($expectedOrgId, $orgId)
                     && hash_equals($expectedDealUuid, $dealUuid),
+            );
+
+            // M2 (S03): Re-verify absolute deadline expiry immediately before releasing the verified result.
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
             );
 
             // Step 8: Pass strictly JCS(structuredContent) to the LLM (NEVER both structuredContent and content!).
@@ -1012,6 +1038,45 @@ final readonly class WireOperationMcpExecutor
     private function resolveAifinaFederationVerifier(): AifinaFederationResponseVerifier
     {
         return $this->aifinaFederationVerifier ?? AifinaFederationResponseVerifier::fromDefaultLockFile($this->jcs);
+    }
+
+    /**
+     * @param array<string, mixed> $descriptor
+     * @param array<string, mixed> $rawArguments
+     */
+    private function resolveF01TimeoutClassificationToolName(
+        string $toolName,
+        array $descriptor,
+        array $rawArguments,
+    ): ?string {
+        if ($this->isLockAnchoredFederatedTool($toolName, $descriptor)) {
+            return $toolName;
+        }
+
+        if ($toolName === 'mcp_invoke_tool') {
+            $delegatedTarget = $rawArguments['tool_name'] ?? null;
+            if (is_string($delegatedTarget) && $delegatedTarget !== '' && $this->isLockAnchoredFederatedTool($delegatedTarget)) {
+                return $delegatedTarget;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $descriptor
+     */
+    private function isLockAnchoredFederatedTool(string $toolName, array $descriptor = []): bool
+    {
+        if ($this->isMandatoryFederatedLockTool($toolName, $descriptor)) {
+            return true;
+        }
+
+        if (($descriptor['owner_cell'] ?? '') !== 'federated' && ! str_starts_with($toolName, 'aifina_')) {
+            return false;
+        }
+
+        return $this->resolveAifinaFederationVerifier()->hasLockedTool($toolName);
     }
 
     /**
@@ -1238,6 +1303,31 @@ final readonly class WireOperationMcpExecutor
         try {
             return $this->assertWireDeadlineBudget($deadlineMonotonicNs, $effectiveNowNs);
         } catch (DomainProblem $problem) {
+            if ($classifyAsF01ReadOnlyTimeout) {
+                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+            }
+
+            throw $problem;
+        }
+    }
+
+    private function assertAbsoluteDeadlineNotExpired(
+        int $deadlineMonotonicNs,
+        int $initialNowMonotonicNs,
+        int $entryClockNs,
+        bool $classifyAsF01ReadOnlyTimeout = false,
+        string $toolName = '',
+    ): void {
+        $elapsedNs = max(0, $this->readMonotonicNs() - $entryClockNs);
+        $effectiveNowNs = $initialNowMonotonicNs + $elapsedNs;
+
+        if ($effectiveNowNs >= $deadlineMonotonicNs) {
+            $problem = new DomainProblem(
+                category: ProblemCategory::Timeout,
+                errorCode: 'wire.deadline_exceeded',
+                detail: 'Absolute monotonic WireDeadlineBudget expired before response completion (S03).',
+                httpStatusOverride: 504,
+            );
             if ($classifyAsF01ReadOnlyTimeout) {
                 $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
             }

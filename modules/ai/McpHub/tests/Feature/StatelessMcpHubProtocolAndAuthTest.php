@@ -846,6 +846,73 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
         self::assertCount(1, $body['result']['content']);
         self::assertSame('text', $body['result']['content'][0]['type']);
         self::assertSame($goldenCanonicalText, $body['result']['content'][0]['text']);
+
+        // M2: Pre-executor HTTP auth delay consuming 600ms of a 500ms budget MUST reject with HTTP 504 ReadOnly -> Unknown (0 descriptor/proxy calls)
+        $clockNs = 1_000_000_000;
+        $descriptorCalls = 0;
+        $proxyCalls = 0;
+        $clockFn = static function () use (&$clockNs): int {
+            return $clockNs;
+        };
+        $timedExecutor = new WireOperationMcpExecutor(
+            catalog: $catalog,
+            proxymaAifinaInvoker: static function () use (&$proxyCalls, $goldenRawBody): array {
+                ++$proxyCalls;
+
+                return ['http_status' => 200, 'raw_body' => $goldenRawBody];
+            },
+            rfc8707AudienceTokenIssuer: static fn (): string => 'sibling_jwt:http_f01_timed',
+            liveAifinaSchemaProvider: static function () use (&$descriptorCalls, $liveDescriptorJson): string {
+                ++$descriptorCalls;
+
+                return $liveDescriptorJson;
+            },
+            proxymaHmacSecret: 'http-f01-hmac-secret-32-bytes-min',
+            aifinaTenantOrgResolver: static fn (): string => $goldenOrgId,
+            aifinaDealOwnershipChecker: static fn ($scope, string $dealUuid): bool => $dealUuid === $goldenDealUuid,
+            monotonicClockNs: $clockFn,
+        );
+        $slowAuthenticator = new FlexMcpScopeAuthenticator(
+            allowedOrigins: ['https://app.flexcrm.ru'],
+            centralEd25519PublicKeys: ['central-v1' => $this->centralPublicKey],
+            oauthEd25519PublicKeys: ['oauth-v1' => $this->oauthPublicKey],
+            redisAuthzEpochReader: static function () use (&$clockNs): array {
+                $clockNs += 600_000_000; // 600ms consumed before executor dispatch
+
+                return ['pol' => 1, 'rev' => 1, 'rol' => 1, 'seat' => 1];
+            },
+            clockUnix: static fn (): int => self::FIXED_NOW,
+        );
+        $timedController = new McpStreamableHttpController(
+            authenticator: $slowAuthenticator,
+            catalog: $catalog,
+            executor: $timedExecutor,
+            monotonicClockNs: $clockFn,
+        );
+        $expiredResp = $timedController->handleRaw(
+            requestUri: '/mcp',
+            headers: [
+                'Origin' => 'https://app.flexcrm.ru',
+                'FlexCrm-Assertion' => $this->makeAssertion(withFullEpochs: true, includeAccountingClaims: true),
+                'FlexCrm-Deadline-Remaining-Ms' => '500',
+            ],
+            rawBody: json_encode([
+                'jsonrpc' => '2.0',
+                'id' => 100,
+                'method' => 'tools/call',
+                'params' => [
+                    'name' => 'aifina_federation_get_deal_settlement_status',
+                    'arguments' => ['dealUuid' => $goldenDealUuid],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(504, $expiredResp->getStatusCode());
+        $expiredBody = json_decode((string) $expiredResp->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        self::assertSame('aifina.f01_readonly_timeout_unknown', $expiredBody['error_code']);
+        self::assertSame('ReadOnly -> Unknown', $expiredBody['error']['data']['outcome_classification'] ?? null);
+        self::assertTrue($expiredBody['error']['data']['retryable'] ?? false);
+        self::assertSame(0, $descriptorCalls);
+        self::assertSame(0, $proxyCalls);
     }
 
     /**

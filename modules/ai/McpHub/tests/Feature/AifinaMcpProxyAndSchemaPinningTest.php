@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\McpHub\Tests\Feature;
 
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Modules\McpHub\Application\Actions\AifinaCreatePaymentDraftAction;
@@ -578,7 +579,7 @@ final class AifinaMcpProxyAndSchemaPinningTest extends TestCase
             self::assertSame('mcp.scope_context_required', $problem->errorCode);
         }
 
-        // Expired monotonic deadline (< 201ms remaining) -> 504 wire.deadline_exceeded
+        // Expired monotonic deadline (< 201ms remaining) on F01 -> 504 aifina.f01_readonly_timeout_unknown (ReadOnly -> Unknown)
         $scope = $this->makeAccountingScope(hasPersonalSeat: true);
         $queryWithExpiredClock = new AifinaFederationGetDealSettlementStatusQuery(
             executor: $executor,
@@ -590,7 +591,10 @@ final class AifinaMcpProxyAndSchemaPinningTest extends TestCase
             self::fail('Expected expired monotonic deadline (< 201ms) to fail closed.');
         } catch (DomainProblem $problem) {
             self::assertSame(504, $problem->httpStatus());
-            self::assertSame('wire.deadline_exceeded', $problem->errorCode);
+            self::assertSame(ProblemCategory::Timeout, $problem->category);
+            self::assertSame('aifina.f01_readonly_timeout_unknown', $problem->errorCode);
+            self::assertSame('ReadOnly -> Unknown', $problem->context['outcome_classification'] ?? null);
+            self::assertTrue($problem->context['retryable'] ?? false);
         }
     }
 

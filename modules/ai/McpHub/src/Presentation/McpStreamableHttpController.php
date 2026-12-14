@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Presentation;
 
+use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
@@ -50,11 +51,15 @@ final readonly class McpStreamableHttpController
 {
     public const int DISCOVER_CACHE_TTL_MS = 30_000;
 
+    /**
+     * @param ?Closure(): int $monotonicClockNs Optional monotonic nanosecond clock source for pre-dispatch deadline accounting (`S03`)
+     */
     public function __construct(
         private FlexMcpScopeAuthenticator $authenticator,
         private DynamicToolsetCatalog $catalog,
         private WireOperationMcpExecutor $executor,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+        private ?Closure $monotonicClockNs = null,
     ) {}
 
     public function rejectGetWith405(?Request $request = null): Response
@@ -80,11 +85,14 @@ final readonly class McpStreamableHttpController
 
     public function handlePost(Request $request): Response
     {
-        return $this->handleRaw(
+        $startedNs = $this->readMonotonicNs();
+
+        return $this->handleRawInternal(
             requestUri: $request->getRequestUri(),
             headers: $request->headers->all(),
             rawBody: (string) $request->getContent(),
-            startedMonotonicNs: (int) hrtime(true),
+            startedMonotonicNs: $startedNs,
+            entryClockNs: $startedNs,
         );
     }
 
@@ -100,7 +108,28 @@ final readonly class McpStreamableHttpController
         string $rawBody,
         ?int $startedMonotonicNs = null,
     ): Response {
-        $startedNs = $startedMonotonicNs ?? (int) hrtime(true);
+        $entryClockNs = $this->readMonotonicNs();
+
+        return $this->handleRawInternal(
+            requestUri: $requestUri,
+            headers: $headers,
+            rawBody: $rawBody,
+            startedMonotonicNs: $startedMonotonicNs ?? $entryClockNs,
+            entryClockNs: $entryClockNs,
+        );
+    }
+
+    /**
+     * @param array<string, string|list<string>|null> $headers
+     */
+    private function handleRawInternal(
+        string $requestUri,
+        array $headers,
+        string $rawBody,
+        int $startedMonotonicNs,
+        int $entryClockNs,
+    ): Response {
+        $startedNs = $startedMonotonicNs;
         $envelopeId = null;
 
         try {
@@ -141,7 +170,7 @@ final readonly class McpStreamableHttpController
                 );
             }
 
-            $result = $this->dispatchViaStatelessMcpServer($scope, $envelope, $headers, $startedNs);
+            $result = $this->dispatchViaStatelessMcpServer($scope, $envelope, $headers, $startedNs, $entryClockNs);
 
             return $this->jsonRpcSuccessResponse($envelope->id, $envelope->protocolVersion, $result);
         } catch (DomainProblem $problem) {
@@ -167,6 +196,7 @@ final readonly class McpStreamableHttpController
         McpEnvelopeContext $envelope,
         array $headers,
         int $startedNs,
+        int $entryClockNs,
     ): array {
         $transportHeaders = self::flattenHeadersForUpstream($headers);
 
@@ -174,7 +204,7 @@ final readonly class McpStreamableHttpController
             'initialize' => $this->handleInitialize($scope, $envelope, $transportHeaders),
             'server/discover' => $this->handleDiscover($scope, $envelope, $transportHeaders),
             'tools/list' => $this->handleToolsList($scope, $envelope, $transportHeaders),
-            'tools/call' => $this->handleToolsCall($scope, $envelope, $transportHeaders, $startedNs),
+            'tools/call' => $this->handleToolsCall($scope, $envelope, $transportHeaders, $startedNs, $entryClockNs),
             default => $this->dispatchUnsupportedViaUpstream($scope, $envelope, $transportHeaders),
         };
     }
@@ -294,6 +324,7 @@ final readonly class McpStreamableHttpController
         McpEnvelopeContext $envelope,
         array $transportHeaders,
         int $startedNs,
+        int $entryClockNs,
     ): array {
         $toolName = $envelope->params['name'] ?? null;
         if (! is_string($toolName) || preg_match(CanonicalToolRegistry::TOOL_NAME_PATTERN, $toolName) !== 1) {
@@ -346,16 +377,18 @@ final readonly class McpStreamableHttpController
                 $toolName,
                 $deadlineNs,
                 $startedNs,
+                $entryClockNs,
                 $approvalTicket,
                 $explicitTaintAck,
                 &$capturedOutcome,
             ): array {
+                $dispatchNowNs = $this->currentMonotonicNs($startedNs, $entryClockNs);
                 $capturedOutcome = $executor->execute(
                     scope: $scope,
                     toolName: $toolName,
                     rawArguments: $validatedArgs,
                     deadlineMonotonicNs: $deadlineNs,
-                    nowMonotonicNs: $startedNs,
+                    nowMonotonicNs: $dispatchNowNs,
                     approvalTicket: $approvalTicket,
                     explicitTaintAck: $explicitTaintAck,
                 );
@@ -704,6 +737,22 @@ final readonly class McpStreamableHttpController
         }
 
         return $ulid;
+    }
+
+    private function readMonotonicNs(): int
+    {
+        return $this->monotonicClockNs !== null ? (int) ($this->monotonicClockNs)() : (int) hrtime(true);
+    }
+
+    private function currentMonotonicNs(int $startedNs, int $entryClockNs): int
+    {
+        $nowClockNs = $this->readMonotonicNs();
+        $elapsedNs = max(0, $nowClockNs - $entryClockNs);
+        if ($this->monotonicClockNs !== null) {
+            return max($startedNs + $elapsedNs, $nowClockNs);
+        }
+
+        return $startedNs + $elapsedNs;
     }
 
     /**
