@@ -305,7 +305,20 @@ final readonly class WireOperationMcpExecutor
         );
 
         // Live {authz:<account_id>} epoch check
-        $this->catalog->assertLiveScopeFresh($scope);
+        $earlyF01TimeoutToolName = $this->resolveF01TimeoutClassificationToolName($toolName, [], $rawArguments);
+        if ($earlyF01TimeoutToolName !== null) {
+            $this->runF01PreparationCallback(
+                function () use ($scope): void {
+                    $this->catalog->assertLiveScopeFresh($scope);
+                },
+                $earlyF01TimeoutToolName,
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+            );
+        } else {
+            $this->catalog->assertLiveScopeFresh($scope);
+        }
 
         // 5D Narrowing authorization (D1..D4)
         $descriptor = $this->catalog->authorizeToolCall($scope, $toolName);
@@ -436,11 +449,23 @@ final readonly class WireOperationMcpExecutor
 
         if ($isFederated) {
             // Mask outbound arguments ONLY for external federated egress outside FlexCRM's 152-FZ boundary
-            $outboundArguments = $this->maskWithTx0Check(
-                $scope,
-                $outboundArguments,
-                'S04 Violation: PiiMasker left an open tenant transaction before external federated MCP egress.',
-            );
+            $outboundArguments = $f01TimeoutToolName !== null
+                ? $this->runF01PreparationCallback(
+                    fn (): array => $this->maskWithTx0Check(
+                        $scope,
+                        $outboundArguments,
+                        'S04 Violation: PiiMasker left an open tenant transaction before external federated MCP egress.',
+                    ),
+                    $f01TimeoutToolName,
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                )
+                : $this->maskWithTx0Check(
+                    $scope,
+                    $outboundArguments,
+                    'S04 Violation: PiiMasker left an open tenant transaction before external federated MCP egress.',
+                );
 
             return $this->executeAifinaProxy(
                 $scope,
@@ -665,6 +690,10 @@ final readonly class WireOperationMcpExecutor
 
         $expectedOrgId = '';
         $expectedDealUuid = '';
+        /** @var ?Closure(FlexMcpScopeContext): ?string $tenantOrgResolver */
+        $tenantOrgResolver = null;
+        /** @var ?Closure(FlexMcpScopeContext, string): bool $dealOwnershipChecker */
+        $dealOwnershipChecker = null;
         if ($isLockAnchored) {
             if (trim($scope->companyId) === '' || trim($scope->activeRoleId) === '') {
                 throw new DomainProblem(
@@ -733,7 +762,24 @@ final readonly class WireOperationMcpExecutor
                     httpStatusOverride: 503,
                 );
             }
-            $resolvedOrgId = ($this->aifinaTenantOrgResolver)($scope);
+            $tenantOrgResolver = $this->aifinaTenantOrgResolver;
+            $resolvedOrgId = $this->runF01PreparationCallback(
+                static fn (): mixed => $tenantOrgResolver($scope),
+                $toolName,
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                wrapGenericAsUnavailableCode: 'aifina.f01_ownership_verification_unavailable',
+            );
+            if ($resolvedOrgId === null) {
+                $this->assertAbsoluteDeadlineNotExpired(
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                    true,
+                    $toolName,
+                );
+            }
             if (! is_string($resolvedOrgId)
                 || preg_match('/\Aorg_[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $resolvedOrgId) !== 1) {
                 throw new DomainProblem(
@@ -753,7 +799,16 @@ final readonly class WireOperationMcpExecutor
                     httpStatusOverride: 503,
                 );
             }
-            if (($this->aifinaDealOwnershipChecker)($scope, $expectedDealUuid) !== true) {
+            $dealOwnershipChecker = $this->aifinaDealOwnershipChecker;
+            $preEgressOwned = $this->runF01PreparationCallback(
+                static fn (): mixed => $dealOwnershipChecker($scope, $expectedDealUuid),
+                $toolName,
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                wrapGenericAsUnavailableCode: 'aifina.f01_ownership_verification_unavailable',
+            );
+            if ($preEgressOwned !== true) {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,
                     errorCode: 'aifina.f01_deal_tenant_mismatch',
@@ -789,17 +844,47 @@ final readonly class WireOperationMcpExecutor
         try {
             $liveRemote = ($this->liveAifinaSchemaProvider)($toolName, $remainingBudgetMs);
         } catch (DomainProblem $problem) {
-            if ($isLockAnchored && $problem->category === ProblemCategory::Timeout) {
-                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+            if ($isLockAnchored) {
+                if ($problem->category === ProblemCategory::Timeout) {
+                    $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+                }
+                $this->assertAbsoluteDeadlineNotExpired(
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                    true,
+                    $toolName,
+                    $problem,
+                );
             }
 
             throw $problem;
         } catch (Throwable $exception) {
             if ($isLockAnchored) {
+                $this->assertAbsoluteDeadlineNotExpired(
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                    true,
+                    $toolName,
+                    $exception,
+                );
                 $this->throwClassifiedF01TransportFailure($toolName, $exception);
             }
 
             throw $exception;
+        }
+
+        if ($isLockAnchored) {
+            // M2 (S03): Enforce absolute deadline expiry immediately after descriptor acquisition,
+            // including when the provider returns null after exhausting the deadline.
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
+            );
         }
 
         if ($liveRemote === null) {
@@ -833,7 +918,25 @@ final readonly class WireOperationMcpExecutor
             );
         }
 
-        $rfc8707Token = ($this->rfc8707AudienceTokenIssuer)($scope, self::AIFINA_OAUTH_AUDIENCE, self::AIFINA_MCP_RESOURCE);
+        $tokenIssuer = $this->rfc8707AudienceTokenIssuer;
+        $rfc8707Token = $isLockAnchored
+            ? $this->runF01PreparationCallback(
+                static fn (): string => $tokenIssuer($scope, self::AIFINA_OAUTH_AUDIENCE, self::AIFINA_MCP_RESOURCE),
+                $toolName,
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+            )
+            : $tokenIssuer($scope, self::AIFINA_OAUTH_AUDIENCE, self::AIFINA_MCP_RESOURCE);
+        if ($isLockAnchored) {
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
+            );
+        }
         if ($rfc8707Token === '') {
             throw new DomainProblem(
                 category: ProblemCategory::Authentication,
@@ -855,7 +958,16 @@ final readonly class WireOperationMcpExecutor
         $canonicalArgsJson = $this->jcs->canonicalizeValue($arguments, true);
         $hmacPreimage = implode('|', [$scope->accountId, $scope->companyId, $toolName, $canonicalArgsJson]);
         if ($this->proxymaHmacSigner !== null) {
-            $hmacSignature = (string) ($this->proxymaHmacSigner)($hmacPreimage, $scope, $toolName);
+            $hmacSigner = $this->proxymaHmacSigner;
+            $hmacSignature = $isLockAnchored
+                ? $this->runF01PreparationCallback(
+                    static fn (): string => (string) $hmacSigner($hmacPreimage, $scope, $toolName),
+                    $toolName,
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                )
+                : (string) $hmacSigner($hmacPreimage, $scope, $toolName);
         } elseif ($this->proxymaHmacSecret !== null && $this->proxymaHmacSecret !== '') {
             $hmacSignature = hash_hmac('sha256', $hmacPreimage, $this->proxymaHmacSecret);
         } else {
@@ -864,6 +976,16 @@ final readonly class WireOperationMcpExecutor
                 errorCode: 'ai.proxyma_hmac_signer_unavailable',
                 detail: 'Proxyma HMAC-SHA256 secret or signer is not configured for iFina proxy (fail-closed S11).',
                 httpStatusOverride: 503,
+            );
+        }
+
+        if ($isLockAnchored) {
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $nowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
             );
         }
 
@@ -933,13 +1055,31 @@ final readonly class WireOperationMcpExecutor
         try {
             $remoteResponse = ($this->proxymaAifinaInvoker)($proxyEnvelope);
         } catch (DomainProblem $problem) {
-            if ($isLockAnchored && $problem->category === ProblemCategory::Timeout) {
-                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+            if ($isLockAnchored) {
+                if ($problem->category === ProblemCategory::Timeout) {
+                    $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+                }
+                $this->assertAbsoluteDeadlineNotExpired(
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                    true,
+                    $toolName,
+                    $problem,
+                );
             }
 
             throw $problem;
         } catch (Throwable $exception) {
             if ($isLockAnchored) {
+                $this->assertAbsoluteDeadlineNotExpired(
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                    true,
+                    $toolName,
+                    $exception,
+                );
                 $this->throwClassifiedF01TransportFailure($toolName, $exception);
             }
 
@@ -979,14 +1119,72 @@ final readonly class WireOperationMcpExecutor
             $rawJsonBody = $this->extractAuthoritativeRawResponseBody($remoteResponse, $httpStatus, $toolName);
 
             // Steps 0..8: strict fail-closed verification returning strictly ONE canonical JCS(structuredContent) string.
+            // B1 (Step 7): Re-consult authoritative tenant orgId resolver and deal ownership checker
+            // against the verified scope and returned identifiers before releasing the settlement.
             $canonicalJcsJson = $verifier->verifyRawResponse(
                 remoteToolName: $toolName,
                 rawJsonBody: $rawJsonBody,
                 expectedOrgId: $expectedOrgId,
                 expectedDealUuid: $expectedDealUuid,
                 httpStatus: $httpStatus,
-                tenantDealOwnershipVerifier: static fn (string $orgId, string $dealUuid): bool => hash_equals($expectedOrgId, $orgId)
-                    && hash_equals($expectedDealUuid, $dealUuid),
+                tenantDealOwnershipVerifier: function (string $orgId, string $dealUuid) use (
+                    $scope,
+                    $expectedOrgId,
+                    $expectedDealUuid,
+                    $tenantOrgResolver,
+                    $dealOwnershipChecker,
+                    $toolName,
+                    $deadlineMonotonicNs,
+                    $nowMonotonicNs,
+                    $entryClockNs,
+                ): bool {
+                    if ($tenantOrgResolver === null
+                        || $dealOwnershipChecker === null
+                        || ! hash_equals($expectedOrgId, $orgId)
+                        || ! hash_equals($expectedDealUuid, $dealUuid)) {
+                        return false;
+                    }
+
+                    $currentOrgId = $this->runF01PreparationCallback(
+                        static fn (): mixed => $tenantOrgResolver($scope),
+                        $toolName,
+                        $deadlineMonotonicNs,
+                        $nowMonotonicNs,
+                        $entryClockNs,
+                        wrapGenericAsUnavailableCode: 'aifina.f01_ownership_verification_unavailable',
+                    );
+                    if (! is_string($currentOrgId)) {
+                        $this->assertAbsoluteDeadlineNotExpired(
+                            $deadlineMonotonicNs,
+                            $nowMonotonicNs,
+                            $entryClockNs,
+                            true,
+                            $toolName,
+                        );
+
+                        return false;
+                    }
+                    if (preg_match('/\Aorg_[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $currentOrgId) !== 1
+                        || ! hash_equals($currentOrgId, $orgId)) {
+                        return false;
+                    }
+
+                    $stillOwned = $this->runF01PreparationCallback(
+                        static fn (): mixed => $dealOwnershipChecker($scope, $dealUuid),
+                        $toolName,
+                        $deadlineMonotonicNs,
+                        $nowMonotonicNs,
+                        $entryClockNs,
+                        wrapGenericAsUnavailableCode: 'aifina.f01_ownership_verification_unavailable',
+                    );
+
+                    return $stillOwned === true;
+                },
+            );
+
+            // S04: Ensure Step 7 authoritative ownership callbacks did not leave an open transaction.
+            $this->assertZeroTransactionLevel(
+                'S04 Violation: Step 7 ownership verification left an open tenant transaction before releasing F01 result (transactionLevel === 0).',
             );
 
             // M2 (S03): Re-verify absolute deadline expiry immediately before releasing the verified result.
@@ -1270,8 +1468,7 @@ final readonly class WireOperationMcpExecutor
 
     private function throwClassifiedF01TransportFailure(string $toolName, Throwable $exception): never
     {
-        $msg = strtolower($exception->getMessage());
-        if (str_contains($msg, 'timeout') || str_contains($msg, 'timed out')) {
+        if (self::isTimeoutLikeThrowable($exception)) {
             $this->throwF01ReadOnlyTimeoutUnknown($toolName, $exception);
         }
 
@@ -1283,6 +1480,94 @@ final readonly class WireOperationMcpExecutor
             httpStatusOverride: 502,
             previous: $exception,
         );
+    }
+
+    private static function isTimeoutLikeThrowable(Throwable $exception): bool
+    {
+        $cursor = $exception;
+        while ($cursor !== null) {
+            if ($cursor instanceof DomainProblem && $cursor->category === ProblemCategory::Timeout) {
+                return true;
+            }
+            $msg = strtolower($cursor->getMessage());
+            if (str_contains($msg, 'timeout')
+                || str_contains($msg, 'timed out')
+                || str_contains($msg, 'deadline exceeded')
+                || str_contains($msg, 'deadline expired')
+                || str_contains($msg, 'etimedout')
+                || str_contains($msg, 'curl error 28')) {
+                return true;
+            }
+            $cursor = $cursor->getPrevious();
+        }
+
+        return false;
+    }
+
+    /**
+     * Executes an F01 preparation or Step 7 ownership callback with consistent S03/F01 timeout
+     * normalization (`ReadOnly -> Unknown`, 504, `retryable: true`) while preserving genuine
+     * non-timeout failures when the absolute deadline remains valid.
+     *
+     * @template T
+     * @param Closure(): T $callback
+     * @return T
+     */
+    private function runF01PreparationCallback(
+        Closure $callback,
+        string $toolName,
+        int $deadlineMonotonicNs,
+        int $initialNowMonotonicNs,
+        int $entryClockNs,
+        ?string $wrapGenericAsUnavailableCode = null,
+    ): mixed {
+        try {
+            return $callback();
+        } catch (DomainProblem $problem) {
+            if ($problem->category === ProblemCategory::Timeout) {
+                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+            }
+
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $initialNowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
+                $problem,
+            );
+
+            throw $problem;
+        } catch (Throwable $exception) {
+            $this->assertAbsoluteDeadlineNotExpired(
+                $deadlineMonotonicNs,
+                $initialNowMonotonicNs,
+                $entryClockNs,
+                true,
+                $toolName,
+                $exception,
+            );
+
+            if (self::isTimeoutLikeThrowable($exception)) {
+                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $exception);
+            }
+
+            if ($wrapGenericAsUnavailableCode !== null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: $wrapGenericAsUnavailableCode,
+                    detail: sprintf(
+                        'Fail-closed: authoritative F01 verification dependency failed (%s); never substitute zero debt.',
+                        $exception->getMessage(),
+                    ),
+                    context: ['tool_name' => $toolName],
+                    httpStatusOverride: 503,
+                    previous: $exception,
+                );
+            }
+
+            throw $exception;
+        }
     }
 
     private function readMonotonicNs(): int
@@ -1317,6 +1602,7 @@ final readonly class WireOperationMcpExecutor
         int $entryClockNs,
         bool $classifyAsF01ReadOnlyTimeout = false,
         string $toolName = '',
+        ?Throwable $previous = null,
     ): void {
         $elapsedNs = max(0, $this->readMonotonicNs() - $entryClockNs);
         $effectiveNowNs = $initialNowMonotonicNs + $elapsedNs;
@@ -1327,9 +1613,10 @@ final readonly class WireOperationMcpExecutor
                 errorCode: 'wire.deadline_exceeded',
                 detail: 'Absolute monotonic WireDeadlineBudget expired before response completion (S03).',
                 httpStatusOverride: 504,
+                previous: $previous,
             );
             if ($classifyAsF01ReadOnlyTimeout) {
-                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $problem);
+                $this->throwF01ReadOnlyTimeoutUnknown($toolName, $previous ?? $problem);
             }
 
             throw $problem;
