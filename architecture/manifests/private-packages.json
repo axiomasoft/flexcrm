@@ -36,7 +36,7 @@
       "local_path": "~/projects/packages/packman",
       "url": "https://github.com/axiomasoft/packman.git",
       "base_sha": "1732671cdb252f50a0338f83bdc413c1fb407354",
-      "commit": "7e53f854751a6bf778c2dc38e38fc369a7e86463",
+      "commit": "909b7472e57af20eb65e85bbc7434a2c912655bb",
       "token_env": "PACKMAN_TOKEN",
       "consumers": [
         "central",
@@ -144,7 +144,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "d7ef4096ce71f3077250ec616bbf159500b2393b",
+      "tree_sha256": "117b31ce9cf321f817eb772807288f292a538438",
       "branch": "main",
       "worktree_clean": true
     },

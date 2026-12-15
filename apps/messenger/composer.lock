@@ -1194,10 +1194,10 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "39e5726cdc3db0cf0e1a689b346bbdb0bb063724"
+                "reference": "14c9a8019686a23a5385b9c0ed865aba093bcc4b"
             },
             "require": {
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1282,7 +1282,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "e0fd59254ab7a56f49b0f42ca149567a62c3f9b7"
+                "reference": "6991d45707a510c21d9a84e155be067db013726d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1290,7 +1290,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "psr/clock": "^1.0"
             },
             "suggest": {
@@ -1348,7 +1348,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "b944e5dfd0925f94117737c69d0f36e5e0e59349"
+                "reference": "6c92e86de25f6eb81eaaf2c756078591741156be"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1356,7 +1356,7 @@
                 "illuminate/container": "^12.0|^13.0",
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "conflict": {
                 "axiomasoft/packman-schema": "<0.1.1"
@@ -1415,7 +1415,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "eac530cc3ac1996625b0ea818ff77ab8fea53b5f"
+                "reference": "f208a982db90d5cb4ecf93ffe88c90a17934a70a"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1423,7 +1423,7 @@
                 "illuminate/contracts": "^12.0|^13.0",
                 "illuminate/database": "^12.0|^13.0",
                 "illuminate/support": "^12.0|^13.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "psr/clock": "^1.0"
             },
             "type": "library",
@@ -1477,7 +1477,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/core",
-                "reference": "b2fa852bbc5d5c9c1476483e4d5c8820820e09fd"
+                "reference": "1e746af217b2aea2913ae304f1475e0724bda842"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1508,7 +1508,10 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\": "src/"
-                }
+                },
+                "files": [
+                    "src/aliases.php"
+                ]
             },
             "license": [
                 "MIT"
@@ -1525,11 +1528,11 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/laravel",
-                "reference": "dd43101a52b6174005758cd8a413e539cda7f439"
+                "reference": "5cf235344a9151e090708145b1f6da702bdbc4f0"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/tenant": "self.version",
+                "axiomasoft/tenant": "^1.0",
                 "ext-intl": "*",
                 "ext-posix": "*",
                 "illuminate/cache": "^12.0 || ^13.0",
@@ -1576,7 +1579,10 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\Laravel\\": "src/"
-                }
+                },
+                "files": [
+                    "src/aliases.php"
+                ]
             },
             "license": [
                 "MIT"
@@ -4648,7 +4654,8 @@
                 "issues": "https://github.com/php-fig/clock/issues",
                 "source": "https://github.com/php-fig/clock/tree/1.0.0"
             },
-            "time": "2022-11-25T14:36:26+00:00"
+            "time": "2022-11-25T14:36:26+00:00",
+            "published-time": "2022-11-25T14:59:22+00:00"
         },
         {
             "name": "psr/container",
