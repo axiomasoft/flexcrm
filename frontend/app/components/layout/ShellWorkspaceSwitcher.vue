@@ -2,7 +2,7 @@
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NDropdown, type DropdownOption, useMessage } from 'naive-ui'
+import { FxDropdown, type DropdownOption, useMessage } from '~/components/ui/controls'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import { useSessionStore } from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
@@ -81,7 +81,7 @@ async function handleSelect(key: string | number) {
 </script>
 
 <template>
-  <NDropdown trigger="click" placement="bottom-start" :options="options" @select="handleSelect">
+  <FxDropdown trigger="click" placement="bottom-start" :options="options" @select="handleSelect">
     <FxButton
       text
       class="fx-ws-switcher"
@@ -97,7 +97,7 @@ async function handleSelect(key: string | number) {
       </span>
       <FxIcon v-if="!collapsed" name="chevron-down" :size="14" class="fx-ws-switcher__arrow" />
     </FxButton>
-  </NDropdown>
+  </FxDropdown>
 </template>
 
 <style scoped lang="scss">

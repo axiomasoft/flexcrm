@@ -1,34 +1,36 @@
 <script setup lang="ts">
 import {
-  NForm,
-  NFormItem,
-  NInput,
-  NSelect,
-  NFlex,
-  NButton,
-  NAlert,
-  NCard,
-  NTag,
-  NTable,
-  NText,
-  NCheckbox,
-  NEmpty,
-  NSwitch,
-  NDivider,
-} from 'naive-ui'
+  FxForm,
+  FxFormItem,
+  FxTextField,
+  FxSelect,
+  FxFlex,
+  FxCard,
+  FxTag,
+  FxTable,
+  FxText,
+  FxCheckbox,
+  FxEmpty,
+  FxSwitch,
+  FxDivider,
+} from '~/components/ui/controls'
+import FxAlert from '~/components/ui/FxAlert.vue'
+import FxButton from '~/components/ui/FxButton.vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { computed, ref, reactive } from 'vue'
+import { useListRoute } from '~/composables/useListRoute'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { useShellStore } from '~/stores/shell.store'
 const props = defineProps<{ access?: boolean }>()
 const shell = useShellStore()
-const { api, state, run, can, busy, error, refresh, name } = useWorkspace()
+const { api, state, run, can, busy, error, refresh, name } = useWorkspace({ view: 'team' })
 const modal = ref<'employee' | 'department' | 'assignment' | 'members'>()
 const visible = ref(false)
 const user = ref(''),
   department = ref(''),
   parent = ref<string | null>(null),
-  selected = ref(''),
-  search = ref('')
+  selected = ref('')
+const { search } = useListRoute()
 const form = reactive({ name: '', email: '', password: '', operation: '' })
 const role = ref('')
 const rights = reactive({
@@ -37,11 +39,32 @@ const rights = reactive({
   all_projects: false,
   task_submit: true,
 })
-const rolesFor = (id: string) => state.value?.assignments.filter((a) => a.user_id === id) ?? []
+const index = computed(() => {
+  const data = state.value
+  const departments = new Map<string, string[]>()
+  const projects = new Map<string, number>()
+  for (const d of data?.departments ?? []) {
+    for (const id of d.members) {
+      if (!departments.has(id)) departments.set(id, [])
+      departments.get(id)!.push(d.name)
+    }
+  }
+  for (const p of data?.projects ?? []) {
+    for (const id of p.members) projects.set(id, (projects.get(id) ?? 0) + 1)
+  }
+  return {
+    departments,
+    projects,
+    names: new Map(data?.departments.map((d) => [d.id, d.name])),
+    roles: new Set(data?.roles.map((r) => r.id)),
+    assignments: Map.groupBy(data?.assignments ?? [], (a) => a.user_id),
+  }
+})
+const rolesFor = (id: string) => index.value.assignments.get(id) ?? []
 const editable = (id: string) =>
   id !== state.value?.actor &&
   can('access.assignments.manage') &&
-  rolesFor(id).every((a) => state.value?.roles.some((r) => r.id === a.role_id))
+  rolesFor(id).every((a) => index.value.roles.has(a.role_id))
 const employees = computed(() =>
   state.value?.users.filter((u) =>
     u.name.toLowerCase().includes(search.value.trim().toLowerCase()),
@@ -54,8 +77,21 @@ function addToDepartment(id: string) {
   modal.value = 'members'
   visible.value = true
 }
+let savedRights = ''
+function mayDiscard() {
+  if (!visible.value) return true
+  if (busy.value) return false
+  const modified =
+    modal.value === 'assignment'
+      ? JSON.stringify(rights) !== savedRights
+      : Boolean(
+          form.name.trim() || form.email.trim() || form.password || user.value || parent.value,
+        )
+  return !modified || window.confirm('Закрыть форму без сохранения изменений?')
+}
+onBeforeRouteLeave(mayDiscard)
 function close() {
-  visible.value = false
+  if (mayDiscard()) visible.value = false
 }
 function clearForm() {
   modal.value = undefined
@@ -77,6 +113,7 @@ function edit(id: string, roleId: string) {
   rights.chat_write = value?.chat_write ?? true
   rights.task_submit = value?.task_submit ?? true
   rights.disk_write = value?.disk_write ?? false
+  savedRights = JSON.stringify(rights)
   modal.value = 'assignment'
   visible.value = true
 }
@@ -131,8 +168,8 @@ function save(enabled = true) {
         })
         break
     }
-    close()
-    await refresh()
+    visible.value = false
+    await refresh('access')
   })
 }
 </script>
@@ -151,19 +188,18 @@ function save(enabled = true) {
       >
       <FxSearchInput v-model="search" placeholder="Найти сотрудника" />
     </header>
-    <NAlert v-if="error && !modal" type="error" role="alert">{{ error }}</NAlert>
+    <FxAlert v-if="error && !modal" type="error" role="alert">{{ error }}</FxAlert>
     <div class="stack">
       <div v-if="!props.access" class="cols">
-        <NCard v-for="d in state?.departments" :key="d.id"
-          ><NFlex vertical>
+        <FxCard v-for="d in state?.departments" :key="d.id"
+          ><FxFlex vertical>
             <small>{{
-              state?.departments.find((p) => p.id === d.parent_id)?.name ||
-              shell.bootstrap?.context.company_name
+              index.names.get(d.parent_id ?? '') || shell.bootstrap?.context.company_name
             }}</small>
             <div class="row">
               <span class="round"><FxIcon name="building" /></span>
               <h2 class="wide">{{ d.name }}</h2>
-              <NButton
+              <FxButton
                 quaternary
                 circle
                 v-if="can('org.departments.manage')"
@@ -171,20 +207,20 @@ function save(enabled = true) {
                 @click="addToDepartment(d.id)"
               >
                 <FxIcon name="plus" />
-              </NButton>
+              </FxButton>
             </div>
             <p v-for="id in d.members" :key="id">{{ name(id) }}</p>
             <small v-if="!d.members.length">Нет сотрудников</small>
-          </NFlex></NCard
+          </FxFlex></FxCard
         >
       </div>
       <div v-else class="surface pad stack">
         <div class="row">
           <FxIcon name="shield" />
           <h3>{{ shell.bootstrap?.context.active_role_name }}</h3>
-          <NTag type="info" round>{{
+          <FxTag type="info" round>{{
             state?.all_projects ? 'Все проекты' : 'Только свои проекты'
-          }}</NTag>
+          }}</FxTag>
         </div>
         <p>
           Права действуют для активной роли. Доступ к отдельному проекту можно назначить в
@@ -192,7 +228,7 @@ function save(enabled = true) {
         </p>
       </div>
       <div class="surface scroll">
-        <NTable :bordered="false" style="white-space: nowrap">
+        <FxTable :bordered="false" style="white-space: nowrap">
           <thead>
             <tr>
               <th>Сотрудник</th>
@@ -211,18 +247,13 @@ function save(enabled = true) {
                 </div>
               </td>
               <td>
-                {{
-                  state?.departments
-                    .filter((d) => d.members.includes(u.id))
-                    .map((d) => d.name)
-                    .join(', ') || '—'
-                }}
+                {{ index.departments.get(u.id)?.join(', ') || '—' }}
               </td>
               <td>
                 <div class="row">
-                  <NTag v-for="r in rolesFor(u.id)" :key="r.id" type="info" size="small" round>{{
+                  <FxTag v-for="r in rolesFor(u.id)" :key="r.id" type="info" size="small" round>{{
                     r.name
-                  }}</NTag>
+                  }}</FxTag>
                 </div>
               </td>
               <td>
@@ -231,23 +262,23 @@ function save(enabled = true) {
                     (r) => r.all_projects || ['company_admin', 'company_owner'].includes(r.code),
                   )
                     ? 'Все'
-                    : state?.projects.filter((p) => p.members.includes(u.id)).length
+                    : (index.projects.get(u.id) ?? 0)
                 }}
               </td>
               <td v-if="props.access">
-                <NButton
+                <FxButton
                   text
                   type="primary"
                   v-if="editable(u.id)"
                   @click="edit(u.id, rolesFor(u.id)[0]?.role_id || '')"
                 >
-                  Настроить</NButton
+                  Настроить</FxButton
                 ><small v-else>Защищённая запись</small>
               </td>
             </tr>
           </tbody>
-        </NTable>
-        <NEmpty
+        </FxTable>
+        <FxEmpty
           v-if="!employees?.length"
           class="empty"
           :description="state ? 'Сотрудники не найдены' : 'Загрузка…'"
@@ -269,19 +300,19 @@ function save(enabled = true) {
       @close="close"
       @after-leave="clearForm"
     >
-      <NForm :disabled="busy" @submit.prevent="save()">
+      <FxForm :disabled="busy" @submit.prevent="save()">
         <template v-if="modal === 'employee'">
-          <NFormItem label="Имя и фамилия" required>
-            <NInput
+          <FxFormItem label="Имя и фамилия" required>
+            <FxTextField
               v-model:value="form.name"
               autofocus
               placeholder="Анна Петрова"
               :input-props="{ 'aria-label': 'Имя и фамилия' }"
               :maxlength="140"
             />
-          </NFormItem>
-          <NFormItem label="Электронная почта" required>
-            <NInput
+          </FxFormItem>
+          <FxFormItem label="Электронная почта" required>
+            <FxTextField
               v-model:value="form.email"
               placeholder="name@company.ru"
               :input-props="{
@@ -292,9 +323,9 @@ function save(enabled = true) {
               }"
               :maxlength="254"
             />
-          </NFormItem>
-          <NFormItem label="Пароль для локального входа" required>
-            <NInput
+          </FxFormItem>
+          <FxFormItem label="Пароль для локального входа" required>
+            <FxTextField
               v-model:value="form.password"
               type="password"
               show-password-on="click"
@@ -305,34 +336,34 @@ function save(enabled = true) {
               placeholder="От 12 символов"
               :maxlength="120"
             />
-          </NFormItem>
-          <NText depth="3"
+          </FxFormItem>
+          <FxText depth="3"
             >Будет создана локальная учётная запись с ролью «Сотрудник». Письмо не
-            отправляется.</NText
+            отправляется.</FxText
           >
         </template>
         <template v-else-if="modal === 'department'">
-          <NFormItem label="Название отдела" required>
-            <NInput
+          <FxFormItem label="Название отдела" required>
+            <FxTextField
               v-model:value="form.name"
               autofocus
               :input-props="{ 'aria-label': 'Название отдела' }"
               placeholder="Например, отдел продаж"
               :maxlength="120"
             />
-          </NFormItem>
-          <NFormItem label="Родительский отдел"
-            ><NSelect
+          </FxFormItem>
+          <FxFormItem label="Родительский отдел"
+            ><FxSelect
               v-model:value="parent"
               aria-label="Родительский отдел"
               clearable
               filterable
               :options="departments"
               placeholder="Верхний уровень"
-          /></NFormItem>
+          /></FxFormItem>
         </template>
-        <NFormItem v-else-if="modal === 'members'" label="Сотрудник" required>
-          <NSelect
+        <FxFormItem v-else-if="modal === 'members'" label="Сотрудник" required>
+          <FxSelect
             :value="user || null"
             aria-label="Сотрудник"
             :options="memberOptions"
@@ -340,53 +371,53 @@ function save(enabled = true) {
             placeholder="Выберите сотрудника"
             @update:value="user = $event"
           />
-        </NFormItem>
+        </FxFormItem>
         <template v-else-if="modal === 'assignment'">
-          <NFormItem label="Роль" required
-            ><NSelect
+          <FxFormItem label="Роль" required
+            ><FxSelect
               :value="role || null"
               aria-label="Роль"
               :options="roleOptions"
               placeholder="Выберите роль"
               @update:value="edit(selected, $event)"
-          /></NFormItem>
-          <NFlex vertical :size="12">
-            <NFlex align="center" justify="space-between"
+          /></FxFormItem>
+          <FxFlex vertical :size="12">
+            <FxFlex align="center" justify="space-between"
               ><span>Доступ ко всем проектам компании</span
-              ><NSwitch
+              ><FxSwitch
                 v-model:value="rights.all_projects"
                 aria-label="Доступ ко всем проектам компании"
-            /></NFlex>
-            <NText v-if="!rights.all_projects" depth="3"
-              >Сотрудник видит только те проекты, в которых участвует.</NText
+            /></FxFlex>
+            <FxText v-if="!rights.all_projects" depth="3"
+              >Сотрудник видит только те проекты, в которых участвует.</FxText
             >
-            <NDivider style="margin: 4px 0" />
+            <FxDivider style="margin: 4px 0" />
             <h3>Дополнительные права</h3>
-            <NCheckbox v-model:checked="rights.chat_write">Отправлять сообщения</NCheckbox>
-            <NCheckbox v-model:checked="rights.task_submit"
-              >Передавать свои задачи на проверку</NCheckbox
+            <FxCheckbox v-model:checked="rights.chat_write">Отправлять сообщения</FxCheckbox>
+            <FxCheckbox v-model:checked="rights.task_submit"
+              >Передавать свои задачи на проверку</FxCheckbox
             >
-            <NCheckbox v-model:checked="rights.disk_write"
-              >Создавать папки и загружать файлы</NCheckbox
+            <FxCheckbox v-model:checked="rights.disk_write"
+              >Создавать папки и загружать файлы</FxCheckbox
             >
-            <NText depth="3"
+            <FxText depth="3"
               >Дополнительные права расширяют базовые права роли в компании и доступных
-              проектах.</NText
+              проектах.</FxText
             >
-          </NFlex>
+          </FxFlex>
         </template>
-        <NAlert v-if="error" type="error" role="alert">{{ error }}</NAlert>
-        <NFlex justify="end" style="margin-top: 20px">
-          <NButton
+        <FxAlert v-if="error" type="error" role="alert">{{ error }}</FxAlert>
+        <FxFlex justify="end" style="margin-top: 20px">
+          <FxButton
             v-if="modal === 'assignment' && assigned && !assigned.is_default"
             type="error"
             secondary
             :disabled="busy"
             @click="save(false)"
-            >Снять роль</NButton
+            >Снять роль</FxButton
           >
-          <NButton :disabled="busy" @click="close">Отмена</NButton>
-          <NButton type="primary" attr-type="submit" :disabled="!valid" :loading="busy">{{
+          <FxButton :disabled="busy" @click="close">Отмена</FxButton>
+          <FxButton type="primary" attr-type="submit" :disabled="!valid" :loading="busy">{{
             modal === 'assignment'
               ? assigned
                 ? 'Сохранить'
@@ -394,9 +425,9 @@ function save(enabled = true) {
               : modal === 'members'
                 ? 'Добавить'
                 : 'Создать'
-          }}</NButton>
-        </NFlex>
-      </NForm>
+          }}</FxButton>
+        </FxFlex>
+      </FxForm>
     </FxSheet>
   </section>
 </template>

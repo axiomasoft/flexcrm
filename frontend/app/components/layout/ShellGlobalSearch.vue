@@ -3,7 +3,7 @@ import FxButton from '~/components/ui/FxButton.vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMagicKeys } from '@vueuse/core'
-import { NInput, NModal, NEmpty } from 'naive-ui'
+import { FxTextField, FxModal, FxEmpty } from '~/components/ui/controls'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import { flattenSidebarItems } from '~/core/navigation/navTree'
 import { useShellStore } from '~/stores/shell.store'
@@ -87,7 +87,7 @@ function handleEnter(): void {
 </script>
 
 <template>
-  <NModal
+  <FxModal
     :show="shell.globalSearchOpen"
     preset="card"
     class="fx-search-modal"
@@ -97,7 +97,7 @@ function handleEnter(): void {
   >
     <template #header>Глобальный поиск</template>
     <div class="fx-search">
-      <NInput
+      <FxTextField
         v-model:value="query"
         autofocus
         clearable
@@ -108,7 +108,7 @@ function handleEnter(): void {
         <template #prefix>
           <FxIcon name="search" :size="16" />
         </template>
-      </NInput>
+      </FxTextField>
 
       <div class="fx-search__list">
         <FxButton
@@ -123,13 +123,13 @@ function handleEnter(): void {
           <span class="fx-search__cat">{{ hit.category }}</span>
         </FxButton>
 
-        <NEmpty
+        <FxEmpty
           v-if="filteredHits.length === 0"
           :description="`Ничего не найдено по запросу «${query}»`"
         />
       </div>
     </div>
-  </NModal>
+  </FxModal>
 </template>
 
 <style scoped lang="scss">

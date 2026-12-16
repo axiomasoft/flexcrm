@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
 import {
-  NAlert,
-  NBreadcrumb,
-  NBreadcrumbItem,
-  NButton,
-  NButtonGroup,
-  NEmpty,
-  NIcon,
+  FxBreadcrumb,
+  FxBreadcrumbItem,
+  FxButtonGroup,
+  FxEmpty,
+  FxIconBox,
   useMessage,
-  NSpin,
-} from 'naive-ui'
+  FxSpin,
+} from '~/components/ui/controls'
+import FxAlert from '~/components/ui/FxAlert.vue'
 import { NuxtLink } from '#components'
 import { FileText, Link2, ArrowLeft } from 'lucide-vue-next'
+import { useListRoute } from '~/composables/useListRoute'
 import { useDriveLink } from '~/composables/useDriveLink'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import * as v from 'valibot'
@@ -28,12 +28,13 @@ const driveLink = useDriveLink()
 const message = useMessage()
 const route = useRoute(),
   router = useRouter()
-const { api, scope, busy, error, run, state, project } = useWorkspace()
+const { api, scope, notify, busy, error, run, state, project } = useWorkspace({ view: 'drive' })
 const parent = computed(() => String(route.query.folder ?? '') || null)
 const canWrite = computed(() => state.value?.disk_write)
 const query = useQuery({
   queryKey: computed(() => [...scope.value, 'drive', parent.value]),
-  queryFn: async () => v.parse(DriveSchema, await api('drive', { parent: parent.value })),
+  queryFn: async ({ signal }) =>
+    v.parse(DriveSchema, await api('drive', { parent: parent.value }, signal)),
   retry: false,
   staleTime: 0,
   refetchOnWindowFocus: true,
@@ -52,9 +53,15 @@ async function copyLink() {
     message.info('Скопируйте ссылку из адресной строки.')
   }
 }
-const creating = ref(false),
-  search = ref(''),
-  grid = ref(true)
+const creating = ref(false)
+const { search, field } = useListRoute()
+const displayMode = field('mode', 'grid', ['grid', 'list'])
+const grid = computed({
+  get: () => displayMode.value === 'grid',
+  set: (enabled: boolean) => {
+    displayMode.value = enabled ? 'grid' : 'list'
+  },
+})
 
 const title = (i: { name: string; project: string | null; id: string }) => {
   const p = project(i.project)
@@ -66,11 +73,11 @@ const items = computed(
       title(i).toLowerCase().includes(search.value.trim().toLowerCase()),
     ) ?? [],
 )
-watch(parent, () => (search.value = ''))
 function createFolder(name: string) {
   void run(async () => {
     await api('folder', { name, parent: parent.value })
     creating.value = false
+    notify('drive')
     await query.refetch()
   })
 }
@@ -79,6 +86,7 @@ function createDocument() {
     const folder = parent.value
     const location = route.fullPath
     const created = v.parse(CreatedSchema, await api('document', { parent: folder }))
+    notify('drive')
     await query.refetch()
     if (route.fullPath === location) await router.push(driveLink(folder, created.id))
   })
@@ -89,6 +97,7 @@ async function renameDocument(name: string, sequence: number) {
     await api('document-rename', { id: current.value.id, name, sequence })
   } finally {
     // Refresh the breadcrumbs even when another participant renamed the document first.
+    notify('drive')
     await query.refetch()
   }
 }
@@ -105,6 +114,7 @@ function upload(file: File) {
       reader.readAsDataURL(file)
     })
     await api('upload', { parent: dir, name: file.name, data, operation: crypto.randomUUID() })
+    notify('drive')
     await query.refetch()
   })
 }
@@ -131,14 +141,14 @@ function size(n: number) {
 <template>
   <section class="fx-work">
     <header class="bar">
-      <NButton
+      <FxButton
         v-if="documentId"
         quaternary
         circle
         aria-label="Вернуться в папку"
         @click="router.push(driveLink(parent))"
-        ><template #icon><NIcon :component="ArrowLeft" /></template
-      ></NButton>
+        ><template #icon><FxIconBox :component="ArrowLeft" /></template
+      ></FxButton>
       <DriveDocumentTitle
         v-if="current && canWrite"
         :key="[...scope, current.id].join('/')"
@@ -154,7 +164,7 @@ function size(n: number) {
         @document="createDocument"
         @upload="upload"
       />
-      <NButton
+      <FxButton
         v-if="drive"
         quaternary
         :class="{ push: documentId }"
@@ -162,25 +172,26 @@ function size(n: number) {
         title="Копировать ссылку"
         @click="copyLink"
       >
-        <template #icon><NIcon :component="Link2" /></template>
-      </NButton>
+        <template #icon><FxIconBox :component="Link2" /></template>
+      </FxButton>
       <FxSearchInput v-if="!documentId" v-model="search" placeholder="Поиск в папке" />
     </header>
     <div class="tools">
-      <NBreadcrumb class="path" aria-label="Путь на диске">
-        <NBreadcrumbItem><NuxtLink :to="driveLink()">Общий диск</NuxtLink></NBreadcrumbItem>
-        <NBreadcrumbItem v-for="part in drive?.path" :key="part.id"
+      <FxBreadcrumb class="path" aria-label="Путь на диске">
+        <FxBreadcrumbItem><NuxtLink :to="driveLink()">Общий диск</NuxtLink></FxBreadcrumbItem>
+        <FxBreadcrumbItem v-for="part in drive?.path" :key="part.id"
           ><NuxtLink :to="driveLink(part.id)">{{
             state?.projects.find((p) => p.drive_id === part.id)?.title ?? part.name
-          }}</NuxtLink></NBreadcrumbItem
+          }}</NuxtLink></FxBreadcrumbItem
         >
-        <NBreadcrumbItem v-if="current" :title="current.name">{{ current.name }}</NBreadcrumbItem>
-      </NBreadcrumb>
+        <FxBreadcrumbItem v-if="current" :title="current.name">{{ current.name }}</FxBreadcrumbItem>
+      </FxBreadcrumb>
       <div v-if="!documentId" class="row push">
         <small v-if="drive">Объектов · {{ items.length }}</small>
-        <NButtonGroup size="small">
-          <NButton
+        <FxButtonGroup size="small">
+          <FxButton
             v-for="mode in [true, false]"
+            size="small"
             :key="String(mode)"
             :type="grid === mode ? 'primary' : 'default'"
             :aria-label="mode ? 'Плитка' : 'Список'"
@@ -188,17 +199,17 @@ function size(n: number) {
             @click="grid = mode"
           >
             <template #icon><FxIcon :name="mode ? 'grid' : 'list'" /></template>
-          </NButton>
-        </NButtonGroup>
+          </FxButton>
+        </FxButtonGroup>
       </div>
     </div>
-    <NAlert type="error" v-if="!creating && (error || query.error.value)" role="alert">{{
+    <FxAlert type="error" v-if="!creating && (error || query.error.value)" role="alert">{{
       error || query.error.value?.message
-    }}</NAlert>
-    <NSpin v-if="!drive && !query.isError.value" />
+    }}</FxAlert>
+    <FxSpin v-if="!drive && !query.isError.value" />
     <DriveDocument v-else-if="current" :key="[...scope, current.id].join('/')" :id="current.id" />
-    <NEmpty v-else-if="documentId && drive" description="Документ недоступен в этой папке" />
-    <NEmpty
+    <FxEmpty v-else-if="documentId && drive" description="Документ недоступен в этой папке" />
+    <FxEmpty
       v-else-if="!items.length && !query.isError.value"
       class="surface empty"
       :description="search ? 'Ничего не найдено' : 'В папке пока пусто'"
@@ -206,7 +217,7 @@ function size(n: number) {
       <template v-if="canWrite && !search" #extra
         >Создайте документ, папку или загрузите файл до 5 МБ.</template
       >
-    </NEmpty>
+    </FxEmpty>
     <div v-else :class="grid ? 'tiles' : 'surface'">
       <component
         v-for="item in items"
@@ -221,7 +232,7 @@ function size(n: number) {
             : { to: item.kind === 'folder' ? driveLink(item.id) : driveLink(parent, item.id) }
         "
       >
-        <NIcon
+        <FxIconBox
           v-if="item.kind === 'document'"
           :component="FileText"
           :size="grid ? 66 : 23"

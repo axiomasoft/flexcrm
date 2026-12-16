@@ -2,7 +2,7 @@
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { useMessage } from 'naive-ui'
+import { useMessage } from '~/components/ui/controls'
 import NavTree from '~/components/navigation/NavTree.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import { getApiClient } from '~/core/api/clientSingleton'

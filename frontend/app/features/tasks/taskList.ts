@@ -31,3 +31,6 @@ export function taskActions(t: Task, actor: string, can: (key: string) => boolea
     actions.push({ id: 'accept', title: 'Принять' }, { id: 'reject', title: 'На доработку' })
   return actions
 }
+
+export const statusTone = (status: string) =>
+  status === 'done' ? 'success' : ['waiting', 'review'].includes(status) ? 'warning' : 'info'

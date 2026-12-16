@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useTheme } from '@themeply/vue'
-import { NConfigProvider, NDialogProvider, NMessageProvider, dateRuRU, ruRU } from 'naive-ui'
+import {
+  FxConfigProvider,
+  FxDialogProvider,
+  FxMessageProvider,
+  dateRuRU,
+  ruRU,
+} from '~/components/ui/controls'
 import { useAppNaiveTheme } from '~/composables/useAppNaiveTheme'
 import { useShellStore } from '~/stores/shell.store'
 
@@ -13,18 +19,18 @@ const { naiveTheme, naiveOverrides } = useAppNaiveTheme(isDark, tenantVars)
 </script>
 
 <template>
-  <NConfigProvider
+  <FxConfigProvider
     :theme="naiveTheme"
     :theme-overrides="naiveOverrides"
     :locale="ruRU"
     :date-locale="dateRuRU"
   >
-    <NMessageProvider>
-      <NDialogProvider>
+    <FxMessageProvider>
+      <FxDialogProvider>
         <NuxtLayout>
           <NuxtPage />
         </NuxtLayout>
-      </NDialogProvider>
-    </NMessageProvider>
-  </NConfigProvider>
+      </FxDialogProvider>
+    </FxMessageProvider>
+  </FxConfigProvider>
 </template>

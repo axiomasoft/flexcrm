@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed } from 'vue'
-import { NTooltip } from 'naive-ui'
+import { FxTooltip } from '~/components/ui/controls'
 import FxCounterBadge from '~/components/ui/FxCounterBadge.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import type { WorkspaceRailTab } from '~/core/contracts/shell.contracts'
@@ -30,7 +30,7 @@ const bottomTabs = computed(() => props.tabs.filter((t) => t.position === 'botto
   <div class="fx-rail-shell">
     <nav class="fx-rail" aria-label="Вкладки приложения">
       <div class="fx-rail__group">
-        <NTooltip v-for="tab in topTabs" :key="tab.id" placement="right" trigger="hover">
+        <FxTooltip v-for="tab in topTabs" :key="tab.id" placement="right" trigger="hover">
           <template #trigger>
             <FxButton
               text
@@ -52,11 +52,11 @@ const bottomTabs = computed(() => props.tabs.filter((t) => t.position === 'botto
             </FxButton>
           </template>
           {{ tab.title }}
-        </NTooltip>
+        </FxTooltip>
       </div>
 
       <div v-if="bottomTabs.length" class="fx-rail__group --bottom">
-        <NTooltip v-for="tab in bottomTabs" :key="tab.id" placement="right" trigger="hover">
+        <FxTooltip v-for="tab in bottomTabs" :key="tab.id" placement="right" trigger="hover">
           <template #trigger>
             <FxButton
               text
@@ -72,7 +72,7 @@ const bottomTabs = computed(() => props.tabs.filter((t) => t.position === 'botto
             </FxButton>
           </template>
           {{ tab.title }}
-        </NTooltip>
+        </FxTooltip>
       </div>
     </nav>
 

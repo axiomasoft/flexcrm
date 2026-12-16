@@ -45,6 +45,11 @@ export interface ApiTransport {
     context?: ApiContextHeaders,
   ): Promise<SwitchRoleResponse>
   fetchShellBootstrap(context?: ApiContextHeaders): Promise<ShellBootstrap>
-  workspace?(context: ApiContextHeaders, action: string, data?: unknown): Promise<unknown>
+  workspace?(
+    context: ApiContextHeaders,
+    action: string,
+    data?: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown>
   logout(): Promise<void>
 }

@@ -1,9 +1,11 @@
+import { routeInstalled } from '~/core/navigation/verticals'
 import { createError, defineNuxtRouteMiddleware, navigateTo } from '#app'
 import { useSessionStore } from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
 
 export default defineNuxtRouteMiddleware(async (to, from) => {
   const path = to.path.replace(/\/+$/, '') || '/'
+  if (!routeInstalled(path)) throw createError({ statusCode: 404, message: 'Раздел не установлен' })
   // Verification must never pass its fragment through the login redirect or shell bootstrap.
   if (path === '/verify-email' || path === '/register') return
 

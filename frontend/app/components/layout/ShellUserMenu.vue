@@ -2,10 +2,11 @@
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NDivider, NPopover, NTag, useMessage } from 'naive-ui'
+import { FxDivider, FxPopover, FxTag, useMessage } from '~/components/ui/controls'
 import FxAvatar from '~/components/ui/FxAvatar.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import FxStatusDot from '~/components/ui/FxStatusDot.vue'
+import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
 
@@ -13,6 +14,7 @@ const router = useRouter()
 const message = useMessage()
 const session = useSessionStore()
 const shell = useShellStore()
+const panels = usePanelStackStore()
 
 const showPopover = ref(false)
 const pinned = ref(false)
@@ -86,7 +88,9 @@ async function handleRoleSwitch(roleId: string): Promise<void> {
   switchingRole.value = true
   try {
     await session.switchRole(companyId, roleId)
+    shell.resetShell()
     await shell.fetchBootstrap(true)
+    await panels.resetForce()
     message.success('Роль переключена — меню и права обновлены')
     if (!shell.activeMatch) {
       await router.push(shell.defaultRoute)
@@ -112,7 +116,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <NPopover
+  <FxPopover
     :show="showPopover"
     trigger="manual"
     placement="bottom-end"
@@ -143,14 +147,14 @@ onBeforeUnmount(() => {
           <div class="fx-user-menu__name">{{ userName }}</div>
           <div class="fx-user-menu__email">{{ userEmail }}</div>
           <div class="fx-user-menu__tags">
-            <NTag size="tiny" type="info" :bordered="false">{{ tenantName }}</NTag>
-            <NTag size="tiny" :bordered="false">{{ activeRoleName }}</NTag>
+            <FxTag size="tiny" type="info" :bordered="false">{{ tenantName }}</FxTag>
+            <FxTag size="tiny" :bordered="false">{{ activeRoleName }}</FxTag>
           </div>
         </div>
       </div>
 
       <template v-if="switchableRoles.length > 1">
-        <NDivider style="margin: 10px 0 8px" />
+        <FxDivider style="margin: 10px 0 8px" />
         <div class="fx-user-menu__section-title">Активная роль</div>
         <div class="fx-user-menu__roles">
           <FxButton
@@ -169,7 +173,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <NDivider style="margin: 10px 0 8px" />
+      <FxDivider style="margin: 10px 0 8px" />
 
       <div class="fx-user-menu__actions">
         <FxButton
@@ -192,7 +196,7 @@ onBeforeUnmount(() => {
         </FxButton>
       </div>
     </div>
-  </NPopover>
+  </FxPopover>
 </template>
 
 <style scoped lang="scss">

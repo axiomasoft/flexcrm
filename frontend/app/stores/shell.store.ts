@@ -1,5 +1,6 @@
+import { installedNavigation } from '~/core/navigation/verticals'
 import { defineStore } from 'pinia'
-import { getApiClient, clearServerQueryCache } from '~/core/api/clientSingleton'
+import { getApiClient } from '~/core/api/clientSingleton'
 import type {
   ShellBootstrap,
   SidebarEntry,
@@ -95,10 +96,12 @@ export const useShellStore = defineStore('shell', {
       this.loading = true
       const api = getApiClient()
       const session = useSessionStore()
+      const epoch = session.contextEpoch
       try {
         const data = await api.fetchShellBootstrap(
           companyId ? { companyId, activeRoleId: null } : session.contextHeaders,
         )
+        if (session.contextEpoch !== epoch) throw new Error('Рабочая область изменилась')
         if (companyId) {
           if (
             data.context.company_id !== companyId ||
@@ -106,18 +109,18 @@ export const useShellStore = defineStore('shell', {
           ) {
             throw new Error('Компания недоступна')
           }
-          clearServerQueryCache()
+          session.invalidateContext()
           this.resetShell()
         }
-        this.bootstrap = data
+        this.bootstrap = { ...data, navigation: installedNavigation(data.navigation) }
         session.activeCompanyId = data.context.company_id
         session.activeRoleId = data.context.active_role_id
         session.sessionEpoch = data.context.role_epoch
         if (!this.groupsInitialized) {
-          this.expandedGroupIds = collectDefaultExpandedGroupIds(data.navigation.sidebar)
+          this.expandedGroupIds = collectDefaultExpandedGroupIds(this.bootstrap.navigation.sidebar)
           this.groupsInitialized = true
         }
-        return data
+        return this.bootstrap
       } finally {
         this.loading = false
       }

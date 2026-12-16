@@ -13,6 +13,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; submit: [name: string]; afterLeave: [] }>()
 const name = ref('')
+function close() {
+  if (!name.value.trim() || window.confirm('Закрыть форму без сохранения названия?')) emit('close')
+}
 function afterLeave() {
   name.value = ''
   emit('afterLeave')
@@ -26,7 +29,7 @@ function submit() {
     :show="show"
     :title="title"
     :busy="busy"
-    @close="emit('close')"
+    @close="close"
     @after-leave="afterLeave"
   >
     <NForm @submit.prevent="submit" :disabled="busy">
@@ -45,7 +48,7 @@ function submit() {
         <NText v-if="$slots.default" depth="3"><slot /></NText>
         <NAlert type="error" v-if="error" role="alert">{{ error }}</NAlert>
         <NFlex justify="end">
-          <NButton :disabled="busy" @click="emit('close')">Отмена</NButton>
+          <NButton :disabled="busy" @click="close">Отмена</NButton>
           <NButton type="primary" attr-type="submit" :loading="busy" :disabled="!name.trim()"
             >Создать</NButton
           >

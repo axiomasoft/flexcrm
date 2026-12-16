@@ -65,7 +65,7 @@ if (OfficeRuntime::enabled(app())) {
         ->where('operation', 'authenticate|load|append|renew|recheck|compaction/lease|checkpoint');
     Route::middleware(['api', OrgHttpBoundary::class])->prefix('api/v1/ui/workspace')->group(static function (): void {
         Route::get('/', WorkspaceController::class)->middleware('throttle:api-read');
-        foreach (['threads', 'thread', 'drive', 'download', 'document-session'] as $action) {
+        foreach (['view', 'threads', 'thread', 'drive', 'download', 'document-session'] as $action) {
             Route::post($action, WorkspaceController::class)
                 ->defaults('action', $action)->middleware('throttle:api-read');
         }

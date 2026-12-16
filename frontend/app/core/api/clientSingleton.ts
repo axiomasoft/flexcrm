@@ -33,5 +33,8 @@ export function getRuntimeConfigSnapshot(): RuntimeConfig {
 }
 
 export function clearServerQueryCache(): void {
-  activeQueryClient?.clear()
+  // TanStack dispatches cancellation synchronously. Clear before the new scope mounts.
+  if (!activeQueryClient) return
+  void activeQueryClient.cancelQueries()
+  activeQueryClient.clear()
 }

@@ -1,4 +1,4 @@
 <script setup lang="ts">
-import TaskBoard from '~/features/tasks/TaskBoard.vue'
+import { TaskBoard } from '~/features/tasks'
 </script>
 <template><TaskBoard /></template>

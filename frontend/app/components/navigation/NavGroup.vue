@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed, ref } from 'vue'
-import { NPopover, NCollapseTransition } from 'naive-ui'
+import { FxPopover, FxCollapseTransition } from '~/components/ui/controls'
 import type { SidebarEntry } from '~/core/contracts/shell.contracts'
 import { getGroupUnreadTotal } from '~/core/navigation/navTree'
 import FxCounterBadge from '~/components/ui/FxCounterBadge.vue'
@@ -62,7 +62,7 @@ function handleSelectChild(item: SidebarEntry): void {
       '--has-active-child': hasActiveChild,
     }"
   >
-    <NPopover
+    <FxPopover
       v-if="collapsed"
       v-model:show="flyoutOpen"
       trigger="hover"
@@ -101,7 +101,7 @@ function handleSelectChild(item: SidebarEntry): void {
           </template>
         </div>
       </div>
-    </NPopover>
+    </FxPopover>
 
     <template v-else>
       <FxButton
@@ -121,7 +121,7 @@ function handleSelectChild(item: SidebarEntry): void {
         </span>
       </FxButton>
 
-      <NCollapseTransition :show="expanded">
+      <FxCollapseTransition :show="expanded">
         <ul class="fx-nav-group__children">
           <li v-for="child in entry.children ?? []" :key="child.id">
             <NavGroup
@@ -145,7 +145,7 @@ function handleSelectChild(item: SidebarEntry): void {
             />
           </li>
         </ul>
-      </NCollapseTransition>
+      </FxCollapseTransition>
     </template>
   </div>
 </template>

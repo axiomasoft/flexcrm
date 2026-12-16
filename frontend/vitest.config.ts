@@ -30,10 +30,10 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     globals: true,
-    include: ['tests/**/*.spec.ts'],
+    include: ['tests/**/*.spec.ts', 'app/**/*.spec.ts'],
     server: {
       deps: {
-        inline: ['vue', /^@vue\//, 'naive-ui'],
+        inline: ['vue', /^@vue\//, 'naive-ui', 'pinia', 'vue-router', '@tanstack/vue-query'],
       },
     },
   },

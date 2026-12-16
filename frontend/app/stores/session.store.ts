@@ -1,3 +1,4 @@
+import { cleanDrafts } from '~/core/drafts/storage'
 import { defineStore } from 'pinia'
 import {
   clearServerQueryCache,
@@ -38,6 +39,7 @@ export const useSessionStore = defineStore('session', {
     assertion: null as string | null,
     assertionExpiresAt: 0,
     sessionEpoch: 0,
+    contextEpoch: 0,
     pendingMfa: false,
     hydrated: false,
     hydrating: false,
@@ -49,6 +51,16 @@ export const useSessionStore = defineStore('session', {
       state.accounts.find((a) => a.account_id === state.activeAccountId) ??
       state.accounts[0] ??
       null,
+    queryScope: (state) =>
+      [
+        'ctx',
+        state.activeCompanyId,
+        state.activeRoleId,
+        state.activeAccountId,
+        state.identity?.id,
+        state.sessionEpoch,
+        state.contextEpoch,
+      ] as const,
     contextHeaders: (state) => ({
       companyId: state.activeCompanyId,
       activeRoleId: state.activeRoleId,
@@ -56,6 +68,12 @@ export const useSessionStore = defineStore('session', {
   },
 
   actions: {
+    invalidateContext(): void {
+      clearServerQueryCache()
+      this.contextEpoch++
+      pendingAssertionPromise = null
+    },
+
     async ensureAssertion(forceRefresh = false): Promise<string | null> {
       if (!forceRefresh && this.assertion && Date.now() < this.assertionExpiresAt - 5_000) {
         return this.assertion
@@ -68,21 +86,28 @@ export const useSessionStore = defineStore('session', {
       }
 
       const accountId = this.activeAccountId
+      const epoch = this.contextEpoch
       pendingAssertionPromise = (async () => {
         try {
           // Central refreshes the account assertion. CRM validates the selected company independently.
           const res = await getApiClient().switchAccount(accountId)
-          if (accountId !== this.activeAccountId || accountId !== res.account_id) return null
+          if (
+            epoch !== this.contextEpoch ||
+            accountId !== this.activeAccountId ||
+            accountId !== res.account_id
+          )
+            return null
           this.activeCompanyId ??= res.company_id
           this.assertion = res.assertion ?? null
           this.assertionExpiresAt = Date.now() + res.expires_in * 1000
           return this.assertion
         } catch {
+          if (epoch !== this.contextEpoch) return null
           this.assertion = null
           this.assertionExpiresAt = 0
           return null
         } finally {
-          pendingAssertionPromise = null
+          if (epoch === this.contextEpoch) pendingAssertionPromise = null
         }
       })()
 
@@ -187,8 +212,8 @@ export const useSessionStore = defineStore('session', {
 
     async switchAccount(accountId: string, companyId?: string | null): Promise<void> {
       const api = getApiClient()
-      clearServerQueryCache()
       const res = await api.switchAccount(accountId, companyId)
+      this.invalidateContext()
       this.activeRoleId = null
       this.activeAccountId = res.account_id
       this.activeCompanyId = res.company_id
@@ -199,8 +224,8 @@ export const useSessionStore = defineStore('session', {
 
     async switchRole(companyId: string, roleId: string): Promise<void> {
       const api = getApiClient()
-      clearServerQueryCache()
       const res = await api.switchRole(companyId, roleId, this.contextHeaders)
+      this.invalidateContext()
       this.activeCompanyId = res.company_id
       this.activeRoleId = res.active_role_id
       this.sessionEpoch = res.session_epoch
@@ -216,7 +241,8 @@ export const useSessionStore = defineStore('session', {
     },
 
     resetLocalState(): void {
-      clearServerQueryCache()
+      cleanDrafts(this.identity?.id)
+      this.invalidateContext()
       this.identity = null
       this.accounts = []
       this.activeAccountId = null

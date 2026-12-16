@@ -10,6 +10,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
 
+ARG FLEXCRM_VERTICALS=""
 RUN pnpm exec nuxt prepare && pnpm generate
 
 FROM nginx:1.27-alpine AS runtime

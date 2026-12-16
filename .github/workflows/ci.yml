@@ -185,9 +185,27 @@ jobs:
             --do-not-cache-result --fail-on-empty-test-suite --fail-on-skipped --fail-on-incomplete --fail-on-risky \
             --fail-on-warning --fail-on-notice --fail-on-deprecation --fail-on-phpunit-deprecation packages/kernel/tests/Integration
 
+  frontend:
+    name: Frontend architecture, types and SPA tests
+    runs-on: ubuntu-24.04
+    container: node:26.13.1-bookworm
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: *checkout
+        with:
+          persist-credentials: false
+      - run: npm install --global pnpm@9.15.0
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm check
+      - run: pnpm benchmark:routes --smoke
+
   ci-gate:
     name: CI gate
-    needs: [cell-locks, checks, postgres]
+    needs: [cell-locks, checks, postgres, frontend]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -197,14 +215,18 @@ jobs:
           CELL_LOCKS: ${{ needs.cell-locks.result }}
           CHECKS: ${{ needs.checks.result }}
           POSTGRES: ${{ needs.postgres.result }}
+          FRONTEND: ${{ needs.frontend.result }}
           FULL_ACCEPTANCE: ${{ inputs.full_acceptance }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$FULL_ACCEPTANCE" == true && "$GITHUB_REF" != refs/heads/main ]]; then
             echo '::error::Select main when requesting full acceptance.'
             exit 1
           fi
-          echo "Cell locks: $CELL_LOCKS, quality and tests: $CHECKS, PostgreSQL: $POSTGRES"
-          test "$CELL_LOCKS" = success && test "$CHECKS" = success && test "$POSTGRES" = success
+          echo "Cell locks: $CELL_LOCKS, quality and tests: $CHECKS, PostgreSQL: $POSTGRES, frontend: $FRONTEND"
+          test "$CELL_LOCKS" = success
+          test "$CHECKS" = success
+          test "$POSTGRES" = success
+          test "$FRONTEND" = success
 
   acceptance:
     name: Full m1-mvp gate

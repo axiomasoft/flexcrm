@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { h, ref } from 'vue'
 import {
-  NButton,
-  NDropdown,
-  NIcon,
-  NUpload,
+  FxDropdown,
+  FxIconBox,
+  FxUpload,
   type DropdownOption,
   type UploadFileInfo,
   type UploadInst,
-} from 'naive-ui'
+} from '~/components/ui/controls'
+import FxButton from '~/components/ui/FxButton.vue'
 import { ChevronDown, FileText, FileUp, FolderPlus, Plus } from 'lucide-vue-next'
 
 const props = defineProps<{ busy: boolean }>()
 const emit = defineEmits<{ folder: []; document: []; upload: [file: File] }>()
 const upload = ref<UploadInst>()
-const icon = (component: typeof FileText) => () => h(NIcon, { component, size: 18 })
+const icon = (component: typeof FileText) => () => h(FxIconBox, { component, size: 18 })
 const options: DropdownOption[] = [
   {
     key: 'uploads',
@@ -45,7 +45,7 @@ function beforeUpload({ file }: { file: UploadFileInfo }) {
 </script>
 
 <template>
-  <NUpload
+  <FxUpload
     ref="upload"
     abstract
     :disabled="busy"
@@ -53,18 +53,18 @@ function beforeUpload({ file }: { file: UploadFileInfo }) {
     :show-file-list="false"
     @before-upload="beforeUpload"
   >
-    <NDropdown
+    <FxDropdown
       trigger="click"
       placement="bottom-start"
       :options="options"
       :disabled="busy"
       @select="select"
     >
-      <NButton type="primary" :loading="busy" aria-haspopup="menu">
-        <template #icon><NIcon :component="Plus" /></template>
+      <FxButton type="primary" :loading="busy" aria-haspopup="menu">
+        <template #icon><FxIconBox :component="Plus" /></template>
         Добавить
-        <NIcon :component="ChevronDown" :size="15" style="margin-left: 6px" />
-      </NButton>
-    </NDropdown>
-  </NUpload>
+        <FxIconBox :component="ChevronDown" :size="15" style="margin-left: 6px" />
+      </FxButton>
+    </FxDropdown>
+  </FxUpload>
 </template>

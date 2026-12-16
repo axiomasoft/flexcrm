@@ -1,4 +1,21 @@
-import { resolve } from 'node:path'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = import.meta.dirname
+const componentDirs = ['ui', 'navigation', 'layout']
+
+const verticals = [...new Set((process.env.FLEXCRM_VERTICALS ?? '').split(',').filter(Boolean))]
+const verticalPlugin = (name: string) => resolve(root, 'app/plugins/verticals', name + '.client.ts')
+for (const name of verticals) {
+  if (
+    !/^[a-z][a-z0-9-]*$/.test(name) ||
+    !existsSync(resolve(root, 'app/features', name, 'index.ts')) ||
+    !existsSync(resolve(root, 'app/pages/vertical', name, 'index.vue'))
+  ) {
+    throw new Error('Unknown vertical: ' + name)
+  }
+}
 
 export default defineNuxtConfig({
   ssr: false,
@@ -14,34 +31,106 @@ export default defineNuxtConfig({
 
   experimental: {
     typedPages: true,
+    defaults: {
+      nuxtLink: { prefetchOn: { visibility: false, interaction: true } },
+    },
     viteEnvironmentApi: true,
     viewTransition: true,
   },
 
   devtools: { enabled: false },
 
+  plugins: verticals.map(verticalPlugin).filter((file) => existsSync(file)),
   modules: ['@themeply/nuxt', '@pinia/nuxt'],
 
   themeply: {
     theme: './theme/theme.config.ts',
+    // Breakpoints are compiled by the SCSS mixins.
+    serialize: { emitCustomMedia: false },
     storageKey: 'flexcrm-theme',
     attribute: 'data-theme',
     fouc: true,
   },
 
   alias: {
-    '#theme': resolve(import.meta.dirname, 'theme/theme.config.ts'),
+    '#theme': resolve(root, 'theme/theme.config.ts'),
+    // Resolve the SPA preload helper from this package even in a nested checkout.
+    'unhead/lazy': fileURLToPath(import.meta.resolve('unhead/lazy')),
   },
 
-  components: [
-    { path: '~/components/ui', pathPrefix: false },
-    { path: '~/components/navigation', pathPrefix: false },
-    { path: '~/components/layout', pathPrefix: false },
-  ],
+  imports: { dirs: [] },
+  pinia: { storesDirs: [] },
+
+  components: componentDirs.map((dir) => ({
+    path: `~/components/${dir}`,
+    pathPrefix: false,
+    extensions: ['.vue'],
+  })),
+
+  hooks: {
+    'pages:extend'(pages) {
+      // Optional modules enter the graph through their routes and an optional registration plugin.
+      for (const page of [...pages]) {
+        const name = page.path.match(/^\/vertical\/([^/]+)/)?.[1]
+        if (name && !verticals.includes(name)) pages.splice(pages.indexOf(page), 1)
+      }
+      for (const file of readdirSync(resolve(root, 'app/pages'), {
+        recursive: true,
+        withFileTypes: true,
+      })) {
+        if (file.isFile() && (!file.name.endsWith('.vue') || /\.(spec|test)\./.test(file.name))) {
+          throw new Error(`Only route SFCs belong in app/pages: ${file.name}`)
+        }
+      }
+    },
+    'components:extend'(components) {
+      // Nuxt has already discarded duplicate names by the time this hook runs.
+      const registered = new Set(components.map((c) => c.filePath))
+      for (const dir of componentDirs) {
+        const path = resolve(root, 'app/components', dir)
+        for (const file of readdirSync(path, { recursive: true, encoding: 'utf8' })) {
+          if (file.endsWith('.vue') && !registered.has(resolve(path, file))) {
+            throw new Error(`Missing or shadowed Nuxt component: ${dir}/${file}`)
+          }
+        }
+      }
+    },
+    'build:manifest'(manifest) {
+      for (const entry of Object.values(manifest)) {
+        if (!entry.isEntry) entry.prefetch = false
+      }
+    },
+  },
 
   css: ['~/assets/styles/main.scss'],
 
   vite: {
+    define: { __FLEXCRM_VERTICALS__: JSON.stringify(verticals) },
+    plugins: [
+      {
+        name: 'flexcrm:client-chunks',
+        apply: 'build',
+        generateBundle(_, bundle) {
+          // The Nuxt manifest lacks the full list of modules folded into shared chunks.
+          if (this.environment.name !== 'client') return
+          const chunks = Object.values(bundle).flatMap((chunk) =>
+            chunk.type === 'chunk'
+              ? [
+                  {
+                    file: chunk.fileName,
+                    entry: chunk.isEntry,
+                    imports: chunk.imports,
+                    sources: Object.keys(chunk.modules).map((id) =>
+                      relative(root, id.split('?')[0]!).replaceAll('\\', '/'),
+                    ),
+                  },
+                ]
+              : [],
+          )
+          writeFileSync(resolve(root, '.nuxt/client-chunks.json'), JSON.stringify(chunks))
+        },
+      },
+    ],
     css: {
       preprocessorOptions: {
         scss: {

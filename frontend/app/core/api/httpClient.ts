@@ -53,10 +53,11 @@ export interface HttpClientOptions {
 export function createHttpTransport(options: HttpClientOptions): ApiTransport {
   const base = options.config.apiBaseUrl.replace(/\/+$/, '')
 
-  async function ensureCsrfCookie(): Promise<void> {
+  async function ensureCsrfCookie(signal?: AbortSignal): Promise<void> {
     if (readCookie('XSRF-TOKEN')) return
     await fetch(`${base}/sanctum/csrf-cookie`, {
       method: 'GET',
+      signal,
       credentials: 'include',
       headers: { Accept: 'application/json' },
     })
@@ -71,12 +72,13 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
       idempotent?: boolean | string
       context?: ApiContextHeaders
       csrf?: boolean
+      signal?: AbortSignal
       requiresAssertion?: boolean
     },
     retryingAssertion = false,
   ): Promise<v.InferOutput<TSchema>> {
     if (init.csrf !== false && init.method !== 'GET') {
-      await ensureCsrfCookie()
+      await ensureCsrfCookie(init.signal)
     }
 
     const headers = new Headers({
@@ -113,6 +115,7 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
 
     const response = await fetch(`${base}${path}`, {
       method: init.method,
+      signal: init.signal,
       credentials: 'include',
       headers,
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -277,8 +280,9 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
       })
     },
 
-    workspace(context, action, data) {
+    workspace(context, action, data, signal) {
       return request('/api/v1/ui/workspace' + (action ? '/' + action : ''), {
+        signal,
         method: action ? 'POST' : 'GET',
         body: action ? (data ?? {}) : undefined,
         idempotent: Boolean(action),

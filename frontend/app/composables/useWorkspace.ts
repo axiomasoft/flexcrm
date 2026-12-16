@@ -1,35 +1,61 @@
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import * as v from 'valibot'
 import { getApiClient } from '~/core/api/clientSingleton'
-import { WorkspaceSchema } from '~/core/contracts/workspace'
+import { useWorkspaceChanges } from './useWorkspaceChanges'
+import { invalidateWorkspace, type WorkspaceChange } from '~/core/api/workspaceChanges'
+import { type WorkspaceView, WorkspaceSchema } from '~/core/contracts/workspace'
 import { useSessionStore } from '~/stores/session.store'
 
-export function useWorkspace() {
+export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
+  const notify = useWorkspaceChanges()
+  const request = computed(() => toValue(view))
   const session = useSessionStore()
   const client = useQueryClient()
   const busy = ref(false)
   const failure = ref('')
-  const scope = computed(() => [
-    'workspace',
-    session.identity?.id,
-    session.activeAccountId,
-    session.activeCompanyId,
-    session.activeRoleId,
-    session.sessionEpoch,
-  ])
-  async function api(action = '', data?: unknown) {
+  const scope = computed(() => [...session.queryScope, 'workspace'] as const)
+  const owner = session.contextEpoch
+  let disposed = false
+  onScopeDispose(() => {
+    disposed = true
+  })
+
+  function assertCurrent() {
+    if (disposed || owner !== session.contextEpoch) throw new Error('Рабочая область изменилась')
+  }
+
+  async function api(action = '', data?: unknown, signal?: AbortSignal) {
+    // A query may outlive one of several observers. Mutations belong to this screen.
+    if (!signal) assertCurrent()
     const transport = getApiClient()
     if (!transport.workspace) throw new Error('Для работы с данными подключите API FlexCRM.')
-    return transport.workspace(session.contextHeaders, action, data)
+    const result = await transport.workspace(session.contextHeaders, action, data, signal)
+    if (!signal) assertCurrent()
+    return result
   }
   const query = useQuery({
-    queryKey: computed(() => [...scope.value, 'directory']),
-    queryFn: async () => v.parse(WorkspaceSchema, await api()),
-    staleTime: 0,
+    enabled: view !== null,
+    queryKey: computed(() => [...scope.value, request.value?.view, request.value] as const),
+    queryFn: async ({ signal, queryKey }) => {
+      const params = queryKey[queryKey.length - 1] as WorkspaceView
+      const result = v.parse(WorkspaceSchema, await api('view', params, signal))
+      if (
+        result.company !== session.activeCompanyId ||
+        (params.view === 'tasks' && !result.counts) ||
+        (['tasks', 'projects'].includes(params.view) &&
+          (result.total === undefined || !result.size))
+      ) {
+        throw new Error('Получены некорректные данные рабочей области')
+      }
+      return result
+    },
+    staleTime: 15000,
+    gcTime: 60000,
     retry: false,
     refetchOnWindowFocus: true,
-    refetchInterval: 30000,
+    refetchOnReconnect: 'always',
+    refetchInterval: 60000,
   })
   const state = computed(() => (query.isError.value ? undefined : query.data.value))
   const error = computed(() => failure.value || query.error.value?.message || '')
@@ -53,8 +79,13 @@ export function useWorkspace() {
       busy.value = false
     }
   }
-  const refresh = () => client.invalidateQueries({ queryKey: scope.value })
-  return { state, scope, can, api, name, project, busy, error, run, refresh }
+  async function refresh(change: WorkspaceChange) {
+    assertCurrent()
+    notify(change)
+    await invalidateWorkspace(client, scope.value, change)
+    assertCurrent()
+  }
+  return { state, scope, can, api, name, project, busy, error, run, refresh, notify }
 }
 
 export function localDate(value: string | null, time = false) {

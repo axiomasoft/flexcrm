@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed } from 'vue'
-import { NTooltip } from 'naive-ui'
+import { FxTooltip } from '~/components/ui/controls'
 import type { SidebarEntry } from '~/core/contracts/shell.contracts'
 import FxCounterBadge from '~/components/ui/FxCounterBadge.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -29,7 +29,7 @@ const hasBadge = computed(() => (props.entry.badge_count ?? 0) > 0)
 </script>
 
 <template>
-  <NTooltip :disabled="!collapsed" placement="right" trigger="hover">
+  <FxTooltip :disabled="!collapsed" placement="right" trigger="hover">
     <template #trigger>
       <div
         class="fx-nav-item"
@@ -76,7 +76,7 @@ const hasBadge = computed(() => (props.entry.badge_count ?? 0) > 0)
       </div>
     </template>
     <span>{{ entry.title }}</span>
-  </NTooltip>
+  </FxTooltip>
 </template>
 
 <style scoped lang="scss">

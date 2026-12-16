@@ -7,11 +7,17 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "feature:new": "node scripts/new-feature.mjs",
+    "benchmark:routes": "node scripts/benchmark-routes.mjs",
     "dev": "nuxt dev",
     "build": "nuxt build",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare || true",
+    "postinstall": "nuxt prepare",
+    "check:architecture": "nuxt prepare && node scripts/check-sources.mjs && depcruise app --config scripts/dependency-cruiser.mjs && node --test tests/architecture.test.mjs",
+    "check:bundle": "node scripts/verify-login-bundle.mjs",
+    "test:browser": "node tests/login.e2e.mjs && node tests/panels.e2e.mjs && node tests/lists-drafts.e2e.mjs",
+    "check": "pnpm check:architecture && pnpm typecheck && pnpm test && pnpm generate && pnpm test:browser",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -43,13 +49,18 @@
     "sass-embedded": "1.109.0",
     "valibot": "1.6.0",
     "vue": "3.6.0-rc.19",
+    "vue-router": "5.7.1",
     "yjs": "13.6.33"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.4.6",
+    "dependency-cruiser": "18.9.1",
     "happy-dom": "^20.0.11",
+    "ofetch": "1.5.1",
+    "playwright": "1.65.2",
     "typescript": "^5.9.3",
+    "unhead": "3.5.5",
     "vitest": "^4.1.0",
     "vue-tsc": "^3.1.4"
   },

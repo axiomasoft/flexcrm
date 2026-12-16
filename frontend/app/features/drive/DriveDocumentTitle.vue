@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { NIcon, NInput, NText, type InputInst } from 'naive-ui'
+import { FxIconBox, FxTextField, FxText, type InputInst } from '~/components/ui/controls'
 import { Pencil } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -51,7 +51,7 @@ async function save() {
 
 <template>
   <div class="document-title">
-    <NInput
+    <FxTextField
       ref="input"
       :value="draft ?? name"
       :input-props="{ 'aria-label': 'Название документа', title: 'Переименовать документ' }"
@@ -68,9 +68,9 @@ async function save() {
       @keydown.esc.prevent="cancel"
       @blur="save"
     >
-      <template #suffix><NIcon v-if="!saving" :component="Pencil" :size="16" /></template>
-    </NInput>
-    <NText v-if="error" style="display: block" role="alert" type="error">{{ error }}</NText>
+      <template #suffix><FxIconBox v-if="!saving" :component="Pencil" :size="16" /></template>
+    </FxTextField>
+    <FxText v-if="error" style="display: block" role="alert" type="error">{{ error }}</FxText>
   </div>
 </template>
 <style scoped>

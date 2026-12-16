@@ -2,7 +2,7 @@
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { NPopover, NTooltip, NEmpty } from 'naive-ui'
+import { FxPopover, FxTooltip, FxEmpty } from '~/components/ui/controls'
 import NavHorizontalBar from '~/components/navigation/NavHorizontalBar.vue'
 import FxCounterBadge from '~/components/ui/FxCounterBadge.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -45,7 +45,7 @@ async function handleTopNav(route: string): Promise<void> {
     </div>
 
     <div class="fx-header__right">
-      <NTooltip v-if="searchEnabled" trigger="hover">
+      <FxTooltip v-if="searchEnabled" trigger="hover">
         <template #trigger>
           <FxButton
             text
@@ -59,9 +59,9 @@ async function handleTopNav(route: string): Promise<void> {
           </FxButton>
         </template>
         Глобальный поиск (Ctrl/Cmd + K)
-      </NTooltip>
+      </FxTooltip>
 
-      <NPopover trigger="click" placement="bottom-end" :show-arrow="false">
+      <FxPopover trigger="click" placement="bottom-end" :show-arrow="false">
         <template #trigger>
           <FxButton text class="fx-header__icon-btn" aria-label="Уведомления">
             <FxIcon name="bell" :size="18" />
@@ -75,12 +75,12 @@ async function handleTopNav(route: string): Promise<void> {
         </template>
         <div class="fx-header__inbox">
           <div class="fx-header__inbox-title">Входящие уведомления</div>
-          <NEmpty v-if="!unreadNotifications" description="Новых уведомлений нет" />
+          <FxEmpty v-if="!unreadNotifications" description="Новых уведомлений нет" />
           <FxButton v-else text type="primary" @click="router.push('/my-day/inbox')"
             >Открыть входящие · {{ unreadNotifications }}</FxButton
           >
         </div>
-      </NPopover>
+      </FxPopover>
 
       <FxThemeSwitch />
 

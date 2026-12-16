@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import EmbeddedRailWorkspace from '~/features/workspace/EmbeddedRailWorkspace.vue'
+import { MessengerScreen } from '~/features/messenger'
 </script>
 
 <template>
-  <EmbeddedRailWorkspace />
+  <MessengerScreen />
 </template>

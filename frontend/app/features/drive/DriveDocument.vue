@@ -4,17 +4,17 @@ import { Editor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
 import {
-  NAlert,
-  NButton,
-  NCard,
-  NDivider,
-  NFlex,
-  NIcon,
-  NSpin,
-  NTag,
-  NText,
-  NTooltip,
-} from 'naive-ui'
+  FxCard,
+  FxDivider,
+  FxFlex,
+  FxIconBox,
+  FxSpin,
+  FxTag,
+  FxText,
+  FxTooltip,
+} from '~/components/ui/controls'
+import FxAlert from '~/components/ui/FxAlert.vue'
+import FxButton from '~/components/ui/FxButton.vue'
 import {
   Bold,
   Italic,
@@ -27,7 +27,7 @@ import {
   Quote,
   Strikethrough,
 } from 'lucide-vue-next'
-import { useDocumentSession } from './composables/useDocumentSession'
+import { useDocumentSession } from './useDocumentSession'
 
 const props = defineProps<{ id: string }>()
 const { doc, connected, writable, label, peers, failed, connect, dirty } = useDocumentSession(
@@ -126,9 +126,9 @@ onBeforeUnmount(() => editor.value?.destroy())
 </script>
 
 <template>
-  <NFlex vertical :size="14" class="document">
-    <NFlex align="center" justify="space-between">
-      <NFlex
+  <FxFlex vertical :size="14" class="document">
+    <FxFlex align="center" justify="space-between">
+      <FxFlex
         v-if="writable && editor"
         role="toolbar"
         aria-label="Форматирование"
@@ -136,10 +136,10 @@ onBeforeUnmount(() => editor.value?.destroy())
         :size="2"
       >
         <template v-for="(tool, index) in tools" :key="tool.title">
-          <NDivider v-if="index === 2 || index === 7" vertical />
-          <NTooltip :delay="400">
+          <FxDivider v-if="index === 2 || index === 7" vertical />
+          <FxTooltip :delay="400">
             <template #trigger>
-              <NButton
+              <FxButton
                 quaternary
                 size="small"
                 :aria-label="tool.title"
@@ -148,39 +148,39 @@ onBeforeUnmount(() => editor.value?.destroy())
                 @mousedown.prevent
                 @click="tool.run(editor!)"
               >
-                <template #icon><NIcon :component="tool.icon" /></template>
-              </NButton>
+                <template #icon><FxIconBox :component="tool.icon" /></template>
+              </FxButton>
             </template>
             {{ tool.title }}
-          </NTooltip>
+          </FxTooltip>
         </template>
-      </NFlex>
-      <NFlex align="center" size="small">
-        <NText v-if="people" depth="3">Сейчас в документе · {{ people }}</NText>
-        <NTag
+      </FxFlex>
+      <FxFlex align="center" size="small">
+        <FxText v-if="people" depth="3">Сейчас в документе · {{ people }}</FxText>
+        <FxTag
           role="status"
           size="small"
           :bordered="false"
           :type="failed ? 'error' : connected && !dirty ? 'success' : 'default'"
-          >{{ label }}</NTag
+          >{{ label }}</FxTag
         >
-      </NFlex>
-    </NFlex>
-    <NAlert v-if="failed" type="error" role="alert">
-      <NFlex align="center">
+      </FxFlex>
+    </FxFlex>
+    <FxAlert v-if="failed" type="error" role="alert">
+      <FxFlex align="center">
         {{
           dirty
             ? 'Скопируйте текст, чтобы не потерять правки.'
             : 'Не удалось открыть документ. Проверьте подключение и доступ.'
         }}
-        <NButton size="small" @click="connect">Подключиться снова</NButton>
-      </NFlex>
-    </NAlert>
-    <NCard v-if="editor" class="paper" content-style="padding: 0">
+        <FxButton size="small" @click="connect">Подключиться снова</FxButton>
+      </FxFlex>
+    </FxAlert>
+    <FxCard v-if="editor" class="paper" content-style="padding: 0">
       <EditorContent :editor="editor" />
-    </NCard>
-    <NSpin v-else-if="!failed" />
-  </NFlex>
+    </FxCard>
+    <FxSpin v-else-if="!failed" />
+  </FxFlex>
 </template>
 <style scoped lang="scss">
 .document {

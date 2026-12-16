@@ -9,6 +9,7 @@ defineProps<{ placeholder: string; label?: string }>()
     v-model:value="value"
     class="fx-search-input"
     :placeholder="placeholder"
+    :maxlength="200"
     clearable
     :input-props="{ 'aria-label': label || placeholder }"
   >

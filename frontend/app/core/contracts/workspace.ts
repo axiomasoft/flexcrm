@@ -6,7 +6,7 @@ const named = { id: str, name: str }
 export const TaskSchema = v.object({
   id: str,
   title: str,
-  description: nullable,
+  description: v.optional(nullable, null),
   project_id: nullable,
   author_id: str,
   assignee_id: str,
@@ -25,14 +25,40 @@ const rights = {
   disk_write: v.boolean(),
   task_submit: v.boolean(),
 }
+export type WorkspaceView =
+  | { view: 'people' | 'drive' | 'team' | 'options' }
+  | { view: 'task' | 'project'; id: string }
+  | { view: 'projects'; page: number; q: string }
+  | {
+      view: 'tasks'
+      page: number
+      q: string
+      project?: string
+      status: string
+      role: string
+      sort?: string
+    }
+
+const count = v.pipe(v.number(), v.integer(), v.minValue(0))
 export const WorkspaceSchema = v.object({
+  total: v.optional(count),
+  size: v.optional(v.pipe(count, v.minValue(1))),
+  counts: v.optional(v.object({ open: count, all: count, late: count, done: count })),
   actor: str,
   company: str,
   ...rights,
   permissions: v.array(str),
   users: v.array(v.object(named)),
   projects: v.array(
-    v.object({ id: str, title: str, drive_id: str, owner_user_id: str, members: v.array(str) }),
+    v.object({
+      id: str,
+      title: str,
+      task_count: v.optional(count),
+      member_count: v.optional(count),
+      drive_id: str,
+      owner_user_id: str,
+      members: v.array(str),
+    }),
   ),
   tasks: v.array(TaskSchema),
   departments: v.array(v.object({ ...named, parent_id: nullable, members: v.array(str) })),

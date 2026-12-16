@@ -1,47 +1,40 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, useTemplateRef } from 'vue'
 import {
-  NAlert,
-  NButton,
-  NEmpty,
-  NInput,
-  NSelect,
-  NSpin,
-  NTable,
-  NTag,
-  NTabs,
-  NTab,
-  NBadge,
-} from 'naive-ui'
-import { closed, overdue, statuses } from './taskList'
-import { useTaskList } from './composables/useTaskList'
-import TaskForm from './TaskForm.vue'
+  FxEmpty,
+  FxSelect,
+  FxSpin,
+  FxTable,
+  FxTag,
+  FxTabs,
+  FxTab,
+  FxBadge,
+} from '~/components/ui/controls'
+import FxAlert from '~/components/ui/FxAlert.vue'
+import FxButton from '~/components/ui/FxButton.vue'
+import { closed, overdue, statuses, statusTone } from './taskList'
+import { useTaskList } from './useTaskList'
+
+const TaskForm = defineAsyncComponent(() => import('./TaskForm.vue'))
+
 const {
   state,
   error,
-  busy,
   can,
   name,
   project,
-  route,
-  router,
   creating,
   search,
+  page,
   role,
   filter,
   sort,
-  reason,
-  rejecting,
   now,
   projectId,
-  selected,
-  detailsVisible,
-  clearDetails,
   tabs,
   rows,
-  actions,
   show,
-  change,
+  chooseProject,
 } = useTaskList()
 const taskForm = useTemplateRef<InstanceType<typeof TaskForm>>('taskForm')
 let createdTask: string | undefined
@@ -62,11 +55,6 @@ const roleOptions = [
 const projectOptions = computed(() =>
   state.value?.projects.map((p) => ({ value: p.id, label: p.title })),
 )
-const statusTone = (status: string) =>
-  status === 'done' ? 'success' : ['waiting', 'review'].includes(status) ? 'warning' : 'info'
-function chooseProject(id: string | null) {
-  void router.push({ query: { project: id || undefined } })
-}
 </script>
 <template>
   <section class="fx-work">
@@ -78,24 +66,24 @@ function chooseProject(id: string | null) {
       <FxSearchInput v-model="search" placeholder="Поиск по задачам" />
     </header>
     <div class="tools">
-      <NTabs v-model:value="filter" type="line" size="small" class="task-tabs" :tabs-padding="4">
-        <NTab v-for="tab in tabs" :key="tab.id" :name="tab.id">
+      <FxTabs v-model:value="filter" type="line" size="small" class="task-tabs" :tabs-padding="4">
+        <FxTab v-for="tab in tabs" :key="tab.id" :name="tab.id">
           {{ tab.label }}
-          <NBadge
+          <FxBadge
             style="margin-left: 6px"
-            :type="tab.id === 'late' && tab.items.length ? 'error' : 'default'"
-            :value="tab.items.length"
+            :type="tab.id === 'late' && tab.count ? 'error' : 'default'"
+            :value="tab.count"
             show-zero
           />
-        </NTab>
-      </NTabs>
-      <NSelect
+        </FxTab>
+      </FxTabs>
+      <FxSelect
         v-model:value="role"
         aria-label="Моя роль в задаче"
         class="filter"
         :options="roleOptions"
       />
-      <NSelect
+      <FxSelect
         :value="projectId || null"
         placeholder="Все проекты"
         aria-label="Проект"
@@ -106,20 +94,17 @@ function chooseProject(id: string | null) {
         @update:value="chooseProject"
       />
     </div>
-    <NAlert v-if="error && !selected" type="error" role="alert">{{ error }}</NAlert>
-    <NAlert v-else-if="route.query.task && state && !selected" type="warning"
-      >Задача недоступна</NAlert
-    >
+    <FxAlert v-if="error" type="error" role="alert">{{ error }}</FxAlert>
     <div class="surface scroll">
-      <NTable :bordered="false" :single-line="true" size="medium" style="white-space: nowrap">
+      <FxTable :bordered="false" :single-line="true" size="medium" style="white-space: nowrap">
         <thead>
           <tr>
             <th>Название</th>
             <th>Статус</th>
             <th>
-              <NButton text type="primary" @click="sort = !sort">
+              <FxButton text type="primary" @click="sort = !sort">
                 Крайний срок {{ sort ? '↑' : '↕' }}
-              </NButton>
+              </FxButton>
             </th>
             <th>Постановщик</th>
             <th>Исполнитель</th>
@@ -129,17 +114,17 @@ function chooseProject(id: string | null) {
         <tbody>
           <tr v-for="t in rows" :key="t.id">
             <td>
-              <NButton text type="primary" class="title" @click="show(t.id)">
+              <FxButton text type="primary" class="title" @click="show(t.id)">
                 <FxIcon
                   :name="closed(t) ? 'done' : t.priority === 3 ? 'flag' : 'dot'"
                   :class="{ late: t.priority === 3 && !closed(t) }"
                 />{{ t.title }}
-              </NButton>
+              </FxButton>
             </td>
             <td>
-              <NTag round :bordered="false" size="small" :type="statusTone(t.status)">{{
+              <FxTag round :bordered="false" size="small" :type="statusTone(t.status)">{{
                 statuses[t.status]
-              }}</NTag>
+              }}</FxTag>
             </td>
             <td :class="{ late: overdue(t, +now) }">{{ localDate(t.due_at, true) }}</td>
             <td>{{ name(t.author_id) }}</td>
@@ -151,19 +136,24 @@ function chooseProject(id: string | null) {
             <td>{{ project(t.project_id)?.title || '—' }}</td>
           </tr>
         </tbody>
-      </NTable>
+      </FxTable>
       <div v-if="!rows.length && !error" class="empty">
-        <NSpin v-if="!state" />
-        <NEmpty
+        <FxSpin v-if="!state" />
+        <FxEmpty
           v-else
-          :description="state.tasks.length ? 'Нет подходящих задач' : 'Задач пока нет'"
+          :description="
+            search || projectId || role !== 'all' || filter !== 'open' || state.counts?.all
+              ? 'Нет подходящих задач'
+              : 'Задач пока нет'
+          "
         >
           <template v-if="!state.tasks.length && can('tasks.task.create')" #extra>
-            <NButton secondary type="primary" @click="creating = true">Новая задача</NButton>
+            <FxButton secondary type="primary" @click="creating = true">Новая задача</FxButton>
           </template>
-        </NEmpty>
+        </FxEmpty>
       </div>
     </div>
+    <FxPager v-model="page" :total="state?.total" :size="state?.size" />
     <FxSheet
       :show="creating"
       title="Новая задача"
@@ -178,78 +168,6 @@ function chooseProject(id: string | null) {
         @close="finishCreation()"
         @created="finishCreation"
       />
-    </FxSheet>
-    <FxSheet
-      :show="detailsVisible"
-      :width="980"
-      :busy="busy"
-      title="Задача"
-      @close="show()"
-      @after-leave="clearDetails"
-    >
-      <div v-if="selected" class="details">
-        <div class="stack">
-          <div class="row">
-            <NTag round :bordered="false" :type="statusTone(selected.status)">{{
-              statuses[selected.status]
-            }}</NTag><small
-              >{{ ['', 'Низкий', 'Обычный', 'Высокий'][selected.priority] }} приоритет</small
-            >
-          </div>
-          <h2>{{ selected.title }}</h2>
-          <p v-if="selected.description" class="body">{{ selected.description }}</p>
-          <div>
-            <small>Постановщик</small>
-            <p>{{ name(selected.author_id) }}</p>
-          </div>
-          <div>
-            <small>Исполнитель</small>
-            <p>{{ name(selected.assignee_id) }}</p>
-          </div>
-          <div>
-            <small>Крайний срок</small>
-            <p :class="{ late: overdue(selected, +now) }">
-              {{ localDate(selected.due_at, true) }}
-            </p>
-          </div>
-          <div v-if="selected.project_id">
-            <small>Проект</small>
-            <p>
-              <NuxtLink :to="'/work/projects?project=' + selected.project_id">{{
-                project(selected.project_id)?.title
-              }}</NuxtLink>
-            </p>
-          </div>
-          <NInput
-            v-if="rejecting"
-            v-model:value="reason"
-            type="textarea"
-            placeholder="Что доработать?"
-            :maxlength="2000"
-            :autosize="{ minRows: 2, maxRows: 5 }"
-          />
-          <div class="row">
-            <FxButton
-              v-for="(action, i) in actions"
-              :key="action.id"
-              :type="i === 0 ? 'primary' : 'default'"
-              :disabled="busy || (action.id === 'reject' && rejecting && !reason.trim())"
-              @click="change(selected, action.id)"
-              >{{ action.title }}</FxButton
-            >
-          </div>
-          <NAlert type="error" v-if="error">{{ error }}</NAlert>
-        </div>
-        <div v-if="can('messenger.chats.read')" class="stack chat">
-          <div class="row">
-            <h3>Обсуждение</h3>
-            <NuxtLink class="push" :to="'/messenger/tasks?chat=' + selected.id"
-              >В мессенджер ↗</NuxtLink
-            >
-          </div>
-          <FxConversation kind="task" :id="selected.id" :key="selected.id" />
-        </div>
-      </div>
     </FxSheet>
   </section>
 </template>
@@ -283,28 +201,6 @@ function chooseProject(id: string | null) {
   .filter {
     flex: 1;
     min-width: 120px;
-  }
-}
-.details {
-  display: grid;
-  grid-template-columns: 1fr 1.15fr;
-  gap: 24px;
-  overflow-wrap: anywhere;
-}
-.body {
-  white-space: pre-wrap;
-  max-height: 28vh;
-  overflow: auto;
-}
-.chat {
-  height: clamp(340px, 62vh, 640px);
-}
-.chat :deep(.conversation) {
-  border-radius: 12px;
-}
-@media (max-width: 767px) {
-  .details {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

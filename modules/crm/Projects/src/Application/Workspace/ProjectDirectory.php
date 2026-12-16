@@ -7,15 +7,13 @@ namespace FlexCrm\Modules\Projects\Application\Workspace;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 
 final readonly class ProjectDirectory
 {
     public function __construct(private Connection $db, private AccessProof $actor) {}
 
-    /**
-     * @return array<string, object{id: string, title: string, owner_user_id: string, drive_id: string, chat_space_id: string, version: int, members: list<string>}&\stdClass>
-     */
-    public function visible(bool $companyWide): array
+    private function query(bool $companyWide): Builder
     {
         $actor = $this->actor;
         $query = $this->db->table('projects.projects as p')
@@ -34,9 +32,53 @@ final readonly class ProjectDirectory
                     });
             });
         }
-        $items = $query->orderBy('p.title')->get(['p.id', 'p.title', 'p.owner_user_id', 'p.drive_id', 'p.chat_space_id', 'p.version'])->keyBy('id')->all();
+
+        return $query;
+    }
+
+    /** @return array{items: array<string, object>, total: int} */
+    public function page(bool $companyWide, string $search, int $page, int $size): array
+    {
+        $query = $this->query($companyWide);
+        if ($search !== '') {
+            $query->where('p.title', 'ilike', '%'.addcslashes($search, '\\%_').'%');
+        }
+        $total = (clone $query)->count();
+
+        $items = $this->items($query->forPage($page, $size), false);
+        $counts = $this->db->table('projects.project_members')->where('company_id', $this->actor->companyId())
+            ->whereIn('project_id', array_keys($items))->where('project_role', '<>', 'external_guest')
+            ->groupBy('project_id')->selectRaw('project_id, count(*) as amount')->pluck('amount', 'project_id');
+        foreach ($items as $item) {
+            $item->member_count = (int) $counts->get($item->id, 0);
+        }
+
+        return ['items' => $items, 'total' => $total];
+    }
+
+    /**
+     * @return array<string, object{id: string, title: string, owner_user_id: string, drive_id: string, chat_space_id: string, version: int, members: list<string>}&\stdClass>
+     */
+    public function visible(bool $companyWide, bool $members = true, ?string $projectId = null): array
+    {
+        $query = $this->query($companyWide);
+        if ($projectId !== null) {
+            $query->where('p.id', $projectId);
+        }
+
+        return $this->items($query, $members);
+    }
+
+    private function items(Builder $query, bool $includeMembers): array
+    {
+        $actor = $this->actor;
+        $items = $query->orderBy('p.title')->orderBy('p.id')
+            ->get(['p.id', 'p.title', 'p.owner_user_id', 'p.drive_id', 'p.chat_space_id', 'p.version'])->keyBy('id')->all();
         foreach ($items as $item) {
             $item->members = [];
+        }
+        if (! $includeMembers || $items === []) {
+            return $items;
         }
         $members = $this->db->table('projects.project_members')->where('company_id', $actor->companyId())
             ->whereIn('project_id', array_keys($items))->where('project_role', '<>', 'external_guest')

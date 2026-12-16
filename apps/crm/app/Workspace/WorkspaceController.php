@@ -194,7 +194,14 @@ final readonly class WorkspaceController
         $name = ['name' => 'required|string|max:180|not_regex:~[/\\\\\x00-\x1f]~'];
         $thread = ['kind' => 'required|in:company,project,task', 'id' => 'required|uuid'];
         $rules = match ($action) {
-            'index','threads' => [],
+            'view' => [
+                'view' => 'required|in:tasks,task,projects,project,options,team,people,drive',
+                'id' => 'required_if:view,task,project|uuid',
+                'project' => 'nullable|uuid', 'q' => 'nullable|string|max:200',
+                'page' => 'integer|between:1,1000000', 'size' => 'integer|between:1,100',
+                'role' => 'in:all,self,author', 'status' => 'in:all,open,late,done', 'sort' => 'in:due',
+            ],
+            'index', 'threads' => [],
             'thread' => $thread + ['before' => 'nullable|integer|min:1'],
             'send' => $thread + ['text' => 'required|string|max:5000', 'client_id' => 'required|uuid'],
             'drive' => $parent,
@@ -222,6 +229,55 @@ final readonly class WorkspaceController
         return $validator->validated();
     }
 
+    /** Bounded read models for the local workspace. The original unfiltered index stays available. */
+    private function readView(
+        AccessProof $actor,
+        WorkspaceAccess $access,
+        TeamDirectory $team,
+        ProjectDirectory $directory,
+        array $rights,
+        array $input,
+    ): array {
+        $view = $input['view'];
+        $size = (int) ($input['size'] ?? 50);
+        $work = app(WorkList::class);
+        $users = $team->users();
+        $projects = [];
+        $result = [];
+        if ($view === 'projects') {
+            $page = $directory->page($rights['all_projects'], trim($input['q'] ?? ''), (int) ($input['page'] ?? 1), $size);
+            $projects = $page['items'];
+            $counts = $work->countsByProject($actor, array_keys($projects));
+            foreach ($projects as $project) {
+                $project->task_count = (int) ($counts[$project->id] ?? 0);
+            }
+            $result = ['total' => $page['total'], 'size' => $size];
+            $users = array_intersect_key($users, array_flip(array_column($projects, 'owner_user_id')));
+        } elseif ($view !== 'people') {
+            $projects = $directory->visible($rights['all_projects'], in_array($view, ['options', 'team', 'project'], true),
+                $view === 'project' ? $input['id'] : null);
+        }
+        if ($view === 'tasks' || $view === 'task') {
+            $wide = $access->companyScope('tasks.task.view');
+            if ($view === 'tasks') {
+                $result = $work->page($actor, $projects, $users, $wide, $input, $size) + ['size' => $size];
+            } else {
+                $result['tasks'] = array_values($work->visible($actor, array_keys($projects), $wide, $input['id']));
+                $projects = array_intersect_key($projects, array_flip(array_filter(array_column($result['tasks'], 'project_id'))));
+            }
+            $ids = [...array_column($result['tasks'], 'author_id'), ...array_column($result['tasks'], 'assignee_id')];
+            $users = array_intersect_key($users, array_flip($ids));
+        } elseif ($view === 'team') {
+            $result = ['departments' => array_values($team->departments())] + $access->directory();
+        }
+
+        return $result + [
+            'actor' => $actor->actorId(), 'company' => $actor->companyId(), 'permissions' => $actor->effectivePermissions(),
+            'users' => array_values($users), 'projects' => array_values($projects),
+            'tasks' => [], 'departments' => [], 'assignments' => [], 'roles' => [],
+        ] + $rights;
+    }
+
     /**
      * @param array<string, mixed> $input
      * @return array<array-key, mixed>
@@ -233,6 +289,9 @@ final readonly class WorkspaceController
         $directory = new ProjectDirectory($db, $actor);
         $team = new TeamDirectory($db, $actor);
         $rights = $access->rights();
+        if ($action === 'view') {
+            return $this->readView($actor, $access, $team, $directory, $rights, $input);
+        }
         $chat = in_array($action, ['threads', 'thread', 'send'], true);
         if ($chat) {
             abort_unless($actor->allows('messenger.chats.read'), 403);

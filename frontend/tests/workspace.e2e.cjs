@@ -61,7 +61,8 @@ const origin = 'http://127.0.0.1:18088'
       const call = (name, data) =>
         req('ui/workspace' + (name ? '/' + name : ''), name ? data || {} : null)
       const state = await call()
-      return { call, state, page }
+      const view = (view, params = {}) => call('view', { view, ...params })
+      return { call, state, page, view }
     }
     const admin = await connect()
     const id = Date.now(),
@@ -73,7 +74,7 @@ const origin = 'http://127.0.0.1:18088'
       }
     const user = (await admin.call('employee', person)).id
     assert.equal(user, (await admin.call('employee', person)).id)
-    const { call, state, page: employeePage } = await connect(person.email, person.password)
+    const { call, state, page: employeePage, view } = await connect(person.email, person.password)
     assert.equal(state.actor, user)
     const { id: project } = await admin.call('project', { title: 'Проверка ' + id })
     const parent = (await admin.call()).projects.find((x) => x.id === project).drive_id
@@ -84,6 +85,28 @@ const origin = 'http://127.0.0.1:18088'
       requires_acceptance: false,
       project_id: project,
     })
+    const pageOne = await admin.view('tasks', { project, q: 'Приёмка', role: 'self', size: 1 })
+    assert.deepEqual(
+      pageOne.tasks.map((t) => t.id),
+      [task],
+    )
+    assert.equal(pageOne.counts.open, 1)
+    assert.equal(pageOne.counts.done, 0)
+    assert.equal((await admin.view('tasks', { project, q: '%' })).total, 0)
+    assert.deepEqual((await admin.view('tasks', { project, size: 1, page: 2 })).tasks, [])
+    assert.deepEqual((await admin.view('people')).tasks, [])
+    assert.deepEqual((await admin.view('team')).tasks, [])
+    assert.deepEqual((await admin.view('drive')).tasks, [])
+    const summary = await admin.view('projects', { q: String(id) })
+    assert.equal(summary.total, 1)
+    assert.equal(summary.projects[0].task_count, 1)
+    assert.equal(summary.projects[0].member_count, 1)
+    assert.deepEqual(summary.projects[0].members, [])
+    assert.ok(!Object.hasOwn(pageOne.tasks[0], 'description'))
+    assert.deepEqual(summary.tasks, [])
+    for (const invalid of [{ size: 101 }, { page: 0 }, { sort: 'unknown' }])
+      await assert.rejects(admin.view('tasks', invalid), (e) => e.status === 422)
+    await assert.rejects(admin.view('task'), (e) => e.status === 422)
     const data = Buffer.from('Приложение').toString('base64')
     const upload = { operation: crypto.randomUUID(), parent, name: 'проверка.txt', data }
     const f = await admin.call('upload', upload)
@@ -127,6 +150,12 @@ const origin = 'http://127.0.0.1:18088'
       )
     async function check(visible) {
       const current = await call()
+      assert.equal((await view('task', { id: task })).tasks.length, Number(visible))
+      assert.equal((await view('project', { id: project })).projects.length, Number(visible))
+      assert.equal(
+        (await view('tasks', { project, status: 'all', q: 'Приёмка' })).total,
+        Number(visible),
+      )
       assert.equal(
         current.projects.some((p) => p.id === project),
         visible,
@@ -167,6 +196,11 @@ const origin = 'http://127.0.0.1:18088'
       requires_acceptance: true,
       project_id: project,
     })
+    const pages = await Promise.all(
+      [1, 2].map((page) => admin.view('tasks', { project, page, size: 1, sort: 'due' })),
+    )
+    assert.equal(pages[0].total, 2)
+    assert.deepEqual(new Set(pages.map((page) => page.tasks[0].id)), new Set([task, review.id]))
     let version = 1
     for (const [action, status] of [
       ['start', 'in_progress'],
@@ -189,6 +223,13 @@ const origin = 'http://127.0.0.1:18088'
       version = current.version
       console.log(action, status)
     }
+    const done = await admin.view('tasks', { project, status: 'done' })
+    assert.deepEqual(
+      done.tasks.map((t) => t.id),
+      [review.id],
+    )
+    assert.equal(done.counts.open, 1)
+    assert.equal(done.counts.done, 1)
     await admin.call('member', { user, project, enabled: false })
     await check(false)
     const role = admin.state.roles.find((r) => r.code === 'employee').id

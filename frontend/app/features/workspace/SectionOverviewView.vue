@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { NBreadcrumb, NBreadcrumbItem, NCard, NTag, useMessage } from 'naive-ui'
+import {
+  FxBreadcrumb,
+  FxBreadcrumbItem,
+  FxCard,
+  FxTag,
+  useMessage,
+} from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxEmptyState from '~/components/ui/FxEmptyState.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -37,21 +43,21 @@ function triggerQuickCreate(): void {
 
 <template>
   <div class="fx-section-view">
-    <NCard :bordered="true" class="fx-section-view__card">
+    <FxCard :bordered="true" class="fx-section-view__card">
       <div class="fx-section-view__header">
         <div class="fx-section-view__heading">
-          <NBreadcrumb class="fx-section-view__crumbs"
-            ><NBreadcrumbItem v-for="(crumb, idx) in breadcrumbs" :key="idx" :clickable="false">{{
+          <FxBreadcrumb class="fx-section-view__crumbs"
+            ><FxBreadcrumbItem v-for="(crumb, idx) in breadcrumbs" :key="idx" :clickable="false">{{
               crumb
-            }}</NBreadcrumbItem></NBreadcrumb
+            }}</FxBreadcrumbItem></FxBreadcrumb
           >
           <h1 class="fx-section-view__title">{{ title }}</h1>
         </div>
 
         <div class="fx-section-view__actions">
-          <NTag size="small" :bordered="false" type="info">
+          <FxTag size="small" :bordered="false" type="info">
             {{ shell.bootstrap?.context.active_role_name }}
-          </NTag>
+          </FxTag>
 
           <FxButton
             v-if="section?.quick_create"
@@ -78,7 +84,7 @@ function triggerQuickCreate(): void {
       />
 
       <pre v-if="showRawConfig" class="fx-section-view__json">{{ sectionPayloadJson }}</pre>
-    </NCard>
+    </FxCard>
   </div>
 </template>
 

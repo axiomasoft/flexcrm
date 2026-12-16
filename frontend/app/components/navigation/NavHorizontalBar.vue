@@ -2,7 +2,7 @@
 import FxButton from '~/components/ui/FxButton.vue'
 import { computed, ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
-import { NDropdown, type DropdownOption } from 'naive-ui'
+import { FxDropdown, type DropdownOption } from '~/components/ui/controls'
 import type { TopNavItem } from '~/core/contracts/shell.contracts'
 import { splitOverflowItems } from '~/core/navigation/navTree'
 import FxCounterBadge from '~/components/ui/FxCounterBadge.vue'
@@ -64,7 +64,7 @@ function handleDropdownSelect(key: string | number): void {
   <nav ref="barRef" class="fx-subnav" aria-label="Навигация раздела">
     <div class="fx-subnav__track">
       <template v-for="item in split.visible" :key="item.id">
-        <NDropdown
+        <FxDropdown
           v-if="item.children?.length"
           trigger="hover"
           :options="buildChildOptions(item)"
@@ -84,7 +84,7 @@ function handleDropdownSelect(key: string | number): void {
             />
             <FxIcon name="chevron-down" :size="13" class="fx-subnav__arrow" />
           </FxButton>
-        </NDropdown>
+        </FxDropdown>
 
         <FxButton
           text
@@ -103,7 +103,7 @@ function handleDropdownSelect(key: string | number): void {
         </FxButton>
       </template>
 
-      <NDropdown
+      <FxDropdown
         v-if="split.overflow.length > 0"
         trigger="click"
         :options="overflowOptions"
@@ -119,7 +119,7 @@ function handleDropdownSelect(key: string | number): void {
             class="fx-subnav__arrow"
           />
         </FxButton>
-      </NDropdown>
+      </FxDropdown>
     </div>
   </nav>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { clearError } from '#app'
-import { NResult, NCard } from 'naive-ui'
+import { FxResult, FxCard } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
 
 defineProps<{
@@ -17,8 +17,8 @@ function handleReset(): void {
 
 <template>
   <div class="fx-error-page">
-    <NCard style="max-width: 460px">
-      <NResult
+    <FxCard style="max-width: 460px">
+      <FxResult
         :status="error.statusCode === 404 ? '404' : error.statusCode === 403 ? '403' : '500'"
         title="Страница недоступна"
         :description="error.message || 'Произошла непредвиденная ошибка.'"
@@ -26,8 +26,8 @@ function handleReset(): void {
         <template #footer
           ><FxButton type="primary" @click="handleReset">Вернуться в FlexCRM</FxButton></template
         >
-      </NResult>
-    </NCard>
+      </FxResult>
+    </FxCard>
   </div>
 </template>
 
