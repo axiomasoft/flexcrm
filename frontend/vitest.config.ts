@@ -1,7 +1,10 @@
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
+// Use the UI library's ESM entries so its components, test utils and Vapor share one Vue runtime.
+const ui = createRequire(createRequire(import.meta.url).resolve('naive-ui'))
 export default defineConfig({
   plugins: [vue()],
   resolve: {
@@ -10,6 +13,10 @@ export default defineConfig({
       '~': resolve(import.meta.dirname, 'app'),
       '@': resolve(import.meta.dirname, 'app'),
       '#theme': resolve(import.meta.dirname, 'theme/theme.config.ts'),
+      vueuc: ui.resolve('vueuc/es/index.js'),
+      vooks: ui.resolve('vooks/es/index.js'),
+      vdirs: ui.resolve('vdirs/es/index.js'),
+      'naive-ui': resolve(import.meta.dirname, 'node_modules/naive-ui/es/index.mjs'),
       vue: resolve(
         import.meta.dirname,
         'node_modules/vue/dist/vue.runtime-with-vapor.esm-browser.js',
@@ -33,7 +40,18 @@ export default defineConfig({
     include: ['tests/**/*.spec.ts', 'app/**/*.spec.ts'],
     server: {
       deps: {
-        inline: ['vue', /^@vue\//, 'naive-ui', 'pinia', 'vue-router', '@tanstack/vue-query'],
+        inline: [
+          '@vue/test-utils',
+          'vueuc',
+          'vooks',
+          'vdirs',
+          'vue',
+          /^@vue\//,
+          'naive-ui',
+          'pinia',
+          'vue-router',
+          '@tanstack/vue-query',
+        ],
       },
     },
   },

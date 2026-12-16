@@ -9,7 +9,7 @@ import { useSessionStore } from '~/stores/session.store'
 async function setup() {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/work/tasks', '/work/projects', '/messenger/tasks'].map((path) => ({
+    routes: ['/', '/work/tasks', '/work/projects', '/messenger/tasks'].map((path) => ({
       path,
       component: {},
     })),

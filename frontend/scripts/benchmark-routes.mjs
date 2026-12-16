@@ -41,7 +41,7 @@ try {
   ]) {
     cpSync(name, file(name), { recursive: true })
   }
-  run('install', '--offline', '--ignore-scripts', '--frozen-lockfile')
+  run('install', '--prefer-offline', '--ignore-scripts', '--frozen-lockfile')
   run('feature:new', 'probe-deals', '--vertical')
   const pages = 'app/pages/vertical/probe-deals/'
   const feature = 'app/features/probe-deals/'
