@@ -75,6 +75,13 @@ jobs:
       - uses: *checkout
         with:
           persist-credentials: false
+      - name: Reject vendored package copies
+        run: |
+          tracked=$(git ls-files -- .private-vendor frontend/local-packages frontend/dist)
+          if [ -n "$tracked" ]; then
+            printf '%s\n' "$tracked"
+            exit 1
+          fi
       - name: Validate workflows
         uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         with:
@@ -198,13 +205,6 @@ jobs:
         with:
           persist-credentials: false
       - run: npm install --global pnpm@9.15.0
-      - name: Reject vendored package copies
-        run: |
-          tracked=$(git -C .. ls-files -- .private-vendor frontend/local-packages frontend/dist)
-          if [[ -n "$tracked" ]]; then
-            printf '%s\n' "$tracked"
-            exit 1
-          fi
       - run: pnpm bootstrap
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm check
