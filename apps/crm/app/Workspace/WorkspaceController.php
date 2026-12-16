@@ -26,17 +26,20 @@ use Illuminate\Database\PostgresConnection;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Vaulter\Collaboration\Configuration\CollaborationOptions;
 use Vaulter\Collaboration\Drain\DrainState;
+use Vaulter\Drive\Models\Drive;
 
 final readonly class WorkspaceController
 {
     public const PROJECT = 'project';
     public const TASK = 'task';
 
-    private const DISK = ['drive', 'folder', 'document', 'document-rename', 'document-session', 'upload', 'download'];
+    private const DISK_WRITES = ['folder', 'document', 'document-rename', 'upload', 'document-comment', 'document-reply', 'document-resolve', 'document-ai'];
+    public const DISK = ['drive', 'document-session', 'document-info', 'document-comments', 'download', ...self::DISK_WRITES];
 
     public function __construct(private ScopedDatabasePort $db, private SpaAssertionHttpAdmission $admission) {}
 
@@ -98,8 +101,12 @@ final readonly class WorkspaceController
             return $this->error($e->getStatusCode(), match ($e->getStatusCode()) {
                 403 => 'У активной роли нет доступа.',
                 404 => 'Объект не найден или доступ отозван.',
-                412 => 'Другой участник уже изменил название. Проверьте новое имя в пути к документу.',
-                409 => $action === 'document-rename' ? 'В этой папке уже есть объект с таким именем.' : 'Данные изменились или имя уже занято. Обновите список.',
+                412 => 'Другой участник уже изменил название. Нажмите Esc, чтобы увидеть его вариант.',
+                409 => match ($action) {
+                    'document-rename' => 'В этой папке уже есть объект с таким именем.',
+                    'document-reply', 'document-resolve' => 'Обсуждение изменилось. Проверьте его состояние.',
+                    default => 'Данные изменились или имя уже занято. Обновите список.',
+                },
                 default => 'Проверьте введённые данные.',
             });
         }
@@ -115,7 +122,7 @@ final readonly class WorkspaceController
         }
 
         return new CompanyDisk($db, dirname($storage).'/internal_files',
-            static fn (string $drive) => new CompanyOffice($db, $actor->companyId(), $actor->actorId(), $drive, $write));
+            static fn (Drive $drive) => new CompanyOffice($drive, $actor->actorId(), $write));
     }
 
     /** The persisted subject IDs also let first access retry each resource independently. */
@@ -170,11 +177,23 @@ final readonly class WorkspaceController
     private function cell(AccessProof $actor, string $cell): PostgresConnection
     {
         $db = $this->admission->workspaceConnection($actor, $cell);
+        if ($cell === 'files') {
+            // Laravel installs its dispatcher on first resolution. Bind the transaction
+            // listener afterwards so the second upload transaction also restores scope.
+            config(['database.connections.workspace_files' => ['driver' => 'pgsql']]);
+            DB::extend('workspace_files', static fn () => $db);
+            if (DB::connection('workspace_files') !== $db) {
+                throw new \LogicException('The Files connection changed during the request.');
+            }
+        }
         $events = new Dispatcher;
         $db->setEventDispatcher($events);
-        $events->listen(TransactionBeginning::class, static function () use ($actor, $db) {
+        $events->listen(TransactionBeginning::class, static function () use ($actor, $db, $cell) {
             if ($db->transactionLevel() !== 1) {
                 return;
+            }
+            if ($cell === 'files') {
+                $db->statement('SET LOCAL search_path TO pg_catalog, files');
             }
             $company = $actor->companyId();
             $db->getPdo()->prepare("SELECT set_config('flexcrm.account_id',?,true),set_config('flexcrm.actor_id',?,true),
@@ -209,7 +228,17 @@ final readonly class WorkspaceController
             'document' => $parent + ['name' => 'sometimes|'.$name['name']],
             'document-rename' => $name + ['id' => 'required|uuid', 'sequence' => 'required|integer|min:0'],
             'upload' => $parent + $name + ['data' => 'required|string|max:6990510', 'operation' => 'required|uuid'],
-            'download', 'document-session' => ['id' => 'required|uuid'],
+            'document-comment' => [
+                'id' => 'required|uuid', 'body' => 'required|string|max:4000', 'quote' => 'required|string|max:512',
+                'start' => 'required|string|max:128|regex:~^[A-Za-z0-9+/]+={0,2}$~',
+                'end' => 'required|string|max:128|regex:~^[A-Za-z0-9+/]+={0,2}$~',
+            ],
+            'document-reply' => ['id' => 'required|uuid', 'thread' => 'required|uuid', 'body' => 'required|string|max:4000'],
+            'document-resolve' => [
+                'id' => 'required|uuid', 'thread' => 'required|uuid', 'version' => 'required|integer|min:0', 'resolved' => 'required|boolean',
+            ],
+            'document-ai' => ['id' => 'required|uuid', 'prompt' => 'required|string|max:2000', 'selection' => 'nullable|string|max:8000'],
+            'download', 'document-session', 'document-info', 'document-comments' => ['id' => 'required|uuid'],
             self::PROJECT => ['title' => 'required|string|max:140'],
             'member' => ['user' => 'required|uuid', 'project' => 'required|uuid', 'enabled' => 'required|boolean'],
             'employee' => ['name' => 'required|string|max:140', 'email' => 'required|email|max:254', 'password' => 'required|string|min:12|max:120', 'operation' => 'required|uuid'],
@@ -382,7 +411,7 @@ final readonly class WorkspaceController
                 return array_values($subjects);
             default:
                 abort_unless($actor->allows('files.objects.read'), 403);
-                if (in_array($action, ['upload', 'folder', 'document', 'document-rename'], true)) {
+                if (in_array($action, self::DISK_WRITES, true)) {
                     abort_unless($rights['disk_write'], 403);
                 }
 

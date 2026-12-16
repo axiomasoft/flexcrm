@@ -198,7 +198,14 @@ jobs:
         with:
           persist-credentials: false
       - run: npm install --global pnpm@9.15.0
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Reject vendored package copies
+        run: |
+          tracked=$(git -C .. ls-files -- .private-vendor frontend/local-packages)
+          if [[ -n "$tracked" ]]; then
+            printf '%s\n' "$tracked"
+            exit 1
+          fi
+      - run: pnpm bootstrap
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm check
       - run: pnpm benchmark:routes --smoke

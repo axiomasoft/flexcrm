@@ -1,0 +1,15 @@
+**
+!architecture/manifests/private-packages.json
+!frontend/
+!frontend/**
+frontend/node_modules
+frontend/local-packages
+!frontend/local-packages/*/*.tgz
+frontend/.nuxt
+frontend/.output
+frontend/.nitro
+frontend/.cache
+frontend/.env*
+frontend/dist
+frontend/coverage
+frontend/*.log

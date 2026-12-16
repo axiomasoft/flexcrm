@@ -8,6 +8,8 @@ use Composer\Autoload\ClassLoader;
 use FlexCrm\Modules\Collab\Infrastructure\Workspace\CompanyProfile;
 use FlexCrm\Modules\Collab\Infrastructure\Workspace\CompanyTenant;
 use FlexCrm\Modules\Collab\Infrastructure\Workspace\OfficeAccess;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\DocumentAssistant;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\LocalDocumentAssistant;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -63,11 +65,11 @@ final class OfficeRuntime
         if (! $hub && ! str_starts_with($path, '/api/v1/ui/workspace/')) {
             return;
         }
-        $office = $hub || in_array($path, [
-            '/api/v1/ui/workspace/document', '/api/v1/ui/workspace/document-rename',
-            '/api/v1/ui/workspace/document-session', '/api/v1/ui/workspace/folder',
-        ], true);
+        $office = $hub || in_array(basename($path), [...WorkspaceController::DISK, 'project', 'employee'], true);
         self::registerAdapters($office);
+        if ($path === '/api/v1/ui/workspace/document-ai') {
+            $app->bindIf(DocumentAssistant::class, LocalDocumentAssistant::class);
+        }
         if (! $office) {
             return;
         }
@@ -78,6 +80,13 @@ final class OfficeRuntime
             throw new \RuntimeException('Missing local Workspace webhook key.');
         }
         $settings = $app->make(Repository::class);
+        if (in_array($path, ['/api/v1/ui/workspace/document-comment', '/api/v1/ui/workspace/document-reply',
+            '/api/v1/ui/workspace/document-resolve'], true)) {
+            // The local stack has no broadcast channel for these events. Clients
+            // refresh the durable thread via the workspace API and BroadcastChannel.
+            $settings->set('queue.connections.workspace_comments', ['driver' => 'null']);
+            $settings->set('queue.default', 'workspace_comments');
+        }
         $config = require $files.'/config/vaulter.php';
         unset($config['modules']['webhooks']);
         $config['modules']['collaboration'] = true;

@@ -11,7 +11,7 @@ import {
 } from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import { NuxtLink } from '#components'
-import { FileText, Link2, ArrowLeft } from 'lucide-vue-next'
+import { FileText, Link2 } from 'lucide-vue-next'
 import { useListRoute } from '~/composables/useListRoute'
 import { useDriveLink } from '~/composables/useDriveLink'
 import { computed, defineAsyncComponent, ref } from 'vue'
@@ -21,9 +21,8 @@ import * as v from 'valibot'
 import { CreatedSchema, DriveSchema, FileSchema } from '~/core/contracts/workspace'
 import { localDate, useWorkspace } from '~/composables/useWorkspace'
 import DriveAddMenu from './DriveAddMenu.vue'
-import DriveDocumentTitle from './DriveDocumentTitle.vue'
 
-const DriveDocument = defineAsyncComponent(() => import('./DriveDocument.vue'))
+const DocumentWorkspace = defineAsyncComponent(() => import('./DocumentWorkspace.vue'))
 const driveLink = useDriveLink()
 const message = useMessage()
 const route = useRoute(),
@@ -31,7 +30,9 @@ const route = useRoute(),
 const { api, scope, notify, busy, error, run, state, project } = useWorkspace({ view: 'drive' })
 const parent = computed(() => String(route.query.folder ?? '') || null)
 const canWrite = computed(() => state.value?.disk_write)
+const documentId = computed(() => String(route.query.document ?? ''))
 const query = useQuery({
+  enabled: computed(() => !documentId.value),
   queryKey: computed(() => [...scope.value, 'drive', parent.value]),
   queryFn: async ({ signal }) =>
     v.parse(DriveSchema, await api('drive', { parent: parent.value }, signal)),
@@ -41,10 +42,6 @@ const query = useQuery({
   refetchInterval: 30000,
 })
 const drive = computed(() => (query.isError.value ? undefined : query.data.value))
-const documentId = computed(() => String(route.query.document ?? ''))
-const current = computed(() =>
-  drive.value?.items.find((i) => i.id === documentId.value && i.kind === 'document'),
-)
 async function copyLink() {
   try {
     await navigator.clipboard.writeText(window.location.href)
@@ -91,16 +88,6 @@ function createDocument() {
     if (route.fullPath === location) await router.push(driveLink(folder, created.id))
   })
 }
-async function renameDocument(name: string, sequence: number) {
-  if (!current.value) return
-  try {
-    await api('document-rename', { id: current.value.id, name, sequence })
-  } finally {
-    // Refresh the breadcrumbs even when another participant renamed the document first.
-    notify('drive')
-    await query.refetch()
-  }
-}
 function upload(file: File) {
   const dir = drive.value?.id
   if (!dir || !canWrite.value) return
@@ -139,26 +126,12 @@ function size(n: number) {
 }
 </script>
 <template>
-  <section class="fx-work">
+  <DocumentWorkspace v-if="documentId" :key="[...scope, documentId].join('/')" :id="documentId" />
+  <section v-else class="fx-work">
     <header class="bar">
-      <FxButton
-        v-if="documentId"
-        quaternary
-        circle
-        aria-label="Вернуться в папку"
-        @click="router.push(driveLink(parent))"
-        ><template #icon><FxIconBox :component="ArrowLeft" /></template
-      ></FxButton>
-      <DriveDocumentTitle
-        v-if="current && canWrite"
-        :key="[...scope, current.id].join('/')"
-        :name="current.name"
-        :sequence="current.sequence"
-        :rename="renameDocument"
-      />
-      <h1 v-else class="clip">{{ current?.name ?? 'Диск компании' }}</h1>
+      <h1 class="clip">Диск компании</h1>
       <DriveAddMenu
-        v-if="canWrite && drive && !documentId"
+        v-if="canWrite && drive"
         :busy="busy"
         @folder="creating = true"
         @document="createDocument"
@@ -167,14 +140,13 @@ function size(n: number) {
       <FxButton
         v-if="drive"
         quaternary
-        :class="{ push: documentId }"
         aria-label="Копировать ссылку"
         title="Копировать ссылку"
         @click="copyLink"
       >
         <template #icon><FxIconBox :component="Link2" /></template>
       </FxButton>
-      <FxSearchInput v-if="!documentId" v-model="search" placeholder="Поиск в папке" />
+      <FxSearchInput v-model="search" placeholder="Поиск в папке" />
     </header>
     <div class="tools">
       <FxBreadcrumb class="path" aria-label="Путь на диске">
@@ -184,9 +156,8 @@ function size(n: number) {
             state?.projects.find((p) => p.drive_id === part.id)?.title ?? part.name
           }}</NuxtLink></FxBreadcrumbItem
         >
-        <FxBreadcrumbItem v-if="current" :title="current.name">{{ current.name }}</FxBreadcrumbItem>
       </FxBreadcrumb>
-      <div v-if="!documentId" class="row push">
+      <div class="row push">
         <small v-if="drive">Объектов · {{ items.length }}</small>
         <FxButtonGroup size="small">
           <FxButton
@@ -207,8 +178,6 @@ function size(n: number) {
       error || query.error.value?.message
     }}</FxAlert>
     <FxSpin v-if="!drive && !query.isError.value" />
-    <DriveDocument v-else-if="current" :key="[...scope, current.id].join('/')" :id="current.id" />
-    <FxEmpty v-else-if="documentId && drive" description="Документ недоступен в этой папке" />
     <FxEmpty
       v-else-if="!items.length && !query.isError.value"
       class="surface empty"

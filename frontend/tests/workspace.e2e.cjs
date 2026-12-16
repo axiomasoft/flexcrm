@@ -7,7 +7,7 @@ const compose = (...args) =>
   execFileSync(
     'docker',
     ['compose', '-p', 'flexcrm-workspace-check', '-f', 'compose.dev.yaml', ...args],
-    { encoding: 'utf8' },
+    { encoding: 'utf8' }
   ).trim()
 assert.equal(compose('port', 'edge-proxy', '8080'), '127.0.0.1:18088')
 const seed = JSON.parse(compose('config', '--format', 'json')).services['dev-bootstrap'].environment
@@ -16,9 +16,11 @@ const origin = 'http://127.0.0.1:18088'
 ;(async () => {
   const b = await chromium.launch()
   try {
+    const started = Date.now()
+    let readsRemaining = Infinity
     async function connect(
       email = seed.FLEXCRM_SEED_ADMIN_EMAIL,
-      password = seed.FLEXCRM_SEED_ADMIN_PASSWORD,
+      password = seed.FLEXCRM_SEED_ADMIN_PASSWORD
     ) {
       const page = await b.newPage({ baseURL: origin })
       page.setDefaultTimeout(7500)
@@ -37,6 +39,8 @@ const origin = 'http://127.0.0.1:18088'
           headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
           data,
         })
+        if (r.headers()['x-ratelimit-limit'] === '120')
+          readsRemaining = Number(r.headers()['x-ratelimit-remaining'])
         const body = await r.json().catch(() => ({}))
         if (!r.ok()) {
           throw Object.assign(Error(path + ' ' + r.status()), { status: r.status() })
@@ -88,7 +92,7 @@ const origin = 'http://127.0.0.1:18088'
     const pageOne = await admin.view('tasks', { project, q: 'Приёмка', role: 'self', size: 1 })
     assert.deepEqual(
       pageOne.tasks.map((t) => t.id),
-      [task],
+      [task]
     )
     assert.equal(pageOne.counts.open, 1)
     assert.equal(pageOne.counts.done, 0)
@@ -114,7 +118,7 @@ const origin = 'http://127.0.0.1:18088'
     const doc = await admin.call('document', { name: 'План проекта', parent })
     await assert.rejects(
       admin.call('document', { name: 'План проекта', parent }),
-      (e) => e.status === 409,
+      (e) => e.status === 409
     )
     const entries = async () => (await admin.call('drive', { parent })).items
     const drafts = await Promise.all([
@@ -132,21 +136,21 @@ const origin = 'http://127.0.0.1:18088'
     }
     await assert.rejects(
       admin.call('document-rename', { ...rename, id: f.id }),
-      (e) => e.status === 404,
+      (e) => e.status === 404
     )
     await assert.rejects(
       admin.call('document-rename', { ...rename, name: 'проверка.txt' }),
-      (e) => e.status === 409,
+      (e) => e.status === 409
     )
     await assert.rejects(
       admin.call('document-rename', { ...rename, name: 'план/работ' }),
-      (e) => e.status === 422,
+      (e) => e.status === 422
     )
     const company = { id: state.company, kind: 'company' }
     for (const a of [call, admin.call])
       assert.equal(
         (await a('thread', company)).messages.filter((x) => x.sender_type === 'system').length,
-        1,
+        1
       )
     async function check(visible) {
       const current = await call()
@@ -154,23 +158,23 @@ const origin = 'http://127.0.0.1:18088'
       assert.equal((await view('project', { id: project })).projects.length, Number(visible))
       assert.equal(
         (await view('tasks', { project, status: 'all', q: 'Приёмка' })).total,
-        Number(visible),
+        Number(visible)
       )
       assert.equal(
         current.projects.some((p) => p.id === project),
-        visible,
+        visible
       )
       assert.equal(
         current.tasks.some((t) => t.id === task),
-        visible,
+        visible
       )
       assert.equal(
         (await call('drive')).items.some((i) => i.id === parent),
-        visible,
+        visible
       )
       assert.equal(
         (await call('threads')).threads.some((i) => i.id === project),
-        visible,
+        visible
       )
       for (const [action, args] of [
         ['thread', { kind: 'project', id: project }],
@@ -178,6 +182,8 @@ const origin = 'http://127.0.0.1:18088'
         ['drive', { parent }],
         ['download', { id: f.id }],
         ['document-session', doc],
+        ['document-info', doc],
+        ['document-comments', doc],
       ]) {
         if (visible) {
           let res = await call(action, args)
@@ -197,7 +203,7 @@ const origin = 'http://127.0.0.1:18088'
       project_id: project,
     })
     const pages = await Promise.all(
-      [1, 2].map((page) => admin.view('tasks', { project, page, size: 1, sort: 'due' })),
+      [1, 2].map((page) => admin.view('tasks', { project, page, size: 1, sort: 'due' }))
     )
     assert.equal(pages[0].total, 2)
     assert.deepEqual(new Set(pages.map((page) => page.tasks[0].id)), new Set([task, review.id]))
@@ -226,7 +232,7 @@ const origin = 'http://127.0.0.1:18088'
     const done = await admin.view('tasks', { project, status: 'done' })
     assert.deepEqual(
       done.tasks.map((t) => t.id),
-      [review.id],
+      [review.id]
     )
     assert.equal(done.counts.open, 1)
     assert.equal(done.counts.done, 1)
@@ -245,6 +251,15 @@ const origin = 'http://127.0.0.1:18088'
     await assert.rejects(call('document-rename', rename), (e) => e.status === 404)
     await admin.call('assignment', flags)
     await check(true)
+    const info = await call('document-info', doc)
+    assert.equal(info.path.at(-1).id, parent)
+    assert.equal(info.name, 'План проекта')
+    const proposal = await call('document-ai', { ...doc, prompt: 'Создай таблицу 5×3' })
+    assert.deepEqual([proposal.tool, proposal.rows, proposal.columns], ['insert_table', 5, 3])
+    await assert.rejects(
+      call('document-ai', { ...doc, prompt: 'Таблица 500х4' }),
+      (e) => e.status === 422
+    )
     const url = '/drive/files?folder=' + parent + '&document=' + doc.id
     await Promise.all([admin.page.goto(url), employeePage.goto(url)])
     const text = (page) => page.getByRole('textbox', { name: 'Текст документа' })
@@ -257,10 +272,10 @@ const origin = 'http://127.0.0.1:18088'
       await page.getByText('Сохранено', { exact: true }).waitFor()
     }
     await admin.page.waitForFunction(
-      () => document.querySelector('.tiptap')?.textContent.length === 9,
+      () => document.querySelector('.tiptap')?.textContent.length === 9
     )
     await employeePage.waitForFunction(
-      () => document.querySelector('.tiptap')?.textContent.length === 9,
+      () => document.querySelector('.tiptap')?.textContent.length === 9
     )
     assert.equal(await left.innerText(), await right.innerText())
     const merged = await left.innerText()
@@ -270,10 +285,14 @@ const origin = 'http://127.0.0.1:18088'
     await otherTitle.fill('Вариант коллеги')
     const adminTitle = admin.page.getByRole('textbox', { name: 'Название документа' })
     await adminTitle.fill(rename.name)
+    const renamed = admin.page.waitForResponse(
+      (r) => r.url().endsWith('/document-rename') && r.ok()
+    )
     await adminTitle.press('Enter')
+    await renamed
     await admin.page
       .getByRole('navigation', { name: 'Путь на диске' })
-      .getByText(rename.name, { exact: true })
+      .getByRole('textbox', { name: 'Название документа' })
       .waitFor()
     await otherTitle.press('Enter')
     await employeePage.getByText(/Другой участник уже изменил название/).waitFor()
@@ -281,6 +300,7 @@ const origin = 'http://127.0.0.1:18088'
     await otherTitle.press('Escape')
     assert.equal(await otherTitle.inputValue(), rename.name)
     assert.equal(await right.innerText(), merged)
+    await checkReview(admin, employeePage, left, right, doc)
     await employeePage.goto('about:blank')
     await admin.page.reload()
     assert.equal(await left.innerText(), merged)
@@ -290,12 +310,26 @@ const origin = 'http://127.0.0.1:18088'
     await assert.rejects(call('document', { parent, name: 'Запрещено' }), (e) => e.status === 403)
     await assert.rejects(call('document-rename', rename), (e) => e.status === 403)
     assert.equal((await call('document-session', doc)).mode, 'read')
+    await assert.rejects(call('document-ai', { ...doc, prompt: 'План' }), (e) => e.status === 403)
+    await assert.rejects(
+      call('document-comment', {
+        ...doc,
+        body: 'Тест',
+        quote: 'А',
+        start: 'AQ==',
+        end: 'Ag==',
+      }),
+      (e) => e.status === 403
+    )
     const reader = await connect(person.email, person.password)
-    await reader.page.goto(url)
+    await reader.page.goto('/doc/' + doc.id)
+    assert.equal(await reader.page.locator('.fx-shell').count(), 0)
     assert.equal(await text(reader.page).innerText(), merged)
     assert.equal(await text(reader.page).evaluate((el) => el.isContentEditable), false)
     assert.equal(await reader.page.getByRole('textbox', { name: 'Название документа' }).count(), 0)
     await reader.page.getByRole('heading', { name: rename.name }).waitFor()
+    await reader.page.locator('.vaulter-comment-range').waitFor()
+    assert.equal(await reader.page.getByRole('button', { name: 'Vaulter AI' }).count(), 0)
     await reader.page.close()
     console.log('Read-only editor OK')
     await admin.call('assignment', flags)
@@ -309,7 +343,7 @@ const origin = 'http://127.0.0.1:18088'
     assert.equal((await call('send', post)).messages.length, 1)
     assert.equal(
       (await admin.call('thread', { kind: 'project', id: project })).messages.at(-1).body,
-      'Проверено',
+      'Проверено'
     )
     await call('folder', { name: 'Архив', parent })
     await admin.call('assignment', {
@@ -319,6 +353,11 @@ const origin = 'http://127.0.0.1:18088'
       disk_write: false,
     })
     await check(false)
+    // The local API allows 120 reads per minute. Give the independent UI
+    // scenario a fresh window when the two-user scenario consumed most of it.
+    if (readsRemaining < 70 && Date.now() - started < 61000) {
+      await new Promise((resolve) => setTimeout(resolve, 61000 - (Date.now() - started)))
+    }
     await checkWorkspaceForms(b)
     console.log('PASS')
   } finally {
@@ -376,7 +415,7 @@ async function checkWorkspaceForms(browser) {
           window.modalFades++
         }
       },
-      true,
+      true
     )
   })
   await btn('Создать проект').click()
@@ -452,11 +491,13 @@ async function checkWorkspaceForms(browser) {
   await page.getByText(/уже есть объект с таким именем/).waitFor()
   await title.fill('Отчёт')
   const originalUrl = page.url()
+  const renamed = page.waitForResponse((r) => r.url().endsWith('/document-rename') && r.ok())
   await editor.click()
-  await page
-    .getByRole('navigation', { name: 'Путь на диске' })
-    .getByText('Отчёт', { exact: true })
-    .waitFor()
+  await renamed
+  assert.equal(
+    await page.getByRole('navigation', { name: 'Путь на диске' }).getByRole('textbox').inputValue(),
+    'Отчёт'
+  )
   assert.equal(page.url(), originalUrl)
   await btn('Полужирный').click()
   await page.waitForFunction(() => document.activeElement?.classList.contains('tiptap'))
@@ -473,10 +514,141 @@ async function checkWorkspaceForms(browser) {
   assert.equal(new URL(page.url()).searchParams.get('folder'), link.searchParams.get('folder'))
   const docLink = page.getByRole('link', { name: /Отчёт/ }).first()
   assert.equal(new URL(await docLink.getAttribute('href'), origin).href, link.href)
+  await docLink.click()
+  await editor.waitFor()
+  await checkOffice(page, btn, editor, link)
   const wrongCompany = new URL(link)
   wrongCompany.searchParams.set('company', crypto.randomUUID())
   await page.goto(wrongCompany.href)
   await page.getByText('Рабочее пространство или компания недоступны').waitFor()
   assert.equal(await editor.count(), 0)
   console.log('UI PASS')
+}
+
+async function checkReview(admin, peer, left, right, doc) {
+  const page = admin.page
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const comment = page.getByRole('textbox', { name: 'Комментарий' })
+  const fragment = await left.locator('p').first().innerText()
+  await left.locator('p').first().hover()
+  await button('Комментировать фрагмент').click()
+  await comment.fill('Уточнить сроки')
+  await button('Отправить').click()
+  await page.locator('.vaulter-comment-range').first().waitFor()
+  await button('Ответить').click()
+  await comment.fill('В пятницу')
+  await button('Отправить').click()
+  await page.locator('article').getByText('В пятницу').waitFor()
+  const { items } = await admin.call('document-comments', doc)
+  assert.equal(items.length, 2)
+  assert.equal(items[1].parent, items[0].id)
+  assert.equal(items[0].author, admin.state.actor)
+  await button('Завершить').click()
+  await button('Открыть снова').click()
+  await button('Завершить').waitFor()
+  await assert.rejects(
+    admin.call('document-resolve', {
+      ...doc,
+      thread: items[0].id,
+      version: items[0].version,
+      resolved: true,
+    }),
+    (e) => e.status === 409
+  )
+  await peer.reload()
+  await right.locator('.vaulter-comment-range').first().waitFor()
+  await right.press('Control+Home')
+  await peer.keyboard.type('X')
+  await peer.getByText('Сохранено', { exact: true }).waitFor()
+  await page.waitForFunction(() => document.querySelector('.tiptap').textContent.startsWith('X'))
+  assert.equal((await left.locator('.vaulter-comment-range').allTextContents()).join(''), fragment)
+  await right.press('Control+Home')
+  await right.press('Delete')
+  await peer.getByText('Сохранено', { exact: true }).waitFor()
+  await page.waitForFunction(() => !document.querySelector('.tiptap').textContent.startsWith('X'))
+  console.log('Anchors, replies, resolve and peer changes OK')
+}
+
+async function checkOffice(page, btn, editor, link) {
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read'])
+  await btn('Поделиться').click()
+  await page.getByText(/Ссылка скопирована/).waitFor()
+  const direct = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+  assert.equal(direct.pathname, '/doc/' + link.searchParams.get('document'))
+  assert.deepEqual([...direct.searchParams.keys()].sort(), ['company', 'workspace'])
+  await btn('На весь экран').click()
+  await page.waitForURL(direct.href)
+  await page.locator('.standalone .tiptap').waitFor()
+  assert.equal(await page.locator('.fx-shell').count(), 0)
+  // An unrelated disk notification during a network failure must not discard the editor.
+  const originalEditor = await editor.elementHandle()
+  await page.route('**/workspace/document-info', (route) => route.abort(), { times: 1 })
+  await page.evaluate((company) => {
+    const channel = new BroadcastChannel('flexcrm.workspace.v1')
+    channel.postMessage({ company, change: 'drive' })
+    channel.close()
+  }, direct.searchParams.get('company'))
+  const warning = page.getByText(/Не удалось обновить сведения о документе/)
+  await warning.waitFor()
+  await page.getByRole('alert').getByRole('button', { name: 'Повторить' }).click()
+  await warning.waitFor({ state: 'hidden' })
+  assert.ok(await originalEditor.evaluate((el) => el.isConnected))
+  const saved = () => page.getByText('Сохранено', { exact: true }).waitFor()
+  await editor.press('Control+End')
+  await editor.press('Shift+Home')
+  await btn('Vaulter AI').click()
+  const prompt = page.getByRole('textbox', { name: 'Запрос Vaulter AI' })
+  await prompt.fill('Переведи в верхний регистр')
+  await btn('Отправить запрос').click()
+  await btn('Заменить выделение').click()
+  await saved()
+  assert.equal(await editor.innerText(), 'КОНТРОЛЬНЫЙ ТЕКСТ')
+  await editor.press('Control+End')
+  await editor.press('Enter')
+  await prompt.fill('Вставь «Предыдущая версия»')
+  await btn('Отправить запрос').click()
+  await btn('Вставить в документ').waitFor()
+  await editor.pressSequentially('Новая версия')
+  await btn('Вставить в документ').click()
+  await page.getByText(/Документ изменился/).waitFor()
+  assert.doesNotMatch(await editor.innerText(), /Предыдущая версия/)
+  await editor.press('Enter')
+  await prompt.fill('Создай таблицу задач 4х3')
+  await btn('Отправить запрос').click()
+  await btn('Вставить в документ').click()
+  await saved()
+  assert.equal(await editor.locator('tr').count(), 4)
+  assert.equal(await editor.locator('th').count(), 3)
+  await btn('Закрыть панель').click()
+  await editor.press('Control+Home')
+  await btn('Изображение').click()
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 16
+    canvas.getContext('2d').fillRect(0, 0, 16, 16)
+    return canvas.toDataURL().split(',')[1]
+  })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'mark.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  })
+  await btn('Вставить').click()
+  const loaded = () =>
+    page.waitForFunction(() => document.querySelector('.tiptap img')?.naturalWidth === 16)
+  await loaded()
+  await saved()
+  await btn('Файл').click()
+  await page.getByText('Сохранить как').hover()
+  const download = page.waitForEvent('download')
+  await page.getByText('Документ Word (.docx)').click()
+  assert.equal((await download).suggestedFilename(), 'Отчёт.docx')
+  await page.reload()
+  await editor.locator('table').waitFor()
+  await loaded()
+  assert.equal(await editor.locator('th').first().innerText(), 'Задача')
+  await btn('Вернуться в папку').click()
+  await page.getByText('memo.txt', { exact: true }).waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('folder'), link.searchParams.get('folder'))
+  console.log('Share, standalone, AI, table, export and return OK')
 }

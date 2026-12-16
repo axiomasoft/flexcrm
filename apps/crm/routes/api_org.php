@@ -65,12 +65,12 @@ if (OfficeRuntime::enabled(app())) {
         ->where('operation', 'authenticate|load|append|renew|recheck|compaction/lease|checkpoint');
     Route::middleware(['api', OrgHttpBoundary::class])->prefix('api/v1/ui/workspace')->group(static function (): void {
         Route::get('/', WorkspaceController::class)->middleware('throttle:api-read');
-        foreach (['view', 'threads', 'thread', 'drive', 'download', 'document-session'] as $action) {
+        foreach (['view', 'threads', 'thread', 'drive', 'download', 'document-session', 'document-info', 'document-comments'] as $action) {
             Route::post($action, WorkspaceController::class)
                 ->defaults('action', $action)->middleware('throttle:api-read');
         }
         Route::post('/{action}', WorkspaceController::class)
-            ->whereIn('action', ['send', 'folder', 'document', 'document-rename', 'upload', WorkspaceController::PROJECT, 'member', 'employee', 'assignment',
+            ->whereIn('action', ['send', 'folder', 'document', 'document-rename', 'document-comment', 'document-reply', 'document-resolve', 'document-ai', 'upload', WorkspaceController::PROJECT, 'member', 'employee', 'assignment',
                 'department', 'department-member', WorkspaceController::TASK, 'transition'])
             ->middleware('throttle:api-write');
     });

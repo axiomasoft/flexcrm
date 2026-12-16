@@ -6,7 +6,15 @@
   "engines": {
     "node": ">=22.18.0"
   },
+  "axioma": {
+    "themeply": {
+      "url": "https://github.com/axiomasoft/themeply.git",
+      "commit": "dbb1817aae08e0fe1eb6128853a4d28a20f88402"
+    }
+  },
   "scripts": {
+    "bootstrap": "node scripts/sync-packages.mjs && pnpm install --frozen-lockfile --ignore-scripts",
+    "sync:vaulter": "bash scripts/sync-vaulter.sh",
     "feature:new": "node scripts/new-feature.mjs",
     "benchmark:routes": "node scripts/benchmark-routes.mjs",
     "dev": "nuxt dev",
@@ -34,10 +42,15 @@
     "@themeply/vue": "file:./local-packages/themeply/themeply-vue-0.0.0.tgz",
     "@tiptap/core": "3.35.2",
     "@tiptap/extension-collaboration": "3.35.2",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
     "@tiptap/pm": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
     "@tiptap/vue-3": "3.35.2",
     "@tiptap/y-tiptap": "3.3.2",
+    "@vaulter/ai-vue": "file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz",
+    "@vaulter/editor-pro-docx": "file:local-packages/vaulter/vaulter-editor-pro-docx-1.0.0.tgz",
+    "@vaulter/editor-pro-vue": "file:local-packages/vaulter/vaulter-editor-pro-vue-1.0.0.tgz",
     "@vaulter/vue": "file:local-packages/vaulter/vaulter-vue-1.0.0.tgz",
     "@vaulter/vue-collaboration": "file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz",
     "@vue/compiler-sfc": "3.6.0-rc.19",
@@ -46,6 +59,7 @@
     "naive-ui": "2.45.3",
     "nuxt": "4.7.1",
     "pinia": "4.1.0",
+    "prosemirror-changeset": "2.4.7",
     "sass-embedded": "1.109.0",
     "valibot": "1.6.0",
     "vue": "3.6.0-rc.19",
@@ -81,7 +95,14 @@
       "@vue/compiler-dom": "3.6.0-rc.19",
       "@vue/compiler-core": "3.6.0-rc.19",
       "@vue/compiler-vapor": "3.6.0-rc.19",
-      "@vue/runtime-vapor": "3.6.0-rc.19"
+      "@vue/runtime-vapor": "3.6.0-rc.19",
+      "@vaulter/ai-vue": "file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz",
+      "@vaulter/editor-pro-docx": "file:local-packages/vaulter/vaulter-editor-pro-docx-1.0.0.tgz",
+      "@vaulter/editor-pro-vue": "file:local-packages/vaulter/vaulter-editor-pro-vue-1.0.0.tgz",
+      "@tiptap/extension-link": "3.35.2",
+      "@tiptap/starter-kit": "3.35.2",
+      "@tiptap/extension-table": "3.35.1",
+      "@tiptap/y-tiptap": "3.3.2"
     }
   }
 }

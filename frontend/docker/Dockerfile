@@ -3,12 +3,18 @@ WORKDIR /build
 
 RUN npm install -g pnpm@9.15.0
 
-COPY package.json pnpm-lock.yaml ./
-COPY local-packages/ ./local-packages/
+COPY architecture/manifests/private-packages.json /architecture/manifests/
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+COPY frontend/scripts/sync-packages.mjs ./scripts/
 
-RUN pnpm install --frozen-lockfile --ignore-scripts
+# A workstation can reuse verified archives. A fresh clone fetches the same commits.
+RUN --mount=type=bind,source=frontend,target=/source \
+    --mount=type=cache,target=/root/.local/share/pnpm/store \
+    if [ -d /source/local-packages ]; then cp -R /source/local-packages ./; fi && \
+    (node scripts/sync-packages.mjs --check || apk add --no-cache git) && \
+    npm_config_fetch_retries=6 npm_config_fetch_retry_mintimeout=1500 npm_config_fetch_retry_maxtimeout=12000 pnpm bootstrap
 
-COPY . .
+COPY frontend/ .
 
 ARG FLEXCRM_VERTICALS=""
 RUN pnpm exec nuxt prepare && pnpm generate
@@ -19,7 +25,7 @@ RUN apk add --no-cache curl \
     && mkdir -p /var/cache/nginx /run /tmp /usr/share/nginx/html \
     && chown -R 10001:10001 /var/cache/nginx /run /tmp /usr/share/nginx/html
 
-COPY docker/nginx.frontend.conf /etc/nginx/nginx.conf
+COPY frontend/docker/nginx.frontend.conf /etc/nginx/nginx.conf
 COPY --from=builder --chown=10001:10001 /build/.output/public /usr/share/nginx/html
 
 USER 10001:10001

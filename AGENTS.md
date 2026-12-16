@@ -3,6 +3,7 @@
 - apps/ holds central, crm, files, messenger, feed and ai.
 - modules/ owns product logic. Messenger owns modules/messenger/ and modules/notifications/. Feed owns modules/feed/ and modules/audit/. modules/verticals/ belongs to crm.
 - packages/ holds neutral chassis. contracts/ and architecture/manifests/ define boundaries.
+- FlexCRM uses [Axioma Soft packages](README.md#пакеты-axioma-soft). Locate the owning repository in ~/projects/packages/ first, cloning it there if absent. Make reusable changes in that checkout, test, commit and push them upstream. Verify the published SHA and sync the workstation checkout before pinning it in FlexCRM. Keep product-specific adapters here. Never commit vendor copies or generated package archives.
 - Run tools/bin/ctx locate <symbol|route|table|module> and tools/bin/ctx slice <Module> --compact.
 - Read the task card §1 for targeted sources, and edit only its §2 write set.
 - Run FLEXCRM_PROFILE=m1-mvp tools/bin/gate --mode=full --receipt-out=/tmp/gate.json when acceptance infrastructure is available.

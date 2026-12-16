@@ -23,6 +23,8 @@ function edit() {
   input.value?.select()
 }
 
+defineExpose({ focus: () => input.value?.focus() })
+
 function cancel() {
   draft.value = undefined
   error.value = ''
@@ -61,7 +63,7 @@ async function save() {
       :status="error ? 'error' : undefined"
       :bordered="false"
       autosize
-      size="large"
+      size="medium"
       @focus="edit"
       @update:value="draft = $event"
       @keydown.enter.prevent="input?.blur()"
@@ -84,7 +86,7 @@ async function save() {
   min-width: min(160px, 100%);
   background: transparent;
   color: var(--color-text);
-  font-size: clamp(17px, 2vw, 22px);
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: normal;
 }

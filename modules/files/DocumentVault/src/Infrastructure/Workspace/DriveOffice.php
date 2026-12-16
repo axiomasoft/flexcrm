@@ -15,5 +15,7 @@ interface DriveOffice
 
     public function session(string $node): array;
 
+    public function comments(string $node, string $action, array $input): array;
+
     public function hub(string $operation): JsonResponse;
 }

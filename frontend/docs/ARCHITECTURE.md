@@ -138,11 +138,12 @@ import { CompanyDrive } from '~/features/drive'
 Из каталога `frontend/` на Node 26.13.1 и pnpm 9.15.0 выполните следующие команды.
 
 ```sh
-pnpm install --frozen-lockfile --ignore-scripts
+pnpm bootstrap
 pnpm exec playwright install --only-shell chromium
 pnpm check
 ```
 
+- `pnpm bootstrap` восстанавливает клиентские пакеты [Axioma Soft](../../README.md) и устанавливает зависимости по lock-файлу. Для проверки с пустым кешем исходников выполните `node scripts/sync-packages.mjs --remote`. Для намеренного обновления после изменения SHA выполните `pnpm sync:vaulter --update` или `pnpm sync:themeply --update`, затем `pnpm install --no-frozen-lockfile --ignore-scripts`. Проверьте изменения lock-файла и повторите `pnpm bootstrap`.
 - `pnpm check:architecture` запускает Nuxt, проверяет сгенерированные импорты, структуру страниц и граф dependency-cruiser. Негативные тесты создают запрещённые зависимости во временном каталоге.
 - `pnpm typecheck` и `pnpm test` проверяют типы и тесты из `app/` и `tests/`.
 - `pnpm generate` записывает соответствие модулей и чанков в `.nuxt/client-chunks.json` за пределами публичной статики. `pnpm check:bundle` проверяет HTML и статические зависимости входа. Учитывается код таблиц, общие переменные темы допускаются.

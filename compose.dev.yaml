@@ -200,6 +200,7 @@ services:
       - ./modules/files/DocumentVault/src/Infrastructure/Workspace:/opt/flexcrm/modules/files/DocumentVault/src/Infrastructure/Workspace:ro
       - dev_collab_key:/key:ro
       - ./modules/files/Collab/src/Infrastructure/Workspace:/opt/flexcrm/modules/files/Collab/src/Infrastructure/Workspace:ro
+      - ./.private-vendor/vaulter/packages:/opt/flexcrm/.private-vendor/vaulter/packages:ro
       - dev_workspace_files:/var/lib/flexcrm/storage/internal_files
     entrypoint:
       - /bin/sh
@@ -218,8 +219,8 @@ services:
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: docker/Dockerfile
+      context: .
+      dockerfile: frontend/docker/Dockerfile
     volumes:
       - ./docker/dev/frontend-runtime-config.json:/usr/share/nginx/html/runtime-config.json:ro
     healthcheck:

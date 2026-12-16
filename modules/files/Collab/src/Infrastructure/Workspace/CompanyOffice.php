@@ -6,16 +6,20 @@ namespace FlexCrm\Modules\Collab\Infrastructure\Workspace;
 
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\DriveOffice;
-use Illuminate\Database\PostgresConnection;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Vaulter\Collaboration\HocuspocusCollaborationDriver;
 use Vaulter\Collaboration\Http\Controllers\Collaboration as Hub;
 use Vaulter\Documents\Access\CollaborationAccessPolicy;
+use Vaulter\Documents\Actions\Comments\AddCommentAction;
+use Vaulter\Documents\Actions\Comments\ResolveCommentAction;
 use Vaulter\Documents\Actions\Documents\ChangeDocumentWriteModeAction;
 use Vaulter\Documents\Actions\Documents\CreateDocumentAction;
+use Vaulter\Documents\Data\Comments\AddCommentInput;
+use Vaulter\Documents\Data\Comments\ResolveCommentInput;
 use Vaulter\Documents\Data\Documents\CreateDocumentInput;
+use Vaulter\Documents\Models\Comments\NodeComment;
+use Vaulter\Documents\Repositories\Comments\NodeCommentReadRepository;
 use Vaulter\Documents\Types\RichTextDocumentType;
 use Vaulter\Drive\Access\OperationGuard;
 use Vaulter\Drive\Actions\Nodes\CreateFolderAction;
@@ -32,21 +36,18 @@ use Vaulter\Drive\Operations\NodeLocator;
 use Vaulter\Drive\Profiles\ProfilePolicy;
 use Vaulter\Drive\Repositories\NodeReadRepository;
 use Vaulter\Drive\Support\NodeName;
+use Vaulter\Exceptions\Concurrency\StaleWriteException;
 use Vaulter\ValueObjects\Access\Actor;
 
 final readonly class CompanyOffice implements DriveOffice
 {
     private DriveContext $context;
 
-    public function __construct(PostgresConnection $db, string $company, string $user, string $drive, bool $write)
+    public function __construct(Drive $drive, string $user, bool $write)
     {
-        $access = new OfficeAccess($company, $user, $drive, $write);
+        $access = new OfficeAccess($drive->tenant_id, $user, $drive->id, $write);
         app()->instance(OfficeAccess::class, $access);
-        $db->statement('SET LOCAL search_path TO pg_catalog, files');
-        config(['database.connections.workspace_files' => ['driver' => 'pgsql']]);
-        DB::extend('workspace_files', static fn () => $db);
-        $model = Drive::query()->where('tenant_id', $company)->findOrFail($drive);
-        $this->context = DriveContext::for($model, Actor::user($access->user), (string) Str::uuid());
+        $this->context = DriveContext::for($drive, Actor::user($access->user), (string) Str::uuid());
     }
 
     public function create(string $kind, string $parent, ?string $name): string
@@ -107,6 +108,45 @@ final readonly class CompanyOffice implements DriveOffice
         } catch (StaleNodeException) {
             abort(412);
         }
+    }
+
+    public function comments(string $node, string $action, array $input): array
+    {
+        $target = app(NodeLocator::class)->find($this->context, $node);
+        $ability = $action === 'document-comments' ? Ability::View : Ability::Edit;
+        app(OperationGuard::class)->authorize($this->context, $ability, $target);
+        $comments = app(NodeCommentReadRepository::class)->forNode($target);
+        if ($action === 'document-comments') {
+            return ['items' => $comments->orderBy('id')->get()->map(static fn (NodeComment $comment) => [
+                'id' => $comment->id, 'parent' => $comment->parent_id, 'author' => $comment->author_id,
+                'body' => $comment->body, 'at' => $comment->created_at, 'resolved' => $comment->isResolved(),
+                'version' => $comment->version, 'quote' => $comment->anchor['quote'] ?? null,
+                'start' => $comment->anchor['start']['rel'] ?? null, 'end' => $comment->anchor['end']['rel'] ?? null,
+            ])];
+        }
+        $thread = null;
+        if ($action !== 'document-comment') {
+            $thread = $comments->whereNull('parent_id')->whereKey($input['thread'])->first() ?? abort(404);
+        }
+        if ($action === 'document-resolve') {
+            try {
+                $comment = app(ResolveCommentAction::class)->execute($this->context,
+                    new ResolveCommentInput($thread, (int) $input['version']), reopen: ! $input['resolved']);
+            } catch (StaleWriteException) {
+                abort(409);
+            }
+        } else {
+            abort_if($thread?->isResolved(), 409);
+            $anchor = $thread ? null : [
+                'schema' => 1, 'block_id' => 'default', 'quote' => $input['quote'],
+                'start' => ['rel' => $input['start'], 'assoc' => 0],
+                'end' => ['rel' => $input['end'], 'assoc' => -1],
+            ];
+            $comment = app(AddCommentAction::class)->execute($this->context, $target,
+                new AddCommentInput($input['body'], $thread?->id, $anchor));
+        }
+
+        return ['id' => $comment->id];
     }
 
     public function hub(string $operation): JsonResponse
