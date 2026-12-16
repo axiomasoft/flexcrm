@@ -2091,6 +2091,26 @@
       "depends_on": [
         "crm:2026_12_08_000101_scope_task_review_owner_reads"
       ]
+    },
+    {
+      "seq": 104,
+      "wave": 5,
+      "migration_id": "files:2026_12_16_000104_fix_revision_hold_target_lock",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_16_000104_fix_revision_hold_target_lock.php",
+      "checksum_sha256": "3e2effb67c89aa32004898b5ac0d6ce7efa842594909c9f0a2baf2b72d3b5b66",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_08_000103_scope_epoch_fence_owner_reads",
+        "files:2026_12_04_000001_create_files_legal_holds_erasure_and_blob_pointers"
+      ]
     }
   ]
 }

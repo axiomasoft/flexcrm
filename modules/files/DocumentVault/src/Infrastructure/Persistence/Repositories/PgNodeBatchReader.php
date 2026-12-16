@@ -6,22 +6,13 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
 use Vaulter\Configuration\IdsOptions;
-use Vaulter\Drive\Configuration\DriveOptions;
 use Vaulter\Drive\Models\Node;
-use Vaulter\Drive\Tenancy\TenancyBoundary;
-use Vaulter\Support\Identity;
+use Vaulter\Drive\Repositories\NodeReadRepository;
 
-/**
- * One primary-key read for a wire node batch. The predicate is the same one
- * NodeReadRepository::find() applies, plus the caller's live-row and company checks.
- */
+/** Keep input order and the caller's original keys in the wire response. */
 final readonly class PgNodeBatchReader
 {
-    public function __construct(
-        private DriveOptions $drives,
-        private TenancyBoundary $tenancy,
-        private IdsOptions $ids,
-    ) {}
+    public function __construct(private NodeReadRepository $nodes, private IdsOptions $ids) {}
 
     /**
      * @param list<string> $ids
@@ -34,23 +25,7 @@ final readonly class PgNodeBatchReader
             return [];
         }
 
-        $modelClass = $this->drives->model('node');
-        $probe = new $modelClass();
-        $eligible = [];
-        foreach ($ids as $id) {
-            if (Identity::fitsKey($probe, $id)) {
-                $eligible[] = $id;
-            }
-        }
-        if ($eligible === []) {
-            return [];
-        }
-
-        $rows = $this->tenancy->constrain($modelClass::query())
-            ->where($probe->qualifyColumn('tenant_id'), $company)
-            ->whereNull($probe->qualifyColumn('trashed_at'))
-            ->whereKey($eligible)
-            ->get();
+        $rows = $this->nodes->liveByIds($ids)->where('tenant_id', $company)->get();
 
         $byId = [];
         foreach ($rows as $node) {

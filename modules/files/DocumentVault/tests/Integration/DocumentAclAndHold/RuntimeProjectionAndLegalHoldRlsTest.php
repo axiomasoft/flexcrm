@@ -46,12 +46,18 @@ final class RuntimeProjectionAndLegalHoldRlsTest extends TestCase
     {
         $this->runtime(function (PDO $db): void {
             $this->establish($db, FilesTestScope::COMPANY);
+            // TRUNCATE and CREATE POLICY require physical tables, including after the v2 rename.
             foreach (AclProjectionSchema::TABLES as $table) {
+                $physical = match ($table) {
+                    'ref_org_members' => 'org_members_ref',
+                    'crm_entity_acl_entries' => 'entity_acl_mirrors',
+                    default => $table,
+                };
                 foreach ([
                     "INSERT INTO files.$table DEFAULT VALUES",
                     "UPDATE files.$table SET company_id = company_id WHERE false",
                     "DELETE FROM files.$table WHERE false",
-                    "TRUNCATE files.$table",
+                    "TRUNCATE files.$physical",
                 ] as $sql) {
                     $this->reject($db, $sql, '42501');
                 }
@@ -92,7 +98,7 @@ final class RuntimeProjectionAndLegalHoldRlsTest extends TestCase
             $target = $db->quote($hold);
             foreach ([
                 "DELETE FROM files.doc_legal_holds WHERE id = $target",
-                'TRUNCATE files.doc_legal_holds',
+                'TRUNCATE files.document_legal_holds',
                 "UPDATE files.doc_legal_holds SET released_at = now(), release_reason = 'unauthorized' WHERE id = $target",
                 "UPDATE files.doc_legal_holds SET hold_until = hold_until - interval '1 day' WHERE id = $target",
                 "SELECT files.release_expired_legal_hold_v1($target, '".FilesTestScope::ACTOR."', 'unauthorized early release')",
@@ -121,8 +127,8 @@ final class RuntimeProjectionAndLegalHoldRlsTest extends TestCase
             self::assertIsString($hold, 'This fixture requires an unexpired statutory hold.');
             $target = $db->quote($hold);
             // Admit test-only writes far enough to exercise the row trigger itself.
-            $db->exec('GRANT UPDATE ON files.doc_legal_holds TO office_files_owner');
-            $db->exec("CREATE POLICY test_worm_delete ON files.doc_legal_holds FOR DELETE TO office_files_owner
+            $db->exec('GRANT UPDATE ON files.document_legal_holds TO office_files_owner');
+            $db->exec("CREATE POLICY test_worm_delete ON files.document_legal_holds FOR DELETE TO office_files_owner
                 USING (company_id = (SELECT current_setting('flexcrm.company_id')::uuid))");
             $this->reject($db, "DELETE FROM files.doc_legal_holds WHERE id = $target", '42501', 'Physical removal');
             foreach ([

@@ -11,6 +11,7 @@ use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Client\WireDeadlineClass;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\KeyRingInterface;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
@@ -185,7 +186,7 @@ final class DocumentVaultWireOperationsTest extends TestCase
 
         // PersonalDrive direct link from CRM -> 403
         $persDrive = $driveAction->execute(new EnsureEntityDriveInput('personal_drive', 'org.user', self::USER_ID), $this->makeContext('rest'));
-        $persSess = $createSession->execute(new CreateUploadSessionInput($persDrive->driveId, 1024, 'note.txt', 'text/plain'), $this->makeContext('rest'));
+        $persSess = $createSession->execute(new CreateUploadSessionInput($persDrive->driveId, 1024, 'note.txt', 'text/plain', callerService: 'crm'), $this->makeContext('rest'));
         $repo->markScanCompleted(self::ACCOUNT_ID, self::COMPANY_ID, $persSess->uploadId, 'clean', $sha, '01950000-0000-7000-8000-000000000053', 'blobs/p');
         try {
             $_ = $bindAction->execute(new BindBlobPointerInput($persSess->uploadId, $nodeId, $revId, 'crm', 'crm.deal', self::ENTITY_ID, $sha), $this->makeContext('wire', 'crm'));
@@ -291,6 +292,9 @@ final class DocumentVaultWireOperationsTest extends TestCase
         $ctx = $this->makeContext('wire', 'crm');
         $ent = $driveAction->execute(new EnsureEntityDriveInput('entity_drive', 'crm.deal', self::ENTITY_ID), $ctx);
 
+        // Each query file also declares its input item types.
+        $resolveQuery = new ResolveFilesAccessBatchQuery($repo);
+        $summaryQuery = new GetFilesSummaryBatchQuery($repo);
         $accessItems = [];
         $summaryItems = [];
         $existIds = [];
@@ -307,7 +311,6 @@ final class DocumentVaultWireOperationsTest extends TestCase
             $existIds[] = $nid;
         }
 
-        $resolveQuery = new ResolveFilesAccessBatchQuery($repo);
         $accessOut = $resolveQuery->execute(new ResolveFilesAccessBatchInput($accessItems), $ctx);
         self::assertCount(100, $accessOut->results);
         self::assertTrue($accessOut->results[0]->visible);
@@ -319,7 +322,6 @@ final class DocumentVaultWireOperationsTest extends TestCase
         self::assertSame($accessOut->results[60]->lifecycleState, $accessOut->results[90]->lifecycleState);
 
         // RedactedEntityBadge automatically applied for plan:base-only caller (without forceRedactedBadge: true)
-        $summaryQuery = new GetFilesSummaryBatchQuery($repo);
         $baseSummaryOut = $summaryQuery->execute(new GetFilesSummaryBatchInput($summaryItems), $ctx);
         self::assertCount(50, $baseSummaryOut->items);
         self::assertTrue($baseSummaryOut->items[0]->redactedBadge);
@@ -364,7 +366,7 @@ final class DocumentVaultWireOperationsTest extends TestCase
         $nodeId = '01950000-0000-7000-8000-000000000070';
         $repo->seedFileNode($ent->driveId, $nodeId, 'Contract_2026.pdf', '01950000-0000-7000-8000-000000000071', 'crm', self::ENTITY_ID, 'entity_drive', null, $folder->nodeId);
 
-        $searchOut = (new SearchNodesQuery($repo))->execute(new SearchNodesInput('Contract', $ent->driveId), $ctx);
+        $searchOut = (new SearchNodesQuery($repo))->execute(new SearchNodesInput('Contract_2026', $ent->driveId), $ctx);
         self::assertCount(1, $searchOut->items);
 
         $listOut = (new ListFolderQuery($repo, $repo))->execute(new ListFolderInput($ent->driveId, $folder->nodeId), $ctx);
@@ -458,18 +460,19 @@ final class DocumentVaultWireOperationsTest extends TestCase
             $headers,
             $keys,
             static fn (): int => $nowMs,
+            nonceStore: new InMemoryRingNonceStore(),
         );
         $op = new WireOperation('files.nodes.get_meta_batch', 'POST', '/internal/v1/files/nodes/get-meta-batch', mutation: false);
 
         // 1. Caller WireDeadlineBudget >= 201ms (CF-14)
         try {
-            $_ = WireDeadlineBudget::start(200)->outboundMs(WireDeadlineClass::FAST_READ);
+            $_ = WireDeadlineBudget::start(200, static fn (): int => 0)->outboundMs(WireDeadlineClass::Standard);
             self::fail('Caller Wire budget < 201ms must fail.');
         } catch (WireError $error) {
             self::assertSame('deadline_exceeded', $error->errorCode);
             self::assertSame(504, $error->status);
         }
-        self::assertSame(151, WireDeadlineBudget::start(201)->outboundMs(WireDeadlineClass::FAST_READ));
+        self::assertSame(151, WireDeadlineBudget::start(201, static fn (): int => 0)->outboundMs(WireDeadlineClass::Standard));
 
         // 2. Signed request with FlexCrm-* headers verifies cleanly
         $ctx = WireContext::fromClaims([
@@ -526,6 +529,7 @@ final class DocumentVaultWireOperationsTest extends TestCase
             $headers,
             $keys,
             static fn (): int => $nowMs + WireSignatureVerifier::MAX_SKEW_MS + 5_000,
+            nonceStore: new InMemoryRingNonceStore(),
         );
         $freshReqForStale = $callerProtocol->request(
             $op,

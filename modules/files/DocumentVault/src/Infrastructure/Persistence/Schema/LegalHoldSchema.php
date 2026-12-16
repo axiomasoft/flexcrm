@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Schema;
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\ConnectionInterface;
 
 final class LegalHoldSchema
 {
@@ -253,13 +254,13 @@ final class LegalHoldSchema
             SQL);
     }
 
-    private static function createTargetLock(Connection $db): void
+    public static function createTargetLock(ConnectionInterface $db): void
     {
         $db->unprepared(<<<'SQL'
-            CREATE FUNCTION files.lock_legal_hold_target(cid uuid, did uuid, kind text, target uuid) RETURNS void
+            CREATE OR REPLACE FUNCTION files.lock_legal_hold_target(cid uuid, did uuid, kind text, target uuid) RETURNS void
             LANGUAGE plpgsql SET search_path = pg_catalog, files, pg_temp AS $$
             DECLARE
-                node_id uuid := target;
+                target_node_id uuid := target;
                 target_file_id uuid;
             BEGIN
                 PERFORM id FROM files.v_drives WHERE tenant_id = cid AND id = did AND status <> 'deleting'
@@ -274,18 +275,18 @@ final class LegalHoldSchema
                 END IF;
                 IF kind = 'drive' THEN RETURN; END IF;
                 IF kind = 'file_revision' THEN
-                    SELECT f.node_id, f.id INTO node_id, target_file_id
+                    SELECT f.node_id, f.id INTO target_node_id, target_file_id
                     FROM files.v_file_revisions r
                     JOIN files.v_files f ON f.id = r.file_id AND f.tenant_id = r.tenant_id
                     WHERE r.tenant_id = cid AND r.id = target;
                 END IF;
-                PERFORM id FROM files.v_nodes n WHERE n.tenant_id = cid AND n.drive_id = did AND n.id = node_id
+                PERFORM id FROM files.v_nodes n WHERE n.tenant_id = cid AND n.drive_id = did AND n.id = target_node_id
                     ORDER BY id FOR KEY SHARE OF n;
                 IF NOT FOUND THEN
                     RAISE EXCEPTION 'Legal hold target node is unavailable' USING ERRCODE = '23503';
                 END IF;
                 IF kind = 'file_revision' THEN
-                    PERFORM id FROM files.v_files f WHERE f.tenant_id = cid AND f.id = target_file_id AND f.node_id = node_id
+                    PERFORM id FROM files.v_files f WHERE f.tenant_id = cid AND f.id = target_file_id AND f.node_id = target_node_id
                         ORDER BY id FOR KEY SHARE OF f;
                     IF NOT FOUND THEN
                         RAISE EXCEPTION 'Legal hold target file is unavailable' USING ERRCODE = '23503';
