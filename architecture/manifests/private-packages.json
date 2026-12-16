@@ -604,7 +604,7 @@
       "local_path": "~/projects/packages/vaulter",
       "url": "https://github.com/axiomasoft/vaulter.git",
       "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
-      "commit": "654526c651a32937a6dc7fe471c8b3a352b65a13",
+      "commit": "c8984a1b8613462f7e4774f3f6330c894096f25b",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -662,7 +662,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "caaff6e9014496961b3fd728784a56477292f46a",
+      "tree_sha256": "97a068596cf70409aa0c770f5c657689207326b0",
       "branch": "fix/drive-listings-and-comment-tenants",
       "worktree_clean": true
     },
