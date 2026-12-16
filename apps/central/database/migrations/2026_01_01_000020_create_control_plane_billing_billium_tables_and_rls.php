@@ -117,14 +117,17 @@ final readonly class BilliumSchemaInstaller
             }
         }
         $delivery = '2026_12_02_600005_extend_document_types_and_delivery_tracking.php';
-        if (count($paths) !== 8 || count($files) !== (isset($files[$delivery]) ? 30 : 29)) {
+        $opaque = '2026_12_02_100005_create_billium_opaque_receipt_lookup.php';
+        $expectedCount = isset($files[$opaque]) ? 34 : (isset($files[$delivery]) ? 30 : 29);
+        if (count($paths) !== 8 || count($files) !== $expectedCount) {
             throw new RuntimeException('Unrecognized Billium production migration set.');
         }
         ksort($files, SORT_STRING);
 
         return array_values(array_map(static function (string $file): Migration {
             $migration = require $file;
-            if (!$migration instanceof Migration || !$migration->withinTransaction) {
+            $allowNoTx = basename($file) === '2026_12_02_100006_backfill_billium_opaque_receipt_lookup.php';
+            if (!$migration instanceof Migration || (!$migration->withinTransaction && !$allowNoTx)) {
                 throw new RuntimeException('Unexpected Billium migration type or transaction mode.');
             }
 
@@ -224,7 +227,7 @@ final class BilliumDocumentDeliverySchema
 
 final class BilliumRlsPolicies
 {
-    public const array GROUP_COUNTS = ['A' => 58, 'B' => 60, 'C' => 5, 'D1' => 1, 'D2a' => 3, 'D2b' => 2, 'D3' => 20, 'D4' => 3];
+    public const array GROUP_COUNTS = ['A' => 59, 'B' => 60, 'C' => 5, 'D1' => 1, 'D2a' => 3, 'D2b' => 2, 'D3' => 20, 'D4' => 3];
 
     /** @var array<string, list<string>> */
     private const array GROUPS = [
@@ -282,6 +285,7 @@ final class BilliumRlsPolicies
             'billium_observation_park',
             'billium_observed_payment',
             'billium_observed_payment_revision',
+            'billium_opaque_receipt_lookup',
             'billium_payment',
             'billium_payment_revision',
             'billium_settlement_intent',

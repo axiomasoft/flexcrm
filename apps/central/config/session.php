@@ -12,7 +12,9 @@ return [
     'cookie' => env('SESSION_COOKIE', 'flexcrm_session'),
     'path' => '/',
     'domain' => env('SESSION_DOMAIN'),
-    'secure' => true,
+    'secure' => env('APP_ENV', 'production') === 'production'
+        ? true
+        : filter_var(env('SESSION_SECURE_COOKIE', true), FILTER_VALIDATE_BOOLEAN),
     'http_only' => true,
     'same_site' => 'lax',
     'partitioned' => false,

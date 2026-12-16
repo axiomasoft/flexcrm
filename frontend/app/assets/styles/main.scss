@@ -1,0 +1,37 @@
+@use 'sass:meta';
+@layer app.shell, app.components, app.overrides;
+
+@include meta.load-css('./motion');
+
+@layer app.shell {
+  html,
+  body,
+  #__nuxt {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-bg-page);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  .fx-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer app.overrides {
+  .n-config-provider {
+    height: 100%;
+  }
+}

@@ -49,7 +49,7 @@ readonly class PgDepartmentMemberRepository implements DepartmentMemberRepositor
             DO UPDATE SET
                 role = EXCLUDED.role,
                 is_primary = EXCLUDED.is_primary
-            RETURNING id, (xmax = 0) AS created
+            RETURNING id, (OLD.id IS NULL) AS created
             SQL,
             [$id, $companyId, $departmentId, $userId, $role, $isPrimary ? 'true' : 'false'],
             false,

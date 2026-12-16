@@ -1,0 +1,92 @@
+import * as v from 'valibot'
+
+const str = v.string(),
+  nullable = v.nullable(str)
+const named = { id: str, name: str }
+export const TaskSchema = v.object({
+  id: str,
+  title: str,
+  description: nullable,
+  project_id: nullable,
+  author_id: str,
+  assignee_id: str,
+  status: str,
+  priority: v.number(),
+  version: v.number(),
+  requires_acceptance: v.boolean(),
+  due_at: nullable,
+  created_at: str,
+  updated_at: nullable,
+})
+export type Task = v.InferOutput<typeof TaskSchema>
+const rights = {
+  all_projects: v.boolean(),
+  chat_write: v.boolean(),
+  disk_write: v.boolean(),
+  task_submit: v.boolean(),
+}
+export const WorkspaceSchema = v.object({
+  actor: str,
+  company: str,
+  ...rights,
+  permissions: v.array(str),
+  users: v.array(v.object(named)),
+  projects: v.array(
+    v.object({ id: str, title: str, drive_id: str, owner_user_id: str, members: v.array(str) }),
+  ),
+  tasks: v.array(TaskSchema),
+  departments: v.array(v.object({ ...named, parent_id: nullable, members: v.array(str) })),
+  roles: v.array(v.object({ ...named, code: str })),
+  assignments: v.array(
+    v.object({
+      ...named,
+      code: str,
+      user_id: str,
+      role_id: str,
+      is_default: v.boolean(),
+      ...rights,
+    }),
+  ),
+})
+export type Workspace = v.InferOutput<typeof WorkspaceSchema>
+export const ThreadsSchema = v.object({
+  threads: v.array(
+    v.object({
+      id: str,
+      kind: v.picklist(['company', 'project', 'task']),
+      title: str,
+      preview: nullable,
+      at: nullable,
+    }),
+  ),
+})
+export type Thread = v.InferOutput<typeof ThreadsSchema>['threads'][number]
+export const MessagesSchema = v.object({
+  before: v.nullable(v.number()),
+  messages: v.array(
+    v.object({
+      id: str,
+      sender_id: str,
+      sender_type: str,
+      body: str,
+      created_at: str,
+      position: v.number(),
+    }),
+  ),
+})
+export const DriveSchema = v.object({
+  id: str,
+  path: v.array(v.object(named)),
+  items: v.array(
+    v.object({
+      ...named,
+      kind: v.picklist(['folder', 'file', 'document']),
+      sequence: v.number(),
+      at: str,
+      size: v.number(),
+      project: nullable,
+    }),
+  ),
+})
+export const FileSchema = v.object({ name: str, data: str })
+export const CreatedSchema = v.object({ id: str })

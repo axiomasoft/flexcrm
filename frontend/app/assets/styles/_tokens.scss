@@ -1,0 +1,10 @@
+// Pure SCSS constants — emits 0 bytes of CSS when imported via Vite additionalData.
+$z-header: 20;
+$z-sidebar: 30;
+$z-dropdown: 40;
+$z-overlay: 50;
+$z-modal: 60;
+
+$bp-mobile: 768px;
+$bp-tablet: 1024px;
+$bp-wide: 1440px;

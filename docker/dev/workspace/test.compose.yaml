@@ -1,0 +1,19 @@
+# A disposable project with dedicated volumes, network and localhost ports.
+services:
+  collab-hub:
+    environment:
+      VAULTER_COLLAB_ALLOWED_ORIGINS: http://127.0.0.1:18088,http://localhost:18088
+  edge-proxy:
+    ports: !override
+      - "127.0.0.1:18088:8080"
+  postgres:
+    ports: !override
+      - "127.0.0.1:55441:5432"
+  redis:
+    ports: !override
+      - "127.0.0.1:16379:6379"
+networks:
+  default:
+    ipam:
+      config: !override
+        - subnet: 10.236.15.0/24

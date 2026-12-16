@@ -1,0 +1,35 @@
+@layer app.components {
+  .fx-fade-enter-active,
+  .fx-fade-leave-active {
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  .fx-fade-enter-from,
+  .fx-fade-leave-to {
+    opacity: 0;
+  }
+
+  .fx-collapse-enter-active,
+  .fx-collapse-leave-active {
+    transition:
+      opacity var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-standard);
+  }
+
+  .fx-collapse-enter-from,
+  .fx-collapse-leave-to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

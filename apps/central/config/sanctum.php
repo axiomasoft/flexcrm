@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'stateful' => array_values(array_filter(
         array_map('trim', explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', 'app.flex1.ru,admin.flex1.ru'))),
-        static fn (string $value): bool => preg_match('/\A[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z/', $value) === 1,
+        static fn (string $value): bool => preg_match('/\A(?:\*\.)?[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z/', $value) === 1,
     )),
     'guard' => ['web'],
     'routes' => false,

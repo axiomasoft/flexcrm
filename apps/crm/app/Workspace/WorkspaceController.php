@@ -1,0 +1,315 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Workspace;
+
+use App\Tenancy\SpaAssertionHttpAdmission;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCrm\Modules\Access\Application\Workspace\WorkspaceAccess;
+use FlexCrm\Modules\Collab\Infrastructure\Vaulter\CollaborationDrainSnapshot;
+use FlexCrm\Modules\Collab\Infrastructure\Workspace\CompanyOffice;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\CompanyDisk;
+use FlexCrm\Modules\Messenger\Infrastructure\Workspace\Discussions;
+use FlexCrm\Modules\Organization\Application\Workspace\LocalStaff;
+use FlexCrm\Modules\Organization\Application\Workspace\TeamDirectory;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
+use FlexCrm\Modules\Organization\Contracts\DepartmentTreeService;
+use FlexCrm\Modules\Projects\Application\Workspace\ProjectDirectory;
+use FlexCrm\Modules\Provisioning\Infrastructure\Workspace\LocalStaffIdentity;
+use FlexCrm\Modules\Tasks\Application\Workspace\WorkList;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\PostgresConnection;
+use Illuminate\Events\Dispatcher;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Vaulter\Collaboration\Configuration\CollaborationOptions;
+use Vaulter\Collaboration\Drain\DrainState;
+
+final readonly class WorkspaceController
+{
+    private const DISK = ['drive', 'folder', 'document', 'document-rename', 'document-session', 'upload', 'download'];
+
+    public function __construct(private ScopedDatabasePort $db, private SpaAssertionHttpAdmission $admission) {}
+
+    public function hub(Request $request, string $operation): JsonResponse
+    {
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        $node = $request->attributes->get('workspace.hub.node');
+        abort_unless($proof instanceof AccessProof && is_string($node), 403);
+        if (in_array($operation, ['append', 'commands/settle', 'checkpoint'], true)) {
+            app(DrainState::class)->assertAccepting();
+            app()->instance(DrainState::class, CollaborationDrainSnapshot::forHub(app('cache'), app(CollaborationOptions::class), true));
+        }
+        $scope = $this->db->run(fn () => $this->crm($proof, 'document-session', []));
+        $reply = $this->disk($proof, $scope['write'])->handle($proof->companyId(), $proof->actorId(), $scope['projects'], 'hub',
+            ['id' => $node, 'operation' => $operation]);
+
+        return $reply['response'];
+    }
+
+    public function __invoke(Request $request, string $action = 'index'): JsonResponse
+    {
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        abort_unless($proof instanceof AccessProof && $proof->principalType() === 'spa', 403);
+        if ($request->header('FlexCrm-Company-Id') !== $proof->companyId()
+            || $request->header('FlexCrm-Active-Role') !== $proof->roleId()) {
+            return $this->error(409, 'Рабочий контекст изменился. Обновите страницу.');
+        }
+
+        try {
+            $input = $this->validated($request, $action);
+            if ($action === 'employee') {
+                $result = $this->employee($proof, $input);
+                $this->prepareSpace($proof, 'company', $proof->companyId());
+
+                return new JsonResponse($result, 201, ['Cache-Control' => 'no-store']);
+            }
+            $result = $this->db->run(fn () => $this->crm($proof, $action, $input));
+            // No cell connection or object storage I/O while the CRM transaction is open.
+            if (in_array($action, ['project', 'task'], true)) {
+                $this->prepareSpace($proof, $action, $result['id']);
+            }
+            if (in_array($action, ['threads', 'thread', 'send'], true)) {
+                $store = new Discussions($this->cell($proof, 'messenger'));
+                $result = $store->handle($proof->companyId(), $proof->actorId(), $result, $action, $input);
+            }
+            if (in_array($action, self::DISK, true)) {
+                $result = $this->disk($proof, $result['write'])->handle($proof->companyId(), $proof->actorId(), $result['projects'], $action, $input);
+            }
+
+            if ($action === 'document-session') {
+                HubAdmission::remember($request, $result, $input['id']);
+                $result['endpoint'] = '/collaboration';
+            }
+
+            return new JsonResponse($result, 200, ['Cache-Control' => 'no-store']);
+        } catch (TaskRuleViolation $e) {
+            return $this->error($e->status, 'Переход в этот статус недоступен.');
+        } catch (HttpExceptionInterface $e) {
+            return $this->error($e->getStatusCode(), match ($e->getStatusCode()) {
+                403 => 'У активной роли нет доступа.',
+                404 => 'Объект не найден или доступ отозван.',
+                412 => 'Другой участник уже изменил название. Проверьте новое имя в пути к документу.',
+                409 => $action === 'document-rename' ? 'В этой папке уже есть объект с таким именем.' : 'Данные изменились или имя уже занято. Обновите список.',
+                default => 'Проверьте введённые данные.',
+            });
+        }
+    }
+
+    private function disk(AccessProof $actor, bool $write = false): CompanyDisk
+    {
+        $db = $this->cell($actor, 'files');
+
+        return new CompanyDisk($db, dirname(realpath(storage_path())).'/internal_files',
+            static fn (string $drive) => new CompanyOffice($db, $actor->companyId(), $actor->actorId(), $drive, $write));
+    }
+
+    /** The persisted subject IDs also let first access retry each resource independently. */
+    private function prepareSpace(AccessProof $actor, string $kind, string $id): void
+    {
+        $company = $actor->companyId();
+        $user = $actor->actorId();
+        if ($actor->allows('messenger.chats.read')) {
+            try {
+                $subjects = $this->db->run(fn () => $this->crm($actor, 'thread', ['kind' => $kind, 'id' => $id]));
+                (new Discussions($this->cell($actor, 'messenger')))->handle($company, $user, $subjects, 'threads', []);
+            } catch (\Throwable $e) {
+                logger()->warning('Workspace discussion initialization deferred', ['subject' => $id, 'exception_type' => $e::class]);
+            }
+        }
+        if ($kind !== 'task' && $actor->allows('files.objects.read')) {
+            try {
+                $projects = $this->db->run(fn () => $this->crm($actor, 'drive', [])['projects']);
+                $this->disk($actor)->handle($company, $user, array_filter($projects, fn ($project) => $project->id === $id), 'drive', []);
+            } catch (\Throwable $e) {
+                logger()->warning('Workspace folder initialization deferred', ['subject' => $id, 'exception_type' => $e::class]);
+            }
+        }
+    }
+
+    private function employee(AccessProof $actor, #[\SensitiveParameter] array $input): array
+    {
+        $email = mb_strtolower(trim($input['email']));
+        $invite = $this->db->run(fn () => (new LocalStaff($this->db->connection(), $actor))->reserve($input['operation'], $email));
+        $id = $invite['id'];
+        if (! $invite['accepted']) {
+            $identity = new LocalStaffIdentity;
+            $identity->prepare($id, $input['name'], $email, $input['password']);
+            $worker = $this->cell($actor, 'organization');
+            $worker->transaction(fn () => (new LocalStaff($worker, $actor))->provision($id, $input['name'], $email, $invite['role']));
+            $identity->activate($id, $actor->accountId(), $actor->companyId());
+            $this->db->run(fn () => (new LocalStaff($this->db->connection(), $actor))->accept($id));
+        }
+
+        return ['id' => $id];
+    }
+
+    private function error(int $status, string $detail): JsonResponse
+    {
+        return new JsonResponse(['status' => $status, 'title' => 'Рабочая область', 'detail' => $detail, 'type' => 'about:blank'], $status, ['Cache-Control' => 'no-store']);
+    }
+
+    private function cell(AccessProof $actor, string $cell): PostgresConnection
+    {
+        $db = $this->admission->workspaceConnection($actor, $cell);
+        $events = new Dispatcher;
+        $db->setEventDispatcher($events);
+        $events->listen(TransactionBeginning::class, static function () use ($actor, $db) {
+            if ($db->transactionLevel() !== 1) {
+                return;
+            }
+            $company = $actor->companyId();
+            $db->getPdo()->prepare("SELECT set_config('flexcrm.account_id',?,true),set_config('flexcrm.actor_id',?,true),
+                    set_config('flexcrm.active_role_id',?,true),set_config('flexcrm.company_id',?,true),
+                    set_config('flexcrm.active_company_id',?,true),set_config('flexcrm.visible_company_ids',?,true),
+                    set_config('flexcrm.company_mode','scoped',true),set_config('vaulter.tenant_id',?,true)")->execute(
+                [$actor->accountId(), $actor->actorId(), $actor->roleId(), $company, $company, '{'.$company.'}', $company]);
+        });
+
+        return $db;
+    }
+
+    private function validated(Request $request, string $action): array
+    {
+        $parent = ['parent' => 'nullable|uuid'];
+        $name = ['name' => 'required|string|max:180|not_regex:~[/\\\\\x00-\x1f]~'];
+        $thread = ['kind' => 'required|in:company,project,task', 'id' => 'required|uuid'];
+        $rules = match ($action) {
+            'index','threads' => [],
+            'thread' => $thread + ['before' => 'nullable|integer|min:1'],
+            'send' => $thread + ['text' => 'required|string|max:5000', 'client_id' => 'required|uuid'],
+            'drive' => $parent,
+            'folder' => $parent + $name,
+            'document' => $parent + ['name' => 'sometimes|'.$name['name']],
+            'document-rename' => $name + ['id' => 'required|uuid', 'sequence' => 'required|integer|min:0'],
+            'upload' => $parent + $name + ['data' => 'required|string|max:6990510', 'operation' => 'required|uuid'],
+            'download', 'document-session' => ['id' => 'required|uuid'],
+            'project' => ['title' => 'required|string|max:140'],
+            'member' => ['user' => 'required|uuid', 'project' => 'required|uuid', 'enabled' => 'required|boolean'],
+            'employee' => ['name' => 'required|string|max:140', 'email' => 'required|email|max:254', 'password' => 'required|string|min:12|max:120', 'operation' => 'required|uuid'],
+            'assignment' => ['user' => 'required|uuid', 'role' => 'required|uuid', 'enabled' => 'required|boolean', 'all_projects' => 'required|boolean', 'chat_write' => 'required|boolean', 'disk_write' => 'required|boolean', 'task_submit' => 'sometimes|boolean'],
+            'department' => $parent + $name,
+            'department-member' => ['department' => 'required|uuid', 'user' => 'required|uuid'],
+            'task' => ['title' => 'required|string|max:255', 'description' => 'nullable|string|max:10000',
+                'assignee_id' => 'required|uuid', 'project_id' => 'nullable|uuid', 'due_at' => 'nullable|date',
+                'priority' => 'required|integer|between:1,3', 'requires_acceptance' => 'required|boolean'],
+            'transition' => ['id' => 'required|uuid', 'version' => 'required|integer|min:1',
+                'action' => 'required|in:start,pause,resume,complete,submit,accept,reject,cancel', 'reason' => 'nullable|string|max:2000'],
+            default => abort(404),
+        };
+        $validator = Validator::make($request->json()->all(), $rules);
+        abort_if($validator->fails(), 422);
+
+        return $validator->validated();
+    }
+
+    private function crm(AccessProof $actor, string $action, array $input): array
+    {
+        $db = $this->db->connection();
+        $access = new WorkspaceAccess($db, $actor);
+        $directory = new ProjectDirectory($db, $actor);
+        $team = new TeamDirectory($db, $actor);
+        $rights = $access->rights();
+        $chat = in_array($action, ['threads', 'thread', 'send'], true);
+        if ($chat) {
+            abort_unless($actor->allows('messenger.chats.read'), 403);
+        }
+        $needsTasks = in_array($action, ['index', 'transition', 'threads'], true) || ($input['kind'] ?? '') === 'task';
+        $needsProjects = $needsTasks || in_array($action, ['member', 'task', ...self::DISK], true)
+            || ($input['kind'] ?? '') === 'project';
+        $projects = $needsProjects ? $directory->visible($rights['all_projects']) : [];
+        $work = app(WorkList::class);
+        $users = $action === 'index' || $action === 'task' || isset($input['user']) ? $team->users() : [];
+        $tasks = $needsTasks ? $work->visible($actor, array_keys($projects), $access->companyScope('tasks.task.view'), $input['id'] ?? null) : [];
+        if (isset($input['user'])) {
+            abort_unless(isset($users[$input['user']]), 404);
+        }
+
+        switch ($action) {
+            case 'index':
+                return [
+                    'actor' => $actor->actorId(), 'company' => $actor->companyId(),
+                    'users' => array_values($users), 'departments' => array_values($team->departments()),
+                    'projects' => array_values($projects), 'tasks' => array_values($tasks),
+                    'permissions' => $actor->effectivePermissions(),
+                ] + $rights + $access->directory();
+            case 'project':
+                $id = $directory->create($input['title']);
+                $work->registerProject($actor, $id, $input['title']);
+
+                return ['id' => $id];
+            case 'member':
+                $project = $projects[$input['project']] ?? abort(404);
+                $directory->membership($project, $input['user'], $input['enabled']);
+                break;
+            case 'assignment':
+                $access->change($input['user'], $input['role'], $input['enabled'], array_intersect_key($input, $rights));
+                break;
+            case 'department':
+            case 'department-member':
+                abort_unless($actor->allows('org.departments.manage'), 403);
+                $tree = app(DepartmentTreeService::class);
+                $context = new OrgActorContext($actor->accountId(), $actor->companyId(), 'scoped', $actor->actorId(), $actor->roleId());
+                if ($action === 'department') {
+                    $node = $tree->createDepartment($context, $actor->companyId(), $input['name'], $input['parent'] ?? null);
+
+                    return ['id' => $node->id];
+                }
+                abort_unless(isset($team->departments()[$input['department']]), 404);
+                $tree->assignMember($context, $actor->companyId(), $input['department'], $input['user']);
+                break;
+            case 'task':
+                abort_unless(isset($users[$input['assignee_id']]), 404);
+                abort_if($input['requires_acceptance'] && ! $actor->allows('tasks.task.accept'), 403);
+                if (isset($input['project_id'])) {
+                    $project = $projects[$input['project_id']] ?? abort(404);
+                    abort_unless($actor->actorId() === $input['assignee_id'] || in_array($input['assignee_id'], $project->members, true), 403);
+                }
+                if (isset($input['due_at'])) {
+                    $input['due_at'] = (new \DateTimeImmutable($input['due_at']))->format(DATE_ATOM);
+                }
+
+                return ['id' => $work->create($actor, $input)];
+            case 'transition':
+                abort_unless(isset($tasks[$input['id']]), 404);
+                $work->transition($actor, $input['id'], $input['version'], TaskTransition::from($input['action']), $input['reason'] ?? null, $rights['task_submit']);
+                break;
+            case 'threads':
+            case 'thread':
+            case 'send':
+                $subjects = ['company:'.$actor->companyId() => ['kind' => 'company', 'id' => $actor->companyId(), 'title' => 'Общий чат']];
+                foreach ($projects as $project) {
+                    $subjects['project:'.$project->id] = ['kind' => 'project', 'id' => $project->id, 'title' => $project->title, 'channel' => $project->chat_space_id];
+                }
+                foreach ($tasks as $task) {
+                    $subjects['task:'.$task->id] = ['kind' => 'task', 'id' => $task->id, 'title' => $task->title];
+                }
+                if ($action !== 'threads') {
+                    $key = $input['kind'].':'.$input['id'];
+                    abort_unless(isset($subjects[$key]), 404);
+                    if ($action === 'send') {
+                        abort_unless($rights['chat_write'], 403);
+                    }
+
+                    return [$subjects[$key]];
+                }
+
+                return array_values($subjects);
+            default:
+                abort_unless($actor->allows('files.objects.read'), 403);
+                if (in_array($action, ['upload', 'folder', 'document', 'document-rename'], true)) {
+                    abort_unless($rights['disk_write'], 403);
+                }
+
+                return ['projects' => array_values($projects), 'write' => $rights['disk_write']];
+        }
+
+        return ['ok' => true];
+    }
+}

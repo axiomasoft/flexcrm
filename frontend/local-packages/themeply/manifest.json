@@ -1,0 +1,70 @@
+{
+  "schema_version": "consumer-pack-manifest/v1",
+  "generated_at": "2026-12-14T16:30:54.031Z",
+  "pack_destination": "/home/vostrikov/projects/flexcrm/frontend/local-packages/themeply",
+  "packages": [
+    {
+      "name": "@themeply/cli",
+      "version": "0.0.0",
+      "tarball": "themeply-cli-0.0.0.tgz",
+      "sha256": "887e0bafe434000aa60136919b433c2ef10510088e41d7d15970a3a4e1d86e10",
+      "dir": "cli"
+    },
+    {
+      "name": "@themeply/colors",
+      "version": "0.0.0",
+      "tarball": "themeply-colors-0.0.0.tgz",
+      "sha256": "023ba1e68d6424b1f71b898de4b25dacc6ed9330c782b48f9e6abf25a42ee256",
+      "dir": "colors"
+    },
+    {
+      "name": "@themeply/core",
+      "version": "0.0.0",
+      "tarball": "themeply-core-0.0.0.tgz",
+      "sha256": "0b2a98192b56d5cf18653671627589322babfe01bfa851453cb8a3fe83bbb610",
+      "dir": "core"
+    },
+    {
+      "name": "@themeply/css",
+      "version": "0.0.0",
+      "tarball": "themeply-css-0.0.0.tgz",
+      "sha256": "2261e3ede5e2a83af4a59a6d6fd956c93e10201d9806bb74b97183af7cf05387",
+      "dir": "css"
+    },
+    {
+      "name": "@themeply/naive",
+      "version": "0.0.0",
+      "tarball": "themeply-naive-0.0.0.tgz",
+      "sha256": "ad3ed30ec532c60a038c12996c1aae218b1bcfd8e3843c9206f40cfbda1cd012",
+      "dir": "naive"
+    },
+    {
+      "name": "@themeply/nuxt",
+      "version": "0.0.0",
+      "tarball": "themeply-nuxt-0.0.0.tgz",
+      "sha256": "1c0d193f478f4c3b201df354e3c6864c77e05e5bc7e69b4984c31f54a6e506c4",
+      "dir": "nuxt"
+    },
+    {
+      "name": "@themeply/tailwind",
+      "version": "0.0.0",
+      "tarball": "themeply-tailwind-0.0.0.tgz",
+      "sha256": "896dcf77587a9594ce7833983ef5670f050365a79897269c65423c03dd247fad",
+      "dir": "tailwind"
+    },
+    {
+      "name": "@themeply/vite",
+      "version": "0.0.0",
+      "tarball": "themeply-vite-0.0.0.tgz",
+      "sha256": "61f25882107a386abd107a351afd514281bb13ce1edc8d7698f90815711df134",
+      "dir": "vite"
+    },
+    {
+      "name": "@themeply/vue",
+      "version": "0.0.0",
+      "tarball": "themeply-vue-0.0.0.tgz",
+      "sha256": "96a8a93a3123e639432eed9630ee39b30f9f98f07f116919d694614f9e20913b",
+      "dir": "vue"
+    }
+  ]
+}

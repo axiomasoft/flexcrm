@@ -153,7 +153,7 @@ final readonly class PgActiveRoleSessionRepository implements ActiveRoleSessionR
         $epoch = ($oldSession === null ? 0 : (int) $oldSession->session_epoch) + 1;
         if ($oldSession === null) {
             $db->table('access.acc_active_role_sessions')->insert($values + [
-                'session_key' => $sessionKey, 'channel' => 'web_session', 'principal_type' => 'user',
+                'account_id' => $accountId, 'session_key' => $sessionKey, 'channel' => 'web_session', 'principal_type' => 'user',
                 'principal_id' => $actorId, 'company_id' => $companyId, 'session_epoch' => $epoch,
             ]);
         } else {

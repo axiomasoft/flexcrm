@@ -17,7 +17,8 @@ return [
         ],
         'central' => [
             'driver' => 'redis',
-            'connection' => 'central',
+            'connection' => env('CENTRAL_CACHE_CONNECTION', 'redis-central'),
+            'prefix' => env('CENTRAL_CACHE_PREFIX', 'cp:'),
         ],
         'flexcrm_session' => [
             'driver' => 'redis',

@@ -49,7 +49,7 @@ return [
             'username' => env('DB_TENANT_DIRECT_USERNAME'),
             'password' => env('DB_TENANT_DIRECT_PASSWORD'),
             'search_path' => $searchPath,
-            'sslmode' => 'verify-full',
+            'sslmode' => env('DB_SSLMODE', 'verify-full'),
         ],
         'central' => [
             ...$connection,
@@ -82,6 +82,13 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_CENTRAL_DB', '1'),
+        ],
+        'redis-central' => [
+            'host' => env('REDIS_HOST', '127.0.0.1'),
+            'password' => env('REDIS_PASSWORD'),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_CENTRAL_DB', '1'),
+            'prefix' => env('REDIS_CENTRAL_PREFIX', ''),
         ],
         'session' => [
             'host' => env('REDIS_HOST', '127.0.0.1'),

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Application;
 
 use FlexCrm\Modules\Access\Application\Actions\InspectActiveRoleAction;
-use FlexCrm\Modules\Access\Application\Actions\SwitchActiveRoleAction;
+use FlexCrm\Modules\Access\Application\Actions\SwitchWebRoleSessionAction;
 use FlexCrm\Modules\Access\Application\Services\ActiveRoleSelectionPolicy;
 
 final readonly class ActiveRoleSwitchService
@@ -14,7 +14,7 @@ final readonly class ActiveRoleSwitchService
 
     public function __construct(
         private InspectActiveRoleAction $inspectRole,
-        private SwitchActiveRoleAction $switchRole,
+        private SwitchWebRoleSessionAction $switchRole,
     ) {}
 
     public function inspect(string $account, string $company, string $actor, string $sessionKey): array

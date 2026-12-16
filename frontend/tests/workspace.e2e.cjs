@@ -1,0 +1,441 @@
+const { chromium } = require('playwright')
+const { execFileSync } = require('node:child_process')
+
+const assert = require('node:assert/strict')
+// Only the disposable project may receive fixtures.
+const compose = (...args) =>
+  execFileSync(
+    'docker',
+    ['compose', '-p', 'flexcrm-workspace-check', '-f', 'compose.dev.yaml', ...args],
+    { encoding: 'utf8' },
+  ).trim()
+assert.equal(compose('port', 'edge-proxy', '8080'), '127.0.0.1:18088')
+const seed = JSON.parse(compose('config', '--format', 'json')).services['dev-bootstrap'].environment
+assert.equal(seed.APP_ENV, 'local')
+const origin = 'http://127.0.0.1:18088'
+;(async () => {
+  const b = await chromium.launch()
+  try {
+    async function connect(
+      email = seed.FLEXCRM_SEED_ADMIN_EMAIL,
+      password = seed.FLEXCRM_SEED_ADMIN_PASSWORD,
+    ) {
+      const page = await b.newPage({ baseURL: origin })
+      page.setDefaultTimeout(7500)
+      const ctx = page.request
+      const headers = {
+        Origin: origin,
+        Referer: origin + '/login',
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      }
+      const req = async (path, data) => {
+        const csrf = (await page.context().cookies(origin)).find((x) => x.name === 'XSRF-TOKEN')
+        if (csrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(csrf.value)
+        const r = await ctx.fetch('/api/v1/' + path, {
+          method: data ? 'POST' : 'GET',
+          headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
+          data,
+        })
+        const body = await r.json().catch(() => ({}))
+        if (!r.ok()) {
+          throw Object.assign(Error(path + ' ' + r.status()), { status: r.status() })
+        }
+        return body
+      }
+      await ctx.get('/sanctum/csrf-cookie', { headers })
+      const auth = await req('auth/login', {
+        email,
+        password,
+        device_name: 'Local smoke test',
+      })
+      const account = auth.accounts[0]
+      const s = await req('auth/switch-account', {
+        account_id: account.account_id,
+        company_id: account.last_company_id,
+      })
+      headers.Authorization = 'Bearer ' + s.assertion
+      headers['FlexCrm-Company-Id'] = s.company_id
+      const boot = await req('ui/bootstrap')
+      headers['FlexCrm-Active-Role'] = boot.context.active_role_id
+      const call = (name, data) =>
+        req('ui/workspace' + (name ? '/' + name : ''), name ? data || {} : null)
+      const state = await call()
+      return { call, state, page }
+    }
+    const admin = await connect()
+    const id = Date.now(),
+      person = {
+        name: 'Коллега ' + id,
+        email: 'person' + id + '@example.test',
+        operation: crypto.randomUUID(),
+        password: crypto.randomUUID(),
+      }
+    const user = (await admin.call('employee', person)).id
+    assert.equal(user, (await admin.call('employee', person)).id)
+    const { call, state, page: employeePage } = await connect(person.email, person.password)
+    assert.equal(state.actor, user)
+    const { id: project } = await admin.call('project', { title: 'Проверка ' + id })
+    const parent = (await admin.call()).projects.find((x) => x.id === project).drive_id
+    const { id: task } = await admin.call('task', {
+      title: 'Приёмка ' + id,
+      assignee_id: admin.state.actor,
+      priority: 3,
+      requires_acceptance: false,
+      project_id: project,
+    })
+    const data = Buffer.from('Приложение').toString('base64')
+    const upload = { operation: crypto.randomUUID(), parent, name: 'проверка.txt', data }
+    const f = await admin.call('upload', upload)
+    assert.equal(f.id, (await admin.call('upload', upload)).id)
+    const doc = await admin.call('document', { name: 'План проекта', parent })
+    await assert.rejects(
+      admin.call('document', { name: 'План проекта', parent }),
+      (e) => e.status === 409,
+    )
+    const entries = async () => (await admin.call('drive', { parent })).items
+    const drafts = await Promise.all([
+      admin.call('document', { parent }),
+      admin.call('document', { parent }),
+    ])
+    const names = (await entries())
+      .filter((item) => drafts.some((draft) => draft.id === item.id))
+      .map((item) => item.name)
+    assert.deepEqual(names.sort(), ['Новый документ', 'Новый документ (2)'])
+    const rename = {
+      id: doc.id,
+      sequence: (await entries()).find((i) => i.id === doc.id).sequence,
+      name: 'План работ',
+    }
+    await assert.rejects(
+      admin.call('document-rename', { ...rename, id: f.id }),
+      (e) => e.status === 404,
+    )
+    await assert.rejects(
+      admin.call('document-rename', { ...rename, name: 'проверка.txt' }),
+      (e) => e.status === 409,
+    )
+    await assert.rejects(
+      admin.call('document-rename', { ...rename, name: 'план/работ' }),
+      (e) => e.status === 422,
+    )
+    const company = { id: state.company, kind: 'company' }
+    for (const a of [call, admin.call])
+      assert.equal(
+        (await a('thread', company)).messages.filter((x) => x.sender_type === 'system').length,
+        1,
+      )
+    async function check(visible) {
+      const current = await call()
+      assert.equal(
+        current.projects.some((p) => p.id === project),
+        visible,
+      )
+      assert.equal(
+        current.tasks.some((t) => t.id === task),
+        visible,
+      )
+      assert.equal(
+        (await call('drive')).items.some((i) => i.id === parent),
+        visible,
+      )
+      assert.equal(
+        (await call('threads')).threads.some((i) => i.id === project),
+        visible,
+      )
+      for (const [action, args] of [
+        ['thread', { kind: 'project', id: project }],
+        ['thread', { kind: 'task', id: task }],
+        ['drive', { parent }],
+        ['download', { id: f.id }],
+        ['document-session', doc],
+      ]) {
+        if (visible) {
+          let res = await call(action, args)
+          if (action === 'download') assert.equal(res.data, data)
+        } else await assert.rejects(call(action, args), (e) => [403, 404].includes(e.status))
+      }
+      console.log('project, task, threads, folder, file visibility', visible)
+    }
+    await check(false)
+    await admin.call('member', { user, project, enabled: true })
+    await check(true)
+    const review = await admin.call('task', {
+      title: 'Расчёт ' + id,
+      assignee_id: user,
+      priority: 3,
+      requires_acceptance: true,
+      project_id: project,
+    })
+    let version = 1
+    for (const [action, status] of [
+      ['start', 'in_progress'],
+      ['pause', 'waiting'],
+      ['resume', 'in_progress'],
+      ['submit', 'review'],
+      ['reject', 'in_progress'],
+      ['submit', 'review'],
+      ['accept', 'done'],
+    ]) {
+      const run = ['reject', 'accept'].includes(action) ? admin.call : call
+      await run('transition', {
+        id: review.id,
+        version,
+        action,
+        reason: action === 'reject' ? 'Уточните расчёт' : null,
+      })
+      let current = (await call()).tasks.find((x) => x.id === review.id)
+      assert.equal(current.status, status)
+      version = current.version
+      console.log(action, status)
+    }
+    await admin.call('member', { user, project, enabled: false })
+    await check(false)
+    const role = admin.state.roles.find((r) => r.code === 'employee').id
+    const flags = {
+      role,
+      user,
+      enabled: true,
+      chat_write: true,
+      disk_write: true,
+      all_projects: true,
+    }
+    await admin.call('assignment', { ...flags, all_projects: false })
+    await assert.rejects(call('document-rename', rename), (e) => e.status === 404)
+    await admin.call('assignment', flags)
+    await check(true)
+    const url = '/drive/files?folder=' + parent + '&document=' + doc.id
+    await Promise.all([admin.page.goto(url), employeePage.goto(url)])
+    const text = (page) => page.getByRole('textbox', { name: 'Текст документа' })
+    const left = text(admin.page),
+      right = text(employeePage)
+    await Promise.all([left.waitFor(), right.waitFor()])
+    assert((await left.isEditable()) && (await right.isEditable()))
+    await Promise.all([left.pressSequentially('План'), right.pressSequentially('Отчёт')])
+    for (const page of [admin.page, employeePage]) {
+      await page.getByText('Сохранено', { exact: true }).waitFor()
+    }
+    await admin.page.waitForFunction(
+      () => document.querySelector('.tiptap')?.textContent.length === 9,
+    )
+    await employeePage.waitForFunction(
+      () => document.querySelector('.tiptap')?.textContent.length === 9,
+    )
+    assert.equal(await left.innerText(), await right.innerText())
+    const merged = await left.innerText()
+    assert.equal([...merged.replace(/\s/g, '')].sort().join(''), [...'ПланОтчёт'].sort().join(''))
+    await admin.page.getByText(new RegExp('Сейчас в документе.*' + person.name)).waitFor()
+    const otherTitle = employeePage.getByRole('textbox', { name: 'Название документа' })
+    await otherTitle.fill('Вариант коллеги')
+    const adminTitle = admin.page.getByRole('textbox', { name: 'Название документа' })
+    await adminTitle.fill(rename.name)
+    await adminTitle.press('Enter')
+    await admin.page
+      .getByRole('navigation', { name: 'Путь на диске' })
+      .getByText(rename.name, { exact: true })
+      .waitFor()
+    await otherTitle.press('Enter')
+    await employeePage.getByText(/Другой участник уже изменил название/).waitFor()
+    assert.equal(await otherTitle.inputValue(), 'Вариант коллеги')
+    await otherTitle.press('Escape')
+    assert.equal(await otherTitle.inputValue(), rename.name)
+    assert.equal(await right.innerText(), merged)
+    await employeePage.goto('about:blank')
+    await admin.page.reload()
+    assert.equal(await left.innerText(), merged)
+    await admin.page.goto('about:blank')
+    console.log('Concurrent editing, presence and reload OK')
+    await admin.call('assignment', { ...flags, disk_write: false })
+    await assert.rejects(call('document', { parent, name: 'Запрещено' }), (e) => e.status === 403)
+    await assert.rejects(call('document-rename', rename), (e) => e.status === 403)
+    assert.equal((await call('document-session', doc)).mode, 'read')
+    const reader = await connect(person.email, person.password)
+    await reader.page.goto(url)
+    assert.equal(await text(reader.page).innerText(), merged)
+    assert.equal(await text(reader.page).evaluate((el) => el.isContentEditable), false)
+    assert.equal(await reader.page.getByRole('textbox', { name: 'Название документа' }).count(), 0)
+    await reader.page.getByRole('heading', { name: rename.name }).waitFor()
+    await reader.page.close()
+    console.log('Read-only editor OK')
+    await admin.call('assignment', flags)
+    const post = {
+      kind: 'project',
+      id: project,
+      client_id: crypto.randomUUID(),
+      text: 'Проверено',
+    }
+    await call('send', post)
+    assert.equal((await call('send', post)).messages.length, 1)
+    assert.equal(
+      (await admin.call('thread', { kind: 'project', id: project })).messages.at(-1).body,
+      'Проверено',
+    )
+    await call('folder', { name: 'Архив', parent })
+    await admin.call('assignment', {
+      ...flags,
+      all_projects: false,
+      chat_write: false,
+      disk_write: false,
+    })
+    await check(false)
+    await checkWorkspaceForms(b)
+    console.log('PASS')
+  } finally {
+    await b.close()
+  }
+})().catch((err) => {
+  console.log(err.stack.slice(0, 350))
+  process.exitCode = 1
+})
+
+async function checkWorkspaceForms(browser) {
+  const page = await browser.newPage({ baseURL: origin })
+  page.setDefaultTimeout(10000)
+  const btn = (name) => page.getByRole('button', { name, exact: true })
+  const field = (name) => page.getByLabel(name, { exact: true })
+  await page.goto('/messenger/chats')
+  await page.getByPlaceholder('name@company.ru').fill(seed.FLEXCRM_SEED_ADMIN_EMAIL)
+  await page.getByPlaceholder('Введите пароль').fill(seed.FLEXCRM_SEED_ADMIN_PASSWORD)
+  await btn('Войти').click()
+  await page
+    .getByRole('log')
+    .getByText(/Добро пожаловать в FlexCRM/)
+    .waitFor()
+  const dialog = page.getByRole('dialog'),
+    suffix = Date.now(),
+    person = 'Иван ' + suffix,
+    task = 'Согласовать договор ' + suffix,
+    project = 'Выставка ' + suffix
+  await page.goto('/admin/organization')
+  await btn('Добавить сотрудника').click()
+  await field('Имя и фамилия').fill(person)
+  await field('Электронная почта').fill('worker' + suffix + '@example.test')
+  await field('Пароль для локального входа').fill(crypto.randomUUID())
+  await btn('Создать').click()
+  await page.getByRole('row').filter({ hasText: person }).waitFor()
+  console.log('Employee OK')
+  await page.goto('/admin/access')
+  await page
+    .getByRole('row')
+    .filter({ hasText: person })
+    .getByRole('button', { name: 'Настроить' })
+    .click()
+  await page.getByRole('checkbox', { name: 'Создавать папки и загружать файлы' }).click()
+  await btn('Сохранить').click()
+  await dialog.waitFor({ state: 'hidden' })
+  console.log('Role OK')
+  await page.goto('/work/projects')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.evaluate(() => {
+    window.modalFades = 0
+    document.addEventListener(
+      'transitionrun',
+      (event) => {
+        if (event.propertyName === 'opacity' && event.target.matches('[role="dialog"]')) {
+          window.modalFades++
+        }
+      },
+      true,
+    )
+  })
+  await btn('Создать проект').click()
+  assert.equal(await page.locator('dialog').count(), 0)
+  await dialog.locator('.n-form').waitFor()
+  await page.waitForFunction(() => window.modalFades === 1)
+  await dialog.evaluate((element) => Promise.all(element.getAnimations().map((a) => a.finished)))
+  await field('Название проекта').fill('   ')
+  assert.equal(await btn('Создать').isDisabled(), true)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await page.evaluate(() => window.modalFades), 2)
+  await btn('Создать проект').click()
+  assert.equal(await field('Название проекта').inputValue(), '')
+  await field('Название проекта').fill(project)
+  await btn('Создать').click()
+  const row = dialog.getByText(person, { exact: true }).locator('..')
+  await row.getByRole('button', { name: 'Добавить' }).click()
+  await row.getByRole('button', { name: 'Убрать' }).waitFor()
+  console.log('Project OK')
+  await dialog.getByText('Задачи', { exact: true }).click()
+  await btn('Создать').click()
+  await dialog.getByPlaceholder('Что нужно сделать?').fill(task)
+  await dialog.getByLabel('Описание').fill('Проверить реквизиты')
+  await btn('Создать задачу').click()
+  await btn('Начать работу').click()
+  await btn('Завершить').waitFor()
+  await field('Сообщение').fill('Есть уточнения')
+  await field('Сообщение').press('Enter')
+  await page.getByRole('log').getByText('Есть уточнения').waitFor()
+  await dialog.getByText('В мессенджер', { exact: false }).click()
+  await page.waitForURL(/messenger\/tasks/)
+  await page.getByRole('log').getByText('Есть уточнения').waitFor()
+  await page.reload()
+  await page.getByRole('log').getByText('Есть уточнения').waitFor()
+  console.log('Task and shared discussion OK')
+  await page.goto('/drive/files')
+  await page.getByText(project, { exact: true }).click()
+  await page.waitForURL(/folder=/)
+  const add = async (label) => {
+    await btn('Добавить').click()
+    await page.getByText(label, { exact: true }).click()
+  }
+  await add('Папка')
+  await field('Название папки').fill('Подпапка')
+  await btn('Создать').click()
+  const subfolder = page.getByRole('link', { name: /Подпапка/ })
+  assert.match(await subfolder.getAttribute('href'), /folder=/)
+  await subfolder.click()
+  await page.getByText('В папке пока пусто', { exact: true }).waitFor()
+  const chooser = page.waitForEvent('filechooser')
+  await add('Файл')
+  await (
+    await chooser
+  ).setFiles({ name: 'memo.txt', mimeType: 'text/plain', buffer: Buffer.from('Контракт') })
+  await page.getByText('memo.txt', { exact: true }).waitFor()
+  await page.reload()
+  const download = page.waitForEvent('download')
+  await page.getByText('memo.txt', { exact: true }).click()
+  assert.equal((await download).suggestedFilename(), 'memo.txt')
+  await add('Текстовый документ')
+  const editor = page.getByRole('textbox', { name: 'Текст документа' })
+  await editor.waitFor()
+  assert.equal(await dialog.count(), 0)
+  const title = field('Название документа')
+  assert.equal(await title.inputValue(), 'Новый документ')
+  assert(await title.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await title.fill('Отмена')
+  await title.press('Escape')
+  assert.equal(await title.inputValue(), 'Новый документ')
+  await title.fill('memo.txt')
+  await title.press('Enter')
+  await page.getByText(/уже есть объект с таким именем/).waitFor()
+  await title.fill('Отчёт')
+  const originalUrl = page.url()
+  await editor.click()
+  await page
+    .getByRole('navigation', { name: 'Путь на диске' })
+    .getByText('Отчёт', { exact: true })
+    .waitFor()
+  assert.equal(page.url(), originalUrl)
+  await btn('Полужирный').click()
+  await page.waitForFunction(() => document.activeElement?.classList.contains('tiptap'))
+  await page.keyboard.type('Контрольный текст')
+  await page.getByText('Сохранено', { exact: true }).waitFor()
+  const link = new URL(page.url())
+  for (const key of ['workspace', 'company', 'folder', 'document'])
+    assert.ok(link.searchParams.get(key))
+  await page.reload()
+  assert.equal(await editor.locator('strong').innerText(), 'Контрольный текст')
+  assert.equal(await title.inputValue(), 'Отчёт')
+  await btn('Вернуться в папку').click()
+  await page.getByText('memo.txt', { exact: true }).waitFor()
+  assert.equal(new URL(page.url()).searchParams.get('folder'), link.searchParams.get('folder'))
+  const docLink = page.getByRole('link', { name: /Отчёт/ }).first()
+  assert.equal(new URL(await docLink.getAttribute('href'), origin).href, link.href)
+  const wrongCompany = new URL(link)
+  wrongCompany.searchParams.set('company', crypto.randomUUID())
+  await page.goto(wrongCompany.href)
+  await page.getByText('Рабочее пространство или компания недоступны').waitFor()
+  assert.equal(await editor.count(), 0)
+  console.log('UI PASS')
+}

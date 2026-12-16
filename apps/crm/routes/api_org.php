@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\EnsureFeatureLicensed;
+use App\Workspace\WorkspaceController;
+use Composer\Autoload\ClassLoader;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\AuthContextController;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\AuthTokenController;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\CompanyController;
@@ -11,6 +13,7 @@ use FlexCrm\Modules\Organization\Presentation\Http\Controllers\GlobalSearchContr
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\InvitationController;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\MemberController;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\OrgSettingsController;
+use FlexCrm\Modules\Organization\Presentation\Http\Controllers\ShellBootstrapController;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpBoundary;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +22,7 @@ Route::prefix('api/v1')->name('org.')->middleware(['api', OrgHttpBoundary::class
         Route::get('auth/me', [AuthContextController::class, 'me'])->name('auth.me');
         Route::get('auth/accounts', [AuthContextController::class, 'accounts'])->name('auth.accounts');
         Route::get('auth/tokens', [AuthTokenController::class, 'index'])->name('tokens.index');
+        Route::get('ui/bootstrap', ShellBootstrapController::class)->name('ui.bootstrap');
         Route::get('org/companies', [CompanyController::class, 'index'])->name('companies.index');
         Route::get('org/companies/tree', [CompanyController::class, 'tree'])->name('companies.tree');
         Route::get('org/companies/{id}', [CompanyController::class, 'show'])->name('companies.show');
@@ -50,3 +54,34 @@ Route::prefix('api/v1')->name('org.')->middleware(['api', OrgHttpBoundary::class
         Route::patch('org/settings', [OrgSettingsController::class, 'update'])->name('settings.update');
     });
 });
+
+// The development stack composes the owner adapters in process, with separate verified database roles.
+if (app()->environment('local') && getenv('DEV_WORKSPACE_DB_PASSWORD')) {
+    $root = dirname(__DIR__, 3);
+    $loader = new ClassLoader;
+    $loader->addPsr4('Chatom\\', $root.'/apps/messenger/vendor/axiomasoft/chatom/src');
+    $loader->addPsr4('Vaulter\\Drive\\', $root.'/apps/files/vendor/axiomasoft/vaulter-drive/src');
+    $loader->addPsr4('Vaulter\\', $root.'/apps/files/vendor/axiomasoft/vaulter-core/src');
+    $loader->register();
+    require_once $root.'/modules/central/Provisioning/src/Infrastructure/Workspace/LocalStaffIdentity.php';
+    require_once $root.'/modules/messenger/Messenger/src/Infrastructure/Workspace/Discussions.php';
+    require_once $root.'/modules/files/DocumentVault/src/Infrastructure/Workspace/DriveOffice.php';
+    require_once $root.'/modules/files/DocumentVault/src/Infrastructure/Workspace/CompanyDisk.php';
+    foreach (['ownership/acquire', 'ownership/renew', 'commands/next', 'commands/settle'] as $operation) {
+        Route::post('/internal/v1/collaboration/hub/'.$operation, [WorkspaceController::class, 'hub'])
+            ->defaults('operation', $operation)->name('vaulter.v1.collaboration.hub.'.str_replace('/', '.', $operation));
+    }
+    Route::post('/internal/v1/collaboration/hub/{operation}', [WorkspaceController::class, 'hub'])
+        ->where('operation', 'authenticate|load|append|renew|recheck|compaction/lease|checkpoint');
+    Route::middleware(['api', OrgHttpBoundary::class])->prefix('api/v1/ui/workspace')->group(static function (): void {
+        Route::get('/', WorkspaceController::class)->middleware('throttle:api-read');
+        foreach (['threads', 'thread', 'drive', 'download', 'document-session'] as $action) {
+            Route::post($action, WorkspaceController::class)
+                ->defaults('action', $action)->middleware('throttle:api-read');
+        }
+        Route::post('/{action}', WorkspaceController::class)
+            ->whereIn('action', ['send', 'folder', 'document', 'document-rename', 'upload', 'project', 'member', 'employee', 'assignment',
+                'department', 'department-member', 'task', 'transition'])
+            ->middleware('throttle:api-write');
+    });
+}

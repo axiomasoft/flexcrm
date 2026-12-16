@@ -6,6 +6,7 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\EnforceOverQuotaGraceJob;
 use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\SweepExpiredSeatLeasesJob;
 use FlexCrm\Modules\Provisioning\Presentation\Console\BootstrapRolesCommand;
 use FlexCrm\Modules\Provisioning\Presentation\Console\BuildTemplateCommand;
+use FlexCrm\Modules\Provisioning\Presentation\Console\ProvisionTenantCommand;
 use FlexCrm\Modules\Provisioning\Presentation\Console\RunFleetMigrationCommand;
 use Illuminate\Console\Application;
 use Illuminate\Support\Facades\Schedule;
@@ -30,6 +31,7 @@ spl_autoload_register(static function (string $class) use ($root): void {
 Application::starting(static fn (Application $artisan) => $artisan->resolveCommands([
     BootstrapRolesCommand::class,
     BuildTemplateCommand::class,
+    ProvisionTenantCommand::class,
     RunFleetMigrationCommand::class,
 ]));
 

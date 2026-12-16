@@ -1,0 +1,76 @@
+{
+  "name": "@flexcrm/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare || true",
+    "typecheck": "nuxt typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sync:themeply": "bash scripts/sync-themeply.sh"
+  },
+  "dependencies": {
+    "@pinia/nuxt": "1.0.3",
+    "@tanstack/vue-query": "5.108.7",
+    "@themeply/colors": "file:./local-packages/themeply/themeply-colors-0.0.0.tgz",
+    "@themeply/core": "file:./local-packages/themeply/themeply-core-0.0.0.tgz",
+    "@themeply/css": "file:./local-packages/themeply/themeply-css-0.0.0.tgz",
+    "@themeply/naive": "file:./local-packages/themeply/themeply-naive-0.0.0.tgz",
+    "@themeply/nuxt": "file:./local-packages/themeply/themeply-nuxt-0.0.0.tgz",
+    "@themeply/vue": "file:./local-packages/themeply/themeply-vue-0.0.0.tgz",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-collaboration": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "@tiptap/vue-3": "3.35.2",
+    "@tiptap/y-tiptap": "3.3.2",
+    "@vaulter/vue": "file:local-packages/vaulter/vaulter-vue-1.0.0.tgz",
+    "@vaulter/vue-collaboration": "file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz",
+    "@vue/compiler-sfc": "3.6.0-rc.19",
+    "@vueuse/core": "15.1.0",
+    "lucide-vue-next": "1.0.0",
+    "naive-ui": "2.45.3",
+    "nuxt": "4.7.1",
+    "pinia": "4.1.0",
+    "sass-embedded": "1.109.0",
+    "valibot": "1.6.0",
+    "vue": "3.6.0-rc.19",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^20.0.11",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0",
+    "vue-tsc": "^3.1.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "@themeply/core": "file:./local-packages/themeply/themeply-core-0.0.0.tgz",
+      "@themeply/colors": "file:./local-packages/themeply/themeply-colors-0.0.0.tgz",
+      "@themeply/css": "file:./local-packages/themeply/themeply-css-0.0.0.tgz",
+      "@themeply/vue": "file:./local-packages/themeply/themeply-vue-0.0.0.tgz",
+      "@themeply/naive": "file:./local-packages/themeply/themeply-naive-0.0.0.tgz",
+      "@themeply/nuxt": "file:./local-packages/themeply/themeply-nuxt-0.0.0.tgz",
+      "vue": "3.6.0-rc.19",
+      "@vue/shared": "3.6.0-rc.19",
+      "@vue/reactivity": "3.6.0-rc.19",
+      "@vue/runtime-core": "3.6.0-rc.19",
+      "@vue/runtime-dom": "3.6.0-rc.19",
+      "@vue/compiler-sfc": "3.6.0-rc.19",
+      "@vue/compiler-dom": "3.6.0-rc.19",
+      "@vue/compiler-core": "3.6.0-rc.19",
+      "@vue/compiler-vapor": "3.6.0-rc.19",
+      "@vue/runtime-vapor": "3.6.0-rc.19"
+    }
+  }
+}

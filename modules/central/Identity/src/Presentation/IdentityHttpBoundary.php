@@ -23,7 +23,7 @@ final readonly class IdentityHttpBoundary
     public function handle(Request $request, Closure $next, string $mode = 'spa'): Response
     {
         $origin = $request->headers->get('Origin');
-        if ($origin !== null && !in_array($origin, config('cors.allowed_origins', []), true)) {
+        if ($origin !== null && !self::originAllowed($origin)) {
             return IdentityHttpErrors::problem('origin_not_allowed', 403);
         }
         $this->transactions->refuseInsideTransaction('identity_proof_unavailable');
@@ -37,10 +37,35 @@ final readonly class IdentityHttpBoundary
             return $next($request);
         });
         if ($response->getStatusCode() === 503 || $request->attributes->get('idp.clear_session_cookie') === true) {
-            $response->headers->clearCookie((string) config('session.cookie'), '/', config('session.domain'), true, true, 'lax');
+            $response->headers->clearCookie(
+                (string) config('session.cookie'),
+                '/',
+                config('session.domain'),
+                (bool) config('session.secure', true),
+                true,
+                'lax',
+            );
         }
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
+    }
+
+    private static function originAllowed(string $origin): bool
+    {
+        if (in_array($origin, config('cors.allowed_origins', []), true)) {
+            return true;
+        }
+        foreach ((array) config('cors.allowed_origins_patterns', []) as $pattern) {
+            if (!is_string($pattern) || $pattern === '') {
+                continue;
+            }
+            $regex = @preg_match($pattern, '') !== false ? $pattern : '#'.$pattern.'#';
+            if (@preg_match($regex, $origin) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -12,7 +12,15 @@ use Throwable;
 
 class TenantInitialSeeder
 {
-    public function seed(PDO $db, object $resource, ProvisionAccountCommand $command, array $owner, array $snapshot): string
+    /** @param list<string> $extraRoleCodes */
+    public function seed(
+        PDO $db,
+        object $resource,
+        ProvisionAccountCommand $command,
+        array $owner,
+        array $snapshot,
+        array $extraRoleCodes = [],
+    ): string
     {
         if ($db->inTransaction() || $db->query('SELECT current_user')->fetchColumn() !== 'crm_core_maintenance'
             || $db->query('SELECT pg_catalog.current_database()')->fetchColumn() !== $resource->database_name
@@ -35,6 +43,7 @@ class TenantInitialSeeder
             $this->insertOwner($db, $owner);
             $primary = $this->insertCompanies($db, $command, $owner['id']);
             $this->insertSnapshot($db, $accountId, $command, $snapshot);
+            (new TenantAccessInitialSeeder())->seed($db, $accountId, $primary, $owner['id'], $extraRoleCodes);
             $db->commit();
 
             return $primary;

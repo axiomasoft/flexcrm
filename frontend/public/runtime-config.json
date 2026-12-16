@@ -1,0 +1,8 @@
+{
+  "schemaVersion": "runtime-config/v1",
+  "apiBaseUrl": "",
+  "apiMode": "mock",
+  "tenantResolution": "subdomain",
+  "baseDomain": "flexcrm.ru",
+  "uiVersion": "0.1.0"
+}

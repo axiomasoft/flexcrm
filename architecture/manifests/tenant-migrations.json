@@ -890,8 +890,8 @@
       "migration_id": "ai:2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables",
       "cell": "ai",
       "phase": "core_cells",
-      "path": "apps/ai/database/migrations/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php",
-      "checksum_sha256": "ad11d239c3818cf4fffdcca00dc33e38027d07b7619b7ddfd2f2424b401280f3",
+      "path": "apps/ai/database/migrations/revisions/v2/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php",
+      "checksum_sha256": "4da6560951a6cc4d8e97ec9c4e9ecffa38af880fae25ee4c770b7927b0cdfab7",
       "target_schemas": [
         "ai_pxm"
       ],
@@ -901,6 +901,9 @@
       "max_statement_timeout_ms": 60000,
       "depends_on": [
         "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table"
+      ],
+      "previous_checksums_sha256": [
+        "ad11d239c3818cf4fffdcca00dc33e38027d07b7619b7ddfd2f2424b401280f3"
       ]
     },
     {

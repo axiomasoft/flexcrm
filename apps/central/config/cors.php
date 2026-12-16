@@ -9,10 +9,21 @@ return [
         array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', 'https://app.flex1.ru'))),
         static fn (string $value): bool => preg_match('#\Ahttps?://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z#', $value) === 1,
     )),
-    'allowed_origins_patterns' => [],
+    'allowed_origins_patterns' => array_values(array_filter(array_map(
+        static function (string $pattern): ?string {
+            $pattern = trim($pattern);
+            if ($pattern === '') {
+                return null;
+            }
+            $regex = @preg_match($pattern, '') !== false ? $pattern : '#'.$pattern.'#';
+
+            return @preg_match($regex, '') !== false ? $regex : null;
+        },
+        preg_split('/,(?![^{]*})/', (string) env('CORS_ALLOWED_ORIGIN_PATTERNS', '')) ?: [],
+    ))),
     'allowed_headers' => [
         'Accept', 'Authorization', 'Content-Type', 'X-XSRF-TOKEN', 'X-Requested-With', 'X-Active-Role-Id',
-        'X-Company-Id', 'FlexCrm-Active-Role', 'FlexCrm-Company-Id', 'Idempotency-Key', 'If-Match', 'traceparent', 'tracestate', 'Mcp-Method', 'Mcp-Name',
+        'X-Company-Id', 'FlexCrm-Active-Role', 'FlexCrm-Company-Id', 'FlexCrm-UI-Version', 'Idempotency-Key', 'If-Match', 'traceparent', 'tracestate', 'Mcp-Method', 'Mcp-Name',
         'MCP-Protocol-Version',
     ],
     'exposed_headers' => [

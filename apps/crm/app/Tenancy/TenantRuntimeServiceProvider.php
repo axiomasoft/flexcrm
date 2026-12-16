@@ -56,6 +56,8 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
         $this->configureCached();
         $this->app->afterResolving(Command::class, self::applyMigrateDefault(...));
         QueueBoundaryFactory::registerControlCommands($this->app);
+        SpaAssertionHttpAdmission::register($this->app);
+        \App\Workspace\OfficeRuntime::register($this->app);
     }
 
     public static function resolveSelection(Request $request, Container $app): Selection
@@ -107,6 +109,10 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
             $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
             $kernel->prependMiddleware(UnsubscribeAdmission::class);
             $kernel->prependMiddleware(CalendarCredentialAdmission::class);
+            if ($this->app->environment('local') && getenv('DEV_WORKSPACE_DB_PASSWORD') && !$this->app->runningInConsole()
+                && str_starts_with(request()->getPathInfo(), \App\Workspace\OfficeRuntime::HUB)) {
+                $kernel->prependMiddleware(\App\Workspace\HubAdmission::class);
+            }
         }
     }
 }
