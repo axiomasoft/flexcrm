@@ -4,7 +4,7 @@ node_modules/
 .output/
 .nitro/
 .cache/
-dist/
+/dist
 coverage/
 *.log
 .DS_Store

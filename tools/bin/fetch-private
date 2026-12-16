@@ -76,6 +76,31 @@ function runCmd(array $command, ?string $cwd = null): array
     ];
 }
 
+/** @return array{code:int,stdout:string,stderr:string} */
+function fetchPinnedRemote(string $stagingDir, string $url, string $commit): array
+{
+    // A normal clone can omit a pinned commit after a squash merge.
+    $git = ['git', '-C', $stagingDir];
+    $init = runCmd(['git', 'init', '--quiet', $stagingDir]);
+    if ($init['code'] !== 0) {
+        return $init;
+    }
+    $remote = runCmd([...$git, 'remote', 'add', 'origin', $url]);
+    if ($remote['code'] !== 0) {
+        return $remote;
+    }
+
+    foreach ([0, 1, 2, 4] as $delay) {
+        sleep($delay);
+        $result = runCmd([...$git, 'fetch', '--quiet', '--no-tags', '--depth=1', 'origin', $commit]);
+        if ($result['code'] === 0 || !preg_match('/connection reset|timed out|early EOF/i', $result['stderr'])) {
+            break;
+        }
+    }
+
+    return $result;
+}
+
 function expandHome(string $path): string
 {
     if ($path === '~' || str_starts_with($path, '~/')) {
@@ -397,11 +422,12 @@ foreach ($manifest['repositories'] as $repo) {
     }
 
     $stagingDir = $realTarget . '/.tmp-' . $id . '-' . bin2hex(random_bytes(4));
-    $cloneCmd = ['git', '-c', 'advice.detachedHead=false', 'clone', '--quiet', '--no-checkout', '--no-hardlinks', $sourceUrl, $stagingDir];
-    $cloneRes = runCmd($cloneCmd);
-    if ($cloneRes['code'] !== 0) {
+    $result = $commit !== '' && $sourceUrl !== $localPath
+        ? fetchPinnedRemote($stagingDir, $sourceUrl, $commit)
+        : runCmd(['git', 'clone', '--quiet', '--no-checkout', '--no-hardlinks', $sourceUrl, $stagingDir]);
+    if ($result['code'] !== 0) {
         removeDirectoryRecursive($stagingDir);
-        fail("Failed to clone '{$id}' from {$sourceUrl}: {$cloneRes['stderr']}");
+        fail("Failed to fetch '{$id}' from {$sourceUrl}: {$result['stderr']}");
     }
 
     $checkoutTarget = $commit !== '' ? $commit : 'HEAD';

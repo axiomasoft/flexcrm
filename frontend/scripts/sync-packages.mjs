@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -81,12 +82,20 @@ async function checkout(work, id) {
 
 function buildVaulter(dir, names, out) {
   run(dir, 'npm', 'ci', '--ignore-scripts', '--no-fund', '--no-audit', '--prefer-offline')
+  if (names.includes('vue-collaboration')) {
+    // The workspace symlink would load a second Vue instance for the peer's Ref types.
+    // Use the built peer in this temporary install, just as a consumer would.
+    const peer = join(dir, 'packages/vue-collaboration/node_modules/@vaulter/vue')
+    const source = join(dir, '../vaulter/packages/vue')
+    cpSync(join(source, 'dist'), join(peer, 'dist'), { recursive: true })
+    copyFileSync(join(source, 'package.json'), join(peer, 'package.json'))
+  }
   for (const name of names) {
     const pkg = join(dir, 'packages', name)
     const file = join(pkg, 'tsconfig.json')
     const config = json(file)
-    // Resolve @vaulter/vue via its built declarations. Keep one Vue type identity per build.
-    if (config.compilerOptions.paths) delete config.compilerOptions.paths['@vaulter/vue']
+    // Keep monorepo source aliases out of the public declarations.
+    delete config.compilerOptions.paths
     config.include = ['src']
     writeFileSync(file, JSON.stringify(config))
     const vite = 'node_modules/.bin/vite'

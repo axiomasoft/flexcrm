@@ -225,6 +225,28 @@ final class FetchPrivateTest extends TestCase
         $this->assertStringContainsString('HEAD mismatch', $headCheck['stderr']);
     }
 
+    public function testFetchesPinnedRemoteCommitOutsideCurrentBranches(): void
+    {
+        $source = $this->createFixtureGitRepo('pkg-detached', 'axiomasoft/pkg-detached');
+        $git = ['git', '-C', $source['dir']];
+        // Simulate a published review commit left outside the branch after a squash merge.
+        $pin = $this->runCmd([...$git, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+            'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'review']);
+        self::assertSame(0, $pin['code'], $pin['stderr']);
+        $manifest = $this->writeFixtureManifest([[
+            'id' => 'pkg-detached',
+            'url' => 'file://' . $source['dir'],
+            'commit' => trim($pin['stdout']),
+            'consumers' => ['crm'],
+            'packages' => [['name' => 'axiomasoft/pkg-detached', 'subdir' => 'packages/core']],
+        ]]);
+        $args = ['--manifest=' . $manifest, '--target=' . $this->tmpDir . '/vendor-pin'];
+        $result = $this->runFetchPrivate([...$args, '--allow-remote-fallback']);
+        self::assertSame(0, $result['code'], $result['stderr']);
+        $verified = $this->runFetchPrivate([...$args, '--check']);
+        self::assertSame(0, $verified['code'], $verified['stderr']);
+    }
+
     public function testVerifiesRecordedGitTreeForPinnedCommit(): void
     {
         $source = $this->createFixtureGitRepo('pkg-tree', 'axiomasoft/pkg-tree');
