@@ -10,6 +10,7 @@ modules/*/vendor/
 modules/**/vendor/
 tools/**/vendor/
 node_modules/
+tmp/
 
 # Laravel / runtime generated caches
 apps/*/bootstrap/cache/*.php
