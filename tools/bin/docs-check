@@ -9,11 +9,16 @@ require_once __DIR__.'/workspace';
 
 cli(static function () use ($argv): void {
     requireThat(count($argv) === 1, 'Usage: docs-check');
-    $paths = explode("\0", checked(['git', 'ls-files', '-z', '*.md', ':(exclude)plan/**', ':(exclude).antigravity/**']));
+    $paths = explode("\0", checked(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md', ':(exclude).antigravity/**']));
     if (!in_array('AGENTS.md', $paths, true)) {
         $paths[] = 'AGENTS.md';
     }
     foreach (array_filter($paths, 'strlen') as $path) {
+        // Git retains unstaged deletions in the index. Check every document still on disk.
+        if ($path !== 'AGENTS.md' && !file_exists(ROOT.'/'.$path) && !is_link(ROOT.'/'.$path)) {
+            continue;
+        }
+        requireThat(is_file(ROOT.'/'.$path) && is_readable(ROOT.'/'.$path), "Unreadable document: $path");
         $text = file_get_contents(ROOT.'/'.$path);
         requireThat(is_string($text) && preg_match('~\bphp8\.4\b|\bartisan\s+test\b|/home/[a-z0-9._-]+/|\bminio/minio\b|\bdev-main\b~i', $text) === 0,
             "Deprecated command, path or dependency in $path");

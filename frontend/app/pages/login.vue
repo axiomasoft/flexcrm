@@ -47,4 +47,18 @@ const auth = useAuthFlow()
     :error-message="auth.errorMessage.value"
     @select="auth.selectAccount($event)"
   />
+
+  <div v-if="auth.step.value === 'login'" class="fx-login-links">
+    <NuxtLink to="/register">Создать аккаунт</NuxtLink>
+    <NuxtLink to="/storefront">Тарифы</NuxtLink>
+  </div>
 </template>
+
+<style scoped>
+.fx-login-links {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: var(--text-sm);
+}
+</style>

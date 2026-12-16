@@ -218,7 +218,8 @@ final class IdentityFeatureHarness
         }
     }
 
-    public static function with(callable $test, bool $cached = false): void
+    /** @param list<string> $additionalMigrations */
+    public static function with(callable $test, bool $cached = false, array $additionalMigrations = []): void
     {
         $fixture = new self();
         $provisioner = null;
@@ -257,6 +258,7 @@ final class IdentityFeatureHarness
             $migrator->run([
                 $migrations.'/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php',
                 $migrations.'/2026_01_01_000003_add_global_identity_auth_state.php',
+                ...array_map(static fn (string $file): string => $migrations.'/'.$file, $additionalMigrations),
             ]);
             $installer = require dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
             $manager->connection('control_plane')->transaction(static function (Connection $db) use ($installer): void {

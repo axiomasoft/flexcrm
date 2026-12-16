@@ -208,8 +208,10 @@ final class OfficeFilesOpenApiContractTest extends TestCase
         self::assertSame('application/problem+json', $problem->headers->get('Content-Type'));
         self::assertSame(423, $problem->getStatusCode());
         $report = json_decode($problem->getContent(), flags: JSON_THROW_ON_ERROR);
-        $schema = file_get_contents(self::ROOT.'/plan/examples/contracts/rfc9457-problem.schema.json');
+        $schema = file_get_contents(self::ROOT.'/contracts/_shared/problem-details.v2.schema.json');
         self::assertTrue((new Validator())->validate($report, $schema)->isValid());
+        self::assertSame('urn:flexcrm:error:files:blocked_by_legal_hold', $report->type);
+        self::assertSame($request->getPathInfo(), $report->instance);
         self::assertSame('files.blocked_by_legal_hold', $report->error_code);
         self::assertSame('legal_hold_active', $report->legacy_error_code);
         self::assertSame('4bf92f3577b34da6a3ce929d0e0e4736', $report->trace_id);

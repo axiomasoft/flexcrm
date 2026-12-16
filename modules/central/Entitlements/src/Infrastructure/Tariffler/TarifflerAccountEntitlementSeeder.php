@@ -12,6 +12,7 @@ use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
 use FlexCrm\Modules\Entitlements\Contracts\AccountEntitlementSeeder;
+use FlexCrm\Modules\Entitlements\Contracts\ProvisioningPayment;
 use FlexCrm\Modules\Entitlements\Domain\Limit;
 use FlexCrm\Modules\Entitlements\Domain\Problems\EntitlementsProblems;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
@@ -36,11 +37,13 @@ final readonly class TarifflerAccountEntitlementSeeder implements AccountEntitle
         private PolicyEpochPublisher $publisher,
         private SnapshotAuthorityGrants $grants,
         private string $spaceId,
+        private ?ProvisioningPayment $payment = null,
     ) {}
 
     public function reserve(string $operationId, string $accountId, string $inputHash, array $entitlements): void
     {
-        if (($entitlements['funding_mode'] ?? null) !== 'pre_billing_stub') {
+        $mode = $entitlements['funding_mode'] ?? null;
+        if ($mode !== 'pre_billing_stub' && ($mode !== 'billium_ar' || $this->payment === null)) {
             throw EntitlementsProblems::fundingModeUnavailable();
         }
         $db = $this->connection($operationId, $accountId);
@@ -52,10 +55,23 @@ final readonly class TarifflerAccountEntitlementSeeder implements AccountEntitle
         $grant = $this->grant($operationId, $accountId);
         $this->snapshots->mutate($grant, function (PostgresConnection $db, Closure $write) use ($operationId, $accountId, $inputHash, $entitlements): void {
             $from = $this->intent($db, $operationId, $accountId, ['RECEIVED', 'QUOTA_RESERVED']);
-            $storedHash = $db->table('provisioning.cp_provisioning_sagas')->where('operation_id', $operationId)
-                ->selectRaw("pg_catalog.encode(input_hash, 'hex') AS hash")->value('hash');
-            if (!is_string($storedHash) || !hash_equals('jcs-sha256-v1:'.$storedHash, $inputHash)) {
+            $stored = $db->table('provisioning.cp_provisioning_sagas')->where('operation_id', $operationId)
+                ->where('account_id', $accountId)
+                ->selectRaw("pg_catalog.encode(input_hash, 'hex') AS hash, signup_key, payload_json->>'command' AS command")->first();
+            if ($stored === null || !hash_equals('jcs-sha256-v1:'.$stored->hash, $inputHash)) {
                 throw new RuntimeException('Provisioning entitlement input disagrees with the stored command.');
+            }
+            $expected = json_decode($stored->command, true, flags: JSON_THROW_ON_ERROR)['entitlements'];
+            if ($expected['funding_mode'] !== $entitlements['funding_mode']
+                || $expected['base_plan_version'] !== $entitlements['base_plan_version']
+                || $expected['vertical_slots'] !== $entitlements['vertical_slots']
+                || ($expected['addon_slots'] ?? []) !== $entitlements['addon_slots']
+                || $expected['quota_overrides'] !== $entitlements['quota_overrides']) {
+                throw new RuntimeException('Entitlement terms differ from the admitted command.');
+            }
+            if ($expected['funding_mode'] === 'billium_ar'
+                && $this->payment?->confirmed($accountId, $stored->signup_key, $inputHash) !== true) {
+                throw EntitlementsProblems::fundingModeUnavailable('The admitted payment could not be confirmed.');
             }
             $assignments = $this->assign($db, $operationId, $entitlements, $accountId, $from);
             $this->override($db, $operationId, $entitlements, $accountId, $from, $assignments);

@@ -11,6 +11,8 @@ use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
+use FlexCrm\Modules\Billing\Application\Actions\CreateAmendmentDraftAction;
+use FlexCrm\Modules\Billing\Application\Queries\CalculateQuoteQuery;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\EntitlementsWireEndpoint;
 use FlexCrm\Modules\Organization\Application\Ports\ProfileLookup;
 use FlexCrm\Modules\Organization\Contracts\VerticalSlotReader;
@@ -26,6 +28,16 @@ use ReflectionClass;
 final class EntitlementsWireBindingsTest extends TestCase
 {
     private const string ROOT = __DIR__.'/../../../..';
+
+    public function test_pricing_and_draft_resolve_without_opening_a_database_connection(): void
+    {
+        $central = $this->boot('central');
+        $connections = $central['db']->getConnections();
+
+        self::assertInstanceOf(CalculateQuoteQuery::class, $central->make(CalculateQuoteQuery::class));
+        self::assertInstanceOf(CreateAmendmentDraftAction::class, $central->make(CreateAmendmentDraftAction::class));
+        self::assertSame($connections, $central['db']->getConnections());
+    }
 
     public function test_both_hosts_use_the_published_profile_and_central_signs_a_replayed_get_rejection(): void
     {

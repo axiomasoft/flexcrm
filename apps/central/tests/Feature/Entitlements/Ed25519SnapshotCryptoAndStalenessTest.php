@@ -72,7 +72,7 @@ final class Ed25519SnapshotCryptoAndStalenessTest extends TestCase
         }
         $snapshot = $this->keys->snapshot();
         $envelope = $snapshot->envelope($this->keys->jcs);
-        $schema = file_get_contents($root.'/plan/examples/contracts/entitlement-snapshot.schema.json');
+        $schema = file_get_contents($root.'/contracts/_shared/entitlement-snapshot.schema.json');
         $validator = new Validator();
         self::assertTrue($validator->validate(json_decode($envelope, flags: JSON_THROW_ON_ERROR), $schema)->isValid());
         $wireSchema = file_get_contents($root.'/contracts/central/wire/entitlements.schema.json');

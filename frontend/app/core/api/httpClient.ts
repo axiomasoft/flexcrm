@@ -17,6 +17,12 @@ import {
 } from '~/core/contracts/auth.contracts'
 import { ApiError, ProblemDetailsSchema } from '~/core/contracts/problem.contracts'
 import { type ShellBootstrap, ShellBootstrapSchema } from '~/core/contracts/shell.contracts'
+import {
+  StorefrontCatalogSchema,
+  StorefrontHistorySchema,
+  StorefrontOrderSchema,
+  StorefrontQuoteSchema,
+} from '~/core/contracts/storefront.contracts'
 import type { ApiContextHeaders, ApiTransport } from './transport'
 
 function readCookie(name: string): string | null {
@@ -31,7 +37,7 @@ function readCookie(name: string): string | null {
   return null
 }
 
-function newIdempotencyKey(): string {
+export function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }
@@ -62,7 +68,7 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
       method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
       body?: unknown
       schema?: TSchema
-      idempotent?: boolean
+      idempotent?: boolean | string
       context?: ApiContextHeaders
       csrf?: boolean
       requiresAssertion?: boolean
@@ -88,7 +94,7 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
     }
 
     if (init.idempotent) {
-      headers.set('Idempotency-Key', newIdempotencyKey())
+      headers.set('Idempotency-Key', typeof init.idempotent === 'string' ? init.idempotent : newIdempotencyKey())
     }
 
     if (init.context?.companyId) {
@@ -128,7 +134,7 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
       options.onUnauthorized?.()
     }
 
-    if (response.status === 204) {
+    if (response.status === 204 && !init.schema) {
       return undefined as v.InferOutput<TSchema>
     }
 
@@ -160,6 +166,27 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
   return {
     mode: 'live',
 
+    storefront: {
+      catalog: () =>
+        request('/api/v1/storefront/catalog', { method: 'GET', schema: StorefrontCatalogSchema }),
+      preview: body =>
+        request('/api/v1/storefront/preview', {
+          method: 'POST',
+          body,
+          csrf: false,
+          schema: StorefrontQuoteSchema,
+        }),
+      place: (body, key) =>
+        request('/api/v1/storefront/orders', {
+          method: 'POST',
+          body,
+          idempotent: key,
+          schema: StorefrontOrderSchema,
+        }),
+      history: () =>
+        request('/api/v1/storefront/orders', { method: 'GET', schema: StorefrontHistorySchema }),
+    },
+
     login(payload: LoginRequest): Promise<LoginResponse> {
       return request('/api/v1/auth/login', {
         method: 'POST',
@@ -181,6 +208,22 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
         method: 'POST',
         body: payload,
         schema: v.object({ status: v.string() }),
+      })
+    },
+
+    register(payload) {
+      return request('/api/v1/auth/register', {
+        method: 'POST',
+        body: payload,
+        schema: v.object({ status: v.literal('accepted') }),
+      })
+    },
+
+    verifyEmail(payload) {
+      return request('/api/v1/auth/verify-email', {
+        method: 'POST',
+        body: payload,
+        schema: v.object({ status: v.literal('email_verified') }),
       })
     },
 

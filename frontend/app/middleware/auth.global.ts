@@ -3,12 +3,19 @@ import { useSessionStore } from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
 
 export default defineNuxtRouteMiddleware(async (to, from) => {
+  const path = to.path.replace(/\/+$/, '') || '/'
+  // Verification must never pass its fragment through the login redirect or shell bootstrap.
+  if (path === '/verify-email' || path === '/register') return
+
   const session = useSessionStore()
   const shell = useShellStore()
 
   const authenticated = await session.hydrateSession()
 
-  if (to.path === '/login') {
+  if (path === '/storefront') return
+  if (authenticated && !session.activeAccountId) return navigateTo('/storefront')
+
+  if (path === '/login') {
     if (authenticated) {
       await shell.fetchBootstrap()
       return navigateTo(shell.defaultRoute)

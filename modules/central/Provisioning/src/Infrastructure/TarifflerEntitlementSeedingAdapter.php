@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure;
 use FlexCrm\Modules\Entitlements\Contracts\AccountEntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
+use FlexCrm\Modules\Provisioning\Contracts\ReservedAccount;
 
 /**
  * Cross-module adapter delegating provisioning entitlement seeding strictly
@@ -18,8 +19,9 @@ final readonly class TarifflerEntitlementSeedingAdapter implements EntitlementSe
 
     public function reserve(ProvisionAccountCommand $command, string $accountId): void
     {
-        if ($command->entitlements->funding_mode !== 'pre_billing_stub') {
-            throw ProvisionAccountCommand::problem('funding_mode_unavailable', 422, 'This funding mode is unavailable in M1.');
+        $paid = $command->entitlements->funding_mode === 'billium_ar';
+        if ($paid !== ReservedAccount::isReservedKey($command->signupKey)) {
+            throw ProvisionAccountCommand::problem('funding_mode_unavailable', 422, 'Funding mode does not match the provisioning source.');
         }
 
         $overrides = [];

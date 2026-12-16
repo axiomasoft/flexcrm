@@ -19,6 +19,8 @@ use FlexCrm\Modules\Identity\Application\Ports\PasswordHasher;
 use FlexCrm\Modules\Identity\Application\Ports\PasswordResetDelivery;
 use FlexCrm\Modules\Identity\Application\Ports\PasswordResetRepository;
 use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
+use FlexCrm\Modules\Identity\Application\Ports\RegistrationDelivery;
+use FlexCrm\Modules\Identity\Application\Ports\RegistrationRepository;
 use FlexCrm\Modules\Identity\Application\Ports\RevocationNotifier;
 use FlexCrm\Modules\Identity\Application\Ports\RevocationRepository;
 use FlexCrm\Modules\Identity\Application\Ports\SessionRepository;
@@ -31,6 +33,7 @@ use FlexCrm\Modules\Identity\Contracts\SigningKeys;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\Argon2PasswordHasher;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\FortifyTwoFactorProvider;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\LaravelPasswordResetDelivery;
+use FlexCrm\Modules\Identity\Infrastructure\Adapters\LaravelRegistrationDelivery;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\OutboxIdentityEventPublisher;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\PostgresTransactionManager;
 use FlexCrm\Modules\Identity\Infrastructure\Adapters\RedisRevocationNotifier;
@@ -42,6 +45,7 @@ use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresInvitationRepos
 use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresMembershipRepository;
 use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresPasswordResetRepository;
 use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresPersonalAccessTokenRepository;
+use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresRegistrationRepository;
 use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresRevocationRepository;
 use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresSessionRepository;
 use FlexCrm\Modules\Identity\Infrastructure\Repositories\PostgresTwoFactorRepository;
@@ -69,6 +73,7 @@ final class IdentityPortBindings
         $app->singleton(IdentityEventPublisher::class, OutboxIdentityEventPublisher::class);
         $app->singleton(RevocationNotifier::class, RedisRevocationNotifier::class);
         $app->singleton(PasswordResetDelivery::class, LaravelPasswordResetDelivery::class);
+        $app->singleton(RegistrationDelivery::class, LaravelRegistrationDelivery::class);
         $app->singleton(TwoFactorProvider::class, FortifyTwoFactorProvider::class);
 
         $app->singleton(IdentityRepository::class, PostgresIdentityRepository::class);
@@ -79,6 +84,7 @@ final class IdentityPortBindings
         $app->singleton(InvitationRepository::class, PostgresInvitationRepository::class);
         $app->singleton(PersonalAccessTokenRepository::class, PostgresPersonalAccessTokenRepository::class);
         $app->singleton(PasswordResetRepository::class, PostgresPasswordResetRepository::class);
+        $app->singleton(RegistrationRepository::class, PostgresRegistrationRepository::class);
         $app->singleton(TwoFactorRepository::class, PostgresTwoFactorRepository::class);
     }
 }

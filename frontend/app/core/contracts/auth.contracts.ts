@@ -43,6 +43,26 @@ export const ForgotPasswordRequestSchema = v.object({
 })
 export type ForgotPasswordRequest = v.InferOutput<typeof ForgotPasswordRequestSchema>
 
+export const RegisterRequestSchema = v.object({
+  email: v.pipe(v.string(), v.trim(), v.email('Введите корректный email'), v.maxLength(254, 'Слишком длинный email')),
+})
+export type RegisterRequest = v.InferOutput<typeof RegisterRequestSchema>
+
+export const RegistrationTokenSchema = v.pipe(
+  v.string(),
+  v.regex(/^[a-f0-9]{64}$/, 'Ссылка для регистрации недействительна. Запросите новую.'),
+)
+export const VerifyEmailRequestSchema = v.pipe(
+  v.object({
+    token: RegistrationTokenSchema,
+    full_name: v.pipe(v.string(), v.trim(), v.minLength(1, 'Введите имя'), v.maxLength(200, 'Имя должно быть не длиннее 200 символов')),
+    password: v.pipe(v.string(), v.minLength(12, 'Введите не менее 12 символов'), v.maxLength(1024, 'Пароль слишком длинный')),
+    password_confirmation: v.string(),
+  }),
+  v.check((input) => input.password === input.password_confirmation, 'Пароли не совпадают'),
+)
+export type VerifyEmailRequest = v.InferOutput<typeof VerifyEmailRequestSchema>
+
 export const AccountsResponseSchema = v.object({
   accounts: v.array(AccountSummarySchema),
 })

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\EnsureFeatureLicensed;
+use App\Workspace\OfficeRuntime;
 use App\Workspace\WorkspaceController;
-use Composer\Autoload\ClassLoader;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\AuthContextController;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\AuthTokenController;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\CompanyController;
@@ -56,17 +56,7 @@ Route::prefix('api/v1')->name('org.')->middleware(['api', OrgHttpBoundary::class
 });
 
 // The development stack composes the owner adapters in process, with separate verified database roles.
-if (app()->environment('local') && getenv('DEV_WORKSPACE_DB_PASSWORD')) {
-    $root = dirname(__DIR__, 3);
-    $loader = new ClassLoader;
-    $loader->addPsr4('Chatom\\', $root.'/apps/messenger/vendor/axiomasoft/chatom/src');
-    $loader->addPsr4('Vaulter\\Drive\\', $root.'/apps/files/vendor/axiomasoft/vaulter-drive/src');
-    $loader->addPsr4('Vaulter\\', $root.'/apps/files/vendor/axiomasoft/vaulter-core/src');
-    $loader->register();
-    require_once $root.'/modules/central/Provisioning/src/Infrastructure/Workspace/LocalStaffIdentity.php';
-    require_once $root.'/modules/messenger/Messenger/src/Infrastructure/Workspace/Discussions.php';
-    require_once $root.'/modules/files/DocumentVault/src/Infrastructure/Workspace/DriveOffice.php';
-    require_once $root.'/modules/files/DocumentVault/src/Infrastructure/Workspace/CompanyDisk.php';
+if (OfficeRuntime::enabled(app())) {
     foreach (['ownership/acquire', 'ownership/renew', 'commands/next', 'commands/settle'] as $operation) {
         Route::post('/internal/v1/collaboration/hub/'.$operation, [WorkspaceController::class, 'hub'])
             ->defaults('operation', $operation)->name('vaulter.v1.collaboration.hub.'.str_replace('/', '.', $operation));
@@ -80,8 +70,8 @@ if (app()->environment('local') && getenv('DEV_WORKSPACE_DB_PASSWORD')) {
                 ->defaults('action', $action)->middleware('throttle:api-read');
         }
         Route::post('/{action}', WorkspaceController::class)
-            ->whereIn('action', ['send', 'folder', 'document', 'document-rename', 'upload', 'project', 'member', 'employee', 'assignment',
-                'department', 'department-member', 'task', 'transition'])
+            ->whereIn('action', ['send', 'folder', 'document', 'document-rename', 'upload', WorkspaceController::PROJECT, 'member', 'employee', 'assignment',
+                'department', 'department-member', WorkspaceController::TASK, 'transition'])
             ->middleware('throttle:api-write');
     });
 }

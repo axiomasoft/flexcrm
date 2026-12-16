@@ -266,8 +266,13 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         self::assertSame('Entitlements', $catalog->get('entitlements.apps.manage')?->ownerModule);
         self::assertSame('Organization', $catalog->get('org.seats.read')?->ownerModule);
         self::assertSame('VerticalHost', $catalog->get('vertical_host.placement.read')?->ownerModule);
+        $explicitAccessKeys = ['access.context.view', 'access.fls.view', 'access.share.grant', 'access.share.revoke'];
+        foreach ($explicitAccessKeys as $key) {
+            self::assertSame('Access', $catalog->get($key)?->ownerModule);
+        }
         $seatScopes = $placementScopes = [];
         foreach ($catalog->presets as $preset => $row) {
+            self::assertSame([], array_intersect($explicitAccessKeys, array_keys($row['grants'])), $preset);
             if (isset($row['grants']['org.seats.read'])) {
                 $seatScopes[$preset] = $row['grants']['org.seats.read']['data_scope'];
             }

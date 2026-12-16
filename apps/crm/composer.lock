@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f0f3e3eb9e58b538125cdcdb239587ef",
+    "content-hash": "7adc607ff24e93b9c77e54fc983a9958",
     "packages": [
         {
             "name": "axiomasoft/azguard",
@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/core",
-                "reference": "7c1adcc81a3577e747c29b7d9f48f34329d75d72"
+                "reference": "7747acd5d6609f2512a2703fa2ac7d789517ed75"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -29,7 +29,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "suggest": {
                 "dragonmantank/cron-expression": "Required to validate cron expressions and run Laravel scheduled maintenance without laravel/framework."
@@ -124,7 +124,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/audit",
-                "reference": "65aac58a70459ea182acd56459c135a77f4bf341"
+                "reference": "423f99c856f5cda0456ef9cd1e8fcd0f4d0288ca"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -136,7 +136,7 @@
                 "illuminate/database": "^13.0",
                 "illuminate/filesystem": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -198,7 +198,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/azguard/packages/scopes",
-                "reference": "2eeddae9626f0ca7a0cc7f3c48867e0b0f24c480"
+                "reference": "b76fde48e6391f1b8b4a67a797c63363e82fa31c"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0",
@@ -206,7 +206,7 @@
                 "axiomasoft/packman-plugins": "^0.1.1",
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1650,7 +1650,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/core",
-                "reference": "1e746af217b2aea2913ae304f1475e0724bda842"
+                "reference": "b2fa852bbc5d5c9c1476483e4d5c8820820e09fd"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1681,10 +1681,7 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\": "src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                }
             },
             "license": [
                 "MIT"
@@ -1701,11 +1698,11 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/laravel",
-                "reference": "5cf235344a9151e090708145b1f6da702bdbc4f0"
+                "reference": "dd43101a52b6174005758cd8a413e539cda7f439"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant": "self.version",
                 "ext-intl": "*",
                 "ext-posix": "*",
                 "illuminate/cache": "^12.0 || ^13.0",
@@ -1752,10 +1749,7 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\Laravel\\": "src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                }
             },
             "license": [
                 "MIT"
@@ -9119,6 +9113,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
+        "ext-mbstring": "*",
         "ext-sodium": "*",
         "php": "^8.6"
     },

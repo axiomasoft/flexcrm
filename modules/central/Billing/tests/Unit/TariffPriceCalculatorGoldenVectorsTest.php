@@ -232,6 +232,57 @@ final class TariffPriceCalculatorGoldenVectorsTest extends TestCase
         ];
     }
 
+    public function testCatalogV2MidMonthSeatUpgradeKeepsSecondAccountAtItsOwnTier(): void
+    {
+        $json = file_get_contents(dirname(__DIR__, 5).'/architecture/catalogs/tariff-catalog.v2.json');
+        self::assertIsString($json);
+        $catalog = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $base = array_column($catalog['components'], null, 'slot_key')['plan:base'];
+        $standard = array_column($base['editions'], null, 'edition_code')['standard'];
+        $sales = '01940000-0000-7000-8000-000000000108';
+        $service = '01940000-0000-7000-8000-000000000109';
+        $calculator = new HamiltonTariffPriceCalculator();
+        $request = static fn (string $account, int $seats): array => [
+            'account_id' => $account,
+            'catalog_version_id' => '01940000-0000-7000-8000-000000000201',
+            'currency' => $standard['currency'],
+            'billing_cycle' => BillingCycle::Monthly,
+            'effective_at' => '2026-04-01T00:00:00Z',
+            'software_registry_exempt' => true,
+            'items' => [[
+                ...$standard,
+                'slot_key' => $base['slot_key'],
+                'tax_category' => $base['tax_category'],
+                'quantity' => $seats,
+            ]],
+        ];
+
+        $paid = $calculator->calculate($request($sales, 10));
+        $other = $calculator->calculate($request($service, 3));
+        self::assertSame(1_490_000, $paid->totalGross->toInt());
+        self::assertSame(447_000, $other->totalGross->toInt());
+        self::assertSame(1_937_000, $paid->totalGross->toInt() + $other->totalGross->toInt());
+
+        $change = $calculator->calculate([
+            ...$request($sales, 15),
+            'period_start_at' => '2026-04-01T00:00:00Z',
+            'period_end_at' => '2026-05-01T00:00:00Z',
+            'effective_at' => '2026-04-16T00:00:00Z',
+            'previous_billed_items' => [[
+                'slot_key' => $base['slot_key'],
+                'billed_cycle_minor' => $paid->totalNet->toInt(),
+            ]],
+        ]);
+        self::assertSame('1/2', $change->toCanonicalPayload()['proration_factor']);
+        self::assertSame(-745_000, $change->line('credit:plan:base')->gross->toInt());
+        self::assertSame(1_067_500, $change->line('debit:plan:base')->gross->toInt());
+        self::assertSame(322_500, $change->totalGross->toInt());
+
+        $renew = ['effective_at' => '2026-05-01T00:00:00Z'];
+        self::assertSame(2_135_000, $calculator->calculate($renew + $request($sales, 15))->totalGross->toInt());
+        self::assertSame(447_000, $calculator->calculate($renew + $request($service, 3))->totalGross->toInt());
+    }
+
     public function testGv01EndToEndMidCycleUpgradeSuppressesOneKopekDrift(): void
     {
         $calculator = new HamiltonTariffPriceCalculator();

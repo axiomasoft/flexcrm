@@ -485,7 +485,7 @@ final class ExportAstFactsRule implements Rule
         if (array_intersect(['number', 'float'], $types) !== [] || in_array($schema['format'] ?? null, ['float', 'double'], true)) {
             $errors[] = 'float';
         }
-        if (isset($schema['$ref'])) {
+        if (array_key_exists('$ref', $schema)) {
             $ref = $schema['$ref'];
             if (! is_string($ref) || ! str_starts_with($ref, '#/')) {
                 $errors[] = 'non-local schema reference';
@@ -500,9 +500,16 @@ final class ExportAstFactsRule implements Rule
                 );
             }
         }
-        foreach ($schema as $child) {
-            if (is_array($child)) {
-                $errors = array_merge($errors, self::mcpSchemaIssues($child, $root, $visited));
+        foreach ($schema as $keyword => $child) {
+            if (! is_array($child)) {
+                continue;
+            }
+            // In a schema map, keys such as "$ref" are names. Only the values are schemas.
+            $isMap = in_array($keyword, ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'], true);
+            foreach ($isMap ? $child : [$child] as $subschema) {
+                if (is_array($subschema)) {
+                    $errors = array_merge($errors, self::mcpSchemaIssues($subschema, $root, $visited));
+                }
             }
         }
 

@@ -109,10 +109,20 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
             $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
             $kernel->prependMiddleware(UnsubscribeAdmission::class);
             $kernel->prependMiddleware(CalendarCredentialAdmission::class);
-            if ($this->app->environment('local') && getenv('DEV_WORKSPACE_DB_PASSWORD') && !$this->app->runningInConsole()
-                && str_starts_with(request()->getPathInfo(), \App\Workspace\OfficeRuntime::HUB)) {
+            if ($this->isLocalHubRequest()) {
                 $kernel->prependMiddleware(\App\Workspace\HubAdmission::class);
             }
         }
+    }
+
+    private function isLocalHubRequest(): bool
+    {
+        return $this->localWorkspaceEnabled() && !$this->app->runningInConsole()
+            && str_starts_with(request()->getPathInfo(), \App\Workspace\OfficeRuntime::HUB);
+    }
+
+    private function localWorkspaceEnabled(): bool
+    {
+        return $this->app->environment('local') && getenv('DEV_WORKSPACE_DB_PASSWORD');
     }
 }

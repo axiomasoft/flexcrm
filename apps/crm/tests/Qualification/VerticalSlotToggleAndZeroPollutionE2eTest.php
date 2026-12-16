@@ -125,20 +125,15 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
         self::assertSame($names, $publishedMcp);
     }
 
-    public function testWave15ContractsHaveCanonicalNamesAndHashesInTheFrozenCatalog(): void
+    public function testLegacyWave15DescriptorsHaveCanonicalNamesAndHashes(): void
     {
         $tools = [
             ...self::wave15Tools('calendar_'),
             ...self::wave15Tools('attendance_'),
             ...self::wave15Tools('construction_'),
         ];
-        $frozen = self::read('contracts/api/v1/mcp-catalog.generated.json')->tools;
-        $exports = array_column($frozen, null, 'name');
-        $exportedWave15 = array_filter(array_keys($exports), static fn (string $tool): bool =>
-            preg_match('/\A(?:calendar|attendance|construction)_/', $tool) === 1);
         self::assertCount(42, $tools);
-        self::assertCount(count($frozen), $exports);
-        self::assertEqualsCanonicalizing(array_column($tools, 'name'), array_values($exportedWave15));
+        self::assertCount(42, array_unique(array_column($tools, 'name')));
 
         $jcs = new JcsCanonicalizer();
         $validator = new Validator();
@@ -146,13 +141,61 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
         foreach ($tools as $tool) {
             self::assertMatchesRegularExpression('/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/', $tool->name);
             self::assertSame($tool->name, $tool->wire_name);
-            self::assertSame($jcs->canonicalize(json_encode($tool, JSON_THROW_ON_ERROR), true),
-                $jcs->canonicalize(json_encode($exports[$tool->name], JSON_THROW_ON_ERROR), true), $tool->name);
             $unhashed = clone $tool;
             unset($unhashed->contract_hash);
             self::assertSame('sha-256:'.hash('sha256', $jcs->canonicalize(json_encode($unhashed, JSON_THROW_ON_ERROR), true)),
                 $tool->contract_hash, $tool->name);
             self::assertTrue($validator->validate($tool, $schema)->isValid(), $tool->name);
+        }
+    }
+
+    public function testPublishedCrmDescriptorsMatchTheFrozenCatalog(): void
+    {
+        $modules = ['calendar' => 13, 'attendance' => 18, 'construction' => 17];
+        $tools = array_filter(self::read('contracts/crm/mcp-tools.json')->tools,
+            static fn (stdClass $tool): bool => isset($modules[$tool->module]));
+        $counts = array_count_values(array_column($tools, 'module'));
+        foreach ($modules as $module => $expected) {
+            self::assertSame($expected, $counts[$module] ?? 0, $module);
+        }
+
+        $frozen = self::read('contracts/api/v1/mcp-catalog.generated.json')->tools;
+        $exports = array_column($frozen, null, 'name');
+        self::assertCount(count($frozen), $exports);
+        $names = array_filter(array_keys($exports), static fn (string $name): bool =>
+            preg_match('/\A(?:calendar|attendance|construction)_/', $name) === 1);
+        self::assertEqualsCanonicalizing(array_column($tools, 'name'), array_values($names));
+
+        $jcs = new JcsCanonicalizer();
+        $validator = new Validator();
+        $sdkSchema = self::read('contracts/_shared/mcp-tool-descriptor.v2.schema.json');
+        $frozenSchema = self::schema();
+        $features = self::read('contracts/ai/mcp-schema-lint-rules.json')->legacy_features;
+        foreach ($tools as $tool) {
+            $export = $exports[$tool->name];
+            self::assertSame('crm', $tool->owner_cell);
+            self::assertSame($tool->name, $export->wire_name);
+            foreach (['description', 'pinned', 'cache_scope', 'annotations', 'input_schema', 'output_schema', 'x-flexcrm-logical-tool'] as $field) {
+                self::assertSame($jcs->canonicalize(json_encode($tool->{$field}, JSON_THROW_ON_ERROR), true),
+                    $jcs->canonicalize(json_encode($export->{$field}, JSON_THROW_ON_ERROR), true), $tool->name.'.'.$field);
+            }
+            self::assertSame($tool->required_permissions, [$export->required_capability]);
+            self::assertSame($tool->required_tariff_feature ?? $features->{$tool->required_tariff_slot}, $export->tariff_feature);
+            self::assertSame($tool->confirmation_policy->mode === 'required', $export->requires_confirmation);
+            self::assertSame($tool->confirmation_policy->ttl_seconds, $export->confirmation_ttl_seconds);
+            self::assertSame($export->requires_confirmation, $export->idempotency_required);
+            self::assertSame(match ($tool->risk_mode) {
+                'read' => 'read',
+                'mutate_auto', 'mutate_hitl' => $tool->annotations->destructiveHint ? 'mutate_irreversible' : 'mutate_reversible',
+            }, $export->risk_class);
+
+            foreach ([[$tool, $sdkSchema, 'jcs-sha256-v1:'], [$export, $frozenSchema, 'sha-256:']] as [$descriptor, $schema, $prefix]) {
+                $unhashed = clone $descriptor;
+                unset($unhashed->contract_hash);
+                self::assertSame($prefix.hash('sha256', $jcs->canonicalize(json_encode($unhashed, JSON_THROW_ON_ERROR), true)),
+                    $descriptor->contract_hash, $tool->name);
+                self::assertTrue($validator->validate($descriptor, $schema)->isValid(), $tool->name);
+            }
         }
     }
 
@@ -299,12 +342,7 @@ final class VerticalSlotToggleAndZeroPollutionE2eTest extends TestCase
 
     private static function schema(): stdClass
     {
-        $schema = self::read('plan/examples/contracts/mcp-tool-descriptor.schema.json');
-        $schema->properties->name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
-        $schema->properties->wire_name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
-        $schema->properties->{'x-flexcrm-logical-tool'} = (object) ['type' => 'string', 'maxLength' => 64];
-
-        return $schema;
+        return self::read('contracts/_shared/mcp-tool-descriptor.legacy.schema.json');
     }
 
     private static function read(string $path): mixed

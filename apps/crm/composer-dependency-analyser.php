@@ -5,6 +5,9 @@ declare(strict_types=1);
 use ShipMonk\ComposerDependencyAnalyser\Config\Configuration;
 use ShipMonk\ComposerDependencyAnalyser\Config\ErrorType;
 
+require_once __DIR__.'/app/Workspace/OfficeRuntime.php';
+App\Workspace\OfficeRuntime::registerAdapters(office: true);
+
 return (new Configuration())
     ->disableComposerAutoloadPathScan()
     ->addPathsToScan([
@@ -49,7 +52,4 @@ return (new Configuration())
         'flexcrm/vertical-hospitality',
         'rlanvin/php-rrule',
         'sabre/dav',
-    ], [ErrorType::UNUSED_DEPENDENCY])
-    ->ignoreErrorsOnExtensions([
-        'ext-sodium',
     ], [ErrorType::UNUSED_DEPENDENCY]);

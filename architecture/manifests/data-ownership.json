@@ -309,6 +309,15 @@
                 "apps/central/database/migrations/2026_12_01_000605_create_pricing_quotes_billing_rls_and_ai_metering.php": [
                     "billing.billium_ar_invoices",
                     "billing.billium_subledger_outbox"
+                ],
+                "apps/central/database/migrations/2026_12_16_000001_create_account_reservations.php": [
+                    "provisioning.cp_account_reservations"
+                ],
+                "apps/central/database/migrations/2026_12_16_000002_create_checkout_orders.php": [
+                    "billing.cp_checkout_orders"
+                ],
+                "apps/central/database/migrations/2026_12_16_000003_create_identity_registration_challenges.php": [
+                    "identity.cp_registration_challenges"
                 ]
             },
             "schemas": [
@@ -330,6 +339,7 @@
                         "tenant_pg_control",
                         "tenant_pg_lifecycle_operations",
                         "tenant_pg_lifecycle_outbox",
+                        "cp_account_reservations",
                         "cp_accounts",
                         "cp_domains",
                         "cp_provisioning_sagas",
@@ -350,6 +360,7 @@
                     "rls_mode": "app_scoped_runtime",
                     "key_tables": [
                         "cp_identities",
+                        "cp_registration_challenges",
                         "cp_identity_accounts",
                         "cp_idp_sessions",
                         "cp_oauth_clients",
@@ -475,6 +486,7 @@
                     "key_tables": [
                         "billium_* (152 production Billium tables: 151 across 29 baseline migrations + billium_document_delivery in PR-2)",
                         "cmz_* (central storefront without subscriptions)",
+                        "cp_checkout_orders",
                         "cp_tax_seller_profiles",
                         "cp_aifina_export_cursors",
                         "cp_aifina_facts",

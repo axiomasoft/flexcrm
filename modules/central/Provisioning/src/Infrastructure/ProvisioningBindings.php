@@ -15,11 +15,15 @@ use FlexCrm\Modules\Provisioning\Application\Ports\TemplateDba;
 use FlexCrm\Modules\Provisioning\Application\Ports\TenantDatabaseProvisioner;
 use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Application\SagaWatchdogService;
+use FlexCrm\Modules\Provisioning\Contracts\AccountReservations;
 use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
+use FlexCrm\Modules\Provisioning\Contracts\ReservedAccountAdmission;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\DirectTenantMigrationExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTemplateProvisioner;
+use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresAccountReservations;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresClusterPlacementRepository;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresFleetMigrationRepository;
+use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresSagaAdmissionRepository;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresTemplateCatalogRepository;
 use FlexCrm\Modules\Provisioning\Infrastructure\Storage\S3ObjectStore;
 use Illuminate\Console\Scheduling\Schedule;
@@ -31,6 +35,8 @@ final class ProvisioningBindings
 {
     public static function registerWorker(Application $app): void
     {
+        $app->bind(AccountReservations::class, PostgresAccountReservations::class);
+        $app->bind(ReservedAccountAdmission::class, PostgresSagaAdmissionRepository::class);
         $app->singleton(PostgresProvisioningCatalog::class);
         $app->alias(PostgresProvisioningCatalog::class, ProvisionAccountStore::class);
         $app->alias(PostgresProvisioningCatalog::class, SagaLeaseStore::class);

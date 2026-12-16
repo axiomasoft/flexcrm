@@ -14,6 +14,63 @@ paths:
           $ref: '#/components/responses/Error403'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/auth/register:
+    post:
+      operationId: requestIdentityRegistration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+      responses:
+        '202':
+          description: The request was accepted without disclosing whether the email is registered.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: accepted}
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+  /api/v1/auth/verify-email:
+    post:
+      operationId: verifyIdentityRegistration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, full_name, password, password_confirmation]
+              properties:
+                token: {type: string, pattern: '^[a-f0-9]{64}$', writeOnly: true}
+                full_name: {type: string, minLength: 1, maxLength: 200}
+                password: {type: string, minLength: 12, maxLength: 1024, writeOnly: true}
+                password_confirmation: {type: string, writeOnly: true}
+      responses:
+        '201':
+          description: Email verified. Sign in to open the account selector.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: email_verified}
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
   /api/v1/auth/login:
     post:
       operationId: loginIdentity

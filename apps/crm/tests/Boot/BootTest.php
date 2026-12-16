@@ -17,6 +17,57 @@ final class BootTest extends TestCase
 
     private const CELL_PATH = __DIR__.'/../..';
 
+    public function testWorkspaceAdaptersLoadOnlyForLocalHttpWithoutExecutingRouteFiles(): void
+    {
+        $probe = <<<'PHP'
+            require 'vendor/autoload.php';
+            $app = new class extends Illuminate\Foundation\Application {
+                public bool $console = false;
+                public function runningInConsole(): bool { return $this->console; }
+            };
+            $check = static function (string $env, string $path, bool $console = false) use ($app): bool {
+                $app->instance('env', $env);
+                $app->instance('request', Illuminate\Http\Request::create($path, 'POST'));
+                $app->console = $console;
+                App\Workspace\OfficeRuntime::register($app);
+                return class_exists(FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\CompanyDisk::class);
+            };
+            $path = '/api/v1/ui/workspace/thread';
+            if ($check('production', $path) || $check('local', $path, true) || $check('local', '/api/v1/ui/bootstrap')) {
+                throw new RuntimeException('Workspace leaked into a non-workspace request.');
+            }
+            $check('local', $path);
+            $requireClasses = static function (string ...$classes): void {
+                foreach ($classes as $class) {
+                    if (! class_exists($class)) {
+                        throw new RuntimeException("Missing Workspace class $class");
+                    }
+                }
+            };
+            $requireClasses(
+                FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\CompanyDisk::class,
+                FlexCrm\Modules\Messenger\Infrastructure\Workspace\Discussions::class,
+                FlexCrm\Modules\Provisioning\Infrastructure\Workspace\LocalStaffIdentity::class,
+                Chatom\Documents\Data\MessageDocument::class,
+                Vaulter\Drive\Naming\PortableNamePolicy::class,
+            );
+            if (class_exists(Vaulter\Collaboration\CollaborationCallResolver::class)) {
+                throw new RuntimeException('Ordinary requests must not load Office.');
+            }
+            App\Workspace\OfficeRuntime::registerAdapters(office: true);
+            $requireClasses(
+                Vaulter\Collaboration\CollaborationCallResolver::class,
+                FlexCrm\Modules\Collab\Infrastructure\Workspace\CompanyOffice::class,
+            );
+            if (class_exists(FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog::class)) {
+                throw new RuntimeException('Only the local adapters may cross application boundaries.');
+            }
+            PHP;
+        $process = new Process([PHP_BINARY, '-r', $probe], self::CELL_PATH, ['DEV_WORKSPACE_DB_PASSWORD' => 'fixture']);
+        $process->run();
+        self::assertTrue($process->isSuccessful(), $process->getOutput().$process->getErrorOutput());
+    }
+
     public function testColdBootResolvesTheAttendanceRepository(): void
     {
         $base = (string) realpath(self::CELL_PATH);

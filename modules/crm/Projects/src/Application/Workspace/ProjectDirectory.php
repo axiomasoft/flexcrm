@@ -12,7 +12,9 @@ final readonly class ProjectDirectory
 {
     public function __construct(private Connection $db, private AccessProof $actor) {}
 
-    /** @return array<string, object> */
+    /**
+     * @return array<string, object{id: string, title: string, owner_user_id: string, drive_id: string, chat_space_id: string, version: int, members: list<string>}&\stdClass>
+     */
     public function visible(bool $companyWide): array
     {
         $actor = $this->actor;

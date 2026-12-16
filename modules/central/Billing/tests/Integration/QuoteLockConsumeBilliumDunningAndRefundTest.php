@@ -54,13 +54,15 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         ]);
         $this->db = new PostgresConnection($this->pdo, $this->dbName);
 
+        // Keep DDL and data isolated, including policies created by the migrations.
+        $this->db->beginTransaction();
         $this->bootstrapControlPlaneSchemas();
     }
 
     protected function tearDown(): void
     {
-        if ($this->pdo !== null && $this->pdo->inTransaction()) {
-            $this->pdo->rollBack();
+        if ($this->db !== null && $this->db->transactionLevel() > 0) {
+            $this->db->rollBack(0);
         }
         $this->pdo = null;
         $this->db = null;
@@ -136,8 +138,20 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $operationId = 'op-settle-'.UuidV7::generate();
         $consumeNow = $lockedAt->modify('+5 minutes');
 
+        $stored = $quoteRepo->findById($accountId, $breakdown->quoteId);
+        self::assertNotNull($stored);
+        $replayed = $calculator->calculate($stored['request_payload']);
+        self::assertSame($breakdown->quoteJcsHash, $replayed->quoteJcsHash);
+        self::assertSame($breakdown->toCanonicalPayload(), $replayed->toCanonicalPayload());
+        $changed = $stored['request_payload'];
+        $changed['items'][0]['price_bands'][0]['unit_price_minor']++;
+        $this->assertQuoteConflict(fn () => $orchestrator->checkoutAndSettleLockedQuote(
+            $calculator->calculate($changed), $breakdown->quoteId, $breakdown->quoteJcsHash,
+            $baseRevisionId, $operationId, now: $consumeNow,
+        ));
+
         $result = $this->db->transaction(fn (): array => $orchestrator->checkoutAndSettleLockedQuote(
-            breakdown: $breakdown,
+            breakdown: $replayed,
             quoteId: $breakdown->quoteId,
             expectedJcsHash: $breakdown->quoteJcsHash,
             currentBaseRevisionId: $baseRevisionId,
@@ -333,6 +347,66 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         self::assertSame(2, (int) $addonRow->closed_by_revision, 'Overdue mid-cycle addon revision must be closed');
     }
 
+    public function testRefundNeedsExplicitConfirmationForTheSameCommand(): void
+    {
+        self::assertNotNull($this->db);
+        $account = UuidV7::generate();
+        $invoice = UuidV7::generate();
+        $grant = UuidV7::generate();
+        $command = UuidV7::generate();
+        $confirmed = [
+            'account_id' => $account,
+            'invoice_id' => $invoice,
+            'refund_command_id' => $command,
+            'refund_gross_minor' => 305000,
+            'receipt_stage' => 'refund',
+            'edo_document' => 'ukd_502',
+            'status' => 'issued',
+        ];
+        $orchestrator = fn (?\Closure $issuer): BillingOrchestrationService => new BillingOrchestrationService(
+            calculator: new HamiltonTariffPriceCalculator(),
+            splitter: new MultiSellerOrderSplitterService(),
+            invoices: new BilliumArAndDocumentAdapter($this->db),
+            tarifflerFreezeVerifier: static fn (): bool => true,
+            fiscalRefundIssuer: $issuer,
+        );
+
+        foreach ([
+            null,
+            static fn (): array => [],
+            static fn (): array => ['account_id' => UuidV7::generate()] + $confirmed,
+            static fn (): array => ['invoice_id' => UuidV7::generate()] + $confirmed,
+            static fn (): array => ['refund_command_id' => UuidV7::generate()] + $confirmed,
+            static fn (): array => ['refund_gross_minor' => 1] + $confirmed,
+            static fn (): array => ['status' => 'pending'] + $confirmed,
+        ] as $issuer) {
+            try {
+                $unexpected = $orchestrator($issuer)->issueRefundWithFreeze($account, $invoice, $grant, $command, 305000);
+                self::fail('Unconfirmed refund was accepted.');
+            } catch (DomainProblem $problem) {
+                self::assertSame($issuer === null ? 'billing.refund_issuer_unavailable' : 'billing.refund_unconfirmed', $problem->errorCode);
+                self::assertSame($issuer === null, $problem->isRetryable());
+            }
+        }
+
+        try {
+            $unexpected = $orchestrator(null)->issueRefundWithFreeze($account, $invoice, $grant, ' ', 305000);
+            self::fail('Blank refund command passed validation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('billing.invalid_refund', $problem->errorCode);
+        }
+
+        $issuer = static function (string $invoiceId, int $amount, string $commandId, string $accountId) use ($confirmed, $account): array {
+            self::assertSame($account, $accountId);
+            self::assertSame($confirmed['invoice_id'], $invoiceId);
+            self::assertSame($confirmed['refund_gross_minor'], $amount);
+            self::assertSame($confirmed['refund_command_id'], $commandId);
+
+            return $confirmed;
+        };
+        self::assertSame($confirmed, $orchestrator($issuer)->issueRefundWithFreeze($account, $invoice, $grant, $command, 305000));
+    }
+
     public function testRefundReceiptEnforcesTarifflerGrantFreezeAndControLlmUnconsumedBalance(): void
     {
         self::assertNotNull($this->db);
@@ -365,6 +439,15 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
 
         $unusedGrant = $controLlmService->grantPackCredits($accountId, 1, 'op-grant-1', $invoiceId);
         unset($unusedGrant);
+
+        try {
+            $unexpected = $fiscalAdapter->issueRefundReceiptWithPreconditions(
+                $accountId, $invoiceId, $grantId, '', 250000, 55000, 305000,
+            );
+            self::fail('Empty command ID reached the fiscal adapter.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('billing.invalid_refund', $problem->errorCode);
+        }
 
         // Negative 2A: Attempting KKT refund BEFORE freezing grant in trf_grant_freezes -> 409 billing.refund_preconditions_unmet
         try {
@@ -427,6 +510,25 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         self::assertSame(2, $issued['kkt_refund_receipt'][1054]);
         self::assertSame('ukd_502', $issued['edo_ukd_502']['document_kind']);
         self::assertSame('29@', $issued['edo_ukd_502']['order_code']);
+
+        $replay = $fiscalAdapter->issueRefundReceiptWithPreconditions(
+            $accountId, $invoiceId, $grantId, $refundCommandId, 250000, 55000, 305000, 1_000_000,
+            new DateTimeImmutable('+1 hour'),
+        );
+        self::assertSame($issued['document_id'], $replay['document_id']);
+        self::assertEquals($issued, $replay);
+        try {
+            $unexpected = $fiscalAdapter->issueRefundReceiptWithPreconditions(
+                $accountId, $invoiceId, $grantId, $refundCommandId, 250001, 55000, 305001, 1_000_000,
+            );
+            self::fail('Refund command cannot be reused with a different amount.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('billing.refund_command_conflict', $problem->errorCode);
+        }
+        self::assertSame(1, (int) $this->db->scalar(
+            "SELECT count(*) FROM billing.cp_fiscal_edo_documents WHERE account_id = ? AND kkt_receipt_json->>'refund_command_id' = ?",
+            [$accountId, $refundCommandId],
+        ));
     }
 
     /**
@@ -533,17 +635,8 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $migE64 = require $root.'/apps/central/database/migrations/2026_12_01_000604_create_entitlements_catalog_v2_and_seat_pools.php';
         $migE65 = require $root.'/apps/central/database/migrations/2026_12_01_000605_create_pricing_quotes_billing_rls_and_ai_metering.php';
 
-        $this->pdo->beginTransaction();
-        try {
-            $migE64->upControlPlane($this->db);
-            $migE65->upControlPlane($this->db);
-            $this->pdo->commit();
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        $migE64->upControlPlane($this->db);
+        $migE65->upControlPlane($this->db);
     }
 
     private function seedPublishedCatalogVersion(): string

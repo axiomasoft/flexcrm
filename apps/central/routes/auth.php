@@ -7,6 +7,7 @@ use FlexCrm\Modules\Identity\Presentation\CredentialsController;
 use FlexCrm\Modules\Identity\Presentation\IdentityController;
 use FlexCrm\Modules\Identity\Presentation\IdentityHttpBoundary;
 use FlexCrm\Modules\Identity\Presentation\IdentityWireController;
+use FlexCrm\Modules\Identity\Presentation\RegistrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1')->name('idp.')->controller(IdentityController::class)->group(static function (): void {
@@ -15,6 +16,8 @@ Route::prefix('api/v1')->name('idp.')->controller(IdentityController::class)->gr
         Route::post('two-factor-challenge', [CredentialsController::class, 'challenge'])->name('challenge');
     });
     Route::prefix('auth')->middleware([IdentityHttpBoundary::class.':any', 'throttle:auth-login'])->group(static function (): void {
+        Route::post('register', [RegistrationController::class, 'register'])->name('register');
+        Route::post('verify-email', [RegistrationController::class, 'verify'])->name('verify-email');
         Route::post('forgot-password', [CredentialsController::class, 'forgot'])->name('forgot');
         Route::post('reset-password', [CredentialsController::class, 'reset'])->name('reset');
         Route::post('refresh', 'refresh')->name('refresh');

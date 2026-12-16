@@ -25,6 +25,7 @@ use InvalidArgumentException;
  * }
  * @phpstan-type QuoteComponentItem array{
  *     slot_key: string,
+ *     edition_code?: string,
  *     quantity: int,
  *     tier_mode?: string,
  *     flat_fee_minor?: int,
@@ -227,12 +228,29 @@ final readonly class TariffQuoteRequest
         $normalizedItems = [];
         foreach ($this->items as $item) {
             $itemRegime = $item['tax_regime'] ?? null;
+            $bands = [];
+            foreach ($item['price_bands'] ?? [] as $band) {
+                $bands[] = [
+                    'min_qty' => $band['min_qty'],
+                    'max_qty' => $band['max_qty'] ?? null,
+                    'unit_price_minor' => $band['unit_price_minor'],
+                ];
+            }
+            usort($bands, static fn (array $a, array $b): int => $a['min_qty'] <=> $b['min_qty']);
             $normalizedItems[] = [
                 'slot_key' => $item['slot_key'],
+                'edition_code' => $item['edition_code'] ?? null,
                 'quantity' => $item['quantity'],
+                'min_qty' => $item['min_qty'] ?? 0,
+                'max_qty' => $item['max_qty'] ?? null,
+                'unit_step' => $item['unit_step'] ?? 1,
+                'price_bands' => $bands,
+                'bundle_discount_eligible' => $item['bundle_discount_eligible'] ?? true,
+                'discountable' => $item['discountable'] ?? null,
                 'tier_mode' => $item['tier_mode'] ?? 'flat_unit',
                 'flat_fee_minor' => $item['flat_fee_minor'] ?? 0,
                 'tax_category' => $item['tax_category'] ?? TaxRegime::CATEGORY_SOFTWARE_LICENSE,
+                'tax_categories' => array_values($item['tax_categories'] ?? []),
                 'tax_regime' => $itemRegime instanceof TaxRegime ? $itemRegime->value : $itemRegime,
                 'revenue_recognition' => $item['revenue_recognition'] ?? TariffQuoteLine::RECOGNITION_RATABLE,
                 'seller_ref' => $item['seller_ref'] ?? 'flexcrm',
@@ -249,8 +267,11 @@ final readonly class TariffQuoteRequest
                 'slot_key' => $prev['slot_key'],
                 'billed_cycle_minor' => $prev['billed_cycle_minor'],
                 'tax_category' => $prev['tax_category'] ?? TaxRegime::CATEGORY_SOFTWARE_LICENSE,
+                'tax_categories' => array_values($prev['tax_categories'] ?? []),
                 'tax_regime' => $prevRegime instanceof TaxRegime ? $prevRegime->value : $prevRegime,
                 'seller_ref' => $prev['seller_ref'] ?? 'flexcrm',
+                'trust_tier' => $prev['trust_tier'] ?? 'first_party_core',
+                'revenue_share_bps' => $prev['revenue_share_bps'] ?? 0,
             ];
         }
         usort($normalizedPrev, static fn (array $a, array $b): int => strcmp((string) $a['slot_key'], (string) $b['slot_key']));
@@ -259,13 +280,20 @@ final readonly class TariffQuoteRequest
             'account_id' => $this->accountId,
             'base_revision_id' => $this->baseRevisionId,
             'billing_cycle' => $this->billingCycle->value,
+            'bundle_rules' => array_map(static fn (array $rule): array => [
+                'min_distinct_apps' => $rule['min_distinct_apps'],
+                'eligible_slot_pattern' => $rule['eligible_slot_pattern'] ?? '^app:',
+                'discount_bps' => $rule['discount_bps'],
+            ], $this->resolvedBundleRules()),
             'catalog_version_id' => $this->catalogVersionId,
             'currency' => $this->currency,
+            'cycle_discount_bps_override' => $this->cycleDiscountBpsOverride ?? $this->billingCycle->defaultDiscountBps(),
             'effective_at' => $this->effectiveAt->format('Y-m-d\TH:i:s\Z'),
             'items' => $normalizedItems,
             'period_end_at' => $this->periodEndAt?->format('Y-m-d\TH:i:s\Z'),
             'period_start_at' => $this->periodStartAt?->format('Y-m-d\TH:i:s\Z'),
             'previous_billed_items' => $normalizedPrev,
+            'previous_invoice_id' => $this->previousInvoiceId,
             'previous_invoice_status' => $this->previousInvoiceStatus,
             'seller_tax_regime' => $this->sellerTaxRegime->value,
             'software_registry_exempt' => $this->softwareRegistryExempt,

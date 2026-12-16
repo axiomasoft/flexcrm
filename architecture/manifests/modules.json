@@ -36,6 +36,7 @@
             ],
             "owns_prefixes": [
                 "cp_identities",
+                "cp_registration_challenges",
                 "cp_identity_accounts",
                 "cp_idp_sessions",
                 "cp_oauth_clients",
@@ -76,6 +77,7 @@
             ],
             "owns_prefixes": [
                 "tenant_pg_",
+                "cp_account_reservations",
                 "cp_accounts",
                 "cp_domains",
                 "cp_provisioning_sagas",
@@ -120,6 +122,7 @@
             "owns_prefixes": [
                 "billium_",
                 "cmz_",
+                "cp_checkout_orders",
                 "cp_tax_seller_profiles",
                 "cp_aifina_"
             ]

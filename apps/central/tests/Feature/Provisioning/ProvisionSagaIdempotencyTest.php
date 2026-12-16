@@ -118,7 +118,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
                     $response = ProvisionAccountRequest::problem($invalid, $failure);
                     self::assertSame($status, $response->getStatusCode());
                     self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
-                    $schema = file_get_contents(dirname(__DIR__, 5).'/plan/examples/contracts/rfc9457-problem.schema.json');
+                    $schema = file_get_contents(dirname(__DIR__, 5).'/contracts/_shared/problem-details.v2.schema.json');
                     self::assertTrue((new Validator())->validate(json_decode($response->getContent()), $schema)->isValid());
                 }
             }
@@ -150,7 +150,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
             $public = sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($keys->secret));
             self::assertTrue(sodium_crypto_sign_verify_detached(hex2bin($snapshot['signature']), $snapshot['payload'], $public));
             $contents->signature_ed25519 = base64_encode(hex2bin($snapshot['signature']));
-            $snapshotSchema = file_get_contents(dirname(__DIR__, 5).'/plan/examples/contracts/entitlement-snapshot.schema.json');
+            $snapshotSchema = file_get_contents(dirname(__DIR__, 5).'/contracts/_shared/entitlement-snapshot.schema.json');
             self::assertTrue($validator->validate($contents, $snapshotSchema)->isValid());
         } finally {
             $keys->close();
@@ -337,7 +337,7 @@ final class ProvisioningTestInput
         $request = Request::create($path, $method, server: [
             'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
             'SSL_CLIENT_VERIFY' => 'SUCCESS', 'HTTP_TRACEPARENT' => self::TRACE,
-            'HTTP_X_FLEXCRM_CONTENT_DIGEST' => $digest,
+            'HTTP_FLEXCRM_CONTENT_DIGEST' => $digest,
             'HTTP_FLEXCRM_SIGNATURE' => 'v1;kid=test-key;ts='.$at.';sig='.hash_hmac('sha256', $signing, $this->secret),
         ], content: $body);
         if ($key !== null) {

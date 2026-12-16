@@ -8,6 +8,7 @@ use FlexCrm\Tools\Gate\EvidenceAttestor;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 
 use function FlexCrm\Gate\expectedSuites;
 use function FlexCrm\Gate\verifyReleaseReviews;
@@ -63,6 +64,36 @@ final class ReleaseReviewFixture
 
 final class ReleaseAdmitAndGateReceiptTest extends TestCase
 {
+    public function testFullGateRecordsFailedStepAndOriginalExitCodeWithoutEvidence(): void
+    {
+        $receipt = tempnam(sys_get_temp_dir(), 'gate-failure-');
+        self::assertIsString($receipt);
+        $root = dirname(__DIR__, 3);
+        $candidate = str_repeat('a', 40);
+        try {
+            $gate = new Process(['tools/bin/gate', '--mode=full', '--receipt-out='.$receipt], $root, [
+                'FLEXCRM_GATE_PHP' => PHP_BINARY,
+                'FLEXCRM_PROFILE' => 'm1-mvp',
+                'FLEXCRM_RELEASE_EVIDENCE' => false,
+                'FLEXCRM_TEST_RUN_ID' => '01234567',
+                'CANDIDATE_SHA' => $candidate,
+            ]);
+            $status = $gate->run();
+            self::assertNotSame(0, $status);
+            self::assertStringContainsString('FLEXCRM_RELEASE_EVIDENCE is required', $gate->getErrorOutput());
+            $failure = json_decode(file_get_contents($receipt), true, flags: JSON_THROW_ON_ERROR);
+            self::assertFalse($failure['passed']);
+            self::assertFalse($failure['release_eligible']);
+            self::assertSame($candidate, $failure['candidate_sha']);
+            self::assertSame('01234567', $failure['run_id']);
+            self::assertSame(12, $failure['failed_step']);
+            self::assertSame($status, $failure['exit_code']);
+            self::assertSame('failed', $failure['steps'][11]['status']);
+        } finally {
+            unlink($receipt);
+        }
+    }
+
     public static function invalidDecisions(): iterable
     {
         yield 'different candidate' => [['candidate_sha' => str_repeat('b', 40)]];

@@ -27,6 +27,7 @@
         "axiomasoft/tenant": "1.0.0",
         "axiomasoft/tenant-laravel": "1.0.0",
         "brick/math": "^1.0",
+        "ext-mbstring": "*",
         "ext-sodium": "*",
         "flexcrm/mod-access": "*@dev",
         "flexcrm/mod-attendance": "*@dev",
@@ -50,7 +51,8 @@
         "php": "^8.6",
         "psr/log": "^3.0",
         "rlanvin/php-rrule": "3.0.0.1",
-        "sabre/dav": "^4.7.1"
+        "sabre/dav": "^4.7.1",
+        "symfony/http-kernel": "^8.0"
     },
     "conflict": {
         "axiomasoft/corex": "*"

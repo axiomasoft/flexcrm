@@ -1477,7 +1477,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/core",
-                "reference": "1e746af217b2aea2913ae304f1475e0724bda842"
+                "reference": "b2fa852bbc5d5c9c1476483e4d5c8820820e09fd"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1508,10 +1508,7 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\": "src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                }
             },
             "license": [
                 "MIT"
@@ -1528,11 +1525,11 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tenant/packages/laravel",
-                "reference": "5cf235344a9151e090708145b1f6da702bdbc4f0"
+                "reference": "dd43101a52b6174005758cd8a413e539cda7f439"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/tenant": "^1.0",
+                "axiomasoft/tenant": "self.version",
                 "ext-intl": "*",
                 "ext-posix": "*",
                 "illuminate/cache": "^12.0 || ^13.0",
@@ -1579,10 +1576,7 @@
             "autoload": {
                 "psr-4": {
                     "Tenant\\Laravel\\": "src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
+                }
             },
             "license": [
                 "MIT"

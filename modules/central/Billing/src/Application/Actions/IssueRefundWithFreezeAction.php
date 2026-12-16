@@ -61,12 +61,12 @@ final readonly class IssueRefundWithFreezeAction
         );
 
         return new IssueRefundWithFreezeOutput(
-            invoiceId: (string) ($result['invoice_id'] ?? $in->invoiceId),
-            refundCommandId: (string) ($result['refund_command_id'] ?? $in->refundCommandId),
-            refundGrossMinor: (int) ($result['refund_gross_minor'] ?? $in->refundGrossMinor),
-            receiptStage: (string) ($result['receipt_stage'] ?? 'refund'),
-            edoDocument: (string) ($result['edo_document'] ?? 'ukd_502'),
-            status: (string) ($result['status'] ?? 'issued'),
+            invoiceId: $result['invoice_id'],
+            refundCommandId: $result['refund_command_id'],
+            refundGrossMinor: $result['refund_gross_minor'],
+            receiptStage: $result['receipt_stage'],
+            edoDocument: $result['edo_document'],
+            status: $result['status'],
         );
     }
 }

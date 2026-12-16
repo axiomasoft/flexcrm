@@ -2,7 +2,7 @@
     "cell": "crm",
     "version": 1,
     "header_prefix": "FlexCrm-",
-    "manifest_hash": "jcs-sha256-v1:c7cf4f699d79fd9f9dc66222dbcd4372c54a559b31baafcc45bcc98cc5b3e766",
+    "manifest_hash": "jcs-sha256-v1:740b29fa93598e119ebbfd74f2ff46385ecb87b71d89b2f673f92ee77973fbe9",
     "operations": {
         "access.decisions.evaluate_batch": {
             "method": "POST",

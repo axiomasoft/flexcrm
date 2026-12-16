@@ -7,6 +7,7 @@ return [
     'key_directory' => '/run/secrets/central/idp-ed25519',
     'wire_key_directory' => '/run/secrets/central/wire',
     'password_reset_url' => env('FORTIFY_SPA_RESET_PASSWORD_URL', 'https://app.flex1.ru/auth/reset-password'),
+    'registration_verify_url' => env('AUTH_IDP_REGISTRATION_VERIFY_URL', 'https://flex1.ru/verify-email'),
     'online_identity_proof' => true,
     'wire_edge_issuer' => 'edge-auth',
 ];

@@ -496,6 +496,14 @@ export function createMockTransport(defaultTenantSlug: string | null = null): Ap
       return { status: 'accepted' }
     },
 
+    async register() {
+      throw new ApiError({ type: 'about:blank', title: 'В деморежиме письма не отправляются.', status: 503 })
+    },
+
+    async verifyEmail() {
+      throw new ApiError({ type: 'about:blank', title: 'В деморежиме регистрация недоступна.', status: 503 })
+    },
+
     async fetchMe(): Promise<MeResponse> {
       await sleep(80)
       if (!state.authenticated) {

@@ -5,26 +5,52 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
 use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexCrm\Modules\Provisioning\Application\Ports\ProvisionAccountStore;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Entitlements\Contracts\ProvisioningPayment;
+use FlexCrm\Modules\Provisioning\Application\Ports\ProvisionAccountStore;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionedAccountReceipt;
+use FlexCrm\Modules\Provisioning\Contracts\ReservedAccount;
+use FlexCrm\Modules\Provisioning\Contracts\ReservedAccountAdmission;
 use FlexCrm\Modules\Provisioning\Domain\Problems\ProvisioningProblems;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use RuntimeException;
 
-final readonly class PostgresSagaAdmissionRepository implements ProvisionAccountStore
+final readonly class PostgresSagaAdmissionRepository implements ProvisionAccountStore, ReservedAccountAdmission
 {
-    public function __construct(private PostgresProvisioningConnection $connection) {}
+    public function __construct(
+        private PostgresProvisioningConnection $connection,
+        private ?ProvisioningPayment $payment = null,
+    ) {}
 
     public function admit(ProvisionAccountCommand $command, string $traceparent): ProvisionedAccountReceipt
+    {
+        if (ReservedAccount::isReservedKey($command->signupKey)) {
+            throw ProvisionAccountCommand::problem('reserved_signup_key', 403, 'Checkout signup keys require internal order admission.');
+        }
+        if ($command->entitlements->funding_mode === 'billium_ar') {
+            throw ProvisionAccountCommand::problem('funding_mode_unavailable', 422, 'Paid provisioning requires a confirmed order line.');
+        }
+
+        return $this->admitCommand($command, $traceparent, null);
+    }
+
+    #[\NoDiscard]
+    public function admitReserved(ReservedAccount $reserved, ProvisionAccountCommand $command, string $traceparent): ProvisionedAccountReceipt
+    {
+        $reserved->assertMatches($command);
+
+        return $this->admitCommand($command, $traceparent, $reserved);
+    }
+
+    private function admitCommand(ProvisionAccountCommand $command, string $traceparent, ?ReservedAccount $reserved): ProvisionedAccountReceipt
     {
         $deadline = hrtime(true) + 200_000_000;
         $db = $this->connection->catalog();
         try {
-            return $db->transaction(function () use ($db, $command, $traceparent, $deadline): ProvisionedAccountReceipt {
+            return $db->transaction(function () use ($db, $command, $traceparent, $deadline, $reserved): ProvisionedAccountReceipt {
                 $remaining = self::remainingAdmissionTime($deadline).'ms';
                 $db->selectOne(<<<'SQL'
                     SELECT pg_catalog.set_config('transaction_timeout', ?, true),
@@ -38,6 +64,11 @@ final readonly class PostgresSagaAdmissionRepository implements ProvisionAccount
                 if ($lock->acquired !== true) {
                     throw ProvisionAccountCommand::problem('command_in_progress', 409, 'Provisioning admission is in progress.', true, 1);
                 }
+                if ($reserved !== null && !$db->table('provisioning.cp_account_reservations')->useWritePdo()
+                    ->where('order_line_id', $reserved->orderLineId)->where('order_id', $reserved->orderId)
+                    ->where('owner_identity_id', $reserved->ownerIdentityId)->where('account_id', $reserved->accountId)->exists()) {
+                    throw ProvisionAccountCommand::problem('reservation_conflict', 409, 'The reserved order line could not be verified.');
+                }
                 $hash = substr($command->inputHash, strlen('jcs-sha256-v1:'));
                 $existing = $db->table(PostgresProvisioningConnection::SAGAS)->useWritePdo()
                     ->where('signup_key', $command->signupKey)
@@ -46,6 +77,7 @@ final readonly class PostgresSagaAdmissionRepository implements ProvisionAccount
                     $prior = json_decode(json_decode($existing->payload_json, true, flags: JSON_THROW_ON_ERROR)['command'],
                         true, flags: JSON_THROW_ON_ERROR);
                     if (!hash_equals($existing->hash_hex, $hash)
+                        || ($reserved !== null && $existing->account_id !== $reserved->accountId)
                         || $prior['scenario_preset'] !== $command->scenarioPreset
                         || ($prior['is_sim_resource'] ?? false) !== $command->isSimResource) {
                         throw ProvisionAccountCommand::problem('signup_key_conflict', 409, 'This signup key already identifies a different command.');
@@ -55,8 +87,12 @@ final readonly class PostgresSagaAdmissionRepository implements ProvisionAccount
                     return new ProvisionedAccountReceipt($existing, replayed: true);
                 }
 
+                if ($reserved !== null && $this->payment?->confirmed($reserved->accountId, $command->signupKey, $command->inputHash) !== true) {
+                    throw ProvisionAccountCommand::problem('payment_unconfirmed', 409, 'No confirmed payment for the reserved account and plan.');
+                }
+
                 $owner = $this->resolveOwner($db, $command);
-                $accountId = UuidV7::generate();
+                $accountId = $reserved?->accountId ?? UuidV7::generate();
                 $sagaId = UuidV7::generate();
                 $resourceRef = 'account:'.$accountId;
                 $db->table(PostgresProvisioningConnection::ACCOUNTS)->insert([

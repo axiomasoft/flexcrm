@@ -103,7 +103,7 @@ final readonly class HamiltonTariffPriceCalculator implements TariffPriceCalcula
         $previousInvoiceVoided = false;
         if ($isMidCycle && $quoteRequest->isPreviousInvoiceUnpaid()) {
             $previousInvoiceVoided = true;
-            if ($this->invoices !== null && $quoteRequest->previousInvoiceId !== null) {
+            if ($quoteRequest->lockQuote && $this->invoices !== null && $quoteRequest->previousInvoiceId !== null) {
                 $this->invoices->voidUnpaidInvoice(
                     $quoteRequest->accountId,
                     $quoteRequest->previousInvoiceId,
@@ -402,8 +402,8 @@ final readonly class HamiltonTariffPriceCalculator implements TariffPriceCalcula
                 'total_gross_minor' => $totalGross->toInt(),
                 'total_payable_minor' => $totalGross->toInt(),
                 'payload' => $canonicalPayload,
-                'request_payload' => $quoteRequest->toCanonicalArray(),
-                'breakdown_payload' => $provisional->toCanonicalPayload(),
+                'request_payload' => $canonicalPayload['request'],
+                'breakdown_payload' => $canonicalPayload['breakdown'],
                 'expires_at' => $expiresAt->format('Y-m-d\TH:i:s\Z'),
                 'consumed_at' => null,
                 'consumed_invoice_id' => null,

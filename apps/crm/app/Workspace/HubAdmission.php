@@ -21,6 +21,7 @@ final class HubAdmission
 {
     private const QUEUE = 'workspace:collab:pending';
 
+    /** @param array<string, mixed> $session */
     public static function remember(Request $request, array $session, string $node): void
     {
         $binding = $request->attributes->get('workspace.room.context') + ['node' => $node];
@@ -45,7 +46,7 @@ final class HubAdmission
     public function handle(Request $request, Closure $next): Response
     {
         $operation = substr($request->getPathInfo(), strlen(OfficeRuntime::HUB));
-        abort_unless($request->isMethod('POST') && ! $request->query->count(), 404);
+        abort_unless($request->isMethod('POST') && $request->query->count() === 0, 404);
         HubProtocol::require($request);
         $resolver = app(CollaborationCallResolver::class);
         // The replay nonce belongs to the hub, before a tenant can be selected.
@@ -65,28 +66,29 @@ final class HubAdmission
                 return HubProtocol::mark(new JsonResponse(['targets' => []]));
             }
             $binding = $cache->get('workspace:journal:'.$request->input('document_id'));
-            abort_unless($binding, 403);
+            abort_unless(is_array($binding) && isset($binding['node']), 403);
         } elseif ($operation === 'compaction/lease') {
             $queue = Redis::connection('redis-central');
             $due = $queue->zrangebyscore(self::QUEUE, '-inf', (string) time(), ['limit' => [0, 1]])[0] ?? null;
             if ($due === null) {
                 return HubProtocol::mark(new JsonResponse([]));
             }
-            $queue->zRem(self::QUEUE, $due);
+            $queue->command('zrem', [self::QUEUE, $due]);
             $hint = str_starts_with($due, 'batch:') ? substr($due, 6) : $due;
             $binding = $cache->get('workspace:pending:'.$hint);
-            if (! $binding) {
+            if (! is_array($binding) || ! isset($binding['node'])) {
                 return HubProtocol::mark(new JsonResponse([]));
             }
         } elseif ($operation === 'checkpoint') {
             $binding = $cache->get('workspace:lease:'.hash('sha256', (string) $request->input('lease_token')));
-            abort_unless($binding && $binding['node'] === $request->input('document'), 403);
+            abort_unless(is_array($binding) && isset($binding['node']) && $binding['node'] === $request->input('document'), 403);
         } else {
             $token = $operation === 'recheck' ? $request->input('connections.0.token') : $request->bearerToken();
             $call = $resolver->verifyToken($token);
-            abort_unless($call, 401);
+            abort_unless($call !== null, 401);
             $binding = $cache->get('workspace:room:'.hash('sha256', $token));
-            abort_unless($binding && $call->tenant === $binding['company'] && $call->principal->id === $binding['sub']
+            abort_unless(is_array($binding) && isset($binding['company'], $binding['sub'], $binding['node'])
+                && $call->tenant === $binding['company'] && $call->principal->id === $binding['sub']
                 && $call->ref->nodeId === $binding['node'], 403);
             if ($operation === 'recheck') {
                 foreach ($request->input('connections') as $connection) {
@@ -111,7 +113,8 @@ final class HubAdmission
                         ['node' => $lease['document']] + $binding, 120);
                 }
             } elseif (in_array($operation, ['append', 'renew', 'commands/settle'], true)) {
-                if ($document = $cache->get('workspace:node:'.$binding['node'])) {
+                $document = $cache->get('workspace:node:'.$binding['node']);
+                if (is_string($document) && $document !== '') {
                     $cache->put('workspace:journal:'.$document, $binding + ['document' => $document], 3600);
                     $cache->put('workspace:node:'.$binding['node'], $document, 3600);
                 }

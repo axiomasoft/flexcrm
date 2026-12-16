@@ -7,7 +7,6 @@ namespace FlexCrm\Modules\Billing\Infrastructure\Fiscal;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Billing\Domain\Tax\Ffd12VatTagMapper;
@@ -186,6 +185,16 @@ final readonly class RuFiscal54FzAndEdoAdapter
         int $refundAiCreditsMinor = 0,
         ?DateTimeImmutable $issuedAt = null,
     ): array {
+        if (trim($refundCommandId) === '' || trim($accountId) === '' || trim($invoiceId) === '' || trim($grantId) === ''
+            || $refundGrossMinor <= 0 || $refundNetMinor < 0 || $refundVatMinor < 0 || $refundAiCreditsMinor < 0
+            || $refundGrossMinor - $refundVatMinor !== $refundNetMinor) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'billing.invalid_refund',
+                detail: 'The refund identifiers and the net, VAT and gross amount breakdown must be valid.',
+            );
+        }
+
         $freezeOk = $this->isGrantFrozen($accountId, $grantId, $refundCommandId);
         if (!$freezeOk) {
             throw new DomainProblem(
@@ -216,7 +225,6 @@ final readonly class RuFiscal54FzAndEdoAdapter
         }
 
         $now = ($issuedAt ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
-        $docId = UuidV7::generate();
 
         $refundReceipt = [
             1209 => 4, // FFD 1.2
@@ -226,6 +234,8 @@ final readonly class RuFiscal54FzAndEdoAdapter
             1081 => (string) $refundGrossMinor,
             'invoice_id' => $invoiceId,
             'refund_command_id' => $refundCommandId,
+            'grant_id' => $grantId,
+            'refund_ai_credits_minor' => $refundAiCreditsMinor,
         ];
 
         $ukd502 = $this->buildUkd502Envelope(
@@ -237,8 +247,64 @@ final readonly class RuFiscal54FzAndEdoAdapter
             issuedAt: $now,
         );
 
-        $db = $this->db();
-        if ($db !== null) {
+        $db = $this->db() ?? throw new DomainProblem(
+            category: ProblemCategory::Unavailable,
+            errorCode: 'billing.refund_store_unavailable',
+            detail: 'The fiscal document store is unavailable.',
+        );
+
+        return $db->transaction(static function () use ($db, $accountId, $invoiceId, $grantId, $refundCommandId, $refundReceipt, $ukd502, $now): array {
+            // Recheck the freeze under a nonblocking row lock. Its primary key also fences duplicate inserts.
+            $docId = $db->scalar(
+                <<<'SQL'
+                SELECT id FROM entitlements.trf_grant_freezes
+                 WHERE account_id = CAST(? AS uuid) AND grant_id = CAST(? AS uuid)
+                   AND refund_command_id = CAST(? AS uuid) AND state = 'frozen'
+                 FOR UPDATE SKIP LOCKED
+                SQL,
+                [$accountId, $grantId, $refundCommandId],
+                false,
+            );
+            if (!is_string($docId)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'billing.refund_preconditions_unmet',
+                    detail: 'The refund freeze is unavailable or in use.',
+                );
+            }
+
+            // Match historical documents too. On replay only the original issue time is authoritative.
+            $receiptJson = json_encode($refundReceipt, JSON_THROW_ON_ERROR);
+            $documentJson = json_encode($ukd502, JSON_THROW_ON_ERROR);
+            $existing = $db->selectOne(
+                <<<'SQL'
+                SELECT id, kkt_receipt_json, edo_payload_json,
+                       kkt_receipt_json = CAST(? AS jsonb)
+                       AND (edo_payload_json - 'issued_at') = (CAST(? AS jsonb) - 'issued_at') AS matches
+                  FROM billing.cp_fiscal_edo_documents
+                 WHERE account_id = CAST(? AS uuid) AND document_kind = 'ukd_502_refund'
+                   AND kkt_receipt_json->>'refund_command_id' = ?
+                 LIMIT 1
+                SQL,
+                [$receiptJson, $documentJson, $accountId, $refundCommandId],
+                false,
+            );
+            if ($existing !== null) {
+                if ($existing->matches !== true) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Conflict,
+                        errorCode: 'billing.refund_command_conflict',
+                        detail: 'The refund command is already associated with a different document.',
+                    );
+                }
+
+                return [
+                    'document_id' => $existing->id,
+                    'kkt_refund_receipt' => json_decode($existing->kkt_receipt_json, true, flags: JSON_THROW_ON_ERROR),
+                    'edo_ukd_502' => json_decode($existing->edo_payload_json, true, flags: JSON_THROW_ON_ERROR),
+                ];
+            }
+
             $db->statement(
                 <<<'SQL'
                 INSERT INTO billing.cp_fiscal_edo_documents (
@@ -268,18 +334,18 @@ final readonly class RuFiscal54FzAndEdoAdapter
                     $accountId,
                     $invoiceId,
                     self::UKD_502_FORMAT,
-                    json_encode($refundReceipt, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                    json_encode($ukd502, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                    $receiptJson,
+                    $documentJson,
                     $now->format('Y-m-d\TH:i:s.u\Z'),
                 ],
             );
-        }
 
-        return [
-            'document_id' => $docId,
-            'kkt_refund_receipt' => $refundReceipt,
-            'edo_ukd_502' => $ukd502,
-        ];
+            return [
+                'document_id' => $docId,
+                'kkt_refund_receipt' => $refundReceipt,
+                'edo_ukd_502' => $ukd502,
+            ];
+        });
     }
 
     /**

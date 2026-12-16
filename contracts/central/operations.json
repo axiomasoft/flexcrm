@@ -1,7 +1,7 @@
 {
     "schema_version": 1,
     "cell": "central",
-    "manifest_hash": "jcs-sha256-v1:e6d62a7b5097cdc45e38b5c41a4d069afb7b86faeccd7b8f8650fb7e30936c4f",
+    "manifest_hash": "jcs-sha256-v1:ba9eb86f4425db52a456a40c9dc5ec256316a752afca401089338dc334677696",
     "header_prefix": "FlexCrm-",
     "mcp_protocol_version": "2026-03-26",
     "modules": {
@@ -35,6 +35,7 @@
                 "billing"
             ],
             "operation_ids": [
+                "billing.accounts.get_balance",
                 "billing.amendment.create_draft",
                 "billing.dunning.handle_past_due_rollback",
                 "billing.invoices.list",
@@ -45,6 +46,7 @@
             "permission_keys": [
                 "billing.amendment.create_draft",
                 "billing.invoices.read",
+                "billing.portal.view",
                 "billing.quote.calculate",
                 "billing.settlement.manage"
             ],
@@ -606,6 +608,92 @@
                 "type": "object"
             },
             "contract_hash": "jcs-sha256-v1:ec5ea52b003f5be9478ce0c3bdb4a697502eab1d5df073b5a3152c8aac547d2e"
+        },
+        "billing.accounts.get_balance": {
+            "operation_id": "billing.accounts.get_balance",
+            "module_slug": "billing",
+            "handler_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\GetAccountBalanceQuery",
+            "input_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\GetAccountBalanceInput",
+            "output_class": "FlexCrm\\Modules\\Billing\\Application\\Queries\\GetAccountBalanceOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Return exact integer kopek balance, active reservation, and dunning posture for the current account.",
+            "rest": {
+                "method": "GET",
+                "path": "/api/v1/billing/balance",
+                "version": "v1",
+                "successStatus": 200,
+                "middleware": []
+            },
+            "wire": null,
+            "mcp": {
+                "name": "billing_get_account_balance",
+                "description": "Read current billing account balance, reserved holds, and dunning status in integer minor units.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "ai.mcp.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "billing.portal.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "currencyCode": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "availableMinor": {
+                        "type": "integer"
+                    },
+                    "balanceMinor": {
+                        "type": "integer"
+                    },
+                    "currencyCode": {
+                        "type": "string"
+                    },
+                    "dunningState": {
+                        "type": "string"
+                    },
+                    "reservedMinor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "balanceMinor",
+                    "reservedMinor",
+                    "availableMinor",
+                    "currencyCode",
+                    "dunningState"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:30f0d855568b8d55554fc4eef0e86c310ad2784d9bc10c0b90c66a6063bb8d73"
         },
         "billing.amendment.create_draft": {
             "operation_id": "billing.amendment.create_draft",
@@ -2835,6 +2923,11 @@
                 "method": "GET",
                 "path": "/api/v1/ai-metering/rate-cards"
             },
+            "GET /api/v1/billing/balance": {
+                "operation_id": "billing.accounts.get_balance",
+                "method": "GET",
+                "path": "/api/v1/billing/balance"
+            },
             "GET /api/v1/billing/invoices": {
                 "operation_id": "billing.invoices.list",
                 "method": "GET",
@@ -2948,6 +3041,10 @@
                 "operation_id": "billing.amendment.create_draft",
                 "name": "billing_create_amendment_draft"
             },
+            "billing_get_account_balance": {
+                "operation_id": "billing.accounts.get_balance",
+                "name": "billing_get_account_balance"
+            },
             "billing_list_invoices": {
                 "operation_id": "billing.invoices.list",
                 "name": "billing_list_invoices"
@@ -2991,6 +3088,7 @@
         "ai_metering.usage.read",
         "billing.amendment.create_draft",
         "billing.invoices.read",
+        "billing.portal.view",
         "billing.quote.calculate",
         "billing.settlement.manage",
         "entitlements.apps.manage",

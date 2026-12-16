@@ -32,6 +32,7 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
+use FlexChassis\Wire\WireResponse;
 use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
 use FlexCrm\Modules\Access\Application\Queries\EvaluateAccessBatchQuery;
 use FlexCrm\Modules\Access\Infrastructure\AccessModuleManifest;
@@ -39,7 +40,12 @@ use FlexCrm\Modules\AiMetering\AiMeteringModuleManifest;
 use FlexCrm\Modules\Billing\Application\Actions\AmendmentQuoteItemSpec;
 use FlexCrm\Modules\Billing\Application\Actions\CreateAmendmentDraftAction;
 use FlexCrm\Modules\Billing\Application\Actions\CreateAmendmentDraftInput;
+use FlexCrm\Modules\Billing\Application\Queries\CalculateQuoteInput;
+use FlexCrm\Modules\Billing\Application\Queries\CalculateQuoteQuery;
+use FlexCrm\Modules\Billing\Application\Queries\QuoteItemSpec;
 use FlexCrm\Modules\Billing\Application\Services\HamiltonTariffPriceCalculator;
+use FlexCrm\Modules\Billing\Application\Services\PublishedTariffQuotes;
+use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;
 use FlexCrm\Modules\Billing\BillingModuleManifest;
 use FlexCrm\Modules\Billing\Domain\Contracts\InvoiceRepository;
 use FlexCrm\Modules\Billing\Domain\Contracts\PricingQuoteRepository;
@@ -54,9 +60,9 @@ use RuntimeException;
 
 /**
  * Contract test suite for E6.6 (`CF-09`, `CF-10`, `ADR-N03`, `ADR-N04`, `ADR-N22`, `S02`, `S13`):
- * - Positive: all 19 canonical MCP tools (`access_*` x9, `tariffs_*` x8, `billing_*` x2),
+ * - Positive: all 25 canonical MCP tools (`access_*` x14, `tariffs_*` x8, `billing_*` x3),
  *   strict naming `^(?!mcp__)[a-z][a-z0-9_]{2,63}$` (0 dots), permission catalog bijection,
- *   9 critical HITL ConfirmationGate mutations (`at1:` JCS hash), and canonical Wire RPC budgets/headers.
+ *   11 critical HITL ConfirmationGate mutations (`at1:` JCS hash), and canonical Wire RPC budgets/headers.
  * - Negative 1: Wire low deadline (`< 151ms`) / invalid signature returns HMAC-signed 4xx/5xx `DomainProblem`.
  * - Negative 2: HITL bypass attempt without valid `at1:` ticket returns `409 confirmation.required`.
  * - Negative 3: `billing_create_amendment_draft` strictly enforces No Auto-Charge (`status=draft`, `checkout_url`, 0 gateway charges).
@@ -66,17 +72,23 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
     private const string MCP_NAME_PATTERN = '/\A(?!mcp__)[a-z][a-z0-9_]{2,63}\z/';
 
     /** @var list<string> */
-    private const array EXPECTED_19_MCP_TOOLS = [
+    private const array EXPECTED_MCP_TOOLS = [
         'access_assign_role',
         'access_create_role',
         'access_explain_decision',
+        'access_get_active_context',
+        'access_get_fls_mask',
         'access_get_role_permissions',
+        'access_grant_entity_share',
         'access_list_permission_catalog',
         'access_list_roles',
         'access_list_user_assignments',
+        'access_revoke_entity_share',
         'access_revoke_role',
+        'access_switch_active_role',
         'access_update_role',
         'billing_create_amendment_draft',
+        'billing_get_account_balance',
         'billing_list_invoices',
         'tariffs_assign_app_seat',
         'tariffs_calculate_quote',
@@ -89,9 +101,11 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
     ];
 
     /** @var list<string> */
-    private const array EXPECTED_9_HITL_TOOLS = [
+    private const array EXPECTED_HITL_TOOLS = [
         'access_assign_role',
         'access_create_role',
+        'access_grant_entity_share',
+        'access_revoke_entity_share',
         'access_revoke_role',
         'access_update_role',
         'billing_create_amendment_draft',
@@ -118,7 +132,7 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         '/internal/v1/crm/access/release-app-seat',
     ];
 
-    public function test_positive_all_19_mcp_tools_wire_routes_hitl_policies_and_catalog_bijection(): void
+    public function test_positive_all_mcp_tools_wire_routes_hitl_policies_and_catalog_bijection(): void
     {
         $repoRoot = dirname(__DIR__, 4);
 
@@ -159,8 +173,8 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
 
         self::assertSame($crmContract['manifest_hash'], $crmCompiled->manifestJcsHash);
         self::assertSame($centralContract['manifest_hash'], $centralCompiled->manifestJcsHash);
-        self::assertSame(9, $crmCompiled->mcpToolsCount);
-        self::assertSame(10, $centralCompiled->mcpToolsCount);
+        self::assertSame(14, $crmCompiled->mcpToolsCount);
+        self::assertSame(11, $centralCompiled->mcpToolsCount);
 
         /** @var array<string, array<string, mixed>> $allOps */
         $allOps = array_merge($crmContract['operations'], $centralContract['operations']);
@@ -211,8 +225,8 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         sort($foundHitlTools, SORT_STRING);
         sort($foundWirePaths, SORT_STRING);
 
-        self::assertSame(self::EXPECTED_19_MCP_TOOLS, $foundMcpTools);
-        self::assertSame(self::EXPECTED_9_HITL_TOOLS, $foundHitlTools);
+        self::assertSame(self::EXPECTED_MCP_TOOLS, $foundMcpTools);
+        self::assertSame(self::EXPECTED_HITL_TOOLS, $foundHitlTools);
         self::assertSame(self::EXPECTED_WIRE_PATHS, $foundWirePaths);
     }
 
@@ -362,7 +376,10 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         $signed504 = $projector->toSignedWireRejection($deadlineProblem, $wireReceiver, $lowDeadlineRequest, 'trace-e66-504');
         self::assertSame(504, $signed504['status']);
         self::assertArrayHasKey('FlexCrm-Signature', $signed504['headers']);
-        self::assertArrayHasKey('FlexCrm-Content-Digest', $signed504['headers']);
+        self::assertArrayHasKey('FlexCrm-Content-Digest', $lowDeadlineRequest->headers);
+        $receipt = $wireCaller->verifyResponse($lowDeadlineRequest, 'crm', new WireResponse($signed504['status'], $signed504['headers'], $signed504['body']));
+        self::assertSame(504, $receipt->result->status);
+        self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
         foreach (array_keys($signed504['headers']) as $headerName) {
             self::assertStringStartsNotWith('X-Flex', $headerName);
         }
@@ -399,7 +416,7 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         $wire401Response = $wireReceiver->rejectRequest($forgedRequest, $wireSigError);
         self::assertSame(401, $wire401Response->status);
         self::assertArrayHasKey('FlexCrm-Signature', $wire401Response->headers);
-        self::assertArrayHasKey('FlexCrm-Content-Digest', $wire401Response->headers);
+        self::assertArrayHasKey('request_hash', json_decode($wire401Response->body, true, flags: JSON_THROW_ON_ERROR));
 
         $wire401Receipt = $wireCaller->verifyResponse($forgedRequest, 'crm', $wire401Response);
         self::assertSame(401, $wire401Receipt->result->status);
@@ -418,7 +435,10 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         );
         self::assertSame(401, $signed401['status']);
         self::assertArrayHasKey('FlexCrm-Signature', $signed401['headers']);
-        self::assertArrayHasKey('FlexCrm-Content-Digest', $signed401['headers']);
+        self::assertArrayHasKey('FlexCrm-Content-Digest', $forgedRequest->headers);
+        $receipt = $wireCaller->verifyResponse($forgedRequest, 'crm', new WireResponse($signed401['status'], $signed401['headers'], $signed401['body']));
+        self::assertSame(401, $receipt->result->status);
+        self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
     }
 
     public function test_negative_2_hitl_confirmation_gate_blocks_bypass_and_accepts_valid_at1_jcs_ticket(): void
@@ -610,8 +630,45 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
             clock: static fn (): DateTimeImmutable => $now,
         );
 
-        $action = new CreateAmendmentDraftAction($calculator, $invoiceRepo);
+        $catalog = $this->createStub(CatalogRepository::class);
+        $versionId = KernelUuidV7::generate();
+        $catalog->method('findPublishedVersion')->willReturn(['id' => $versionId]);
+        $catalog->method('findComponentsByVersion')->willReturn(['app:construction' => [
+            'slot_key' => 'app:construction',
+            'availability_status' => 'ga',
+            'tax_category' => 'ru_registry_software_license',
+            'revenue_recognition' => 'ratable_over_period',
+            'editions' => [[
+                'edition_code' => 'standard', 'billing_cycles' => ['monthly'], 'currency' => 'RUB',
+                'tier_mode' => 'flat_unit', 'min_qty' => 1, 'max_qty' => null, 'unit_step' => 1, 'flat_fee_minor' => 0,
+                'price_bands' => [['min_qty' => 1, 'max_qty' => null, 'unit_price_minor' => 120000]],
+            ]],
+        ]]);
+        $quotes = new PublishedTariffQuotes($calculator, $catalog);
+        $query = new CalculateQuoteQuery($quotes);
+        $action = new CreateAmendmentDraftAction($quotes, $invoiceRepo);
         $ctx = $this->makeContext(channel: 'mcp');
+
+        $preview = $query->execute(new CalculateQuoteInput([new QuoteItemSpec('app:construction', 5, 120000)]), $ctx);
+        self::assertSame(732000, $preview->totalGrossMinor);
+        self::assertSame([], $lockedQuotes);
+
+        $item = new AmendmentQuoteItemSpec('app:construction', 5, 120000);
+        foreach ([
+            [new CreateAmendmentDraftInput([new AmendmentQuoteItemSpec('app:construction', 5, 1)]), 'billing.catalog_item_mismatch'],
+            [new CreateAmendmentDraftInput([$item, $item]), 'billing.catalog_item_mismatch'],
+            [new CreateAmendmentDraftInput([$item], catalogVersionId: KernelUuidV7::generate()), 'billing.catalog_version_unavailable'],
+            [new CreateAmendmentDraftInput([$item], softwareRegistryExempt: true), 'billing.unsupported_seller_terms'],
+        ] as [$invalid, $reason]) {
+            try {
+                $_ = $action->execute($invalid, $ctx);
+                self::fail('The draft must use the current published catalog and verified seller terms.');
+            } catch (DomainProblem $error) {
+                self::assertSame($reason, $error->errorCode);
+            }
+        }
+        self::assertSame([], $lockedQuotes);
+        self::assertSame([], $createdInvoices);
 
         $out = $action->execute(
             new CreateAmendmentDraftInput(
@@ -634,27 +691,31 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         self::assertSame(0, $settledCalls);
         self::assertCount(1, $createdInvoices);
         self::assertSame('draft', $createdInvoices[0]['status']);
+        self::assertSame('test', $createdInvoices[0]['environment']);
         self::assertNull($createdInvoices[0]['settled_at']);
         self::assertStringContainsString('https://billing.flexcrm.local/checkout/', $out->checkoutUrl);
         self::assertStringContainsString($out->quoteJcsHash, $out->checkoutUrl);
         self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $out->quoteJcsHash);
-        self::assertGreaterThan(0, $out->totalGrossMinor);
+        self::assertSame($preview->totalGrossMinor, $out->totalGrossMinor);
+        self::assertSame($versionId, $lockedQuotes[$out->quoteId]['catalog_version_id']);
         self::assertSame($out->totalNetMinor + $out->totalVatMinor, $out->totalGrossMinor);
     }
 
     private function makeContext(string $channel = 'rest', int $remainingMs = 5000): OperationContext
     {
+        $company = UuidV7::fromString(KernelUuidV7::generate());
+
         return new OperationContext(
-            accountId: new UuidV7(KernelUuidV7::generate()),
-            activeCompanyId: new UuidV7(KernelUuidV7::generate()),
+            accountId: UuidV7::fromString(KernelUuidV7::generate()),
+            activeCompanyId: $company,
             companyMode: 'single',
-            visibleCompanyIds: [],
-            actorUserId: new UuidV7(KernelUuidV7::generate()),
-            activeRoleId: new UuidV7(KernelUuidV7::generate()),
+            visibleCompanyIds: [$company->value],
+            actorUserId: UuidV7::fromString(KernelUuidV7::generate()),
+            activeRoleId: UuidV7::fromString(KernelUuidV7::generate()),
             orgScopeLtree: 'root.sales',
             licensedAppSlots: ['plan:base', 'app:construction'],
             policyEpoch: 1,
-            operationId: new UuidV7(KernelUuidV7::generate()),
+            operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: 'idemp-'.KernelUuidV7::generate(),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
             deadlineMonotonicNs: hrtime(true) + ($remainingMs * 1_000_000),

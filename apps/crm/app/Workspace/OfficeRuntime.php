@@ -8,7 +8,8 @@ use Composer\Autoload\ClassLoader;
 use FlexCrm\Modules\Collab\Infrastructure\Workspace\CompanyProfile;
 use FlexCrm\Modules\Collab\Infrastructure\Workspace\CompanyTenant;
 use FlexCrm\Modules\Collab\Infrastructure\Workspace\OfficeAccess;
-use Illuminate\Foundation\Application;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Vaulter\Collaboration\Contracts\HostUserResolver;
 use Vaulter\Collaboration\VaulterCollaborationServiceProvider;
@@ -21,28 +22,62 @@ final class OfficeRuntime
 {
     public const HUB = '/internal/v1/collaboration/hub/';
 
+    public static function enabled(Application $app): bool
+    {
+        return $app->environment('local') && (bool) getenv('DEV_WORKSPACE_DB_PASSWORD');
+    }
+
+    /** The local stack and dependency checks resolve the same owner adapters, even with cached routes. */
+    public static function registerAdapters(bool $office): void
+    {
+        $root = dirname(__DIR__, 4);
+        $loader = new ClassLoader;
+        foreach (['Provisioning' => 'central', 'Messenger' => 'messenger', 'DocumentVault' => 'files', 'Collab' => 'files'] as $module => $cell) {
+            $loader->addPsr4("FlexCrm\\Modules\\{$module}\\Infrastructure\\Workspace\\", "$root/modules/$cell/$module/src/Infrastructure/Workspace");
+        }
+        $messenger = require $root.'/apps/messenger/vendor/composer/autoload_psr4.php';
+        $loader->addPsr4('Chatom\\', $messenger['Chatom\\']);
+        $files = require $root.'/apps/files/vendor/composer/autoload_psr4.php';
+        if (! $office) {
+            $loader->addPsr4('Vaulter\\', $files['Vaulter\\']);
+            $loader->addPsr4('Vaulter\\Drive\\', $files['Vaulter\\Drive\\']);
+        } else {
+            $loader->addPsr4('FlexCrm\\Modules\\Collab\\Infrastructure\\Vaulter\\', $root.'/modules/files/Collab/src/Infrastructure/Vaulter');
+            foreach ($files as $prefix => $dirs) {
+                if (! str_starts_with($prefix, 'FlexCrm\\') && ! str_starts_with($prefix, 'App\\')) {
+                    $loader->setPsr4($prefix, $dirs);
+                }
+            }
+        }
+        $loader->register();
+    }
+
     /** Local HTTP only. Keep the Files package graph out of other CRM requests and commands. */
     public static function register(Application $app): void
     {
-        if (! $app->environment('local') || ! getenv('DEV_WORKSPACE_DB_PASSWORD') || $app->runningInConsole()) {
+        if (! self::enabled($app) || $app->runningInConsole()) {
             return;
         }
         $path = $app->make(Request::class)->getPathInfo();
-        if (! str_starts_with($path, self::HUB) && ! in_array($path, [
-            '/api/v1/ui/workspace/document', '/api/v1/ui/workspace/document-rename',
-            '/api/v1/ui/workspace/document-session', '/api/v1/ui/workspace/folder',
-        ], true)) {
+        $hub = str_starts_with($path, self::HUB);
+        if (! $hub && ! str_starts_with($path, '/api/v1/ui/workspace/')) {
             return;
         }
-        $root = dirname(__DIR__, 4);
-        $files = $root.'/apps/files';
-        $loader = new ClassLoader;
-        foreach (require $files.'/vendor/composer/autoload_psr4.php' as $prefix => $dirs) {
-            // App classes keep precedence. Only dependencies missing from CRM fall back to Files.
-            $loader->addPsr4($prefix, $dirs);
+        $office = $hub || in_array($path, [
+            '/api/v1/ui/workspace/document', '/api/v1/ui/workspace/document-rename',
+            '/api/v1/ui/workspace/document-session', '/api/v1/ui/workspace/folder',
+        ], true);
+        self::registerAdapters($office);
+        if (! $office) {
+            return;
         }
-        $loader->addPsr4('FlexCrm\\Modules\\Collab\\', $root.'/modules/files/Collab/src');
-        $loader->register();
+
+        $files = dirname(__DIR__, 4).'/apps/files';
+        $secret = file_get_contents('/key/webhook');
+        if ($secret === false || trim($secret) === '') {
+            throw new \RuntimeException('Missing local Workspace webhook key.');
+        }
+        $settings = $app->make(Repository::class);
         $config = require $files.'/config/vaulter.php';
         unset($config['modules']['webhooks']);
         $config['modules']['collaboration'] = true;
@@ -54,13 +89,13 @@ final class OfficeRuntime
         $collaboration = require $files.'/config/vaulter-collaboration.php';
         $collaboration['drain']['cache_store'] = 'central';
         $collaboration['hub'] = [
-            'jwt_keys' => ['workspace' => hash_hmac('sha256', 'workspace:vaulter:room', $app['config']['app.key'])],
+            'jwt_keys' => ['workspace' => hash_hmac('sha256', 'workspace:vaulter:room', $settings->get('app.key'))],
             'jwt_active_kid' => 'workspace',
-            'webhook_secret' => trim(file_get_contents('/key/webhook')),
+            'webhook_secret' => trim($secret),
             'token_ttl' => 40,
             'clock_skew' => 3,
         ] + $collaboration['hub'];
-        $app['config']->set([
+        $settings->set([
             'packman.schema.auto_load_migrations' => false,
             'vaulter' => $config,
             'vaulter-drive' => $drive,

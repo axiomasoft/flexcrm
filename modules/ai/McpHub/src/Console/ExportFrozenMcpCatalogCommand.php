@@ -227,6 +227,11 @@ final class ExportFrozenMcpCatalogCommand extends Command
         $wire = self::readJson($root.'/contracts/ai/wire.json', $jcs);
         $knowKit = self::readJson($root.'/contracts/ai/wire-knowkit.json', $jcs);
         $proxyma = self::readJson($root.'/contracts/ai/wire-proxyma-webhook.json', $jcs);
+        // The combined contract scopes the webhook to its operation, leaving KnowKit unaffected.
+        foreach ($proxyma->{'x-operations'} as $operation) {
+            $operation->issuerCell = $proxyma->{'x-issuer-cell'};
+            $operation->{'x-scope-claims'} = $proxyma->{'x-scope-claims'};
+        }
         $operations = (object) [...(array) $knowKit->{'x-operations'}, ...(array) $proxyma->{'x-operations'}];
         if (self::canonical($wire->{'x-operations'}, $jcs) !== self::canonical($operations, $jcs)
             || self::canonical($wire->{'$defs'}, $jcs) !== self::canonical($proxyma->{'$defs'}, $jcs)
@@ -238,10 +243,7 @@ final class ExportFrozenMcpCatalogCommand extends Command
     /** @param list<stdClass> $tools @param array<string, list<string>> $cohorts */
     public static function lint(string $root, array $tools, array $cohorts, stdClass $rules, CanonicalJson $jcs): array
     {
-        $schema = self::readJson($root.'/plan/examples/contracts/mcp-tool-descriptor.schema.json');
-        $schema->properties->name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
-        $schema->properties->wire_name->pattern = '^(?!mcp__)[a-z][a-z0-9_]{2,63}$';
-        $schema->properties->{'x-flexcrm-logical-tool'} = (object) ['type' => 'string', 'maxLength' => 64];
+        $schema = self::readJson($root.'/contracts/_shared/mcp-tool-descriptor.legacy.schema.json');
         $validator = new Validator();
         $hostValidator = new ToolSchemaValidator();
         $registry = new CanonicalToolRegistry($hostValidator, $jcs);

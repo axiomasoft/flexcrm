@@ -411,6 +411,26 @@ final class AstCollectorsParityTest extends RuleTestCase
         self::assertSame(['tools[0].output_schema: tenant_id'], ExportAstFactsRule::mcpContractIssues([$tool]));
     }
 
+    public function test_mcp_schema_distinguishes_property_names_from_reference_keywords(): void
+    {
+        $legacy = json_decode(
+            file_get_contents(dirname(__DIR__, 3).'/contracts/_shared/mcp-tool-descriptor.legacy.schema.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+        self::assertSame([], ExportAstFactsRule::mcpContractIssues($legacy));
+
+        foreach (['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'] as $map) {
+            $schema = [$map => ['$ref' => ['type' => 'string']]];
+            self::assertSame([], ExportAstFactsRule::mcpContractIssues($schema));
+            $schema[$map]['$ref'] = ['$ref' => 'https://example.invalid/schema'];
+            self::assertSame(['non-local schema reference'], ExportAstFactsRule::mcpContractIssues($schema));
+            $schema[$map]['$ref'] = ['properties' => ['tenant_id' => ['type' => 'string']]];
+            self::assertSame(['tenant_id'], ExportAstFactsRule::mcpContractIssues($schema));
+        }
+        self::assertSame(['non-local schema reference'], ExportAstFactsRule::mcpContractIssues(['$ref' => null]));
+    }
+
     public function test_negative_export_ast_facts_rule_refuses_export_on_only_files_or_missing_cell(): void
     {
         $allSix = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];

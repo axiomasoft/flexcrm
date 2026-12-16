@@ -199,7 +199,7 @@ cli(static function () use ($argv): void {
                 }
             }
         }
-        $add(5, 'ADR-007, ADR-009 and ADR-010', 'plan/decisions/01-chassis-packages-corex.md');
+        $add(5, 'Program decisions and outstanding verification', 'architecture/evidence/20261216-program-review.md');
     }
     if ($changedCells !== []) {
         $header['ast_facts_worktree_changes'] = array_keys($changedCells);

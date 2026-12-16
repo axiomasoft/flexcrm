@@ -33,6 +33,9 @@ use Vaulter\Collaboration\Drain\DrainState;
 
 final readonly class WorkspaceController
 {
+    public const PROJECT = 'project';
+    public const TASK = 'task';
+
     private const DISK = ['drive', 'folder', 'document', 'document-rename', 'document-session', 'upload', 'download'];
 
     public function __construct(private ScopedDatabasePort $db, private SpaAssertionHttpAdmission $admission) {}
@@ -72,7 +75,7 @@ final readonly class WorkspaceController
             }
             $result = $this->db->run(fn () => $this->crm($proof, $action, $input));
             // No cell connection or object storage I/O while the CRM transaction is open.
-            if (in_array($action, ['project', 'task'], true)) {
+            if (in_array($action, [self::PROJECT, self::TASK], true)) {
                 $this->prepareSpace($proof, $action, $result['id']);
             }
             if (in_array($action, ['threads', 'thread', 'send'], true)) {
@@ -106,7 +109,12 @@ final readonly class WorkspaceController
     {
         $db = $this->cell($actor, 'files');
 
-        return new CompanyDisk($db, dirname(realpath(storage_path())).'/internal_files',
+        $storage = realpath(storage_path());
+        if ($storage === false) {
+            throw new \RuntimeException('Local Workspace storage is unavailable.');
+        }
+
+        return new CompanyDisk($db, dirname($storage).'/internal_files',
             static fn (string $drive) => new CompanyOffice($db, $actor->companyId(), $actor->actorId(), $drive, $write));
     }
 
@@ -123,7 +131,7 @@ final readonly class WorkspaceController
                 logger()->warning('Workspace discussion initialization deferred', ['subject' => $id, 'exception_type' => $e::class]);
             }
         }
-        if ($kind !== 'task' && $actor->allows('files.objects.read')) {
+        if ($kind !== self::TASK && $actor->allows('files.objects.read')) {
             try {
                 $projects = $this->db->run(fn () => $this->crm($actor, 'drive', [])['projects']);
                 $this->disk($actor)->handle($company, $user, array_filter($projects, fn ($project) => $project->id === $id), 'drive', []);
@@ -133,6 +141,10 @@ final readonly class WorkspaceController
         }
     }
 
+    /**
+     * @param array<string, mixed> $input
+     * @return array{id: string}
+     */
     private function employee(AccessProof $actor, #[\SensitiveParameter] array $input): array
     {
         $email = mb_strtolower(trim($input['email']));
@@ -175,6 +187,7 @@ final readonly class WorkspaceController
         return $db;
     }
 
+    /** @return array<string, mixed> */
     private function validated(Request $request, string $action): array
     {
         $parent = ['parent' => 'nullable|uuid'];
@@ -190,13 +203,13 @@ final readonly class WorkspaceController
             'document-rename' => $name + ['id' => 'required|uuid', 'sequence' => 'required|integer|min:0'],
             'upload' => $parent + $name + ['data' => 'required|string|max:6990510', 'operation' => 'required|uuid'],
             'download', 'document-session' => ['id' => 'required|uuid'],
-            'project' => ['title' => 'required|string|max:140'],
+            self::PROJECT => ['title' => 'required|string|max:140'],
             'member' => ['user' => 'required|uuid', 'project' => 'required|uuid', 'enabled' => 'required|boolean'],
             'employee' => ['name' => 'required|string|max:140', 'email' => 'required|email|max:254', 'password' => 'required|string|min:12|max:120', 'operation' => 'required|uuid'],
             'assignment' => ['user' => 'required|uuid', 'role' => 'required|uuid', 'enabled' => 'required|boolean', 'all_projects' => 'required|boolean', 'chat_write' => 'required|boolean', 'disk_write' => 'required|boolean', 'task_submit' => 'sometimes|boolean'],
             'department' => $parent + $name,
             'department-member' => ['department' => 'required|uuid', 'user' => 'required|uuid'],
-            'task' => ['title' => 'required|string|max:255', 'description' => 'nullable|string|max:10000',
+            self::TASK => ['title' => 'required|string|max:255', 'description' => 'nullable|string|max:10000',
                 'assignee_id' => 'required|uuid', 'project_id' => 'nullable|uuid', 'due_at' => 'nullable|date',
                 'priority' => 'required|integer|between:1,3', 'requires_acceptance' => 'required|boolean'],
             'transition' => ['id' => 'required|uuid', 'version' => 'required|integer|min:1',
@@ -209,6 +222,10 @@ final readonly class WorkspaceController
         return $validator->validated();
     }
 
+    /**
+     * @param array<string, mixed> $input
+     * @return array<array-key, mixed>
+     */
     private function crm(AccessProof $actor, string $action, array $input): array
     {
         $db = $this->db->connection();
@@ -220,12 +237,12 @@ final readonly class WorkspaceController
         if ($chat) {
             abort_unless($actor->allows('messenger.chats.read'), 403);
         }
-        $needsTasks = in_array($action, ['index', 'transition', 'threads'], true) || ($input['kind'] ?? '') === 'task';
-        $needsProjects = $needsTasks || in_array($action, ['member', 'task', ...self::DISK], true)
-            || ($input['kind'] ?? '') === 'project';
+        $needsTasks = in_array($action, ['index', 'transition', 'threads'], true) || ($input['kind'] ?? '') === self::TASK;
+        $needsProjects = $needsTasks || in_array($action, ['member', self::TASK, ...self::DISK], true)
+            || ($input['kind'] ?? '') === self::PROJECT;
         $projects = $needsProjects ? $directory->visible($rights['all_projects']) : [];
         $work = app(WorkList::class);
-        $users = $action === 'index' || $action === 'task' || isset($input['user']) ? $team->users() : [];
+        $users = $action === 'index' || $action === self::TASK || isset($input['user']) ? $team->users() : [];
         $tasks = $needsTasks ? $work->visible($actor, array_keys($projects), $access->companyScope('tasks.task.view'), $input['id'] ?? null) : [];
         if (isset($input['user'])) {
             abort_unless(isset($users[$input['user']]), 404);
@@ -239,7 +256,7 @@ final readonly class WorkspaceController
                     'projects' => array_values($projects), 'tasks' => array_values($tasks),
                     'permissions' => $actor->effectivePermissions(),
                 ] + $rights + $access->directory();
-            case 'project':
+            case self::PROJECT:
                 $id = $directory->create($input['title']);
                 $work->registerProject($actor, $id, $input['title']);
 
@@ -264,9 +281,9 @@ final readonly class WorkspaceController
                 abort_unless(isset($team->departments()[$input['department']]), 404);
                 $tree->assignMember($context, $actor->companyId(), $input['department'], $input['user']);
                 break;
-            case 'task':
+            case self::TASK:
                 abort_unless(isset($users[$input['assignee_id']]), 404);
-                abort_if($input['requires_acceptance'] && ! $actor->allows('tasks.task.accept'), 403);
+                abort_if((bool) $input['requires_acceptance'] && ! $actor->allows('tasks.task.accept'), 403);
                 if (isset($input['project_id'])) {
                     $project = $projects[$input['project_id']] ?? abort(404);
                     abort_unless($actor->actorId() === $input['assignee_id'] || in_array($input['assignee_id'], $project->members, true), 403);
@@ -285,10 +302,13 @@ final readonly class WorkspaceController
             case 'send':
                 $subjects = ['company:'.$actor->companyId() => ['kind' => 'company', 'id' => $actor->companyId(), 'title' => 'Общий чат']];
                 foreach ($projects as $project) {
-                    $subjects['project:'.$project->id] = ['kind' => 'project', 'id' => $project->id, 'title' => $project->title, 'channel' => $project->chat_space_id];
+                    $subjects[self::PROJECT.':'.$project->id] = [
+                        'kind' => self::PROJECT, 'id' => $project->id,
+                        'title' => $project->title, 'channel' => $project->chat_space_id,
+                    ];
                 }
                 foreach ($tasks as $task) {
-                    $subjects['task:'.$task->id] = ['kind' => 'task', 'id' => $task->id, 'title' => $task->title];
+                    $subjects[self::TASK.':'.$task->id] = ['kind' => self::TASK, 'id' => $task->id, 'title' => $task->title];
                 }
                 if ($action !== 'threads') {
                     $key = $input['kind'].':'.$input['id'];

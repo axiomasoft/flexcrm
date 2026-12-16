@@ -13,6 +13,17 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
  */
 final class BillingProblems
 {
+    public static function paymentProviderUnconfigured(): DomainProblem
+    {
+        return new DomainProblem(
+            category: ProblemCategory::Unavailable,
+            errorCode: 'billing.payment_provider_unconfigured',
+            detail: 'Payment processing is not configured.',
+            retryable: false,
+            httpStatusOverride: 501,
+        );
+    }
+
     public static function admissionDenied(string $detail = 'Financial admission denied.'): DomainProblem
     {
         return new DomainProblem(

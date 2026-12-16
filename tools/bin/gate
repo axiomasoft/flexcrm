@@ -103,12 +103,13 @@ finish() {
   local status="$?"
   trap - EXIT
   if [[ "$status" != 0 ]]; then
-    if [[ "$step" -gt 0 ]]; then
-      jq --argjson index "$((step - 1))" '.passed=false | .release_eligible=false | .steps[$index].status="failed"' "$state" >"$state.tmp"
-    else
-      jq '.passed=false | .release_eligible=false' "$state" >"$state.tmp"
+    if ! jq --argjson step "$step" --argjson code "$status" '
+      .passed = false | .release_eligible = false | .exit_code = $code
+      | if $step > 0 then .failed_step = $step | .steps[$step - 1].status = "failed" else . end
+    ' "$state" >"$state.tmp" || ! mv "$state.tmp" "$state"; then
+      printf 'Cannot record gate failure at step %d (exit %d)\n' "$step" "$status" >&2
+      exit "$status"
     fi
-    mv "$state.tmp" "$state"
   fi
   local staged=''
   if staged="$(mktemp --tmpdir="$(dirname "$receipt")" .gate-XXXXXXXX)" && cp -- "$state" "$staged" && mv -fT -- "$staged" "$receipt"; then

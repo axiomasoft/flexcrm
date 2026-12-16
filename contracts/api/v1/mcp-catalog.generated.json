@@ -10357,7 +10357,7 @@
         },
         {
             "confirmation_ttl_seconds": null,
-            "contract_hash": "sha-256:ce603151e09dbeb630708ec95c6f33e3ca8944a26978cbc799a947bc0f1f643a",
+            "contract_hash": "sha-256:e18869308820fd2f298346d04fcfe85f8cc4e7d7480e9823bb0ba8591b26ffa4",
             "description": "Invoke an available hydrated tool with its current contract hash.",
             "idempotency_required": false,
             "input_schema": {
@@ -10369,7 +10369,7 @@
                         "type": "string"
                     },
                     "contract_hash": {
-                        "pattern": "^sha-256:[a-f0-9]{64}$",
+                        "pattern": "^(?:jcs-sha256-v1|sha-256):[a-f0-9]{64}$",
                         "type": "string"
                     },
                     "wire_name": {

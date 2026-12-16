@@ -1,7 +1,7 @@
 {
     "schema_version": 1,
     "cell": "crm",
-    "manifest_hash": "jcs-sha256-v1:cdcb7e584297c8820382877b35a248aad9ec465edd1582b029fed99913f36aab",
+    "manifest_hash": "jcs-sha256-v1:4dc1e7bf8d834433e9fb0a98c970540d505f4fd395deafddaf836168e94e116d",
     "header_prefix": "FlexCrm-",
     "mcp_protocol_version": "2026-03-26",
     "modules": {
@@ -19,23 +19,31 @@
                 "access.catalog.list_permissions",
                 "access.decisions.evaluate_batch",
                 "access.decisions.explain",
+                "access.fls.get_mask",
                 "access.placements.resolve_ui",
                 "access.roles.create",
                 "access.roles.get_permissions",
                 "access.roles.list",
                 "access.roles.update",
                 "access.seats.release_app_seat",
-                "access.session.switch_active_role"
+                "access.session.get_context",
+                "access.session.switch_active_role",
+                "access.shares.grant",
+                "access.shares.revoke"
             ],
             "permission_keys": [
                 "access.assignments.manage",
                 "access.assignments.view",
                 "access.audit.explain",
                 "access.catalog.view",
+                "access.context.view",
+                "access.fls.view",
                 "access.roles.manage",
                 "access.roles.view",
                 "access.session.switch_role",
+                "access.share.grant",
                 "access.share.manage",
+                "access.share.revoke",
                 "webhooks.audit.outbound",
                 "webhooks.billing.inbound",
                 "webhooks.messenger.inbound",
@@ -882,6 +890,104 @@
             },
             "contract_hash": "jcs-sha256-v1:3f1c37a687a34c22a8daf6eb95ef8ea0760688804ed3ae0256383ee0e3fe61d4"
         },
+        "access.fls.get_mask": {
+            "operation_id": "access.fls.get_mask",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetFlsMaskQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetFlsMaskInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetFlsMaskOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Return field-level visibility and editability mask for an entity type and active role.",
+            "rest": null,
+            "wire": null,
+            "mcp": {
+                "name": "access_get_fls_mask",
+                "description": "Inspect field-level security (hidden, read_only, editable) policies for an entity type.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "ai.mcp.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.fls.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityTypeKey": {
+                        "type": "string"
+                    },
+                    "targetRoleUuid": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "entityTypeKey"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$defs": {
+                    "FlsFieldPolicyItem": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "accessMode": {
+                                "type": "string"
+                            },
+                            "fieldName": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "fieldName",
+                            "accessMode"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "entityTypeKey": {
+                        "type": "string"
+                    },
+                    "fields": {
+                        "items": {
+                            "$ref": "#/$defs/FlsFieldPolicyItem"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "entityTypeKey",
+                    "fields"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:112ff5cd2fdabc6eb541df386999e33c2a120672c99a521cd96a6b4e705f588b"
+        },
         "access.placements.resolve_ui": {
             "operation_id": "access.placements.resolve_ui",
             "module_slug": "access",
@@ -896,7 +1002,7 @@
             "summary": "Resolve visible UI placements via 5-factor intersection and Redis epoch cache.",
             "rest": {
                 "method": "GET",
-                "path": "/api/v1/ui/placements",
+                "path": "/api/v1/access/ui/placements",
                 "version": "v1",
                 "successStatus": 200,
                 "middleware": []
@@ -1019,7 +1125,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:1736128f1f75ca434fbd83bdcb2e1a3a3b014fe5a674fc25807f47a0a68d4e6e"
+            "contract_hash": "jcs-sha256-v1:a8ab5cb67d122eaf25cccb458ce2e90f25c60dc38b731845e96e3506ab047cf6"
         },
         "access.roles.create": {
             "operation_id": "access.roles.create",
@@ -1691,6 +1797,98 @@
             },
             "contract_hash": "jcs-sha256-v1:890281fe6a76731206295034ade3bb3a2e4815b7a9d606ce9ab924e3170c3fac"
         },
+        "access.session.get_context": {
+            "operation_id": "access.session.get_context",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetActiveContextQuery",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetActiveContextInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Queries\\GetActiveContextOutput",
+            "mutation": false,
+            "idempotency_policy": "none",
+            "hitl_policy": "none",
+            "transactional": false,
+            "default_timeout_ms": 5000,
+            "summary": "Return verified active role, company visibility mode, org ltree scope, and licensed slots.",
+            "rest": null,
+            "wire": null,
+            "mcp": {
+                "name": "access_get_active_context",
+                "description": "Read verified active role, company scope, org ltree path, and licensed tariff slots for this session.",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "ai.mcp.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.context.view",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "includeVisibleCompanies": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "activeCompanyUuid": {
+                        "type": "string"
+                    },
+                    "companyMode": {
+                        "type": "string"
+                    },
+                    "currentRoleUuid": {
+                        "type": "string"
+                    },
+                    "licensedSlots": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "orgTreePath": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "visibleCompanies": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "activeCompanyUuid",
+                    "companyMode",
+                    "currentRoleUuid",
+                    "visibleCompanies",
+                    "licensedSlots"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:fcfcd32a0ae9e2da758f785bf6b47484b3295c51860eafbed67b2a009a1447d0"
+        },
         "access.session.switch_active_role": {
             "operation_id": "access.session.switch_active_role",
             "module_slug": "access",
@@ -1711,8 +1909,24 @@
                 "middleware": []
             },
             "wire": null,
-            "mcp": null,
-            "entitlements": [],
+            "mcp": {
+                "name": "access_switch_active_role",
+                "description": "Switch the actor single active role in the current session after verifying AppSeat ownership.",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "ai.mcp.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
             "permissions": [
                 {
                     "entityType": null,
@@ -1774,7 +1988,174 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:36cd6493974c76887507b5972ab7c2ec2a3d11f51bc6a78fc4e4c3751dc07539"
+            "contract_hash": "jcs-sha256-v1:667a1accf5eff593f3495f376cb0a8d2746c00b07260c550f39c5481a61221a4"
+        },
+        "access.shares.grant": {
+            "operation_id": "access.shares.grant",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\GrantEntityShareAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\GrantEntityShareInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\GrantEntityShareOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Grant bounded entity share ACL entry after HITL confirmation.",
+            "rest": null,
+            "wire": null,
+            "mcp": {
+                "name": "access_grant_entity_share",
+                "description": "Grant bounded read/edit share permission on an entity to a user or role (requires confirmation).",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "ai.mcp_write.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.share.grant",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "accessMode": {
+                        "type": "string"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityTypeKey": {
+                        "type": "string"
+                    },
+                    "expiresAtIso": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "targetPrincipalId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "entityTypeKey",
+                    "entityId",
+                    "targetPrincipalId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "accessMode": {
+                        "type": "string"
+                    },
+                    "entityId": {
+                        "type": "string"
+                    },
+                    "entityTypeKey": {
+                        "type": "string"
+                    },
+                    "shareId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "shareId",
+                    "entityTypeKey",
+                    "entityId",
+                    "accessMode"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:90f757055b2a63599ae9bea8d27782c1f259898185030d047ee866cea760de2e"
+        },
+        "access.shares.revoke": {
+            "operation_id": "access.shares.revoke",
+            "module_slug": "access",
+            "handler_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\RevokeEntityShareAction",
+            "input_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\RevokeEntityShareInput",
+            "output_class": "FlexCrm\\Modules\\Access\\Application\\Actions\\RevokeEntityShareOutput",
+            "mutation": true,
+            "idempotency_policy": "required_jcs_24h",
+            "hitl_policy": "required_confirmation_gate",
+            "transactional": true,
+            "default_timeout_ms": 5000,
+            "summary": "Revoke an existing entity share grant after HITL confirmation.",
+            "rest": null,
+            "wire": null,
+            "mcp": {
+                "name": "access_revoke_entity_share",
+                "description": "Revoke an existing entity share permission grant (requires confirmation).",
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "pinnedDiscovery": false
+            },
+            "entitlements": [
+                {
+                    "appSlot": "plan:base",
+                    "featureKey": "ai.mcp_write.enabled",
+                    "minRemaining": 1,
+                    "quotaKey": null,
+                    "requiresUserSeat": false
+                }
+            ],
+            "permissions": [
+                {
+                    "entityType": null,
+                    "permissionKey": "access.share.revoke",
+                    "resourceParam": null
+                }
+            ],
+            "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "shareId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "shareId"
+                ],
+                "type": "object"
+            },
+            "output_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                    "revoked": {
+                        "type": "boolean"
+                    },
+                    "shareId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "shareId",
+                    "revoked"
+                ],
+                "type": "object"
+            },
+            "contract_hash": "jcs-sha256-v1:7034457bc6db636441481df98cb6ea89eb64c0258e44edfc96d3a6ae81a01797"
         }
     },
     "routes": {
@@ -1799,10 +2180,10 @@
                 "method": "GET",
                 "path": "/api/v1/access/roles/{roleId}/permissions"
             },
-            "GET /api/v1/ui/placements": {
+            "GET /api/v1/access/ui/placements": {
                 "operation_id": "access.placements.resolve_ui",
                 "method": "GET",
-                "path": "/api/v1/ui/placements"
+                "path": "/api/v1/access/ui/placements"
             },
             "PATCH /api/v1/access/roles/{roleId}": {
                 "operation_id": "access.roles.update",
@@ -1860,9 +2241,21 @@
                 "operation_id": "access.decisions.explain",
                 "name": "access_explain_decision"
             },
+            "access_get_active_context": {
+                "operation_id": "access.session.get_context",
+                "name": "access_get_active_context"
+            },
+            "access_get_fls_mask": {
+                "operation_id": "access.fls.get_mask",
+                "name": "access_get_fls_mask"
+            },
             "access_get_role_permissions": {
                 "operation_id": "access.roles.get_permissions",
                 "name": "access_get_role_permissions"
+            },
+            "access_grant_entity_share": {
+                "operation_id": "access.shares.grant",
+                "name": "access_grant_entity_share"
             },
             "access_list_permission_catalog": {
                 "operation_id": "access.catalog.list_permissions",
@@ -1876,9 +2269,17 @@
                 "operation_id": "access.assignments.list",
                 "name": "access_list_user_assignments"
             },
+            "access_revoke_entity_share": {
+                "operation_id": "access.shares.revoke",
+                "name": "access_revoke_entity_share"
+            },
             "access_revoke_role": {
                 "operation_id": "access.assignments.revoke_role",
                 "name": "access_revoke_role"
+            },
+            "access_switch_active_role": {
+                "operation_id": "access.session.switch_active_role",
+                "name": "access_switch_active_role"
             },
             "access_update_role": {
                 "operation_id": "access.roles.update",
@@ -1891,10 +2292,14 @@
         "access.assignments.view",
         "access.audit.explain",
         "access.catalog.view",
+        "access.context.view",
+        "access.fls.view",
         "access.roles.manage",
         "access.roles.view",
         "access.session.switch_role",
+        "access.share.grant",
         "access.share.manage",
+        "access.share.revoke",
         "webhooks.audit.outbound",
         "webhooks.billing.inbound",
         "webhooks.messenger.inbound",

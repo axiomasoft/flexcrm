@@ -7,22 +7,62 @@ namespace FlexCrm\Gate;
 
 require_once __DIR__.'/workspace';
 
-cli(static function () use ($argv): void {
-    $opts = options(array_slice($argv, 1), ['evidence']);
-    $cards = glob(ROOT.'/plan/phases/phase-*/*P[0-9]*.[0-9]*.md') ?: [];
-    requireThat($cards !== [], 'No task cards');
+/** @return array<string, true> */
+function taskSourceIds(): array
+{
+    $sources = json(ROOT.'/architecture/evidence/20261216-task-sources.json');
+    requireThat(array_is_list($sources) && count($sources) === 58, 'Expected 58 task sources');
+    $root = realpath(ROOT).'/';
     $ids = [];
-    foreach ($cards as $path) {
-        requireThat(preg_match('/\A(P\d+\.\d+)-/', basename($path), $match) === 1, "Invalid task card: $path");
-        requireThat(!isset($ids[$match[1]]), 'Duplicate task ID '.$match[1]);
-        $ids[$match[1]] = true;
-        $content = file_get_contents($path);
-        requireThat(preg_match('/^## 1\. /m', $content) === 1 && preg_match('/^## 2\. /m', $content) === 1, "Missing reads or write set: $path");
+    foreach ($sources as $source) {
+        $id = $source['task_id'] ?? null;
+        $path = $source['path'] ?? null;
+        requireThat(is_string($id) && preg_match('/\AE\d+\.\d+[a-z]?\z/', $id) === 1, 'Invalid task ID');
+        requireThat(!isset($ids[$id]), 'Duplicate task ID '.$id);
+        requireThat(is_string($path) && $path !== '' && realpath($root.$path) === $root.$path
+            && is_file($root.$path) && is_readable($root.$path) && trim((string) file_get_contents($root.$path)) !== '',
+            'Invalid or empty task source for '.$id);
+        $ids[$id] = true;
     }
+
+    return $ids;
+}
+
+function explicitCardId(string $path): string
+{
+    requireThat(is_file($path) && is_readable($path), "Missing task card: $path");
+    $content = file_get_contents($path);
+    requireThat(is_string($content), "Unreadable task card: $path");
+    $sections = preg_split('/^##[ \t]+/m', $content);
+    $found = [];
+    foreach (array_slice($sections, 1) as $section) {
+        [$heading, $body] = array_pad(explode("\n", $section, 2), 2, '');
+        if (preg_match('/\A§?([12])\.?(?:[ \t]+|$)/u', trim($heading), $match) === 1) {
+            requireThat(trim($body) !== '' && !isset($found[$match[1]]), "Empty or duplicate section: $heading");
+            $found[$match[1]] = true;
+        }
+    }
+    requireThat(array_keys($found) === [1, 2], "Missing reads or write set: $path");
+
+    // Prefer a numbered task ID. Ad hoc cards use their stable file stem.
+    if (preg_match('/^#\s+([A-Z]+\d+\.\d+[a-z]?)\b/m', $content, $match) === 1
+        || preg_match('/\A([A-Z]+\d+\.\d+[a-z]?)\b/', basename($path), $match) === 1) {
+        return $match[1];
+    }
+    $id = pathinfo($path, PATHINFO_FILENAME);
+    requireThat(preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/', $id) === 1, "Invalid task card name: $path");
+
+    return $id;
+}
+
+cli(static function () use ($argv): void {
+    $opts = options(array_slice($argv, 1), ['card', 'evidence']);
+    $ids = isset($opts['card']) ? [explicitCardId(required($opts, 'card')) => true] : taskSourceIds();
     if (isset($opts['evidence'])) {
         $record = json(required($opts, 'evidence'));
-        requireThat(isset($ids[$record['task_id'] ?? '']) && ($record['profile'] ?? null) === profile()
-            && ($record['skipped'] ?? null) === 0 && is_int($record['assertions'] ?? null) && $record['assertions'] > 0, 'Invalid task evidence');
+        requireThat(is_string($record['task_id'] ?? null) && isset($ids[$record['task_id']])
+            && ($record['profile'] ?? null) === profile() && ($record['skipped'] ?? null) === 0
+            && is_int($record['assertions'] ?? null) && $record['assertions'] > 0, 'Invalid task evidence');
     }
     echo encoded(['task_cards' => count($ids), 'passed' => true]);
 });

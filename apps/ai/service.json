@@ -174,7 +174,7 @@
   ],
   "frozen_contract_sha256": {
     "contracts/ai/openapi.yaml": "fb323c5473b60f65d7224ecb0e99821b80f4ab93705eaf9f765b855849b3a4a9",
-    "contracts/ai/wire.json": "5ae5d42c3d58fd983798955f8099cdb270e7721fe96102462e92eb1fdf36307e",
+    "contracts/ai/wire.json": "bf9667fbed46657e900227b86178d935d6f14d42497bfe5861bd3d3099165563",
     "contracts/ai/asyncapi.yaml": "76d71d4ac5b2ba96037509085aec709c18a1b3b9a7d6b76cb5f2694b156e8e1d"
   },
   "rest_prefixes": [

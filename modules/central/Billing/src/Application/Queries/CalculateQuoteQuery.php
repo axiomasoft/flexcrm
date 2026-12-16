@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Modules\Billing\Application\Contracts\TariffPriceCalculator;
-use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteBreakdown;
+use FlexCrm\Modules\Billing\Application\Services\PublishedTariffQuotes;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -105,56 +102,12 @@ final readonly class CalculateQuoteOutput
 #[RequiresPermission('billing.quote.calculate')]
 final readonly class CalculateQuoteQuery
 {
-    public function __construct(
-        private TariffPriceCalculator $calculator,
-    ) {}
+    public function __construct(private PublishedTariffQuotes $quotes) {}
 
     #[\NoDiscard]
     public function execute(CalculateQuoteInput $in, OperationContext $ctx): CalculateQuoteOutput
     {
-        if ($in->items === []) {
-            throw new DomainProblem(
-                category: ProblemCategory::Validation,
-                errorCode: 'billing.empty_quote_items',
-                detail: 'Quote calculation requires at least one component line item.',
-            );
-        }
-
-        $itemsPayload = [];
-        foreach ($in->items as $item) {
-            $itemsPayload[] = [
-                'slot_key' => $item->slotKey,
-                'quantity' => $item->quantity,
-                'unit_price_minor' => $item->unitPriceMinor,
-                'flat_fee_minor' => $item->flatFeeMinor,
-                'tier_mode' => $item->tierMode,
-                'tax_category' => $item->taxCategory,
-                'revenue_recognition' => $item->revenueRecognition,
-                'seller_ref' => $item->sellerRef,
-                'trust_tier' => $item->trustTier,
-                'revenue_share_bps' => $item->revenueShareBps,
-            ];
-        }
-
-        $breakdown = $this->calculator->calculate([
-            'account_id' => $ctx->accountId->value,
-            'catalog_version_id' => $in->catalogVersionId ?? 'v2-published',
-            'base_revision_id' => $in->baseRevisionId,
-            'billing_cycle' => $in->billingCycle,
-            'currency' => $in->currency,
-            'seller_tax_regime' => $in->sellerTaxRegime,
-            'software_registry_exempt' => $in->softwareRegistryExempt,
-            'lock_quote' => $in->lockQuote,
-            'items' => $itemsPayload,
-        ]);
-
-        if (!$breakdown instanceof TariffQuoteBreakdown) {
-            throw new DomainProblem(
-                category: ProblemCategory::Internal,
-                errorCode: 'billing.unexpected_quote_result',
-                detail: 'TariffPriceCalculator returned an unexpected quote breakdown type.',
-            );
-        }
+        $breakdown = $this->quotes->calculate($in, $ctx->accountId->value);
 
         $lines = [];
         foreach ($breakdown->lines as $line) {

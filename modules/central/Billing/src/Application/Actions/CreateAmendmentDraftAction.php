@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Application\Actions;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Modules\Billing\Application\Contracts\TariffPriceCalculator;
+use FlexCrm\Modules\Billing\Application\Services\PublishedTariffQuotes;
 use FlexCrm\Modules\Billing\Domain\Contracts\InvoiceRepository;
-use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteBreakdown;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -91,9 +88,10 @@ final readonly class CreateAmendmentDraftAction
     public const string DEFAULT_CHECKOUT_BASE_URL = 'https://billing.flexcrm.local/checkout';
 
     public function __construct(
-        private TariffPriceCalculator $calculator,
+        private PublishedTariffQuotes $quotes,
         private InvoiceRepository $invoices,
         private string $checkoutBaseUrl = self::DEFAULT_CHECKOUT_BASE_URL,
+        private string $environment = 'test',
     ) {}
 
     #[\NoDiscard]
@@ -107,46 +105,16 @@ final readonly class CreateAmendmentDraftAction
             );
         }
 
-        $itemsPayload = [];
-        foreach ($in->items as $item) {
-            $itemsPayload[] = [
-                'slot_key' => $item->slotKey,
-                'quantity' => $item->quantity,
-                'unit_price_minor' => $item->unitPriceMinor,
-                'flat_fee_minor' => $item->flatFeeMinor,
-                'tier_mode' => $item->tierMode,
-                'tax_category' => $item->taxCategory,
-                'revenue_recognition' => $item->revenueRecognition,
-                'seller_ref' => $item->sellerRef,
-                'trust_tier' => $item->trustTier,
-                'revenue_share_bps' => $item->revenueShareBps,
-            ];
-        }
-
-        // Lock 15-minute RFC 8785 JCS quote; strictly NO payment gateway charge is ever executed here.
-        $breakdown = $this->calculator->calculate([
-            'account_id' => $ctx->accountId->value,
-            'catalog_version_id' => $in->catalogVersionId ?? 'v2-published',
-            'base_revision_id' => $in->baseRevisionId,
-            'billing_cycle' => $in->billingCycle,
-            'currency' => $in->currency,
-            'seller_tax_regime' => $in->sellerTaxRegime,
-            'software_registry_exempt' => $in->softwareRegistryExempt,
-            'lock_quote' => true,
-            'items' => $itemsPayload,
-        ]);
-
-        if (!$breakdown instanceof TariffQuoteBreakdown) {
+        $breakdown = $this->quotes->calculate($in, $ctx->accountId->value);
+        $expiresAt = $breakdown->expiresAt;
+        $quoteId = $breakdown->quoteId;
+        if ($quoteId === null || $expiresAt === null) {
             throw new DomainProblem(
-                category: ProblemCategory::Internal,
-                errorCode: 'billing.unexpected_quote_result',
-                detail: 'TariffPriceCalculator returned an unexpected quote breakdown type.',
+                category: ProblemCategory::Unavailable,
+                errorCode: 'billing.quote_not_locked',
+                detail: 'A locked quote is required to create a draft.',
             );
         }
-
-        $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        $expiresAt = $breakdown->expiresAt ?? $nowUtc->modify('+15 minutes');
-        $quoteId = $breakdown->quoteId ?? UuidV7::generate();
         $invoiceId = UuidV7::generate();
 
         $linesPayload = [];
@@ -159,7 +127,7 @@ final readonly class CreateAmendmentDraftAction
             'id' => $invoiceId,
             'account_id' => $ctx->accountId->value,
             'seller_ref' => $in->sellerRef,
-            'environment' => 'live',
+            'environment' => $this->environment,
             'quote_id' => $quoteId,
             'slot_key' => $in->items[0]->slotKey,
             'assignment_revision_id' => $in->baseRevisionId,

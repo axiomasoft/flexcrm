@@ -4,7 +4,7 @@ info:
   version: "1.0.0"
   x-cell: "crm"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:c7cf4f699d79fd9f9dc66222dbcd4372c54a559b31baafcc45bcc98cc5b3e766"
+  x-manifest-hash: "jcs-sha256-v1:740b29fa93598e119ebbfd74f2ff46385ecb87b71d89b2f673f92ee77973fbe9"
 paths:
   "/api/v1/access/assignments":
     get:

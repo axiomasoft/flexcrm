@@ -28,7 +28,7 @@ final readonly class BillingOrchestrationService
      * @param ?Closure(string, string, string): bool $addonDunningRollback Closes ONLY the overdue mid-cycle addon revision (`accountId, slotKey, revisionId`)
      * @param ?Closure(string, string, string): bool $tarifflerFreezeVerifier Verifies active `trf_grant_freezes` row (`accountId, grantId, refundCommandId`)
      * @param ?Closure(string, int): bool $controLlmBalanceVerifier Verifies unconsumed AI credit balance (`accountId, requiredCreditsMinor`)
-     * @param ?Closure(string, int): array<string, mixed> $fiscalRefundIssuer Emits `Возврат прихода` + УКД 5.02 after preconditions pass
+     * @param ?Closure(string, int, string, string): array<string, mixed> $fiscalRefundIssuer Idempotent issuer (invoiceId, grossMinor, refundCommandId, accountId)
      * @param ?Closure(string, int, string, string): void $aiCreditsPackGranter Credits `pack:ai_credits_1m` on settlement (`accountId, packQty, operationId, invoiceId`)
      */
     public function __construct(
@@ -69,6 +69,15 @@ final readonly class BillingOrchestrationService
         ?string $assignmentRevisionId = null,
         ?DateTimeImmutable $now = null,
     ): array {
+        if (!hash_equals($expectedJcsHash, $breakdown->quoteJcsHash)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'billing.pricing_quote_expired_or_stale',
+                detail: 'The recalculated quote differs from the accepted price. Request a new quote.',
+                httpStatusOverride: 409,
+            );
+        }
+
         $effectiveNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
         $invoiceId = UuidV7::generate();
 
@@ -186,7 +195,7 @@ final readonly class BillingOrchestrationService
      *
      * Throws `409 billing.refund_preconditions_unmet` if either precondition is not satisfied.
      *
-     * @return array<string, mixed>
+     * @return array{account_id: string, invoice_id: string, refund_command_id: string, refund_gross_minor: int, receipt_stage: string, edo_document: string, status: string}
      */
     #[\NoDiscard]
     public function issueRefundWithFreeze(
@@ -197,8 +206,17 @@ final readonly class BillingOrchestrationService
         int $refundGrossMinor,
         int $refundAiCreditsMinor = 0,
     ): array {
+        if ($refundGrossMinor <= 0 || $refundAiCreditsMinor < 0 || trim($refundCommandId) === ''
+            || trim($accountId) === '' || trim($invoiceId) === '' || trim($grantId) === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'billing.invalid_refund',
+                detail: 'A refund requires account, invoice, grant and command IDs, a positive amount and non-negative credits.',
+            );
+        }
+
         $freezeVerified = $this->tarifflerFreezeVerifier !== null
-            && ($this->tarifflerFreezeVerifier)($accountId, $grantId, $refundCommandId);
+            && ($this->tarifflerFreezeVerifier)($accountId, $grantId, $refundCommandId) === true;
 
         if (!$freezeVerified) {
             throw new DomainProblem(
@@ -216,7 +234,7 @@ final readonly class BillingOrchestrationService
 
         if ($refundAiCreditsMinor > 0) {
             $creditsVerified = $this->controLlmBalanceVerifier !== null
-                && ($this->controLlmBalanceVerifier)($accountId, $refundAiCreditsMinor);
+                && ($this->controLlmBalanceVerifier)($accountId, $refundAiCreditsMinor) === true;
 
             if (!$creditsVerified) {
                 throw new DomainProblem(
@@ -233,18 +251,32 @@ final readonly class BillingOrchestrationService
             }
         }
 
-        if ($this->fiscalRefundIssuer !== null) {
-            return ($this->fiscalRefundIssuer)($invoiceId, $refundGrossMinor);
+        if ($this->fiscalRefundIssuer === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'billing.refund_issuer_unavailable',
+                detail: 'The fiscal refund issuer is unavailable.',
+            );
         }
 
-        return [
-            'invoice_id' => $invoiceId,
-            'refund_command_id' => $refundCommandId,
-            'refund_gross_minor' => $refundGrossMinor,
-            'receipt_stage' => 'refund',
-            'edo_document' => 'ukd_502',
-            'status' => 'issued',
-        ];
+        $result = ($this->fiscalRefundIssuer)($invoiceId, $refundGrossMinor, $refundCommandId, $accountId);
+        if (!is_array($result)
+            || ($result['account_id'] ?? null) !== $accountId
+            || ($result['invoice_id'] ?? null) !== $invoiceId
+            || ($result['refund_command_id'] ?? null) !== $refundCommandId
+            || ($result['refund_gross_minor'] ?? null) !== $refundGrossMinor
+            || ($result['receipt_stage'] ?? null) !== 'refund'
+            || ($result['edo_document'] ?? null) !== 'ukd_502'
+            || ($result['status'] ?? null) !== 'issued') {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'billing.refund_unconfirmed',
+                detail: 'Reconcile the fiscal refund by command ID before retrying.',
+                retryable: false,
+            );
+        }
+
+        return $result;
     }
 
     private function buildSubledgerEvent(

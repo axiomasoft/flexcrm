@@ -40,8 +40,12 @@ export function useAuthFlow() {
   const isMockMode = computed(() => getRuntimeConfigSnapshot().apiMode === 'mock')
 
   async function finalizeNavigation(): Promise<void> {
-    await shell.fetchBootstrap(true)
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null
+    if (session.isAuthenticated && (!session.activeAccountId || redirect === '/storefront')) {
+      await router.push('/storefront')
+      return
+    }
+    await shell.fetchBootstrap(true)
     const target = redirect && redirect !== '/login' ? redirect : shell.defaultRoute
     await router.push(target)
   }

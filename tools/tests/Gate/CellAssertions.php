@@ -10,6 +10,28 @@ use PHPUnit\Framework\TestCase;
 
 trait BootAssertions
 {
+    public function testLockedPathAutoloadMatchesThePinnedSources(): void
+    {
+        $base = static::CELL_PATH;
+        $lock = json_decode(file_get_contents($base.'/composer.lock'), true, flags: JSON_THROW_ON_ERROR);
+        $checked = 0;
+        foreach (array_merge($lock['packages'], $lock['packages-dev']) as $package) {
+            if (($package['dist']['type'] ?? null) !== 'path') {
+                continue;
+            }
+
+            $path = $base.'/'.$package['dist']['url'];
+            $manifest = json_decode(file_get_contents($path.'/composer.json'), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame($package['name'], $manifest['name']);
+            self::assertEquals($manifest['autoload'] ?? [], $package['autoload'] ?? [], $package['name']);
+            foreach ($package['autoload']['files'] ?? [] as $file) {
+                self::assertFileExists($path.'/'.$file, $package['name']);
+            }
+            ++$checked;
+        }
+        self::assertGreaterThan(0, $checked);
+    }
+
     public function testBootIsIsolatedAndLoadsNoVendorMigrations(): void
     {
         $base = realpath(static::CELL_PATH);
