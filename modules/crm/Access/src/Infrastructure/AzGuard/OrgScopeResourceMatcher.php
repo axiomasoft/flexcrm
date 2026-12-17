@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgDepartmentScopePlanRepository;
 use stdClass;
 
@@ -12,16 +13,22 @@ final class OrgScopeResourceMatcher
 {
     public static function allows(array $claims, array $snapshot, array $grant, string $permission, ?object $resource): bool
     {
-        $scope = $grant['data_scope'] ?? 'none';
-        $condition = $grant['condition'] ?? [];
-        if (!self::supportsConditions($condition)) {
+        $condition = self::grantConditions($grant, $permission);
+        if ($condition === null) {
             return false;
         }
+        $scope = $grant['data_scope'];
+        $companies = match ($scope) {
+            'holding_subtree' => $snapshot['subtree_companies'] ?? [],
+            'holding_all' => $snapshot['visible_companies'] ?? [],
+            default => [$claims['company_id']],
+        };
         if ($resource instanceof stdClass && ($resource->collection ?? false) === true) {
             return $scope !== 'none' || ($condition['include_member_of_group'] ?? false) === true;
         }
         if ($resource === null) {
             return in_array($scope, ['company', 'holding_subtree', 'holding_all'], true)
+                && in_array($claims['company_id'], $companies, true)
                 && ($grant['stage_scope'] ?? []) === [] && $condition === [];
         }
         $actor = $claims['actor_id'];
@@ -35,11 +42,9 @@ final class OrgScopeResourceMatcher
             'company', 'holding_subtree', 'holding_all' => true,
             default => false,
         };
-        $companies = match ($scope) {
-            'holding_subtree' => $snapshot['subtree_companies'],
-            'holding_all' => $snapshot['visible_companies'],
-            default => [$claims['company_id']],
-        };
+        if ($companies === []) {
+            return false;
+        }
         $author = ($resource->author_id ?? null) === $actor;
         $editor = $resource->last_editor_identity_id ?? null;
         $allowed = in_array($resource->company_id ?? null, $companies, true) && $scoped;
@@ -55,6 +60,25 @@ final class OrgScopeResourceMatcher
                 || (is_string($editor) && TenantRefBridge::isUuidV7($editor) && $editor !== $actor))
             && (($condition['requires_ack'] ?? false) !== true || in_array($actor, $resource->acknowledged_by ?? [], true))
             && self::allowsStage($grant['stage_scope'] ?? [], $permission, $resource);
+    }
+
+    /** An absent scope cannot be promoted by an author or group exception. */
+    public static function grantConditions(array $grant, string $permission, bool $assignedObject = false): ?array
+    {
+        $scope = is_string($grant['data_scope'] ?? null) ? DataScope::tryFrom($grant['data_scope']) : null;
+        $condition = array_key_exists('condition', $grant) ? $grant['condition'] : [];
+        if ($scope === null || (!$assignedObject && $scope === DataScope::AssignedObject)
+            || (array_key_exists('effect', $grant) && $grant['effect'] !== 'allow')
+            || !is_array($condition) || !self::supportsConditions($condition)
+            || (array_key_exists('stage_scope', $grant) && !is_array($grant['stage_scope']))
+            || ($scope === DataScope::None && ($condition['include_member_of_group'] ?? false) !== true)) {
+            return null;
+        }
+        if ($scope === DataScope::None || !str_starts_with($permission, 'tsk.task.')) {
+            unset($condition['task_accept_author_or_perm']);
+        }
+
+        return $condition;
     }
 
     public static function supportsConditions(array $conditions): bool
@@ -99,6 +123,10 @@ final class OrgScopeResourceMatcher
     {
         if ($stages === []) {
             return true;
+        }
+        if (!is_string($resource->stage ?? null) || $resource->stage === ''
+            || (($stages['pipelines'] ?? []) !== [] && !is_string($resource->pipeline_id ?? null))) {
+            return false;
         }
         $rule = $stages['pipelines'][$resource->pipeline_id ?? ''] ?? $stages['default'] ?? [];
         $stage = $resource->stage ?? '';

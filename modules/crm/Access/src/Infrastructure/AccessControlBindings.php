@@ -25,6 +25,7 @@ use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer as FieldPolicyEnforcerA
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AzGuardCommandStoreAdapter;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AzGuardJointAuthorityWriteRoot;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\PreResolvedOrgScopeCompiler;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvider;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
@@ -65,6 +66,7 @@ final class AccessControlBindings
         $app->booted(static fn () => FlexCrmAccessPanelProvider::freezePanelsWithoutTenantScope($app));
 
         $app->scoped(FlexCrmAccessContext::class);
+        $app->scoped(PreResolvedOrgScopeCompiler::class);
         $app->scoped(AuthorityWriteRoot::class, AzGuardJointAuthorityWriteRoot::class);
         $app->bind(FieldPolicyEnforcerApi::class, FieldPolicyEnforcer::class);
         $app->bind(SearchFieldGuard::class, AntiOracleQueryAstGuard::class);

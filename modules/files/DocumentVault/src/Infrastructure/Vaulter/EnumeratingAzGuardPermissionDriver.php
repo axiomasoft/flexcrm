@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
+use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Vaulter\AzGuard\AzGuardPermissionDriver;
 use Vaulter\Drive\Access\ValueObjects\AccessScope;
@@ -21,6 +22,9 @@ final readonly class EnumeratingAzGuardPermissionDriver implements PermissionDri
     public function __construct(
         private AzGuardPermissionDriver $inner,
         private RequireProjectedSubjects $enumerator,
+        private FlexCrmDrivePermissionGuard $guard,
+        private SubjectDirectory $directory,
+        private FlexCrmVaulterTenantResolver $tenants,
     ) {}
 
     public function resolve(Subject $subject, Authorizable $actor, AccessScope $scope): ?Decision
@@ -30,7 +34,7 @@ final readonly class EnumeratingAzGuardPermissionDriver implements PermissionDri
 
     public function override(Authorizable $actor, AccessScope $scope): ?Effect
     {
-        return $this->inner->override($actor, $scope);
+        return $this->guard->admits($actor, $scope, $this->directory, $this->tenants) ? $this->inner->override($actor, $scope) : Effect::Deny;
     }
 
     /**
@@ -43,6 +47,6 @@ final readonly class EnumeratingAzGuardPermissionDriver implements PermissionDri
 
     public function canCreateIn(Authorizable $actor, AccessScope $scope): bool
     {
-        return $this->inner->canCreateIn($actor, $scope);
+        return $this->guard->admits($actor, $scope, $this->directory, $this->tenants) && $this->inner->canCreateIn($actor, $scope);
     }
 }

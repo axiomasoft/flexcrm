@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmNodeDeletionGuard;
+use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\AccountRoleReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\ConstructionObjectReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\CrmDealReference;
@@ -14,6 +14,7 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgUserRefer
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Vaulter\AzGuard\AzGuardPermissionDriver;
+use Vaulter\Contracts\Tenancy\ResolvesOwnerTenant;
 use Vaulter\Drive\Contracts\Access\PermissionDriver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionGuard;
 
@@ -37,9 +38,13 @@ final class FilesAclBindings
             ],
         ]);
 
+        $app->bind(ResolvesOwnerTenant::class, FlexCrmVaulterTenantResolver::class);
         $app->scoped(EnumeratingAzGuardPermissionDriver::class, static fn (Application $app) => new EnumeratingAzGuardPermissionDriver(
             $app->make(AzGuardPermissionDriver::class),
             $app->make(RequireProjectedSubjects::class),
+            $app->make(FlexCrmDrivePermissionGuard::class),
+            $app->make(SubjectDirectory::class),
+            $app->make(FlexCrmVaulterTenantResolver::class),
         ));
         $app->bind(PermissionDriver::class, EnumeratingAzGuardPermissionDriver::class);
         $app->bind(NodeDeletionGuard::class, FlexCrmNodeDeletionGuard::class);

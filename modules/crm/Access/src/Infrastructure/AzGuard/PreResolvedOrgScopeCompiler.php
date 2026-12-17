@@ -87,12 +87,15 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
     ): AccessPredicate {
         $claim = $this->context->claims();
         $permission = $request->permission()->local();
-        $grant = $this->context->snapshot()['permissions'][$permission] ?? [];
-        $condition = $grant['condition'] ?? [];
-        if (!OrgScopeResourceMatcher::supportsConditions($condition)) {
+        $snapshot = $this->context->snapshot();
+        $grant = $snapshot['permissions'][$permission] ?? [];
+        $condition = OrgScopeResourceMatcher::grantConditions($grant, $permission);
+        if (($grant['effect'] ?? null) !== 'allow' || $condition === null
+            || (($grant['data_scope'] ?? null) === 'holding_subtree' && empty($snapshot['subtree_companies']))
+            || (($grant['data_scope'] ?? null) === 'holding_all' && empty($snapshot['visible_companies']))) {
             return AccessPredicate::deny();
         }
-        $plan = $this->context->snapshot()['departments'][$permission] ?? ['ids' => [], 'roots' => [], 'tree' => false];
+        $plan = $snapshot['departments'][$permission] ?? ['ids' => [], 'roots' => [], 'tree' => false];
         $company = AccessPredicate::eq('company_id', $claim['company_id']);
         $actor = $claim['actor_id'];
         $own = AccessPredicate::eq(OrgScopeResourceMatcher::ownerField($condition), $actor);
@@ -101,10 +104,18 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
             'coassignee' => AccessPredicate::all($company, AccessPredicate::any($own, AccessPredicate::exists('coassignees', AccessPredicate::eq('user_id', $actor)))),
             'department', 'department_tree' => AccessPredicate::all($company, self::departments($plan['ids'], $plan['roots'], $plan['tree'])),
             'company' => $company,
-            'holding_subtree' => $this->companyPredicate($this->context->snapshot()['subtree_companies']),
-            'holding_all' => $this->companyPredicate($this->context->snapshot()['visible_companies']),
+            'holding_subtree' => $this->companyPredicate($snapshot['subtree_companies']),
+            'holding_all' => $this->companyPredicate($snapshot['visible_companies']),
             default => AccessPredicate::deny(),
         };
+        return AccessPredicate::all(
+            self::withConditions($scope, $company, $actor, $condition),
+            self::stagePredicate($grant['stage_scope'] ?? [], $permission),
+        );
+    }
+
+    public static function withConditions(AccessPredicate $scope, AccessPredicate $company, string $actor, array $condition): AccessPredicate
+    {
         if (($condition['include_member_of_group'] ?? false) === true) {
             $scope = AccessPredicate::any($scope, AccessPredicate::all($company, AccessPredicate::exists('groupMembers', AccessPredicate::eq('user_id', $actor))));
         }
@@ -125,7 +136,7 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
             $scope = AccessPredicate::all($scope, AccessPredicate::exists('acknowledgements', AccessPredicate::eq('user_id', $actor)));
         }
 
-        return AccessPredicate::all($scope, $this->stagePredicate($grant['stage_scope'] ?? [], $permission));
+        return $scope;
     }
 
     public function allows(array $grant, string $permission, ?object $resource): bool
@@ -142,7 +153,7 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
         };
     }
 
-    private function stagePredicate(array $stages, string $permission): AccessPredicate
+    public static function stagePredicate(array $stages, string $permission): AccessPredicate
     {
         if ($stages === []) {
             return AccessPredicate::pass();
@@ -159,7 +170,7 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
         }
         if (($stages['default']['visible_stages'] ?? []) !== []) {
             $defaults = AccessPredicate::in('stage', $stages['default']['visible_stages']);
-            $predicates[] = $pipelines === [] ? $defaults : AccessPredicate::all(AccessPredicate::not(AccessPredicate::in('pipeline_id', array_keys($pipelines))), $defaults);
+            $predicates[] = $pipelines === [] ? $defaults : AccessPredicate::all(AccessPredicate::notNull('pipeline_id'), AccessPredicate::not(AccessPredicate::in('pipeline_id', array_keys($pipelines))), $defaults);
         }
 
         return $predicates === [] ? AccessPredicate::deny() : AccessPredicate::any(...$predicates);

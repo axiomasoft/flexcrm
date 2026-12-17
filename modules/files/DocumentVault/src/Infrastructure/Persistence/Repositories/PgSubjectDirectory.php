@@ -5,15 +5,26 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
+use FlexCrm\Files\FilesDrivePrincipal;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 
 final readonly class PgSubjectDirectory implements SubjectDirectory
 {
-    public function __construct(private DatabaseManager $database) {}
+    public function __construct(private DatabaseManager $database, private Application $app) {}
 
     public function departments(string $company, string $user, string $activeRole): ?array
     {
-        $rows = AclReadConnection::active($this->database)->select(<<<'SQL'
+        // A projected role is not an assignment. The signed, request-bound proof
+        // is the only current source of user authority for this Files surface.
+        $principal = $this->app->bound('request') ? $this->app->make('request')->attributes->get(FilesDrivePrincipal::class) : null;
+        if (!$principal instanceof FilesDrivePrincipal || $principal->scope->scopeId !== $company
+            || $principal->scope->actorId !== $user || $principal->scope->activeRoleId !== $activeRole) {
+            return null;
+        }
+        $db = $this->database->connection('pgsql');
+        $principal->assertCurrent($db);
+        $rows = $db->select(<<<'SQL'
             SELECT DISTINCT departments.id
             FROM files.ref_org_users u
             JOIN files.ref_org_companies c ON c.company_id = u.company_id

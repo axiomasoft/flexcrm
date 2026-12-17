@@ -7,6 +7,9 @@ namespace FlexCrm\Tests\OfficeFiles\Feature\Tenancy;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
+use FlexChassis\Testing\PostgresAdmin;
+use FlexChassis\Testing\TestGuardConfig;
+use FlexChassis\Testing\TestResourceGuard;
 use FlexCrm\Files\FilesDriveAdmission;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
@@ -25,7 +28,7 @@ use Tenant\Enums\ContextKind;
 
 final class FilesDriveAdmissionTest extends TestCase
 {
-    public function testTwoKernelsAndLocalFenceBeforeCollectionRegistration(): void
+    public function testTwoKernelsAndLocalFenceBeforeCollectionRead(): void
     {
         $previous = Container::getInstance();
         $origin = getenv('FLEXCRM_CRM_WIRE_ORIGIN');
@@ -46,6 +49,17 @@ final class FilesDriveAdmissionTest extends TestCase
             ]));
         try {
             $fixture = json_decode(fgets($pipes[1]), true, flags: JSON_THROW_ON_ERROR);
+            $database = $fixture['database'];
+            $guard = TestGuardConfig::forPrefix('flexcrm');
+            $host = getenv('TEST_PGHOST');
+            self::assertIsString($host);
+            $guard->assertEnvironmentAndHost($host);
+            $port = filter_var(getenv('TEST_PGPORT'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+            self::assertIsInt($port);
+            $catalog = (new PostgresAdmin($host, (string) $port, getenv('TEST_PGMAINTENANCE_DB'),
+                getenv('TEST_PGUSERNAME'), getenv('TEST_PGPASSWORD') ?: ''))->catalog();
+            $owned = (new TestResourceGuard($guard, $catalog))->assertOwnedDestructiveTarget($database);
+            self::assertSame('account', $owned['kind']);
             putenv('FLEXCRM_CRM_WIRE_ORIGIN='.$fixture['origin']);
             putenv('FLEXCRM_CRM_WIRE_CA='.$fixture['mount'].'/ca.pem');
             $app = require dirname(__DIR__, 3).'/bootstrap/app.php';
@@ -53,9 +67,19 @@ final class FilesDriveAdmissionTest extends TestCase
             $kernel->bootstrap();
             $app['config']->set([
                 'runtime.tenant_binding' => $fixture['binding'], 'files.wire_key_directory' => $fixture['mount'],
-                'database.connections.pgsql.database' => $fixture['database'],
+                'database.connections.pgsql.url' => null,
+                'database.connections.pgsql.host' => $host,
+                'database.connections.pgsql.port' => $port,
+                'database.connections.pgsql.database' => $database,
             ]);
             $app['db']->purge('pgsql');
+            $identity = $app['db']->connection('pgsql')->getPdo()->query(<<<'SQL'
+                SELECT current_database() AS database_name, session_user AS runtime_role, oid
+                FROM pg_catalog.pg_database WHERE datname = current_database()
+                SQL)->fetch(\PDO::FETCH_ASSOC);
+            self::assertSame($database, $identity['database_name'] ?? null);
+            self::assertSame('office_files_runtime', $identity['runtime_role'] ?? null);
+            self::assertSame($owned['oid'], (int) ($identity['oid'] ?? 0));
             self::assertTrue($kernel->hasMiddleware(FilesDriveAdmission::class));
             $observed = [];
             $app['events']->listen(Routing::class, function (Routing $event) use ($app, &$observed, $fixture): void {
@@ -99,7 +123,11 @@ final class FilesDriveAdmissionTest extends TestCase
             self::assertSame(403, $kernel->handle($make('POST'))->getStatusCode());
             $request = $make();
             fwrite($pipes[0], "admit\n");
-            self::assertSame(404, $kernel->handle($request)->getStatusCode());
+            $response = $kernel->handle($request);
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame('application/json', $response->headers->get('Content-Type'));
+            self::assertSame(['data' => [], 'meta' => ['next_cursor' => null, 'per_page' => 1]],
+                json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR));
             $clean($request);
             self::assertCount(1, $observed);
             self::assertFalse($observed[0]->can(FilesDrivePrincipal::READ));

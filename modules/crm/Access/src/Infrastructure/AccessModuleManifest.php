@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure;
 
 use App\Tenancy\OrgScopeFacility;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Runtime\Operations\CompiledOperationSpec;
 use FlexChassis\Runtime\Operations\FieldProjectionHook;
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Actions\AssignRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\GrantEntityShareAction;
@@ -44,11 +46,13 @@ use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AccessScopeQueryFilter;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\ActorSubjectResolver;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\AdmittedClaimsExtractor;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AntiEscalationChangeParticipant;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AppSeatEntitlementRestriction;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\CompiledPermissionCatalogSource;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\EntityResourceScopeResolver;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\EpochFenceReadGuard;
+use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\ExplainTraceAfterHook;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FourEpochCacheKeySaltProvider;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgLtreeAssignmentScopeEvaluator;
@@ -67,6 +71,7 @@ use FlexCrm\Modules\Access\Infrastructure\Persistence\PgActiveRoleSessionReposit
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgAppSeatProjectionRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEntityFieldSearchIndexRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEpochFenceRepository;
+use FlexCrm\Modules\Access\Infrastructure\Repositories\PgActiveSessionSnapshotRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleAssignmentRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRolePresetLineageRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleRepository;
@@ -213,8 +218,9 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
             $c,
             $c->make(EpochFenceRepository::class),
         ));
-        $this->app->singleton(EpochFenceReadGuard::class, static fn (Application $c): EpochFenceReadGuard => new EpochFenceReadGuard(
+        $this->app->scoped(EpochFenceReadGuard::class, static fn (Application $c): EpochFenceReadGuard => new EpochFenceReadGuard(
             $c->make(EpochFenceRepository::class),
+            admittedScopeResolver: static fn (string $account): ?array => self::admittedScope($c, $account),
         ));
         $this->app->singleton(AccessScopeQueryFilter::class);
         $this->app->singleton(Tx0GuardBeforeHook::class, static fn (Application $c): Tx0GuardBeforeHook => new Tx0GuardBeforeHook(
@@ -588,5 +594,45 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
     public function placements(): array
     {
         return [];
+    }
+
+    /** @return array{actor_id:string, identity:string, revision:string}|null */
+    private static function admittedScope(Application $app, string $account): ?array
+    {
+        if (!$app->bound(OrgScopeFacility::ACTIVE) || !$app->bound('request')) {
+            return null;
+        }
+        try {
+            $claims = $app->make(AdmittedClaimsExtractor::class)->extract(FlexCrmAccessContext::class.'.delegation');
+            if ($claims['account_id'] !== $account) {
+                return null;
+            }
+            $database = $app->make(ScopedDatabasePort::class);
+            if (!$database->isActive()) {
+                return null;
+            }
+            $scope = $database->scope();
+            if (!$scope->verifyBinding || $scope->binding === null || $scope->accountId !== $account
+                || $scope->scopeId !== $claims['company_id'] || $scope->actorId !== $claims['actor_id']
+                || $scope->activeRoleId !== $claims['active_role_id'] || $scope->scopeMode->isSystem()
+                || $database->connection() !== $app->make(TenantDynamicConnectionResolver::class)->connection()) {
+                return null;
+            }
+            $versions = $app->make(PgActiveSessionSnapshotRepository::class)->fetchVersionHeader(
+                $database->connection(), $claims, $claims['policy_epoch'],
+            )['versions'];
+        } catch (WireError) {
+            return null;
+        }
+
+        return [
+            'actor_id' => $claims['actor_id'],
+            'identity' => hash('sha256', json_encode([
+                $scope->binding->identityKey(), $scope->scopeId, $scope->scopeMode->value,
+                $scope->actorId, $scope->activeRoleId, $claims['principal_type'], $claims['principal_id'],
+                $versions['session_id'], $versions['assignment_id'],
+            ], JSON_THROW_ON_ERROR)),
+            'revision' => hash('sha256', json_encode($versions, JSON_THROW_ON_ERROR)),
+        ];
     }
 }

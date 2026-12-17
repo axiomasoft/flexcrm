@@ -30,21 +30,28 @@ final readonly class AccessScopeQueryFilter implements FiltersAccessQueries
         }
 
         $fields = $contribution->fields();
-        $scopeRaw = is_string($fields['data_scope'] ?? null) ? $fields['data_scope'] : DataScope::None->value;
-        $scope = DataScope::tryFrom($scopeRaw);
-        if ($scope === null || $scope === DataScope::None) {
+        $condition = OrgScopeResourceMatcher::grantConditions($fields, $request->permission()->local(), assignedObject: true);
+        if ($condition === null) {
             return AccessPredicate::deny();
         }
+        $scope = DataScope::from($fields['data_scope']);
 
         $actorId = $request->subject()->id();
         $companyId = $this->resolveCompanyId($fields, $context);
         $visibleCompanyIds = $this->extractStringList($fields['visible_company_ids'] ?? null);
         $subtreeCompanyIds = $this->extractStringList($fields['subtree_company_ids'] ?? null);
+        if (array_key_exists('visible_company_ids', $fields)) {
+            $subtreeCompanyIds = array_values(array_intersect($subtreeCompanyIds, $visibleCompanyIds));
+        }
         $departmentIds = $this->extractStringList($fields['department_ids'] ?? null);
         $resourceIds = $this->extractStringList($fields['assigned_resource_ids'] ?? null);
+        if (($scope === DataScope::HoldingSubtree && $subtreeCompanyIds === [])
+            || ($scope === DataScope::HoldingAll && $visibleCompanyIds === [])) {
+            return AccessPredicate::deny();
+        }
         $ownerColumn = is_string($fields['owner_column'] ?? null) && $fields['owner_column'] !== ''
             ? $fields['owner_column']
-            : 'owner_id';
+            : OrgScopeResourceMatcher::ownerField($condition);
 
         $companyGuard = $companyId !== null
             ? AccessPredicate::all(AccessPredicate::notNull('company_id'), AccessPredicate::eq('company_id', $companyId))
@@ -52,7 +59,7 @@ final readonly class AccessScopeQueryFilter implements FiltersAccessQueries
 
         $scopePredicate = match ($scope) {
             DataScope::HoldingAll => $this->inColumnPredicate('company_id', $visibleCompanyIds),
-            DataScope::HoldingSubtree => $this->inColumnPredicate('company_id', $subtreeCompanyIds !== [] ? $subtreeCompanyIds : $visibleCompanyIds),
+            DataScope::HoldingSubtree => $this->inColumnPredicate('company_id', $subtreeCompanyIds),
             DataScope::Company => $companyGuard,
             DataScope::DepartmentTree, DataScope::Department => AccessPredicate::all(
                 $companyGuard,
@@ -77,9 +84,11 @@ final readonly class AccessScopeQueryFilter implements FiltersAccessQueries
             DataScope::None => AccessPredicate::deny(),
         };
 
-        $stagePredicate = $this->stagePredicate($fields);
-
-        return AccessPredicate::all($scopePredicate, $stagePredicate);
+        return AccessPredicate::all(
+            PreResolvedOrgScopeCompiler::withConditions($scopePredicate, $companyGuard, $actorId, $condition),
+            PreResolvedOrgScopeCompiler::stagePredicate($fields['stage_scope'] ?? [], $request->permission()->local()),
+            $this->stagePredicate($fields),
+        );
     }
 
     /**
@@ -147,15 +156,16 @@ final readonly class AccessScopeQueryFilter implements FiltersAccessQueries
      */
     private function extractStringList(mixed $raw): array
     {
-        if (!is_array($raw)) {
+        if (!is_array($raw) || !array_is_list($raw)) {
             return [];
         }
 
         $out = [];
         foreach ($raw as $item) {
-            if (is_string($item) && $item !== '') {
-                $out[] = $item;
+            if (!is_string($item) || $item === '') {
+                return [];
             }
+            $out[] = $item;
         }
 
         return array_values(array_unique($out));

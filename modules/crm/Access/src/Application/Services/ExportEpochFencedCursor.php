@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Access\Application\Services;
 use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
@@ -127,57 +128,61 @@ final readonly class ExportEpochFencedCursor
             ];
 
             try {
-                // Short read-only Tx1 per 500-row page: SET LOCAL flexcrm.* + verify_epoch_fence_v1 + fetch page.
                 $page = $runner(
                     $txContext,
-                    function () use (
-                        $authz,
-                        $sessionId,
-                        $pageFetcher,
-                        $cursor,
-                        $pageSize,
-                        $pageNumber,
-                    ): array {
-                        $verification = $this->epochFenceRepository->verifyEpochFence(
-                            accountId: $authz->accountId,
-                            companyId: $authz->companyId,
-                            actorId: $authz->actorId,
-                            activeRoleId: $authz->activeRoleId,
-                            revEpoch: $authz->epochs->revEpoch,
-                            policyEpoch: $authz->epochs->policyEpoch,
-                            roleEpoch: $authz->epochs->roleEpoch,
-                            appSeatEpoch: $authz->epochs->appSeatEpoch,
-                            sessionId: $sessionId,
-                        );
-
-                        if ($verification['matched'] !== true) {
-                            $staleDimension = $verification['stale_dimension'] ?? 'epoch_mismatch';
-
-                            throw new DomainProblem(
-                                category: ProblemCategory::Conflict,
-                                errorCode: 'access.epoch_fence_stale',
-                                detail: sprintf(
-                                    'Export aborted on page %d because authorization epoch changed (%s).',
-                                    $pageNumber,
-                                    $staleDimension,
-                                ),
-                                context: [
-                                    'aborted_at_page' => $pageNumber,
-                                    'stale_dimension' => $staleDimension,
-                                    'actual_rev' => $verification['actual_rev'],
-                                    'actual_policy' => $verification['actual_policy'],
-                                    'actual_role' => $verification['actual_role'],
-                                    'actual_app_seat' => $verification['actual_app_seat'],
-                                ],
-                                retryable: true,
-                            );
+                    function () use ($authz, $sessionId, $pageFetcher, $cursor, $pageSize, $pageNumber): array {
+                        $this->assertCurrent($authz, $sessionId, $pageNumber);
+                        $page = $pageFetcher($cursor, $pageSize);
+                        $this->assertCurrent($authz, $sessionId, $pageNumber);
+                        if (count($page['rows']) > $pageSize) {
+                            throw new LogicException('Export fetch exceeded its page size.');
                         }
 
-                        return $pageFetcher($cursor, $pageSize);
+                        return $page;
                     },
                 );
-            } catch (DomainProblem $problem) {
-                if ($problem->errorCode === 'access.epoch_fence_stale') {
+                $rawRows = $page['rows'];
+                $nextCursor = $page['next_cursor'];
+
+                if ($rawRows === []) {
+                    break;
+                }
+
+                $sanitizedRows = [];
+                foreach ($rawRows as $row) {
+                    $sanitizedRows[] = $this->fieldPolicyEnforcer->sanitizeRecord(
+                        entityType: $entityType,
+                        record: $row,
+                        policy: $flsPolicy,
+                        isExportContext: true,
+                    );
+                }
+
+                // Strictly outside Tx1 (S04): stream sanitized rows to temporary export file/buffer.
+                $pageSink($sanitizedRows, $pageNumber);
+                $pagesProcessed++;
+                $rowsExported += count($sanitizedRows);
+
+                if ($nextCursor === null || $nextCursor === '') {
+                    // The last sink may have taken arbitrarily long. Fence publication separately.
+                    $runner($txContext, function () use ($authz, $sessionId, $pageNumber): array {
+                        $this->assertCurrent($authz, $sessionId, $pageNumber);
+
+                        return ['rows' => [], 'next_cursor' => null];
+                    });
+                }
+            } catch (DomainProblem|WireError $problem) {
+                // The authorization pipeline can reject a withdrawn assignment before Tx1 calls its reader.
+                if ($problem instanceof WireError && in_array($problem->errorCode, ['role_inactive', 'authorization_stale_revoked'], true)) {
+                    $problem = new DomainProblem(
+                        category: ProblemCategory::Conflict,
+                        errorCode: 'access.epoch_fence_stale',
+                        detail: 'The prepared export authorization is no longer current.',
+                        context: ['aborted_at_page' => $pageNumber, 'stale_dimension' => 'assignment'],
+                        retryable: true,
+                    );
+                }
+                if ($problem instanceof DomainProblem && $problem->errorCode === 'access.epoch_fence_stale') {
                     // Strictly outside Tx1 (S04): unlink temp export file and record audit event.
                     $cleanupTempFile();
 
@@ -216,28 +221,6 @@ final readonly class ExportEpochFencedCursor
                 throw $problem;
             }
 
-            $rawRows = $page['rows'];
-            $nextCursor = $page['next_cursor'];
-
-            if ($rawRows === []) {
-                break;
-            }
-
-            $sanitizedRows = [];
-            foreach ($rawRows as $row) {
-                $sanitizedRows[] = $this->fieldPolicyEnforcer->sanitizeRecord(
-                    entityType: $entityType,
-                    record: $row,
-                    policy: $flsPolicy,
-                    isExportContext: true,
-                );
-            }
-
-            // Strictly outside Tx1 (S04): stream sanitized rows to temporary export file/buffer.
-            $pageSink($sanitizedRows, $pageNumber);
-            $pagesProcessed++;
-            $rowsExported += count($sanitizedRows);
-
             if ($nextCursor === null || $nextCursor === '') {
                 break;
             }
@@ -251,5 +234,43 @@ final readonly class ExportEpochFencedCursor
             'pages_processed' => $pagesProcessed,
             'rows_exported' => $rowsExported,
         ];
+    }
+
+    private function assertCurrent(AuthzContextToken $authz, ?string $sessionId, int $pageNumber): void
+    {
+        $verification = $this->epochFenceRepository->verifyEpochFence(
+            accountId: $authz->accountId,
+            companyId: $authz->companyId,
+            actorId: $authz->actorId,
+            activeRoleId: $authz->activeRoleId,
+            revEpoch: $authz->epochs->revEpoch,
+            policyEpoch: $authz->epochs->policyEpoch,
+            roleEpoch: $authz->epochs->roleEpoch,
+            appSeatEpoch: $authz->epochs->appSeatEpoch,
+            sessionId: $sessionId,
+        );
+
+        if (($verification['matched'] ?? false) !== true || $authz->expiresAt <= time()) {
+            $staleDimension = $authz->expiresAt <= time() ? 'expired' : ($verification['stale_dimension'] ?? 'epoch_mismatch');
+
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'access.epoch_fence_stale',
+                detail: sprintf(
+                    'Export aborted on page %d because authorization epoch changed (%s).',
+                    $pageNumber,
+                    $staleDimension,
+                ),
+                context: [
+                    'aborted_at_page' => $pageNumber,
+                    'stale_dimension' => $staleDimension,
+                    'actual_rev' => $verification['actual_rev'] ?? null,
+                    'actual_policy' => $verification['actual_policy'] ?? null,
+                    'actual_role' => $verification['actual_role'] ?? null,
+                    'actual_app_seat' => $verification['actual_app_seat'] ?? null,
+                ],
+                retryable: true,
+            );
+        }
     }
 }

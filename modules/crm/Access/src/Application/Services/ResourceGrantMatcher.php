@@ -9,6 +9,7 @@ use FlexCrm\Modules\Access\Application\AccessExplainService;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
+use FlexCrm\Modules\Access\Domain\DataScope;
 use stdClass;
 
 final class ResourceGrantMatcher
@@ -32,8 +33,7 @@ final class ResourceGrantMatcher
         if (!$active) {
             return 'active_role_mismatch';
         }
-        $groupFallback = ($grant['condition']['include_member_of_group'] ?? false) === true;
-        if ($grant === null || $grant['effect'] !== 'allow' || ($grant['data_scope'] === 'none' && !$groupFallback)) {
+        if ($grant === null || ($grant['effect'] ?? null) !== 'allow' || !self::supportedScope($grant)) {
             return 'rbac_denied';
         }
         $field = $check['field'] ?? null;
@@ -125,6 +125,14 @@ final class ResourceGrantMatcher
         }
     }
 
+    private static function supportedScope(array $grant): bool
+    {
+        $scope = is_string($grant['data_scope'] ?? null) ? DataScope::tryFrom($grant['data_scope']) : null;
+
+        return $scope !== null && $scope !== DataScope::AssignedObject
+            && ($scope !== DataScope::None || ($grant['condition']['include_member_of_group'] ?? false) === true);
+    }
+
     public static function withinGrant(
         AccessEvaluationContext $claims,
         object $resource,
@@ -134,6 +142,12 @@ final class ResourceGrantMatcher
         array $visible,
         array $groups,
     ): bool {
+        if (!self::supportedScope($grant) || ($grant['effect'] ?? 'allow') !== 'allow'
+            || !is_array($grant['condition'] ?? null) || !is_array($grant['stage_scope'] ?? null)
+            || ($grant['data_scope'] === 'holding_subtree' && $subtree === [])
+            || ($grant['data_scope'] === 'holding_all' && $visible === [])) {
+            return false;
+        }
         $condition = $grant['condition'];
         if (array_diff_key($condition, array_flip([
             'dept_membership_filter', 'tree_from_all_memberships',
@@ -158,7 +172,7 @@ final class ResourceGrantMatcher
             || ($task && in_array($grant['action'], ['submit', 'complete'], true) && !$own)) {
             return false;
         }
-        if ($sameCompany && (($condition['task_accept_author_or_perm'] ?? false) === true && $task && $author
+        if ($sameCompany && (($grant['data_scope'] !== 'none' && ($condition['task_accept_author_or_perm'] ?? false) === true && $task && $author)
             || ($condition['include_member_of_group'] ?? false) === true && in_array($resource->group_id ?? null, $groups, true))) {
             return true;
         }

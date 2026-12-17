@@ -73,7 +73,7 @@ final readonly class FlexCrmDrivePermissionGuard
                 usesPrincipalGroupUrn: false,
             ),
             self::PROFILE_PROJECT => new DriveProfile(
-                enabled: true,
+                enabled: false,
                 profileCode: self::PROFILE_PROJECT,
                 defaultSubfolders: self::PROJECT_DEFAULT_SUBFOLDERS,
                 usesPrincipalGroupUrn: true,
@@ -118,9 +118,10 @@ final readonly class FlexCrmDrivePermissionGuard
     public function assertCanReadNode(array $node, OperationContext $ctx, ?array $drive = null, string $ability = 'view'): void
     {
         $this->assertTenantBinding($node, $ctx);
-        $merged = $drive !== null ? ['drive_profile' => $drive['drive_profile'] ?? ($node['drive_profile'] ?? self::PROFILE_ENTITY)] + $node : $node;
+        $merged = $drive !== null ? ['drive_profile' => $drive['drive_profile'] ?? $drive['profile'] ?? $node['drive_profile'] ?? $node['profile'] ?? self::PROFILE_ENTITY] + $node : $node;
 
         if ($drive !== null) {
+            $this->assertTenantBinding($drive, $ctx);
             $this->assertPersonalDriveIsolation($drive, $ctx, $node['linked_entity_type'] ?? null);
         }
 
@@ -338,6 +339,9 @@ final readonly class FlexCrmDrivePermissionGuard
      */
     public function assertTenantBinding(array $record, OperationContext $ctx): void
     {
+        if ($this->isProject($record)) {
+            throw DocumentVaultProblems::fromCode('access_denied', 403, detail: 'Project access requires a project authority.');
+        }
         $recordAccount = isset($record['account_id']) ? strtolower((string) $record['account_id']) : null;
         if ($recordAccount !== null && $recordAccount !== strtolower($ctx->accountId->value)) {
             throw DocumentVaultProblems::fromCode('tenant_mismatch', 403, detail: 'Account binding mismatch.');
@@ -365,7 +369,7 @@ final readonly class FlexCrmDrivePermissionGuard
             return false;
         }
 
-        if (($node['trashed_at'] ?? null) !== null) {
+        if ($this->isProject($node) || ($node['trashed_at'] ?? null) !== null) {
             return false;
         }
 
@@ -383,38 +387,43 @@ final readonly class FlexCrmDrivePermissionGuard
             }
         }
 
-        if (($node['is_shortcut'] ?? false) === true && isset($node['crm_allowed_actions']) && is_array($node['crm_allowed_actions'])) {
-            if (! in_array($ability, $node['crm_allowed_actions'], true)) {
+        if (($node['is_shortcut'] ?? false) === true) {
+            if (!is_array($node['crm_allowed_actions'] ?? null) || !in_array($ability, $node['crm_allowed_actions'], true)) {
                 return false;
             }
         }
 
-        if (isset($node['readable_by']) && is_array($node['readable_by'])) {
+        if (array_key_exists('readable_by', $node)) {
+            if (!is_array($node['readable_by']) || !array_all($node['readable_by'], 'is_string')) {
+                return false;
+            }
             if (array_intersect($principalKeys, $node['readable_by']) === []
                 && ! in_array(strtolower($ctx->actorUserId->value), array_map('strtolower', $node['readable_by']), true)) {
                 return false;
             }
         }
 
-        if (isset($node['allowed_actions']) && is_array($node['allowed_actions'])) {
-            return in_array($ability, $node['allowed_actions'], true);
+        if (array_key_exists('allowed_actions', $node)) {
+            return is_array($node['allowed_actions']) && in_array($ability, $node['allowed_actions'], true);
         }
 
         return true;
     }
 
-    private function isCompanyVisible(string $companyId, OperationContext $ctx): bool
+    private function isProject(array $record): bool
     {
-        if ($ctx->companyMode === 'system') {
-            return true;
-        }
-
-        foreach ($ctx->visibleCompanyIds as $visible) {
-            if (strtolower($visible) === $companyId) {
+        foreach (['drive_profile', 'profile', 'owner_type', 'entity_type'] as $key) {
+            if (in_array(strtolower(trim((string) ($record[$key] ?? ''))), ['project', self::PROFILE_PROJECT], true)) {
                 return true;
             }
         }
 
-        return $ctx->activeCompanyId !== null && strtolower($ctx->activeCompanyId->value) === $companyId;
+        return isset($record['project_id']);
+    }
+
+    private function isCompanyVisible(string $companyId, OperationContext $ctx): bool
+    {
+        return $ctx->activeCompanyId !== null && strtolower($ctx->activeCompanyId->value) === $companyId
+            && in_array($companyId, $ctx->visibleCompanyIds, true);
     }
 }

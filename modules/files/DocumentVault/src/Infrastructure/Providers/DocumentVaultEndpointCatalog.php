@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 
+use FlexChassis\Kernel\Identifiers\UuidV7 as OperationId;
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
@@ -16,6 +17,8 @@ use FlexCrm\Modules\DocumentVault\Application\Dtos\IssueDownloadGrantInput;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesDriveIndexController;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnforceAppSeat;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use FlexCrm\Modules\DocumentVault\Presentation\Streaming\FilesStreamingRoutes;
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -25,12 +28,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 final class DocumentVaultEndpointCatalog
 {
     public static function register(Router $router, Application $app): void
     {
         FilesStreamingRoutes::register($router);
+        $router->get('api/v1/drives', FilesDriveIndexController::class)
+            ->middleware([FilesHttpBoundary::class, RequireFilesScope::class]);
 
         $specs = [
             ['method' => 'GET', 'path' => '/{node}/stream', 'handler' => IssueDownloadGrantAction::class, 'input' => IssueDownloadGrantInput::class, 'operation_id' => 'files.download.issue_grant', 'where_uuid' => ['node']],
@@ -76,6 +82,12 @@ final class DocumentVaultEndpointCatalog
     {
         return static function (Request $request, array $spec) use ($app): OperationContext {
             [$scope, $actor] = RequireFilesScope::resolve($request);
+            $epoch = $request->attributes->get('flexcrm.policy_epoch');
+            if (!is_int($epoch) || $epoch < 1 || !$scope->verifyBinding || $scope->binding === null
+                || $scope->scopeId === null || $scope->visibleScopeIds !== [$scope->scopeId]) {
+                throw new AccessDeniedHttpException();
+            }
+            EnforceAppSeat::assertAuthorized($request);
             $uploadLength = null;
             if ($spec['operation_id'] === 'files.uploads.tus.create') {
                 $rawLength = $request->headers->get('Upload-Length');
@@ -94,19 +106,18 @@ final class DocumentVaultEndpointCatalog
             ));
 
             $key = $request->header('Idempotency-Key');
-            $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
 
             return new OperationContext(
                 accountId: UuidV7::fromString($scope->accountId),
-                activeCompanyId: UuidV7::fromString($scope->scopeId ?? (string) $zero),
+                activeCompanyId: UuidV7::fromString($scope->scopeId),
                 companyMode: 'company',
-                visibleCompanyIds: [],
-                actorUserId: UuidV7::fromString($scope->actorId ?? (string) $zero),
+                visibleCompanyIds: $scope->visibleScopeIds,
+                actorUserId: UuidV7::fromString($scope->actorId),
                 activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
                 orgScopeLtree: null,
-                licensedAppSlots: [],
-                policyEpoch: 1,
-                operationId: $zero,
+                licensedAppSlots: $request->attributes->get(EnforceAppSeat::ATTR_LICENSED_SLOTS),
+                policyEpoch: $epoch,
+                operationId: UuidV7::fromString(OperationId::generate()),
                 idempotencyKey: is_string($key) && $key !== '' ? $key : null,
                 traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
                 deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,

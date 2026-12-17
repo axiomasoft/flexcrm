@@ -10,7 +10,7 @@ paths:
       operationId: listDrives
       x-acl:
         permissions:
-        - files.drive.view
+        - files.objects.read
         active_role_required: true
         scope: company
         schema: files
@@ -25,18 +25,41 @@ paths:
             application/json:
               schema:
                 type: object
-                additionalProperties: true
+                additionalProperties: false
+                required: [data, meta]
                 properties:
                   data:
                     type: array
-                    items: {type: object}
-                required:
-                - data
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, profile, status]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        profile: {type: string}
+                        status: {type: string}
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    required: [next_cursor, per_page]
+                    properties:
+                      next_cursor: {type: [string, 'null'], maxLength: 2048}
+                      per_page: {type: integer, minimum: 1, maximum: 200}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
       parameters:
+      - name: FlexCrm-Company-Id
+        in: header
+        required: true
+        schema: {type: string, format: uuid}
+      - name: FlexCrm-Active-Role
+        in: header
+        required: true
+        schema: {type: string, format: uuid}
       - name: cursor
+        description: Opaque continuation for the same workspace and page size. Restart at page one on 422.
         in: query
         required: false
         schema: {type: string, maxLength: 2048}

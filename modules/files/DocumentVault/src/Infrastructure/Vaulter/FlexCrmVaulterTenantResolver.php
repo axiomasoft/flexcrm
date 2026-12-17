@@ -5,21 +5,69 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgCompanyReference;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgDepartmentReference;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgUserReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\AclReadConnection;
 use Illuminate\Database\DatabaseManager;
-use LogicException;
+use Illuminate\Database\Eloquent\Model;
+use Vaulter\Contracts\Tenancy\ResolvesOwnerTenant;
 use Vaulter\Contracts\Tenancy\TenantResolver;
 
-final readonly class FlexCrmVaulterTenantResolver implements TenantResolver
+final readonly class FlexCrmVaulterTenantResolver implements TenantResolver, ResolvesOwnerTenant
 {
     public function __construct(private TenantSqlGuard $guard, private DatabaseManager $database) {}
 
     public function current(): ?string
     {
-        try {
-            return $this->guard->context(AclReadConnection::active($this->database))->scopeId;
-        } catch (LogicException) {
+        $scope = $this->guard->activeContextOrNull(AclReadConnection::active($this->database));
+        if ($scope === null || !$scope->verifyBinding || $scope->binding === null || $scope->scopeMode->isSystem()
+            || $scope->scopeGucNoun !== 'company' || ($scope->extensionGucs['vaulter.tenant_id'] ?? null) !== $scope->scopeId
+            || !in_array($scope->scopeId, $scope->visibleScopeIds, true)) {
             return null;
         }
+
+        return $scope->scopeId;
+    }
+
+    public function tenantOf(Model $owner): ?string
+    {
+        $company = $this->current();
+        if ($company === null || !$owner->exists || $owner->getConnectionName() !== 'pgsql'
+            || !in_array($owner::class, [OrgCompanyReference::class, OrgDepartmentReference::class, OrgUserReference::class], true)
+            || $owner->getRawOriginal('company_id') !== $company || $owner->getAttribute('company_id') !== $company
+            || !is_string($owner->getKey()) || $owner->getKey() !== $owner->getRawOriginal('id')) {
+            return null;
+        }
+
+        return $this->owns($owner::class, $owner->getKey(), $company) ? $company : null;
+    }
+
+    public function admitsDrive(string $profile, string $ownerType, string $ownerId, string $actor): bool
+    {
+        $company = $this->current();
+        $model = match ([$profile, $ownerType]) {
+            ['company', 'org_company'] => $ownerId === $company ? OrgCompanyReference::class : null,
+            ['department', 'org_department'] => OrgDepartmentReference::class,
+            ['personal', 'org_user'] => $ownerId === $actor ? OrgUserReference::class : null,
+            default => null,
+        };
+
+        return $model !== null && $company !== null && $this->owns($model, $ownerId, $company);
+    }
+
+    /** @param class-string<Model> $model */
+    private function owns(string $model, string $id, string $company): bool
+    {
+        $db = AclReadConnection::active($this->database);
+        if ($db !== $this->database->connection('pgsql')) {
+            return false;
+        }
+        $query = $model::on('pgsql')->useWritePdo()->whereKey($id)->where('company_id', $company);
+        if ($model === OrgUserReference::class) {
+            $query->where('is_active', true);
+        }
+
+        return $query->exists();
     }
 }
