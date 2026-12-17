@@ -2722,6 +2722,14 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/EnumeratingAzGuardPermissionDriver.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/tests/Integration/DocumentAclAndHold/ListAccessibleNodesVsAccessResolverPropertyTest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Persistence/Repositories/PgSubjectDirectory.php"
       },
       {
