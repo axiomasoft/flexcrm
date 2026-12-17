@@ -410,6 +410,9 @@
     "state": "active",
     "base": "87221ac86926df9cff30747e15b09a792c24010a",
     "branch": "crm-func/F1.27",
-    "note": "Границы Astra подтверждены. Общий прогон 714 тестов, 133 ошибки или отказа, из них 117 красных в обеих прежних матрицах. Исправляем 16 подтверждённых в оргструктуре, остальные причины в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/phase-acceptance/phase-01-c87ce018/triage/."
+    "note": "Единственное ревью координатора. Сравнение списка функций остаётся точным. Ed25519 fixture и AOT совпадают с принятым MemberLifecycleTest, изменения ограничены двумя тестами.",
+    "review_group": [
+      "F1.27"
+    ]
   }
 }
