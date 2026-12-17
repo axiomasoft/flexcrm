@@ -199,6 +199,15 @@
     "state": "active",
     "base": "403c264ace6ec53e100a59a3ca74bee082302c42",
     "branch": "crm-func/F1.20",
-    "note": "Astra одобрил узкий host DDL, exact_leaf с одним пулом и проверку совместимости с записью 6ced и чтением 2ca. Доказательство F1.19/schema-review.md, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.20."
+    "note": "Astra одобрил узкий host DDL, exact_leaf с одним пулом и проверку совместимости с записью 6ced и чтением 2ca. Доказательство F1.19/schema-review.md, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.20.",
+    "review_group": [
+      "F1.20"
+    ]
+  },
+  "F1.9": {
+    "state": "active",
+    "base": "44c667568007972e2e7b590ec3e8d9754610aab1",
+    "branch": "crm-func/F1.9",
+    "note": "После принятой F1.2, адресно cellTransport, поздний switch и маршрутизация 404 без fallback. Приёмка §6 на точном SHA local/product. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.9."
   }
 }
