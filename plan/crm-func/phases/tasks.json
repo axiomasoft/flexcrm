@@ -14,6 +14,10 @@
       "tasks-chat",
       "drive-home"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Access",
     "baseline": "OfficeRuntime включается только в local при заданном DEV_WORKSPACE_DB_PASSWORD. Регистрация снята в двух режимах. Осталась проверка прав и фактического чтения на нескольких аккаунтах.",
     "migrationSources": [
@@ -58,6 +62,10 @@
       "projects-tasks",
       "drive-actions"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Tasks",
     "baseline": "На чистом PG19 получены каталог и 104+18 миграций. Обе projects физические. Проверены Git tree pins. Осталось сравнение на утверждённом N−1 и проверка живой связи двух project ID.",
     "migrationSources": [
@@ -107,6 +115,10 @@
       "tasks-home",
       "crm-home"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Organization",
     "baseline": "Есть серия повторных открытий TaskPanel в Chromium на статических ответах. Числа для набора из одной задачи нельзя переносить на промышленную выборку.",
     "migrationSources": [
@@ -150,6 +162,10 @@
       "tasks-home",
       "documents-grid"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "medium"
+    },
     "owner": "Контур Organization",
     "baseline": "В проекте есть 14 обёрток Fx и явные экспорты Naive. Нужны композиции заголовка, вида, состояния и выбора поверх текущего провайдера.",
     "migrationSources": [],
@@ -235,6 +251,10 @@
       "calendar-sources",
       "tasks-chat"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Organization",
     "baseline": "Стек, guard, useDraft и useListRoute работают для задач и проектов. Не хватает общего перехода между предметами и очистки подписок по эпохе.",
     "migrationSources": [
@@ -341,6 +361,10 @@
       "company-team",
       "company-exit"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Organization",
     "baseline": "Действуют Organization, маршруты отделов и TeamAccess. Нужны ленивое дерево и предпросмотр последствий до перемещения.",
     "migrationSources": [
@@ -485,6 +509,10 @@
       "company-matrix",
       "projects-rights"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Access",
     "baseline": "Назначение, отзыв и explain уже зарегистрированы. Расширить объяснение на конкретный объект и поле, добавить preview, повторно использовать AssignmentController.",
     "migrationSources": [
@@ -598,6 +626,10 @@
       "messenger-chat",
       "tasks-chat"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "medium"
+    },
     "owner": "Пакет chatom",
     "baseline": "MessageInput имеет внутренний текст и typing, у потребителя есть useDraft. Не хватает внешнего адаптера текста и защиты от позднего результата после смены канала.",
     "migrationSources": [
@@ -672,6 +704,10 @@
       "drive-history",
       "documents-grid"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Пакет vaulter",
     "baseline": "VaulterNodeList принимает selectedId. Добавить контролируемый набор, клавиатуру и наследование темы, сохранить старые события.",
     "migrationSources": [
@@ -811,6 +847,10 @@
       "drive-home",
       "documents-editor"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "medium"
+    },
     "owner": "Контур Messenger",
     "baseline": "В frontend подключены Vaulter и Themeply. Vue-экспорт Chatom ещё не импортирован клиентом, версии локальных checkout отличаются от пинов.",
     "migrationSources": [
@@ -909,6 +949,10 @@
       "boards-home",
       "documents-editor"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Пакет vaulter-collaboration",
     "baseline": "DocumentTypeRegistry уже расширяем. В Collaboration и Hub штатная проекция документа привязана к встроенным типам.",
     "migrationSources": [
@@ -1039,6 +1083,10 @@
       "projects-card",
       "drive-home"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Organization",
     "baseline": "ApiTransport различает mock/live и имеет необязательный workspace. Реестр типизированных операций ячеек ещё не выделен.",
     "migrationSources": [
@@ -1144,6 +1192,10 @@
       "company-add",
       "company-team"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Organization",
     "baseline": "IssueInvitationAction, AcceptInvitationAction и RemoveMemberAction существуют. Объединить их результаты в профиле сотрудника и показать прекращение доступа.",
     "migrationSources": [
@@ -1314,6 +1366,10 @@
     ],
     "file": "phases/phase-01-foundation/F1.11.md",
     "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "CRM",
     "baseline": "Общая очередь integration не разделяет захват по ячейкам. Нужна адресная доставка и сверка неопределённых операций CRM.",
     "migrationSources": [
@@ -1431,6 +1487,10 @@
       "projects-rights",
       "drive-share"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "Контур Access",
     "baseline": "Компания уже задаёт рабочее пространство. Сравнить решения Tenant, AzGuard, доменных сервисов и Vaulter под действующими полномочиями.",
     "migrationSources": [
@@ -1584,6 +1644,10 @@
       "messenger-panel",
       "messenger-attach"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Messenger",
     "baseline": "Conversation отображает историю через Workspace. У Messenger есть отдельные comms и discussions. Встроить ChatProvider через один адаптер.",
     "migrationSources": [
@@ -1759,6 +1823,10 @@
       "projects-card",
       "projects-tasks"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "Контур Projects",
     "baseline": "Projects создаёт пространство и меняет состав. Tasks хранит свой проект для FK. Нужна проверяемая синхронизация по идентификатору и состоянию подготовки.",
     "migrationSources": [
@@ -2313,6 +2381,10 @@
       "tasks-full",
       "tasks-chat"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Tasks",
     "baseline": "CreateTaskAction и форма есть, связь с конкретным исходным сообщением ещё не закреплена.",
     "migrationSources": [
@@ -2513,6 +2585,10 @@
       "tasks-chat",
       "tasks-reminders"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Tasks",
     "baseline": "SubmitTask/AcceptTask/RejectTask и TaskPanel уже работают. Расширить их атомарной историей сдач и проверкой версии.",
     "migrationSources": [
@@ -2708,6 +2784,10 @@
       "messenger-panel",
       "messenger-attach"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Messenger",
     "baseline": "В Messenger есть список, direct, сообщения, реакции и watermark. Расширить управление участниками и редактирование через Chatom.",
     "migrationSources": [
@@ -2909,6 +2989,10 @@
       "drive-actions",
       "documents-tiles"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур DocumentVault",
     "baseline": "В CompanyDrive фильтр применяется к локальной выборке. Дерево и операции Vaulter зарегистрированы отдельно от старого FilesApiRoutes. Требуются общий источник страниц и недавние.",
     "migrationSources": [
@@ -3115,6 +3199,10 @@
       "drive-share",
       "drive-history"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур DocumentVault",
     "baseline": "Grant, share, trash, restore и move доступны в Vaulter. Не хватает инспектора с вычисленными правами и проверкой расширения аудитории.",
     "migrationSources": [
@@ -3273,6 +3361,10 @@
       "documents-collab",
       "documents-modes"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Collab",
     "baseline": "DocumentWorkspace и Editor Pro уже открывают документы. Нужны единое состояние ревизии для двух входов и возвращение к списку.",
     "migrationSources": [
@@ -3431,6 +3523,10 @@
       "tasks-chat",
       "drive-share"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "Контур Messenger",
     "baseline": "PgAttachmentRepository.finish уже связывает обычное сообщение с загрузкой. Добавить выбор готовой версии и атомарную связь попытки Tasks.",
     "migrationSources": [
@@ -3769,6 +3865,10 @@
       "notifications-actions",
       "projects-notifications"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "medium"
+    },
     "owner": "Контур Notifications",
     "baseline": "DispatchNotificationBatch и отметка прочтения есть в Messenger. Нужен переход к цели с повторным разрешением её видимости.",
     "migrationSources": [
@@ -3887,6 +3987,10 @@
       "notifications-matrix",
       "notifications-reset"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Notifications",
     "baseline": "Настройки, тишина и mute существуют отдельно. Объяснить итоговое решение для события и канала, добавить тестовую доставку.",
     "migrationSources": [
@@ -4047,6 +4151,10 @@
       "calendar-card",
       "tasks-deadlines"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Calendar",
     "baseline": "Материализация вхождений и события есть. Объединяющего интерфейса для встреч и сроков задач нет.",
     "migrationSources": [
@@ -4190,6 +4298,10 @@
       "calendar-removed",
       "tasks-reminders"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Calendar",
     "baseline": "Планирование, серия, бронирование и reminders встречи доступны. Для личного напоминания без event_id требуется своё хранение.",
     "migrationSources": [
@@ -4409,6 +4521,10 @@
       "calendar-card",
       "notifications-actions"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "medium"
+    },
     "owner": "Контур Tasks",
     "baseline": "workspace.e2e.cjs упражняет локальный стенд. Нужен тот же путь в live через фактические приложения с двумя исполнителями.",
     "migrationSources": [
@@ -4459,6 +4575,10 @@
       "feed-audience",
       "feed-event"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "Контур Feed",
     "baseline": "Есть Feed, публикации, чтение потока и SocKit. Добавить проверенные предметные ссылки, редактор и сохранение якоря.",
     "migrationSources": [
@@ -4844,6 +4964,10 @@
       "feed-audience",
       "notifications-actions"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Feed",
     "baseline": "Опрос, ознакомление и отчёт уже представлены разными действиями. Требуются управление закрытием и единая карточка исходов.",
     "migrationSources": [
@@ -4984,6 +5108,10 @@
       "tasks-deadlines",
       "crm-moved"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Boards",
     "baseline": "GetBoardCardsQuery и MoveBoardCardAction существуют, регистрации и версии нужно сверять отдельно. Подключить общий адаптер сортировки.",
     "migrationSources": [
@@ -5146,6 +5274,10 @@
       "tasks-deadlines",
       "tasks-full"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Tasks",
     "baseline": "У Tasks есть зависимости и повторяемость. Нужны окно расписания и серверный расчёт цепочки перед изменением.",
     "migrationSources": [
@@ -5320,6 +5452,10 @@
       "boards-start",
       "boards-shapes"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур DocumentVault",
     "baseline": "Vaulter хранит документ и ревизии. Зарегистрировать кодек сцены в DocumentVault. Для представления использовать Vue Konva.",
     "migrationSources": [
@@ -5472,6 +5608,10 @@
       "boards-selection",
       "boards-object"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Collab",
     "baseline": "У Collab есть токены и журнал, расширение проекции поставляет F1.8. Нужны схема комнаты, экспорт и связь фигуры с задачей.",
     "migrationSources": [
@@ -5683,6 +5823,10 @@
       "feed-message",
       "feed-audience"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Пакет SocKit",
     "baseline": "На закреплённой ревизии первые чтения и начало собственной транзакции разделены. Публичного контракта для передачи обоих видов SQL в проверенный callback хоста нет.",
     "migrationSources": [
@@ -5791,6 +5935,10 @@
       "feed-message",
       "feed-audience"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Feed",
     "baseline": "Feed использует закреплённый SocKit. Через одно подключение нужно обеспечить проверенный SQL-контекст и очистку до повторного использования процесса.",
     "migrationSources": [
@@ -5890,6 +6038,10 @@
       "crm-links",
       "crm-list"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sales",
     "baseline": "Requests, Leads, Convert и Qualify присутствуют. Нужна единая рабочая очередь с выключаемыми лидами и сохранением источника.",
     "migrationSources": [
@@ -6107,6 +6259,10 @@
       "crm-moved",
       "crm-list"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sales",
     "baseline": "MoveDealStage и правила переходов уже есть. Менеджер настройки и пользователь сделки требуют разных прав. Нужны карточка и согласованный read model.",
     "migrationSources": [
@@ -6267,6 +6423,10 @@
       "crm-history",
       "crm-next"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sales",
     "baseline": "Живые API дел и связей обслуживают CreateActivityService, ManageActivities и маршруты CRM. FinalizeDealWon получает событие Workflows.",
     "migrationSources": [
@@ -6419,6 +6579,10 @@
       "crm-links",
       "crm-deal"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sales",
     "baseline": "Маршруты /crm и действия Sales сосуществуют. Включить выбор, связи и подтверждаемое слияние в клиентский рабочий процесс.",
     "migrationSources": [
@@ -6585,6 +6749,10 @@
       "inventory-product",
       "stores-orders"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Commerce",
     "baseline": "TenantStoreRepository и передача снимка цены Sales уже есть. Нужны интерфейс подбора и проверка срока версии предложения.",
     "migrationSources": [
@@ -6764,6 +6932,10 @@
       "inventory-add",
       "inventory-product"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Commerce",
     "baseline": "Commerz ведёт остатки и движения. В Commerce нужны документы-основания, строки и сверка исполнения.",
     "migrationSources": [
@@ -6970,6 +7142,10 @@
       "inventory-incoming",
       "stores-orders"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Commerce",
     "baseline": "StockModePolicy и операции Inventory есть. Добавить наблюдаемую связь резерва с исполнением по строке заказа.",
     "migrationSources": [
@@ -7113,6 +7289,10 @@
       "marketing-segments",
       "marketing-filter"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sales",
     "baseline": "В БД marketing_consents ключ по компании, получателю и списку. Цель и канал должны подтверждаться отдельным доказательством.",
     "migrationSources": [
@@ -7284,6 +7464,10 @@
       "marketing-builder",
       "marketing-filter"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sales",
     "baseline": "Есть delivery intents и запреты Sales. Не хватает кампании, неизменяемого запуска и индивидуальных исходов.",
     "migrationSources": [
@@ -7498,6 +7682,10 @@
       "inventory-add",
       "inventory-types"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Commerce",
     "baseline": "Основание и операции склада даёт F7.2. На pin доступен контроль expectedOnHand. Требование строгой версии остаётся условным расширением Commerz.",
     "migrationSources": [
@@ -7611,6 +7799,10 @@
       "marketing-builder",
       "marketing-filter"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sales",
     "baseline": "Источник обращения и связь со сделкой есть, подтверждённая привязка получателя кампании отсутствует.",
     "migrationSources": [
@@ -7768,6 +7960,10 @@
       "stores-orders",
       "inventory-product"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Пакет Commerz",
     "baseline": "PlaceOrder принимает expectedTotal. У QuoteResult есть fingerprint входа, но для подтверждённых выходных сумм отсутствует атомарное сравнение.",
     "migrationSources": [
@@ -7853,6 +8049,10 @@
       "stores-orders",
       "inventory-catalog"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "medium"
+    },
     "owner": "Контур Commerce",
     "baseline": "Оба потребителя используют закреплённый Commerz. SHA с контролем состава ещё не опубликован.",
     "migrationSources": [
@@ -7915,6 +8115,10 @@
       "sites-cover",
       "sites-mobile"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sites",
     "baseline": "Существующая витрина не является редактором сайта арендатора. Модуля Sites в текущей топологии нет.",
     "migrationSources": [
@@ -8094,6 +8298,10 @@
       "sites-mobile",
       "crm-quick"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sites и Sales",
     "baseline": "Публикация страниц приходит из F8.5. Нужны схема формы, серверная проекция полей и подтверждённая передача в Sales.",
     "migrationSources": [
@@ -8265,6 +8473,10 @@
       "stores-orders",
       "inventory-catalog"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sites и Commerce",
     "baseline": "Commerce и витрина имеют контракты разных областей. Нужна явная привязка магазина арендатора к выпуску и каналу цен.",
     "migrationSources": [
@@ -8471,6 +8683,10 @@
       "stores-payments",
       "stores-orders"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "Контур Commerce",
     "baseline": "Возвраты, заказы и платежи принадлежат Commerz. Хосту нужны действия по подтверждённым операциям и показ отдельных статусов.",
     "migrationSources": [
@@ -8653,6 +8869,10 @@
       "sites-blocks",
       "sites-mobile"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Sites",
     "baseline": "В F8.1 хранится проект страниц. Нужны публичный манифест выпуска, подтверждение домена и смена указателя.",
     "migrationSources": [
@@ -8868,6 +9088,10 @@
       "signature-safe",
       "kedo-vault"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "Контур DocumentTemplates",
     "baseline": "Шаблоны, render и pin есть в Files. Workflows создаёт конверт и стороны, Documents хранит точную версию.",
     "migrationSources": [
@@ -9151,6 +9375,10 @@
       "signature-new",
       "signature-safe"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Workflows",
     "baseline": "Workflows умеет согласования. Подпись стороны требует отдельной попытки и подтверждения от F9.5.",
     "migrationSources": [
@@ -9321,6 +9549,10 @@
       "kedo-rights",
       "kedo-scopes"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Workflows",
     "baseline": "Делегирование и инстансы процессов уже есть. Нужны раздельные экземпляры и адресаты по сотрудникам.",
     "migrationSources": [
@@ -9500,6 +9732,10 @@
       "kedo-integration",
       "kedo-home"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Workflows",
     "baseline": "В F9.1 профиль имитатора, в F9.2 попытка. Добавить проверку полномочий, статуса, таймаута и отмены провайдера.",
     "migrationSources": [
@@ -9643,6 +9879,10 @@
       "signature-new",
       "kedo-vault"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
     "owner": "Контур DocumentTemplates",
     "baseline": "Files сохраняет закреплённый экземпляр через F9.1. Нужен проверенный приём доказательства до решения Workflows.",
     "migrationSources": [
@@ -9826,6 +10066,10 @@
       "signature-new",
       "signature-safe"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Workflows",
     "baseline": "Есть связанные конверты и роли. Нужны отдельная проекция реестра, правила номера и чтение по области.",
     "migrationSources": [
@@ -9957,6 +10201,10 @@
       "drive-share",
       "crm-list"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Access",
     "baseline": "Проверки N−1 и распознавание квитанции уже предусмотрены tools. Нужен прогон всех новых операций на двух версиях.",
     "migrationSources": [
@@ -10011,6 +10259,10 @@
       "calendar-home",
       "crm-stage"
     ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Organization",
     "baseline": "Локальная серия F0.3 ограничена моками. Требуется квалифицированный прогон всех экранов, тем и профилей S06.",
     "migrationSources": [
@@ -10066,6 +10318,10 @@
       "notifications-matrix",
       "drive-home"
     ],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
     "owner": "Контур Access",
     "baseline": "Полный gate начинает с release evidence, в рабочей копии её нет. Финальный допуск только при привязке к кандидату.",
     "migrationSources": [
