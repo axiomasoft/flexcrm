@@ -376,14 +376,17 @@
     ]
   },
   "F5.8": {
-    "state": "active",
+    "state": "accepted",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
-    "branch": "crm-func/F5.8",
-    "note": "По единственному общему ревью нет блокеров. SocKit pin и исходники сверены, подписанный снимок №110 для проверки №111 готов. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F5.8/exact-recipe/.",
+    "commit": "78e9567d6043658748c38dc10e968af52d0e4eb6",
     "review_group": [
       "F2.1",
       "F5.8"
-    ]
+    ],
+    "review": "Единственный review с F2.1 закрыт. SocKit pin verified, PG19 110→111, повтор 0, прежняя ACL/OID и rollback definer подтверждены, адресные unit и Feed проверки без пропусков.",
+    "revision": "78e9567d6043658748c38dc10e968af52d0e4eb6",
+    "receipt": "F5.8/F5.8.json",
+    "sha256": "7e66406f9f33fdaf6880a790f3c3c2a265da3f8d79e7dc72138d7879bed32dee"
   },
   "F3.5": {
     "state": "active",
