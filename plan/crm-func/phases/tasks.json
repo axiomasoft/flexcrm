@@ -3782,6 +3782,22 @@
       {
         "mode": "EDIT",
         "path": "modules/feed/Feed/src/Application/Dto/EnsureProjectFeedGroupInput.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Application/Services/ProjectProvisioningOrchestrator.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Projects/src/Application/Dtos/ProjectMembershipInput.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Application/Dtos/CreatedProjectOutput.php"
       }
     ],
     "repo": "flexcrm",
