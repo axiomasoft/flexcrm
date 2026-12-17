@@ -509,6 +509,22 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Access/src/Presentation/Http/Controllers/AssignmentController.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Http/AccessCommandFactory.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Application/Data/RoleMutationCommand.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Application/Services/RoleMutationCoordinator.php"
       }
     ],
     "repo": "flexcrm",
