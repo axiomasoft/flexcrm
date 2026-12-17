@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace FlexChassis\Runtime\Tenancy;
 
 use Closure;
+use InvalidArgumentException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 use Tenant\Composition\CompositionBuilder;
 use Tenant\Contracts\Context\ContextResolver;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Contracts\Verification\BindingVerifier;
+use Tenant\Data\Composition\ParticipantDeclaration;
 use Tenant\Data\Context\ContextState;
 use Tenant\Data\Context\FacetBindings;
 use Tenant\Data\Context\IsolationContext;
@@ -26,6 +28,7 @@ use Tenant\Exceptions\Context\ScopeRequired;
 use Tenant\Exceptions\Verification\BindingMismatch;
 use Tenant\Exceptions\Verification\StaleIncarnation;
 use Tenant\Exceptions\Verification\StaleRoute;
+use Tenant\Laravel\Data\ResourceDescriptor;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 use Tenant\Runtime\SafeTenantRuntime;
 
@@ -39,9 +42,16 @@ final class CellTenantRuntimeFactory
 
     /**
      * @param Closure(): ?CellTenantBinding $bindingResolver
+     * @param (Closure(Selection, Purpose, CellTenantBinding): ResourceDescriptor)|null $databaseResolver
      */
-    public static function buildRuntime(Closure $bindingResolver): SafeTenantRuntime
-    {
+    public static function buildRuntime(
+        Closure $bindingResolver,
+        ?Closure $databaseResolver = null,
+        ?ParticipantDeclaration $databaseParticipant = null,
+    ): SafeTenantRuntime {
+        if (($databaseResolver === null) !== ($databaseParticipant === null)) {
+            throw new InvalidArgumentException('A database resolver and participant must be supplied together.');
+        }
         $profiles = [
             CellTenantBinding::DEFAULT_PROFILE => [
                 'version' => 1,
@@ -76,9 +86,8 @@ final class CellTenantRuntimeFactory
             }
         };
 
-        $resolver = new class($bindingResolver) implements ContextResolver {
-            /** @param Closure(): ?CellTenantBinding $bindingResolver */
-            public function __construct(private readonly Closure $bindingResolver) {}
+        $resolver = new class($bindingResolver, $databaseResolver) implements ContextResolver {
+            public function __construct(private readonly Closure $bindingResolver, private readonly ?Closure $databaseResolver) {}
 
             public function resolve(Selection $selection, Purpose $purpose): ResolvedIsolation
             {
@@ -112,12 +121,16 @@ final class CellTenantRuntimeFactory
                     $selection->extensions,
                 );
 
-                return new ResolvedIsolation(
-                    ContextState::active($isolation),
-                    new FacetBindings([
-                        CellTenantRuntimeFactory::BINDING_CAPABILITY => new CellTenantBindingFacet($deployed),
-                    ]),
-                );
+                $facets = [CellTenantRuntimeFactory::BINDING_CAPABILITY => new CellTenantBindingFacet($deployed)];
+                if ($this->databaseResolver !== null) {
+                    $database = ($this->databaseResolver)($selection, $purpose, $deployed);
+                    if (!$database instanceof ResourceDescriptor) {
+                        throw new ContextDenied();
+                    }
+                    $facets['tenant:database'] = $database;
+                }
+
+                return new ResolvedIsolation(ContextState::active($isolation), new FacetBindings($facets));
             }
         };
 
@@ -128,6 +141,10 @@ final class CellTenantRuntimeFactory
             'service' => $verifier,
             'capabilities' => [self::BINDING_CAPABILITY],
         ]]);
+
+        if ($databaseParticipant !== null) {
+            $builder->register($databaseParticipant);
+        }
 
         return new SafeTenantRuntime($resolver, $builder->compile());
     }

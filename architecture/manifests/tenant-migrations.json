@@ -2229,6 +2229,26 @@
       "depends_on": [
         "crm:2026_12_18_001059_scope_company_member_removal"
       ]
+    },
+    {
+      "seq": 111,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001061_verify_feed_surface_read_v1",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001061_verify_feed_surface_read_v1.php",
+      "checksum_sha256": "4432afee5736afb129fc54537c176289a460f291d469bf2b8d44dcfd8456a6b6",
+      "target_schemas": [
+        "access",
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001060_verify_messenger_admission_v1"
+      ]
     }
   ]
 }

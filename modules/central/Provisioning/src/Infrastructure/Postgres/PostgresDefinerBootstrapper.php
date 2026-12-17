@@ -62,6 +62,7 @@ final class PostgresDefinerBootstrapper
 
                 $this->reconcileLegacyRealtimeFunction($dbaPdo);
                 $this->bindRealtimeReads($dbaPdo);
+                $this->bindFeedAnnouncementReads($dbaPdo);
                 $searchPath = $dbaPdo->query('SHOW search_path')->fetchColumn();
                 $dbaPdo->exec('SET LOCAL search_path = pg_catalog');
                 $functions = $dbaPdo->query(<<<'SQL'
@@ -127,6 +128,52 @@ final class PostgresDefinerBootstrapper
             throw $failure;
         }
     }
+
+    /** The invoker views select unrelated columns the Feed definer must never receive. */
+    private function bindFeedAnnouncementReads(PDO $pdo): void
+    {
+        $routine = $pdo->query(<<<'SQL'
+            SELECT p.prosrc, l.lanname, p.prosecdef, p.provolatile
+              FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+             WHERE p.oid = to_regprocedure('feed.feed_announcement_audience_v1(uuid)')
+            SQL)->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($routine)) {
+            return;
+        }
+
+        $tables = [
+            'org.org_users' => 'org.users',
+            'org.org_company_members' => 'org.company_members',
+            'org.org_department_members' => 'org.department_members',
+            'org.org_departments' => 'org.departments',
+        ];
+        $original = strtr($routine['prosrc'], array_flip($tables));
+        if ($routine['lanname'] !== 'plpgsql' || !$routine['prosecdef'] || $routine['provolatile'] !== 's'
+            || !hash_equals('e68cb7521a2fed4ca534bd7254aed25680801508e9e33b9fa83db220ccd609f9', hash('sha256', $original))) {
+            throw new RuntimeException('Unexpected Feed announcement audience function body.');
+        }
+
+        $find = $pdo->prepare(<<<'SQL'
+            SELECT requested.name FROM (VALUES (?::text, 1), (?::text, 2)) requested(name, priority)
+            JOIN pg_catalog.pg_class c ON c.oid = to_regclass(requested.name)
+            WHERE c.relkind IN ('r','p') ORDER BY requested.priority LIMIT 1
+            SQL);
+        foreach ($tables as $old => $current) {
+            $find->execute([$current, $old]);
+            $physical = $find->fetchColumn();
+            if ($physical !== $current && $physical !== $old) {
+                throw new RuntimeException("Missing physical Feed audience relation {$current}.");
+            }
+            $tables[$old] = $physical;
+        }
+        $body = strtr($original, $tables);
+        if ($body !== $routine['prosrc']) {
+            $pdo->exec('CREATE OR REPLACE FUNCTION feed.feed_announcement_audience_v1(p_post uuid)
+                RETURNS TABLE(user_id uuid) LANGUAGE plpgsql STABLE SECURITY DEFINER
+                SET search_path = pg_catalog, feed, ext, pg_temp AS '.$pdo->quote($body));
+        }
+    }
+
     /** Bind only the signed-in actor and audience projections on the owning base tables. */
     private function bindRealtimeReads(PDO $pdo): void
     {

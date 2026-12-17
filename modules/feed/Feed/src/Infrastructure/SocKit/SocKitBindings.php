@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 use Illuminate\Support\ServiceProvider;
 use SocKit\Audience\AudienceEvaluator;
 use SocKit\Groups\GroupsServiceProvider;
+use SocKit\Operations\Contracts\OwnerTransactionRunner;
 use SocKit\Posts\Contracts\MediaResolver;
 use SocKit\Posts\PostsServiceProvider;
 use SocKit\Reactions\ReactionsServiceProvider;
@@ -18,6 +19,7 @@ final class SocKitBindings extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->scoped(OwnerTransactionRunner::class, FeedOwnerTransactionRunner::class);
         $this->app->register(SocKitServiceProvider::class);
         $this->app->register(GroupsServiceProvider::class);
         $this->app->register(PostsServiceProvider::class);

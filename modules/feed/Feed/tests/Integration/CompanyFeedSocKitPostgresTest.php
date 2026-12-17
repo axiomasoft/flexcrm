@@ -4,16 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Integration;
 
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Testing\{PostgresAdmin, ServiceComponentTestCase, TestGuardConfig, TestResourceGuard};
+use FlexCrm\Feed\FeedPublicationScopeFacility;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedOwnerTransactionRunner, SocKitActor, TariffGatedActionAuthorizer};
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedPanelProvider, SocKitPanelMigration};
-use Illuminate\Database\{Connection, ConnectionResolver, ConnectionResolverInterface};
+use Illuminate\Database\{Connection, PostgresConnection};
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
 use SocKit\Actors\Data\ActorContext;
+use SocKit\Actors\Enums\ContextProvenance;
 use SocKit\Audience\Contracts\ActionAuthorizer;
+use SocKit\Audience\Data\ActionRequest;
 use SocKit\Audience\Data\{AudienceSpec, AudienceVerdict, AuthorizationDecision};
+use SocKit\Operations\Contracts\{MutationAuthorityFence, OwnerTransactionRunner};
+use SocKit\Operations\Data\MutationRequest;
 use SocKit\Operations\Data\{CommandEnvelope, OperationHandle};
 use SocKit\Operations\OperationHandles;
 use SocKit\Panels\Data\PanelId;
@@ -24,14 +32,342 @@ use SocKit\Support\Enums\ResourceKind;
 use SocKit\Surfaces\Contracts\{TargetResolver, TargetWriteFence};
 use SocKit\Surfaces\Data\{Incarnation, SurfaceKindId, SurfaceRef, TargetRef, TargetResolution};
 use SocKit\Surfaces\Enums\TargetLifecycle;
+use SocKit\Surfaces\SurfaceInstances;
 use SocKit\Testing\FakeActionAuthorizer;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Tenant\Data\Context\Purpose;
 
 require_once __DIR__.'/../Support/FeedPostgresFixture.php';
 
 #[Group('postgres')]
 final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
 {
+    private string $keys;
+
+    public function createApplication(): Application
+    {
+        $this->keys = sys_get_temp_dir().'/workspace-'.bin2hex(random_bytes(12));
+        $previous = getenv('FEED_ENTITLEMENT_KEY_DIR');
+        putenv('FEED_ENTITLEMENT_KEY_DIR='.$this->keys);
+        try {
+            return parent::createApplication();
+        } finally {
+            putenv($previous === false ? 'FEED_ENTITLEMENT_KEY_DIR' : 'FEED_ENTITLEMENT_KEY_DIR='.$previous);
+        }
+    }
+
+    public function testSignedSurfaceReadsAndRootRollbackAcrossRuntimeAndWorker(): void
+    {
+        $db = $this->runtimeConnection();
+        $a = FeedPostgresFixture::access($db, []);
+        $b = FeedPostgresFixture::access($db, [], account: $a->accountId());
+        $tx = $this->app->make(FeedTransaction::class);
+        $fixture = $this->fixture($db);
+        $surfaces = [];
+        $versions = [];
+        foreach ([$a, $b] as $access) {
+            $versions[$access->companyId()] = $this->seedAuthority($fixture, $access);
+            $rows = $tx->run($access->scope, fn () => $this->seedPanelRows($db, $access));
+            $surfaces[$access->companyId()] = $rows['surface_instances'][1];
+        }
+        $this->configureDeployment($db);
+        $this->enableFeature($a->accountId());
+        $facility = $this->app->make(FeedPublicationScopeFacility::class);
+        $actors = $this->app->make(SocKitActor::class);
+        $runner = $this->app->make(OwnerTransactionRunner::class);
+        self::assertInstanceOf(FeedOwnerTransactionRunner::class, $runner);
+        self::assertInstanceOf(TariffGatedActionAuthorizer::class, $this->app->make(ActionAuthorizer::class));
+        foreach (['feed_runtime' => 'tenant:http', 'feed_worker' => 'tenant:queue'] as $login => $purposeId) {
+            if ($login === 'feed_worker') {
+                $this->app['config']->set('database.connections.pgsql.username', $login);
+                $this->app['config']->set('database.connections.pgsql.password', getenv('FLEXCRM_DB_PASSWORD_FEED_WORKER'));
+                $this->app['db']->purge('pgsql');
+                $db = $this->app['db']->connection('pgsql');
+            }
+            $purpose = new Purpose($purposeId);
+            $pdo = $db->getPdo();
+            $events = [];
+            $db->beforeExecuting(static function (string $sql, array $bindings, Connection $owner) use (&$events, $pdo): void {
+                if (str_starts_with($sql, 'SHOW transaction_isolation') || str_contains($sql, 'sck_surface_instances')) {
+                    self::assertSame($pdo, $owner->getRawPdo());
+                    self::assertSame(1, $owner->transactionLevel());
+                    $events[] = str_starts_with($sql, 'SHOW') ? 'isolation' : 'surface';
+                }
+            });
+            foreach ([$a, $b] as $access) {
+                $versions[$access->companyId()]['hierarchy_epoch'] = $fixture->table('org.tree_meta')->value('hierarchy_epoch');
+                $signature = $this->sign($db, $access, $purpose, $versions[$access->companyId()]);
+                self::assertSame(0, $db->transactionLevel());
+                $failure = new \RuntimeException('rollback');
+                try {
+                    $facility->run($access, $purpose, $signature, function () use (
+                        $a, $access, $login, $actors, $db, $pdo, $surfaces, $runner, $failure, &$events,
+                    ): void {
+                        $surface = new SurfaceRef(new PanelId(FeedPanelProvider::ID), new SurfaceKindId('flexcrm.company-feed'),
+                            new HostEntityRef('company', $access->companyId()), new Incarnation(1));
+                        $handle = $this->app->make(OperationHandles::class)->forSurface($surface);
+                        self::assertEquals($handle->actor, $actors->reResolve($handle->actor->actor, $handle->actor->provenance));
+                        self::assertSame($access->scope->activeRoleId, $handle->actor->generation);
+                        self::assertSame($login === 'feed_worker' ? ContextProvenance::Worker : ContextProvenance::Http, $handle->actor->provenance);
+                        self::assertSame($access->actorId(), ($handle->actor->onBehalfOf ?? $handle->actor->actor)->id);
+                        $events = [];
+                        $instance = $this->app->make(SurfaceInstances::class)->get($handle);
+                        self::assertSame($surfaces[$access->companyId()], $instance->id);
+                        self::assertSame(['isolation', 'surface'], $events);
+                        self::assertSame(0, $db->transactionLevel());
+                        self::assertSame($pdo, $db->getRawPdo());
+                        $guard = $this->app->make(ActionAuthorizer::class);
+                        foreach (['posts.create', 'sockit.surfaces.create', 'sockit.events.deliver'] as $action) {
+                            self::assertFalse($guard->decide(new ActionRequest($handle->actor, $action, $surface))->isAllowed());
+                        }
+                        $foreign = new SurfaceRef($surface->panel, $surface->kind, new HostEntityRef('company', FeedPostgresFixture::id()), $surface->incarnation);
+                        self::assertFalse($guard->decide(new ActionRequest($handle->actor, 'sockit.surfaces.get', $foreign))->isAllowed());
+                        $foreignHandle = $this->app->make(OperationHandles::class)->forSurface($foreign);
+                        $other = FeedPostgresFixture::connect($db, $login);
+                        foreach ([[$db, $foreignHandle], [$other, $handle]] as [$wrongDb, $wrongHandle]) {
+                            try {
+                                $runner->read($wrongDb, $wrongHandle, null, static fn () => self::fail('Unverified owner reached work'));
+                                self::fail('Owner admission did not fail');
+                            } catch (\LogicException) {
+                                self::assertSame(0, $wrongDb->transactionLevel());
+                            }
+                        }
+                        $runner->transaction($db, $handle, null, function () use ($db, $pdo, $login, $access, $a, $failure, $surfaces): void {
+                            self::assertSame(1, $db->transactionLevel());
+                            self::assertSame($pdo, $db->getRawPdo());
+                            self::assertSame($login, $db->scalar('SELECT current_user'));
+                            self::assertSame($access->scope->activeRoleId, $db->scalar("SELECT current_setting('flexcrm.active_role_id')"));
+                            self::assertSame($access->companyId(), $db->scalar("SELECT current_setting('flexcrm.company_id')"));
+                            if ($access === $a) {
+                                self::assertSame(1, $db->table('feed.sck_surface_instances')->where('id', $surfaces[$a->companyId()])->update(['revision' => 2]));
+                                throw $failure;
+                            }
+                            self::assertFalse($db->table('feed.sck_surface_instances')->where('id', $surfaces[$a->companyId()])->exists());
+                        });
+                    });
+                    self::assertNotSame($a, $access);
+                } catch (\RuntimeException $exception) {
+                    if ($exception !== $failure) {
+                        throw $exception;
+                    }
+                    self::assertSame($a, $access);
+                }
+                self::assertSame(0, $db->transactionLevel());
+                self::assertFalse($pdo->inTransaction());
+                self::assertFalse($actors->reading());
+                self::assertFalse($this->app->bound(FeedPublicationScopeFacility::ACTIVE));
+                self::assertNull($db->scalar("SELECT nullif(current_setting('flexcrm.active_role_id', true),'')"));
+                self::assertNull($db->scalar("SELECT nullif(current_setting('flexcrm.company_id', true),'')"));
+            }
+            self::assertSame(1, $tx->run($a->scope, static fn () => $db->table('feed.sck_surface_instances')
+                ->where('id', $surfaces[$a->companyId()])->value('revision')));
+        }
+    }
+
+    public function testTheVerifiedReaderRejectsReplacedOrExpiredAuthorityAndLostTransport(): void
+    {
+        $db = $this->runtimeConnection();
+        $access = FeedPostgresFixture::access($db, []);
+        $this->configureDeployment($db);
+        $facility = $this->app->make(FeedPublicationScopeFacility::class);
+        $runner = $this->app->make(OwnerTransactionRunner::class);
+        $purpose = new Purpose('tenant:http');
+        $this->enableFeature($access->accountId());
+        $fixture = $this->fixture($db);
+        $versions = $this->seedAuthority($fixture, $access);
+        $signature = $this->sign($db, $access, $purpose, $versions);
+        $cache = $this->app['cache']->store('central');
+        $routeKey = 'tenant-route:v1:'.$access->accountId();
+        $route = $cache->get($routeKey);
+        $refuse = static fn () => self::fail('Unverified authority reached work.');
+        foreach (['role', 'expiry', 'signature', 'route', 'generation'] as $fault) {
+            $candidate = $access;
+            $grant = $signature;
+            if ($fault === 'role') {
+                $candidate = FeedPostgresFixture::access($db, [], $access->companyId(), $access->actorId());
+            } elseif ($fault === 'expiry') {
+                $grant['expires_at'] = time() - 1;
+            } elseif ($fault === 'signature') {
+                $cache->put($routeKey, ['signed_route' => ['signature' => 'bad'] + $route['signed_route']] + $route);
+            } elseif ($fault === 'generation') {
+                $cache->put($routeKey, ['recovery_generation' => str_repeat('f', 32)] + $route);
+            } else {
+                $cache->forget($routeKey);
+            }
+            try {
+                $facility->run($candidate, $purpose, $grant, $refuse);
+                self::fail("Invalid {$fault} admitted");
+            } catch (\Tenant\Exceptions\TenantFailure) {
+                self::assertFalse($this->app->bound(FeedPublicationScopeFacility::ACTIVE));
+                self::assertSame(0, $db->transactionLevel());
+            }
+            $cache->put($routeKey, $route);
+        }
+        $surface = new SurfaceRef(new PanelId(FeedPanelProvider::ID), new SurfaceKindId('flexcrm.company-feed'),
+            new HostEntityRef('company', $access->companyId()), new Incarnation(1));
+        self::assertSame(1, $fixture->table('org.company_members')->where('user_id', $access->actorId())->update(['deleted_at' => now()]));
+        $serializable = false;
+        $db->getEventDispatcher()->listen(\Illuminate\Database\Events\TransactionBeginning::class,
+            static function ($event) use (&$serializable, $db): void {
+                if ($serializable && $db === $event->connection) {
+                    $db->getPdo()->exec('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
+                }
+            });
+        try {
+            $facility->run($access, $purpose, $signature, function () use ($runner, $db, $surface, &$serializable, $refuse): void {
+                $handle = $this->app->make(OperationHandles::class)->forSurface($surface);
+                $serializable = true;
+                foreach (['read', 'transaction'] as $method) {
+                    try {
+                        $runner->$method($db, $handle, null, $refuse);
+                        self::fail('Wrong isolation accepted.');
+                    } catch (\LogicException $failure) {
+                        self::assertStringContainsString('READ COMMITTED', $failure->getMessage());
+                        self::assertSame(0, $db->transactionLevel());
+                    }
+                }
+                $serializable = false;
+                try {
+                    $runner->read($db, $handle, null, $refuse);
+                    self::fail('Revoked membership reached a callback.');
+                } catch (\LogicException $failure) {
+                    self::assertStringContainsString('stale', $failure->getMessage());
+                }
+                $db->disconnect();
+                $runner->read($db, $handle, null, $refuse);
+            });
+            self::fail('Disconnected PDO was reused.');
+        } catch (\LogicException) {
+            self::assertNull($db->getRawPdo());
+            self::assertFalse($this->app->bound(FeedPublicationScopeFacility::ACTIVE));
+            self::assertFalse($this->app->bound(SocKitActor::READER));
+        }
+    }
+
+    private function configureDeployment(Connection $db): void
+    {
+        $this->app['config']->set('cache.stores.central', ['driver' => 'array']);
+        $this->app['config']->set('runtime.tenant_binding', (array) $db->selectOne(
+            'SELECT account_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton'));
+    }
+
+    /** Create only synthetic authority records on the owned test database. Never route Feed through this connection. */
+    private function fixture(Connection $db): Connection
+    {
+        $config = TestGuardConfig::forPrefix('flexcrm');
+        $host = $db->getConfig('host');
+        $config->assertEnvironmentAndHost($host);
+        $catalog = (new PostgresAdmin($host, (string) $db->getConfig('port'), $db->getDatabaseName(),
+            (string) getenv('TEST_PGUSERNAME'), getenv('TEST_PGPASSWORD') ?: ''))->catalog();
+        $owned = (new TestResourceGuard($config, $catalog))->assertOwnedDestructiveTarget($db->getDatabaseName());
+        self::assertSame('account', $owned['kind']);
+
+        return new PostgresConnection($catalog->pdo(), $db->getDatabaseName());
+    }
+
+    /** @return array<string, int|string> */
+    private function seedAuthority(Connection $fixture, FeedAccess $access): array
+    {
+        $company = $access->companyId();
+        $actor = $access->actorId();
+        $role = $access->scope->activeRoleId;
+        $account = $access->accountId();
+        $session = FeedPostgresFixture::id();
+        $assignment = FeedPostgresFixture::id();
+        $label = 'c_'.str_replace('-', '', $company);
+        $fixture->table('org.companies')->insert(['id' => $company, 'name' => 'Feed fixture', 'label' => $label,
+            'path' => $label, 'kind' => 'legal_entity']);
+        $fixture->table('org.users')->insert(['id' => $actor, 'full_name' => 'Feed', 'email' => $actor.'@example.test']);
+        $fixture->table('org.company_members')->insert(['company_id' => $company, 'user_id' => $actor]);
+        $fixture->table('access.roles')->insert(['id' => $role, 'account_id' => $account, 'company_id' => $company,
+            'name' => 'Feed reader', 'code' => 'feed_'.str_replace('-', '', $role), 'scope_ceiling' => 'company']);
+        $principal = ['principal_type' => 'user', 'principal_id' => $actor, 'company_id' => $company];
+        $fixture->table('access.user_role_assignments')->insert($principal + ['id' => $assignment, 'role_id' => $role]);
+        $fixture->table('access.active_role_sessions')->insert($principal + ['id' => $session, 'session_id' => $session,
+            'user_id' => $actor, 'account_id' => $account, 'assignment_id' => $assignment, 'active_assignment_id' => $assignment,
+            'session_key' => hash('sha256', $session), 'channel' => 'web_session', 'active_role_id' => $role,
+            'bound_company_id' => $company, 'bound_role_revision' => 1]);
+        $fixture->table('access.epoch_fence')->insertOrIgnore($principal);
+        $epoch = $fixture->table('access.epoch_fence')->where($principal)->first();
+        $fixture->table('org.entitlement_cache')->insertOrIgnore([
+            'id' => 1, 'account_id' => $account, 'policy_epoch' => 3, 'base_plan_version' => 'fixture', 'org_mode' => 'holding',
+            'payload_json' => '{}', 'payload_jcs' => '{}', 'key_id' => 'fixture', 'ed25519_sig' => str_repeat('0', 88),
+            'issued_at' => now(), 'expires_at' => now()->addHour(), 'stale_until' => now()->addHours(2),
+        ]);
+
+        return ['session_id' => $session, 'assignment_id' => $assignment, 'role_revision' => 1, 'session_epoch' => 1,
+            'access_epoch' => $epoch->access_epoch, 'org_scope_epoch' => $epoch->org_scope_epoch,
+            'hierarchy_epoch' => $fixture->table('org.tree_meta')->value('hierarchy_epoch'), 'policy_epoch' => 3];
+    }
+
+    private function sign(Connection $db, FeedAccess $access, Purpose $purpose, array $versions): array
+    {
+        $scope = $access->scope;
+        $pair = sodium_crypto_sign_keypair();
+        $public = base64_encode(sodium_crypto_sign_publickey($pair));
+        $this->app['config']->set('database.tenant_route_keys', ['k1' => rtrim(strtr($public, '+/', '-_'), '=')]);
+        $this->app['config']->set('feed.surface_read_keys', ['k1' => $public]);
+        $cache = $this->app['cache']->store('central');
+        $jcs = new JcsCanonicalizer();
+        $sign = static fn (array $data, string $domain = '') => base64_encode(sodium_crypto_sign_detached(
+            $domain.$jcs->canonicalizeValue($data), sodium_crypto_sign_secretkey($pair)));
+        $binding = ['resource_ref' => $scope->binding->resourceRef, 'incarnation' => $scope->incarnation,
+            'route_revision' => $scope->binding->recoveryGeneration, 'recovery_generation' => $scope->binding->recoveryGeneration];
+        $route = $binding + ['key_id' => 'k1', 'expires_at' => time() + 300, 'host' => $db->getConfig('host'),
+            'database' => $db->getDatabaseName(), 'port' => (int) $db->getConfig('port'), 'cluster_id' => 'pg'];
+        $route['signature'] = rtrim(strtr($sign($route, "tenant-route-descriptor/v1\0"), '+/', '-_'), '=');
+        $cache->put('tenant-route:v1:'.$scope->accountId, $binding + ['state' => 'active', 'signed_route' => $route], 300);
+        $grant = $versions + ['key_id' => 'k1', 'issued_at' => time(), 'expires_at' => time() + 50];
+        $grant['signature'] = $sign($grant + [
+            'aud' => 'feed.surface.read', 'action' => 'sockit.surfaces.get', 'purpose' => $purpose->id,
+            'panel' => FeedPanelProvider::ID, 'installation' => $scope->accountId, 'host' => 'company:'.$scope->scopeId,
+            'account_id' => $scope->accountId, 'incarnation' => $scope->incarnation, 'resource_ref' => $scope->binding->resourceRef,
+            'recovery_generation' => $scope->binding->recoveryGeneration, 'company_id' => $scope->scopeId,
+            'company_mode' => $scope->scopeMode->value, 'visible_company_ids' => $scope->visibleScopeIds,
+            'actor_id' => $scope->actorId, 'active_role_id' => $scope->activeRoleId, 'active_role_slug' => $scope->activeRoleSlug,
+            'on_behalf_of' => $purpose->id === 'tenant:queue' ? $scope->actorId : null,
+            'member' => true, 'role_active' => true,
+        ]);
+
+        return $grant;
+    }
+
+    private function enableFeature(string $account): void
+    {
+        $config = $this->app['config'];
+        TestGuardConfig::forPrefix('flexcrm')->assertEnvironmentAndHost($config->get('database.redis.central.host'));
+        $config->set('database.redis.central.prefix', basename($this->keys).':');
+        $pair = sodium_crypto_sign_keypair();
+        mkdir($this->keys, 0700);
+        file_put_contents($this->keys.'/keys.json', json_encode(['keys' => ['workspace' => [
+            'status' => 'active', 'public_key' => base64_encode(sodium_crypto_sign_publickey($pair)),
+        ]]], JSON_THROW_ON_ERROR));
+        $now = time();
+        $jcs = new JcsCanonicalizer();
+        $snapshot = [
+            'schema_version' => 1, 'account_id' => $account, 'policy_epoch' => 3,
+            'key_id' => 'workspace', 'signing_alg' => 'Ed25519',
+            'features' => ['soc.feed.enabled' => true, 'audit.webhooks.enabled' => true], 'limits' => (object) [],
+            'issued_at' => date(DATE_ATOM, $now), 'expires_at' => date(DATE_ATOM, $now + 300),
+        ];
+        $snapshot['signature_ed25519'] = base64_encode(sodium_crypto_sign_detached(
+            'flexcrm:entitlement_snapshot:v1:'.$jcs->canonicalizeValue($snapshot), sodium_crypto_sign_secretkey($pair),
+        ));
+        sodium_memzero($pair);
+        $redis = $this->app->make('redis')->connection('central');
+        $redis->setex('ent:snap:v1:'.$account, 300, $jcs->canonicalizeValue($snapshot));
+        $redis->setex('ent:epoch:v1:'.$account, 300, '3');
+    }
+
+    protected function tearDown(): void
+    {
+        if (is_file($this->keys.'/keys.json')) {
+            unlink($this->keys.'/keys.json');
+            rmdir($this->keys);
+        }
+        parent::tearDown();
+    }
+
     public function testDoctorIsRegisteredAndRecognizesTheEnforcedFeedPanel(): void
     {
         self::assertSame('enforced', $this->app->make('config')->get('sockit.storage.rls_mode'));
@@ -100,9 +436,38 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         $probes = $this->app->make(FeedTransaction::class)->run($access->scope, fn (): array => $this->seedPanelRows($db, $access));
         $postId = $probes['posts'][1];
 
-        // Exercise the upstream command in isolation from the unqualified host transaction integration.
-        $owner = FeedPostgresFixture::connect($db, (string) getenv('TEST_PGUSERNAME'), admin: true);
-        $this->app->instance(ConnectionResolverInterface::class, new ConnectionResolver(['pgsql' => $owner]));
+        // A test-only erasure policy. The production read delegation cannot execute posts.erase.
+        $tx = $this->app->make(FeedTransaction::class);
+        $fixture = new class($tx, $db, $access) implements OwnerTransactionRunner, MutationAuthorityFence {
+            public function __construct(private FeedTransaction $tx, private Connection $db, private FeedAccess $access) {}
+
+            public function read(Connection $connection, OperationHandle $handle, ?CommandNamespace $namespace, \Closure $read): mixed
+            {
+                if ($connection !== $this->db || $handle->surface->host->value !== $this->access->companyId()) {
+                    throw new \LogicException('Unexpected fixture connection or company.');
+                }
+
+                return $this->tx->run($this->access->scope, $read);
+            }
+
+            public function transaction(Connection $connection, OperationHandle $handle, ?CommandNamespace $namespace, \Closure $write): mixed
+            {
+                return $this->read($connection, $handle, $namespace, $write);
+            }
+
+            public function capture(OperationHandle $handle, MutationRequest $request): string
+            {
+                return $request->action === 'posts.erase' ? $this->access->actorId() : '';
+            }
+
+            public function recheck(OperationHandle $handle, MutationRequest $request, string $generation): AuthorizationDecision
+            {
+                return $this->db->transactionLevel() === 1 && $generation === $this->capture($handle, $request)
+                    ? AuthorizationDecision::allow('fixed erase fixture') : AuthorizationDecision::deny('invalid erase fixture');
+            }
+        };
+        $this->app->instance(OwnerTransactionRunner::class, $fixture);
+        $this->app->instance(MutationAuthorityFence::class, $fixture);
         $this->app->instance(ActionAuthorizer::class, (new FakeActionAuthorizer())->allow('posts.erase'));
         $this->app->instance(TargetResolver::class, new ErasureFixtureTarget());
         $surface = new SurfaceRef(new PanelId(FeedPanelProvider::ID), new SurfaceKindId('flexcrm.company-feed'),
@@ -110,19 +475,23 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         $handle = $this->app->make(OperationHandles::class)->forSurface($surface);
         $audience = json_encode(AudienceSpec::direct($handle->actor->actor)->toWire(), JSON_THROW_ON_ERROR);
         $media = '[{"owner":"test","id":"fixture-media"}]';
-        $owner->table('feed.sck_posts')->where('id', $postId)->update([
-            'revision' => 3, 'audience' => $audience, 'media_refs' => $media,
-        ]);
-        $revisions = $owner->table('feed.sck_post_revisions')->where('post_id', $postId);
-        $revisions->update(['audience' => $audience, 'media_refs' => $media, 'reason' => 'private historical reason']);
-        $first = (array) $revisions->first();
-        foreach ([2, 3] as $revision) {
-            $owner->table('feed.sck_post_revisions')->insert(array_replace($first, [
-                'id' => FeedPostgresFixture::id(), 'revision' => $revision, 'action' => 'edit', 'body' => 'Edit '.$revision,
-            ]));
-        }
-        $columns = ['id', 'post_id', 'revision', 'actor_ref', 'action', 'created_at'];
-        $history = $revisions->orderBy('revision')->get($columns)->all();
+        [$history, $columns] = $tx->run($access->scope, static function (Connection $owner) use ($postId, $audience, $media): array {
+            $owner->table('feed.sck_posts')->where('id', $postId)->update([
+                'revision' => 3, 'audience' => $audience, 'media_refs' => $media,
+            ]);
+            $revisions = $owner->table('feed.sck_post_revisions')->where('post_id', $postId);
+            $revisions->update(['audience' => $audience, 'media_refs' => $media, 'reason' => 'private historical reason']);
+            $first = (array) (clone $revisions)->first();
+            foreach ([2, 3] as $revision) {
+                $owner->table('feed.sck_post_revisions')->insert(array_replace($first, [
+                    'id' => FeedPostgresFixture::id(), 'revision' => $revision, 'action' => 'edit', 'body' => 'Edit '.$revision,
+                ]));
+            }
+            $columns = ['id', 'post_id', 'revision', 'actor_ref', 'action', 'created_at'];
+            $history = $revisions->orderBy('revision')->get($columns)->all();
+
+            return [$history, $columns];
+        });
 
         $resource = new ResourceRef($surface->panel, ResourceKind::Post, $postId);
         $posts = $this->app->make(Posts::class);
@@ -134,20 +503,23 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
             $revision,
         ));
         self::assertTrue($result->operation->isSuccess(), $result->operation->problem?->value ?? '');
-        self::assertEquals($history, $revisions->limit(3)->get($columns)->all());
-        $post = $owner->table('feed.sck_posts')->where('id', $postId)->first();
-        self::assertNull($post->body);
-        self::assertSame('erased', $post->content_state);
-        self::assertNotNull($post->erased_at);
-        self::assertSame('[]', $post->media_refs);
-        $redacted = $revisions->limit(4)->get()->all();
-        self::assertCount(4, $redacted);
-        self::assertSame('erase', $redacted[3]->action);
-        foreach ($redacted as $row) {
-            self::assertNull($row->body);
-            self::assertNull($row->reason);
-            self::assertSame('[]', $row->media_refs);
-        }
+        $tx->run($access->scope, static function (Connection $owner) use ($history, $columns, $postId): void {
+            $revisions = $owner->table('feed.sck_post_revisions')->where('post_id', $postId)->orderBy('revision');
+            self::assertEquals($history, $revisions->limit(3)->get($columns)->all());
+            $post = $owner->table('feed.sck_posts')->where('id', $postId)->first();
+            self::assertNull($post->body);
+            self::assertSame('erased', $post->content_state);
+            self::assertNotNull($post->erased_at);
+            self::assertSame('[]', $post->media_refs);
+            $redacted = $revisions->limit(4)->get()->all();
+            self::assertCount(4, $redacted);
+            self::assertSame('erase', $redacted[3]->action);
+            foreach ($redacted as $row) {
+                self::assertNull($row->body);
+                self::assertNull($row->reason);
+                self::assertSame('[]', $row->media_refs);
+            }
+        });
     }
 
     /** @return array<string,array{string,string}> */

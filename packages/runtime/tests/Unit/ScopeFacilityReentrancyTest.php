@@ -106,6 +106,20 @@ final class ScopeFacilityReentrancyTest extends TestCase
         ], $validatedIds);
     }
 
+    public function testBindingFacetCannotStandInForTheDatabase(): void
+    {
+        $app = new Container();
+        $facility = new ScopeFacility($app, new ConnectionHygiene($this->createStub(DatabaseManager::class)),
+            self::BINDING_KEY, static function (): void {});
+        [$phase, , $state] = $this->makeFrameArgs('0194f3a0-0001-7000-8000-000000000001', str_repeat('a', 32));
+        $missing = $this->createMock(PhaseContext::class);
+        $missing->method('candidate')->willReturn($phase->candidate());
+        $missing->expects(self::once())->method('require')->with(new CapabilityId('tenant:database'))
+            ->willThrowException(new \OutOfBoundsException());
+        $this->expectException(\OutOfBoundsException::class);
+        $facility->prepare($missing, $state);
+    }
+
     public function testMismatchedRecoveryGenerationIsFencedAndVerifyDetectsTamperedRestore(): void
     {
         $app = new Container();
