@@ -488,6 +488,10 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Organization/src/Presentation/Http/Requests/OrgCommand.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Presentation/Http/Support/OpaqueCursorCodec.php"
       }
     ],
     "repo": "flexcrm",
@@ -1042,6 +1046,10 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Entitlements/ProvisioningRealTarifflerWiringTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerAccountEntitlementSeeder.php"
       }
     ],
     "repo": "flexcrm",
