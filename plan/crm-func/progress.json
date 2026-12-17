@@ -51,13 +51,16 @@
     "sha256": "2b6ca044e944a032a35be5f24167fe73742c3811cae1bd1f4074ae0b27d2210f"
   },
   "F1.5": {
-    "state": "active",
+    "state": "accepted",
     "base": "74e80d17db1fe1d2a31421dbf4eb6508bc1901da",
-    "branch": "crm-func/F1.5",
-    "note": "Назначено единое ревью. Все §6 core/attachments прошли, включая 12 тестов реального renderer. Доказательства /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.5/resumed.",
+    "commit": "586eeef89d961990c1a5054079d64b8da67b4b8d",
     "review_group": [
       "F1.5"
-    ]
+    ],
+    "review": "Единый раунд пройден. После исправлений проверены scope ACK, две панели, очистка staging, retry и совместимость новый attachments со старым core. Опубликованный SHA и дерево подтверждены.",
+    "revision": "586eeef89d961990c1a5054079d64b8da67b4b8d",
+    "receipt": "wave3.vd8nll4j/F1.5.json",
+    "sha256": "95e961b2ae5750e982a8eefb21d8a4b5137a2f69f6dc352287b6c6ba4b23a752"
   },
   "F1.8": {
     "state": "accepted",
