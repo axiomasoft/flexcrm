@@ -16,6 +16,7 @@ use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;
 use FlexCrm\Modules\Access\Application\Ports\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
+use FlexCrm\Modules\Access\Application\Queries\DepartmentImpactQuery;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\AuthorityWriteRoot;
@@ -29,6 +30,7 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolve
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\SearchFieldGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
+use FlexCrm\Modules\Access\Infrastructure\Fls\DepartmentAdmissionAdapter;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicySearchReadProjector;
 use FlexCrm\Modules\Access\Infrastructure\Outbox\OutboxAccessEventPublisher;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapLimiter;
@@ -45,6 +47,7 @@ use FlexCrm\Modules\Access\Infrastructure\Repositories\PgRoleAssignmentRepositor
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgRoleRepository;
 use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\Access\Infrastructure\Wire\AccessWireEndpoint;
+use FlexCrm\Modules\Organization\Contracts\DepartmentAdmission;
 use FlexCrm\Modules\Organization\Contracts\OrgMutationPolicy;
 use FlexCrm\Modules\Organization\Contracts\Search\SearchReadProjector;
 use Illuminate\Database\DatabaseManager;
@@ -66,6 +69,8 @@ final class AccessControlBindings
         $app->bind(FieldPolicyEnforcerApi::class, FieldPolicyEnforcer::class);
         $app->bind(SearchFieldGuard::class, AntiOracleQueryAstGuard::class);
         $app->bind(DynamicPermissionRegistrar::class, PgDynamicPermissionRegistrar::class);
+        $app->scoped(DepartmentImpactQuery::class);
+        $app->scoped(DepartmentAdmission::class, DepartmentAdmissionAdapter::class);
         $app->scoped(SearchReadProjector::class, FieldPolicySearchReadProjector::class);
         $app->bind(EpochFenceRevalidator::class, PgEpochFenceRevalidator::class);
         $app->bind(AccessAuthorityQuery::class, PgAccessAuthorityRepository::class);

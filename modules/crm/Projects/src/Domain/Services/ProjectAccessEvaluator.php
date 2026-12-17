@@ -38,19 +38,46 @@ final readonly class ProjectAccessEvaluator
         bool $activeRoleAllows = true,
         ?string $requiredTariffSlot = 'plan:base',
     ): array {
-        if ($ctx->actorUserId->value === '') {
+        return $this->evaluateForDepartment(
+            $project, $ctx->actorUserId->value, $ctx->visibleCompanyIds, $ctx->licensedAppSlots,
+            $ctx->orgScopeLtree, $directMember, $departmentBindings, $activeRoleAllows, $requiredTariffSlot,
+        );
+    }
+
+    /**
+     * Evaluate the owner facts for one proven role and one department path.
+     * No employee operation context or session is constructed for previews.
+     *
+     * @param list<string> $visibleCompanyIds
+     * @param list<string> $licensedAppSlots
+     * @param list<ProjectDepartmentBinding> $departmentBindings
+     * @return array{allowed: bool, effectiveRole: ?string, reason: string, principalUrns: list<string>}
+     */
+    #[\NoDiscard]
+    public function evaluateForDepartment(
+        Project $project,
+        string $actorId,
+        array $visibleCompanyIds,
+        array $licensedAppSlots,
+        ?string $departmentPath,
+        ?ProjectMember $directMember,
+        array $departmentBindings,
+        bool $activeRoleAllows,
+        ?string $requiredTariffSlot = 'plan:base',
+    ): array {
+        if ($actorId === '') {
             return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'identity_missing', 'principalUrns' => []];
         }
 
-        if ($requiredTariffSlot !== null && ! $ctx->hasLicensedAppSlot($requiredTariffSlot)) {
+        if ($requiredTariffSlot !== null && ! in_array($requiredTariffSlot, $licensedAppSlots, true)) {
             return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'tariff_slot_missing', 'principalUrns' => []];
         }
 
-        if ($directMember?->requiredAppSeat !== null && ! $ctx->hasLicensedAppSlot($directMember->requiredAppSeat)) {
+        if ($directMember?->requiredAppSeat !== null && ! in_array($directMember->requiredAppSeat, $licensedAppSlots, true)) {
             return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'app_seat_missing', 'principalUrns' => []];
         }
 
-        if (! in_array($project->companyId, $ctx->visibleCompanyIds, true)) {
+        if (! in_array($project->companyId, $visibleCompanyIds, true)) {
             return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'org_company_invisible', 'principalUrns' => []];
         }
 
@@ -61,18 +88,18 @@ final readonly class ProjectAccessEvaluator
         $effectiveRole = null;
         $principalUrns = [];
 
-        if ($project->ownerUserId === $ctx->actorUserId->value) {
+        if ($project->ownerUserId === $actorId) {
             $effectiveRole = 'project_owner';
             $principalUrns[] = ProjectPrincipalUrn::forProjectRole($project->id, 'project_owner')->value;
         }
 
-        if ($directMember !== null && $directMember->userId === $ctx->actorUserId->value) {
+        if ($directMember !== null && $directMember->userId === $actorId) {
             $effectiveRole = $this->strongestRole($effectiveRole, $directMember->projectRole);
             $principalUrns[] = $directMember->principalUrn()->value;
         }
 
         foreach ($departmentBindings as $binding) {
-            if ($binding->matchesActorDepartment($ctx->orgScopeLtree)) {
+            if ($binding->matchesActorDepartment($departmentPath)) {
                 $effectiveRole = $this->strongestRole($effectiveRole, $binding->defaultProjectRole);
                 $principalUrns[] = $binding->departmentUrn()->value;
                 $principalUrns[] = ProjectPrincipalUrn::forProjectRole($project->id, $binding->defaultProjectRole)->value;

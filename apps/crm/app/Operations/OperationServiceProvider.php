@@ -19,6 +19,7 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolve
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox\EntityLifecycleOutboxPublisher;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityRelationRepository;
+use FlexCrm\Modules\Organization\Contracts\DepartmentImpact;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusAction;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusEvents;
@@ -55,6 +56,8 @@ final class OperationServiceProvider extends ServiceProvider
     {
         $this->commands([ConsumeEntityUpdatesCommand::class]);
         $this->registerOperationSpecs();
+        $this->app->scoped(DepartmentImpact::class, DepartmentImpactProjection::class);
+        $this->app->scoped(AuthorizedProjectRead::class);
         $this->app->scoped(CrmOperationIntentRepository::class, static fn (Application $app) =>
             new CrmOperationIntentRepository($app->make(ScopedDatabasePort::class), $app->make(JcsCanonicalizer::class),
                 getenv('FLEXCRM_OPERATION_ENQUEUE') !== '0'));

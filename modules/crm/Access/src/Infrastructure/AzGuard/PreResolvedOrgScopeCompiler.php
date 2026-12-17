@@ -19,6 +19,27 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
 
     public static function resolve(ConnectionInterface $db, array $claims, ?string $pin, array $permissions): array
     {
+        return self::compile($claims, $permissions, static fn (string $filter, bool $tree): array =>
+            PgDepartmentScopePlanRepository::fetchPlan($db, $claims['company_id'], $claims['actor_id'], $pin, $filter, $tree));
+    }
+
+    /**
+     * Resolve one role against an explicit Organization state. The same permission
+     * defaults and filters apply when reading a live role or simulating a change.
+     *
+     * @param array<string, string> $paths Department ID to active path in the current company
+     * @param list<array{department_id: string, role: string, is_primary: bool}> $memberships
+     */
+    public static function forMemberships(
+        array $claims, ?string $pin, array $permissions, array $memberships, array $paths,
+    ): array {
+        return self::compile($claims, $permissions, static fn (string $filter, bool $tree): array =>
+            PgDepartmentScopePlanRepository::planForMemberships($memberships, $paths, $pin, $filter, $tree));
+    }
+
+    private static function compile(array $claims, array $permissions, callable $resolve): array
+    {
+        $compiled = [];
         $plans = [];
         foreach ($permissions as $permission => $grant) {
             $scope = $grant['data_scope'];
@@ -34,11 +55,10 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
                 $filter = 'any_membership';
             }
             $key = $scope.':'.$filter;
-            $plans[$key] ??= PgDepartmentScopePlanRepository::fetchPlan($db, $claims['company_id'], $claims['actor_id'], $pin, $filter, $tree);
-            $plans[$permission] = $plans[$key];
+            $compiled[$permission] = $plans[$key] ??= $resolve($filter, $tree);
         }
 
-        return array_intersect_key($plans, $permissions);
+        return $compiled;
     }
 
     public static function departments(array $ids, array $roots, bool $tree = true): AccessPredicate

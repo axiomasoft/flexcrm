@@ -11,6 +11,28 @@ final class PgDepartmentScopePlanRepository
 {
     public const int ARRAY_LIMIT = 500;
 
+    /** Current membership facts for a bound reader and verification of Organization's preimage. */
+    public static function state(ConnectionInterface $db, string $company, array $users): array
+    {
+        $departments = $db->table('org.org_departments as d')->useWritePdo()
+            ->where('d.company_id', $company)->whereNull('d.deleted_at')
+            ->whereNotExists(static fn ($q) => $q->selectRaw('1')->from('org.org_departments as archived')
+                ->whereColumn('archived.company_id', 'd.company_id')->whereNotNull('archived.deleted_at')
+                ->whereRaw('archived.path OPERATOR(ext.@>) d.path'))
+            ->orderBy('d.id')->lock('FOR SHARE OF d NOWAIT')
+            ->select(['d.id', 'd.path', 'd.head_user_id'])
+            ->selectRaw('(extract(epoch from d.updated_at) * 1000000)::bigint AS version')
+            ->get()->mapWithKeys(static fn (object $row): array => [$row->id => (array) $row])->all();
+        $members = $db->table('org.org_department_members')->useWritePdo()
+            ->where('company_id', $company)->whereIn('user_id', $users)
+            ->orderBy('user_id')->orderBy('department_id')->lock('FOR SHARE NOWAIT')
+            ->get(['id', 'department_id', 'user_id', 'role', 'is_primary'])
+            ->filter(static fn (object $row): bool => isset($departments[$row->department_id]))
+            ->map(static fn (object $member): array => (array) $member)->values()->all();
+
+        return [$departments, $members];
+    }
+
     /** @return array{ids: list<string>, roots: list<string>, tree: bool, membership_filter: ?string} */
     public static function fetchPlan(
         ConnectionInterface $db,
@@ -53,6 +75,62 @@ final class PgDepartmentScopePlanRepository
                 ->all();
         }
 
+        return self::plan($ids, $roots, $tree, $pin, $filter);
+    }
+
+    /**
+     * @param list<array{department_id: string, role: string, is_primary: bool}> $memberships
+     * @param array<string, string> $paths
+     * @return array{ids: list<string>, roots: list<string>, tree: bool, membership_filter: ?string}
+     */
+    public static function planForMemberships(
+        array $memberships, array $paths, ?string $pin, string $filter, bool $tree,
+    ): array {
+        $roots = [];
+        if ($pin !== null) {
+            if (isset($paths[$pin])) {
+                $roots[] = $pin;
+            }
+        } else {
+            foreach ($memberships as $member) {
+                $included = match ($filter) {
+                    'lead_only' => in_array($member['role'], ['head', 'deputy'], true),
+                    'primary_only' => $member['is_primary'] === true,
+                    'any_membership' => true,
+                    default => throw FlexCrmAccessContext::inactive(),
+                };
+                if ($included && isset($paths[$member['department_id']])) {
+                    $roots[] = $member['department_id'];
+                }
+            }
+        }
+        sort($roots, SORT_STRING);
+        $ids = $roots;
+        if ($tree && $roots !== []) {
+            $rootPaths = array_fill_keys(array_intersect_key($paths, array_flip($roots)), true);
+            $ids = [];
+            ksort($paths, SORT_STRING);
+            foreach ($paths as $id => $path) {
+                $prefix = '';
+                foreach (explode('.', $path) as $label) {
+                    $prefix = $prefix === '' ? $label : $prefix.'.'.$label;
+                    if (isset($rootPaths[$prefix])) {
+                        $ids[] = $id;
+                        break;
+                    }
+                }
+                // One extra entry selects the ancestor predicate for large trees.
+                if (count($ids) > self::ARRAY_LIMIT) {
+                    break;
+                }
+            }
+        }
+
+        return self::plan($ids, $roots, $tree, $pin, $filter);
+    }
+
+    private static function plan(array $ids, array $roots, bool $tree, ?string $pin, string $filter): array
+    {
         return [
             'ids' => $ids,
             'roots' => $roots,
