@@ -357,7 +357,7 @@
     "state": "active",
     "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
     "branch": "crm-func/F1.10",
-    "note": "Штатный приглашение→Central→CRM и компенсация приняты в F1.25. Параллельная работа в отдельном worktree, границы §2 и минимальная проба MemberLifecycleTest в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.10/handoff.md.",
+    "note": "Штатные выдача, повтор и ошибка истекшей ссылки подтверждены. TLS CRM→Central вернул entitlement_unverifiable для company_owner на выдаче места. Astra согласовал узкое signed seat_preset из текущей системной роли. Проверки в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.10/.",
     "review_group": [
       "F1.10"
     ]
@@ -366,7 +366,7 @@
     "state": "active",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "branch": "crm-func/F2.1",
-    "note": "Начало сразу после F1.7. Рецепт и точная проверка Messenger в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/. Разработка изолирована, интеграция после F1.10.",
+    "note": "Общее ревью с F5.8 завершено, 6 замечаний к Chatom исправлены. Заморожены 37 путей, проверены PHP 8.6, autoload, типы и 3 адресных теста. Браузерный сценарий готов, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/correction/.",
     "review_group": [
       "F2.1",
       "F5.8"
@@ -376,7 +376,7 @@
     "state": "active",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "branch": "crm-func/F5.8",
-    "note": "Начало сразу после F1.7. Исходный SocKit SHA, дерево и архив в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F5.8/. Адресный Feed прогон по §6.",
+    "note": "По единственному общему ревью нет блокеров. SocKit pin и исходники сверены, подписанный снимок №110 для проверки №111 готов. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F5.8/exact-recipe/.",
     "review_group": [
       "F2.1",
       "F5.8"
@@ -392,7 +392,7 @@
     "state": "active",
     "base": "d2d100e51bc1492e77e370ceb4205b098eb4523a",
     "branch": "crm-func/F2.6",
-    "note": "Astra согласовал общий допуск CRM → Messenger перед F2.1/F3.5. Разработка параллельно с F1.10, интеграция после №109.",
+    "note": "В собранном кандидате проверены миграции 109→110, повтор с 0 шагов, 625 утверждений в CRM/Messenger и 243 на прежнем коде. Кандидат связан с промежуточной ревизией F1.10, приёмка после подтверждённого предшественника. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.6/exact-8b74f6c9c1/.",
     "review_group": [
       "F2.6"
     ]
