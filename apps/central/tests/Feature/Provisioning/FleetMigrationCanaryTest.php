@@ -13,6 +13,14 @@ use FlexChassis\Testing\TestRunJournal;
 use FlexCrm\Modules\Provisioning\Application\FleetMigrationRunner;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\DirectTenantMigrationExecutor;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTenantCatalogInitializer;
+use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
+use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresFleetMigrationRepository;
+use FlexCrm\Modules\Provisioning\Presentation\Console\RunFleetMigrationCommand;
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
+use Illuminate\Foundation\Application;
 use PDO;
 use PDOException;
 use Pdo\Pgsql;
@@ -20,6 +28,8 @@ use PDOStatement;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
 
@@ -348,12 +358,23 @@ final class FleetMigrationCanaryTest extends TestCase
         $catalog = (new PostgresAdmin($host, $port, $maintDb, $dbaUser, $dbaPass))->catalog();
         $provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
         $controlDb = "flexcrm_test_{$runId}_cp";
-        $pid = getmypid() ?: 1;
+        $template = "flexcrm_test_{$runId}_tpl_v61";
+        $manager = 'fleet_manager_'.$runId;
+        $managerPassword = bin2hex(random_bytes(24));
+        $managerCreated = $templateCreated = false;
         $tenantDbs = [];
+        $clusterId = '018f0000-0000-7000-c000-000000000001';
+        $directRef = 'test:direct';
 
-        $connect = static function (string $database, ?string $role = null) use ($host, $port, $dbaUser, $dbaPass): PDO {
+        $connect = static function (string $database, ?string $role = null) use (
+            $host, $port, $dbaUser, $dbaPass, $manager, $managerPassword,
+        ): PDO {
             $user = $role ?? $dbaUser;
-            $pass = $role === null ? $dbaPass : self::env('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
+            $pass = match ($role) {
+                null => $dbaPass,
+                $manager => $managerPassword,
+                default => self::env('FLEXCRM_DB_PASSWORD_'.strtoupper($role)),
+            };
 
             $pdo = new PDO(
                 "pgsql:host={$host};port={$port};dbname={$database};connect_timeout=5",
@@ -424,18 +445,45 @@ final class FleetMigrationCanaryTest extends TestCase
                 );
                 SQL);
 
+            $controlPdo->exec("CREATE ROLE {$manager} LOGIN NOINHERIT CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD "
+                .$controlPdo->quote($managerPassword));
+            $managerCreated = true;
+            $controlPdo->exec("GRANT cp_owner TO {$manager} WITH ADMIN FALSE, INHERIT FALSE, SET TRUE");
+            $owner = new GuardedPostgresProvisioner(
+                $guard, (new PostgresAdmin($host, $port, $maintDb, $manager, $managerPassword))->catalog(), new TestRunJournal($guard),
+            );
+            $provisioner->create($template);
+            $templateCreated = true;
+            $source = $connect($template);
+            $source->exec('CREATE SCHEMA org AUTHORIZATION crm_core_owner; SET ROLE crm_core_owner;
+                CREATE TABLE org.canary_probe (id integer PRIMARY KEY); RESET ROLE');
+            StagingTenantCatalogInitializer::createBinding($source, [
+                'protocol' => 'tenant.binding/1', 'owner_id' => 'tenant-postgres',
+                'resource_ref' => 'template:template_flexcrm_v61', 'incarnation' => bin2hex(random_bytes(16)),
+                'recovery_generation' => bin2hex(random_bytes(16)),
+            ], signed: true);
+            unset($source);
+            $tenantLogins = array_filter(ClusterRoleBootstrapper::loginRoleNames(), static fn (string $role): bool => !str_starts_with($role, 'cp_'));
             $accounts = [];
             for ($i = 1; $i <= 10; $i++) {
                 $accDb = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$runId;
-                $provisioner->create($accDb);
+                $owner->create($accDb, $template);
                 $tenantDbs[] = $accDb;
-                $p = $connect($accDb, null);
-                $p->exec('GRANT CONNECT ON DATABASE "'.$accDb.'" TO crm_core_migrator');
-                $p->exec('CREATE SCHEMA org AUTHORIZATION crm_core_owner; SET ROLE crm_core_owner;
-                    CREATE TABLE org.canary_probe (id integer PRIMARY KEY); RESET ROLE');
-                unset($p);
-
                 $accId = sprintf('018f0000-0000-7000-b000-%012d', $i);
+                $generation = bin2hex(random_bytes(16));
+                // Match TenantDatabaseCloner: the creator stamps, PUBLIC and Central roles cannot connect.
+                $p = $connect($accDb, $manager);
+                $p->exec("REVOKE ALL ON DATABASE {$accDb} FROM PUBLIC");
+                $p->beginTransaction();
+                $p->exec('SET LOCAL ROLE cp_owner');
+                $stamp = $p->prepare('UPDATE public.tenant_binding SET resource_ref = ?, incarnation = ?, recovery_generation = ? WHERE singleton');
+                $stamp->execute(['account:'.$accId, $accId, $generation]);
+                self::assertSame(1, $stamp->rowCount());
+                $p->commit();
+                unset($stamp);
+                $p->exec("GRANT CONNECT ON DATABASE {$accDb} TO ".implode(', ', $tenantLogins));
+                self::assertFalse($p->query("SELECT has_column_privilege('crm_core_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
+                unset($p);
                 $accounts[] = ['id' => $accId, 'db' => $accDb];
                 $controlPdo->prepare(<<<'SQL'
                     INSERT INTO provisioning.cp_control_routes (
@@ -444,41 +492,105 @@ final class FleetMigrationCanaryTest extends TestCase
                     ) VALUES (?, ?, ?, ?, '1', ?, 'active', ?, ?)
                     SQL)->execute([
                         $accId,
-                        '018f0000-0000-7000-c000-000000000001',
+                        $clusterId,
                         $accDb,
                         $accId,
-                        bin2hex(random_bytes(16)),
+                        $generation,
                         "pgsql://{$host}:6432/{$accDb}",
-                        "pgsql://{$host}:{$port}/{$accDb}",
+                        $directRef,
                     ]);
             }
 
             // Compute expected target_schema_digest after adding nullable expand column `note text`.
             $digestCalc = new SchemaDigestCalculator();
             $probePdo = $connect($tenantDbs[0], null);
+            $identity = $probePdo->query('SELECT resource_ref, incarnation, recovery_generation FROM public.tenant_binding')->fetch(PDO::FETCH_ASSOC);
+            $grants = new GrantsApplier();
+            $before = self::cloneAccess($controlPdo, $manager);
+            self::assertCount(10, $before);
+            try {
+                $connect($tenantDbs[0], 'cp_migrator');
+                self::fail('Central migrator unexpectedly connected to an existing clone.');
+            } catch (PDOException $error) {
+                self::assertStringContainsString('permission denied for database', $error->getMessage());
+            }
+            $provision = $connect($tenantDbs[0], $manager);
+            foreach (['crm_core_migrator', 'feed_migrator', 'crm_core_worker', 'feed_worker', null] as $login) {
+                $unexpected = $connect($tenantDbs[0], $login);
+                if ($login !== null) {
+                    self::assertFalse($unexpected->query("SELECT pg_has_role(current_user,'cp_owner','MEMBER,USAGE,SET')")->fetchColumn());
+                }
+                try {
+                    $grants->applyTenantBindingReaderGrants($unexpected, $tenantDbs[0], $identity, managementLogin: $manager);
+                    self::fail('Untrusted session granted marker access.');
+                } catch (RuntimeException $error) {
+                    self::assertStringContainsString('provisioner', $error->getMessage());
+                }
+            }
+            // The same management LOGIN has SET cp_owner but did not create the control database.
+            try {
+                $grants->applyTenantBindingReaderGrants($connect($controlDb, $manager), $controlDb, $identity, managementLogin: $manager);
+                self::fail('An unrelated database was accepted for marker provisioning.');
+            } catch (RuntimeException $error) {
+                self::assertSame('Untrusted tenant binding provisioner.', $error->getMessage());
+            }
+            foreach (['incarnation', 'recovery_generation', 'resource_ref'] as $field) {
+                try {
+                    $grants->applyTenantBindingReaderGrants($provision, $tenantDbs[0], [$field => 'stale'] + $identity, managementLogin: $manager);
+                    self::fail('Mismatched binding granted marker access.');
+                } catch (RuntimeException $error) {
+                    self::assertStringContainsString('direct route', $error->getMessage());
+                }
+            }
+            self::assertFalse($probePdo->query("SELECT has_column_privilege('crm_core_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
+            $grants->applyTenantBindingReaderGrants($provision, $tenantDbs[0], $identity, managementLogin: $manager);
+            $digestWithReaders = $digestCalc->calculateHex($probePdo);
+            $grants->applyTenantBindingReaderGrants($provision, $tenantDbs[0], $identity, managementLogin: $manager);
+            self::assertFalse($provision->inTransaction());
+            self::assertSame([$manager, $manager], $provision->query('SELECT session_user, current_user')->fetch(PDO::FETCH_NUM));
+            self::assertSame($digestWithReaders, $digestCalc->calculateHex($probePdo));
             $probePdo->beginTransaction();
             $probePdo->exec('ALTER TABLE org.canary_probe ADD COLUMN note text');
             $targetDigest = $digestCalc->calculateHex($probePdo);
             $probePdo->rollBack();
-            unset($probePdo);
+            $probePdo->exec(<<<'SQL'
+                DROP POLICY crm_operation_intent_binding ON public.tenant_binding;
+                DROP POLICY feed_publication_binding ON public.tenant_binding;
+                REVOKE SELECT (singleton,protocol,owner_id,resource_ref,incarnation,recovery_generation)
+                  ON public.tenant_binding FROM crm_core_owner, feed_owner;
+                SQL);
+            unset($probePdo, $provision, $unexpected);
 
             // Hold real PG ACCESS EXCLUSIVE lock on DB #1 to trigger SQLSTATE 55P03 on attempt 0.
             $blocker = $connect($tenantDbs[0], null);
             $blocker->beginTransaction();
             $blocker->exec('LOCK TABLE org.canary_probe IN ACCESS EXCLUSIVE MODE');
 
-            $runner = new FleetMigrationRunner();
+            $repository = new PostgresFleetMigrationRepository();
+            $runner = new FleetMigrationRunner($repository, new DirectTenantMigrationExecutor(
+                $repository, static fn (array $target): array => [$connect($target['database_name'], $manager), $manager],
+            ));
             $runner->registerMigration($controlPdo, 'v2.9.0-pg', 'expand', 2, $targetDigest, ['lock_timeout_ms' => 500]);
+
+            $connector = static fn (array $target): PDO => $connect($target['database_name'], 'crm_core_migrator');
+            $migrated = [];
+            $migrate = static function (PDO $tenantPdo, array $target) use (&$migrated): void {
+                self::assertSame(['crm_core_migrator', 'crm_core_migrator', $target['database_name']],
+                    $tenantPdo->query('SELECT session_user, current_user, current_database()')->fetch(PDO::FETCH_NUM));
+                self::assertArrayNotHasKey('management', $target);
+                self::assertArrayNotHasKey('password', $target);
+                GrantsApplier::verifyTenantBindingReaderGrants($tenantPdo);
+                $tenantPdo->exec('ALTER TABLE org.canary_probe ADD COLUMN IF NOT EXISTS note text');
+                $migrated[] = $target['account_id'];
+            };
 
             $t0 = new DateTimeImmutable('2026-11-30T12:00:00Z');
             $w1 = $runner->advance(
                 $controlPdo,
                 'v2.9.0-pg',
-                static fn (array $target): PDO => $connect($target['database_name'], 'crm_core_migrator'),
-                static function (PDO $tenantPdo): void {
-                    $tenantPdo->exec('ALTER TABLE org.canary_probe ADD COLUMN IF NOT EXISTS note text');
-                },
-                static fn (PDO $tenantPdo): string => $digestCalc->calculateHex($tenantPdo),
+                $connector,
+                $migrate,
+                $digestCalc->calculateHex(...),
                 null,
                 [
                     'now' => $t0,
@@ -499,36 +611,137 @@ final class FleetMigrationCanaryTest extends TestCase
             $w2 = $runner->advance(
                 $controlPdo,
                 'v2.9.0-pg',
-                static fn (array $target): PDO => $connect($target['database_name'], 'crm_core_migrator'),
-                static function (PDO $tenantPdo): void {
-                    $tenantPdo->exec('ALTER TABLE org.canary_probe ADD COLUMN IF NOT EXISTS note text');
-                },
-                static fn (PDO $tenantPdo): string => $digestCalc->calculateHex($tenantPdo),
+                $connector,
+                $migrate,
+                $digestCalc->calculateHex(...),
                 null,
                 ['now' => $t1],
             );
             self::assertSame('canary_10', $w2['status']);
 
-            $t2 = $t1->modify('+31 minutes');
-            $w3 = $runner->advance(
-                $controlPdo,
-                'v2.9.0-pg',
-                static fn (array $target): PDO => $connect($target['database_name'], 'crm_core_migrator'),
-                static function (PDO $tenantPdo): void {
-                    $tenantPdo->exec('ALTER TABLE org.canary_probe ADD COLUMN IF NOT EXISTS note text');
-                },
-                static fn (PDO $tenantPdo): string => $digestCalc->calculateHex($tenantPdo),
-                null,
-                ['now' => $t2],
-            );
-            self::assertSame('completed', $w3['status']);
-            self::assertSame(0, (int) $controlPdo->query('SELECT count(*) FROM provisioning.cp_schema_states WHERE drift_detected = true')->fetchColumn());
+            // Keep the last clone dormant so the CLI has to prepare its marker independently.
+            $dormant = $accounts[9]['id'];
+            $controlPdo->prepare(<<<'SQL'
+                INSERT INTO provisioning.cp_schema_states
+                    (account_id, current_template_version, applied_release_tag, last_incarnation, schema_digest, status)
+                VALUES (?, 1, 'v1', ?, decode(repeat('00', 32), 'hex'), 'dormant_behind')
+                SQL)->execute([$dormant, $dormant]);
+            $previous = Container::getInstance();
+            $restore = [];
+            try {
+                foreach ([
+                    'DB_HOST' => $host, 'DB_PORT' => $port, 'DB_DATABASE' => $controlDb,
+                    'DB_USERNAME' => $dbaUser, 'DB_PASSWORD' => $dbaPass, 'DB_SSLMODE' => 'disable',
+                ] as $key => $value) {
+                    $restore[$key] = getenv($key);
+                    putenv($key.'='.$value);
+                }
+                $app = new Application(dirname(__DIR__, 3));
+                $app->instance('env', 'testing');
+                $config = new Repository();
+                $app->instance('config', $config);
+                $profile = [
+                    'direct_host' => $host, 'direct_dsn_ref' => $directRef, 'sslmode' => 'disable',
+                    'management' => ['username' => $manager, 'password' => $managerPassword, 'database' => $maintDb],
+                ];
+                $config->set('provisioning.clusters', [$clusterId => $profile]);
+                $config->set('provisioning.fleet', [
+                    'direct_endpoints' => [$clusterId => [$directRef => ['host' => $host, 'port' => 5432, 'sslmode' => 'disable']]],
+                    'releases' => ['v2.9.0-pg' => ['migrator_role' => 'crm_core_migrator', 'migrate' => $migrate]],
+                ]);
+                $w3 = $runner->advance(
+                    $controlPdo, 'v2.9.0-pg', $connector, $migrate, $digestCalc->calculateHex(...), null,
+                    [
+                        'now' => $t1->modify('+31 minutes'),
+                        'dispatch' => static fn (array $batch, string $claim): array => array_map(
+                            static fn (array $target): array => RunFleetMigrationCommand::executeWorker(null, 'v2.9.0-pg', $claim, $target),
+                            $batch,
+                        ),
+                    ],
+                );
+                self::assertSame('completed', $w3['status']);
+                self::assertSame(8, $w3['synced']);
+                self::assertSame(array_slice(array_column($accounts, 'id'), 0, 9), $migrated);
+
+                $jit = static function (int $expectedExit) use ($app, $dormant): array {
+                    $command = new RunFleetMigrationCommand();
+                    $command->setLaravel($app);
+                    $output = new BufferedOutput();
+                    $exit = $command->run(new ArrayInput([
+                        '--release-tag' => 'v2.9.0-pg', '--jit' => true, '--account-id' => $dormant, '--json' => true,
+                    ]), $output);
+                    self::assertSame($expectedExit, $exit);
+
+                    return json_decode($output->fetch(), true, 512, JSON_THROW_ON_ERROR);
+                };
+                foreach ([
+                    [], ['direct_host' => 'untrusted.invalid'] + $profile, ['direct_dsn_ref' => 'test:other'] + $profile,
+                    ['management' => ['username' => $dbaUser, 'password' => $managerPassword]] + $profile,
+                    ['management' => ['username' => 'cp_migrator', 'password' => $managerPassword]] + $profile,
+                ] as $invalid) {
+                    $config->set('provisioning.clusters', [$clusterId => $invalid]);
+                    $denied = $jit(1);
+                    self::assertSame(503, $denied['http_status']);
+                    self::assertFalse($denied['migrated']);
+                    self::assertCount(9, $migrated);
+                }
+                $config->set('provisioning.clusters', [$clusterId => $profile]);
+                $probePdo = $connect($tenantDbs[9]);
+                $generation = $probePdo->query('SELECT recovery_generation FROM public.tenant_binding')->fetchColumn();
+                $updateRoute = $controlPdo->prepare('UPDATE provisioning.cp_control_routes SET recovery_generation = ? WHERE account_id = ?');
+                $updateRoute->execute(['stale', $dormant]);
+                self::assertSame(503, $jit(1)['http_status']);
+                $updateRoute->execute([$generation, $dormant]);
+                self::assertCount(9, $migrated);
+                self::assertFalse($probePdo->query("SELECT has_column_privilege('crm_core_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
+                $result = $jit(0);
+                self::assertSame(200, $result['http_status']);
+                self::assertTrue($result['migrated']);
+                self::assertSame(array_column($accounts, 'id'), $migrated);
+                self::assertSame($targetDigest, $digestCalc->calculateHex($probePdo));
+                self::assertSame(10, (int) $controlPdo->query("SELECT count(*) FROM provisioning.cp_schema_states WHERE status = 'synced' AND NOT drift_detected")->fetchColumn());
+            } finally {
+                Container::setInstance($previous);
+                foreach ($restore as $key => $value) {
+                    putenv($value === false ? $key : $key.'='.$value);
+                }
+            }
+            self::assertSame($before, self::cloneAccess($controlPdo, $manager));
         } finally {
+            unset($source, $stamp, $p, $probePdo, $provision, $unexpected, $blocker);
             foreach (array_reverse($tenantDbs) as $db) {
-                $provisioner->drop($db, $db);
+                $owner->drop($db, $db);
+            }
+            if ($templateCreated) {
+                $provisioner->drop($template, $template);
+            }
+            if ($managerCreated) {
+                $controlPdo->exec("DROP ROLE {$manager}");
             }
             $provisioner->drop($controlDb, $controlDb);
         }
+    }
+
+    private static function cloneAccess(PDO $control, string $manager): array
+    {
+        $statement = $control->prepare(<<<'SQL'
+            SELECT d.datname, d.oid, d.datdba, d.datacl::text, m.roleid, m.grantor,
+                   r.rolcreatedb AND r.rolcanlogin AND NOT (r.rolinherit OR r.rolsuper OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
+                   AND m.roleid = 'cp_owner'::regrole AND m.set_option AND NOT (m.inherit_option OR m.admin_option)
+                   AND NOT has_database_privilege('cp_migrator', d.oid, 'CONNECT')
+                   AND NOT has_database_privilege('cp_owner', d.oid, 'CONNECT')
+                   AND NOT EXISTS (SELECT FROM aclexplode(d.datacl) WHERE grantee = 0) AS isolated
+              FROM pg_database d JOIN pg_roles r ON d.datdba = r.oid
+              JOIN pg_auth_members m ON m.member = r.oid
+             WHERE r.rolname = ? ORDER BY d.datname
+            SQL);
+        $statement->execute([$manager]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            self::assertTrue($row['isolated']);
+        }
+
+        return $rows;
     }
 
     private static function env(string $name): string

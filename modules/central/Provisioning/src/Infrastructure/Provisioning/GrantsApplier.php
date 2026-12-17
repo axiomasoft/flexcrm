@@ -133,13 +133,136 @@ final readonly class GrantsApplier
         }
     }
 
+    public static function assertManagementLogin(string $login): void
+    {
+        if (!preg_match('/\A[a-z_][a-z0-9_]{0,62}\z/', $login) || $login === 'postgres'
+            || isset(ClusterRoleCatalog::roleDefinitions()[$login])) {
+            throw new RuntimeException('Untrusted tenant binding provisioner.');
+        }
+    }
+
+    /**
+     * The template DBA or the verified owner of the existing clone switches to
+     * the marker owner for this transaction alone.
+     *
+     * @param array{resource_ref:string,incarnation:string,recovery_generation:string} $expected
+     */
+    public function applyTenantBindingReaderGrants(
+        PDO $pdo, string $database, array $expected, int $budgetMs = 10000, ?string $managementLogin = null,
+    ): void {
+        $template = str_starts_with($expected['resource_ref'], 'template:');
+        if (!$template) {
+            self::assertManagementLogin($managementLogin ?? '');
+        }
+        if ($pdo->inTransaction() || $budgetMs < 1) {
+            throw new RuntimeException('Binding grants require a fresh connection and a positive time budget.');
+        }
+        $pdo->beginTransaction();
+        try {
+            $timeout = min(10000, $budgetMs);
+            $pdo->prepare(<<<'SQL'
+                SELECT pg_catalog.set_config('lock_timeout', ?, true),
+                       pg_catalog.set_config('statement_timeout', ?, true),
+                       pg_catalog.set_config('transaction_timeout', ?, true)
+                SQL)->execute([min(2000, $timeout).'ms', $timeout.'ms', $timeout.'ms']);
+            $session = $pdo->prepare(<<<'SQL'
+                SELECT current_user = session_user AND current_database() = ?
+                   AND current_setting('server_version_num')::integer / 10000 = 19
+                   AND current_setting('pgbouncer.pool_mode', true) IS NULL
+                   AND (CASE WHEN ? = 'template' THEN r.rolsuper
+                             ELSE session_user = ? AND r.rolcanlogin AND d.datdba = r.oid
+                                  AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolreplication)
+                                  AND pg_catalog.pg_has_role(r.oid, 'cp_owner', 'SET')
+                                  AND inet_server_port() = 5432 END)
+                   AND NOT EXISTS (
+                       SELECT FROM pg_catalog.pg_roles
+                        WHERE rolname ~ '^(crm_core|feed)_(owner|migrator|runtime|worker)$'
+                          AND pg_catalog.pg_has_role(oid, 'cp_owner', 'MEMBER,USAGE,SET')
+                   )
+                  FROM pg_catalog.pg_roles r
+                  JOIN pg_catalog.pg_database d ON d.datname = current_database()
+                 WHERE r.rolname = session_user
+                SQL);
+            $session->execute([$database, $template ? 'template' : 'account', $managementLogin]);
+            if (!ClusterRoleCatalog::asBool($session->fetchColumn())) {
+                throw new RuntimeException('Untrusted tenant binding provisioner.');
+            }
+            $pdo->exec('SET LOCAL ROLE cp_owner; SET LOCAL search_path = pg_catalog, pg_temp');
+            $pdo->exec(<<<'SQL'
+                DO $fence$
+                BEGIN
+                    IF NOT pg_try_advisory_xact_lock(6051, 23) THEN
+                        RAISE EXCEPTION 'Tenant migration busy' USING ERRCODE = '55P03';
+                    END IF;
+                END
+                $fence$
+                SQL);
+            $marker = $pdo->prepare(<<<'SQL'
+                SELECT 1 FROM public.tenant_binding b
+                 WHERE singleton AND protocol = 'tenant.binding/1' AND owner_id = 'tenant-postgres'
+                   AND resource_ref = ? AND incarnation = ? AND recovery_generation = ?
+                   AND EXISTS (SELECT FROM pg_class WHERE oid = 'public.tenant_binding'::regclass
+                       AND relowner = 'cp_owner'::regrole AND relrowsecurity AND NOT relforcerowsecurity)
+                 FOR UPDATE NOWAIT
+                SQL);
+            $marker->execute([$expected['resource_ref'], $expected['incarnation'], $expected['recovery_generation']]);
+            if (!$marker->fetchColumn()) {
+                throw new RuntimeException('Tenant binding does not match the direct route.');
+            }
+            $pdo->exec(<<<'SQL'
+                GRANT SELECT (singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation)
+                    ON public.tenant_binding TO crm_core_owner, feed_owner;
+                DROP POLICY IF EXISTS crm_operation_intent_binding ON public.tenant_binding;
+                CREATE POLICY crm_operation_intent_binding ON public.tenant_binding
+                    FOR SELECT TO crm_core_owner USING (singleton);
+                DROP POLICY IF EXISTS feed_publication_binding ON public.tenant_binding;
+                CREATE POLICY feed_publication_binding ON public.tenant_binding
+                    FOR SELECT TO feed_owner USING (singleton);
+                SQL);
+            self::verifyTenantBindingReaderGrants($pdo);
+            $pdo->commit();
+        } catch (Throwable $failure) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $failure;
+        }
+    }
+
+    public static function verifyTenantBindingReaderGrants(PDO $pdo): void
+    {
+        $invalid = $pdo->query(<<<'SQL'
+            SELECT r.role_name
+              FROM (VALUES ('crm_core_owner', 'crm_operation_intent_binding'),
+                           ('feed_owner', 'feed_publication_binding')) r(role_name, policy_name)
+             WHERE has_table_privilege(r.role_name, 'public.tenant_binding', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                OR has_any_column_privilege(r.role_name, 'public.tenant_binding', 'INSERT,UPDATE,REFERENCES')
+                OR EXISTS (
+                    SELECT FROM pg_attribute a WHERE a.attrelid = 'public.tenant_binding'::regclass
+                      AND a.attnum > 0 AND NOT a.attisdropped AND (
+                          has_column_privilege(r.role_name, a.attrelid, a.attnum, 'SELECT') <>
+                              (a.attname IN ('singleton','protocol','owner_id','resource_ref','incarnation','recovery_generation'))
+                          OR has_column_privilege(r.role_name, a.attrelid, a.attnum, 'SELECT WITH GRANT OPTION')
+                      )
+                )
+                OR NOT EXISTS (
+                    SELECT FROM pg_policies WHERE schemaname = 'public' AND tablename = 'tenant_binding'
+                      AND policyname = r.policy_name AND roles = ARRAY[r.role_name::name]
+                      AND cmd = 'SELECT' AND qual = 'singleton' AND permissive = 'PERMISSIVE'
+                )
+            SQL)->fetchColumn();
+        if ($invalid !== false) {
+            throw new RuntimeException('Unexpected tenant binding reader privileges.');
+        }
+    }
+
     /**
      * Step 5 of `flexcrm:template:build`: applies canonical schema/table/sequence grants
      * and `ALTER DEFAULT PRIVILEGES FOR ROLE <cell>_owner` idempotently.
      *
      * @return array{target: string, database: string, schemas_hardened: list<string>}
      */
-    public function applyCanonicalGrants(PDO $dbaPdo, string $target = 'template'): array
+    public function applyCanonicalGrants(PDO $dbaPdo, string $target = 'template', ?array $templateMarker = null): array
     {
         if (!in_array($target, ['template', 'account'], true)) {
             throw new InvalidArgumentException("Invalid tenant grants target: {$target}");
@@ -217,6 +340,11 @@ final readonly class GrantsApplier
                 }
             }
 
+            // Match the migration's owner-only queue on both fresh and upgraded accounts.
+            if ($this->relationExists($dbaPdo, 'crm', 'operation_intents')) {
+                $dbaPdo->exec('REVOKE ALL ON TABLE crm.operation_intents FROM crm_core_maintenance');
+            }
+
             // Revoke direct DML on leaf partitions from runtime/worker (V8)
             $leafPartitions = $dbaPdo->query(<<<'SQL'
                 SELECT n.nspname, c.relname
@@ -253,6 +381,11 @@ final readonly class GrantsApplier
                 $dbaPdo->rollBack();
             }
             throw $e;
+        }
+
+        if ($target === 'template') {
+            $this->applyTenantBindingReaderGrants($dbaPdo, $database,
+                $templateMarker ?? throw new RuntimeException('Expected template binding required.'));
         }
 
         sort($hardened, SORT_STRING);

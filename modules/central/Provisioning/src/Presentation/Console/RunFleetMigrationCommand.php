@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Presentation\Console;
 
+use Closure;
 use FlexCrm\Modules\Provisioning\Application\FleetMigrationRunner;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ConsoleDirectPdoHelper;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\DirectClusterConnectionFactory;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\DirectTenantMigrationExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresFleetMigrationRepository;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Concurrency;
@@ -32,10 +35,8 @@ final class RunFleetMigrationCommand extends Command
     protected $description = 'Advance canary fleet rolling migrations or run dormant JIT migration over direct :5432';
 
     public function handle(
-        ?FleetMigrationRunner $runner = null,
         SchemaDigestCalculator $digest = new SchemaDigestCalculator(),
     ): int {
-        $runner ??= self::defaultRunner();
         $releaseTag = (string) ($this->option('release-tag') ?? '');
         if ($releaseTag === '') {
             throw new RuntimeException('--release-tag is required.');
@@ -46,7 +47,8 @@ final class RunFleetMigrationCommand extends Command
             ? self::resolveDeploymentPath($deploymentOption)
             : null;
         $deployment = self::loadDeployment($deploymentPath);
-        [$migratorRole, $directConnector, $migrator] = self::releaseHooks($deployment, $releaseTag);
+        [$migratorRole, $directConnector, $migrator, $bindingConnector] = self::releaseHooks($deployment, $releaseTag);
+        $runner = self::defaultRunner($bindingConnector);
         $requestedRole = $this->option('migrator-role');
         if ($requestedRole !== null && $requestedRole !== $migratorRole) {
             throw new RuntimeException('The migrator role does not match the deployment release.');
@@ -117,19 +119,19 @@ final class RunFleetMigrationCommand extends Command
     public static function executeWorker(?string $deploymentPath, string $releaseTag, string $claim, array $target): array
     {
         $verifiedPath = $deploymentPath !== null ? self::resolveDeploymentPath($deploymentPath) : null;
-        [$role, $connector, $migrator] = self::releaseHooks(self::loadDeployment($verifiedPath), $releaseTag);
+        [$role, $connector, $migrator, $bindingConnector] = self::releaseHooks(self::loadDeployment($verifiedPath), $releaseTag);
 
-        return self::defaultRunner()->runClaimedTarget(
+        return self::defaultRunner($bindingConnector)->runClaimedTarget(
             self::connectControl(), $releaseTag, $claim, $target, $connector, $migrator,
             (new SchemaDigestCalculator())->calculateHex(...), $role,
         );
     }
 
-    private static function defaultRunner(): FleetMigrationRunner
+    private static function defaultRunner(?Closure $bindingConnector): FleetMigrationRunner
     {
         $repository = new PostgresFleetMigrationRepository();
 
-        return new FleetMigrationRunner($repository, new DirectTenantMigrationExecutor($repository));
+        return new FleetMigrationRunner($repository, new DirectTenantMigrationExecutor($repository, $bindingConnector));
     }
 
     private static function resolveDeploymentPath(string $rawPath): string
@@ -170,7 +172,7 @@ final class RunFleetMigrationCommand extends Command
 
     /**
      * @param  array<string, mixed>  $deployment
-     * @return array{string, callable, callable}
+     * @return array{string, Closure, callable, ?Closure}
      */
     private static function releaseHooks(array $deployment, string $tag): array
     {
@@ -182,8 +184,7 @@ final class RunFleetMigrationCommand extends Command
             throw new RuntimeException("Release {$tag} must declare a tenant migrator role and migration hook.");
         }
 
-        $password = ConsoleDirectPdoHelper::requireEnv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
-        $connector = static function (array $target, ?int $remainingMs = null) use ($deployment, $role, $password): PDO {
+        $endpointFor = static function (array $target, ?int $remainingMs) use ($deployment): array {
             // The route contains an opaque lookup key. Only deployment configuration supplies the server address.
             $endpoint = $deployment['direct_endpoints'][$target['cluster_id']][$target['direct_dsn_ref']] ?? null;
             if (!is_array($endpoint)) {
@@ -204,10 +205,40 @@ final class RunFleetMigrationCommand extends Command
             }
             $seconds = $remainingMs === null ? 5 : max(1, min(5, intdiv($remainingMs, 1000)));
 
+            return [$host, $database, $sslmode, $seconds];
+        };
+
+        $connector = static function (array $target, ?int $remaining = null) use ($endpointFor, $role): PDO {
+            [$host, $database, $sslmode, $seconds] = $endpointFor($target, $remaining);
+            $password = ConsoleDirectPdoHelper::requireEnv('FLEXCRM_DB_PASSWORD_'.strtoupper($role));
+
             return ConsoleDirectPdoHelper::connect($host, '5432', $database, $role, $password, $sslmode, $seconds);
         };
 
-        return [$role, $connector, $migrator];
+        $bindingConnector = null;
+        if (in_array($role, ['crm_core_migrator', 'feed_migrator'], true)) {
+            $bindingConnector = static function (array $target, ?int $remaining) use ($endpointFor): array {
+                [$host, $database, $sslmode, $seconds] = $endpointFor($target, $remaining);
+                // Only Central's cluster registry can identify the LOGIN that created the clone.
+                $cluster = config('provisioning.clusters')[$target['cluster_id']] ?? null;
+                $login = $cluster['management']['username'] ?? null;
+                $password = $cluster['management']['password'] ?? null;
+                if (!is_array($cluster) || ($cluster['direct_host'] ?? null) !== $host
+                    || !in_array($cluster['direct_port'] ?? 5432, [5432, '5432'], true)
+                    || ($cluster['direct_dsn_ref'] ?? null) !== $target['direct_dsn_ref']
+                    || (!in_array($sslmode, ['verify-full', 'verify-ca'], true)
+                        && !($sslmode === 'disable' && DirectClusterConnectionFactory::isTestingEnvironment()))
+                    || ($cluster['sslmode'] ?? 'verify-full') !== $sslmode
+                    || !is_string($login) || !is_string($password) || $password === '') {
+                    throw new RuntimeException('Missing or inconsistent trusted cluster management profile.');
+                }
+                GrantsApplier::assertManagementLogin($login);
+
+                return [ConsoleDirectPdoHelper::connect($host, '5432', $database, $login, $password, $sslmode, $seconds), $login];
+            };
+        }
+
+        return [$role, $connector, $migrator, $bindingConnector];
     }
 
     private static function connectControl(): PDO

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Operations\CrmOperationIntentDispatcher;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -35,6 +36,22 @@ final class Kernel extends ConsoleKernel
             Schedule::alwaysOnOneServer();
         }
         $schedule->useCache(self::LOCK_STORE);
+
+        $schedule->call(static function () use ($container): void {
+            if ($container?->bound(CrmOperationIntentDispatcher::class)) {
+                $_ = $container->make(CrmOperationIntentDispatcher::class)->monitor();
+            }
+        })->name('crm:operations:monitor')->everyMinute()->onOneServer()->withoutOverlapping(5);
+
+        $account = (string) getenv('FLEXCRM_WORKER_ACCOUNT_ID');
+        $company = (string) getenv('FLEXCRM_WORKER_COMPANY_ID');
+        // Laravel callback mutexes hash the description. Distinct scopes must never share a lock.
+        $suffix = $account === '' && $company === '' ? '' : ':'.hash('sha256', $account.'/'.$company);
+        $schedule->call(static function () use ($container, $account, $company): void {
+            if ($account !== '' && $company !== '' && $container?->bound(CrmOperationIntentDispatcher::class)) {
+                $_ = $container->make(CrmOperationIntentDispatcher::class)->dispatch($account, $company);
+            }
+        })->name('crm:operations:dispatch'.$suffix)->everyMinute()->onOneServer()->withoutOverlapping(5);
 
         $schedule->call(static function () use ($container): void {
             if ($container === null

@@ -123,6 +123,22 @@
             "always_on_one_server": true,
             "tasks": [
                 {
+                    "name": "crm:operations:monitor",
+                    "kind": "callback",
+                    "target": "App\\Operations\\CrmOperationIntentDispatcher::monitor",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "crm:operations:dispatch",
+                    "kind": "callback",
+                    "target": "App\\Operations\\CrmOperationIntentDispatcher::dispatch",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
                     "name": "crm:tasks:wakeups-dispatch",
                     "kind": "callback",
                     "target": "FlexCrm\\Modules\\Tasks\\Application\\Wakeup\\Services\\WakeupDispatcher::dispatch",

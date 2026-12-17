@@ -2111,6 +2111,26 @@
         "crm:2026_12_08_000103_scope_epoch_fence_owner_reads",
         "files:2026_12_04_000001_create_files_legal_holds_erasure_and_blob_pointers"
       ]
+    },
+    {
+      "seq": 105,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001011_create_crm_operation_intents",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001011_create_crm_operation_intents.php",
+      "checksum_sha256": "d225702ee3aaf3df7c4bd4a1207a36e65972e6cbd5a542b2b803c6882d1fdcba",
+      "target_schemas": [
+        "crm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_16_000104_fix_revision_hold_target_lock",
+        "crm:2026_12_08_000103_scope_epoch_fence_owner_reads"
+      ]
     }
   ]
 }

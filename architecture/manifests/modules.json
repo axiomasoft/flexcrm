@@ -229,6 +229,7 @@
                 "crm"
             ],
             "owns_prefixes": [
+                "operation_intents",
                 "crm_",
                 "marketing_",
                 "pipelines",

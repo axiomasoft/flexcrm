@@ -667,6 +667,7 @@
                         "crm_timeline_targets"
                     ],
                     "key_tables": [
+                        "operation_intents",
                         "crm_pipelines",
                         "crm_stages",
                         "crm_sources",

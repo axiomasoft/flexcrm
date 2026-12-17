@@ -17,6 +17,7 @@ use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\GoldenTemplateBuilder;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTenantCatalogInitializer;
+use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier as ProvisioningGrants;
 use FlexCrm\Modules\Provisioning\Infrastructure\Templates\SchemaDigestCalculator as SignedSchemaDigestCalculator;
 use Illuminate\Container\Container;
 use Illuminate\Database\Connectors\ConnectionFactory;
@@ -685,12 +686,33 @@ final class GoldenTemplateAndRolesTest extends TestCase
                 'incarnation' => '0195a1b2-c3d4-7e8f-9012-3456789abcde', 'recovery_generation' => str_repeat('1', 32),
             ];
             StagingTenantCatalogInitializer::createBinding($pdo, $original, signed: true);
+            $grants = new ProvisioningGrants();
+            $pdo->exec('ALTER TABLE public.tenant_binding OWNER TO crm_core_owner');
+            $pdo->exec('ALTER TABLE public.tenant_binding OWNER TO cp_owner');
+            $calc = new SignedSchemaDigestCalculator();
+            $before = $calc->computeDigestHex($pdo);
+            $tableAcl = $pdo->query("SELECT relacl::text FROM pg_class WHERE oid = 'public.tenant_binding'::regclass")->fetchColumn();
+            self::assertFalse($pdo->query("SELECT has_column_privilege('crm_core_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
+            $grants->applyCanonicalGrants($pdo, 'template', $original);
+            $after = $calc->computeDigestHex($pdo);
+            self::assertNotSame($before, $after);
+            $grants->applyCanonicalGrants($pdo, 'template', $original);
+            self::assertSame($after, $calc->computeDigestHex($pdo));
+            self::assertSame($tableAcl, $pdo->query("SELECT relacl::text FROM pg_class WHERE oid = 'public.tenant_binding'::regclass")->fetchColumn());
+            foreach (['crm_core_owner', 'feed_owner'] as $owner) {
+                $read = $pdo->prepare(<<<'SQL'
+                    SELECT attname FROM pg_attribute WHERE attrelid = 'public.tenant_binding'::regclass
+                       AND attnum > 0 AND NOT attisdropped AND has_column_privilege(?, attrelid, attnum, 'SELECT') ORDER BY attname
+                    SQL);
+                $read->execute([$owner]);
+                self::assertSame(['incarnation', 'owner_id', 'protocol', 'recovery_generation', 'resource_ref', 'singleton'],
+                    $read->fetchAll(PDO::FETCH_COLUMN));
+            }
             $projections = $pdo->query("SELECT attname FROM pg_attribute WHERE attrelid = 'public.tenant_binding'::regclass
                 AND attgenerated = 's' ORDER BY attname")->fetchAll(PDO::FETCH_COLUMN);
             self::assertSame(['account_id', 'binding_id', 'plane_kind'], $projections);
             $keypair = sodium_crypto_sign_keypair();
             $encode = static fn (string $key): string => sodium_bin2base64($key, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-            $calc = new SignedSchemaDigestCalculator();
             $signed = $calc->computeAndSign($pdo, [
                 'key_id' => 'template-test', 'secret_key_base64url' => $encode(sodium_crypto_sign_secretkey($keypair)),
             ], $original['resource_ref'], 31);

@@ -45,6 +45,9 @@ final class GrantsApplier
      * }>
      */
     public const array RESTRICTED_TABLE_GRANTS = [
+        ['role' => 'crm_core_runtime', 'table' => 'crm.operation_intents', 'forbid_insert' => true, 'allow_select' => false],
+        ['role' => 'crm_core_worker', 'table' => 'crm.operation_intents', 'forbid_insert' => true, 'allow_select' => false],
+        ['role' => 'crm_core_maintenance', 'table' => 'crm.operation_intents', 'forbid_insert' => true, 'allow_select' => false],
         [
             'role' => 'crm_core_runtime',
             'table' => 'org.org_users',
@@ -249,7 +252,9 @@ final class GrantsApplier
                         ...$decl['public_binding_readers'],
                         'cp_maintenance',
                     ]))));
-                    $allRoles = implode(', ', array_map(self::quoteIdent(...), array_merge($decl['trusted_cell_roles'], $decl['utility_roles'])));
+                    // The marker owner manages the two column-only grants in Central Provisioning.
+                    $reset = array_diff($decl['trusted_cell_roles'], ['crm_core_owner', 'feed_owner']);
+                    $allRoles = implode(', ', array_map(self::quoteIdent(...), array_merge($reset, $decl['utility_roles'])));
                     $pdo->exec('REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC');
                     $pdo->exec("REVOKE ALL ON TABLE public.tenant_binding FROM {$allRoles}");
                     $pdo->exec("GRANT SELECT ON TABLE public.tenant_binding TO {$readers}");

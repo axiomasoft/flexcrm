@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Postgres;
 
+use Closure;
 use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
 use FlexCrm\Modules\Provisioning\Application\Ports\TenantMigrationTarget;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use FlexCrm\Modules\Provisioning\Domain\FleetMigrationWave;
+use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
 use PDO;
 use PDOException;
 use RuntimeException;
@@ -15,7 +17,11 @@ use Throwable;
 
 final readonly class DirectTenantMigrationExecutor implements TenantMigrationTarget
 {
-    public function __construct(private FleetMigrationRepository $repository) {}
+    /** @param null|Closure(array, ?int): array{PDO, string} $bindingConnector */
+    public function __construct(
+        private FleetMigrationRepository $repository,
+        private ?Closure $bindingConnector = null,
+    ) {}
 
     public function migrateTarget(
         object $controlConnection,
@@ -77,6 +83,9 @@ final readonly class DirectTenantMigrationExecutor implements TenantMigrationTar
 
         for ($attempt = 0; $attempt <= $maxLockRetries; $attempt++) {
             try {
+                if ($this->bindingConnector !== null) {
+                    $this->prepareBindingReaders($controlConnection, $tenantPdo, $target, $options);
+                }
                 $tenantPdo->beginTransaction();
                 $timeout = min($statementTimeoutMs, self::remainingMilliseconds($options));
                 $cfgStmt = $tenantPdo->prepare(<<<'SQL'
@@ -97,6 +106,9 @@ final readonly class DirectTenantMigrationExecutor implements TenantMigrationTar
                 }
                 self::remainingMilliseconds($options);
 
+                if ($this->bindingConnector !== null) {
+                    GrantsApplier::verifyTenantBindingReaderGrants($tenantPdo);
+                }
                 $actualDigestHex = $digestHexCalculator($tenantPdo);
                 FleetMigrationWave::assertHex64($actualDigestHex);
                 $drift = !hash_equals((string) $migration['target_digest_hex'], $actualDigestHex);
@@ -164,6 +176,50 @@ final readonly class DirectTenantMigrationExecutor implements TenantMigrationTar
         return ['synced' => false, 'drift_detected' => false, 'lock_exhausted' => true];
     }
 
+    private function prepareBindingReaders(object $control, PDO $tenant, array $target, array $options): void
+    {
+        $route = $control->prepare(<<<'SQL'
+            SELECT recovery_generation FROM provisioning.cp_control_routes
+             WHERE account_id = ? AND incarnation = ? AND cluster_id = ? AND database_name = ?
+               AND direct_dsn_ref = ? AND route_state = 'active'
+            SQL);
+        $route->execute([$target['account_id'], $target['incarnation'], $target['cluster_id'],
+            $target['database_name'], $target['direct_dsn_ref']]);
+        $generation = $route->fetchColumn();
+        if (!is_string($generation) || $generation === '') {
+            throw new RuntimeException('Direct fleet route changed before binding preparation.');
+        }
+
+        try {
+            [$provisioner, $managementLogin] = ($this->bindingConnector)(
+                $target, isset($options['deadline']) ? self::remainingMilliseconds($options) : null,
+            );
+        } catch (Throwable $failure) {
+            // The original driver exception may expose connection details.
+            error_log('Fleet marker preparation could not open the trusted cluster management profile.');
+            throw $failure;
+        }
+        $remaining = self::remainingMilliseconds($options);
+        if ($provisioner === $tenant || $provisioner->inTransaction() || !is_string($managementLogin)) {
+            throw new RuntimeException('Binding provisioner requires a separate direct connection.');
+        }
+        $provisioner->prepare("SELECT pg_catalog.set_config('statement_timeout', ?, false)")
+            ->execute([min(10000, $remaining).'ms']);
+        $identity = <<<'SQL'
+            SELECT pg_catalog.inet_server_addr(), pg_catalog.inet_server_port(), oid
+              FROM pg_catalog.pg_database WHERE datname = current_database()
+            SQL;
+        if ($provisioner->query($identity)->fetch(PDO::FETCH_NUM) !== $tenant->query($identity)->fetch(PDO::FETCH_NUM)) {
+            throw new RuntimeException('Binding provisioner must connect separately to the same PostgreSQL database.');
+        }
+
+        (new GrantsApplier())->applyTenantBindingReaderGrants($provisioner, $target['database_name'], [
+            'resource_ref' => 'account:'.$target['account_id'],
+            'incarnation' => $target['incarnation'],
+            'recovery_generation' => $generation,
+        ], self::remainingMilliseconds($options), $managementLogin);
+    }
+
     private function assertDirectPdoSession(PDO $tenantPdo, string $databaseName, string $expectedRole): void
     {
         if (!in_array($expectedRole, ClusterRoleCatalog::TENANT_MIGRATOR_ROLES, true)
@@ -174,7 +230,8 @@ final readonly class DirectTenantMigrationExecutor implements TenantMigrationTar
             SELECT pg_catalog.current_database() AS db, current_user AS role, session_user AS login,
                    pg_catalog.inet_server_port() AS port,
                    pg_catalog.current_setting('server_version_num')::integer / 10000 AS major,
-                   r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication AS elevated
+                   r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
+                       OR pg_catalog.pg_has_role(r.oid, 'cp_owner', 'MEMBER,USAGE,SET') AS elevated
               FROM pg_catalog.pg_roles r WHERE r.rolname = current_user
             SQL)->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || $row['db'] !== $databaseName || $row['role'] !== $expectedRole

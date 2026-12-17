@@ -7,6 +7,7 @@ namespace App\Operations;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
 use FlexChassis\Outbox\DirtySet\PhpRedisDirtySetClient;
 use FlexChassis\Outbox\DirtySet\RedisDirtySetCoordinator;
@@ -54,6 +55,13 @@ final class OperationServiceProvider extends ServiceProvider
     {
         $this->commands([ConsumeEntityUpdatesCommand::class]);
         $this->registerOperationSpecs();
+        $this->app->scoped(CrmOperationIntentRepository::class, static fn (Application $app) =>
+            new CrmOperationIntentRepository($app->make(ScopedDatabasePort::class), $app->make(JcsCanonicalizer::class),
+                getenv('FLEXCRM_OPERATION_ENQUEUE') !== '0'));
+        $this->app->scoped(CrmOperationIntentDispatcher::class);
+        $this->app->when(CrmOperationIntentDispatcher::class)->needs('$handlers')->giveTagged(CrmOperationIntentHandler::class);
+        $this->app->when(CrmOperationIntentDispatcher::class)->needs('$trustedKeys')
+            ->give(static fn (Application $app) => $app->make('config')->get('database.tenant_route_keys', []));
         $this->app->scoped(CrmOperationHost::class);
         $this->app->scoped(PipelineHooks::class, static fn (Application $app): PipelineHooks => $app->make(CrmOperationHost::class)->hooks());
         $this->app->scoped(OperationPipeline::class, static fn (Application $app): OperationPipeline => new OperationPipeline(

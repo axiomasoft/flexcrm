@@ -228,7 +228,7 @@ final class BuildTemplateCommand extends Command
                 'GRANT SELECT (company_id, user_id, deleted_at) ON org.org_company_members TO org_tree_reader',
                 'GRANT SELECT (id, status, seat_state, deleted_at) ON org.org_users TO org_tree_reader',
             ]);
-            $grantsApplier->applyCanonicalGrants($templatePdo, 'template');
+            $grantsApplier->applyCanonicalGrants($templatePdo, 'template', $marker);
 
             // Step 6: Verify CatalogVerifier V1-V8 and exhaustive RoleMatrixVerifier (0 LIMIT 1)
             $catalogVerifier->verifyAllOrFail($templatePdo, 'template', true);

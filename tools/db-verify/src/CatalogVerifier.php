@@ -647,6 +647,25 @@ final readonly class CatalogVerifier
                     $v5[] = "wrong_policy:{$key}:{$policy['policyname']}";
                 }
             }
+            // Receipt retention forbids DELETE. The queue is indexed by exact account/company.
+            if ($key === 'crm.operation_intents') {
+                if (count($tablePolicies) !== 3
+                    || array_diff(['SELECT', 'INSERT', 'UPDATE'], array_keys($commands)) !== []
+                    || array_unique(array_column($tablePolicies, 'roles')) !== ['{crm_core_owner}']) {
+                    $v5[] = "wrong_operation_policies:{$key}";
+                }
+                if (!self::asBool($pdo->query(<<<'SQL'
+                    SELECT EXISTS (
+                        SELECT FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+                          JOIN pg_attribute c ON c.attrelid = i.indrelid AND c.attnum = i.indkey[1]
+                         WHERE i.indrelid = 'crm.operation_intents'::regclass AND i.indisvalid AND i.indisready
+                           AND a.attname = 'account_id' AND c.attname = 'company_id'
+                    )
+                    SQL)->fetchColumn())) {
+                    $v5[] = "missing_operation_scope_index:{$key}";
+                }
+                continue;
+            }
             if (array_diff(['SELECT', 'INSERT', 'UPDATE', 'DELETE'], array_keys($commands)) !== []) {
                 $v5[] = "missing_command_policy:{$key}";
             }
@@ -736,6 +755,9 @@ final readonly class CatalogVerifier
         }
 
         if ($target !== 'control' && $pdo->query("SELECT pg_catalog.to_regclass('public.tenant_binding')")->fetchColumn() !== null) {
+            if ($pdo->query("SELECT pg_catalog.to_regclass('crm.operation_intents')")->fetchColumn() !== null) {
+                $this->checkOperationIntents($pdo, $v6);
+            }
             $check = $pdo->prepare("SELECT pg_catalog.has_table_privilege(?, 'public.tenant_binding', 'SELECT')");
             foreach ($decl['runtime_worker_roles'] as $role) {
                 if (str_starts_with($role, 'cp_') || !str_ends_with($role, '_runtime')) {
@@ -747,6 +769,67 @@ final readonly class CatalogVerifier
                 }
             }
         }
+    }
+
+    /** @param list<string> $violations */
+    private function checkOperationIntents(PDO $pdo, array &$violations): void
+    {
+        $checks = $pdo->query(<<<'SQL'
+            WITH readers(role_name, policy_name) AS (
+                VALUES ('crm_core_owner', 'crm_operation_intent_binding'), ('feed_owner', 'feed_publication_binding')
+            ), api(routine, role_name) AS (
+                VALUES ('assert_operation_intent_scope_v1', NULL),
+                       ('enqueue_operation_intent_v1', 'crm_core_runtime'),
+                       ('read_operation_intent_v1', 'crm_core_runtime'),
+                       ('replay_operation_intent_v1', 'crm_core_runtime'),
+                       ('claim_operation_intents_v1', 'crm_core_worker'),
+                       ('recover_operation_intents_v1', 'crm_core_worker'),
+                       ('settle_operation_intent_v1', 'crm_core_worker')
+            )
+            SELECT 'binding_reader:' || r.role_name
+              FROM readers r
+             WHERE has_table_privilege(r.role_name, 'public.tenant_binding', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+                OR has_any_column_privilege(r.role_name, 'public.tenant_binding', 'INSERT,UPDATE,REFERENCES')
+                OR EXISTS (
+                    SELECT FROM pg_attribute a WHERE a.attrelid = 'public.tenant_binding'::regclass
+                      AND a.attnum > 0 AND NOT a.attisdropped AND (
+                          has_column_privilege(r.role_name, a.attrelid, a.attnum, 'SELECT') <>
+                              (a.attname IN ('singleton','protocol','owner_id','resource_ref','incarnation','recovery_generation'))
+                          OR has_column_privilege(r.role_name, a.attrelid, a.attnum, 'SELECT WITH GRANT OPTION')
+                      )
+                )
+                OR NOT EXISTS (
+                    SELECT FROM pg_policies WHERE schemaname = 'public' AND tablename = 'tenant_binding'
+                      AND policyname = r.policy_name AND roles = ARRAY[r.role_name::name]
+                      AND cmd = 'SELECT' AND qual = 'singleton' AND permissive = 'PERMISSIVE'
+                )
+            UNION ALL
+            SELECT 'unexpected_binding_membership:' || rolname FROM pg_roles
+             WHERE rolname ~ '^(crm_core|feed)_(owner|migrator|runtime|worker)$'
+               AND pg_has_role(oid, 'cp_owner', 'MEMBER,USAGE,SET')
+            UNION ALL
+            SELECT 'operation_intent_grants:' || rolname FROM pg_roles
+             WHERE rolname ~ '_(runtime|worker)$'
+               AND (has_any_column_privilege(oid, 'crm.operation_intents', 'SELECT,INSERT,UPDATE,REFERENCES')
+                    OR has_table_privilege(oid, 'crm.operation_intents', 'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
+            UNION ALL
+            SELECT 'operation_intent_owner' FROM pg_class
+             WHERE oid = 'crm.operation_intents'::regclass AND relowner <> 'crm_core_owner'::regrole
+            UNION ALL
+            SELECT 'operation_intent_function:' || a.routine
+              FROM api a LEFT JOIN pg_proc p ON p.proname = a.routine AND p.pronamespace = 'crm'::regnamespace
+             GROUP BY a.routine, a.role_name
+            HAVING count(p.oid) <> 1 OR NOT bool_and(
+                p.proowner = 'crm_core_owner'::regrole AND p.prosecdef = (a.role_name IS NOT NULL)
+                AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, crm, pg_temp']
+                AND (a.role_name IS NULL OR has_function_privilege(a.role_name, p.oid, 'EXECUTE'))
+                AND NOT EXISTS (
+                    SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) e
+                     WHERE e.grantee <> p.proowner AND (e.grantee IS DISTINCT FROM a.role_name::regrole::oid OR e.is_grantable)
+                )
+            )
+            SQL);
+        array_push($violations, ...$checks->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /**
