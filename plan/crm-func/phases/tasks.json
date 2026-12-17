@@ -1499,6 +1499,10 @@
       {
         "mode": "EDIT",
         "path": "tools/db-verify/src/GrantsApplier.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ProvisionSagaDropCompensationTest.php"
       }
     ],
     "repo": "flexcrm",
