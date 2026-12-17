@@ -1,6 +1,6 @@
 # Исполняемые карточки
 
-В 11 фазах 66 задачи. [Волны и общие файлы](DAG.md) · [Данные для планировщика](tasks.json) · [Допуск к старту](../READINESS.md).
+В 11 фазах 67 задачи. [Волны и общие файлы](DAG.md) · [Данные для планировщика](tasks.json) · [Допуск к старту](../READINESS.md).
 
 ## [00 · Проверка работающей основы](phase-00-baseline/PHASE.md)
 
@@ -29,6 +29,7 @@
 | [F1.9](../phases/phase-01-foundation/F1.9.md) | Разделить транспорт Workspace и прикладные API | [F0.1](../phases/phase-00-baseline/F0.1.md), [F1.2](../phases/phase-01-foundation/F1.2.md) |
 | [F1.10](../phases/phase-01-foundation/F1.10.md) | Пригласить сотрудника и завершить доступ в компании | [F1.4](../phases/phase-01-foundation/F1.4.md), [F1.11](../phases/phase-01-foundation/F1.11.md), [F1.12](../phases/phase-01-foundation/F1.12.md) |
 | [F1.13](../phases/phase-01-foundation/F1.13.md) | Восстановить квалификацию feature-apps S06 | [F0.2](../phases/phase-00-baseline/F0.2.md) |
+| [F1.16](../phases/phase-01-foundation/F1.16.md) | Восстановить защищённые переходы saga Provisioning | [F1.13](../phases/phase-01-foundation/F1.13.md) |
 | [F1.14](../phases/phase-01-foundation/F1.14.md) | Согласовать регистрацию Tariffler с контуром Central | [F0.2](../phases/phase-00-baseline/F0.2.md) |
 | [F1.11](../phases/phase-01-foundation/F1.11.md) | Изолировать очередь новых операций CRM | [F0.2](../phases/phase-00-baseline/F0.2.md) |
 | [F1.12](../phases/phase-01-foundation/F1.12.md) | Сверить рабочее пространство компании во всех ячейках | [F1.4](../phases/phase-01-foundation/F1.4.md), [F0.2](../phases/phase-00-baseline/F0.2.md) |
