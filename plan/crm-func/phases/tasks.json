@@ -1561,6 +1561,55 @@
     "steps": 3
   },
   {
+    "id": "F1.17",
+    "title": "Восстановить атомарную активацию и компенсацию Provisioning",
+    "phase": 1,
+    "after": [
+      "F1.16"
+    ],
+    "source": [
+      "A1"
+    ],
+    "file": "phases/phase-01-foundation/F1.17.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Central Provisioning",
+    "baseline": "После починки saga state прямые записи resource status блокируют активацию из VERIFIED и cleanup.",
+    "migrationSources": [],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/PostgresProvisioningCatalog.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/Repositories/PostgresAccountActivationRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/Repositories/PostgresDropJournalRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ProvisionSagaIdempotencyTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ProvisionSagaDropCompensationTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S06-acceptance.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
+    "steps": 3
+  },
+  {
     "id": "F1.14",
     "title": "Согласовать регистрацию Tariffler с контуром Central",
     "phase": 1,
