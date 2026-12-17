@@ -847,6 +847,10 @@
       {
         "mode": "CREATE",
         "path": "packages/vue/src/theme.css.d.ts"
+      },
+      {
+        "mode": "CREATE",
+        "path": "packages/vue/etc/theme-css.api.md"
       }
     ],
     "repo": "vaulter",
@@ -1604,6 +1608,47 @@
       }
     ],
     "repo": "flexcrm",
+    "example": "specs/S06-acceptance.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
+    "steps": 3
+  },
+  {
+    "id": "F1.18",
+    "title": "Открыть ограниченные переходы состояния в Tariffler",
+    "phase": 1,
+    "after": [
+      "F0.2"
+    ],
+    "source": [
+      "A1"
+    ],
+    "file": "phases/phase-01-foundation/F1.18.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Пакет tariffler",
+    "baseline": "В Tariffler есть подготовленные команды, но UsageStore не имеет ограниченного интерфейса допуска для двух защищённых переходов.",
+    "migrationSources": [],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "packages/quotas/src/Contracts/UsageTransitionGuard.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/quotas/src/Storage/UsageStore.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "packages/quotas/tests/Postgres/UsageTransitionGuardPostgresTest.php"
+      }
+    ],
+    "repo": "tariffler",
     "example": "specs/S06-acceptance.md",
     "reference": "specs/S06-acceptance.md",
     "stepOperations": {},

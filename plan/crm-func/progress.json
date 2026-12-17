@@ -78,8 +78,8 @@
   "F1.11": {
     "state": "active",
     "base": "eab66e05d3664a10f88c4a7ab42c7c27ae19f6bb",
-    "note": "Приняты F1.13, F1.16 и F1.17. Подготовлен продуктовый diff после интеграции, назначен единственный раунд и парная проверка шести ячеек.",
-    "branch": "crm-func/F1.11-integrate",
+    "note": "Единственный отчёт /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/coordinator/review-wave3-f111.md. Точные исходники перенесены в f111-final, исправления маршрута fleet, поколения PITR, повторов и контроля worker ведутся адресно. Базовый полный прогон сохраняется.",
+    "branch": "crm-func/F1.11-final",
     "review_group": [
       "F1.11"
     ]
@@ -149,5 +149,23 @@
     "revision": "a7511e302cb35cdbd5c5181ce05b6f63528c07fb",
     "receipt": "wave3.vd8nll4j/F1.17.json",
     "sha256": "ceea0ea6a97e893f63d6b0cf0a1a28218822b96ce7cb0d43751cb6861db6614b"
+  },
+  "F1.2": {
+    "state": "active",
+    "base": "28291730956d45d60d0facf42656c67e85c406cd",
+    "branch": "crm-func/F1.2",
+    "note": "Независимая разработка параллельно узким исправлениям F1.11. Адресно panelStack и затронутый сценарий; полный §6 на готовом кандидате. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.2."
+  },
+  "F1.6": {
+    "state": "active",
+    "base": "9faf9893f6ae0fb136077cdae0ad45caf47c8df7",
+    "branch": "crm-func/F1.6",
+    "note": "Точная совместимая база 9faf9893. Адресно Vue drive/panels; полный §6 на готовом пакете. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.6."
+  },
+  "F1.18": {
+    "state": "active",
+    "base": "974b6ea74d342ee4d643e5d3b1823a2c74cde0ab",
+    "branch": "crm-func/F1.18",
+    "note": "Astra одобрил три пути в Tariffler на 974b6ea7. Адресный PG19 класс; полные suite пакета перед публикацией. Кандидат отдельно квалифицируется для FlexCRM. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.18."
   }
 }

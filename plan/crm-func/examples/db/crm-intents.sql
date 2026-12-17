@@ -19,6 +19,12 @@ CREATE TABLE crm.operation_intents (
     scheduled_at timestamptz CHECK (scheduled_at IS NULL OR isfinite(scheduled_at)),
     available_at timestamptz NOT NULL CHECK (isfinite(available_at)),
     state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'submitting', 'uncertain', 'succeeded', 'failed', 'cancelled')),
+    origin_incarnation text NOT NULL,
+    origin_generation text NOT NULL,
+    lease_incarnation text,
+    lease_generation text,
+    reconciliation_attempts integer NOT NULL DEFAULT 0 CHECK (reconciliation_attempts >= 0),
+    parked_at timestamptz,
     fencing_token bigint NOT NULL DEFAULT 0 CHECK (fencing_token >= 0),
     lease_token uuid,
     lease_until timestamptz,
@@ -29,6 +35,9 @@ CREATE TABLE crm.operation_intents (
     updated_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
     UNIQUE (account_id, company_id, kind, idem_key),
     CHECK ((lease_until IS NULL) = (lease_token IS NULL)),
+    CHECK ((lease_incarnation IS NULL) = (lease_token IS NULL)),
+    CHECK ((lease_generation IS NULL) = (lease_token IS NULL)),
+    CHECK (parked_at IS NULL OR (state = 'uncertain' AND lease_token IS NULL)),
     CHECK (state <> 'submitting' OR lease_token IS NOT NULL),
     CHECK (state IN ('submitting', 'uncertain') OR lease_token IS NULL),
     CHECK (state <> 'succeeded' OR receipt_digest IS NOT NULL),
@@ -36,14 +45,14 @@ CREATE TABLE crm.operation_intents (
 );
 CREATE INDEX operation_intents_ready_idx
     ON crm.operation_intents (account_id, company_id, kind, state, available_at, operation_id)
-    WHERE state IN ('pending', 'uncertain');
+    WHERE state IN ('pending', 'uncertain') AND parked_at IS NULL;
 CREATE INDEX operation_intents_expired_idx
     ON crm.operation_intents (account_id, company_id, kind, lease_until, operation_id)
-    WHERE state = 'submitting';
+    WHERE state IN ('submitting', 'uncertain') AND lease_token IS NOT NULL;
 
 ALTER TABLE crm.operation_intents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crm.operation_intents FORCE ROW LEVEL SECURITY;
-REVOKE ALL ON crm.operation_intents FROM PUBLIC, crm_core_runtime, crm_core_worker;
+REVOKE ALL ON crm.operation_intents FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance;
 CREATE POLICY operation_intents_read ON crm.operation_intents FOR SELECT TO crm_core_owner USING (
     account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid)
     AND company_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.company_id', true), '')::uuid)
@@ -74,7 +83,7 @@ BEGIN
     IF SESSION_USER IS DISTINCT FROM p_login
         OR p_account_id IS NULL OR p_account_id IS DISTINCT FROM v_account
         OR p_company_id IS NULL OR p_company_id IS DISTINCT FROM v_company
-        OR (p_company_id = ANY (v_visible)) IS DISTINCT FROM true
+        OR v_visible IS DISTINCT FROM ARRAY[p_company_id]
         OR current_setting('flexcrm.company_mode', true) IS DISTINCT FROM 'scoped'
         OR NOT EXISTS (
             SELECT FROM public.tenant_binding b WHERE b.singleton AND b.protocol = 'tenant.binding/1'
@@ -107,10 +116,11 @@ BEGIN
         RAISE EXCEPTION 'command_in_progress' USING ERRCODE = '55P03';
     END IF;
     INSERT INTO crm.operation_intents AS i (
-        account_id, company_id, actor_id, kind, subject_id, idem_key, input_digest, payload, scheduled_at, available_at
+        account_id, company_id, actor_id, kind, subject_id, idem_key, input_digest, payload, scheduled_at,
+        origin_incarnation, origin_generation, available_at
     ) VALUES (
         p_account_id, p_company_id, v_actor, p_kind, p_subject_id, p_key, p_digest, p_payload, p_scheduled_at,
-        COALESCE(p_scheduled_at, pg_catalog.clock_timestamp())
+        p_incarnation, p_generation, COALESCE(p_scheduled_at, pg_catalog.clock_timestamp())
     ) ON CONFLICT (account_id, company_id, kind, idem_key) DO NOTHING
     RETURNING i.* INTO v_intent;
     IF NOT FOUND THEN
@@ -138,7 +148,7 @@ AS $function$
 BEGIN
     PERFORM crm.assert_operation_intent_scope_v1(p_account_id, p_company_id, p_incarnation, p_generation, 'crm_core_runtime');
     RETURN QUERY SELECT i.operation_id, i.subject_id, i.state, i.updated_at,
-        CASE WHEN i.state IN ('pending', 'uncertain') THEN GREATEST(i.available_at, i.lease_until) END,
+        CASE WHEN i.parked_at IS NULL AND i.state IN ('pending', 'uncertain') THEN GREATEST(i.available_at, i.lease_until) END,
         i.result_ref, i.error_code
     FROM crm.operation_intents i
     WHERE i.account_id = p_account_id AND i.company_id = p_company_id AND i.kind = p_kind AND i.operation_id = p_operation_id
@@ -170,7 +180,7 @@ BEGIN
         RAISE EXCEPTION 'idempotency_payload_mismatch' USING ERRCODE='P0001';
     END IF;
     RETURN QUERY SELECT saved.operation_id,saved.subject_id,saved.state,saved.updated_at,
-        CASE WHEN saved.state IN ('pending','uncertain') THEN GREATEST(saved.available_at,saved.lease_until) END,
+        CASE WHEN saved.parked_at IS NULL AND saved.state IN ('pending','uncertain') THEN GREATEST(saved.available_at,saved.lease_until) END,
         saved.result_ref,saved.error_code;
 END
 $function$;
@@ -180,16 +190,18 @@ CREATE FUNCTION crm.claim_operation_intents_v1(
     p_ttl_seconds integer, p_incarnation text, p_generation text
 ) RETURNS TABLE (
     operation_id uuid, subject_id uuid, actor_id uuid, input_digest text, payload jsonb, state text,
-    lease_token uuid, fencing_token bigint, lease_until timestamptz
+    lease_token uuid, fencing_token bigint, lease_until timestamptz,
+    reconcile_only boolean, reconciliation_attempts integer
 )
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, crm, pg_temp
 AS $function$
 DECLARE
     v_now timestamptz := pg_catalog.clock_timestamp();
+    v_attempts integer := COALESCE(NULLIF(current_setting('flexcrm.crm_reconciliation_limit', true), '')::integer, 10);
 BEGIN
     PERFORM crm.assert_operation_intent_scope_v1(p_account_id, p_company_id, p_incarnation, p_generation, 'crm_core_worker');
-    IF p_kind IS NULL OR p_state IS NULL OR p_state NOT IN ('pending', 'uncertain')
+    IF v_attempts < 1 OR p_kind IS NULL OR p_state IS NULL OR p_state NOT IN ('pending', 'uncertain')
         OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
         OR p_ttl_seconds IS NULL OR p_ttl_seconds NOT BETWEEN 1 AND 60 THEN
         RAISE EXCEPTION 'invalid_operation_intent_claim' USING ERRCODE = '22023';
@@ -197,15 +209,21 @@ BEGIN
     RETURN QUERY WITH candidates AS (
         SELECT i.operation_id FROM crm.operation_intents i
         WHERE i.account_id = p_account_id AND i.company_id = p_company_id AND i.kind = p_kind
-          AND i.state = p_state AND i.available_at <= v_now AND (i.lease_until IS NULL OR i.lease_until <= v_now)
+          AND i.state = p_state AND i.available_at <= v_now AND i.parked_at IS NULL
+          AND (i.lease_until IS NULL OR i.lease_until <= v_now)
+          AND (p_state <> 'pending' OR (i.origin_incarnation = p_incarnation AND i.origin_generation = p_generation))
+          AND (p_state <> 'uncertain' OR i.reconciliation_attempts < v_attempts)
         ORDER BY i.available_at, i.operation_id LIMIT p_limit FOR UPDATE SKIP LOCKED
     ) UPDATE crm.operation_intents i
         SET state = CASE WHEN p_state = 'pending' THEN 'submitting' ELSE 'uncertain' END,
             lease_token = pg_catalog.uuidv7(), fencing_token = i.fencing_token + 1,
+            lease_incarnation = p_incarnation, lease_generation = p_generation,
+            reconciliation_attempts = i.reconciliation_attempts + CASE WHEN p_state = 'uncertain' THEN 1 ELSE 0 END,
             lease_until = v_now + pg_catalog.make_interval(secs => p_ttl_seconds), updated_at = v_now
         FROM candidates c WHERE i.operation_id = c.operation_id
         RETURNING i.operation_id, i.subject_id, i.actor_id, i.input_digest, i.payload, i.state,
-            i.lease_token, i.fencing_token, i.lease_until;
+            i.lease_token, i.fencing_token, i.lease_until,
+            i.origin_incarnation <> p_incarnation OR i.origin_generation <> p_generation, i.reconciliation_attempts;
 END
 $function$;
 
@@ -217,21 +235,32 @@ SET search_path = pg_catalog, crm, pg_temp
 AS $function$
 DECLARE
     v_now timestamptz := pg_catalog.clock_timestamp();
+    v_attempts integer := COALESCE(NULLIF(current_setting('flexcrm.crm_reconciliation_limit', true), '')::integer, 10);
     v_count integer;
 BEGIN
     PERFORM crm.assert_operation_intent_scope_v1(p_account_id, p_company_id, p_incarnation, p_generation, 'crm_core_worker');
-    IF p_kind IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+    IF v_attempts < 1 OR p_kind IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
         RAISE EXCEPTION 'invalid_operation_intent_recover' USING ERRCODE = '22023';
     END IF;
-    WITH expired AS (
+    WITH due AS (
         SELECT i.operation_id FROM crm.operation_intents i
         WHERE i.account_id = p_account_id AND i.company_id = p_company_id AND i.kind = p_kind
-          AND i.state = 'submitting' AND i.lease_until <= v_now
-        ORDER BY i.lease_until, i.operation_id LIMIT p_limit FOR UPDATE SKIP LOCKED
+          AND i.parked_at IS NULL AND (
+            (i.state = 'pending' AND i.available_at <= v_now
+             AND (i.origin_incarnation <> p_incarnation OR i.origin_generation <> p_generation))
+            OR (i.state IN ('submitting','uncertain') AND i.lease_token IS NOT NULL
+                AND (i.lease_until <= v_now OR i.lease_incarnation <> p_incarnation OR i.lease_generation <> p_generation))
+            OR (i.state = 'uncertain' AND i.lease_token IS NULL AND i.reconciliation_attempts >= v_attempts)
+          )
+        ORDER BY i.available_at, i.operation_id LIMIT p_limit FOR UPDATE SKIP LOCKED
     ) UPDATE crm.operation_intents i
         SET state = 'uncertain', available_at = v_now, updated_at = v_now,
-            lease_token = NULL, lease_until = NULL, error_code = 'operation.lease_expired'
-        FROM expired e WHERE i.operation_id = e.operation_id;
+            lease_token = NULL, lease_until = NULL, lease_incarnation = NULL, lease_generation = NULL,
+            parked_at = CASE WHEN i.reconciliation_attempts >= v_attempts THEN v_now END,
+            error_code = CASE WHEN i.reconciliation_attempts >= v_attempts THEN 'operation.manual_review'
+                WHEN i.origin_incarnation <> p_incarnation OR i.origin_generation <> p_generation
+                THEN 'operation.binding_changed' ELSE 'operation.lease_expired' END
+        FROM due d WHERE i.operation_id = d.operation_id;
     GET DIAGNOSTICS v_count = ROW_COUNT;
     RETURN v_count;
 END
@@ -247,27 +276,35 @@ SET search_path = pg_catalog, crm, pg_temp
 AS $function$
 DECLARE
     v_lease_until timestamptz;
+    v_attempts integer := COALESCE(NULLIF(current_setting('flexcrm.crm_reconciliation_limit', true), '')::integer, 10);
+    v_issued integer;
+    v_park boolean;
     v_now timestamptz;
 BEGIN
     PERFORM crm.assert_operation_intent_scope_v1(p_account_id, p_company_id, p_incarnation, p_generation, 'crm_core_worker');
-    IF p_expected_state IS NULL OR p_expected_state NOT IN ('submitting', 'uncertain')
+    IF v_attempts < 1 OR p_expected_state IS NULL OR p_expected_state NOT IN ('submitting', 'uncertain')
         OR p_state IS NULL OR p_state NOT IN ('uncertain', 'succeeded', 'failed', 'cancelled')
         OR (p_state = 'uncertain' AND (p_retry_delay_seconds IS NULL OR p_retry_delay_seconds NOT BETWEEN 1 AND 86400))
         OR (p_state <> 'uncertain' AND p_retry_delay_seconds IS NOT NULL) THEN
         RAISE EXCEPTION 'invalid_operation_intent_outcome' USING ERRCODE = '22023';
     END IF;
-    SELECT i.lease_until INTO v_lease_until FROM crm.operation_intents i
+    SELECT i.lease_until, i.reconciliation_attempts INTO v_lease_until, v_issued FROM crm.operation_intents i
     WHERE i.account_id = p_account_id AND i.company_id = p_company_id AND i.kind = p_kind
       AND i.operation_id = p_operation_id AND i.state = p_expected_state
       AND i.lease_token = p_lease_token AND i.fencing_token = p_fence
+      AND i.lease_incarnation = p_incarnation AND i.lease_generation = p_generation
     FOR UPDATE NOWAIT;
     v_now := pg_catalog.clock_timestamp();
     IF v_lease_until IS NULL OR v_lease_until <= v_now THEN
         RETURN false;
     END IF;
+    v_park := p_state = 'uncertain' AND (v_issued >= v_attempts OR p_error_code = 'operation.manual_review');
     UPDATE crm.operation_intents i
        SET state = p_state, lease_token = NULL, lease_until = NULL, updated_at = v_now,
-           result_ref = p_result_ref, receipt_digest = p_receipt_digest, error_code = p_error_code,
+           lease_incarnation = NULL, lease_generation = NULL,
+           parked_at = CASE WHEN v_park THEN v_now END,
+           result_ref = p_result_ref, receipt_digest = p_receipt_digest,
+           error_code = CASE WHEN v_park THEN 'operation.manual_review' ELSE p_error_code END,
            available_at = v_now + pg_catalog.make_interval(secs => COALESCE(p_retry_delay_seconds, 0))
      WHERE i.operation_id = p_operation_id;
     RETURN FOUND;
