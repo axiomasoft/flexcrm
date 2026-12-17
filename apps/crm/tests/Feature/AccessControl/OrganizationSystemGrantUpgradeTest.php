@@ -100,6 +100,23 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         sodium_memzero($pair);
     }
 
+    public function test_department_catalog_advances_once_for_the_view_alias_without_touching_grants_or_sessions(): void
+    {
+        $this->seedAccount();
+        $this->spaSession($this->roleId('company_admin'));
+        $this->admin->table('access.acc_account_epochs')->where('account_id', self::ACCOUNT)
+            ->update(['catalog_hash' => 'd0168c77ec16855d']);
+        $this->assertEpoch(1, 'd0168c77ec16855d');
+        $before = $this->snapshot();
+        $this->upgrade();
+        $this->assertEpoch(2, '2fbec8cfd25b378d');
+        $after = $this->snapshot();
+        $before['acc_account_epochs'] = $after['acc_account_epochs'];
+        self::assertSame($before, $after);
+        $this->upgrade();
+        self::assertSame($after, $this->snapshot());
+    }
+
     public function test_new_account_owner_admin_and_head_use_the_published_panel_fields_and_scopes(): void
     {
         $this->seedAccount();

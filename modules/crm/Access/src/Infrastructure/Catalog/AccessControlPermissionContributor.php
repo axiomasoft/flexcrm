@@ -174,6 +174,7 @@ final readonly class AccessControlPermissionContributor implements PermissionCat
                 'grantable_to_custom_roles' => true,
             ],
             'access.roles.view' => [
+                'legacy_aliases' => ['access.role.view'],
                 'risk_class' => CompiledPermissionEntry::RISK_LOW,
                 'tariff_slot' => 'plan:base',
                 'requires_app_seat' => false,

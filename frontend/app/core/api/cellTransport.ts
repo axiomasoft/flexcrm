@@ -65,7 +65,31 @@ const memberResponse = v.strictObject({
   member_role: v.optional(memberRole), is_primary: v.optional(v.boolean()),
 })
 
-type Method = 'GET' | 'POST' | 'PATCH'
+const assignmentTag = v.pipe(v.string(), v.regex(/^"assignment-[0-9a-f]{64}"$/))
+const assignmentPath = '/api/v1/access/assignments'
+const change = v.picklist(['grant', 'revoke'])
+const permission = v.pipe(v.string(), v.regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,4}$/))
+const readIds = { id: v.optional(uuid), company_id: v.optional(v.nullable(uuid)) }
+const role = v.strictObject({
+  ...readIds, code: v.optional(v.string()), name: v.optional(v.string()), description: v.optional(v.nullable(v.string())),
+  is_system: v.optional(v.boolean()), is_archived: v.optional(v.boolean()), cloned_from_role_id: v.optional(v.nullable(uuid)),
+  role_revision: v.optional(epoch), scope_ceiling: v.optional(v.string()), hierarchy_rank: v.optional(natural),
+})
+const assignment = v.strictObject({
+  ...readIds, principal_type: v.optional(v.string()), principal_id: v.optional(uuid), role_id: v.optional(uuid),
+  department_id: v.optional(v.nullable(uuid)), is_default: v.optional(v.boolean()), expires_at: v.optional(v.nullable(v.string())),
+})
+const reason = v.nullable(v.picklist(['tariff_feature_disabled', 'active_role_mismatch', 'rbac_denied', 'fls_denied', 'acl_denied', 'rls_denied']))
+const decision = v.strictObject({
+  allowed: v.boolean(), deny_reason: reason, scope: v.optional(v.string()), origin: v.optional(v.string()),
+  granted_by_principal_id: v.optional(v.nullable(uuid)), expires_at: v.optional(v.nullable(v.string())),
+  trace: v.array(v.strictObject({
+    stage: v.picklist(['Tariff', 'ActiveRole', 'RBAC', 'FLS', 'ACL', 'RLS']),
+    status: v.picklist(['passed', 'denied', 'skipped']), deny_reason: reason,
+  })),
+})
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 type OwnerPath = `/api/v1/${string}`
 type RequestParameters = { path: OwnerPath; body?: unknown }
 function query(path: OwnerPath, fields: Record<string, string | number | undefined>): OwnerPath {
@@ -93,6 +117,32 @@ const operations = {
     company_id: v.pipe(v.string(), v.nonEmpty()),
     role_id: v.pipe(v.string(), v.nonEmpty()),
   }), SwitchRoleResponseSchema, (body) => ({ path: '/api/v1/auth/switch-role', body })),
+  'access.effective_permissions': operation('GET', v.undefined(), v.strictObject({
+    permissions: v.record(permission, v.strictObject({ data_scope: v.string(), field_policy: v.record(v.string(), v.unknown()) })),
+    ui_capabilities_hash: previewRef,
+  }), () => ({ path: '/api/v1/access/effective-permissions' })),
+  'access.roles.index': operation('GET', v.undefined(), v.strictObject({ data: v.array(role) }),
+    () => ({ path: '/api/v1/access/roles' })),
+  'access.assignments.index': operation('GET', v.strictObject({ cursor: v.optional(uuid), limit: v.optional(limit) }),
+    v.strictObject({ data: v.array(assignment), next_cursor: v.nullable(uuid) }),
+    (params) => ({ path: query(assignmentPath, params) })),
+  'access.explain': operation('GET', v.strictObject({
+    capability: permission, resource_type: v.picklist(['org_user', 'org_department', 'org_company', 'crm_deal', 'tsk_task']),
+    resource_id: uuid, subject_id: uuid, role_id: uuid,
+    field: v.optional(v.pipe(v.string(), v.maxLength(255), v.regex(/^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/))),
+  }), decision, (params) => ({ path: query('/api/v1/access/explain', params) })),
+  'access.assignments.preview': operation('POST', v.strictObject({
+    userId: uuid, roleId: uuid, change, scope: v.union([v.literal('company'), uuid]),
+    expectedVersion: v.optional(assignmentTag), isDefault: v.optional(v.boolean()),
+  }), v.strictObject({
+    change, ifMatch: assignmentTag, assignmentId: v.nullable(uuid), remaining: v.optional(v.array(v.picklist(['assignment', 'share']))),
+  }), (body) => ({ path: `${assignmentPath}/preview`, body })),
+  'access.assignments.store': operation('POST', v.strictObject({
+    user_id: uuid, role_id: uuid, department_id: v.optional(uuid), is_default: v.optional(v.boolean()),
+  }), v.strictObject({ company_id: uuid, user_id: uuid, role_id: uuid, assignment_id: uuid, access_epoch: epoch }),
+  (body) => ({ path: assignmentPath, body }), { precondition: 'ifMatch' }),
+  'access.assignments.destroy': operation('DELETE', v.strictObject({ assignment_id: uuid }),
+    v.strictObject({}), (params) => ({ path: query(assignmentPath, params) }), { precondition: 'ifMatch' }),
   'org.departments.index': operation('GET', v.strictObject({ ...paging, parentId: v.optional(v.nullable(uuid)) }),
     page(departmentNode), (params) => ({
       path: query('/api/v1/org/departments', {
@@ -199,7 +249,7 @@ export function createCellCall(request: CellRequest): CellCall {
       throw new Error('Некорректный ключ команды.')
     }
     const ifMatch = route.precondition === 'ifMatch'
-      ? v.parse(etag, 'ifMatch' in context ? context.ifMatch : undefined)
+      ? v.parse(operation === 'access.assignments.store' || operation === 'access.assignments.destroy' ? assignmentTag : etag, 'ifMatch' in context ? context.ifMatch : undefined)
       : undefined
     const result = await request<Registry[T]['response']>(path, {
       method: route.method,
@@ -227,8 +277,17 @@ export function createCellCall(request: CellRequest): CellCall {
     ) {
       throw contextChanged()
     }
-    if (operation === 'org.departments.index' && 'data' in result &&
-        result.data.some((row) => 'company_id' in row && row.company_id !== undefined && row.company_id !== context.companyId)) {
+    if (operation === 'access.assignments.store') {
+      const expected = v.parse(operations['access.assignments.store'].input, parsed)
+      if (!('assignment_id' in result) || result.user_id !== expected.user_id || result.role_id !== expected.role_id) throw contextChanged()
+    }
+    if (operation === 'access.assignments.preview') {
+      const expected = v.parse(operations['access.assignments.preview'].input, parsed)
+      if (!('change' in result) || expected.change !== result.change ||
+        (result.assignmentId === null) !== (expected.change === 'grant')) throw contextChanged()
+    }
+    if ((operation === 'org.departments.index' || operation === 'access.assignments.index' || operation === 'access.roles.index') && 'data' in result &&
+        result.data.some((row) => 'company_id' in row && row.company_id !== undefined && !(operation === 'access.roles.index' && row.company_id === null) && row.company_id !== context.companyId)) {
       throw contextChanged()
     }
     if (operation === 'org.departments.transfer_member' && 'departmentId' in result && result.departmentId !== undefined &&

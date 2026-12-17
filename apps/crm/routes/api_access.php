@@ -27,6 +27,7 @@ Route::prefix('api/v1')->name('access.')->middleware(['api', AccessHttp::class])
             Route::post('roles/{id}/clone', [RoleController::class, 'clone'])->name('roles.clone');
             Route::put('roles/{id}/permissions', [RoleController::class, 'permissions'])->name('roles.permissions');
             Route::delete('roles/{id}', [RoleController::class, 'archive'])->name('roles.archive');
+            Route::post('assignments/preview', [AssignmentController::class, 'preview'])->name('assignments.preview');
             Route::post('assignments', [AssignmentController::class, 'store'])->name('assignments.store');
             Route::delete('assignments', [AssignmentController::class, 'destroy'])->name('assignments.destroy');
         });

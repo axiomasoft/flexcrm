@@ -25,7 +25,8 @@ final readonly class OutboxAccessEventPublisher implements AccessOutbox
     ): void {
         assert($db instanceof ConnectionInterface);
         $key = isset($payload['user_id']) ? 'access:user:'.$payload['user_id'] : 'access:role:'.$payload['role_id'];
-        $sequence = $payload['role_revision'] ?? null;
+        $assignment = in_array($eventType, ['access.assignment.granted', 'access.assignment.revoked'], true);
+        $sequence = $assignment ? 1 : ($payload['role_revision'] ?? null);
         if ($sequence === null) {
             $sequence = (int) $db->scalar("SELECT pg_catalog.nextval('access.azg_audit_log_id_seq')", [], false);
         }
@@ -34,7 +35,7 @@ final readonly class OutboxAccessEventPublisher implements AccessOutbox
             $auth->companyId, 'company', $auth->companyId, 'human', $auth->actorId, $auth->activeRoleId, $key,
             $sequence, $payload['role_revision'] ?? $payload['access_epoch'], $traceparent, $payload,
         );
-        $stored = $this->outbox->write($db, $event, $consumers);
+        $stored = $this->outbox->write($db, $event, $consumers, assignOrderingSequence: $assignment);
         if ($stored->eventId !== $event->eventId) {
             throw new LogicException('The role change was not published.');
         }

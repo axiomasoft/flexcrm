@@ -59,7 +59,12 @@ final readonly class AccessCommandFactory
     public function mapException(Throwable $error): ?array
     {
         if ($error instanceof DomainProblem) {
-            return ['error_code' => $error->errorCode, 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
+            $code = match ($error->legacyV1Code()) {
+                'lockout_prevented_last_company_owner', 'command_in_progress', 'assignment_changed', 'invalid_precondition' => $error->legacyV1Code(),
+                default => $error->errorCode,
+            };
+
+            return ['error_code' => $code, 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
         }
         if ($error instanceof WireError) {
             return ['error_code' => str_replace('.', '_', $error->errorCode), 'status' => $error->status, 'retryable' => $error->retryable];
@@ -85,11 +90,6 @@ final readonly class AccessCommandFactory
         }
 
         return match (true) {
-            $error instanceof DomainProblem => [
-                'error_code' => $error->legacyV1Code() ?? $error->errorCode,
-                'status' => $error->httpStatus(),
-                'retryable' => $error->isRetryable(),
-            ],
             $error instanceof TooManyRequestsHttpException => ['error_code' => 'rate_limit_exceeded', 'status' => 429, 'retryable' => true],
             default => null,
         };
@@ -146,8 +146,16 @@ final readonly class AccessCommandFactory
             'nonce' => str_repeat('0', 32), 'hop_count' => 0,
         ], $this->wire->headers);
         $parsed = json_decode($body, flags: JSON_THROW_ON_ERROR);
+        $assignment = $request->routeIs('access.assignments.store', 'access.assignments.destroy');
+        $headers = $assignment ? $request->headers->all('If-Match') : [];
+        $ifMatch = $headers[0] ?? null;
+        if ($headers !== [] && (count($headers) !== 1 || !is_string($ifMatch)
+            || preg_match('/\A"assignment-[0-9a-f]{64}"\z/', $ifMatch) !== 1)) {
+            throw AccessControlProblems::fromCode('invalid_precondition', 400);
+        }
         $canonical = (new JcsCanonicalizer())->canonicalize(json_encode([
             'path' => $request->getPathInfo(), 'query' => (object) $request->query->all(), 'body' => $parsed,
+            ...($ifMatch === null ? [] : ['if_match' => $ifMatch]),
         ], JSON_THROW_ON_ERROR), zeroFloat: true);
         $key = hash('sha256', implode(':', [$proof->principalType(), $proof->principalId(), $auth->companyId, $idempotencyHeader]));
         $operationId = $this->ids->nextUuidV7();
@@ -157,6 +165,12 @@ final readonly class AccessCommandFactory
             WireDeadlineBudget::start(2000), $traceparent ?? '', '', $body,
         );
 
-        return new RoleMutationCommand($operationId, $key, $traceparent ?? '', $call);
+        return new RoleMutationCommand(
+            $operationId, $key, $traceparent ?? '', $call, $ifMatch,
+            $assignment ? ($parsed->user_id ?? null) : null,
+            $assignment ? ($parsed->department_id ?? null) : null,
+            $assignment && ($parsed->is_default ?? false),
+            $assignment ? array_values(array_filter($proof->effectivePermissions(), $proof->allows(...))) : [],
+        );
     }
 }

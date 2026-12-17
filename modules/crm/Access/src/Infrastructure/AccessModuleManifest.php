@@ -70,6 +70,7 @@ use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEpochFenceRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleAssignmentRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRolePresetLineageRepository;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleRepository;
+use FlexCrm\Modules\Access\Infrastructure\Repositories\ExplainObjectAccessRepository;
 use FlexCrm\Modules\Access\Infrastructure\Runtime\AccessControlFieldProjectionHook;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireInTransactionException;
@@ -100,6 +101,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
     public function register(): void
     {
         $this->app->singleton(self::class, static fn (): self => new self());
+        $this->app->scoped(ExplainObjectAccessRepository::class);
         $this->app->singleton(PermissionCatalogCompilationPass::class);
         $this->app->singleton(AccessControlPermissionContributor::class);
         $this->app->singleton(WireInfrastructurePermissionContributor::class);

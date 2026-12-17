@@ -6,7 +6,40 @@ info:
   x-header-prefix: "FlexCrm-"
   x-manifest-hash: "jcs-sha256-v1:740b29fa93598e119ebbfd74f2ff46385ecb87b71d89b2f673f92ee77973fbe9"
 paths:
+  "/api/v1/access/effective-permissions":
+    $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1effective-permissions"
+  "/api/v1/access/assignments/preview":
+    $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments~1preview"
   "/api/v1/access/assignments":
+    delete:
+      operationId: "access.assignments.destroy"
+      parameters:
+        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/0"
+        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/1"
+        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/2"
+        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/3"
+        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/4"
+      responses:
+        "204":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/204"
+        "400":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/400"
+        "401":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/401"
+        "403":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/403"
+        "404":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/404"
+        "409":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/409"
+        "412":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/412"
+        "422":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/422"
+        "429":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/429"
+        "503":
+          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/503"
     get:
       operationId: "access.assignments.list"
       summary: "List active role assignments for a target user across org nodes and resources."
@@ -52,6 +85,12 @@ paths:
                 type: "object"
     post:
       operationId: "access.assignments.assign_role"
+      parameters:
+        - $ref: "../api/v1/paths/access.yaml#/components/parameters/AssignmentVersion"
+        - $ref: "../api/v1/paths/access.yaml#/components/parameters/IdempotencyKey"
+      externalDocs:
+        description: "HTTP v1 assignment request and receipt"
+        url: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/post"
       summary: "Assign a role to a user within an org or resource scope under Poset anti-escalation checks."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
@@ -95,6 +134,8 @@ paths:
                 - "roleId"
               type: "object"
       responses:
+        "412":
+          $ref: "../api/v1/paths/access.yaml#/components/responses/Problem412"
         "201":
           description: "Operation response"
           content:
@@ -169,6 +210,7 @@ paths:
                   - "newRoleEpoch"
                 type: "object"
   "/api/v1/access/explain":
+    $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1explain"
     post:
       operationId: "access.decisions.explain"
       summary: "Explain an authorization decision across all 7 security contours."

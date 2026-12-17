@@ -1,11 +1,12 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "d0168c77ec16855da23139a4a51b56cc09cd2a2ee5a917b1ace5020752c71d30",
-    "epoch_tag": "d0168c77ec16855d",
+    "catalog_sha256": "2fbec8cfd25b378d9f9d1827232d3bdd41b90787fa81ed0954855fff2b185012",
+    "epoch_tag": "2fbec8cfd25b378d",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
         "access.role.manage": "access.roles.manage",
+        "access.role.view": "access.roles.view",
         "tsk.task.accept": "tasks.task.accept",
         "tsk.task.complete": "tasks.task.complete",
         "tsk.task.create": "tasks.task.create",
@@ -161,7 +162,9 @@
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
             "key": "access.roles.view",
-            "legacy_aliases": [],
+            "legacy_aliases": [
+                "access.role.view"
+            ],
             "owner_module": "Access",
             "requires_app_seat": false,
             "risk_class": "low",

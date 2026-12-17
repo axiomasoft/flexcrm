@@ -17,6 +17,7 @@ use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Infrastructure\Repositories\ExplainObjectAccessRepository;
 use RuntimeException;
 
 final readonly class RoleMutationCoordinator
@@ -26,7 +27,14 @@ final readonly class RoleMutationCoordinator
         private EpochFenceRevalidator $fence,
         private AccessCommandStore $commands,
         private AccessOutbox $outbox,
+        private ExplainObjectAccessRepository $repository,
     ) {}
+
+    public function assertPreviewAllowed(PreparedAuthorization $auth, string $change, array $state): void
+    {
+        $licensed = $change === 'grant' ? $this->resolveLicensedGrants($auth, $state['matrix']) : [];
+        RoleAntiEscalationGuard::guard($auth, $change, $state, $licensed);
+    }
 
     /**
      * @param Closure(object, bool): array<string, mixed> $loadState
@@ -51,8 +59,17 @@ final readonly class RoleMutationCoordinator
         ): RoleMutationOutcome {
             $this->commands->tryLockCommand($db, $command);
             $this->fence->revalidate($auth, $db);
+            $assignmentChange = in_array($operation, ['grant', 'revoke'], true);
+            $user = $initial['assignment']->principal_id ?? $command->userId;
+            $department = $initial['assignment']->department_id ?? $command->departmentId;
+            if ($assignmentChange) {
+                if ($user === null || ($initial['assignment']->principal_type ?? 'user') !== 'user') {
+                    throw AccessControlProblems::fromCode('resource_not_found', 404);
+                }
+                $this->repository->lockChange($db, $auth, $user);
+            }
             $previous = $this->commands->observeReplay($db, $command);
-            if ($previous !== null) {
+            if ($previous !== null && !$assignmentChange) {
                 return $previous;
             }
             $current = $loadState($db, true);
@@ -60,10 +77,34 @@ final readonly class RoleMutationCoordinator
                 throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
             }
             RoleAntiEscalationGuard::guard($auth, $operation, $current, $licensed);
+            if ($assignmentChange) {
+                $visibility = $this->repository->admit($db, $auth, $user, $department, $command->permissions);
+            }
+            if ($previous !== null) {
+                return $previous;
+            }
+            if ($operation === 'revoke' && $command->ifMatch === null) {
+                $this->repository->protectAdministrator($db, $auth, $current['target'], $current['assignment']);
+            }
+            if ($assignmentChange && $command->ifMatch !== null) {
+                $forecast = $this->repository->forecast(
+                    $db, $auth, $visibility, $operation, $user, $current['target'], $department,
+                    $command->isDefault, $current['assignment']->id ?? null,
+                );
+                if (!hash_equals($forecast['ifMatch'], $command->ifMatch)) {
+                    throw AccessControlProblems::fromCode('assignment_changed', 412);
+                }
+            }
+            if ($assignmentChange) {
+                $this->fence->revalidate($auth, $db, wire: true);
+            }
             [$outcome, $payload, $eventType] = $persist($db, $current);
             if ($payload !== null && $eventType !== null) {
+                if ($assignmentChange && ($current['assignment']->principal_type ?? 'user') === 'user') {
+                    $this->repository->invalidate($db, $auth, $payload['user_id']);
+                }
                 $this->commands->touchPanel($auth);
-                $consumers = isset($payload['user_id']) ? ActiveRoleSwitchService::CONSUMERS : [];
+                $consumers = $assignmentChange ? [...ActiveRoleSwitchService::CONSUMERS, 'events_audit'] : [];
                 $traceparent = $command->traceparent !== '' ? $command->traceparent : ActiveRoleSelectionPolicy::newTraceparent();
                 $this->outbox->publishRoleChange($db, $auth, $command->operationId, $traceparent, $payload, $eventType, $consumers);
             }

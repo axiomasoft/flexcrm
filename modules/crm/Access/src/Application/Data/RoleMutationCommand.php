@@ -11,5 +11,10 @@ final readonly class RoleMutationCommand
         public string $idempotencyKey,
         public string $traceparent,
         public object $rawCall,
+        public ?string $ifMatch = null,
+        public ?string $userId = null,
+        public ?string $departmentId = null,
+        public bool $isDefault = false,
+        public array $permissions = [],
     ) {}
 }

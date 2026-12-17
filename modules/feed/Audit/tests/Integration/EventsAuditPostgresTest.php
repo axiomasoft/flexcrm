@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Audit\Tests\Integration;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Outbox\Consumer\FencedConsumer;
+use FlexChassis\Outbox\Contracts\ConsumedDelivery;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Testing\ServiceComponentTestCase;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
@@ -23,6 +24,8 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
 use Ramsey\Uuid\Uuid;
+
+require_once dirname(__DIR__).'/Support/AuditFixture.php';
 
 #[Group('postgres')]
 final class EventsAuditPostgresTest extends ServiceComponentTestCase
@@ -151,6 +154,62 @@ final class EventsAuditPostgresTest extends ServiceComponentTestCase
         self::assertCount(1, $rows);
         self::assertSame(Uuid::uuid5(Fixture::ACCOUNT, "flexcrm.audit.origin.v1\0comms\0entity\0".$origin)->toString(), $rows[0]['entity_id']);
         self::assertSame(AuditRedactor::CHANGE, $rows[0]['after_diff']);
+    }
+
+    public function testAssignmentDeliveriesKeepOneRedactedRecordPerOperationOnReplay(): void
+    {
+        $db = $this->runtimeConnection();
+        $producer = $this->connection('crm_core_runtime', 'FLEXCRM_DB_PASSWORD_CRM_CORE_RUNTIME');
+        $worker = $this->connection('feed_worker', 'TEST_AUDIT_WORKER_PASSWORD');
+        $scope = Fixture::scope($this->binding($db));
+        $handler = new AuditIngestor($this->append($worker), fn (?string $company) => Fixture::scope($scope->binding, $company, null));
+        $writer = new OutboxWriter();
+        $user = (string) Uuid::uuid7();
+        foreach (['access.assignment.granted', 'access.assignment.revoked', 'access.assignment.granted', 'access.assignment.granted'] as $index => $type) {
+            $company = $index === 3 ? Fixture::FOREIGN_COMPANY : Fixture::COMPANY;
+            $target = Fixture::scope($scope->binding, $company);
+            if ($index !== 1) {
+                $assignment = (string) Uuid::uuid7();
+            }
+            $id = (string) Uuid::uuid7();
+            $event = $writer->buildEnvelope(
+                eventId: $id, eventType: $type, producerCell: 'crm', routingScope: 'intra_account',
+                accountId: Fixture::ACCOUNT, scopeId: $company, originScopeType: 'company', originScopeId: $company,
+                actorType: 'human', actorId: Fixture::ACTOR, activeRoleId: Fixture::ROLE, orderingKey: 'access:user:'.$user,
+                orderingSeq: 1, revision: $index + 2, traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01', payload: [
+                    'company_id' => $company, 'assignment_id' => $assignment, 'user_id' => $user,
+                    'role_id' => Fixture::ANOTHER_ROLE, 'access_epoch' => $index + 2,
+                ],
+            );
+            $publish = fn () => $writer->write($producer, $event, ['comms', 'files', 'ai', AuditIngestor::CONSUMER],
+                assignOrderingSequence: true);
+            if ($index === 0) {
+                try {
+                    TenantSqlTransaction::run($producer, $target, static function () use ($publish): void {
+                        $publish();
+                        throw new \RuntimeException('rollback');
+                    });
+                } catch (\RuntimeException $error) {
+                    self::assertSame('rollback', $error->getMessage());
+                }
+            }
+            TenantSqlTransaction::run($producer, $target, $publish);
+            $batch = (new FencedConsumer())->consumeBatch($worker, $handler, 'audit-assignment-test', 100);
+            self::assertGreaterThanOrEqual(1, $batch->ackedCount);
+            self::assertSame(0, $batch->deferredCount);
+            $handler->handle(new ConsumedDelivery((string) Uuid::uuid7(), '', $id, '', (string) Uuid::uuid7(), null, 2, 0, $event));
+            $rows = array_values(array_filter($this->log($db)->page($target, null, null, 100),
+                static fn (array $row): bool => $row['operation_id'] === $id));
+            self::assertCount(1, $rows);
+            if ($index === 3) {
+                self::assertNull($this->log($db)->event($scope, $rows[0]['id']));
+            }
+            self::assertSame($assignment, $rows[0]['entity_id']);
+            self::assertSame($type, $rows[0]['action']);
+            self::assertSame($index !== 1 ? null : AuditRedactor::CHANGE, $rows[0]['before_diff']);
+            self::assertSame($index !== 1 ? AuditRedactor::CHANGE : null, $rows[0]['after_diff']);
+            self::assertStringNotContainsString($user, json_encode($rows, JSON_THROW_ON_ERROR));
+        }
     }
 
     private function binding(Connection $db): TenantBindingExpectation

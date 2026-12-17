@@ -261,11 +261,12 @@ components:
         - role_id
         - assignment_id
         - access_epoch
-      x-ordering-key: access:user:{user_id}
+      x-ordering-key: 'ordered-v2:{sha256(crm,account_id,company_id,access:user:{user_id},event_type)}'
       x-consumers:
       - comms
       - files
       - ai
+      - events_audit
     access_assignment_revoked:
       name: access_assignment_revoked
       title: access.assignment.revoked
@@ -300,11 +301,12 @@ components:
         - role_id
         - assignment_id
         - access_epoch
-      x-ordering-key: access:user:{user_id}
+      x-ordering-key: 'ordered-v2:{sha256(crm,account_id,company_id,access:user:{user_id},event_type)}'
       x-consumers:
       - comms
       - files
       - ai
+      - events_audit
     access_acl_changed:
       name: access_acl_changed
       title: access.acl.changed

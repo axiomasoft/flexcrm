@@ -447,6 +447,81 @@ paths:
                   - holding_all
               required:
               - permissions
+  /api/v1/access/assignments/preview:
+    post:
+      operationId: previewAccessAssignment
+      description: Check a company or department assignment without changing it. Removing the last administrator returns 403 lockout_prevented_last_company_owner.
+      parameters:
+      - $ref: '#/components/parameters/ActiveRole'
+      - $ref: '#/components/parameters/Company'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, roleId, scope, change]
+              properties:
+                userId: {type: string, format: uuid}
+                roleId: {type: string, format: uuid}
+                scope:
+                  oneOf:
+                  - const: company
+                  - {type: string, format: uuid}
+                change: {enum: [grant, revoke]}
+                isDefault: {type: boolean, default: false}
+                expectedVersion:
+                  $ref: '#/components/schemas/AssignmentTag'
+              if:
+                properties:
+                  change: {const: revoke}
+              then:
+                not: {required: [isDefault]}
+      responses:
+        '200':
+          description: Use the response body's ifMatch value and a separate idempotency key to confirm this private forecast.
+          headers:
+            Cache-Control:
+              schema: {const: no-store}
+            ETag:
+              description: Forecast representation tag. An intermediary may weaken it when encoding the response.
+              schema:
+                type: string
+                pattern: '^(W/)?"assignment-[0-9a-f]{64}"$'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ifMatch, change, assignmentId]
+                additionalProperties: false
+                properties:
+                  ifMatch:
+                    $ref: '#/components/schemas/AssignmentTag'
+                  change: {enum: [grant, revoke]}
+                  assignmentId: {type: [string, 'null'], format: uuid}
+                  remaining:
+                    type: array
+                    uniqueItems: true
+                    items: {enum: [assignment, share]}
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
   /api/v1/access/assignments:
     get:
       operationId: listAccessAssignments
@@ -546,6 +621,7 @@ paths:
       - $ref: '#/components/parameters/ActiveRole'
       - $ref: '#/components/parameters/Company'
       - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/AssignmentVersion'
       responses:
         '201':
           description: Assignment created
@@ -591,6 +667,8 @@ paths:
           $ref: '#/components/responses/Problem404'
         '409':
           $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
         '422':
           $ref: '#/components/responses/Problem422'
         '429':
@@ -630,6 +708,7 @@ paths:
       - $ref: '#/components/parameters/ActiveRole'
       - $ref: '#/components/parameters/Company'
       - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/AssignmentVersion'
       - name: assignment_id
         in: query
         required: true
@@ -650,6 +729,8 @@ paths:
           $ref: '#/components/responses/Problem404'
         '409':
           $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
         '422':
           $ref: '#/components/responses/Problem422'
         '429':
@@ -719,6 +800,14 @@ paths:
       parameters:
       - $ref: '#/components/parameters/ActiveRole'
       - $ref: '#/components/parameters/Company'
+      - name: subject_id
+        in: query
+        description: Requires access.audit.explain and visible subject, role and object. Supply role_id for another subject.
+        schema: {type: string, format: uuid}
+      - name: role_id
+        in: query
+        description: Evaluate only this role against the requested object.
+        schema: {type: string, format: uuid}
       - name: capability
         in: query
         required: true
@@ -755,6 +844,10 @@ paths:
                 type: object
                 additionalProperties: false
                 properties:
+                  scope: {type: string}
+                  origin: {type: string}
+                  expires_at: {type: [string, 'null'], format: date-time}
+                  granted_by_principal_id: {type: [string, 'null'], format: uuid}
                   allowed:
                     type: boolean
                   deny_reason:
@@ -802,6 +895,8 @@ paths:
           $ref: '#/components/responses/Problem401'
         '403':
           $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
         '409':
           $ref: '#/components/responses/Problem409'
         '422':
@@ -909,6 +1004,13 @@ components:
         type: string
         format: uuid
         pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+    AssignmentVersion:
+      name: If-Match
+      in: header
+      required: false
+      description: The preview ETag binds the command to current authority, assignment and remaining grounds.
+      schema:
+        $ref: '#/components/schemas/AssignmentTag'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -959,6 +1061,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    Problem412:
+      description: Assignment or authority changed. Request a fresh preview.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Problem422:
       description: Invalid input including permission wildcards
       content:
@@ -978,6 +1086,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    AssignmentTag:
+      type: string
+      pattern: '^"assignment-[0-9a-f]{64}"$'
     Role:
       type: object
       additionalProperties: false

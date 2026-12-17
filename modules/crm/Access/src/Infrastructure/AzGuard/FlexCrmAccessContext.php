@@ -75,7 +75,7 @@ final class FlexCrmAccessContext
         $claims = $this->claims();
         $features = array_unique(array_filter($claims['agent_id'] === null ? [$feature] : ['ai.mcp.enabled', $feature], 'is_string'));
         $this->licensedPermission = $permission;
-        $this->licensedFeature = $features[array_key_first($features)] ?? null;
+        $this->licensedFeature = $features === [] ? null : $features[array_key_first($features)];
         try {
             foreach ($features as $required) {
                 $decision = $this->app->make(TariffGatePort::class)->requireFeature($claims['account_id'], $required, $write, $claims['policy_epoch']);

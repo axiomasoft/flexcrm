@@ -16,11 +16,12 @@ import {
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { computed, ref, reactive } from 'vue'
+import { computed, ref, reactive, watch } from 'vue'
 import { useListRoute } from '~/composables/useListRoute'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { useShellStore } from '~/stores/shell.store'
 import { useSessionStore } from '~/stores/session.store'
+import AccessInspector from './AccessInspector.vue'
 import CompanyTree from './CompanyTree.vue'
 const props = defineProps<{ access?: boolean; picking?: boolean }>()
 const emit = defineEmits<{ selectionConfirmed: [selection: { employeeIds: string[]; departmentIds: string[] }] }>()
@@ -109,7 +110,7 @@ function edit(id: string, roleId: string) {
   visible.value = true
 }
 const roleOptions = computed(() =>
-  state.value?.roles.map((r) => ({
+  state.value?.roles.filter((r) => rolesFor(selected.value).some((a) => a.role_id === r.id)).map((r) => ({
     value: r.id,
     label:
       r.name + (rolesFor(selected.value).some((a) => a.role_id === r.id) ? ' · назначена' : ''),
@@ -125,8 +126,13 @@ const valid = computed(() => {
       return false
   }
 })
-function save(enabled = true) {
-  if (!valid.value) return
+watch(() => session.contextEpoch, () => {
+  visible.value = false
+  selected.value = role.value = savedRights = ''
+  clearForm()
+}, { flush: 'sync' })
+function save() {
+  if (!valid.value || (modal.value === 'assignment' && !assigned.value)) return
   void run(async () => {
     switch (modal.value) {
       case 'employee':
@@ -136,7 +142,7 @@ function save(enabled = true) {
         await api('assignment', {
           user: selected.value,
           role: role.value,
-          enabled,
+          enabled: true,
           ...rights,
         })
         break
@@ -157,10 +163,11 @@ function save(enabled = true) {
         @click="start"
         ><template #icon><FxIcon name="plus" /></template>Добавить сотрудника</FxButton
       >
-      <FxSearchInput v-model="search" placeholder="Найти сотрудника" />
+      <FxSearchInput v-if="state" v-model="search" placeholder="Найти сотрудника" />
     </header>
-    <FxAlert v-if="error && !modal" type="error" role="alert">{{ error }}</FxAlert>
-    <div class="stack">
+    <AccessInspector :key="session.contextEpoch" @changed="refresh('access')" />
+    <FxAlert v-if="state && error && !modal" type="error" role="alert">{{ error }}</FxAlert>
+    <div v-if="state" class="stack">
       <div class="surface pad stack">
         <div class="row">
           <FxIcon name="shield" />
@@ -317,20 +324,10 @@ function save(enabled = true) {
         </template>
         <FxAlert v-if="error" type="error" role="alert">{{ error }}</FxAlert>
         <FxFlex justify="end" style="margin-top: 20px">
-          <FxButton
-            v-if="modal === 'assignment' && assigned && !assigned.is_default"
-            type="error"
-            secondary
-            :disabled="busy"
-            @click="save(false)"
-            >Снять роль</FxButton
-          >
           <FxButton :disabled="busy" @click="close">Отмена</FxButton>
           <FxButton type="primary" attr-type="submit" :disabled="!valid" :loading="busy">{{
             modal === 'assignment'
-              ? assigned
-                ? 'Сохранить'
-                : 'Назначить роль'
+              ? 'Сохранить'
               : 'Создать'
           }}</FxButton>
         </FxFlex>

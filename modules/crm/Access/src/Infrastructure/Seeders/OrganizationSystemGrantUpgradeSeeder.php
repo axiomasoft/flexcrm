@@ -33,7 +33,8 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
 {
     // acc_account_epochs.catalog_hash stores the first 16 hex characters of the compiled digest.
     private const string SOURCE = '56f3dc362fbf395bb70462148ecfc0fa0e8cf0431ee5cd976fbb0edfaaf4ba1d';
-    private const string TARGET = 'd0168c77ec16855da23139a4a51b56cc09cd2a2ee5a917b1ace5020752c71d30';
+    private const string DEPARTMENT = 'd0168c77ec16855da23139a4a51b56cc09cd2a2ee5a917b1ace5020752c71d30';
+    private const string TARGET = '2fbec8cfd25b378d9f9d1827232d3bdd41b90787fa81ed0954855fff2b185012';
 
     private const array ROLES = [
         'system.account_owner' => 'company_owner',
@@ -96,30 +97,43 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
 
                 return;
             }
-            if ($epoch?->catalog_hash !== substr(self::SOURCE, 0, 16)) {
+            if ($epoch?->catalog_hash === substr(self::SOURCE, 0, 16)) {
+                $this->upgradeDepartmentRoles($db, $accountId, $catalog, $pdo, $binding, $expiresAt);
+            } elseif ($epoch?->catalog_hash !== substr(self::DEPARTMENT, 0, 16) || $catalog->catalogSha256 !== self::TARGET) {
                 throw new RuntimeException('Unapproved Department upgrade source catalog.');
             }
 
-            // Protect absent role identities and lineage entries, including customized_keys.
-            $db->statement('LOCK TABLE access.acc_roles IN SHARE ROW EXCLUSIVE MODE NOWAIT');
-            $db->statement('LOCK TABLE access.acc_role_preset_lineage IN SHARE MODE NOWAIT');
+            // The role.view alias changes policy identity only. Leave grants and role revisions untouched.
             $this->verifyAccount($pdo, $binding, $expiresAt);
-            $provisioned = null;
-            foreach (self::ROLES as $presetKey => $code) {
-                $preset = $catalog->presets[$presetKey];
-                $isProvisioned = $this->upgradeRole($db, $accountId, $presetKey, $code, $preset);
-                if ($provisioned !== null && $isProvisioned !== $provisioned) {
-                    throw new RuntimeException('Mixed Department role origins.');
-                }
-                $provisioned = $isProvisioned;
-            }
-
             $policyEpoch = (new PgEpochFenceRepository($db))->bumpPolicyEpoch($accountId, $catalog->catalogSha256);
             if ($policyEpoch !== (int) $epoch->policy_epoch + 1) {
                 throw new RuntimeException('Department policy epoch did not advance.');
             }
             $this->verifyAccount($pdo, $binding, $expiresAt);
         });
+    }
+
+    private function upgradeDepartmentRoles(
+        Connection $db,
+        string $accountId,
+        CompiledPermissionCatalog $catalog,
+        PDO $pdo,
+        VerifiedBinding $binding,
+        int $expiresAt,
+    ): void {
+        // Protect absent role identities and lineage entries, including customized_keys.
+        $db->statement('LOCK TABLE access.acc_roles IN SHARE ROW EXCLUSIVE MODE NOWAIT');
+        $db->statement('LOCK TABLE access.acc_role_preset_lineage IN SHARE MODE NOWAIT');
+        $this->verifyAccount($pdo, $binding, $expiresAt);
+        $provisioned = null;
+        foreach (self::ROLES as $presetKey => $code) {
+            $preset = $catalog->presets[$presetKey];
+            $isProvisioned = $this->upgradeRole($db, $accountId, $presetKey, $code, $preset);
+            if ($provisioned !== null && $isProvisioned !== $provisioned) {
+                throw new RuntimeException('Mixed Department role origins.');
+            }
+            $provisioned = $isProvisioned;
+        }
     }
 
     private function catalog(): CompiledPermissionCatalog
@@ -129,8 +143,9 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         $payload = json_decode($jcs->canonicalize((string) $raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
         $catalog = CompiledPermissionCatalog::fromArray($payload);
         unset($payload['$schema'], $payload['catalog_sha256'], $payload['epoch_tag']);
-        if ($catalog->catalogSha256 !== self::TARGET || $catalog->epochTag !== substr(self::TARGET, 0, 16)
-            || hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true)) !== self::TARGET) {
+        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::TARGET], true)
+            || $catalog->epochTag !== substr($catalog->catalogSha256, 0, 16)
+            || hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true)) !== $catalog->catalogSha256) {
             throw new RuntimeException('Unverified Department upgrade target catalog.');
         }
 
