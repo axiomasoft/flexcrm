@@ -1034,6 +1034,14 @@
     "writeSet": [
       {
         "mode": "EDIT",
+        "path": "apps/messenger/composer.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Support/WorkspaceOwnerProbe.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "frontend/package.json"
       },
       {
@@ -1579,7 +1587,8 @@
     ],
     "ddl": [
       "org.company_members",
-      "org.remove_company_member_v1"
+      "org.remove_company_member_v1",
+      "integration.member_removal_completed_v1"
     ],
     "operations": [
       "org.users.index",
@@ -1592,6 +1601,54 @@
       "org.companies.members.remove"
     ],
     "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "apps/feed/database/migrations/2026_12_18_001058_verify_member_removal_receipts.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/events/org.asyncapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/crm.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/OrganizationModuleManifest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/TenantAccessInitialSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/SpaAssertionHttpAdmission.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Contracts/MemberAuthority.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Access/src/Infrastructure/Fls/MemberAuthorityAdapter.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/AccessControlBindings.php"
+      },
       {
         "mode": "EDIT",
         "path": "architecture/manifests/access-catalog.json"
