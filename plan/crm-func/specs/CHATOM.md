@@ -91,7 +91,9 @@ export declare function useComposerDraft(
 - Без обоих дополняющих props сохраняются прежние события, CSS, слот input и семантика текста. С `draftAdapter` выдаётся `draft-state`, `sent` остаётся без аргументов. Новых CSS variables, PHP, серверных маршрутов и миграций в Chatom для F1.5 не требуется.
 
 
-В checkout `chatom` изменить `packages/core/js/vue/components/ChannelView.vue`, `packages/core/js/vue/components/MessageInput.vue`, `packages/core/js/vue/composables/index.ts`, `packages/core/js/vue/index.ts`. Создать `packages/core/js/vue/composables/useComposerDraft.ts` и `packages/core/js/vue/composables/composerDraftReceipts.ts` для реестра живых попыток. Тесты `packages/core/js/vue/__tests__/components.test.ts`, `packages/core/js/vue/__tests__/composables.test.ts`. Документация `docs/guides/frontend.md`.
+У управляемого composer локальный текст и staged-вложения переживают размонтирование в памяти экземпляра клиента. Область включает поколение actor, пространство, адаптер авторизованной сессии и канал. При использовании только `beforeSend` область сессии задаёт экземпляр клиента. Штатный renderer восстанавливает превью при монтировании и освобождает временные URL при выходе. Поздний результат upload относится к исходному контексту. Отзыв или смена actor очищают запись и запрещают продолжение старых операций. После передачи SDK удаляются только захваченные элементы. Внешний черновик по-прежнему хранит текст и ревизию.
+
+Файлы реализации, тестов и эталон клиентских экспортов перечислены в [границах F1.5](../phases/phase-01-foundation/F1.5.md).
 
 ## F2.1. Граница Messenger и Vaulter
 
