@@ -32,7 +32,7 @@
 | [F1.16](../phases/phase-01-foundation/F1.16.md) | Восстановить защищённые переходы saga Provisioning | [F1.13](../phases/phase-01-foundation/F1.13.md) |
 | [F1.17](../phases/phase-01-foundation/F1.17.md) | Восстановить атомарную активацию и компенсацию Provisioning | [F1.16](../phases/phase-01-foundation/F1.16.md) |
 | [F1.14](../phases/phase-01-foundation/F1.14.md) | Согласовать регистрацию Tariffler с контуром Central | [F0.2](../phases/phase-00-baseline/F0.2.md) |
-| [F1.11](../phases/phase-01-foundation/F1.11.md) | Изолировать очередь новых операций CRM | [F0.2](../phases/phase-00-baseline/F0.2.md) |
+| [F1.11](../phases/phase-01-foundation/F1.11.md) | Изолировать очередь новых операций CRM | [F0.2](../phases/phase-00-baseline/F0.2.md), [F1.17](../phases/phase-01-foundation/F1.17.md) |
 | [F1.12](../phases/phase-01-foundation/F1.12.md) | Сверить рабочее пространство компании во всех ячейках | [F1.4](../phases/phase-01-foundation/F1.4.md), [F0.2](../phases/phase-00-baseline/F0.2.md) |
 
 ## [02 · Чаты, проекты и задачи](phase-02-collaboration/PHASE.md)
