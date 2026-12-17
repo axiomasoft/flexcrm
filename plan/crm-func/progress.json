@@ -357,7 +357,10 @@
     "state": "active",
     "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
     "branch": "crm-func/F1.10",
-    "note": "Штатный приглашение→Central→CRM и компенсация приняты в F1.25. Параллельная работа в отдельном worktree, границы §2 и минимальная проба MemberLifecycleTest в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.10/handoff.md."
+    "note": "Штатный приглашение→Central→CRM и компенсация приняты в F1.25. Параллельная работа в отдельном worktree, границы §2 и минимальная проба MemberLifecycleTest в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.10/handoff.md.",
+    "review_group": [
+      "F1.10"
+    ]
   },
   "F2.1": {
     "state": "active",
