@@ -46,7 +46,7 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 51 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 55 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
@@ -101,6 +101,10 @@
 | `flexcrm/modules/crm/Workflows/src/Presentation/Manifest/WorkflowsModuleManifest.php` | [F9.1](../phases/phase-09-signing/F9.1.md), [F9.3](../phases/phase-09-signing/F9.3.md), [F9.5](../phases/phase-09-signing/F9.5.md), [F9.2](../phases/phase-09-signing/F9.2.md), [F9.4](../phases/phase-09-signing/F9.4.md), [F9.6](../phases/phase-09-signing/F9.6.md) |
 | `flexcrm/modules/files/DocumentVault/src/DocumentVaultModuleManifest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.5](../phases/phase-05-views/F5.5.md), [F8.5](../phases/phase-08-sites/F8.5.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Providers/DocumentVaultEndpointCatalog.php` | [F1.12](../phases/phase-01-foundation/F1.12.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.5](../phases/phase-05-views/F5.5.md), [F8.5](../phases/phase-08-sites/F8.5.md) |
+| `flexcrm/modules/messenger/Messenger/src/Application/Services/MessengerMessages.php` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
+| `flexcrm/modules/messenger/Messenger/src/Infrastructure/Chatom/ChatomGateway.php` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
+| `flexcrm/modules/messenger/Messenger/src/MessengerModuleManifest.php` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F3.4](../phases/phase-03-office/F3.4.md) |
+| `flexcrm/modules/messenger/Messenger/src/Presentation/Http/Controllers/MessageController.php` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
 
 ## Контроль первого среза
 

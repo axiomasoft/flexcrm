@@ -369,7 +369,7 @@
     "state": "active",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "branch": "crm-func/F2.1",
-    "note": "Точный PG19 тест обсуждения прошёл. В полном browser стенде обеспечены подписанный resolve, прокрутка и 56 сообщений. Реальный Scheduler обнаружил защиту переходов очереди, устраняем в одном репозитории без ослабления guard. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/browser/witness-e10dff6e-scheduler/.",
+    "note": "Точный PG19 тест обсуждения прошёл. В браузерном стенде подтверждены подписанный resolve и 56 сообщений. Причина сдвига истории локализована, исправление ждёт браузер. Настоящий Scheduler выявил защиту переходов очереди, устраняем в одном репозитории без ослабления guard. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/browser/witness-e10dff6e-scheduler/.",
     "review_group": [
       "F2.1",
       "F5.8"
