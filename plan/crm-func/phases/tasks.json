@@ -985,6 +985,22 @@
       {
         "mode": "CREATE",
         "path": "modules/central/Entitlements/src/Infrastructure/Quotas/FlexCrmUsageTransitionGuard.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/src/Infrastructure/Repositories/MeteringDatabase.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/tests/Integration/AiMeteringPostgresFixture.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/tests/Integration/AiMeteringConcurrentReserveTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/tests/Integration/reserve-worker.php"
       }
     ],
     "repo": "flexcrm",
@@ -1997,6 +2013,96 @@
       [],
       []
     ],
+    "steps": 3
+  },
+  {
+    "id": "F1.21",
+    "title": "Сверить последствия перевода по решениям владельцев",
+    "phase": 1,
+    "after": [
+      "F0.2",
+      "F1.11"
+    ],
+    "source": [
+      "A3"
+    ],
+    "file": "phases/phase-01-foundation/F1.21.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "CRM Organization, Access, Projects и Tasks",
+    "baseline": "Текущая авторизация не предоставляет безопасный прогноз для переноса сотрудника с другим ролевым контекстом.",
+    "migrationSources": [],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Contracts/DepartmentImpact.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Contracts/Data/DepartmentImpactChange.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Contracts/Data/DepartmentImpactResult.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/app/Operations/DepartmentImpactProjection.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Operations/OperationServiceProvider.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Access/src/Application/Queries/DepartmentImpactQuery.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Access/src/Application/Data/DepartmentImpactEvidence.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Access/src/Infrastructure/Repositories/PgDepartmentImpactEvidenceRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/AzGuard/PreResolvedOrgScopeCompiler.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Repositories/PgDepartmentScopePlanRepository.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Projects/src/Application/Queries/DepartmentProjectImpactQuery.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Domain/Services/ProjectAccessEvaluator.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Tasks/src/Application/Queries/DepartmentTaskImpactQuery.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/Organization/DepartmentImpactParityTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Access/tests/Unit/DepartmentImpactPlanTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S05-access.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
     "steps": 3
   },
   {
