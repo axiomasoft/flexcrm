@@ -54,7 +54,7 @@
     "state": "blocked",
     "base": "74e80d17db1fe1d2a31421dbf4eb6508bc1901da",
     "branch": "crm-func/F1.5",
-    "note": "Штатный pnpm test требует обновить tests/Arch/__snapshots__/client-surface.snapshot.txt для новых экспортов Vue. Путь отсутствует в §2. Патч из 10 добавлений и изолированный повтор в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.5. Для продолжения нужно согласование границы, затем §6 на ветке владельца."
+    "note": "Штатный pnpm test требует эталон экспортов tests/Arch/__snapshots__/client-surface.snapshot.txt вне §2. Изолированный повтор с 10 добавлениями прошёл 539 тестов. При повторном монтировании штатный renderer также теряет локальные вложения: §3 требует сохранения при уходе до dispatch. Диагностика и патч в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.5. Требуется решение по границам и прогон §6."
   },
   "F1.8": {
     "state": "accepted",
@@ -75,10 +75,10 @@
     "note": "PG19, SQL, replay, откат и 16 адресных тестов (441 проверка) прошли. Обязательная feature-apps останавливается одинаково на базе и кандидате (AI external_effect_key и ресурс marker). Полный CRM discovery также требует отсутствующий Sales DomainProblem. Артефакты /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.11. Повторить полную suite после исправления вне §2."
   },
   "F5.7": {
-    "state": "active",
+    "state": "blocked",
     "base": "893e143b083d26498cf36f423b24bb46efcf0028",
     "branch": "crm-func/F5.7",
-    "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
+    "note": "156 адресных тестов и 2820 проверок PG19 прошли. Точные Closure-параметры SPI блокирует A9. В test:pg 15 прежних ошибок учёта NOT NULL PG19, воспроизведены на 893e143b. Нужно согласовать точечные пути A9 и исправление ReadinessCatalog за §2. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F5.7/compare-final.json и reproduce.md."
   },
   "F7.8": {
     "state": "accepted",
