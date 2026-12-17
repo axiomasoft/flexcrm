@@ -541,6 +541,18 @@
       {
         "mode": "EDIT",
         "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/events/access.asyncapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/feed/Audit/src/Infrastructure/Transport/AuditIngestor.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/feed/Audit/tests/Integration/EventsAuditPostgresTest.php"
       }
     ],
     "repo": "flexcrm",
