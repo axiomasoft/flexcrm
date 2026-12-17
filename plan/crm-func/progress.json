@@ -328,5 +328,11 @@
     "revision": "7a5f0d0a1625194cdcbee5d2d6cb0d3c4b734512",
     "receipt": "phase01-next.QdZDULzB/F1.26.json",
     "sha256": "840e4b61a0371f4a8a5849299e04e0f67e20274ecabfcc4b073776b09e09248f"
+  },
+  "F1.12": {
+    "state": "active",
+    "base": "1e394fd12d7b47069fbaa42df92ce0355bd1a8d9",
+    "branch": "crm-func/F1.12",
+    "note": "Astra xhigh. Карточка разделена на код CRM и Files, четыре серверных теста Central/Messenger/Feed/AI и браузер в трёх деревьях принятой базы 1e394fd12d7b47069fbaa42df92ce0355bd1a8d9. Контракт и адресные команды в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.12/handoff.md. Один кандидат и один раунд ревью."
   }
 }
