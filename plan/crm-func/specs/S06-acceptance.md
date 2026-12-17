@@ -110,22 +110,23 @@ tools/bin/contract-compat --base-dir="$BASELINE" --receipt-out="$RUN/contracts.j
 
 <a name="feature-apps-card"></a>
 
-### Адресный запуск feature-apps
+### Адресный запуск feature-apps и integration-modules
 
-Из корня проверяемого checkout в штатном PHP-контейнере S06 выполнить для каждого класса из §6 `php "$RUN/card-feature.php" <cell> '<namespace\TestClass>' "$RUN/<cell>-<test>"`. Сохранить следующий runner вне checkout. `liveSuiteConfigs` и `liveEnvironment` используют те же настройки, что и полный `suite`.
+Из корня проверяемого checkout в штатном PHP-контейнере S06 выполнить для каждого класса из §6 `php "$RUN/card-feature.php" <cell> '<namespace\TestClass>' "$RUN/<cell>-<test>"`. Если класс относится к `integration-modules`, передать `integration-modules` последним аргументом. Сохранить следующий runner вне checkout. `liveSuiteConfigs` и `liveEnvironment` используют те же настройки, что и полный `suite`.
 
 ```php
 <?php
 
 require 'tools/bin/suite';
 [$script, $cell, $class, $out] = $argv;
-if (!mkdir($out, 0700)) {
+$suite = $argv[4] ?? 'feature-apps';
+if (!in_array($suite, ['feature-apps', 'integration-modules'], true) || !mkdir($out, 0700)) {
     exit(1);
 }
 $app = realpath("apps/$cell");
-$config = \FlexCrm\Gate\liveSuiteConfigs('feature-apps', $out)[$app];
+$config = \FlexCrm\Gate\liveSuiteConfigs($suite, $out)[$app];
 $env = array_replace(getenv(), \FlexCrm\Gate\liveEnvironment($app));
-$flags = ["--configuration=$config", '--testsuite=feature-apps', '--no-coverage'];
+$flags = ["--configuration=$config", "--testsuite=$suite", '--no-coverage'];
 $commands = [
     [PHP_BINARY, 'tools/vendor/bin/phpunit', ...$flags, "--list-tests-xml=$out/discovery.xml"],
     [PHP_BINARY, 'tools/vendor/bin/paratest', '--processes=1', ...$flags,
