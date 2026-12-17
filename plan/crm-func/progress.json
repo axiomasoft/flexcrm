@@ -190,13 +190,16 @@
     "sha256": "0c031e07d85cea912c64adf09613acf860298692b4fc1aa9ec9b4c7516dbcf6b"
   },
   "F1.19": {
-    "state": "active",
+    "state": "accepted",
     "base": "fa3afdecc09657b005b4bf56a6d75a1bfd1cfd4c",
-    "branch": "crm-func/F1.19",
-    "note": "Принята F1.20 на 573227f2. Повторить адресный ABI/PG19, guard исторических цепочек, сравнение прежних ошибок AiMetering и передать точные условия допуска в F1.14.",
+    "commit": "bc7e7d7c7aa8d8fd0fc0b3597200b46044893e5c",
     "review_group": [
       "F1.19"
-    ]
+    ],
+    "review": "Одно ревью. Точный candidate совместим с добавочной схемой при заданных границах. SHA/tree/ABI, lock, прежний возврат и отрицательная историческая цепочка подтверждены. Семь прежних отказов AiMetering сохранены с exit 2 отдельно. Допуск только для интеграции F1.14.",
+    "revision": "bc7e7d7c7aa8d8fd0fc0b3597200b46044893e5c",
+    "receipt": "phase01-next.QdZDULzB/F1.19.json",
+    "sha256": "ae091b1e1dcf115ee85510129b8a2b66df8fb4ba1746c6639eaba18ef801ca8e"
   },
   "F1.20": {
     "state": "accepted",
