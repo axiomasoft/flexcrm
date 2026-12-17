@@ -533,6 +533,14 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Access/src/Infrastructure/Catalog/AccessControlPermissionContributor.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
       }
     ],
     "repo": "flexcrm",
