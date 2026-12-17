@@ -370,5 +370,11 @@
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "branch": "crm-func/F5.8",
     "note": "Начало сразу после F1.7. Исходный SocKit SHA, дерево и архив в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F5.8/. Адресный Feed прогон по §6."
+  },
+  "F3.5": {
+    "state": "active",
+    "base": "3ddd83bc544a1cb5853bc4f63a08f2786f890ed8",
+    "branch": "crm-func/F3.5",
+    "note": "Точный набор тестов Messenger и вход signed batch проверены, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.5/. Изолированное дерево готово для исполнителя. Разработка параллельно готовым задачам фазы 02, интеграция по общим файлам после F2.3/F2.4."
   }
 }
