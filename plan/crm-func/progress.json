@@ -163,7 +163,10 @@
     "state": "active",
     "base": "9faf9893f6ae0fb136077cdae0ad45caf47c8df7",
     "branch": "crm-func/F1.6",
-    "note": "Точная совместимая база 9faf9893. Адресно Vue drive/panels; полный §6 на готовом пакете. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.6."
+    "note": "Единственное ревью Astra: снятие недоступных узлов после 412 и проверка актуальной строки перед командой. Согласован узкий внутренний callback useNodes, публичная сигнатура сохранена. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.6/review.md.",
+    "review_group": [
+      "F1.6"
+    ]
   },
   "F1.18": {
     "state": "active",

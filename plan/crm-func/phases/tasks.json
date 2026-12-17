@@ -851,6 +851,10 @@
       {
         "mode": "CREATE",
         "path": "packages/vue/etc/theme-css.api.md"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/vue/src/composables/useNodes.ts"
       }
     ],
     "repo": "vaulter",
