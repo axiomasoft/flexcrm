@@ -1580,6 +1580,10 @@
       {
         "mode": "EDIT",
         "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerEntitlementReader.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/config/tariffler.php"
       }
     ],
     "repo": "flexcrm",
