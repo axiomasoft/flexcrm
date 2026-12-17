@@ -304,11 +304,20 @@
     "state": "active",
     "base": "1906d46bd554f9035093656abc2a29affa5863d9",
     "branch": "crm-func/F1.25",
-    "note": "Astra medium утвердил снимок пяти полей в текущей add migration, claim и очистка в TX подтверждения. Живой N−1 pending с изменением профиля воспроизведён и исправлен, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.25/native-dc69b8.log. Далее ревью и точный SHA."
+    "note": "Astra medium утвердил снимок пяти полей в текущей add migration, claim и очистка в TX подтверждения. Живой N−1 pending с изменением профиля воспроизведён и исправлен, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.25/native-dc69b8.log. Далее ревью и точный SHA.",
+    "review_group": [
+      "F1.25",
+      "F1.26"
+    ]
   },
   "F1.26": {
     "state": "active",
     "base": "245d3027e9b1288bad6033010039177a7cbd4ec4",
-    "branch": "crm-func/F1.26"
+    "branch": "crm-func/F1.26",
+    "review_group": [
+      "F1.25",
+      "F1.26"
+    ],
+    "note": "Заморожен /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.26/F1.26.patch, 10 разрешённых путей. PG19 feature-apps 335 утверждений, signed upgrade 106→107 и N−1 пройдены. Далее совместное ревью с F1.25 и отдельный точный кандидат."
   }
 }
