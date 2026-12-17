@@ -1584,6 +1584,10 @@
       {
         "mode": "EDIT",
         "path": "apps/central/config/tariffler.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Quotas/TarifflerCapacityQuotaHandler.php"
       }
     ],
     "repo": "flexcrm",
