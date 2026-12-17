@@ -1,7 +1,9 @@
-import { createApp } from 'vue'
+import { createApp, effectScope } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import * as v from 'valibot'
 import { describe, expect, it, vi } from 'vitest'
+import { useDraft } from '~/composables/useDraft'
 import { readPanels } from '~/core/contracts/panel'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
@@ -23,6 +25,7 @@ async function setup() {
 describe('workspace panel stack', () => {
   const task = { kind: 'task', id: '1' } as const
   const project = { kind: 'project', id: '2' } as const
+  const document = { kind: 'document', id: '3' } as const
 
   it('preserves filters and checks only the panels being closed, from top to bottom', async () => {
     const { router, panels } = await setup()
@@ -71,5 +74,82 @@ describe('workspace panel stack', () => {
     expect(
       readPanels({ path: '/', query: { panels: 'task:1,task:2,task:3,task:4,task:5' } }),
     ).toHaveLength(4)
+  })
+
+  it('accepts a document only as the last layer under a task', async () => {
+    const { router, panels } = await setup()
+    await panels.open(document)
+    expect(panels.stack).toEqual([])
+    await panels.open(project)
+    await panels.open(task)
+    await panels.open(document)
+    expect(panels.stack).toEqual([project, task, document])
+    expect(router.currentRoute.value.query.panels).toBe('project:2,task:1,document:3')
+    await panels.open({ ...task, id: '4' })
+    expect(panels.stack).toEqual([project, task, document])
+    expect(readPanels({ path: '/', query: { panels: 'project:2,document:3,task:1' } })).toEqual([project])
+  })
+
+  it('removes a refused suffix immediately, bypasses its guards and keeps the originating filter', async () => {
+    const { panels, router } = await setup()
+    await panels.open(task)
+    await panels.open(document)
+    const dirty = vi.fn(() => false)
+    panels.beforeClose(document, dirty)
+    const rejected = panels.rejectFrom(1)
+    expect(panels.stack).toEqual([task])
+    await rejected
+    expect(dirty).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.query).toEqual({ project: 'filter', role: 'self', task: '1' })
+  })
+})
+
+describe('draft context', () => {
+  it('isolates the account, company, role, author and object and clears mounted drafts by epoch', async () => {
+    const { session } = await setup()
+    for (const name of ['localStorage', 'sessionStorage']) {
+      const entries = new Map<string, string>()
+      vi.stubGlobal(name, {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => entries.set(key, value),
+        removeItem: (key: string) => entries.delete(key),
+      })
+    }
+    const source = {
+      activeAccountId: 'account-a', activeCompanyId: 'company-a', activeRoleId: 'role-a',
+      identity: { id: 'author-a' },
+    } as typeof session.$state
+    session.$patch(structuredClone(source))
+    const scopes: ReturnType<typeof effectScope>[] = []
+    function open(id = 'task-a') {
+      const scope = effectScope()
+      scopes.push(scope)
+      return scope.run(() => useDraft(['task', id], v.string(), () => '', (value) => !value))!
+    }
+    try {
+      const a = open()
+      a.value.value = 'draft from A'
+      a.toggle(true)
+      expect(open().value.value).toBe('draft from A')
+      expect(open('task-b').value.value).toBe('')
+      for (const changes of [
+        { activeAccountId: 'account-b' }, { activeCompanyId: 'company-b' },
+        { activeRoleId: 'role-b' }, { identity: { id: 'author-b' } },
+      ]) {
+        session.$patch(structuredClone({ ...source, ...changes }) as typeof session.$state)
+        expect(a.value.value).toBe('')
+        expect(open().value.value).toBe('')
+      }
+      session.$patch(structuredClone(source))
+      const restored = open()
+      expect(restored.value.value).toBe('draft from A')
+      session.invalidateContext()
+      expect(restored.value.value).toBe('')
+      restored.value.value = 'stale write'
+      expect(open().value.value).toBe('draft from A')
+    } finally {
+      for (const scope of scopes) scope.stop()
+      vi.unstubAllGlobals()
+    }
   })
 })

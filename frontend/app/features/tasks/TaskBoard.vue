@@ -114,7 +114,7 @@ const projectOptions = computed(() =>
         <tbody>
           <tr v-for="t in rows" :key="t.id">
             <td>
-              <FxButton text type="primary" class="title" @click="show(t.id)">
+              <FxButton text type="primary" class="title" :data-panel-trigger="`task:${t.id}`" @click="show(t.id)">
                 <FxIcon
                   :name="closed(t) ? 'done' : t.priority === 3 ? 'flag' : 'dot'"
                   :class="{ late: t.priority === 3 && !closed(t) }"

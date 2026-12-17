@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { useQueryClient } from '@tanstack/vue-query'
 import { cleanDrafts } from '~/core/drafts/storage'
 import { useDisplayDensity } from '~/composables/useDisplayDensity'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -16,13 +17,19 @@ cleanDrafts()
 provideWorkspaceChanges()
 const shell = useShellStore()
 const session = useSessionStore()
+const queryClient = useQueryClient()
 const ready = computed(
   () =>
     !!shell.bootstrap &&
+    !!session.identity &&
     shell.bootstrap.tenant.account_id === session.activeAccountId &&
     shell.bootstrap.context.company_id === session.activeCompanyId &&
-    shell.bootstrap.context.active_role_id === session.activeRoleId,
+    shell.bootstrap.context.active_role_id === session.activeRoleId &&
+    shell.bootstrap.context.role_epoch === session.sessionEpoch,
 )
+watch(() => session.queryScope, (_, previous) => {
+  void queryClient.cancelQueries({ queryKey: previous })
+}, { flush: 'sync' })
 
 const { density, setDensity } = useDisplayDensity(() => {
   const { activeAccountId, activeCompanyId, activeRoleId, identity } = session
@@ -31,7 +38,6 @@ const { density, setDensity } = useDisplayDensity(() => {
     shell.loading ||
     !session.hydrated ||
     session.hydrating ||
-    shell.bootstrap?.context.role_epoch !== session.sessionEpoch ||
     !activeAccountId ||
     !activeCompanyId ||
     !activeRoleId ||
@@ -54,11 +60,11 @@ function toggleDensity() {
 <template>
   <div class="fx-shell" :data-display-density="density">
     <div class="fx-shell__desktop-sidebar">
-      <ShellSidebar />
+      <ShellSidebar v-if="ready" />
     </div>
 
     <FxDrawer
-      :show="shell.mobileDrawerOpen"
+      :show="ready && shell.mobileDrawerOpen"
       placement="left"
       :width="268"
       @update:show="shell.setMobileDrawer($event)"
@@ -66,7 +72,7 @@ function toggleDensity() {
       <FxDrawerContent :body-content-style="{ padding: '0', height: '100%' }">
         <div class="fx-shell__drawer">
           <div class="fx-shell__drawer-sidebar">
-            <ShellSidebar in-drawer />
+            <ShellSidebar v-if="ready" in-drawer />
           </div>
           <div v-if="ready" class="fx-shell__drawer-density">
             <FxButton
@@ -84,7 +90,7 @@ function toggleDensity() {
 
     <div class="fx-shell__main">
       <div class="fx-shell__header">
-        <ShellHeader />
+        <ShellHeader :ready="ready" />
         <div v-if="ready" class="fx-shell__density">
           <FxButton
             text
@@ -100,13 +106,13 @@ function toggleDensity() {
 
       <main class="fx-shell__workspace">
         <div v-if="ready" :key="JSON.stringify(session.queryScope)" style="height: 100%">
-          <slot />
+          <div data-workspace-list tabindex="-1" style="height: 100%"><slot /></div>
           <WorkspacePanelHost />
         </div>
       </main>
     </div>
 
-    <ShellGlobalSearch />
+    <ShellGlobalSearch v-if="ready" />
   </div>
 </template>
 

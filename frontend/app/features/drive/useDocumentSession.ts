@@ -1,10 +1,11 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { createVaulterClient } from '@vaulter/vue'
 import { useCollaboration } from '@vaulter/vue-collaboration'
 import { useWorkspace } from '~/composables/useWorkspace'
 import * as v from 'valibot'
 import { useMessage } from '~/components/ui/controls'
+import { documentCloseGuard } from '~/core/contracts/panel'
 
 const SessionSchema = v.looseObject({
   endpoint: v.literal('/collaboration'),
@@ -80,8 +81,12 @@ export function useDocumentSession(id: string) {
     message.warning('Дождитесь сохранения правок или скопируйте текст перед выходом.')
     return false
   }
-  onBeforeRouteLeave(checkSaved)
-  onBeforeRouteUpdate(checkSaved)
+  const register = inject(documentCloseGuard, null)
+  if (register) onScopeDispose(register(checkSaved))
+  else {
+    onBeforeRouteLeave(checkSaved)
+    onBeforeRouteUpdate(checkSaved)
+  }
   onMounted(() => {
     window.addEventListener('beforeunload', warn)
     void connect()

@@ -58,7 +58,8 @@ function openCreatedProject() {
             text
             type="primary"
             class="project-name"
-            @click="panels.open({ kind: 'project', id: p.id })"
+            :data-panel-trigger="`project:${p.id}:title`"
+            @click="panels.open({ kind: 'project', id: p.id }, $event.currentTarget as HTMLElement)"
           >
             <template #icon><FxIcon name="folder" /></template>
             <span class="clip">{{ p.title }}</span></FxButton
@@ -66,7 +67,10 @@ function openCreatedProject() {
         </template>
         <FxFlex vertical align="start">
           <FxText depth="3">Руководитель · {{ name(p.owner_user_id) }}</FxText>
-          <FxButton text @click="panels.open({ kind: 'project', id: p.id })"
+          <FxButton
+            text
+            :data-panel-trigger="`project:${p.id}:members`"
+            @click="panels.open({ kind: 'project', id: p.id }, $event.currentTarget as HTMLElement)"
             >Участники · {{ p.member_count ?? 0 }}</FxButton
           >
         </FxFlex>

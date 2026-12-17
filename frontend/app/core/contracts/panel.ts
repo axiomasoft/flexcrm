@@ -1,7 +1,8 @@
+import type { InjectionKey } from 'vue'
 import type { LocationQuery } from 'vue-router'
 
 export interface PanelDescriptor {
-  kind: 'task' | 'project'
+  kind: 'task' | 'project' | 'document'
   id: string
 }
 
@@ -10,11 +11,26 @@ export interface PanelProps {
   show: boolean
 }
 
+export const documentCloseGuard: InjectionKey<(guard: () => boolean) => () => void> =
+  Symbol('documentCloseGuard')
+
 export const panelLimit = 4
 type Location = { path: string; query: LocationQuery }
 
 export function panelKey(panel: PanelDescriptor) {
   return `${panel.kind}:${panel.id}`
+}
+
+export function canAppendPanel(stack: readonly PanelDescriptor[], panel: PanelDescriptor) {
+  const parent = stack.at(-1)?.kind
+  return (
+    !!panel.id &&
+    !/[:,]/.test(panel.id) &&
+    stack.length < panelLimit &&
+    parent !== 'document' &&
+    (panel.kind !== 'document' || (parent === 'task' && stack.length < 3)) &&
+    !stack.some((item) => panelKey(item) === panelKey(panel))
+  )
 }
 
 // Keep existing shared links. On /work/tasks, "project" is a filter, never a panel.
@@ -31,17 +47,17 @@ export function readPanels({ path, query }: Location): PanelDescriptor[] {
   const stack: PanelDescriptor[] = []
   const primary = primaryKind(path)
   const id = primary && query[primary]
-  if (primary && typeof id === 'string' && id) stack.push({ kind: primary, id })
+  if (primary && typeof id === 'string' && canAppendPanel(stack, { kind: primary, id }))
+    stack.push({ kind: primary, id })
   if (typeof query.panels !== 'string') return stack
 
   for (const token of query.panels.split(',', panelLimit)) {
     const [kind, id, extra] = token.split(':')
     if (
-      stack.length === panelLimit ||
-      (kind !== 'task' && kind !== 'project') ||
+      (kind !== 'task' && kind !== 'project' && kind !== 'document') ||
       !id ||
       extra !== undefined ||
-      stack.some((p) => panelKey(p) === token)
+      !canAppendPanel(stack, { kind, id })
     )
       break
     stack.push({ kind, id })

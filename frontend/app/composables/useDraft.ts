@@ -11,7 +11,7 @@ export function useDraft<T>(
 ) {
   const session = useSessionStore()
   const owner = session.identity?.id
-  const epoch = session.contextEpoch
+  const scope = session.queryScope
   const context = [session.activeAccountId, session.activeCompanyId, session.activeRoleId]
   const key = draftKey(owner ?? '', context, entity)
   const value = ref(initial()) as Ref<T>
@@ -21,7 +21,7 @@ export function useDraft<T>(
   let last: string | null = null
   let editing = false
   let restoring = false
-  const current = () => owner && context.every(Boolean) && epoch === session.contextEpoch
+  const current = () => !!owner && context.every(Boolean) && scope === session.queryScope
 
   function restore(raw: string | null) {
     restoring = true
@@ -117,15 +117,22 @@ export function useDraft<T>(
     restore(null)
   }
   function beforeUnload(event: BeforeUnloadEvent) {
-    if (!failed.value || empty(value.value)) return
+    if (!current() || !failed.value || empty(value.value)) return
     event.preventDefault()
     event.returnValue = true
   }
   window.addEventListener('storage', receive)
   window.addEventListener('beforeunload', beforeUnload)
-  onScopeDispose(() => {
+  function removeListeners() {
     window.removeEventListener('storage', receive)
     window.removeEventListener('beforeunload', beforeUnload)
-  })
+  }
+  watch(() => session.queryScope, () => {
+    removeListeners()
+    restore(null)
+    shared.value = false
+    failed.value = false
+  }, { flush: 'sync', once: true })
+  onScopeDispose(removeListeners)
   return { value, shared, conflict, failed, toggle, reconcile, clear }
 }

@@ -10,6 +10,7 @@ import FxThemeSwitch from '~/components/ui/FxThemeSwitch.vue'
 import { useShellStore } from '~/stores/shell.store'
 import ShellUserMenu from './ShellUserMenu.vue'
 
+defineProps<{ ready: boolean }>()
 const router = useRouter()
 const shell = useShellStore()
 
@@ -29,6 +30,7 @@ async function handleTopNav(route: string): Promise<void> {
   <header class="fx-header --blurred">
     <div class="fx-header__left">
       <FxButton
+        v-if="ready"
         text
         class="fx-header__burger"
         aria-label="Открыть меню разделов"
@@ -38,6 +40,7 @@ async function handleTopNav(route: string): Promise<void> {
       </FxButton>
 
       <NavHorizontalBar
+        v-if="ready"
         :items="shell.activeTopMenu"
         :active-item-id="shell.activeMatch?.topItem?.id ?? null"
         @navigate="handleTopNav"
@@ -45,7 +48,7 @@ async function handleTopNav(route: string): Promise<void> {
     </div>
 
     <div class="fx-header__right">
-      <FxTooltip v-if="searchEnabled" trigger="hover">
+      <FxTooltip v-if="ready && searchEnabled" trigger="hover">
         <template #trigger>
           <FxButton
             text
@@ -61,7 +64,7 @@ async function handleTopNav(route: string): Promise<void> {
         Глобальный поиск (Ctrl/Cmd + K)
       </FxTooltip>
 
-      <FxPopover trigger="click" placement="bottom-end" :show-arrow="false">
+      <FxPopover v-if="ready" trigger="click" placement="bottom-end" :show-arrow="false">
         <template #trigger>
           <FxButton text class="fx-header__icon-btn" aria-label="Уведомления">
             <FxIcon name="bell" :size="18" />
@@ -84,7 +87,7 @@ async function handleTopNav(route: string): Promise<void> {
 
       <FxThemeSwitch />
 
-      <ShellUserMenu />
+      <ShellUserMenu v-if="ready" />
     </div>
   </header>
 </template>
