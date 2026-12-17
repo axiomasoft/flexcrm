@@ -673,6 +673,30 @@
       {
         "mode": "CREATE",
         "path": "packages/core/js/vue/composables/composerDraftReceipts.ts"
+      },
+      {
+        "mode": "CREATE",
+        "path": "packages/core/js/vue/composables/composerStaging.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/core/js/core/chat.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/attachments/js/vue/MessageInputAttachments.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/attachments/js/vue/useAttachments.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/attachments/js/vue/__tests__/composer.test.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tests/Arch/__snapshots__/client-surface.snapshot.txt"
       }
     ],
     "repo": "chatom",
