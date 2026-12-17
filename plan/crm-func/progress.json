@@ -277,6 +277,9 @@
     "state": "active",
     "base": "b9c90e24c65d1dd1aeb3e463d3b8da9aa8f19f66",
     "branch": "crm-func/F1.24",
-    "note": "PG19 native proof 55P03/42501 в двух направлениях. Astra согласовал exact исключение одной public lock-only routine в двух проверках, 6 разрешённых путей. Новый release_tag для уже синхронизированного target. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.24/native.log."
+    "note": "PG19 native proof 55P03/42501 в двух направлениях. Astra согласовал exact исключение одной public lock-only routine в двух проверках, 6 разрешённых путей. Новый release_tag для уже синхронизированного target. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.24/native.log.",
+    "review_group": [
+      "F1.24"
+    ]
   }
 }
