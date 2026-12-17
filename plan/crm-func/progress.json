@@ -190,10 +190,10 @@
     "sha256": "0c031e07d85cea912c64adf09613acf860298692b4fc1aa9ec9b4c7516dbcf6b"
   },
   "F1.19": {
-    "state": "blocked",
+    "state": "active",
     "base": "fa3afdecc09657b005b4bf56a6d75a1bfd1cfd4c",
     "branch": "crm-func/F1.19",
-    "note": "Точный кандидат 2ca95333 на текущей PG19 схеме не находит 11 колонок, первый отказ 42703 rank. Прежние ошибки AiMetering подтверждены на базе. Снять блокировку после принятой F1.20 и адресной квалификации, не менять рабочий pin. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.19/REPORT.md и rerun.sh, source в f119."
+    "note": "Принята F1.20 на 573227f2. Повторить адресный ABI/PG19, guard исторических цепочек, сравнение прежних ошибок AiMetering и передать точные условия допуска в F1.14."
   },
   "F1.20": {
     "state": "accepted",
