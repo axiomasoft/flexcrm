@@ -417,5 +417,11 @@
     "revision": "2a00105761134cff64ba95d5653cbddf532d498c",
     "receipt": "F1.27/F1.27.json",
     "sha256": "28d134cf8f4d384683bc1460a622ef761e4353d3794018b6d48e6573b8867667"
+  },
+  "F2.2": {
+    "state": "active",
+    "base": "7979f4fc8383394d113a151005402880de13fb04",
+    "branch": "crm-func/F2.2",
+    "note": "F5.8 принят. Astra согласовал раннюю работу только над Files и Feed. Общие манифесты, CRM, Messenger, Tasks, SPA и приемка ждут F2.1. Пути и команды в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/."
   }
 }
