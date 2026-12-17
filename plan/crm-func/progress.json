@@ -354,13 +354,16 @@
     "sha256": "c683a35303d0dc05b3af7700d3b5f969f9ee9fcc49c7dc6924e4a9ac496f2e4c"
   },
   "F1.10": {
-    "state": "active",
+    "state": "accepted",
     "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
-    "branch": "crm-func/F1.10",
-    "note": "Штатные выдача, повтор и ошибка истекшей ссылки подтверждены. TLS CRM→Central вернул entitlement_unverifiable для company_owner на выдаче места. Astra согласовал узкое signed seat_preset из текущей системной роли. Проверки в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.10/.",
+    "commit": "c87ce01803de72e737824aaed60a007e3bb1c08f",
     "review_group": [
       "F1.10"
-    ]
+    ],
+    "review": "Единственное групповое ревью закрыто. Точный SHA c87ce018: CRM и Central, предыдущий CRM на схеме 109, штатный TLS браузер, повтор K, FLS и обе компании. Общий прогон фазы идёт.",
+    "revision": "c87ce01803de72e737824aaed60a007e3bb1c08f",
+    "receipt": "F1.10/F1.10.json",
+    "sha256": "03a99ce815509d7f3c58d6e4f81dd793d011ff764545a0b934db323072551de0"
   },
   "F2.1": {
     "state": "active",
@@ -389,12 +392,15 @@
     "note": "Точный набор тестов Messenger и вход signed batch проверены, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.5/. Изолированное дерево готово для исполнителя. Разработка параллельно готовым задачам фазы 02, интеграция по общим файлам после F2.3/F2.4."
   },
   "F2.6": {
-    "state": "active",
+    "state": "accepted",
     "base": "d2d100e51bc1492e77e370ceb4205b098eb4523a",
-    "branch": "crm-func/F2.6",
-    "note": "В собранном кандидате проверены миграции 109→110, повтор с 0 шагов, 625 утверждений в CRM/Messenger и 243 на прежнем коде. Кандидат связан с промежуточной ревизией F1.10, приёмка после подтверждённого предшественника. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.6/exact-8b74f6c9c1/.",
+    "commit": "3a69987d65f6a2a0081bbe9fd384c328b9a7476e",
     "review_group": [
       "F2.6"
-    ]
+    ],
+    "review": "Единственный review пройден. Реальный HTTPS admission CRM→Messenger и PG19 №109→110, 625 утверждений и прежние читатели на схеме 110. Подписанный повтор применил 0 миграций.",
+    "revision": "3a69987d65f6a2a0081bbe9fd384c328b9a7476e",
+    "receipt": "phase01-next.QdZDULzB/F2.6.json",
+    "sha256": "db0cc55ae39027806c5642d9efe145d8da5661fa026feca826a1f9ed4ff520f8"
   }
 }
