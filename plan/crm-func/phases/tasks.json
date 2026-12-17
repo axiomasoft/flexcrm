@@ -352,6 +352,66 @@
     "steps": 3
   },
   {
+    "id": "F1.23",
+    "title": "Выдать системным ролям точные поля отделов",
+    "phase": 1,
+    "after": [
+      "F0.2",
+      "F1.1",
+      "F1.9",
+      "F1.24"
+    ],
+    "source": [
+      "A3"
+    ],
+    "file": "phases/phase-01-foundation/F1.23.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Central Provisioning и CRM Access",
+    "baseline": "Инициализация tenant не переносит явный field_policy стандартных разрешений, для прежних аккаунтов отсутствуют точные ключи Organization.",
+    "migrationSources": [],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/OrganizationModuleManifest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/access-catalog.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/TenantAccessInitialSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/SystemRoleCatalogSeeder.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S05-access.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
+    "steps": 3
+  },
+  {
     "id": "F1.4",
     "title": "Объяснить право и отозвать исключение",
     "phase": 1,
@@ -2203,66 +2263,6 @@
       [],
       []
     ],
-    "steps": 3
-  },
-  {
-    "id": "F1.23",
-    "title": "Выдать системным ролям точные поля отделов",
-    "phase": 1,
-    "after": [
-      "F0.2",
-      "F1.1",
-      "F1.9",
-      "F1.24"
-    ],
-    "source": [
-      "A3"
-    ],
-    "file": "phases/phase-01-foundation/F1.23.md",
-    "screens": [],
-    "executor": {
-      "model": "gpt-6.3-astra",
-      "reasoning_effort": "xhigh"
-    },
-    "owner": "Central Provisioning и CRM Access",
-    "baseline": "Инициализация tenant не переносит явный field_policy стандартных разрешений, для прежних аккаунтов отсутствуют точные ключи Organization.",
-    "migrationSources": [],
-    "ddl": [],
-    "operations": [],
-    "writeSet": [
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Infrastructure/OrganizationModuleManifest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/access-catalog.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Provisioning/src/Infrastructure/TenantAccessInitialSeeder.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Access/src/Infrastructure/Seeders/SystemRoleCatalogSeeder.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
-      }
-    ],
-    "repo": "flexcrm",
-    "example": "specs/S05-access.md",
-    "reference": "specs/S06-acceptance.md",
-    "stepOperations": {},
     "steps": 3
   },
   {
