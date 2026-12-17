@@ -1481,6 +1481,18 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Provisioning/FleetMigrationCanaryTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/ai/tests/Feature/E2eAiSecurityQualificationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/tests/Gate/CellAssertions.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Contract/CrmCoreOpenApiContractTest.php"
       }
     ],
     "repo": "flexcrm",
