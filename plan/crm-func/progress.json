@@ -75,10 +75,10 @@
     "note": "PG19, SQL, replay, откат и 16 адресных тестов (441 проверка) прошли. Обязательная feature-apps останавливается одинаково на базе и кандидате (AI external_effect_key и ресурс marker). Полный CRM discovery также требует отсутствующий Sales DomainProblem. Артефакты /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.11. Повторить полную suite после исправления вне §2."
   },
   "F5.7": {
-    "state": "blocked",
+    "state": "active",
     "base": "893e143b083d26498cf36f423b24bb46efcf0028",
     "branch": "crm-func/F5.7",
-    "note": "156 адресных тестов и 2820 проверок PG19 прошли. Точные Closure-параметры SPI блокирует A9. В test:pg 15 прежних ошибок учёта NOT NULL PG19, воспроизведены на 893e143b. Нужно согласовать точечные пути A9 и исправление ReadinessCatalog за §2. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F5.7/compare-final.json и reproduce.md."
+    "note": "Астра medium согласовал точный SPI и подготовку каталога PG19. §2 и tasks.json уточнены. Повторить все проверки §6 на изолированном стенде."
   },
   "F7.8": {
     "state": "accepted",
