@@ -2150,6 +2150,26 @@
       "depends_on": [
         "crm:2026_12_18_001011_create_crm_operation_intents"
       ]
+    },
+    {
+      "seq": 107,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001013_verify_files_drive_read_v1",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001013_verify_files_drive_read_v1.php",
+      "checksum_sha256": "ea2bd3b32df56a30b9351eb41d86aa25480a550e1d2b394c61840d3d312ebdf3",
+      "target_schemas": [
+        "access",
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001012_create_org_rest_wire_commands"
+      ]
     }
   ]
 }

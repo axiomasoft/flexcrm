@@ -62,6 +62,10 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
 
     public static function resolveSelection(Request $request, Container $app): Selection
     {
+        if ($request->getPathInfo() === FilesDriveAdmission::PATH) {
+            return $app->make(FilesDriveAdmission::class)->admit($request);
+        }
+
         $selection = $request->attributes->get(CalendarCredentialAdmission::class)
             ?? $request->attributes->get(UnsubscribeAdmission::class);
 
@@ -105,6 +109,9 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
 
     public function boot(Kernel $kernel): void
     {
+        if (!$this->app->routesAreCached()) {
+            $this->app['router']->post(FilesDriveAdmission::PATH, FilesDriveAdmission::class);
+        }
         if ($kernel instanceof LaravelKernel) {
             $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
             $kernel->prependMiddleware(UnsubscribeAdmission::class);

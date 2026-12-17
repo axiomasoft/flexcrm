@@ -668,6 +668,7 @@
                     "cross_cell_security_definer_routines": [
                         "access.begin_authz_read_ctx(...)",
                         "access.verify_epoch_fence_v1(p_actor_id uuid, p_company_id uuid, p_expected_epoch bigint)",
+                        "access.verify_files_drive_read_v1(uuid, uuid, uuid, uuid, uuid, uuid, bigint, bigint, bigint, bigint, bigint, bigint)",
                         "access.consume_entity_quota_v1(p_company_id uuid, p_metric_key text, p_limit_minor bigint, p_delta bigint)"
                     ],
                     "key_tables": [
