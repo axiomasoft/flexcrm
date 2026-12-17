@@ -1895,6 +1895,7 @@
       "org.departments.tree",
       "org.departments.index",
       "org.users.index",
+      "org.departments.leadership",
       "org.departments.change_preview",
       "org.departments.update",
       "org.departments.store",
@@ -2036,7 +2037,8 @@
       [
         "org.departments.tree",
         "org.departments.index",
-        "org.users.index"
+        "org.users.index",
+        "org.departments.leadership"
       ],
       [
         "org.departments.change_preview",
