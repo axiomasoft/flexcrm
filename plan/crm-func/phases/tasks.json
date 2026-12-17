@@ -1376,7 +1376,8 @@
       "apps/central/database/migrations/2026_01_01_000003_add_global_identity_auth_state.php"
     ],
     "ddl": [
-      "identity.cp_identities_invitations.issuer_context"
+      "identity.cp_identities_invitations.issuer_context",
+      "identity.cp_identities_invitations.acceptance_profile"
     ],
     "operations": [],
     "writeSet": [
