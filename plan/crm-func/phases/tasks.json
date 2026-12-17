@@ -553,6 +553,10 @@
       {
         "mode": "EDIT",
         "path": "modules/feed/Audit/tests/Integration/EventsAuditPostgresTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Outbox/OutboxAccessEventPublisher.php"
       }
     ],
     "repo": "flexcrm",
@@ -1443,6 +1447,10 @@
       {
         "mode": "EDIT",
         "path": "contracts/central/wire/identity.schema.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Repositories/PgOrgMutationPolicy.php"
       }
     ],
     "repo": "flexcrm",
