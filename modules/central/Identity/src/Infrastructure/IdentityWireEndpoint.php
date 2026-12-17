@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Identity\Infrastructure;
 
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Server\WireCommandStore;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Server\WireReplayRace;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
@@ -13,6 +14,7 @@ use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
+use FlexCrm\Modules\Identity\Contracts\RequiresInvitationIssuerContext;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Domain\Identifier;
 use FlexChassis\Kernel\Problem\DomainProblem;
@@ -110,9 +112,15 @@ final readonly class IdentityWireEndpoint
                     }
                 }
                 $data = $this->operations->execute($slug, $account, $call, $body, $key);
+                if ($slug === 'issue-invitation') {
+                    $this->pinIssuer($db, $context, $data['invitation_id'], $body['target_role_id']);
+                }
                 $result = WireResult::applied((object) $data);
                 if ($call->operation->mutation) {
                     // Issued credentials never enter the replay ledger. Retry returns only metadata.
+                    if ($slug === 'issue-invitation') {
+                        $data['token_hash'] = hash('sha256', $data['invitation_token']);
+                    }
                     unset($data['token'], $data['invitation_token']);
                     $this->commands->remember($db, $call, WireResult::applied((object) $data));
                 }
@@ -147,6 +155,24 @@ final readonly class IdentityWireEndpoint
             return $this->http($this->wire->badRequest(new WireError(
                 'identity_proof_unavailable', 503, 'Identity receipt signing unavailable.', true,
             )));
+        }
+    }
+
+    private function pinIssuer(Connection $db, WireContext $context, string $id, string $role): void
+    {
+        if ($context->issuerCell !== 'crm' || $context->scopeMode->isSystem()
+            || $context->activeRoleId === null || $context->roleRevision < 1 || $context->accessEpoch < 1) {
+            throw new WireError('identity_scope_mismatch', 403, 'Invitation requires an active issuer role.');
+        }
+        $issuer = array_intersect_key($context->claims(), array_flip(RequiresInvitationIssuerContext::ISSUER_FIELDS));
+        $issuer += ['invitation_id' => $id, 'target_role_id' => $role];
+        $updated = $db->table('identity.cp_identities_invitations')
+            ->where(['id' => $id, 'account_id' => $context->accountId, 'company_id' => $context->scopeId,
+                'role_id' => $role, 'invited_by' => $context->actorId])
+            ->whereNull('issuer_context')->whereNull('accepting_identity')->whereNull('accepted_at')
+            ->update(['issuer_context' => json_encode($issuer, JSON_THROW_ON_ERROR)]);
+        if ($updated !== 1) {
+            throw IdentityProblems::proofUnavailable();
         }
     }
 

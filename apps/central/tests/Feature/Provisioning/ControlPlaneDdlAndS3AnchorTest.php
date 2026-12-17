@@ -54,6 +54,7 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         '2026_12_16_000003_create_identity_registration_challenges',
         '2026_12_17_000001_expand_entitlements_tariffler_funding_contract',
         '2026_12_17_000002_allow_tariffler_binding_runtime_lock',
+        '2026_12_18_000001_add_identity_invitation_issuer_context',
     ];
 
     public function test_fresh_control_plane_ddl_roles_and_security_constraints(): void
@@ -130,6 +131,13 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
             ], $this->tables($db));
             $this->assertCatalogInvariants($db);
             $this->assertIdentityConstraints($db);
+
+            self::assertSame(2, $db->scalar(<<<'SQL'
+                SELECT count(*) FROM pg_catalog.pg_attribute
+                WHERE attrelid = 'identity.cp_identities_invitations'::regclass
+                  AND attname IN ('issuer_context', 'acceptance_profile') AND atttypid = 'jsonb'::regtype
+                  AND NOT attnotnull AND NOT atthasdef AND attacl IS NULL
+                SQL));
 
             // The destructive SQL guard requires the standard run-owned control database.
             self::assertSame('cp_runtime', $db->scalar('SELECT session_user'));

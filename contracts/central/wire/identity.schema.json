@@ -209,6 +209,10 @@
           "type": "string",
           "format": "date-time"
         },
+        "token_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
         "invitation_token": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"

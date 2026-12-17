@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\StateMachine\StateMachine;
+use FlexChassis\Kernel\StateMachine\TransitionGraph;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
@@ -11,7 +14,7 @@ use Illuminate\Database\QueryException;
 
 final readonly class PgInvitationRepository implements OrgInvitationRepository
 {
-    public function __construct(private PgConnectionResolver $connections) {}
+    public function __construct(private PgConnectionResolver $connections, private StateMachineSqlGuard $guard) {}
 
     public function insertInvitation(
         string $id,
@@ -34,11 +37,22 @@ final readonly class PgInvitationRepository implements OrgInvitationRepository
 
     public function findAndLockInvitation(string $companyId, string $invitationId, string $targetRoleId): ?array
     {
-        $row = $this->connections->connection()->table('org.org_invitations')
+        $db = $this->connections->connection();
+        $row = $db->table('org.org_invitations')
             ->where(['id' => $invitationId, 'company_id' => $companyId, 'intended_role_id' => $targetRoleId])
-            ->lockForUpdate()->first(['status', 'accepted_by_identity_id', 'expires_at']);
+            ->lock('for update nowait')->first(['status', 'invited_by_user_id', 'accepted_by_identity_id', 'expires_at']);
+        if ($row === null) {
+            return null;
+        }
+        $issuer = $db->selectOne(<<<'SQL'
+            SELECT m.deleted_at IS NULL AND u.deleted_at IS NULL AND u.status = 'active'
+               AND u.seat_state <> 'deactivated' AS active
+              FROM org.org_company_members m JOIN org.org_users u ON u.id = m.user_id
+             WHERE m.company_id = ? AND m.user_id = ?
+            FOR SHARE OF m, u NOWAIT
+            SQL, [$companyId, $row->invited_by_user_id], false);
 
-        return $row === null ? null : (array) $row;
+        return (array) $row + ['issuer_active' => $issuer?->active];
     }
 
     public function findActiveSeatAllocation(string $identityId): ?string
@@ -80,8 +94,15 @@ final readonly class PgInvitationRepository implements OrgInvitationRepository
         }
         $db->table('org.org_company_members')->upsert(['company_id' => $companyId, 'user_id' => $identityId, 'deleted_at' => null],
             ['company_id', 'user_id'], ['deleted_at']);
-        $db->table('org.org_invitations')->where('company_id', $companyId)->where('id', $invitationId)
-            ->update(['status' => 'accepted', 'accepted_by_identity_id' => $identityId, 'accepted_at' => $db->raw('pg_catalog.clock_timestamp()')]);
+        $query = $db->table('org.org_invitations')->where('company_id', $companyId)->where('id', $invitationId);
+        $invitation = (clone $query)->useWritePdo()->sole(['id', 'status']);
+        $machine = new StateMachine(TransitionGraph::fromArray(['pending' => ['accepted']]), $this->guard,
+            ['org.org_invitations'], $db, gucName: 'flexcrm.fsm_guard_token');
+        $count = $machine->fire($invitation, 'accepted', static fn (): int => $query->where('status', 'pending')
+            ->update(['status' => 'accepted', 'accepted_by_identity_id' => $identityId, 'accepted_at' => $db->raw('pg_catalog.clock_timestamp()')]));
+        if ($count !== 1) {
+            throw new WireError('invalid_invitation', 404, 'The invitation is unavailable.');
+        }
 
         return $created === true;
     }

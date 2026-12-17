@@ -18,7 +18,7 @@ interface OrgInvitationRepository
     ): void;
 
     /**
-     * @return array{status: string, accepted_by_identity_id: ?string, expires_at: string}|null
+     * @return array{status: string, invited_by_user_id: string, issuer_active: ?bool, accepted_by_identity_id: ?string, expires_at: string}|null
      */
     public function findAndLockInvitation(string $companyId, string $invitationId, string $targetRoleId): ?array;
 

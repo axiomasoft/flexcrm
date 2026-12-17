@@ -88,11 +88,14 @@ use FlexCrm\Modules\Organization\Presentation\Http\Requests\ControlPlaneClaims;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgLocalPolicy;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgMutationPolicy;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\OpaqueCursorCodec;
+use FlexCrm\Modules\Organization\Presentation\Wire\OrgInternalWireController;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Http\Request;
 use Packman\Plugins\Laravel\PluginsServiceProvider;
+use Tenant\Data\Context\Selection;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Laravel\Internal\Database\GuardedConnection;
 
@@ -170,6 +173,12 @@ final class OrgStructureBindings
 
     private static function registerWireAndEntitlements(Application $app): void
     {
+        $app->bindIf('crm.tenancy.http_admission', static fn () =>
+            static fn (Request $request) => $request->attributes->get(Selection::class));
+        $app->extend('crm.tenancy.http_admission', static fn (callable $next, Application $c): callable =>
+            static fn (Request $request) => OrgInternalWireController::acceptsInvitation($request)
+                ? $c->make(OrgInternalWireController::class)->admit($request)
+                : $next($request));
         $app->singleton(WireProtocol::class, static fn (Application $c): WireProtocol => new WireProtocol(
             new WireHeaderConfig(
                 'FlexCrm', 'crm', $c['config']->array('wire.cells'), $c['config']->string('wire.control_plane_cell'),

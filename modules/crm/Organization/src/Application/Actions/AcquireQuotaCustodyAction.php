@@ -58,9 +58,10 @@ final readonly class AcquireQuotaCustodyAction
 
         $record = $this->transactions->run(function () use ($ctx, $acquire, $key, $durable, $stageLocal): array {
             $effect = $this->fence->lockEffect($ctx, $acquire, $key, $durable);
-            if ($effect['status'] === 'pending_local') {
+            if ($effect['status'] === 'pending') {
                 $stageLocal($effect['operation_id']);
                 $this->fence->transition($effect, 'submitting', data: $durable);
+                $effect['status'] = 'submitting';
             }
 
             return $effect;
@@ -75,6 +76,7 @@ final readonly class AcquireQuotaCustodyAction
                 : OrganizationProblems::fromCode('custody_failed', 409);
         }
 
+        $this->fence->requireSubmitting($record);
         $holder ??= $record['operation_id'];
         $input = $scopeInput + [$holderField => $holder];
         $reply = $this->effects->sendQuotaCommand(

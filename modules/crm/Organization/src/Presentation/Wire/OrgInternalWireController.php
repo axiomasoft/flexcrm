@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Wire;
 
+use App\Tenancy\OrgScopeExtensionDecoder;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Server\WireCall;
@@ -20,11 +21,20 @@ use FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireCli
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Tenant\Data\Context\ExtensionRef;
+use Tenant\Data\Context\IsolationIdentity;
+use Tenant\Data\Context\ProfileRef;
+use Tenant\Data\Context\Selection;
+use Tenant\Data\Verification\BindingExpectation;
+use Throwable;
 
 final readonly class OrgInternalWireController
 {
+    private const string ACCEPT_PATH = '/internal/v1/org/accept-invitation';
+
     public const array ROUTES = [
         'get-company-tree' => ['get_company_tree', false],
         'get-user-context' => ['get_user_org_context', false],
@@ -40,19 +50,87 @@ final readonly class OrgInternalWireController
         private InvitationService $invitations,
     ) {}
 
+    public static function acceptsInvitation(Request $request): bool
+    {
+        return $request->getRealMethod() === 'POST' && $request->isMethod('POST')
+            && $request->getPathInfo() === self::ACCEPT_PATH && $request->getRequestUri() === self::ACCEPT_PATH;
+    }
+
+    public function admit(Request $request): Selection
+    {
+        $call = null;
+        try {
+            if (!self::acceptsInvitation($request)) {
+                throw new WireError('invalid_route', 404, 'Unknown invitation operation.');
+            }
+            $call = $this->verify($request, 'accept-invitation');
+            $context = $call->context;
+            if ($context->issuerCell !== 'central' || $context->audienceCell !== 'crm' || $context->scopeMode->isSystem()
+                || $context->roleRevision < 1 || $context->accessEpoch < 1) {
+                throw new WireError('identity_scope_mismatch', 403, 'Invitation acceptance requires Control Plane authority.');
+            }
+            $record = $this->cache->store('central')->get('tenant-route:v1:'.$context->accountId);
+            if (!is_array($record) || ($record['state'] ?? null) !== 'active' || !is_array($record['signed_route'] ?? null)
+                || !is_string($record['resource_ref'] ?? null) || !is_string($record['route_revision'] ?? null)) {
+                throw self::unavailable();
+            }
+            if (($record['incarnation'] ?? null) !== $context->incarnation) {
+                throw new WireError('tenant_scope_mismatch', 403, 'The invitation belongs to another tenant incarnation.');
+            }
+            $scope = new ExtensionRef(OrgScopeExtensionDecoder::TYPE, OrgScopeExtensionDecoder::VERSION, true, [
+                'companyId' => $context->scopeId, 'companyMode' => $context->scopeMode->value,
+                'activeRoleId' => $context->activeRoleId, 'activeRoleSlug' => $context->activeRoleSlug,
+                'orgEpoch' => (string) $context->orgEpoch, 'actorId' => $context->actorId,
+            ]);
+            $selection = Selection::tenant(
+                new IsolationIdentity('account', $context->accountId),
+                new ProfileRef('laravel-pg-database', 1),
+                [$scope],
+                new BindingExpectation($record['resource_ref'], $context->incarnation, $record['route_revision']),
+            );
+            $request->attributes->set(WireCall::class, $call);
+
+            return $selection;
+        } catch (Throwable $failure) {
+            $error = $failure instanceof WireError ? $failure : self::unavailable();
+            try {
+                $response = $call === null ? $this->wire->badRequest($error)
+                    : $this->wire->response($call, $this->wire->failure($error, $call->traceparent));
+            } catch (Throwable) {
+                $response = $this->wire->badRequest(self::unavailable());
+            }
+            throw new HttpResponseException($this->response($response));
+        }
+    }
+
+    private function verify(Request $request, string $slug): WireCall
+    {
+        [$name, $mutation] = self::ROUTES[$slug];
+        $this->client->refuseInsideTransaction();
+        if (strlen($request->getContent()) > 32768) {
+            throw new WireError('payload_too_large', 413, 'Org Wire request exceeds its maximum size.');
+        }
+
+        return $this->wire->verifyRequest(
+            new WireRequest($request->method(), $request->getPathInfo(), $request->headers->all(), $request->getContent()),
+            new WireOperation('crm.org.'.$name, 'POST', '/internal/v1/org/'.$slug, $mutation),
+        );
+    }
+
     public function __invoke(Request $request): Response
     {
         $slug = basename($request->getPathInfo());
-        [$name, $mutation] = self::ROUTES[$slug];
+        $mutation = self::ROUTES[$slug][1];
         try {
-            $this->client->refuseInsideTransaction();
-            if (strlen($request->getContent()) > 32768) {
-                throw new WireError('payload_too_large', 413, 'Org Wire request exceeds its maximum size.');
+            if ($mutation) {
+                $this->client->refuseInsideTransaction();
+                $call = $request->attributes->get(WireCall::class);
+                if (!self::acceptsInvitation($request) || !$call instanceof WireCall || $call->operation->name !== 'crm.org.accept_invitation') {
+                    throw new WireError('identity_scope_mismatch', 403, 'Invitation admission is required.');
+                }
+            } else {
+                $call = $this->verify($request, $slug);
             }
-            $call = $this->wire->verifyRequest(
-                new WireRequest($request->method(), $request->getPathInfo(), $request->headers->all(), $request->getContent()),
-                new WireOperation('crm.org.'.$name, 'POST', '/internal/v1/org/'.$slug, $mutation),
-            );
         } catch (WireError $error) {
             return $this->response($this->wire->badRequest($error));
         } catch (\RuntimeException|\JsonException) {
@@ -60,9 +138,6 @@ final readonly class OrgInternalWireController
         }
 
         try {
-            if ($mutation && $call->context->issuerCell !== 'central') {
-                throw new WireError('identity_scope_mismatch', 403, 'Invitation acceptance requires Control Plane authority.');
-            }
             $key = 'org:wire:'.$call->context->issuerCell.':'.$call->context->nonce;
             if (!$this->cache->store('central')->add($key, true, 65)) {
                 throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
@@ -73,7 +148,11 @@ final readonly class OrgInternalWireController
                 $claims = $this->transactions->run(function () use ($call): array {
                     $this->fence($call);
 
-                    return array_replace($call->context->claims(), ['issuer_cell' => 'crm', 'audience_cell' => 'central']);
+                    // The outgoing operation must use its own transport metadata, including on compensation.
+                    return array_replace($call->context->claims(), [
+                        'issuer_cell' => 'crm', 'audience_cell' => 'central',
+                        'issued_at_unix_ms' => 0, 'nonce' => str_repeat('0', 32), 'hop_count' => 0,
+                    ]);
                 });
                 $data = $this->invitations->accept($claims, $acceptance, $call->deadline->remainingMs(...));
             } else {
@@ -88,8 +167,12 @@ final readonly class OrgInternalWireController
                 $call->traceparent,
             );
         } catch (QueryException $error) {
-            $result = $this->wire->failure(($error->errorInfo[0] ?? null) === '57014' ? WireDeadlineBudget::exceeded() : self::unavailable(),
-                $call->traceparent);
+            $failure = match ($error->errorInfo[0] ?? null) {
+                '57014' => WireDeadlineBudget::exceeded(),
+                '55P03' => new WireError('command_in_progress', 409, 'The invitation is being updated.', true, 1),
+                default => self::unavailable(),
+            };
+            $result = $this->wire->failure($failure, $call->traceparent);
         } catch (\RuntimeException) {
             $result = $this->wire->failure(self::unavailable(), $call->traceparent);
         }
@@ -164,7 +247,8 @@ final readonly class OrgInternalWireController
         $profile = get_object_vars($payload['profile']);
         self::exactFields($profile, ['full_name', 'email', 'locale', 'timezone', 'profile_version']);
         foreach (['full_name' => 200, 'email' => 254, 'locale' => 24, 'timezone' => 64] as $field => $cap) {
-            if (!is_string($profile[$field]) || trim($profile[$field]) === '' || strlen($profile[$field]) > $cap) {
+            if (!is_string($profile[$field]) || trim($profile[$field]) === ''
+                || ($field === 'full_name' ? mb_strlen($profile[$field], 'UTF-8') : strlen($profile[$field])) > $cap) {
                 throw new WireError('validation_failed', 422, 'Invalid identity profile.');
             }
         }

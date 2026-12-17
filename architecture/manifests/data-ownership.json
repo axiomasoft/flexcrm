@@ -173,6 +173,7 @@
                 ],
                 "apps/central/database/migrations/2026_01_01_000003_add_global_identity_auth_state.php": [
                     "identity.cp_identities",
+                    "identity.cp_identities_invitations",
                     "identity.cp_refresh_tokens",
                     "identity.cp_revocation_epochs"
                 ],
@@ -327,6 +328,9 @@
                 ],
                 "apps/central/database/migrations/2026_12_17_000002_allow_tariffler_binding_runtime_lock.php": [
                     "entitlements.trf_pool_bindings"
+                ],
+                "apps/central/database/migrations/2026_12_18_000001_add_identity_invitation_issuer_context.php": [
+                    "identity.cp_identities_invitations"
                 ]
             },
             "schemas": [
@@ -369,6 +373,7 @@
                     "rls_mode": "app_scoped_runtime",
                     "key_tables": [
                         "cp_identities",
+                        "cp_identities_invitations",
                         "cp_registration_challenges",
                         "cp_identity_accounts",
                         "cp_idp_sessions",

@@ -11,6 +11,7 @@ use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
 use FlexCrm\Modules\Identity\Application\Ports\InvitationRepository;
 use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
 use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
+use FlexCrm\Modules\Identity\Contracts\RequiresInvitationIssuerContext;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
 use FlexCrm\Modules\Identity\Domain\Identifier;
@@ -42,7 +43,7 @@ final readonly class AcceptInvitationAction
             throw IdentityProblems::forCode('invalid_invitation', 422);
         }
         $subjectKey = hash('sha256', $idempotencyKey);
-        $invitation = $this->transactions->transaction(function () use ($identity, $claims, $id, $subjectKey): object {
+        $invitation = $this->transactions->transaction(function () use ($identity, $claims, $id, $subjectKey, $tenant): object {
             $this->identities->lockActiveById($identity);
             $row = $this->invitations->lockById($id);
             if ($row === null || $row->account_id !== ($claims['aud'] ?? null) || $row->company_id !== ($claims['company_id'] ?? null)) {
@@ -59,18 +60,37 @@ final readonly class AcceptInvitationAction
             if ($claims['exp'] <= $nowTs || strtotime((string) $row->expires_at) <= $nowTs) {
                 throw IdentityProblems::forCode('invitation_expired', 410);
             }
+            if ($tenant instanceof RequiresInvitationIssuerContext && !$tenant->hasIssuerContext($row)) {
+                throw IdentityProblems::forCode('invitation_reissue_required', 409);
+            }
             $epoch = $this->memberships->findAccountRevocationEpoch($identity, $row->account_id);
             $this->invitations->claimAcceptance($id, $identity, $subjectKey, $epoch);
+            if ($tenant instanceof RequiresInvitationIssuerContext) {
+                $tenant->pinAcceptanceProfile($row, $identity, $subjectKey);
+            }
 
             return $row;
         });
 
         if ($invitation->accepted_at === null) {
-            $tenant->accept($invitation->account_id, $invitation->company_id, $invitation->role_id, $id, $identity);
-            $this->transactions->transaction(function () use ($identity, $id, $invitation): void {
+            if ($tenant instanceof RequiresInvitationIssuerContext) {
+                $tenant->accept(
+                    $invitation->account_id, $invitation->company_id, $invitation->role_id,
+                    $id, $identity, $subjectKey, $invitation->issuer_context ?? null,
+                );
+            } else {
+                $tenant->accept($invitation->account_id, $invitation->company_id, $invitation->role_id, $id, $identity);
+            }
+            $this->transactions->transaction(function () use ($identity, $id, $invitation, $subjectKey, $tenant): void {
                 $this->identities->lockActiveById($identity);
                 $locked = $this->invitations->lockClaimedById($id, $identity);
-                if ($locked === null || $locked->accepted_at !== null) {
+                if ($locked === null || $locked->acceptance_key !== $subjectKey || $locked->account_id !== $invitation->account_id
+                    || $locked->company_id !== $invitation->company_id || $locked->role_id !== $invitation->role_id
+                    || $locked->invited_by !== $invitation->invited_by
+                    || ($locked->issuer_context ?? null) !== ($invitation->issuer_context ?? null)) {
+                    throw IdentityProblems::forCode('tenant_invitation_unavailable', 503);
+                }
+                if ($locked->accepted_at !== null) {
                     return;
                 }
                 $account = $invitation->account_id;
@@ -81,6 +101,9 @@ final readonly class AcceptInvitationAction
                 }
                 $now = $this->clock->now();
                 $this->invitations->markAccepted($id, $identity, $now);
+                if ($tenant instanceof RequiresInvitationIssuerContext) {
+                    $tenant->forgetAcceptanceProfile($locked);
+                }
                 $this->memberships->activateMembership($identity, $account, $invitation->company_id, $now);
                 $this->events->append('identity.membership.granted', $identity, [
                     'identity_id' => $identity,
