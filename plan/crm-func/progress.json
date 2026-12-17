@@ -292,32 +292,41 @@
     "sha256": "a17dc94be7fe620b3cc21583d302bf45d7b2ea3f6059ad1dad6452e6986eff67"
   },
   "F1.4": {
-    "state": "active",
+    "state": "accepted",
     "base": "e6499eff3a8bb3cd2c963dd92f85f042fe9423d6",
-    "branch": "crm-func/F1.4",
-    "note": "Ревью в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.4/review.md. Отказ replay и legacy при скрытом субъекте, RLS конкурентной заморозки исправляются с действующими owner lock. Astra medium утвердил порядок 0 → 6101 → user/owner и проверку прогноза по реальному назначению. Далее inspector и точная приёмка.",
+    "commit": "4dda9803336a3322a9bc907b1032a72f9f421746",
     "review_group": [
       "F1.4"
-    ]
+    ],
+    "review": "Единственное ревью закрыто. Проверены текущие ACL/FLS при replay, обе owner ограды, восстановление каталога и адресный живой Audit. 37 тестов, 4130 утверждений и браузер на подписанной схеме 107, включая вторую страницу, отзыв и две смены роли. Браузер передаёт строгий body.ifMatch.",
+    "revision": "4dda9803336a3322a9bc907b1032a72f9f421746",
+    "receipt": "phase01-next.QdZDULzB/F1.4.json",
+    "sha256": "61c17b9b6639cd43fe8c4616a2198d16d323fb7ce58c569a7765acb5afdc326c"
   },
   "F1.25": {
-    "state": "active",
+    "state": "accepted",
     "base": "1906d46bd554f9035093656abc2a29affa5863d9",
-    "branch": "crm-func/F1.25",
-    "note": "Astra medium утвердил снимок пяти полей в текущей add migration, claim и очистка в TX подтверждения. Живой N−1 pending с изменением профиля воспроизведён и исправлен, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.25/native-dc69b8.log. Далее ревью и точный SHA.",
-    "review_group": [
-      "F1.25",
-      "F1.26"
-    ]
-  },
-  "F1.26": {
-    "state": "active",
-    "base": "245d3027e9b1288bad6033010039177a7cbd4ec4",
-    "branch": "crm-func/F1.26",
+    "commit": "432ce87dbe2ba53f88425c2fec129affe0c4d214",
     "review_group": [
       "F1.25",
       "F1.26"
     ],
-    "note": "Заморожен /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.26/F1.26.patch, 10 разрешённых путей. PG19 feature-apps 335 утверждений, signed upgrade 106→107 и N−1 пройдены. Далее совместное ревью с F1.25 и отдельный точный кандидат."
+    "review": "Совместное ревью F1.25–F1.26: корректная компенсация доказанного отзыва, временные NOWAIT и отставание сохраняют custody. 8 тестов, 255 утверждений, 7 нативных сценариев и N−1 на PG19, ACL без изменений. После настройки локального S3 повторены только три прерванных метода. Журнал попыток в квитанции.",
+    "revision": "432ce87dbe2ba53f88425c2fec129affe0c4d214",
+    "receipt": "exact-432ce87dbe2b.brv7DZXi/F1.25.json",
+    "sha256": "21ab3472db4eaac7ad7ce140eddc94f6c1021d90d61d49457b9f693a712e7f9b"
+  },
+  "F1.26": {
+    "state": "accepted",
+    "base": "245d3027e9b1288bad6033010039177a7cbd4ec4",
+    "commit": "7a5f0d0a1625194cdcbee5d2d6cb0d3c4b734512",
+    "review_group": [
+      "F1.25",
+      "F1.26"
+    ],
+    "review": "Совместное ревью F1.25–F1.26: обязательный signed pol_epoch сравнивается с локальной версией. 430 утверждений CRM и Files, 167 N−1 на схеме 107, проверены SQL гранты, upgrade и независимая очистка после сбоя оболочки.",
+    "revision": "7a5f0d0a1625194cdcbee5d2d6cb0d3c4b734512",
+    "receipt": "phase01-next.QdZDULzB/F1.26.json",
+    "sha256": "840e4b61a0371f4a8a5849299e04e0f67e20274ecabfcc4b073776b09e09248f"
   }
 }
