@@ -105,8 +105,43 @@ tools/bin/contract-compat --base-dir="$BASELINE" --receipt-out="$RUN/contracts.j
 2. Runner создаёт синтетические данные для двух независимых аккаунтов по матрице F0.1. Настроить тестовую выдачу удостоверений, маршруты и сессии. Проверить владельцем состав и начальные права до HTTP-проб. У A компании «Север» и «Юг», у B «Запад». Анна в A имеет две активируемые роли, Борис видит только назначенные задачи, Вера читает ограниченную ревизию. Создать одинаковые UUID объекта в A и B в разных tenant БД через seed стенда, внутри A разнести данные компаний. Зафиксировать ожидаемую матрицу [S05](S05-access.md). Существующие неизменяемые ID не переписывать. Для каждой роли создать отдельный browser context и чистую вкладку прямого входа.
 3. Runner передаёт в E2E из §2 `CRM_TEST_BASE_URL`, `CRM_TEST_MODE=local|product`, `CRM_FIXTURE_MANIFEST` с путём до синтетических ID, допустимых URL и run id. Перед действием сверить manifest, origin и run id. Пустое значение, неявный fallback на localhost или рабочая конфигурация завершают прогон ошибкой. Только HTTP-процесс local получает `APP_ENV=local` и временный `DEV_WORKSPACE_DB_PASSWORD`. В product отключить OfficeRuntime и сверить регистрацию владельцев. Сохранить обезличенную копию manifest, SHA-256 seed и подтверждение очистки. В F0.1 выполнить команду §6 дважды с двумя конфигурациями. В F4.3 и F10 использовать только тестовый product-контур для положительной приёмки. Статическая серия F0.3 отделена от live по полю источника.
 4. Замедлить ответ одного источника на 2 с, во время запроса сменить роль, после commit потерять один ответ, повторить тем же K, затем другим телом. Искусственные задержки и обрыв управляются прокси стенда или маршрутизацией Playwright с реальным продолжением запроса. Для фиксации после commit ждать подтверждение серверного журнала. Устойчивый исход проверять чтением владельца. Сравнить новую сессию, предыдущую проекцию, вид соседнего пользователя, число side effects и доставок.
-5. [PHPUnit feature-apps](../../../phpunit.xml) содержит `apps/<cell>/tests/Feature`. В новых тестах использовать этот selector, отдельно подтвердить discovery конкретного Test.php и отсутствие skip в отчёте. [suite](../../../tools/bin/suite) разделяет запуск по приложениям. `--batch` для Boot/Component не заменяет живую проверку feature-apps. Пример команды из корня `tools/bin/suite --live-suite=feature-apps --runner=tools/vendor/bin/paratest --out="$RUN"`. Требуются разрешённые переменные подключения тестовой инфраструктуры. Не передавать их значения в отчёт.
+5. [PHPUnit feature-apps](../../../phpunit.xml) содержит `apps/<cell>/tests/Feature`. Использовать этот selector и штатную среду owning cell. Для указанного в §6 класса или набора классов выполнить [адресный живой запуск](#feature-apps-card), подтвердить discovery и ноль пропусков. `--batch` для Boot/Component не заменяет живую проверку. Полный запуск по всем ячейкам выполнять на итоговом SHA фазы и там, где он прямо требуется раньше. Команда из корня `tools/bin/suite --live-suite=feature-apps --runner=tools/vendor/bin/paratest --out="$RUN"`. Использовать разрешённые подключения тестовой инфраструктуры. Значения переменных подключения в отчёт не включать.
 6. Временная структура `$RUN/<ID>/` содержит manifest ревизии и среды, запуски тестов, обезличенные переходы, diff схемы/контракта, отрицательный результат, результат отката и контрольные суммы. Удалять токены, cookie, заголовки авторизации, адреса и тексты пользователей ещё при сборе. В репозитории сохранять только прямо названные §2 сводки. Для `$RUN/<ID>.json` из проверенного отчёта собрать task_id, profile, assertions, skipped, revision, commands с exit, ссылки и SHA-256 исходных артефактов. [plan-check](../../../tools/bin/plan-check) валидирует первые четыре поля с `--card`. Остальные проверяют координатор и `progress.py accept`. Пустой отчёт, пропуск, отсутствие сырой проверки или отката блокируют приёмку.
+
+<a name="feature-apps-card"></a>
+
+### Адресный запуск feature-apps
+
+Из корня проверяемого checkout в штатном PHP-контейнере S06 выполнить для каждого класса из §6 `php "$RUN/card-feature.php" <cell> '<namespace\TestClass>' "$RUN/<cell>-<test>"`. Сохранить следующий runner вне checkout. `liveSuiteConfigs` и `liveEnvironment` используют те же настройки, что и полный `suite`.
+
+```php
+<?php
+
+require 'tools/bin/suite';
+[$script, $cell, $class, $out] = $argv;
+if (!mkdir($out, 0700)) {
+    exit(1);
+}
+$app = realpath("apps/$cell");
+$config = \FlexCrm\Gate\liveSuiteConfigs('feature-apps', $out)[$app];
+$env = array_replace(getenv(), \FlexCrm\Gate\liveEnvironment($app));
+$flags = ["--configuration=$config", '--testsuite=feature-apps', '--no-coverage'];
+$commands = [
+    [PHP_BINARY, 'tools/vendor/bin/phpunit', ...$flags, "--list-tests-xml=$out/discovery.xml"],
+    [PHP_BINARY, 'tools/vendor/bin/paratest', '--processes=1', ...$flags,
+        '--filter=/^'.preg_quote($class, '/').'::/', "--log-junit=$out/junit.xml"],
+];
+foreach ($commands as $index => $command) {
+    $process = proc_open($command, [0 => STDIN, 1 => ['file', "$out/$index.log", 'w'], 2 => ['file', "$out/$index.stderr", 'w']], $pipes, getcwd(), $env);
+    $exit = is_resource($process) ? proc_close($process) : 1;
+    file_put_contents("$out/$index.exit", "$exit\n");
+    if ($exit !== 0) {
+        exit($exit);
+    }
+}
+```
+
+Сверить файл, FQCN, методы и наборы данных в discovery и JUnit. Требуются ненулевые утверждения класса и ноль ошибок, провалов и пропусков. Сохранить неизменённый XML ячейки, исходные логи, коды выхода и SHA. На итоговом SHA фазы сохранить полный `feature-apps` и действительный exit. Если полный вызов остановился раньше, выполнить оставшиеся группы по тем же XML и сохранить их исходные результаты. Новые отказы разобрать до закрытия фазы.
 
 <a name="f1-11-interim"></a>
 
