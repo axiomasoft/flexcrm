@@ -2670,6 +2670,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/crm/Access/src/Application/Services/ResourceGrantMatcher.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/crm/Access/src/Infrastructure/AzGuard/PreResolvedOrgScopeCompiler.php"
       },
       {
