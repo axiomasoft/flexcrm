@@ -167,9 +167,9 @@
   },
   "F1.18": {
     "state": "active",
-    "base": "974b6ea74d342ee4d643e5d3b1823a2c74cde0ab",
-    "branch": "crm-func/F1.18",
-    "note": "Astra одобрил три пути в Tariffler на 974b6ea7. Адресный PG19 класс; полные suite пакета перед публикацией. Кандидат отдельно квалифицируется для FlexCRM. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.18.",
+    "base": "439d24ba211f7d84a857c6d14b2e38ad99e3c03c",
+    "branch": "compat/flexcrm-f1-18",
+    "note": "На исходной 974b6ea7 воспроизводится принудительный SQLite default в PG19 фикстурах. Astra согласовал отдельную ветку от 439d24ba. Просмотренная дельта совпала по stable patch-id; исходный 1a92eb97 сохранён. Полный §6 повторяется на 9967f457. Артефакты phase01-next.QdZDULzB/F1.18.",
     "review_group": [
       "F1.18"
     ]
