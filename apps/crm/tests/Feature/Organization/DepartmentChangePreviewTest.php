@@ -10,7 +10,7 @@ use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
-use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
+use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Organization\Application\Actions\CreateDepartmentAction;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
@@ -54,6 +54,9 @@ final class DepartmentChangePreviewTest extends OrgHttpPostgresTestCase
     {
         parent::setUp();
         $this->app->instance(VerticalRegistry::class, new CompiledVerticalRegistry());
+        $this->app->instance(CompiledPermissionCatalog::class, CompiledPermissionCatalog::fromArray(json_decode(
+            file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json'), true, flags: JSON_THROW_ON_ERROR,
+        )));
         $canonical = new JcsCanonicalizer();
         $pair = sodium_crypto_sign_keypair();
         $payload = [
@@ -65,7 +68,7 @@ final class DepartmentChangePreviewTest extends OrgHttpPostgresTestCase
         $signature = sodium_crypto_sign_detached(SignedTariffGate::SNAPSHOT_DOMAIN_PREFIX.$canonical->canonicalizeValue($payload),
             sodium_crypto_sign_secretkey($pair));
         $payload['signature_ed25519'] = sodium_bin2base64($signature, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $this->app->instance(TariffGatePort::class, new SignedTariffGate(['f13-fixture' => sodium_crypto_sign_publickey($pair)],
+        $this->app->instance(SignedTariffGate::class, new SignedTariffGate(['f13-fixture' => sodium_crypto_sign_publickey($pair)],
             function (string $account) use ($canonical, $payload): string {
                 self::assertSame(self::ACCOUNT, $account);
                 self::assertSame(0, $this->app['db']->connection('tenant')->transactionLevel());
@@ -73,6 +76,7 @@ final class DepartmentChangePreviewTest extends OrgHttpPostgresTestCase
                 return $canonical->canonicalizeValue($payload);
             }));
         sodium_memzero($pair);
+        self::assertSame($this->app->make(SignedTariffGate::class), $this->app->make(TariffGatePort::class));
     }
 
     protected function seed(): void
@@ -80,7 +84,6 @@ final class DepartmentChangePreviewTest extends OrgHttpPostgresTestCase
         parent::seed();
         $this->operatorRole = UuidV7::generate();
         $this->admin->transaction(function (): void {
-            $this->app->make(DynamicPermissionRegistrar::class)->register($this->admin, self::ACCOUNT, self::OPERATOR_GRANTS);
             $this->insertAccessRole($this->operatorRole, 'f13_operator', array_fill_keys(self::OPERATOR_GRANTS, []));
             $this->operatorSession = $this->insertWebSession($this->operatorRole, self::ACTOR);
         });

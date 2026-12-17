@@ -664,11 +664,14 @@ final class OrgLtreeAndClosureTest extends TestCase
                  ORDER BY p.oid::regprocedure::text COLLATE "C"
                 SQL)->fetchAll(PDO::FETCH_KEY_PAIR);
             self::assertSame([
+                'org.assert_invitation_issue_ready_v1(uuid,text)' => 'crm_core_owner',
                 'org.exchange_quota_seats_v1(uuid,uuid)' => 'crm_core_owner',
                 'org.finalize_invitation_seat_v1(uuid,uuid,uuid,text,text,text,text,bigint)' => 'crm_core_owner',
                 'org.reconcile_seats_v1(numeric)' => 'crm_core_owner',
+                'org.remove_company_member_v1(uuid,uuid,bigint,text,text)' => 'crm_core_owner',
                 'org.remove_member_v1(uuid,uuid)' => 'crm_core_owner',
                 'org.resolve_visible_companies(uuid,uuid,text)' => 'org_tree_reader',
+                'org.resume_invitation_member_v1(uuid,uuid,uuid)' => 'crm_core_owner',
                 'org.trg_org_departments_closure_insert_fn()' => 'org_tree_reader',
                 'org.trg_org_departments_closure_reparent_fn()' => 'org_tree_reader',
                 'org.trg_org_tree_bump_epoch()' => 'org_tree_reader',
