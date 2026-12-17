@@ -2,6 +2,7 @@
 
 import json
 import re
+import runpy
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -247,7 +248,8 @@ def check_writes_and_merge(audit, tasks, ordered, ancestors, waves):
             else:
                 audit.errors.append(f"{task_id} неожиданный режим §2: {item}")
 
-    merge = sorted(tasks, key=waves.__getitem__)
+    merge_order = runpy.run_path(str(ROOT / "progress.py"))["merge_order"]
+    merge = merge_order(tasks, waves)
     by_path = defaultdict(list)
     by_wave = defaultdict(list)
     for task_id in merge:

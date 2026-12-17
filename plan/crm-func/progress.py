@@ -23,6 +23,15 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def merge_order(tasks, waves):
+    """Фаза учитывает самый ранний результат, которому нужна карточка."""
+    priorities = {key: task["phase"] for key, task in tasks.items()}
+    for key in sorted(tasks, key=waves.__getitem__, reverse=True):
+        for predecessor in tasks[key]["after"]:
+            priorities[predecessor] = min(priorities[predecessor], priorities[key])
+    return sorted(tasks, key=lambda key: (priorities[key], waves[key]))
+
+
 def load_plan():
     rows = json.loads((PLAN / "phases/tasks.json").read_text())
     tasks = {row["id"]: row for row in rows}
@@ -33,11 +42,11 @@ def load_plan():
         require(key in tasks, f"Неизвестная зависимость {key}")
         waves[key] = 1 + max((waves[parent] for parent in graph[key]), default=0)
 
-    # Стабильная сортировка сохраняет порядок tasks.json внутри волны.
+    # При совпадении фазы потребителя и волны порядок tasks.json сохраняется.
     # Общие пути ограничивают слияние, а не подготовку в отдельном worktree.
     previous = {}
     ordered = {}
-    for key in sorted(tasks, key=waves.get):
+    for key in merge_order(tasks, waves):
         task = tasks[key]
         executor = task["executor"]
         require(executor["model"] in ("gpt-6.2-sol", "gpt-6.3-astra") and

@@ -5,6 +5,7 @@ from graphlib import TopologicalSorter
 from itertools import combinations
 import json
 import re
+import runpy
 
 root = Path(__file__).resolve().parents[1]
 phase_root = root / 'phases'
@@ -19,7 +20,8 @@ for k in order:
     chain[k] = max((chain[p] for p in deps),key=len,default=[]) + [k]
     wave[k] = len(chain[k])
     ancestor[k]=graph[k].union(*(ancestor[i] for i in deps))
-merge = sorted(items,key=lambda i:(wave[i],list(items).index(i)))
+merge_order = runpy.run_path(str(root / 'progress.py'))['merge_order']
+merge = merge_order(items, wave)
 def link(k,prefix='../',full=False):
     return '['+k+(' · '+items[k]['title'] if full else '')+']('+prefix+items[k]['file']+')'
 def links(ids,prefix='../'):
@@ -75,7 +77,7 @@ for n in range(1,max(wave.values())+1):
         else:groups.append([k])
     dag.append(f'| {n} | {links(ids)} | '+' / '.join(', '.join(g) for g in groups)+' |')
 dag+=['','## Общие файлы без полного порядка в графе','',
-      f'Для {len(collisions)} путей могут встретиться ветви без прямой или транзитивной зависимости. Порядок задаётся волной, затем порядком в tasks.json. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.','',
+      f'Для {len(collisions)} путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.','',
       '| Репозиторий и путь | Последовательность слияния |','|---|---|']
 for (repo,path),ids in sorted(collisions.items()):dag.append(f'| `{repo}/{path}` | {links(ids)} |')
 dag+=['','## Контроль первого среза','','F4.3 замыкает беседу, постановку, проверку, файлы, уведомления, роль и календарь. Для подтверждения взять '+links(items['F4.3']['after'])+' и все их входы. Склад, раннее чтение обращений, конструктор сайтов и основание подписи имеют собственные входы. F10.3 достижима только после приёмки всех веток.']
@@ -147,5 +149,4 @@ for p,title in enumerate(headings):
 doc(root/'READINESS.md',ready)
 print(f'{len(tasks)} карточки, {max(wave.values())} волн, {len(collisions)} общих путей, {sum(t["steps"] for t in tasks)} шагов')
 
-import runpy
 runpy.run_path(str(root/'examples/records.py'),run_name='__main__')
