@@ -379,5 +379,11 @@
     "base": "3ddd83bc544a1cb5853bc4f63a08f2786f890ed8",
     "branch": "crm-func/F3.5",
     "note": "Точный набор тестов Messenger и вход signed batch проверены, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.5/. Изолированное дерево готово для исполнителя. Разработка параллельно готовым задачам фазы 02, интеграция по общим файлам после F2.3/F2.4."
+  },
+  "F2.6": {
+    "state": "active",
+    "base": "d2d100e51bc1492e77e370ceb4205b098eb4523a",
+    "branch": "crm-func/F2.6",
+    "note": "Astra согласовал общий допуск CRM → Messenger перед F2.1/F3.5. Разработка параллельно с F1.10, интеграция после №109."
   }
 }
