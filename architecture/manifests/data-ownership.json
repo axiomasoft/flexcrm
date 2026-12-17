@@ -639,6 +639,7 @@
                         "org_departments",
                         "org_dept_closure",
                         "org_department_members",
+                        "org_rest_wire_commands",
                         "org_invitations",
                         "org_settings",
                         "org_entitlement_cache",

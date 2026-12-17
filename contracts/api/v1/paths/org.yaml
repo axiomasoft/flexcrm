@@ -392,6 +392,17 @@ paths:
       operationId: listOrgDepartments
       parameters:
       - $ref: '#/components/parameters/Cursor'
+      - name: parentId
+        in: query
+        description: Omit for a flat filtered list. An empty value selects root departments.
+        schema:
+          type: string
+          pattern: '^([a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})?$'
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 200
       - name: limit
         in: query
         required: false
@@ -413,6 +424,10 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Department'
+                  permissions:
+                    type: array
+                    items:
+                      enum: [org.department.create, org.department.edit, org.department.delete]
                   meta:
                     type: object
                     additionalProperties: false
@@ -444,6 +459,8 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
         '422':
           $ref: '#/components/responses/Problem'
@@ -493,6 +510,18 @@ paths:
       responses:
         '201':
           description: Successful operation
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: '^(W/)?"v[0-9]+-[a-f0-9]{8}"$'
+            FlexCrm-Write-ETag:
+              required: true
+              description: Use this strong owner token as If-Match, including when a proxy compresses the response.
+              schema:
+                type: string
+                pattern: ^"v[0-9]+-[a-f0-9]{8}"$
           content:
             application/json:
               schema:
@@ -502,6 +531,41 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '402':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/org/departments/change-preview:
+    post:
+      operationId: org.departments.change_preview
+      summary: Preview a department move, closure or employee transfer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentChangePreviewInput'
+      responses:
+        '200':
+          description: A scope-bound preview reference and the effects visible to the active role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentImpactPreview'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
@@ -566,6 +630,12 @@ paths:
               required: true
               schema:
                 type: string
+                pattern: '^(W/)?"v[0-9]+-[a-f0-9]{8}"$'
+            FlexCrm-Write-ETag:
+              required: true
+              description: Use this strong owner token as If-Match, including when a proxy compresses the response.
+              schema:
+                type: string
                 pattern: ^"v[0-9]+-[a-f0-9]{8}"$
         '401':
           $ref: '#/components/responses/Problem'
@@ -579,6 +649,7 @@ paths:
           $ref: '#/components/responses/Problem'
     patch:
       operationId: updateOrgDepartment
+      description: Parent changes and closure require a current preview. Closure by an authorized role reassigns members and child departments before archiving in one transaction.
       parameters:
       - name: id
         in: path
@@ -622,6 +693,16 @@ paths:
                   type: integer
                   minimum: -2147483648
                   maximum: 2147483647
+                status:
+                  const: closed
+                previewRef:
+                  $ref: '#/components/schemas/DepartmentPreviewRef'
+                expectedOrgEpoch:
+                  $ref: '#/components/schemas/DepartmentEpoch'
+              dependentRequired:
+                status: [previewRef, expectedOrgEpoch]
+                previewRef: [expectedOrgEpoch]
+                expectedOrgEpoch: [previewRef]
               required: []
               minProperties: 1
       responses:
@@ -634,6 +715,12 @@ paths:
           headers:
             ETag:
               required: true
+              schema:
+                type: string
+                pattern: '^(W/)?"v[0-9]+-[a-f0-9]{8}"$'
+            FlexCrm-Write-ETag:
+              required: true
+              description: Use this strong owner token as If-Match, including when a proxy compresses the response.
               schema:
                 type: string
                 pattern: ^"v[0-9]+-[a-f0-9]{8}"$
@@ -654,6 +741,45 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
         '428':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/org/departments/{id}/leadership:
+    get:
+      operationId: org.departments.leadership
+      summary: Read the admitted department head and a page of active deputies.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/DepartmentUUID'
+      - $ref: '#/components/parameters/Cursor'
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      responses:
+        '200':
+          description: The head and deputy page visible to the active role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentLeadership'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '422':
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/Problem'
@@ -690,8 +816,21 @@ paths:
                   - deputy
                 is_primary:
                   type: boolean
+                add_only:
+                  type: boolean
+                  description: Require a new secondary membership and preserve any existing membership.
               required:
               - user_id
+              if:
+                required: [add_only]
+                properties:
+                  add_only:
+                    const: true
+              then:
+                required: [is_primary]
+                properties:
+                  is_primary:
+                    const: false
       responses:
         '201':
           description: Successful operation
@@ -825,11 +964,71 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  /api/v1/org/departments/{id}/transfer-member:
+    post:
+      operationId: org.departments.transfer_member
+      summary: Transfer a department membership and enqueue the change in one command.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/DepartmentUUID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferDepartmentMemberInput'
+      responses:
+        '200':
+          description: Receipt for the completed transfer.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [orgEpoch, operationId]
+                properties:
+                  departmentId:
+                    $ref: '#/components/schemas/DepartmentUUID'
+                  orgEpoch:
+                    $ref: '#/components/schemas/DepartmentEpoch'
+                  operationId:
+                    $ref: '#/components/schemas/DepartmentUUID'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /api/v1/org/users:
     get:
       operationId: listOrgUsers
       parameters:
       - $ref: '#/components/parameters/Cursor'
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 200
+      - name: departmentId
+        in: query
+        schema:
+          $ref: '#/components/schemas/DepartmentUUID'
       - name: limit
         in: query
         required: false
@@ -882,6 +1081,8 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
         '422':
           $ref: '#/components/responses/Problem'
@@ -1469,6 +1670,109 @@ components:
       - is_holding_root
       - is_primary
       - is_read_only
+    DepartmentUUID:
+      type: string
+      format: uuid
+      pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+    DepartmentEpoch:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    DepartmentPreviewRef:
+      type: string
+      pattern: ^[a-f0-9]{64}$
+    DepartmentChangePreviewInput:
+      type: object
+      additionalProperties: false
+      required: [departmentId, change, expectedVersion]
+      properties:
+        departmentId:
+          $ref: '#/components/schemas/DepartmentUUID'
+        change:
+          enum: [move, close, reassign]
+        expectedVersion:
+          $ref: '#/components/schemas/DepartmentEpoch'
+        parentId:
+          anyOf:
+          - $ref: '#/components/schemas/DepartmentUUID'
+          - type: 'null'
+        headId:
+          anyOf:
+          - $ref: '#/components/schemas/DepartmentUUID'
+          - type: 'null'
+        userId:
+          $ref: '#/components/schemas/DepartmentUUID'
+        targetDepartmentId:
+          $ref: '#/components/schemas/DepartmentUUID'
+        memberRole:
+          enum: [member, head, deputy]
+        isPrimary:
+          type: boolean
+      if:
+        properties:
+          change:
+            const: reassign
+      then:
+        required: [userId, targetDepartmentId]
+        properties:
+          headId: false
+          parentId: false
+      else:
+        properties:
+          userId: false
+          targetDepartmentId: false
+          memberRole: false
+          isPrimary: false
+    DepartmentImpactPreview:
+      type: object
+      additionalProperties: false
+      required: [previewRef, expectedOrgEpoch, impact]
+      properties:
+        previewRef:
+          $ref: '#/components/schemas/DepartmentPreviewRef'
+        expectedOrgEpoch:
+          $ref: '#/components/schemas/DepartmentEpoch'
+        impact:
+          type: object
+          additionalProperties: false
+          properties:
+            departmentCount:
+              type: integer
+              minimum: 0
+            memberCount:
+              type: integer
+              minimum: 0
+            affectedProjectCount:
+              type: integer
+              minimum: 0
+            affectedProjectIds:
+              type: array
+              items:
+                $ref: '#/components/schemas/DepartmentUUID'
+            unassignedTaskCount:
+              type: integer
+              minimum: 0
+            lostPermissions:
+              type: array
+              items:
+                const: projects.project.view
+    TransferDepartmentMemberInput:
+      type: object
+      additionalProperties: false
+      required: [userId, targetDepartmentId, memberRole, isPrimary, previewRef, expectedOrgEpoch]
+      properties:
+        userId:
+          $ref: '#/components/schemas/DepartmentUUID'
+        targetDepartmentId:
+          $ref: '#/components/schemas/DepartmentUUID'
+        memberRole:
+          enum: [member, head, deputy]
+        isPrimary:
+          type: boolean
+        previewRef:
+          $ref: '#/components/schemas/DepartmentPreviewRef'
+        expectedOrgEpoch:
+          $ref: '#/components/schemas/DepartmentEpoch'
     Department:
       type: object
       additionalProperties: false
@@ -1504,15 +1808,17 @@ components:
           - type: 'null'
         sort_order:
           type: integer
-      required:
-      - id
-      - company_id
-      - parent_id
-      - path_ltree
-      - name
-      - code
-      - head_user_id
-      - sort_order
+        version:
+          $ref: '#/components/schemas/DepartmentEpoch'
+        hasChildren:
+          type: boolean
+        status:
+          const: closed
+        orgEpoch:
+          $ref: '#/components/schemas/DepartmentEpoch'
+        operationId:
+          $ref: '#/components/schemas/DepartmentUUID'
+      description: Fields may be omitted by field policy. Ancestry is included when every required ancestor is visible.
     User:
       type: object
       additionalProperties: false
@@ -1529,10 +1835,11 @@ components:
           - active
           - suspended
           - removed
-      required:
-      - id
-      - full_name
-      - status
+        member_role:
+          enum: [member, head, deputy]
+        is_primary:
+          type: boolean
+      description: Fields may be omitted by field policy.
     DepartmentMember:
       type: object
       additionalProperties: false
@@ -1556,12 +1863,49 @@ components:
           - deputy
         is_primary:
           type: boolean
-      required:
-      - company_id
-      - department_id
-      - user_id
-      - member_role
-      - is_primary
+      description: Fields may be omitted by field policy.
+    DepartmentLeader:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/DepartmentUUID'
+        full_name:
+          type: string
+    DepartmentLeadership:
+      type: object
+      additionalProperties: false
+      properties:
+        head:
+          anyOf:
+          - $ref: '#/components/schemas/DepartmentLeader'
+          - type: 'null'
+        deputies:
+          type: object
+          additionalProperties: false
+          required: [data, meta]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/DepartmentLeader'
+            meta:
+              type: object
+              additionalProperties: false
+              required: [next_cursor, prev_cursor, has_more, limit]
+              properties:
+                next_cursor:
+                  type: [string, 'null']
+                  pattern: ^[A-Za-z0-9_-]{1,4096}$
+                prev_cursor:
+                  type: [string, 'null']
+                  pattern: ^[A-Za-z0-9_-]{1,4096}$
+                has_more:
+                  type: boolean
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
     Settings:
       type: object
       additionalProperties: false

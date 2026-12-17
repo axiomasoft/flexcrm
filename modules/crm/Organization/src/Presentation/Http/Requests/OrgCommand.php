@@ -21,6 +21,7 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
+use FlexCrm\Modules\Organization\Application\Ports\SerializableOrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Application\Quotas\ThreePhaseSeatCustodyService;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
@@ -51,19 +52,45 @@ final readonly class OrgCommand
         $this->commands = new WireCommandStore('org', self::TABLE, sharedControlDatabase: false);
     }
 
-    /** The callback performs tenant SQL only and returns an allowlisted result. */
-    public function local(Request $request, OrgActorContext $actor, callable $mutate): Response
+    /** Map owner authorization failures before Laravel renders the HTTP response. */
+    public static function projectWireProblem(callable $work): mixed
     {
-        $call = $this->transactions->run(function () use ($request, $actor, $mutate): array {
+        try {
+            return $work();
+        } catch (WireError $error) {
+            throw OrganizationProblems::fromCode(str_replace('.', '_', $error->errorCode), $error->status, $error->retryable);
+        }
+    }
+
+    /** The callback performs tenant SQL only and returns an allowlisted result. */
+    public function local(
+        Request $request,
+        OrgActorContext $actor,
+        callable $mutate,
+        bool $serializable = false,
+        ?callable $authorize = null,
+        ?callable $projectReplay = null,
+    ): Response {
+        $work = function () use ($request, $actor, $mutate, $authorize, $projectReplay): array {
             $call = $this->lock($request, $actor);
+            if ($authorize !== null) {
+                $authorize();
+            }
             if ($replay = $this->replay($call)) {
-                return [$replay, true];
+                return [$projectReplay === null ? $replay : $projectReplay($replay), true];
             }
 
             return [$this->remember($call, $mutate($call->operationId, $call->idempotencyKey)), false];
-        });
+        };
+        if ($serializable && !$this->transactions instanceof SerializableOrgTransaction) {
+            throw OrganizationProblems::fromCode('tenant_authority_unavailable', 503);
+        }
+        $receipt = $serializable ? $this->transactions->runSerializable($work) : $this->transactions->run($work);
+        if ($projectReplay !== null && ($receipt[0]['body'] ?? null) === []) {
+            $receipt[0]['body'] = (object) [];
+        }
 
-        return $this->response(...$call);
+        return $this->response(...$receipt);
     }
 
     /** Persist a company and its capacity reference in the same transaction as the command receipt. */

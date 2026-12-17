@@ -79,6 +79,8 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport & 
       body?: unknown
       schema?: TSchema
       idempotent?: boolean | string
+      ifMatch?: string
+      writeEtag?: true
       context?: ApiContextHeaders
       csrf?: boolean
       signal?: AbortSignal
@@ -113,6 +115,10 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport & 
 
     if (init.idempotent) {
       headers.set('Idempotency-Key', typeof init.idempotent === 'string' ? init.idempotent : newIdempotencyKey())
+    }
+
+    if (init.ifMatch !== undefined) {
+      headers.set('If-Match', init.ifMatch)
     }
 
     if (init.context?.companyId) {
@@ -186,6 +192,9 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport & 
 
     if (!init.schema) {
       return parsedJson as v.InferOutput<TSchema>
+    }
+    if (init.writeEtag && typeof parsedJson === 'object' && parsedJson !== null && !Array.isArray(parsedJson)) {
+      parsedJson = { ...parsedJson, etag: response.headers.get('FlexCrm-Write-ETag') }
     }
     return v.parse(init.schema, parsedJson)
   }

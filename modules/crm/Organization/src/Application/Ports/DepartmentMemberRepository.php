@@ -9,7 +9,7 @@ use FlexCrm\Modules\Organization\Contracts\Data\DepartmentMemberRecord;
 interface DepartmentMemberRepository
 {
     /**
-     * @return array{record: DepartmentMemberRecord, created: bool, previousRole: ?string}
+     * @return array{record: DepartmentMemberRecord, created: bool, previousRole: ?string, previousPrimary: ?bool}|null
      */
     public function upsertMember(
         string $id,
@@ -18,7 +18,8 @@ interface DepartmentMemberRepository
         string $userId,
         string $role,
         bool $isPrimary,
-    ): array;
+        bool $addOnly = false,
+    ): ?array;
 
     public function nextEventSequence(string $companyId, string $userId): int;
 

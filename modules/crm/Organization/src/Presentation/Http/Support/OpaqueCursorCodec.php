@@ -66,7 +66,7 @@ final readonly class OpaqueCursorCodec
             $rows = array_reverse($rows);
         }
         $first = $rows[0] ?? null;
-        $last = $rows[array_key_last($rows)] ?? null;
+        $last = $rows === [] ? null : $rows[array_key_last($rows)];
         $next = $previous ? $cursor !== null : $extra;
         $prev = $previous ? $extra : $cursor !== null;
         $firstKey = $first === null ? null : $key($first);

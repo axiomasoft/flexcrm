@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Application;
 
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use FlexChassis\Kernel\Entitlements\PreparedEntityCap;
 use FlexCrm\Modules\Organization\Application\Actions\ArchiveDepartmentAction;
 use FlexCrm\Modules\Organization\Application\Actions\AssignDepartmentMemberAction;
 use FlexCrm\Modules\Organization\Application\Actions\CreateDepartmentAction;
@@ -20,6 +21,7 @@ use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult;
 use FlexCrm\Modules\Organization\Contracts\DepartmentTreeService as DepartmentTreeServiceApi;
+use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Domain\TreeMovePlanner;
 
 final readonly class DepartmentTreeService implements DepartmentTreeServiceApi
@@ -31,7 +33,7 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceApi
     private RemoveDepartmentMemberAction $removeMember;
 
     public function __construct(
-        OrgTransaction $tx,
+        private OrgTransaction $tx,
         DepartmentRepository $departments,
         DepartmentMemberRepository $members,
         OrgOutbox $outbox,
@@ -68,9 +70,9 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceApi
         return $this->move->execute($context, $companyId, $departmentId, $newParentId);
     }
 
-    public function archiveDepartment(OrgActorContext $context, string $companyId, string $departmentId): int
+    public function archiveDepartment(OrgActorContext $context, string $companyId, string $departmentId, ?PreparedEntityCap $quota = null): int
     {
-        return $this->archive->execute($context, $companyId, $departmentId);
+        return $this->archive->execute($context, $companyId, $departmentId, $quota);
     }
 
     public function assignMember(
@@ -80,12 +82,27 @@ final readonly class DepartmentTreeService implements DepartmentTreeServiceApi
         string $userId,
         string $role = 'member',
         bool $isPrimary = false,
+        bool $addOnly = false,
     ): DepartmentMemberRecord {
-        return $this->assignMember->execute($context, $companyId, $departmentId, $userId, $role, $isPrimary);
+        return $this->tx->run(function () use ($context, $companyId, $departmentId, $userId, $role, $isPrimary, $addOnly): DepartmentMemberRecord {
+            $this->lockCompany($companyId);
+
+            return $this->assignMember->execute($context, $companyId, $departmentId, $userId, $role, $isPrimary, $addOnly);
+        });
     }
 
     public function removeMember(OrgActorContext $context, string $companyId, string $departmentId, string $userId): void
     {
-        $this->removeMember->execute($context, $companyId, $departmentId, $userId);
+        $this->tx->run(function () use ($context, $companyId, $departmentId, $userId): void {
+            $this->lockCompany($companyId);
+            $this->removeMember->execute($context, $companyId, $departmentId, $userId);
+        });
+    }
+
+    public function lockCompany(string $companyId): void
+    {
+        if (!$this->tx->acquireAdvisoryXactLock(CreateDepartmentAction::lockKey($companyId))) {
+            throw OrganizationProblems::concurrencyConflict();
+        }
     }
 }

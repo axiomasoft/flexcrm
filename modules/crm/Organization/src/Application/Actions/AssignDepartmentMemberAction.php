@@ -35,6 +35,7 @@ final readonly class AssignDepartmentMemberAction
         string $userId,
         string $role = 'member',
         bool $isPrimary = false,
+        bool $addOnly = false,
     ): DepartmentMemberRecord {
         $cid = OrgIdentifier::assertUuid($companyId, 'company_id');
         $did = OrgIdentifier::assertUuid($departmentId, 'department_id');
@@ -48,10 +49,13 @@ final readonly class AssignDepartmentMemberAction
 
         $memberId = $this->uuids->nextUuidV7();
 
-        return $this->tx->run(function () use ($context, $memberId, $cid, $did, $uid, $memberRole, $isPrimary): DepartmentMemberRecord {
-            $outcome = $this->members->upsertMember($memberId, $cid, $did, $uid, $memberRole->value, $isPrimary);
+        return $this->tx->run(function () use ($context, $memberId, $cid, $did, $uid, $memberRole, $isPrimary, $addOnly): DepartmentMemberRecord {
+            $outcome = $this->members->upsertMember($memberId, $cid, $did, $uid, $memberRole->value, $isPrimary, $addOnly);
+            if ($outcome === null) {
+                throw OrganizationProblems::fromCode('department_member_already_assigned', 409);
+            }
 
-            if ($outcome['created'] || $outcome['previousRole'] !== $memberRole->value) {
+            if ($outcome['created'] || $outcome['previousRole'] !== $memberRole->value || $outcome['previousPrimary'] !== $isPrimary) {
                 $eventType = $outcome['created']
                     ? 'org.department_member.added'
                     : 'org.department_member.role_changed';

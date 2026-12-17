@@ -2131,6 +2131,25 @@
         "files:2026_12_16_000104_fix_revision_hold_target_lock",
         "crm:2026_12_08_000103_scope_epoch_fence_owner_reads"
       ]
+    },
+    {
+      "seq": 106,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001012_create_org_rest_wire_commands",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001012_create_org_rest_wire_commands.php",
+      "checksum_sha256": "8223ff88314993554ac1a73c06b6a3a03e87b212910171f25535f70705631bba",
+      "target_schemas": [
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001011_create_crm_operation_intents"
+      ]
     }
   ]
 }

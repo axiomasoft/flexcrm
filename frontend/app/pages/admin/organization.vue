@@ -1,4 +1,4 @@
 <script setup lang="ts">
-import { TeamAccess } from '~/features/organization'
+import { OrganizationScreen } from '~/features/organization'
 </script>
-<template><TeamAccess /></template>
+<template><OrganizationScreen /></template>

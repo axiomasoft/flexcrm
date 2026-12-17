@@ -75,14 +75,17 @@ final class OrgDepartmentManyToManyTest extends TestCase
 
             private int $sequence = 0;
 
-            public function upsertMember(string $id, string $companyId, string $departmentId, string $userId, string $role, bool $isPrimary): array
+            public function upsertMember(string $id, string $companyId, string $departmentId, string $userId, string $role, bool $isPrimary, bool $addOnly = false): ?array
             {
                 $k = $departmentId.':'.$userId;
                 $prev = $this->rows[$k] ?? null;
+                if ($addOnly && $prev !== null) {
+                    return null;
+                }
                 $rec = new DepartmentMemberRecord($prev?->id ?? $id, $companyId, $departmentId, $userId, $role, $isPrimary);
                 $this->rows[$k] = $rec;
 
-                return ['record' => $rec, 'created' => $prev === null, 'previousRole' => $prev?->role];
+                return ['record' => $rec, 'created' => $prev === null, 'previousRole' => $prev?->role, 'previousPrimary' => $prev?->isPrimary];
             }
 
             public function nextEventSequence(string $companyId, string $userId): int

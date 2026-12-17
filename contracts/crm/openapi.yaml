@@ -11452,6 +11452,22 @@ paths:
                   - "endsAtIso"
                   - "isActive"
                 type: "object"
+  "/api/v1/org/departments":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments"
+  "/api/v1/org/departments/change-preview":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1change-preview"
+  "/api/v1/org/departments/tree":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1tree"
+  "/api/v1/org/departments/{id}":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D"
+  "/api/v1/org/departments/{id}/leadership":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1leadership"
+  "/api/v1/org/departments/{id}/members":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1members"
+  "/api/v1/org/departments/{id}/transfer-member":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1transfer-member"
+  "/api/v1/org/users":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1users"
 components:
   schemas:
     AbsenceCodeEntryItem:

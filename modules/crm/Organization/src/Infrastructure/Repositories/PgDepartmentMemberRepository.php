@@ -14,12 +14,7 @@ readonly class PgDepartmentMemberRepository implements DepartmentMemberRepositor
         private PgConnectionResolver $connections,
     ) {}
 
-    /**
-     * Atomically upserts a department membership row while locking existing rows to
-     * capture previous role state without TOCTOU race crashes on concurrent inserts.
-     *
-     * @return array{record: DepartmentMemberRecord, created: bool, previousRole: ?string}
-     */
+    /** @return array{record: DepartmentMemberRecord, created: bool, previousRole: ?string, previousPrimary: ?bool}|null */
     public function upsertMember(
         string $id,
         string $companyId,
@@ -27,42 +22,28 @@ readonly class PgDepartmentMemberRepository implements DepartmentMemberRepositor
         string $userId,
         string $role,
         bool $isPrimary,
-    ): array {
+        bool $addOnly = false,
+    ): ?array {
         $db = $this->connections->connection();
-        $existing = $db->selectOne(
-            <<<'SQL'
-            SELECT id, role
-              FROM org.org_department_members
-             WHERE company_id = ?::uuid AND department_id = ?::uuid AND user_id = ?::uuid
-               FOR UPDATE
-            SQL,
-            [$companyId, $departmentId, $userId],
-            false,
-        );
-        $previousRole = $existing !== null ? (string) ((array) $existing)['role'] : null;
-
-        $row = $db->selectOne(
-            <<<'SQL'
+        $conflict = $addOnly ? 'DO NOTHING' : 'DO UPDATE SET role = EXCLUDED.role, is_primary = EXCLUDED.is_primary';
+        $row = $db->selectOne(<<<SQL
             INSERT INTO org.org_department_members (id, company_id, department_id, user_id, role, is_primary)
             VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?)
-            ON CONFLICT (company_id, department_id, user_id)
-            DO UPDATE SET
-                role = EXCLUDED.role,
-                is_primary = EXCLUDED.is_primary
-            RETURNING id, (OLD.id IS NULL) AS created
+            ON CONFLICT (company_id, department_id, user_id) $conflict
+            RETURNING id, OLD.role AS previous_role, OLD.is_primary AS previous_primary
             SQL,
             [$id, $companyId, $departmentId, $userId, $role, $isPrimary ? 'true' : 'false'],
             false,
         );
-
-        $data = (array) $row;
-        $recordId = (string) $data['id'];
-        $created = in_array($data['created'], [true, 1, '1', 't'], true);
+        if ($row === null) {
+            return null;
+        }
 
         return [
-            'record' => new DepartmentMemberRecord($recordId, $companyId, $departmentId, $userId, $role, $isPrimary),
-            'created' => $created,
-            'previousRole' => $created ? null : $previousRole,
+            'record' => new DepartmentMemberRecord($row->id, $companyId, $departmentId, $userId, $role, $isPrimary),
+            'created' => $row->previous_role === null,
+            'previousRole' => $row->previous_role,
+            'previousPrimary' => $row->previous_primary === null ? null : in_array($row->previous_primary, [true, 1, '1', 't'], true),
         ];
     }
 

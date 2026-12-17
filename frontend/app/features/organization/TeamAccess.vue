@@ -5,7 +5,6 @@ import {
   FxTextField,
   FxSelect,
   FxFlex,
-  FxCard,
   FxTag,
   FxTable,
   FxText,
@@ -21,15 +20,16 @@ import { computed, ref, reactive } from 'vue'
 import { useListRoute } from '~/composables/useListRoute'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { useShellStore } from '~/stores/shell.store'
-const props = defineProps<{ access?: boolean }>()
+import { useSessionStore } from '~/stores/session.store'
+import CompanyTree from './CompanyTree.vue'
+const props = defineProps<{ access?: boolean; picking?: boolean }>()
+const emit = defineEmits<{ selectionConfirmed: [selection: { employeeIds: string[]; departmentIds: string[] }] }>()
 const shell = useShellStore()
-const { api, state, run, can, busy, error, refresh, name } = useWorkspace({ view: 'team' })
-const modal = ref<'employee' | 'department' | 'assignment' | 'members'>()
+const session = useSessionStore()
+const { api, state, run, can, busy, error, refresh, name } = useWorkspace(props.access ? { view: 'team' } : null)
+const modal = ref<'employee' | 'assignment'>()
 const visible = ref(false)
-const user = ref(''),
-  department = ref(''),
-  parent = ref<string | null>(null),
-  selected = ref('')
+const selected = ref('')
 const { search } = useListRoute()
 const form = reactive({ name: '', email: '', password: '', operation: '' })
 const role = ref('')
@@ -55,7 +55,6 @@ const index = computed(() => {
   return {
     departments,
     projects,
-    names: new Map(data?.departments.map((d) => [d.id, d.name])),
     roles: new Set(data?.roles.map((r) => r.id)),
     assignments: Map.groupBy(data?.assignments ?? [], (a) => a.user_id),
   }
@@ -70,13 +69,7 @@ const employees = computed(() =>
     u.name.toLowerCase().includes(search.value.trim().toLowerCase()),
   ),
 )
-const dep = computed(() => state.value?.departments.find((d) => d.id === department.value))
 const assigned = computed(() => rolesFor(selected.value).find((r) => r.role_id === role.value))
-function addToDepartment(id: string) {
-  department.value = id
-  modal.value = 'members'
-  visible.value = true
-}
 let savedRights = ''
 function mayDiscard() {
   if (!visible.value) return true
@@ -85,7 +78,7 @@ function mayDiscard() {
     modal.value === 'assignment'
       ? JSON.stringify(rights) !== savedRights
       : Boolean(
-          form.name.trim() || form.email.trim() || form.password || user.value || parent.value,
+          form.name.trim() || form.email.trim() || form.password,
         )
   return !modified || window.confirm('Закрыть форму без сохранения изменений?')
 }
@@ -96,13 +89,11 @@ function close() {
 function clearForm() {
   modal.value = undefined
   Object.assign(form, { name: '', email: '', password: '', operation: '' })
-  user.value = ''
-  parent.value = null
 }
-function start(mode: 'employee' | 'department') {
+function start() {
   clearForm()
   form.operation = crypto.randomUUID()
-  modal.value = mode
+  modal.value = 'employee'
   visible.value = true
 }
 function edit(id: string, roleId: string) {
@@ -117,14 +108,6 @@ function edit(id: string, roleId: string) {
   modal.value = 'assignment'
   visible.value = true
 }
-const departments = computed(() =>
-  state.value?.departments.map((d) => ({ label: d.name, value: d.id })),
-)
-const memberOptions = computed(() =>
-  state.value?.users
-    .filter((u) => !dep.value?.members.includes(u.id))
-    .map((u) => ({ label: u.name, value: u.id })),
-)
 const roleOptions = computed(() =>
   state.value?.roles.map((r) => ({
     value: r.id,
@@ -136,10 +119,6 @@ const valid = computed(() => {
   switch (modal.value) {
     case 'employee':
       return !!form.name.trim() && !!form.email.trim() && form.password.length >= 12
-    case 'department':
-      return !!form.name.trim()
-    case 'members':
-      return !!user.value
     case 'assignment':
       return !!role.value
     default:
@@ -152,12 +131,6 @@ function save(enabled = true) {
     switch (modal.value) {
       case 'employee':
         await api('employee', { ...form })
-        break
-      case 'department':
-        await api('department', { name: form.name, parent: parent.value || null })
-        break
-      case 'members':
-        await api('department-member', { department: department.value, user: user.value })
         break
       case 'assignment':
         await api('assignment', {
@@ -174,47 +147,21 @@ function save(enabled = true) {
 }
 </script>
 <template>
-  <section class="fx-work">
+  <CompanyTree v-if="!props.access" :key="session.contextEpoch" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)" />
+  <section v-else class="fx-work">
     <header class="bar">
-      <h1>{{ props.access ? 'Доступ и роли' : 'Структура компании' }}</h1>
+      <h1>Доступ и роли</h1>
       <FxButton
         v-if="can('org.users.manage') && can('access.assignments.manage')"
         type="primary"
-        @click="start('employee')"
+        @click="start"
         ><template #icon><FxIcon name="plus" /></template>Добавить сотрудника</FxButton
-      >
-      <FxButton v-if="can('org.departments.manage') && !props.access" @click="start('department')"
-        >Новый отдел</FxButton
       >
       <FxSearchInput v-model="search" placeholder="Найти сотрудника" />
     </header>
     <FxAlert v-if="error && !modal" type="error" role="alert">{{ error }}</FxAlert>
     <div class="stack">
-      <div v-if="!props.access" class="cols">
-        <FxCard v-for="d in state?.departments" :key="d.id"
-          ><FxFlex vertical>
-            <small>{{
-              index.names.get(d.parent_id ?? '') || shell.bootstrap?.context.company_name
-            }}</small>
-            <div class="row">
-              <span class="round"><FxIcon name="building" /></span>
-              <h2 class="wide">{{ d.name }}</h2>
-              <FxButton
-                quaternary
-                circle
-                v-if="can('org.departments.manage')"
-                :aria-label="'Добавить в отдел ' + d.name"
-                @click="addToDepartment(d.id)"
-              >
-                <FxIcon name="plus" />
-              </FxButton>
-            </div>
-            <p v-for="id in d.members" :key="id">{{ name(id) }}</p>
-            <small v-if="!d.members.length">Нет сотрудников</small>
-          </FxFlex></FxCard
-        >
-      </div>
-      <div v-else class="surface pad stack">
+      <div class="surface pad stack">
         <div class="row">
           <FxIcon name="shield" />
           <h3>{{ shell.bootstrap?.context.active_role_name }}</h3>
@@ -235,7 +182,7 @@ function save(enabled = true) {
               <th>Отделы</th>
               <th>Роли</th>
               <th>Проекты</th>
-              <th v-if="props.access">Доступ</th>
+              <th>Доступ</th>
             </tr>
           </thead>
           <tbody>
@@ -265,7 +212,7 @@ function save(enabled = true) {
                     : (index.projects.get(u.id) ?? 0)
                 }}
               </td>
-              <td v-if="props.access">
+              <td>
                 <FxButton
                   text
                   type="primary"
@@ -288,15 +235,7 @@ function save(enabled = true) {
     <FxSheet
       :busy="busy"
       :show="visible"
-      :title="
-        modal === 'employee'
-          ? 'Новый сотрудник'
-          : modal === 'department'
-            ? 'Новый отдел'
-            : modal === 'members'
-              ? dep?.name || 'Отдел'
-              : name(selected)
-      "
+      :title="modal === 'employee' ? 'Новый сотрудник' : name(selected)"
       @close="close"
       @after-leave="clearForm"
     >
@@ -342,36 +281,6 @@ function save(enabled = true) {
             отправляется.</FxText
           >
         </template>
-        <template v-else-if="modal === 'department'">
-          <FxFormItem label="Название отдела" required>
-            <FxTextField
-              v-model:value="form.name"
-              autofocus
-              :input-props="{ 'aria-label': 'Название отдела' }"
-              placeholder="Например, отдел продаж"
-              :maxlength="120"
-            />
-          </FxFormItem>
-          <FxFormItem label="Родительский отдел"
-            ><FxSelect
-              v-model:value="parent"
-              aria-label="Родительский отдел"
-              clearable
-              filterable
-              :options="departments"
-              placeholder="Верхний уровень"
-          /></FxFormItem>
-        </template>
-        <FxFormItem v-else-if="modal === 'members'" label="Сотрудник" required>
-          <FxSelect
-            :value="user || null"
-            aria-label="Сотрудник"
-            :options="memberOptions"
-            filterable
-            placeholder="Выберите сотрудника"
-            @update:value="user = $event"
-          />
-        </FxFormItem>
         <template v-else-if="modal === 'assignment'">
           <FxFormItem label="Роль" required
             ><FxSelect
@@ -422,9 +331,7 @@ function save(enabled = true) {
               ? assigned
                 ? 'Сохранить'
                 : 'Назначить роль'
-              : modal === 'members'
-                ? 'Добавить'
-                : 'Создать'
+              : 'Создать'
           }}</FxButton>
         </FxFlex>
       </FxForm>
