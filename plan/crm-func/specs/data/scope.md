@@ -1,0 +1,41 @@
+# Account, компании и доступ к рабочей области
+
+Рабочая область текущего релиза — компания внутри account. Переключение рабочей области выбирает существующий `company_id` и подтверждённое назначение роли. Отдельного хранения workspace эта модель не требует.
+
+## Где действуют границы
+
+| Слой | Контракт и подтверждённая схема |
+|---|---|
+| Tenant · account | Tenant проверяет подписанный маршрут, ограниченную роль, `resource_ref=account:<uuid>`, incarnation и recovery generation по `public.tenant_binding`. CRM инициализирует транзакцию после подтверждения marker, назначает actor, активную компанию, режим и видимые компании. Прикладной admission отклоняет контекст, если активная компания отсутствует в вычисленном множестве. Account задаёт физическое подключение; дочерние компании остаются в одном account. [Tenant verifier](../../../../.private-vendor/tenant/packages/postgres/src/RuntimePostgresBindingVerifier.php) · [CRM transaction](../../../../apps/crm/app/Tenancy/FlexCrmTenantSqlTransaction.php) |
+| Organization · company | `org.companies` хранит nullable self-FK `parent_company_id`, уникальный label, `path ext.ltree`, GiST и единственный активный `is_holding_root`. Поддерживаются `holding_root`, `legal_entity`, `branch`. У участника есть `org.company_members(company_id,user_id)`, архивированное членство исключается. `scoped` требует прямое членство, `holding_subtree` возвращает активную ветку точки членства, `holding_all` проверяет членство в корне и возвращает активные компании account. Эту SQL-видимость применяют после аутентификации и авторизации режима. [Функция и таблицы](../../../../apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php#L683) |
+| Organization · departments | `org.departments` хранит company и отдельное дерево `parent_id/path`. Составной FK `(company_id,parent_id)` запрещает родителя из другой компании. `org.department_members` хранит членство `member/head/deputy`, человека и основное подразделение. `org.dept_closure` и роль в отделе разрешают предметные области `department` и `department_tree`. [Репозиторий областей](../../../../modules/crm/Access/src/Infrastructure/Repositories/PgDepartmentScopePlanRepository.php) |
+| AzGuard · действие | Пакет в манифесте называется `azguard`. CRM-панель требует account и membership. Активная роль и `access.role_permissions` дают permission, scope ceiling, stage restrictions и поля. `access.acc_role_assignments` хранит account, user, role и допустимую область company, department subtree, project, pipeline, resource или own; `access.user_role_assignments` привязывает principal к company, иногда department. Администратор компании определяется действующим назначением в её контексте. Ролевой доступ дополняет результирующую видимость SQL. [AzGuard panel](../../../../modules/crm/Access/src/Infrastructure/AzGuard/Panels/FlexCrmAccessPanelProvider.php) · [Grant source](../../../../modules/crm/Access/src/Infrastructure/AzGuard/TenantRoleAndGrantSource.php) · [Предикаты](../../../../modules/crm/Access/src/Infrastructure/AzGuard/PreResolvedOrgScopeCompiler.php) |
+| Vaulter · документы | В FlexCRM `files.v_drives.tenant_id` и `files.v_nodes.tenant_id` соответствуют company. RLS требует совпадения с `vaulter.tenant_id` и активной компанией; расширение CRM-видимости само по себе не расширяет Files. После выбора правильной компании предметный guard проверяет профиль, actor, company, принадлежность узла диску, доступ к проекту или сущности и применимые grants. Для проекта F2.2 сохраняет [профиль клиента](../EDGE.md#project-scope) `crm_entity` и физический `entity_drive`, поверх него действует политика хоста ProjectDriveProfile. Смена seed на `project_drive` создаст другой диск и запрещена. Для участия и ACL используются проекции `ref_org_members` и `crm_entity_acl_entries`, а для отдельных узлов `v_node_grants`. [RLS Files](../../../../apps/files/database/migrations/2026_05_01_000001_create_vaulter_core_media_drive_documents_tables.php) · [Drive guard](../../../../modules/files/DocumentVault/src/Domain/Guards/FlexCrmDrivePermissionGuard.php) |
+
+## Привязка предметных данных
+
+| Запись | Фактический ключ рабочей области и область доступа |
+|---|---|
+| `sales.requests` | `company_id`; чтение по видимым компаниям, изменение в активной. Предметные атрибуты включают owner, department, pipeline и stage, а также `custom_fields jsonb`. |
+| `projects.projects` | `company_id`; предикат компании и дополнительные условия private в RLS по owner, project member или department binding. Изменение требует активную компанию. `drive_id`, `chat_space_id` и `feed_group_id` — ссылки на рабочие поверхности. `custom_fields jsonb` хранит предметные данные проекта. |
+| `smart_process.custom_entities` и workflow keys | Область по `company_id`; определение процесса и его связи проверяют принадлежность той же компании, rights на действие проверяет AzGuard. Есть типизированные определения, options, FLS и индексы полей в `smart_process`. |
+| Project chat F2.2 | Канал `team_private` с `visibility_scope='company_private'`. Messenger сохраняет `channel_scopes.project_id` в той же транзакции, что канал Chatom и начальное авторизованное членство. Физический FK относится к Chatom, принадлежность проекта и его действующие права приходят через Projects Wire. Публичный путь получает канал через scoped host-строку и активное членство. Физические Chatom-строки используют приложение и host scope для разграничения. |
+| Project group F2.2 | SocKit возвращает UUIDv7 физической группы. Feed фиксирует `(company_id,project_id,group_id)` и активную эпоху в `project_group_scopes`. Разрешение проекта проверяется заново под общей блокировкой до persist SocKit и при записи host-поста. Подтверждённое закрытие поднимает локальную эпоху и блокирует новые записи. Host-триггер распознаёт привязку по компании видимой группы, даже если active company пуста или указывает на другую компанию. Такой контекст не получает права записи. |
+
+Новые предметные измерения в будущем можно провести через авторитетный атрибут владельца, зарегистрированный предикат AzGuard и отдельную проверку запросов. Компания остаётся обязательной границей. Пользовательские поля и ACL-подразделения дают разные расширения, их значения сами по себе не превращаются в tenant scope.
+
+## Лабораторные пробы
+
+Изолированный PostgreSQL 19, чистый клон `*_test`, транзакция с откатом. Дерево содержит A, её потомка A1 и отдельную ветку Б того же account. SQL устанавливает синтетические GUC после имитации marker, а пользовательские запросы выполняются через настоящие `SESSION_USER`. Проверки включают:
+
+- Правильное совпадение account marker, отказ неверному account и изоляцию строк назначений доступа.
+- Результаты `scoped`, `holding_subtree`, `holding_all` для администратора с членством в корне, участника дочерней компании, а также чужого actor.
+- Видимость заявок, внутренних проектов и процессов в разрешённой ветке. Частный проект дочерней компании остаётся доступен владельцу и скрыт от администратора родителя без проектного допуска. Обновление дочерних записей через контекст родителя отклоняется.
+- Два уровня department closure, отказ родителю отдела из другой компании, раздельные назначения роли администратора и участника.
+- В Vaulter режим CRM `holding_subtree` читает только текущую компанию, неверная пара company/tenant возвращает пустую выборку, подтверждённое переключение открывает соответствующие диск и узел.
+- Отдельная проверка F2.2 под `messenger_runtime` покрывает scoped UNIQUE, FK на реальный Chatom channel, существующий совместимый view, частный тип и отсутствие чужой строки в запросе через host scope.
+- Два сеанса Feed воспроизводят оба порядка между архивом и публикацией. Оба писателя получают `55P03` при конфликте, а старое разрешение отклоняется после подтверждённого архива.
+
+SQL доказывает предикаты хранилища и разрешение областей на фикстуре. Прикладная квалификация проверяет подпись и маршрутизацию Tenant, полный AzGuard evaluator, предметные запреты, ACL Vaulter и межконтурный provisioning через HTTP/Wire.
+
+[SQL рабочих областей](../../examples/scope/tenant.sql) · [SQL проектного канала](../../examples/db/verify-project-channel.sql) · [Гонка архива и публикации](../../examples/db/verify-project-feed-race.sh) · [Команда полного лабораторного повтора](../../examples/db/README.md)

@@ -1,0 +1,34 @@
+/* Пример моста для будущего _office.scss. Подключать после стилей SDK.
+   Переменные --vaulter-* являются контрактом поставки F1.6. */
+.fx-office {
+  --office-radius: 14px;
+  --office-row: 48px;
+  --office-tile: 188px;
+  --office-selected: color-mix(in srgb, var(--color-action-primary) 10%, var(--color-bg-elevated));
+}
+.fx-office[data-density="compact"] { --office-row: 40px; }
+
+@layer chatom.overrides {
+  .fx-office .chatom {
+    --chatom-color-bg: var(--color-bg-subtle);
+    --chatom-color-text: var(--color-text);
+    --chatom-color-text-muted: var(--color-text-muted);
+    --chatom-color-primary: var(--color-action-primary);
+    --chatom-bubble-own-bg: var(--office-selected);
+    --chatom-bubble-own-text: var(--color-text);
+    --chatom-bubble-other-bg: var(--color-bg-elevated);
+    --chatom-bubble-other-text: var(--color-text);
+    --chatom-bubble-radius: var(--office-radius);
+  }
+}
+.fx-office .fx-vault {
+  --vaulter-surface: var(--color-bg-elevated);
+  --vaulter-text: var(--color-text);
+  --vaulter-muted: var(--color-text-muted);
+  --vaulter-border: var(--color-border);
+  --vaulter-accent: var(--color-action-primary);
+  --vaulter-selected: var(--office-selected);
+  --vaulter-radius: var(--office-radius);
+  --vaulter-row-height: var(--office-row);
+  --vaulter-tile-min: var(--office-tile);
+}

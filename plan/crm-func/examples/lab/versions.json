@@ -1,0 +1,306 @@
+{
+  "@atlaskit/pragmatic-drag-and-drop": {
+    "version": "4.0.1",
+    "license": "Apache-2.0",
+    "released": "2026-12-11T03:47:05.774Z",
+    "latestPublication": "2026-12-11T03:47:05.774Z",
+    "vue": null,
+    "types": "dist/types/index.d.ts"
+  },
+  "@automerge/automerge": {
+    "version": "3.5.0",
+    "license": "MIT",
+    "released": "2026-09-16T15:07:20.646Z",
+    "latestPublication": "2026-12-16T15:30:54.453Z",
+    "vue": null,
+    "types": "./dist/index.d.ts"
+  },
+  "@formkit/vue": {
+    "version": "2.10.0",
+    "license": "MIT",
+    "released": "2026-11-24T05:38:00.750Z",
+    "latestPublication": "2026-11-24T05:38:00.750Z",
+    "vue": "^3.4.0",
+    "types": "dist/index.d.cts"
+  },
+  "@fullcalendar/vue3": {
+    "version": "7.2.0",
+    "license": "MIT",
+    "released": "2026-12-17T03:28:22.237Z",
+    "latestPublication": "2026-12-17T03:28:22.237Z",
+    "vue": "^3.0.11",
+    "types": "./index.d.ts"
+  },
+  "@tanstack/vue-virtual": {
+    "version": "3.14.2",
+    "license": "MIT",
+    "released": "2026-12-16T16:23:48.571Z",
+    "latestPublication": "2026-12-17T05:03:18.211Z",
+    "vue": "^2.7.0 || ^3.0.0",
+    "types": "dist/esm/index.d.ts"
+  },
+  "@tiptap/core": {
+    "version": "3.35.2",
+    "license": "MIT",
+    "released": "2026-12-07T07:58:27.870Z",
+    "latestPublication": "2026-12-07T07:58:27.870Z",
+    "vue": null,
+    "types": "dist/index.d.ts"
+  },
+  "@tiptap/extension-collaboration": {
+    "version": "3.35.2",
+    "license": "MIT",
+    "released": "2026-12-07T07:59:04.804Z",
+    "latestPublication": "2026-12-07T07:59:04.804Z",
+    "vue": null,
+    "types": "dist/index.d.ts"
+  },
+  "@tiptap/pm": {
+    "version": "3.35.2",
+    "license": "MIT",
+    "released": "2026-12-07T07:58:23.956Z",
+    "latestPublication": "2026-12-07T07:58:23.956Z",
+    "vue": null,
+    "types": null
+  },
+  "@tiptap/starter-kit": {
+    "version": "3.35.2",
+    "license": "MIT",
+    "released": "2026-12-07T07:59:39.016Z",
+    "latestPublication": "2026-12-07T07:59:39.016Z",
+    "vue": null,
+    "types": "dist/index.d.ts"
+  },
+  "@tiptap/vue-3": {
+    "version": "3.35.2",
+    "license": "MIT",
+    "released": "2026-12-07T07:58:30.236Z",
+    "latestPublication": "2026-12-07T07:58:30.236Z",
+    "vue": "^3.0.0",
+    "types": "dist/index.d.ts"
+  },
+  "@tiptap/y-tiptap": {
+    "version": "3.3.2",
+    "license": "MIT",
+    "released": "2026-12-07T07:58:54.192Z",
+    "latestPublication": "2026-12-07T07:58:54.192Z",
+    "vue": null,
+    "types": "dist/index.d.ts"
+  },
+  "@toast-ui/calendar": {
+    "version": "2.1.3",
+    "license": "MIT",
+    "released": "2022-08-16T05:18:52.891Z",
+    "latestPublication": "2022-08-16T05:18:52.891Z",
+    "vue": null,
+    "types": "./types/index.d.ts"
+  },
+  "@vue/compiler-sfc": {
+    "version": "3.6.0-rc.19",
+    "license": "MIT",
+    "released": "2026-12-11T08:33:01.981Z",
+    "latestPublication": "2026-12-11T08:33:01.981Z",
+    "vue": null,
+    "types": "dist/compiler-sfc.d.ts"
+  },
+  "chart.js": {
+    "version": "4.6.3",
+    "license": "MIT",
+    "released": "2026-12-06T18:12:23.116Z",
+    "latestPublication": "2026-12-06T18:12:23.116Z",
+    "vue": null,
+    "types": "./dist/types.d.ts"
+  },
+  "dhtmlx-gantt": {
+    "version": "10.1.1",
+    "license": "MIT",
+    "released": "2026-12-02T17:06:49.289Z",
+    "latestPublication": "2026-12-02T17:06:49.289Z",
+    "vue": null,
+    "types": "codebase/dhtmlxgantt.d.ts"
+  },
+  "echarts": {
+    "version": "6.1.0",
+    "license": "Apache-2.0",
+    "released": "2026-05-19T17:52:11.076Z",
+    "latestPublication": "2026-05-19T17:52:11.076Z",
+    "vue": null,
+    "types": "types/dist/echarts.d.cts"
+  },
+  "element-plus": {
+    "version": "2.14.9",
+    "license": "MIT",
+    "released": "2026-11-27T14:37:42.368Z",
+    "latestPublication": "2026-11-27T14:37:42.368Z",
+    "vue": "^3.3.7",
+    "types": "es/index.d.ts"
+  },
+  "esbuild": {
+    "version": "0.28.2",
+    "license": "MIT",
+    "released": "2026-08-08T20:00:55.454Z",
+    "latestPublication": "2026-08-08T20:00:55.454Z",
+    "vue": null,
+    "types": "lib/main.d.ts"
+  },
+  "fabric": {
+    "version": "7.4.0",
+    "license": "MIT",
+    "released": "2026-05-18T18:36:25.365Z",
+    "latestPublication": "2026-12-12T16:16:47.949Z",
+    "vue": null,
+    "types": "./dist/index.d.ts"
+  },
+  "frappe-gantt": {
+    "version": "1.4.0",
+    "license": "MIT",
+    "released": "2026-12-14T15:22:46.441Z",
+    "latestPublication": "2026-12-14T15:22:46.441Z",
+    "vue": null,
+    "types": null
+  },
+  "fullcalendar": {
+    "version": "7.2.0",
+    "license": "MIT",
+    "released": "2026-12-17T03:24:51.480Z",
+    "latestPublication": "2026-12-17T03:24:51.480Z",
+    "vue": null,
+    "types": "./index.d.ts"
+  },
+  "grapesjs": {
+    "version": "0.23.9",
+    "license": "BSD-3-Clause",
+    "released": "2026-11-03T09:14:16.981Z",
+    "latestPublication": "2026-11-03T09:14:16.981Z",
+    "vue": null,
+    "types": "dist/index.d.ts"
+  },
+  "konva": {
+    "version": "10.14.0",
+    "license": "MIT",
+    "released": "2026-12-09T16:59:26.120Z",
+    "latestPublication": "2026-12-09T16:59:26.120Z",
+    "vue": null,
+    "types": "./lib/index.d.ts"
+  },
+  "naive-ui": {
+    "version": "2.45.3",
+    "license": "MIT",
+    "released": "2026-08-27T20:02:50.366Z",
+    "latestPublication": "2026-08-27T20:02:50.366Z",
+    "vue": "^3.0.0",
+    "types": "es/index.d.ts"
+  },
+  "nuxt": {
+    "version": "4.7.1",
+    "license": "MIT",
+    "released": "2026-11-30T16:09:06.312Z",
+    "latestPublication": "2026-12-15T23:47:29.511Z",
+    "vue": null,
+    "types": "./types.d.ts"
+  },
+  "playwright": {
+    "version": "1.65.2",
+    "license": "Apache-2.0",
+    "released": "2026-12-01T17:53:45.463Z",
+    "latestPublication": "2026-12-17T05:19:38.783Z",
+    "vue": null,
+    "types": null
+  },
+  "quill": {
+    "version": "2.0.3",
+    "license": "BSD-3-Clause",
+    "released": "2024-11-30T12:19:39.819Z",
+    "latestPublication": "2024-11-30T12:19:39.819Z",
+    "vue": null,
+    "types": null
+  },
+  "sortablejs": {
+    "version": "1.15.7",
+    "license": "MIT",
+    "released": "2026-02-11T22:42:31.720Z",
+    "latestPublication": "2026-02-11T22:42:31.720Z",
+    "vue": null,
+    "types": null
+  },
+  "temporal-polyfill": {
+    "version": "1.0.9",
+    "license": "MIT",
+    "released": "2026-11-29T17:42:35.287Z",
+    "latestPublication": "2026-11-29T17:42:35.287Z",
+    "vue": null,
+    "types": "./index.d.ts"
+  },
+  "typescript": {
+    "version": "5.9.3",
+    "license": "Apache-2.0",
+    "released": "2025-09-30T21:19:38.784Z",
+    "latestPublication": "2026-12-16T08:29:29.375Z",
+    "vue": null,
+    "types": "./lib/typescript.d.ts"
+  },
+  "valibot": {
+    "version": "1.6.0",
+    "license": "MIT",
+    "released": "2026-12-04T07:05:35.370Z",
+    "latestPublication": "2026-12-04T07:05:35.370Z",
+    "vue": null,
+    "types": "./dist/index.d.mts"
+  },
+  "vue": {
+    "version": "3.6.0-rc.19",
+    "license": "MIT",
+    "released": "2026-12-11T08:40:44.399Z",
+    "latestPublication": "2026-12-11T08:40:44.399Z",
+    "vue": null,
+    "types": "dist/vue.d.ts"
+  },
+  "vue-konva": {
+    "version": "4.0.1",
+    "license": "MIT",
+    "released": "2026-09-04T16:58:42.085Z",
+    "latestPublication": "2026-09-04T16:58:42.085Z",
+    "vue": "^3",
+    "types": "./dist/index.d.ts"
+  },
+  "vue-router": {
+    "version": "5.7.1",
+    "license": "MIT",
+    "released": "2026-12-11T13:53:49.630Z",
+    "latestPublication": "2026-12-16T15:55:20.652Z",
+    "vue": "^3.5.34 || ^3.6.0-0 || ^4.0.0",
+    "types": "dist/vue-router.d.ts"
+  },
+  "vue-tsc": {
+    "version": "3.1.4",
+    "license": "MIT",
+    "released": "2025-11-15T17:48:46.957Z",
+    "latestPublication": "2026-12-16T01:24:19.914Z",
+    "vue": null,
+    "types": null
+  },
+  "vue-virtual-scroller": {
+    "version": "3.0.5",
+    "license": "MIT",
+    "released": "2026-08-12T06:13:50.100Z",
+    "latestPublication": "2026-08-12T06:13:50.100Z",
+    "vue": "^3.3.0",
+    "types": "dist/index.d.ts"
+  },
+  "y-protocols": {
+    "version": "1.0.7",
+    "license": "MIT",
+    "released": "2025-12-16T20:31:36.997Z",
+    "latestPublication": "2025-12-16T20:31:36.997Z",
+    "vue": null,
+    "types": null
+  },
+  "yjs": {
+    "version": "13.6.33",
+    "license": "MIT",
+    "released": "2026-09-23T16:37:57.032Z",
+    "latestPublication": "2026-09-23T16:37:57.032Z",
+    "vue": null,
+    "types": "./dist/src/index.d.ts"
+  }
+}

@@ -1,0 +1,1822 @@
+{
+  "kind": "synthetic-contract-fixtures",
+  "phase": "F08",
+  "examples": [
+    {
+      "cards": [
+        {
+          "id": "F8.1",
+          "file": "phases/phase-08-sites/F8.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.sites.list",
+      "owner": "crm/Sites",
+      "handler": "ListSitesQuery",
+      "method": "GET",
+      "path": "/api/v1/sites",
+      "request": {
+        "query": {
+          "limit": 25,
+          "status": "draft"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "private-site-excluded-before-page-limit",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.1",
+          "file": "phases/phase-08-sites/F8.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.sites.create",
+      "owner": "crm/Sites",
+      "handler": "CreateSiteAction",
+      "method": "POST",
+      "path": "/api/v1/sites",
+      "request": {
+        "body": {
+          "hostname": "shop.example.invalid"
+        },
+        "headers": {
+          "Idempotency-Key": "b5de394d-1768-5ac0-be50-6f345e5ff00f"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "hostname": "shop.example.invalid",
+          "version": 1,
+          "activeReleaseId": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "b5de394d-1768-5ac0-be50-6f345e5ff00f"
+            },
+            "body": {
+              "hostname": "second-shop.example.invalid"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "normalized-hostname-already-bound",
+          "expected": {
+            "status": 409,
+            "siteWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.1",
+          "file": "phases/phase-08-sites/F8.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.pages.list",
+      "owner": "crm/Sites",
+      "handler": "ListSitePagesQuery",
+      "method": "GET",
+      "path": "/api/v1/sites/{site}/pages",
+      "request": {
+        "query": {
+          "limit": 25
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "drafts-hidden-for-publication-only-read",
+          "expected": {
+            "status": 200,
+            "excludedFields": "draftBlocks"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.1",
+          "file": "phases/phase-08-sites/F8.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.pages.create",
+      "owner": "crm/Sites",
+      "handler": "SavePageRevisionAction",
+      "method": "POST",
+      "path": "/api/v1/sites/{site}/pages",
+      "request": {
+        "body": {
+          "title": "Главная",
+          "schemaVersion": 1,
+          "blocks": [
+            {
+              "type": "heading",
+              "content": "Пример"
+            }
+          ]
+        },
+        "headers": {
+          "Idempotency-Key": "1310a7ce-eeaf-54d9-9d9f-f807a6439422"
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "version": 1,
+          "state": "draft"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "1310a7ce-eeaf-54d9-9d9f-f807a6439422"
+            },
+            "body": {
+              "title": "Главная · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "script-block-not-in-approved-catalog",
+          "expected": {
+            "status": 422,
+            "pageWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.1",
+          "file": "phases/phase-08-sites/F8.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.pages.save_revision",
+      "owner": "crm/Sites",
+      "handler": "SavePageRevisionAction",
+      "method": "POST",
+      "path": "/api/v1/sites/{site}/pages/{page}/revisions",
+      "request": {
+        "body": {
+          "expectedVersion": 2,
+          "schemaVersion": 1,
+          "restoreFromRevision": "00000000-0000-4000-8000-000000000001"
+        },
+        "headers": {
+          "Idempotency-Key": "7e5593c9-355b-50f3-8dcb-ead6fe625cd5"
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001",
+          "page": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "version": 3,
+          "state": "draft"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "7e5593c9-355b-50f3-8dcb-ead6fe625cd5"
+            },
+            "body": {
+              "expectedVersion": 3
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "119be447-44c2-53d3-a03c-ccf558624e84"
+            }
+          }
+        },
+        {
+          "scenario": "restore-attempt-from-another-page",
+          "expected": {
+            "status": 404,
+            "revisionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.1",
+          "file": "phases/phase-08-sites/F8.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.pages.preview",
+      "owner": "crm/Sites",
+      "handler": "PreviewPageRevisionQuery",
+      "method": "GET",
+      "path": "/api/v1/sites/{site}/pages/{page}/preview",
+      "request": {
+        "query": {
+          "revisionId": "00000000-0000-4000-8000-000000000001",
+          "width": "narrow"
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001",
+          "page": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "width": "narrow",
+          "blocks": []
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "draft-from-another-site",
+          "expected": {
+            "status": 404,
+            "exposesPreview": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.5",
+          "file": "phases/phase-08-sites/F8.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.domains.bind",
+      "owner": "crm/Sites",
+      "handler": "BindSiteDomainAction",
+      "method": "PUT",
+      "path": "/api/v1/sites/{site}/domains/{hostname}",
+      "request": {
+        "body": {
+          "proofRef": "domain-proof-1"
+        },
+        "headers": {
+          "Idempotency-Key": "ae6ad34c-6841-5820-aa5c-5b1a7ac126da"
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001",
+          "hostname": "shop.example.invalid"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "verified",
+          "version": 1
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "ae6ad34c-6841-5820-aa5c-5b1a7ac126da"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "host-proof-issued-for-another-domain",
+          "expected": {
+            "status": 403,
+            "domainWrites": 0
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "fixtureSetup": "Видимый сайт уже имеет подтверждённую привязку версии 2. Доказательство для этого host действует; старый клиент подтверждает версию 1.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "1a745a69-32b4-5a1a-a3b2-0e2f0e57b06b"
+            },
+            "body": {
+              "expectedVersion": 1
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "version_conflict",
+            "domainWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "fixtureSetup": "Сайт видим в текущей компании и доказательство домена действительно. Актор не имеет sites.site.publish.",
+          "expected": {
+            "status": 403,
+            "domainWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.5",
+          "file": "phases/phase-08-sites/F8.5.md"
+        },
+        {
+          "id": "F8.3",
+          "file": "phases/phase-08-sites/F8.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.releases.preview",
+      "owner": "crm/Sites",
+      "handler": "PreviewSiteReleaseAction",
+      "method": "POST",
+      "path": "/api/v1/sites/{site}/releases/preview",
+      "request": {
+        "body": {
+          "baseVersion": 3,
+          "pageRevisions": [
+            {
+              "path": "/",
+              "revisionId": "00000000-0000-4000-8000-000000000001"
+            }
+          ],
+          "storeBinding": {
+            "storeId": "00000000-0000-4000-8000-000000000001",
+            "priceChannelId": "00000000-0000-4000-8000-000000000002",
+            "fulfillmentRef": "warehouse-policy-1",
+            "deliveryMethods": [
+              "pickup-1"
+            ],
+            "paymentRestrictions": {
+              "payerTypes": [
+                "individual"
+              ],
+              "deliveryMethods": [
+                "pickup-1"
+              ]
+            }
+          }
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "canPublish": true,
+          "changedPaths": [
+            "/"
+          ]
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "duplicate-public-route-in-release",
+          "expected": {
+            "status": 422,
+            "activePointerWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.5",
+          "file": "phases/phase-08-sites/F8.5.md"
+        },
+        {
+          "id": "F8.3",
+          "file": "phases/phase-08-sites/F8.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.releases.publish",
+      "owner": "crm/Sites",
+      "handler": "PublishSiteAction",
+      "method": "POST",
+      "path": "/api/v1/sites/{site}/releases",
+      "request": {
+        "body": {
+          "expectedVersion": 3,
+          "confirmed": true,
+          "pageRevisions": [
+            {
+              "path": "/",
+              "revisionId": "00000000-0000-4000-8000-000000000001"
+            }
+          ],
+          "storeBinding": {
+            "storeId": "00000000-0000-4000-8000-000000000001",
+            "priceChannelId": "00000000-0000-4000-8000-000000000002",
+            "fulfillmentRef": "warehouse-policy-1",
+            "deliveryMethods": [
+              "pickup-1"
+            ],
+            "paymentRestrictions": {
+              "payerTypes": [
+                "individual"
+              ],
+              "deliveryMethods": [
+                "pickup-1"
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "a3c02af8-d428-5f7c-b6e6-bbdf45f51779"
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "operationId": "00000000-0000-4000-8000-000000000002",
+          "state": "queued",
+          "statusUrl": "/api/v1/sites/00000000-0000-4000-8000-000000000001/release-operations/00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "a3c02af8-d428-5f7c-b6e6-bbdf45f51779"
+            },
+            "body": {
+              "expectedVersion": 4
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "e0b2be38-d327-513b-9e61-6c8f593fee52"
+            }
+          }
+        },
+        {
+          "scenario": "files-grant-revoked-before-release-cas",
+          "expected": {
+            "status": 409,
+            "activePointerWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.5",
+          "file": "phases/phase-08-sites/F8.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.releases.status",
+      "owner": "crm/Sites",
+      "handler": "ReadSiteReleaseOperationQuery",
+      "method": "GET",
+      "path": "/api/v1/sites/{site}/release-operations/{operation}",
+      "request": {
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001",
+          "operation": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "operationId": "00000000-0000-4000-8000-000000000002",
+          "state": "succeeded",
+          "updatedAt": "2026-12-17T10:00:00+04:00",
+          "resultRef": "00000000-0000-4000-8000-000000000003"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "operation-ref-from-another-site",
+          "expected": {
+            "status": 404,
+            "exposesRelease": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.5",
+          "file": "phases/phase-08-sites/F8.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.releases.activate",
+      "owner": "crm/Sites",
+      "handler": "ActivateSiteReleaseAction",
+      "method": "POST",
+      "path": "/api/v1/sites/{site}/releases/{release}/activate",
+      "request": {
+        "body": {
+          "expectedVersion": 4,
+          "reason": "Возврат последней проверенной версии"
+        },
+        "headers": {
+          "Idempotency-Key": "2d9a48e1-f072-5a05-acfc-a66fe0e423d4"
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001",
+          "release": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "active",
+          "siteVersion": 5
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "2d9a48e1-f072-5a05-acfc-a66fe0e423d4"
+            },
+            "body": {
+              "reason": "Возврат последней проверенной версии · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 3
+            },
+            "headers": {
+              "Idempotency-Key": "2ce1920d-fa63-5805-b879-d7dcd32e5fcf"
+            }
+          }
+        },
+        {
+          "scenario": "previous-release-is-not-ready",
+          "expected": {
+            "status": 409,
+            "activePointerWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.5",
+          "file": "phases/phase-08-sites/F8.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.public.resolve",
+      "owner": "crm/Sites",
+      "handler": "ResolvePublicSiteQuery",
+      "method": "GET",
+      "path": "/api/v1/public/site",
+      "request": {
+        "query": {
+          "path": "/"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "title": "Главная",
+          "release": "public-r4",
+          "blocks": []
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "known-domain-without-an-active-release",
+          "expected": {
+            "status": 404,
+            "exposesDraft": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.2",
+          "file": "phases/phase-08-sites/F8.2.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.forms.save_revision",
+      "owner": "crm/Sites",
+      "handler": "SaveSiteFormRevisionAction",
+      "method": "POST",
+      "path": "/api/v1/sites/{site}/pages/{page}/form-revisions",
+      "request": {
+        "body": {
+          "expectedVersion": 2,
+          "blockKey": "contact-form",
+          "schemaVersion": 1,
+          "fields": [
+            {
+              "key": "email",
+              "kind": "email",
+              "required": true
+            }
+          ],
+          "fieldMap": {
+            "email": "contact_email"
+          },
+          "consentPolicy": {
+            "purpose": "answer_request",
+            "revisionRef": "00000000-0000-4000-8000-000000000001",
+            "required": true
+          },
+          "duplicatePolicy": "review",
+          "assigneeQueueRef": "00000000-0000-4000-8000-000000000003"
+        },
+        "headers": {
+          "Idempotency-Key": "ca18c0b8-67ad-521c-8644-04a3fb11644b"
+        },
+        "pathParams": {
+          "site": "00000000-0000-4000-8000-000000000001",
+          "page": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "version": 1,
+          "state": "draft",
+          "pageRevision": 3,
+          "formRevisionRef": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "ca18c0b8-67ad-521c-8644-04a3fb11644b"
+            },
+            "body": {
+              "expectedVersion": 3
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "926f4fcf-0998-53c0-a884-e15bddd342fb"
+            }
+          }
+        },
+        {
+          "scenario": "mapping-references-undeclared-field",
+          "expected": {
+            "status": 422,
+            "revisionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.2",
+          "file": "phases/phase-08-sites/F8.2.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.forms.submit",
+      "owner": "crm/Sites",
+      "handler": "AcceptFormSubmissionAction",
+      "method": "POST",
+      "path": "/api/v1/public/forms/{slug}/submissions",
+      "request": {
+        "body": {
+          "release": "public-r4",
+          "formVersion": 2,
+          "fields": {
+            "email": "visitor@example.invalid"
+          },
+          "consent": {
+            "answer_request": true
+          },
+          "clientSubmissionId": "00000000-0000-4000-8000-000000000001"
+        },
+        "pathParams": {
+          "slug": "contact-form"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "receipt": "public-receipt-1",
+          "state": "accepted",
+          "statusUrl": "/api/v1/public/forms/contact-form/receipts/public-receipt-1"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "new-intention-from-inactive-release",
+          "fixtureSetup": "Активный выпуск сменился после открытия формы; ключ новый.",
+          "expected": {
+            "status": 409,
+            "code": "release_changed"
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "body": {
+              "clientSubmissionId": "00000000-0000-4000-8000-000000000001",
+              "fields": {
+                "email": "second-visitor@example.invalid"
+              }
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "required-purpose-consent-missing",
+          "expected": {
+            "status": 422,
+            "submissionWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.2",
+          "file": "phases/phase-08-sites/F8.2.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "sites.forms.receipt",
+      "owner": "crm/Sites",
+      "handler": "ReadPublicFormReceiptQuery",
+      "method": "GET",
+      "path": "/api/v1/public/forms/{slug}/receipts/{receipt}",
+      "request": {
+        "pathParams": {
+          "slug": "contact-form",
+          "receipt": "public-receipt-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "accepted"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "receipt-from-another-visitor-session",
+          "expected": {
+            "status": 404,
+            "exposesRequest": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.3",
+          "file": "phases/phase-08-sites/F8.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.public.catalog",
+      "owner": "crm/Commerce",
+      "handler": "ReadPublicStoreCatalogQuery",
+      "method": "GET",
+      "path": "/api/v1/public/store/catalog",
+      "request": {
+        "query": {
+          "limit": 25,
+          "q": "Крепёж"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "release-store-mismatch",
+          "expected": {
+            "status": 404,
+            "exposesStock": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.3",
+          "file": "phases/phase-08-sites/F8.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.public.product",
+      "owner": "crm/Commerce",
+      "handler": "ReadPublicStoreProductQuery",
+      "method": "GET",
+      "path": "/api/v1/public/store/catalog/{product}",
+      "request": {
+        "pathParams": {
+          "product": "public-product-a"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "title": "Крепёж",
+          "variants": [
+            {
+              "variantRef": "public-item-a",
+              "label": "20 мм",
+              "available": true
+            }
+          ]
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "product-not-published-by-active-release",
+          "expected": {
+            "status": 404,
+            "exposesProduct": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.3",
+          "file": "phases/phase-08-sites/F8.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.public.cart_quote",
+      "owner": "crm/Commerce",
+      "handler": "QuoteTenantCartAction",
+      "method": "POST",
+      "path": "/api/v1/public/store/cart/quote",
+      "request": {
+        "body": {
+          "lines": [
+            {
+              "variantRef": "public-item-a",
+              "quantity": "2"
+            }
+          ],
+          "region": "30",
+          "payerType": "individual",
+          "deliveryOption": "pickup_standard",
+          "pickupPointRef": "pickup-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "quote": "public-quote-1",
+          "quoteVersion": 3,
+          "destinationRef": "public-destination-pickup-1",
+          "totalMinor": 44000,
+          "currency": "RUB",
+          "expiresAt": "2026-12-17T10:15:00+04:00",
+          "deliveryOptions": [
+            {
+              "ref": "pickup_standard",
+              "totalMinor": 4000
+            }
+          ],
+          "breakdown": {
+            "itemsMinor": 40000,
+            "deliveryMinor": 4000,
+            "taxMinor": 0,
+            "discountMinor": 0
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "negative-quantity-does-not-quote",
+          "expected": {
+            "status": 422,
+            "reservationWrites": 0
+          }
+        },
+        {
+          "scenario": "region-only-quote-cannot-be-accepted-for-physical-order",
+          "fixtureSetup": "Тот же товар, плательщик и регион без выбранной точки выдачи, адреса или ранее выданного destinationRef.",
+          "expected": {
+            "status": 200,
+            "issuesCheckoutQuote": false,
+            "reservationWrites": 0
+          }
+        },
+        {
+          "scenario": "different-courier-addresses-in-same-region-are-not-interchangeable",
+          "fixtureSetup": "Получить финальные котировки с deliveryOption courier_standard для двух допущенных deliveryAddress в регионе 30. Уличный адрес влияет на тариф. Отдельно проверить сценарий с тем же тарифом.",
+          "expected": {
+            "status": 200,
+            "distinctDestinationRefs": true,
+            "distinctQuoteRefs": true,
+            "reservationWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.3",
+          "file": "phases/phase-08-sites/F8.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.public.checkout",
+      "owner": "crm/Commerce",
+      "handler": "CheckoutTenantCartAction",
+      "method": "POST",
+      "path": "/api/v1/public/store/checkout",
+      "request": {
+        "body": {
+          "quoteRef": "public-quote-1",
+          "quoteVersion": 3,
+          "acceptedAmountMinor": 44000,
+          "currency": "RUB",
+          "contact": {
+            "email": "visitor@example.invalid"
+          },
+          "deliveryInput": {
+            "optionRef": "pickup_standard",
+            "destinationRef": "public-destination-pickup-1"
+          },
+          "payerType": "individual",
+          "consent": {
+            "fulfill_order": true
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "6ab2151b-b3f6-5487-9a80-1731294b7683"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "receipt": "public-order-1",
+          "state": "reserving",
+          "statusUrl": "/api/v1/public/store/orders/public-order-1"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "6ab2151b-b3f6-5487-9a80-1731294b7683"
+            },
+            "body": {
+              "quoteVersion": 4
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "lost-202-replay-after-quote-expiry-and-release-switch",
+          "fixtureSetup": "Постановка операции завершилась, первый 202 потерян. Остановить процесс, дождаться истечения котировки, сменить активный выпуск. Повторить исходный запрос без изменений из той же допущенной сессии.",
+          "expected": {
+            "status": 202,
+            "sameOperationId": true,
+            "sameReceiptScope": true,
+            "sealedPayloadUnchanged": true,
+            "nonceUnchanged": true,
+            "intentWrites": 0
+          }
+        },
+        {
+          "scenario": "expired-quote-with-new-key-does-not-enqueue",
+          "fixtureSetup": "Исходная котировка истекла, для указанного нового ключа нет принятого намерения.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "72f29cbb-2efc-58a9-84f3-b53a0bcbeef1"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "intentWrites": 0,
+            "ordersCreated": 0
+          }
+        },
+        {
+          "scenario": "destination-changed-without-confirming-new-quote",
+          "fixtureSetup": "Исходная и новая точки принадлежат одной допущенной сессии и магазину, находятся в одном регионе и дают равную сумму. Новое назначение передано с прежним quoteRef и новым клиентским ключом.",
+          "requestChange": {
+            "body": {
+              "deliveryInput": {
+                "optionRef": "pickup_standard",
+                "destinationRef": "public-destination-pickup-2"
+              }
+            },
+            "headers": {
+              "Idempotency-Key": "f281b4f8-94f0-5147-8c11-41a79f492ab4"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "quote_destination_changed",
+            "intentWrites": 0,
+            "ordersCreated": 0,
+            "reservationWrites": 0
+          }
+        },
+        {
+          "scenario": "same-total-but-quote-breakdown-changed-under-lock",
+          "expected": {
+            "status": 409,
+            "ordersCreated": 0,
+            "reservationWrites": 0,
+            "code": "quote_breakdown_changed",
+            "after202": {
+              "status": 200,
+              "body": {
+                "orderState": "requote_required",
+                "code": "quote_breakdown_changed"
+              }
+            }
+          },
+          "fixtureSetup": "Под блокировкой PlaceOrder цена строк становится 420.00 RUB, доставка — 20.00 RUB вместо 400.00 и 40.00. Итого 440.00 RUB в обоих снимках."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние quoteVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "quoteVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "0a2122ee-62ad-5901-97b6-210583e301b0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.3",
+          "file": "phases/phase-08-sites/F8.3.md"
+        },
+        {
+          "id": "F8.4",
+          "file": "phases/phase-08-sites/F8.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.public.order_status",
+      "owner": "crm/Commerce",
+      "handler": "ReadPublicOrderReceiptQuery",
+      "method": "GET",
+      "path": "/api/v1/public/store/orders/{receipt}",
+      "request": {
+        "pathParams": {
+          "receipt": "public-order-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "orderState": "confirmed",
+          "paymentState": "pending"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "foreign-receipt-does-not-reveal-order",
+          "expected": {
+            "status": 404,
+            "exposesOrder": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.4",
+          "file": "phases/phase-08-sites/F8.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.public.payment_attempt",
+      "owner": "crm/Commerce",
+      "handler": "StartOrderPaymentAction",
+      "method": "POST",
+      "path": "/api/v1/public/store/orders/{receipt}/payment-attempts",
+      "request": {
+        "body": {
+          "expectedAmountMinor": 44000,
+          "currency": "RUB",
+          "methodRef": "simulated-card"
+        },
+        "headers": {
+          "Idempotency-Key": "e50dca67-83fc-5f18-86c1-5ac2862bb6fe"
+        },
+        "pathParams": {
+          "receipt": "public-order-1"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "attemptRef": "payment-1",
+          "state": "pending",
+          "statusUrl": "/api/v1/public/store/orders/public-order-1/payment-attempts/payment-1"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "e50dca67-83fc-5f18-86c1-5ac2862bb6fe"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "supplied-amount-differs-from-current-order",
+          "expected": {
+            "status": 409,
+            "attemptWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.4",
+          "file": "phases/phase-08-sites/F8.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.public.payment_attempt_status",
+      "owner": "crm/Commerce",
+      "handler": "ReadOrderPaymentAttemptQuery",
+      "method": "GET",
+      "path": "/api/v1/public/store/orders/{receipt}/payment-attempts/{attempt}",
+      "request": {
+        "pathParams": {
+          "receipt": "public-order-1",
+          "attempt": "payment-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "attemptRef": "payment-1",
+          "state": "pending",
+          "continuePath": "https://payments.example.test/session/payment-1"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "invalid-public-host-or-receipt",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "attempt-belongs-to-another-order",
+          "expected": {
+            "status": 404,
+            "exposesRedirect": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.4",
+          "file": "phases/phase-08-sites/F8.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.orders.return_lines",
+      "owner": "crm/Commerce",
+      "handler": "ReturnOrderLinesAction",
+      "method": "POST",
+      "path": "/api/v1/commerce/orders/{id}/returns",
+      "request": {
+        "body": {
+          "returnRequestRef": "019b2a01-0fa0-7000-8000-000000000124",
+          "expectedVersion": 9,
+          "reason": "Возврат части заказа",
+          "lines": [
+            {
+              "lineId": "00000000-0000-4000-8000-000000000001",
+              "quantity": "1"
+            }
+          ]
+        },
+        "headers": {
+          "Idempotency-Key": "22b3dd01-42d8-5fd7-a596-32ead7a7340c"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "refundState": "not_requested",
+          "stockState": "awaiting_inspection",
+          "operationId": "00000000-0000-4000-8000-000000000002",
+          "statusUrl": "/api/v1/commerce/orders/00000000-0000-4000-8000-000000000001/returns?operationId=00000000-0000-4000-8000-000000000002&returnRequestRef=019b2a01-0fa0-7000-8000-000000000124&returnStage=request"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "22b3dd01-42d8-5fd7-a596-32ead7a7340c"
+            },
+            "body": {
+              "reason": "Возврат части заказа · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "return_request_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 8
+            },
+            "headers": {
+              "Idempotency-Key": "2018b8b0-09e2-5329-8764-b83df70eed96"
+            }
+          }
+        },
+        {
+          "scenario": "open-returns-already-exhaust-returnable-quantity",
+          "expected": {
+            "status": 409,
+            "returnWrites": 0
+          }
+        },
+        {
+          "scenario": "same-return-request-from-warehouse-first",
+          "fixtureSetup": "Заявка сначала подана складским оператором через commerce.order_inventory.command. Другой оператор той же компании вправе создать возврат по тому же заказу и использует свой клиентский ключ.",
+          "expected": {
+            "status": 202,
+            "sameOperationId": true,
+            "sameReturnId": true,
+            "intentWrites": 0,
+            "returnWrites": 0
+          }
+        },
+        {
+          "scenario": "same-return-request-ref-with-different-content",
+          "fixtureSetup": "Склад уже зарегистрировал заявку с тем же returnRequestRef и первоначальной причиной.",
+          "requestChange": {
+            "body": {
+              "reason": "Другая причина для той же заявки"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "return_request_conflict",
+            "returnWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.4",
+          "file": "phases/phase-08-sites/F8.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.orders.read_returns",
+      "owner": "crm/Commerce",
+      "handler": "ListOrderReturnsQuery",
+      "method": "GET",
+      "path": "/api/v1/commerce/orders/{id}/returns",
+      "request": {
+        "query": {
+          "limit": 25
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "returnable": [],
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "operation-id-not-associated-with-current-order",
+          "fixtureSetup": "У оператора есть доступ к выбранному заказу. operationId выдавался для другого заказа.",
+          "expected": {
+            "status": 404,
+            "exposesReturn": false
+          }
+        },
+        {
+          "scenario": "shared-return-status-wrong-request-ref",
+          "fixtureSetup": "У второго оператора есть право на заказ и этап. Передан operationId принятой операции и отличный returnRequestRef.",
+          "expected": {
+            "status": 404,
+            "exposesReturn": false
+          }
+        },
+        {
+          "scenario": "shared-return-status-without-stage-permission",
+          "fixtureSetup": "Заказ виден оператору той же компании, но у него отсутствует право соответствующего этапа.",
+          "expected": {
+            "status": 403,
+            "exposesReturn": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F8.4",
+          "file": "phases/phase-08-sites/F8.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "commerce.orders.receive_return",
+      "owner": "crm/Commerce",
+      "handler": "ReceiveOrderReturnAction",
+      "method": "POST",
+      "path": "/api/v1/commerce/orders/{id}/returns/{return}/receive",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "return": "00000000-0000-4000-8000-000000000019"
+        },
+        "body": {
+          "returnRequestRef": "019b2a01-0fa0-7000-8000-000000000124",
+          "expectedVersion": 2,
+          "restockLines": [
+            {
+              "lineId": "00000000-0000-4000-8000-000000000001",
+              "quantity": "1"
+            }
+          ]
+        },
+        "headers": {
+          "Idempotency-Key": "5207ca90-4b47-5d9d-b5ee-feb595c5db25"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "operationId": "00000000-0000-4000-8000-000000000003",
+          "refundState": "queued",
+          "stockState": "received",
+          "statusUrl": "/api/v1/commerce/orders/00000000-0000-4000-8000-000000000001/returns?operationId=00000000-0000-4000-8000-000000000003&returnRequestRef=019b2a01-0fa0-7000-8000-000000000124&returnStage=receive&returnId=00000000-0000-4000-8000-000000000019"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "5207ca90-4b47-5d9d-b5ee-feb595c5db25"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ записан для другого допустимого отпечатка операции в этом scope."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "9c134c08-6766-5c98-9ce4-70004e27a698"
+            }
+          }
+        },
+        {
+          "scenario": "restock-exceeds-accepted-return-lines",
+          "expected": {
+            "status": 409,
+            "stockWrites": 0
+          }
+        },
+        {
+          "scenario": "second-authorized-operator-replays-same-receive",
+          "fixtureSetup": "Первый оператор подтвердил приём через складской вход. Другой оператор той же компании с правом приёмки повторяет тот же состав под собственным клиентским ключом.",
+          "expected": {
+            "status": 202,
+            "sameOperationId": true,
+            "sameReturnId": true,
+            "intentWrites": 0,
+            "stockWrites": 0
+          }
+        },
+        {
+          "scenario": "same-return-id-with-different-receipt-disposition",
+          "fixtureSetup": "По тому же ReturnId склад зафиксировал приём без возврата в доступный остаток под другим клиентским ключом.",
+          "expected": {
+            "status": 409,
+            "code": "return_receipt_conflict",
+            "stockWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1227 @@
+{
+  "kind": "synthetic-contract-fixtures",
+  "phase": "F06",
+  "examples": [
+    {
+      "cards": [
+        {
+          "id": "F6.1",
+          "file": "phases/phase-06-sales/F6.1.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "listRequestRecords",
+      "owner": "crm/Sales",
+      "handler": "ReadQualificationAction + sales-routes",
+      "method": "GET",
+      "path": "/api/v1/crm/requests",
+      "request": {
+        "query": {
+          "limit": 25
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": [
+            {
+              "canConvert": true
+            }
+          ]
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "hidden-field-cannot-be-used-as-an-export-filter",
+          "expected": {
+            "status": 403,
+            "exposesAggregate": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.1",
+          "file": "phases/phase-06-sales/F6.1.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "createRequest",
+      "owner": "crm/Sales",
+      "handler": "sales-routes",
+      "method": "POST",
+      "path": "/api/v1/crm/requests",
+      "request": {
+        "body": {
+          "subject": "Новая заявка",
+          "intake_channel": "manual",
+          "sourceRef": {
+            "type": "conversation",
+            "id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "32c0ff72-2481-5ab7-9a90-027d1241d307"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "subject": "Новая заявка",
+            "sourceRef": {
+              "type": "conversation",
+              "id": "00000000-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "32c0ff72-2481-5ab7-9a90-027d1241d307"
+            }
+          },
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "source-conversation-not-visible",
+          "expected": {
+            "status": 404,
+            "requestWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.1",
+          "file": "phases/phase-06-sales/F6.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "views.saved_views.create",
+      "owner": "crm/SavedViews",
+      "handler": "CreateSavedViewAction",
+      "method": "POST",
+      "path": "/api/v1/views/saved-views",
+      "request": {
+        "body": {
+          "entityType": "sales.deal",
+          "title": "Мои сделки",
+          "viewType": "list",
+          "visibility": "private",
+          "creatorTimezone": "Europe/Astrakhan",
+          "filterAstJson": "{\"combinator\":\"and\",\"items\":[{\"field\":\"title\",\"op\":\"contains\",\"value\":\"Продажа\"}]}",
+          "sortSpecJson": "[]",
+          "displayFields": [
+            "title"
+          ]
+        },
+        "headers": {
+          "Idempotency-Key": "16ece674-3dbb-549b-96d1-02a1dfe39133"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "entityType": "sales.deal",
+          "title": "Мои сделки",
+          "viewType": "list",
+          "visibility": "private",
+          "creatorTimezone": "Europe/Astrakhan",
+          "filterAstJson": "{\"combinator\":\"and\",\"items\":[{\"field\":\"title\",\"op\":\"contains\",\"value\":\"Продажа\"}]}",
+          "sortSpecJson": "[]",
+          "displayFields": [
+            "title"
+          ],
+          "viewId": "00000000-0000-4000-8000-000000000001",
+          "version": 1
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "16ece674-3dbb-549b-96d1-02a1dfe39133"
+            },
+            "body": {
+              "title": "Мои сделки · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "filter-ast-references-hidden-field",
+          "expected": {
+            "status": 403,
+            "viewWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.2",
+          "file": "phases/phase-06-sales/F6.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "listDealRecords",
+      "owner": "crm/Sales",
+      "handler": "ReadPipelineViewAction + sales-routes",
+      "method": "GET",
+      "path": "/api/v1/crm/deals",
+      "request": {
+        "query": {
+          "limit": 25
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": [
+            {
+              "capabilities": [
+                "move_stage"
+              ]
+            }
+          ]
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "hidden-amount-excluded-from-aggregate",
+          "expected": {
+            "status": 200,
+            "excludedFields": "amount"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.2",
+          "file": "phases/phase-06-sales/F6.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "moveDealStage",
+      "owner": "crm/Sales",
+      "handler": "sales-routes",
+      "method": "POST",
+      "path": "/api/v1/crm/deals/{id}/stage",
+      "request": {
+        "body": {
+          "stage_id": "00000000-0000-4000-8000-000000000002",
+          "version": 4,
+          "lost_reason_id": "00000000-0000-4000-8000-000000000003"
+        },
+        "headers": {
+          "Idempotency-Key": "2ff50a19-080d-55a3-8c71-b2d3335704b4"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "stage_id": "00000000-0000-4000-8000-000000000002",
+            "version": 5
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "2ff50a19-080d-55a3-8c71-b2d3335704b4"
+            },
+            "body": {
+              "version": 5
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние version по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "version": 3
+            },
+            "headers": {
+              "Idempotency-Key": "1077cca0-dad6-5468-a7fc-8e398a85e3d1"
+            }
+          }
+        },
+        {
+          "scenario": "lost-transition-missing-required-reason",
+          "expected": {
+            "status": 422,
+            "stageWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.3",
+          "file": "phases/phase-06-sales/F6.3.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "getTimeline",
+      "owner": "crm/Sales",
+      "handler": "ReadDealActivityAction + timeline routes",
+      "method": "GET",
+      "path": "/api/v1/crm/timeline",
+      "request": {
+        "query": {
+          "actionable": true,
+          "source": "calendar",
+          "entity_type": "deal",
+          "entity_id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": []
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "timeline-deep-link-to-revoked-file-is-neutral",
+          "expected": {
+            "status": 200,
+            "excludedFields": "fileName"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.3",
+          "file": "phases/phase-06-sales/F6.3.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "listActivityRecords",
+      "owner": "crm/Sales",
+      "handler": "ActivityController@index",
+      "method": "GET",
+      "path": "/api/v1/crm/activities",
+      "request": {
+        "query": {
+          "target_type": "deal",
+          "target_id": "00000000-0000-4000-8000-000000000001",
+          "due_from": "2026-12-17T00:00:00+04:00",
+          "due_until": "2026-12-18T00:00:00+04:00"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": []
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "target-access-filtered-before-pagination",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.3",
+          "file": "phases/phase-06-sales/F6.3.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "updateActivity",
+      "owner": "crm/Sales",
+      "handler": "ActivityController@update",
+      "method": "PATCH",
+      "path": "/api/v1/crm/activities/{id}",
+      "request": {
+        "body": {
+          "status": "done"
+        },
+        "headers": {
+          "Idempotency-Key": "1eb0899e-744d-56ae-aee7-8c455ea8f27e",
+          "If-Match": "\"activity-3\""
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "ETag": "\"activity-4\""
+        },
+        "responseDelta": {
+          "data": {
+            "status": "done"
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "1eb0899e-744d-56ae-aee7-8c455ea8f27e"
+            },
+            "body": {
+              "status": "canceled"
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 412
+          },
+          "requestChange": {
+            "headers": {
+              "If-Match": "\"stale-fixture\""
+            }
+          }
+        },
+        {
+          "scenario": "end-time-precedes-start-time",
+          "expected": {
+            "status": 422,
+            "activityWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "stale-precondition",
+          "expected": {
+            "status": 412
+          },
+          "requestChange": {
+            "headers": {
+              "If-Match": "\"stale-fixture\""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.3",
+          "file": "phases/phase-06-sales/F6.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "crm.deals.close_preview",
+      "owner": "crm/Sales",
+      "handler": "PreviewDealCloseAction",
+      "method": "POST",
+      "path": "/api/v1/crm/deals/{id}/close-preview",
+      "request": {
+        "body": {
+          "targetStageId": "00000000-0000-4000-8000-000000000001",
+          "expectedVersion": 9
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "canClose": false,
+          "blockers": [
+            {
+              "kind": "open_task"
+            }
+          ],
+          "currentVersion": 9
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 8
+            }
+          }
+        },
+        {
+          "scenario": "accepted-quote-prevents-close-preview",
+          "expected": {
+            "status": 200,
+            "canClose": false
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.4",
+          "file": "phases/phase-06-sales/F6.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "createContact",
+      "owner": "crm/Sales",
+      "handler": "CrmRecordRequest@store",
+      "method": "POST",
+      "path": "/api/v1/crm/contacts",
+      "request": {
+        "body": {
+          "full_name": "Иван Иванов",
+          "primary_email": "test-contact@example.invalid"
+        },
+        "headers": {
+          "Idempotency-Key": "aaef8e2f-2993-584f-a0a4-9fdfcb236d2a"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "full_name": "Иван Иванов",
+            "version": 1
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "aaef8e2f-2993-584f-a0a4-9fdfcb236d2a"
+            }
+          },
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "phone-invalid-after-normalization",
+          "expected": {
+            "status": 422,
+            "contactWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.4",
+          "file": "phases/phase-06-sales/F6.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "mergeContact",
+      "owner": "crm/Sales",
+      "handler": "CrmRecordRequest@merge",
+      "method": "POST",
+      "path": "/api/v1/crm/contacts/merge",
+      "request": {
+        "body": {
+          "survivor_id": "00000000-0000-4000-8000-000000000001",
+          "victim_id": "00000000-0000-4000-8000-000000000002",
+          "expectedVersions": {
+            "00000000-0000-4000-8000-000000000001": 5,
+            "00000000-0000-4000-8000-000000000002": 3
+          },
+          "selection": {
+            "full_name": "victim"
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "ee948657-a8e6-5147-93bc-fc308fbd7318"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "ee948657-a8e6-5147-93bc-fc308fbd7318"
+            },
+            "body": {
+              "expectedVersions": {
+                "00000000-0000-4000-8000-000000000001": 6,
+                "00000000-0000-4000-8000-000000000002": 4
+              }
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersions по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersions": {
+                "00000000-0000-4000-8000-000000000001": 4,
+                "00000000-0000-4000-8000-000000000002": 2
+              }
+            },
+            "headers": {
+              "Idempotency-Key": "d5318237-cfc3-50d7-97c8-c98e4bbcc91c"
+            }
+          }
+        },
+        {
+          "scenario": "survivor-and-victim-are-the-same",
+          "expected": {
+            "status": 422,
+            "contactWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.4",
+          "file": "phases/phase-06-sales/F6.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "mergeCompany",
+      "owner": "crm/Sales",
+      "handler": "CrmRecordRequest@merge",
+      "method": "POST",
+      "path": "/api/v1/crm/companies/merge",
+      "request": {
+        "body": {
+          "survivor_id": "00000000-0000-4000-8000-000000000001",
+          "victim_id": "00000000-0000-4000-8000-000000000002",
+          "expectedVersions": {
+            "00000000-0000-4000-8000-000000000001": 5,
+            "00000000-0000-4000-8000-000000000002": 3
+          },
+          "selection": {
+            "name": "victim"
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "6fe3fb82-f26f-51e0-9735-ba37d6540156"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "6fe3fb82-f26f-51e0-9735-ba37d6540156"
+            },
+            "body": {
+              "expectedVersions": {
+                "00000000-0000-4000-8000-000000000001": 6,
+                "00000000-0000-4000-8000-000000000002": 4
+              }
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersions по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersions": {
+                "00000000-0000-4000-8000-000000000001": 4,
+                "00000000-0000-4000-8000-000000000002": 2
+              }
+            },
+            "headers": {
+              "Idempotency-Key": "30d65832-dcac-55ec-a8eb-3a0313088f15"
+            }
+          }
+        },
+        {
+          "scenario": "requisites-not-visible-for-merging",
+          "expected": {
+            "status": 403,
+            "companyWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.1",
+          "file": "phases/phase-06-sales/F6.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "views.saved_views.list",
+      "owner": "crm/SavedViews",
+      "handler": "ListSavedViewsQuery",
+      "method": "GET",
+      "path": "/api/v1/views/saved-views",
+      "request": {
+        "query": {
+          "entityType": "sales.deal",
+          "limit": 25
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "view_id": "00000000-0000-4000-8000-000000000001",
+              "entity_type": "sales.deal",
+              "title": "Мои сделки",
+              "view_type": "list",
+              "visibility": "private",
+              "owner_user_id": "00000000-0000-4000-8000-000000000002",
+              "creator_timezone": "Europe/Astrakhan",
+              "version": 1
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "saved-view-owned-by-another-actor-is-filtered",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.1",
+          "file": "phases/phase-06-sales/F6.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "views.saved_views.execute",
+      "owner": "crm/SavedViews",
+      "handler": "ExecuteSavedViewQuery",
+      "method": "POST",
+      "path": "/api/v1/views/saved-views/{viewId}/execute",
+      "request": {
+        "pathParams": {
+          "viewId": "00000000-0000-4000-8000-000000000001"
+        },
+        "body": {
+          "limit": 25
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "viewId": "00000000-0000-4000-8000-000000000001",
+          "entityType": "sales.deal",
+          "viewType": "list",
+          "rows": [],
+          "_fls_masked_fields": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "previously-allowed-filter-field-revoked",
+          "expected": {
+            "status": 403,
+            "exposesRecords": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.4",
+          "file": "phases/phase-06-sales/F6.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "crm.contacts.merge_preview",
+      "owner": "crm/Sales",
+      "handler": "CrmRecordRequest@mergePreview",
+      "method": "POST",
+      "path": "/api/v1/crm/contacts/merge-preview",
+      "request": {
+        "body": {
+          "survivor_id": "00000000-0000-4000-8000-000000000001",
+          "victim_id": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "survivor_id": "00000000-0000-4000-8000-000000000001",
+          "victim_id": "00000000-0000-4000-8000-000000000002",
+          "expectedVersions": {
+            "00000000-0000-4000-8000-000000000001": 5,
+            "00000000-0000-4000-8000-000000000002": 3
+          },
+          "fields": [
+            {
+              "key": "full_name",
+              "survivor": "Проверка",
+              "victim": "Проверка CRM"
+            }
+          ],
+          "links": []
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "victim-is-not-readable",
+          "expected": {
+            "status": 404,
+            "exposesMergePlan": false
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.4",
+          "file": "phases/phase-06-sales/F6.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "crm.companies.merge_preview",
+      "owner": "crm/Sales",
+      "handler": "CrmRecordRequest@mergePreview",
+      "method": "POST",
+      "path": "/api/v1/crm/companies/merge-preview",
+      "request": {
+        "body": {
+          "survivor_id": "00000000-0000-4000-8000-000000000001",
+          "victim_id": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "survivor_id": "00000000-0000-4000-8000-000000000001",
+          "victim_id": "00000000-0000-4000-8000-000000000002",
+          "expectedVersions": {
+            "00000000-0000-4000-8000-000000000001": 5,
+            "00000000-0000-4000-8000-000000000002": 3
+          },
+          "fields": [
+            {
+              "key": "name",
+              "survivor": "Проверка",
+              "victim": "Проверка CRM"
+            }
+          ],
+          "links": []
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "closed-requisite-omitted-from-merge-preview",
+          "expected": {
+            "status": 200,
+            "excludedFields": "requisites"
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.1",
+          "file": "phases/phase-06-sales/F6.1.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "setLeadMode",
+      "owner": "crm/Sales",
+      "handler": "SetLeadModeAction + sales-routes",
+      "method": "PUT",
+      "path": "/api/v1/crm/settings/lead-mode",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "39a0b2dd-595e-5471-8336-701dd7e35935"
+        },
+        "body": {
+          "mode": "graceful_drain"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "enabled": false,
+          "open_legacy_leads_count": 2
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "actor-without-pipeline-management",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "actor-without-pipeline-management-cannot-toggle-mode",
+          "expected": {
+            "status": 403,
+            "settingWrites": 0
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "39a0b2dd-595e-5471-8336-701dd7e35935"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.2",
+          "file": "phases/phase-06-sales/F6.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "updateStage",
+      "owner": "crm/Sales",
+      "handler": "CrmRecordRequest@update",
+      "method": "PATCH",
+      "path": "/api/v1/crm/stages/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "headers": {
+          "Idempotency-Key": "c3af281d-0201-5176-ad1f-fecc6ed66f43",
+          "If-Match": "\"stage-v1\""
+        },
+        "body": {
+          "name": "Уточнение предложения"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "ETag": "\"stage-v2\""
+        },
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "name": "Уточнение предложения"
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "move-permission-does-not-allow-pipeline-settings",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 412
+          },
+          "requestChange": {
+            "headers": {
+              "If-Match": "\"stale-fixture\""
+            }
+          }
+        },
+        {
+          "scenario": "deal-move-right-does-not-admit-stage-management",
+          "expected": {
+            "status": 403,
+            "stageWrites": 0
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "c3af281d-0201-5176-ad1f-fecc6ed66f43"
+            }
+          }
+        },
+        {
+          "scenario": "stale-precondition",
+          "expected": {
+            "status": 412
+          },
+          "requestChange": {
+            "headers": {
+              "If-Match": "\"stale-fixture\""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F6.3",
+          "file": "phases/phase-06-sales/F6.3.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "getActivity",
+      "owner": "crm/Sales",
+      "handler": "ActivityController@show",
+      "method": "GET",
+      "path": "/api/v1/crm/activities/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "ETag": "\"activity-3\""
+        },
+        "body": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "status": "planned",
+          "starts_at": "2026-12-17T17:00:00+04:00"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "closed-target-prevents-sensitive-timeline-projection",
+          "expected": {
+            "status": 200,
+            "excludedFields": "email_meta"
+          }
+        }
+      ]
+    }
+  ]
+}

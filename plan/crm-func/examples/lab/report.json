@@ -1,0 +1,64 @@
+{
+  "node": "v26.13.1",
+  "browser": "159.0.8154.6",
+  "nuxt": [
+    {
+      "width": 390,
+      "scroll": 390,
+      "rows": 11,
+      "canvas": 1,
+      "events": 84,
+      "tree": true
+    },
+    {
+      "width": 1440,
+      "scroll": 1440,
+      "rows": 11,
+      "canvas": 1,
+      "events": 84,
+      "tree": true
+    }
+  ],
+  "gzip": {
+    "calendar": 94702,
+    "toast": 84985,
+    "pdd": 7098,
+    "sortable": 15661,
+    "virtual": 12910,
+    "scroller": 18402,
+    "gantt": 14350,
+    "dhtmlx": 280133,
+    "canvas": 63420,
+    "fabric": 93546,
+    "grapes": 302258,
+    "formkit": 36785,
+    "validation": 15613,
+    "tree": 49597,
+    "treeAlt": 332189,
+    "charts": 383554,
+    "chartjs": 75416,
+    "editor": 138942,
+    "quill": 59819,
+    "collab": 129499,
+    "automerge": "build error No loader is configured for \".wasm\" files: node_modules/@automerge/automerge/dist/mjs/wasm_bindgen_output/bundler/automerge_wasm_bg.wasm"
+  },
+  "interactions": {
+    "gantt": {
+      "bars": 300,
+      "nodes": 3473,
+      "initMs": 42.69999998807907
+    },
+    "editor": "БА",
+    "yjs": [
+      2,
+      2,
+      1
+    ],
+    "grapes": {
+      "pages": 1,
+      "roundTrip": true
+    },
+    "pdd": 1
+  },
+  "errors": []
+}

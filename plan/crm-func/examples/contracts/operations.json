@@ -1,0 +1,162 @@
+{
+  "status": "design-only",
+  "examples": [
+    {
+      "command": "Tasks.CreateFromSource",
+      "operation_id": "36bd74ab-81e6-40ea-9d62-a404b3e25980",
+      "source": {
+        "kind": "message",
+        "space": "messenger",
+        "channelId": "00000000-0000-7000-8000-000000000010",
+        "messageId": "00000000-0000-7000-8000-000000000011"
+      },
+      "project_id": "7173d8d0-77b7-40bb-9dd4-112a451c0e79",
+      "assignee_id": "ec5b8236-2a7c-4654-b87a-7ac1dd80811e",
+      "title": "Подготовить расчёт к 10:00",
+      "due_at": "2026-12-17T10:00:00+04:00",
+      "requires_acceptance": true,
+      "expected": {
+        "first": "created",
+        "same_body": "same_task",
+        "different_body": "idempotency_conflict",
+        "after_revoke": "denied",
+        "reverseLookupTaskRef": "00000000-0000-7000-8000-000000000012"
+      },
+      "wireContext": {
+        "accessEpoch": 12
+      }
+    },
+    {
+      "view": "Calendar.ReadWindow",
+      "tzid": "Europe/Astrakhan",
+      "range": [
+        "2026-12-17T00:00:00+04:00",
+        "2026-12-18T00:00:00+04:00"
+      ],
+      "items": [
+        {
+          "kind": "deadline",
+          "owner": "Tasks",
+          "ref": "task-42",
+          "at": "2026-12-17T10:00:00+04:00",
+          "busy": false,
+          "version": 3
+        },
+        {
+          "kind": "event",
+          "owner": "Calendar",
+          "ref": "event-15",
+          "start": "2026-12-17T11:00:00+04:00",
+          "end": "2026-12-17T11:30:00+04:00",
+          "busy": true,
+          "version": 1
+        }
+      ],
+      "partial": [
+        {
+          "owner": "Sales",
+          "state": "timeout",
+          "retry": "Sales"
+        }
+      ]
+    },
+    {
+      "command": "Tasks.RecordResult",
+      "operation_id": "18a1a7ec-565b-4016-a18a-d57bdff06873",
+      "task": "00000000-0000-7000-8000-000000000012",
+      "version": 5,
+      "refs": [
+        {
+          "node_ref": "00000000-0000-7000-8000-000000000013",
+          "revision_kind": "file",
+          "revision_ref": "00000000-0000-7000-8000-000000000024",
+          "ordinal": 1
+        }
+      ],
+      "expected": {
+        "first": {
+          "attempt_no": 2,
+          "version": 6,
+          "state": "pending"
+        },
+        "same_key_and_version_5_after_commit": "same_attempt_2",
+        "same_key_different_file": "idempotency_conflict",
+        "new_key_version_5": "version_conflict",
+        "after_revoke": "denied",
+        "total_submission_events": 1,
+        "legacy_submit_without_result": "transition_without_attempt",
+        "cancel_pending_confirmation": "attempt_2_cancelled_history_retained"
+      }
+    },
+    {
+      "event": "task.result.submitted",
+      "event_id": "34cc818e-4e51-4640-941f-1e275e6b7b62",
+      "operation_id": "18a1a7ec-565b-4016-a18a-d57bdff06873",
+      "subject": {
+        "kind": "task",
+        "ref": "00000000-0000-7000-8000-000000000012",
+        "version": 6
+      },
+      "attempt_no": 2,
+      "expected": {
+        "delivery_count_per_recipient_on_replay": 1,
+        "after_revoke": "suppressed"
+      }
+    },
+    {
+      "command": "DocumentTemplates.RecordSigningEvidence",
+      "operation_id": "bf47bf7e-17e1-4c79-a3a1-a4c64d93c7b7",
+      "environment": "simulator",
+      "attempt_ref": "00000000-0000-7000-8000-000000000021",
+      "receipt_ref": "00000000-0000-7000-8000-000000000022",
+      "revision_ref": "00000000-0000-7000-8000-000000000024",
+      "digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+      "expected": {
+        "evidence_ref": "00000000-0000-7000-8000-000000000025",
+        "after_commit_transport_lost": "replay_outbox",
+        "duplicate_receipt": "same_evidence",
+        "mismatched_digest": "conflict",
+        "party_write_count": 0,
+        "status_by_operation_id": "same_evidence",
+        "missing_artifact": "invalid_status_without_evidence_row"
+      },
+      "envelope_ref": "00000000-0000-7000-8000-000000000020",
+      "party_ref": "00000000-0000-7000-8000-000000000023",
+      "profile_version": 3,
+      "input_digest": "03378e70b0818f23a586effa947b3ae4bf894f615820e04420aea2d13ffe1b6b",
+      "workflowsGrantFixture": "signed-saved-attempt",
+      "source_digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+      "artifact_digest": "c5098787f6fb0e41fa07c1bef5982eaf681fb4d330be47bf936930279f542ce7",
+      "artifact_ref": {
+        "nodeId": "00000000-0000-7000-8000-000000000045",
+        "revisionId": "00000000-0000-7000-8000-000000000046"
+      },
+      "profile_ref": "00000000-0000-7000-8000-000000000044"
+    },
+    {
+      "command": "Workflows.AdvanceSigningParty",
+      "environment": "simulator",
+      "operation_id": "28a6e9a1-e944-4059-a173-e8b37e8afc2c",
+      "party_ref": "00000000-0000-7000-8000-000000000023",
+      "revision_ref": "00000000-0000-7000-8000-000000000024",
+      "profile_version": 3,
+      "expected": {
+        "evidence_missing": "wait",
+        "duplicate": "same_result",
+        "late_mismatched_revision": "conflict",
+        "side_effect_count": 1
+      },
+      "attempt_ref": "00000000-0000-7000-8000-000000000021",
+      "evidence_ref": "00000000-0000-7000-8000-000000000025",
+      "digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+      "receipt_ref": "00000000-0000-7000-8000-000000000022",
+      "envelope_ref": "00000000-0000-7000-8000-000000000020",
+      "source_digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+      "artifact_digest": "c5098787f6fb0e41fa07c1bef5982eaf681fb4d330be47bf936930279f542ce7",
+      "artifact_ref": {
+        "nodeId": "00000000-0000-7000-8000-000000000045",
+        "revisionId": "00000000-0000-7000-8000-000000000046"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1590 @@
+{
+  "kind": "synthetic-contract-fixtures",
+  "phase": "F09",
+  "examples": [
+    {
+      "cards": [
+        {
+          "id": "F9.1",
+          "file": "phases/phase-09-signing/F9.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.templates.seal_rendered_revision",
+      "owner": "files/DocumentTemplates",
+      "handler": "SealRenderedRevisionAction",
+      "method": "POST",
+      "path": "/api/v1/templates/jobs/{job}/seal",
+      "request": {
+        "body": {
+          "renderVersion": 3,
+          "digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+          "retentionClass": "contract"
+        },
+        "headers": {
+          "Idempotency-Key": "6ee5cde8-19b3-586d-a30b-7b2405c4f306"
+        },
+        "pathParams": {
+          "job": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "nodeId": "00000000-0000-7000-8000-000000000013",
+          "revisionKind": "file",
+          "revisionRef": "00000000-0000-7000-8000-000000000024",
+          "digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+          "state": "sealed"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "6ee5cde8-19b3-586d-a30b-7b2405c4f306"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "computed-source-digest-mismatch",
+          "expected": {
+            "status": 409,
+            "sealedRevisionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние renderVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "renderVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "a07aa6dc-04a7-55bc-87f0-c2f48b2384aa"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.1",
+          "file": "phases/phase-09-signing/F9.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.envelopes.create",
+      "owner": "crm/Workflows",
+      "handler": "CreateSigningEnvelopeAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/envelopes",
+      "request": {
+        "body": {
+          "nodeId": "00000000-0000-7000-8000-000000000013",
+          "revisionKind": "file",
+          "revisionRef": "00000000-0000-7000-8000-000000000024",
+          "digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+          "routeVersion": 2,
+          "parties": [
+            {
+              "identityRef": "00000000-0000-4000-8000-000000000003",
+              "ordinal": 1,
+              "authorityRef": "synthetic-company-representative",
+              "required": true
+            }
+          ],
+          "workflowInstanceId": "00000000-0000-4000-8000-000000000001",
+          "subjectRef": {
+            "kind": "contract",
+            "id": "00000000-0000-4000-8000-000000000002"
+          },
+          "legalEntityRef": "00000000-0000-7000-8000-000000000057"
+        },
+        "headers": {
+          "Idempotency-Key": "d0484755-a264-58d5-aa52-5b0ec5c6d0be"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "state": "draft",
+          "version": 1,
+          "envelopeRef": "00000000-0000-7000-8000-000000000020",
+          "legalEntityRef": "00000000-0000-7000-8000-000000000057"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "d0484755-a264-58d5-aa52-5b0ec5c6d0be"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "legal-entity-not-verified-for-organization",
+          "expected": {
+            "status": 403,
+            "envelopeWrites": 0
+          }
+        },
+        {
+          "scenario": "sealed-source-binding-mismatch",
+          "fixtureSetup": "Текущая компания видит закреплённый источник. Files подтверждает иной digest.",
+          "requestChange": {
+            "body": {
+              "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "envelopeWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.1",
+          "file": "phases/phase-09-signing/F9.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.signing.safe.list",
+      "owner": "files/DocumentTemplates",
+      "handler": "ListSigningSafeQuery",
+      "method": "GET",
+      "path": "/api/v1/files/signing/safe",
+      "request": {
+        "query": {
+          "limit": 25,
+          "state": "sealed"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "caller-lacks-grant-for-one-artifact",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.1",
+          "file": "phases/phase-09-signing/F9.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.signing.safe.read",
+      "owner": "files/DocumentTemplates",
+      "handler": "ReadSigningArtifactQuery",
+      "method": "GET",
+      "path": "/api/v1/files/signing/safe/{artifact}",
+      "request": {
+        "pathParams": {
+          "artifact": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "sealed",
+          "hold": true,
+          "capabilities": [
+            "read",
+            "verify"
+          ]
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "metadata-visible-but-digest-requires-verify",
+          "expected": {
+            "status": 200,
+            "excludedFields": "artifactDigest"
+          }
+        }
+      ],
+      "fixtureSetup": "Запись сейфа указывает на исходную закреплённую ревизию конверта. Актор имеет право read и verify."
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.1",
+          "file": "phases/phase-09-signing/F9.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.signing.safe.download",
+      "owner": "files/DocumentTemplates",
+      "handler": "GrantSigningArtifactDownloadAction",
+      "method": "POST",
+      "path": "/api/v1/files/signing/safe/{artifact}/download-grant",
+      "request": {
+        "body": {
+          "revisionRef": "00000000-0000-7000-8000-000000000024"
+        },
+        "pathParams": {
+          "artifact": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "expiresIn": 60,
+          "method": "GET",
+          "downloadPath": "/api/v1/files/stream/opaque-signing-download-fixture"
+        },
+        "headers": {
+          "Cache-Control": "no-store"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "read-permission-without-download-permission",
+          "expected": {
+            "status": 403,
+            "grantWrites": 0
+          }
+        }
+      ],
+      "fixtureSetup": "Запись сейфа указывает на исходную закреплённую ревизию. У актора есть право download."
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.5",
+          "file": "phases/phase-09-signing/F9.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.signing.evidence.read",
+      "owner": "files/DocumentTemplates",
+      "handler": "ReadSigningEvidenceQuery",
+      "method": "GET",
+      "path": "/api/v1/files/signing/evidence/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000025"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "verdict": "valid",
+          "sourceRef": {
+            "nodeId": "00000000-0000-7000-8000-000000000013",
+            "revisionKind": "file",
+            "revisionId": "00000000-0000-7000-8000-000000000024"
+          },
+          "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+          "artifactRef": {
+            "nodeId": "00000000-0000-7000-8000-000000000045",
+            "revisionId": "00000000-0000-7000-8000-000000000046"
+          },
+          "artifactDigest": "c5098787f6fb0e41fa07c1bef5982eaf681fb4d330be47bf936930279f542ce7",
+          "receiptRef": "00000000-0000-7000-8000-000000000022"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "evidence-verify-grant-revoked",
+          "expected": {
+            "status": 404,
+            "exposesEvidence": false
+          }
+        },
+        {
+          "scenario": "workflows-party-revoked-files-acl-current",
+          "expected": {
+            "status": 404,
+            "exposesEvidence": false,
+            "exposesDigest": false,
+            "exposesReceipt": false
+          }
+        },
+        {
+          "scenario": "workflows-verify-unavailable",
+          "expected": {
+            "status": 503,
+            "exposesEvidence": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.2",
+          "file": "phases/phase-09-signing/F9.2.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.envelopes.read",
+      "owner": "crm/Workflows",
+      "handler": "ReadSigningEnvelopeQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/envelopes/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000020"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "ready",
+          "version": 2,
+          "parties": [
+            {
+              "partyId": "00000000-0000-7000-8000-000000000023",
+              "ordinal": 1
+            }
+          ],
+          "allowedActions": [
+            "send"
+          ]
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "another-side-without-files-grant-remains-redacted",
+          "expected": {
+            "status": 200,
+            "excludedFields": "downloadUrl"
+          }
+        }
+      ],
+      "fixtureSetup": "После подготовки конверта у его первой стороны открыт шаг отправки."
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.2",
+          "file": "phases/phase-09-signing/F9.2.md"
+        },
+        {
+          "id": "F9.4",
+          "file": "phases/phase-09-signing/F9.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.attempts.start",
+      "owner": "crm/Workflows",
+      "handler": "StartSigningAttemptAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/envelopes/{id}/attempts",
+      "request": {
+        "body": {
+          "partyId": "00000000-0000-7000-8000-000000000023",
+          "expectedVersion": 2,
+          "profileVersion": 3,
+          "confirmed": true,
+          "profileRef": "00000000-0000-7000-8000-000000000044"
+        },
+        "headers": {
+          "Idempotency-Key": "231e8358-ce68-5968-b0b3-b3de64c7b89a"
+        },
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000020"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "attemptRef": "00000000-0000-7000-8000-000000000021",
+          "state": "queued",
+          "environment": "simulator",
+          "statusUrl": "/api/v1/processes/signing/attempts/00000000-0000-7000-8000-000000000021"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "231e8358-ce68-5968-b0b3-b3de64c7b89a"
+            },
+            "body": {
+              "partyId": "00000000-0000-4000-8000-000000000099"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "cc4cf1d2-ebbe-577f-9acb-f7f0d1787a62"
+            }
+          }
+        },
+        {
+          "scenario": "profile-belongs-to-another-legal-entity",
+          "expected": {
+            "status": 409,
+            "attemptWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.2",
+          "file": "phases/phase-09-signing/F9.2.md"
+        },
+        {
+          "id": "F9.4",
+          "file": "phases/phase-09-signing/F9.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.attempts.read",
+      "owner": "crm/Workflows",
+      "handler": "ReadSigningAttemptQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/attempts/{attempt}",
+      "request": {
+        "pathParams": {
+          "attempt": "00000000-0000-7000-8000-000000000021"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "verifying",
+          "attemptRef": "00000000-0000-7000-8000-000000000021",
+          "nextCheckAt": "2026-12-17T12:05:00+04:00"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "another-party-attempt-is-hidden",
+          "expected": {
+            "status": 404,
+            "exposesAttempt": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.4",
+          "file": "phases/phase-09-signing/F9.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.attempts.cancel",
+      "owner": "crm/Workflows",
+      "handler": "CancelSigningAttemptAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/attempts/{attempt}/cancel",
+      "request": {
+        "body": {
+          "expectedVersion": 2,
+          "reason": "Сценарий отмены имитатора"
+        },
+        "headers": {
+          "Idempotency-Key": "c03e84cc-cad9-54ea-8a91-e4e3fd391f93"
+        },
+        "pathParams": {
+          "attempt": "00000000-0000-7000-8000-000000000021"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "state": "cancel_requested",
+          "attemptRef": "00000000-0000-7000-8000-000000000021",
+          "operationId": "00000000-0000-7000-8000-000000000059",
+          "statusUrl": "/api/v1/processes/signing/attempts/00000000-0000-7000-8000-000000000021"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "c03e84cc-cad9-54ea-8a91-e4e3fd391f93"
+            },
+            "body": {
+              "reason": "Сценарий отмены имитатора · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "8e60f11a-5c5c-509f-a963-b5578b7b960d"
+            }
+          }
+        },
+        {
+          "scenario": "attempt-already-has-valid-evidence",
+          "expected": {
+            "status": 409,
+            "decisionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ],
+      "fixtureSetup": "Вариант до получения квитанции имитатора. Попытка допускает отмену."
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.4",
+          "file": "phases/phase-09-signing/F9.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.attempts.reconcile",
+      "owner": "crm/Workflows",
+      "handler": "ReconcileSigningAttemptAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/attempts/{attempt}/reconcile",
+      "request": {
+        "body": {
+          "expectedVersion": 2
+        },
+        "headers": {
+          "Idempotency-Key": "59a28218-a15a-59c5-a198-d72c74e41ab9"
+        },
+        "pathParams": {
+          "attempt": "00000000-0000-7000-8000-000000000021"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "state": "reconciling",
+          "attemptRef": "00000000-0000-7000-8000-000000000021",
+          "operationId": "00000000-0000-7000-8000-000000000060",
+          "statusUrl": "/api/v1/processes/signing/attempts/00000000-0000-7000-8000-000000000021"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "59a28218-a15a-59c5-a198-d72c74e41ab9"
+            },
+            "body": {
+              "expectedVersion": 3
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "abac6765-fd7e-5fd5-80aa-59debf4f5520"
+            }
+          }
+        },
+        {
+          "scenario": "locked-profile-revision-changed",
+          "expected": {
+            "status": 409,
+            "providerCalls": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ],
+      "fixtureSetup": "Вариант с неопределённым исходом попытки. Срок и закреплённый профиль допускают сверку."
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.preview",
+      "owner": "crm/Workflows",
+      "handler": "PreparePersonnelCaseAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/personnel-cases/preview",
+      "request": {
+        "body": {
+          "effectiveAt": "2026-12-17",
+          "departmentIds": [
+            "00000000-0000-4000-8000-000000000001"
+          ],
+          "templateRevision": "00000000-0000-7000-8000-000000000075",
+          "routeVersion": 2,
+          "legalEntityRef": "00000000-0000-4000-8000-000000000001",
+          "dueAt": "2026-12-24T10:00:00+04:00"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "eligibleCount": 2,
+          "snapshotRef": "00000000-0000-7000-8000-000000000076"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "foreign-department-audience-must-stay-hidden",
+          "expected": {
+            "status": 404,
+            "exposesAudienceCount": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.create",
+      "owner": "crm/Workflows",
+      "handler": "PreparePersonnelCaseAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/personnel-cases",
+      "request": {
+        "body": {
+          "snapshotRef": "00000000-0000-7000-8000-000000000076",
+          "templateRevision": "00000000-0000-7000-8000-000000000075",
+          "routeVersion": 2,
+          "confirmed": true
+        },
+        "headers": {
+          "Idempotency-Key": "47f6bd20-5a4b-548a-bb6c-2339b9b33069"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "state": "queued",
+          "batchRef": "00000000-0000-4000-8000-000000000002",
+          "operationId": "00000000-0000-4000-8000-000000000003",
+          "statusUrl": "/api/v1/processes/signing/personnel-batches/00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "47f6bd20-5a4b-548a-bb6c-2339b9b33069"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "audience-snapshot-drift-before-start",
+          "expected": {
+            "status": 409,
+            "createdEnvelopes": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.read",
+      "owner": "crm/Workflows",
+      "handler": "ReadPersonnelCaseQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/personnel-cases/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "state": "prepared",
+          "availableActions": [
+            "read"
+          ]
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "hr-summary-omits-other-records-content",
+          "expected": {
+            "status": 200,
+            "excludedFields": "documentBody"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.list",
+      "owner": "crm/Workflows",
+      "handler": "ListPersonnelCasesQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/personnel-cases",
+      "request": {
+        "query": {
+          "scope": "own",
+          "limit": 25
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "employee-sees-only-own-entries",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.batch_status",
+      "owner": "crm/Workflows",
+      "handler": "ReadPersonnelBatchQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/personnel-batches/{batch}",
+      "request": {
+        "pathParams": {
+          "batch": "00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batchRef": "00000000-0000-4000-8000-000000000002",
+          "operationId": "00000000-0000-4000-8000-000000000003",
+          "state": "running",
+          "counts": {
+            "planned": 2,
+            "prepared": 1,
+            "pending": 1
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "batch-for-other-company-hidden",
+          "expected": {
+            "status": 404,
+            "exposesBatch": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.save_draft",
+      "owner": "crm/Workflows",
+      "handler": "SavePersonnelDraftAction",
+      "method": "PUT",
+      "path": "/api/v1/processes/signing/personnel-drafts/{draft}",
+      "request": {
+        "pathParams": {
+          "draft": "00000000-0000-4000-8000-000000000001"
+        },
+        "body": {
+          "legalEntityRef": "00000000-0000-4000-8000-000000000002",
+          "templateRevision": "00000000-0000-4000-8000-000000000003",
+          "fields": {
+            "note": "Синтетическое заявление"
+          },
+          "expectedVersion": 2
+        },
+        "headers": {
+          "Idempotency-Key": "fbac3845-a071-5da5-aa62-897a7ccacdd6"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "caseRef": "00000000-0000-4000-8000-000000000001",
+          "state": "draft",
+          "version": 3
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "fbac3845-a071-5da5-aa62-897a7ccacdd6"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ записан для другого допустимого отпечатка операции в этом scope."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "846d4d92-951f-50d2-bb54-bc234cd29914"
+            }
+          }
+        },
+        {
+          "scenario": "template-revision-retired",
+          "expected": {
+            "status": 409,
+            "draftWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.decide_draft",
+      "owner": "crm/Workflows",
+      "handler": "DecidePersonnelDraftAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/personnel-drafts/{draft}/decision",
+      "request": {
+        "pathParams": {
+          "draft": "00000000-0000-4000-8000-000000000001"
+        },
+        "body": {
+          "decision": "cancel",
+          "expectedVersion": 3
+        },
+        "headers": {
+          "Idempotency-Key": "063fe737-7661-5181-9f47-a42e2d8f1bfa"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "caseRef": "00000000-0000-4000-8000-000000000001",
+          "state": "cancelled",
+          "version": 4
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "063fe737-7661-5181-9f47-a42e2d8f1bfa"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ записан для другого допустимого отпечатка операции в этом scope."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "614fc3af-4079-5bd6-8fd8-1970057de05b"
+            }
+          }
+        },
+        {
+          "scenario": "approval-already-applied-by-another-actor",
+          "expected": {
+            "status": 409,
+            "decisionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.3",
+          "file": "phases/phase-09-signing/F9.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.personnel.stop_batch",
+      "owner": "crm/Workflows",
+      "handler": "StopPersonnelBatchAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/personnel-batches/{batch}/stop",
+      "request": {
+        "pathParams": {
+          "batch": "00000000-0000-4000-8000-000000000002"
+        },
+        "body": {
+          "expectedVersion": 2,
+          "reason": "Проверка состава"
+        },
+        "headers": {
+          "Idempotency-Key": "fc74c0eb-ee3d-5509-8252-12f0f507f83d"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batchRef": "00000000-0000-4000-8000-000000000002",
+          "state": "cancel_requested",
+          "version": 3
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "fc74c0eb-ee3d-5509-8252-12f0f507f83d"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ записан для другого допустимого отпечатка операции в этом scope."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "8d3c5ba8-47b3-5e55-8221-468e9819dc8a"
+            }
+          }
+        },
+        {
+          "scenario": "already-confirmed-items-retained-on-stop",
+          "expected": {
+            "status": 200,
+            "confirmedItemWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.6",
+          "file": "phases/phase-09-signing/F9.6.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.envelopes.list",
+      "owner": "crm/Workflows",
+      "handler": "ReadSigningRegistryQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/envelopes",
+      "request": {
+        "query": {
+          "view": "board",
+          "limit": 25,
+          "status": "ready",
+          "scope": "own",
+          "q": "Договор",
+          "registration": "registered"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null,
+          "count": 0
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "private-payroll-artifacts-filtered",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.6",
+          "file": "phases/phase-09-signing/F9.6.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.registry.export",
+      "owner": "crm/Workflows",
+      "handler": "ExportSigningRegistryQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/registry/export",
+      "request": {
+        "query": {
+          "scope": "own",
+          "columns": [
+            "series",
+            "registrationNumber"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "series,registrationNumber\r\nCONTRACT,42\r\n",
+        "headers": {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Cache-Control": "no-store"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "list-right-does-not-authorize-export",
+          "expected": {
+            "status": 403,
+            "exportWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.6",
+          "file": "phases/phase-09-signing/F9.6.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.registry.register",
+      "owner": "crm/Workflows",
+      "handler": "RegisterSigningEnvelopeAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/envelopes/{id}/register",
+      "request": {
+        "body": {
+          "series": "CONTRACT",
+          "expectedVersion": 3
+        },
+        "headers": {
+          "Idempotency-Key": "118fa9b9-ac30-52eb-a9c9-c23bb6921600"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "series": "CONTRACT",
+          "year": 2026,
+          "registrationNumber": 42,
+          "version": 4
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "118fa9b9-ac30-52eb-a9c9-c23bb6921600"
+            },
+            "body": {
+              "series": "CONTRACT-B"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "24fd1ff3-9097-5edd-9d49-93064ccc6ccc"
+            }
+          }
+        },
+        {
+          "scenario": "concurrent-registration-already-assigned-number",
+          "expected": {
+            "status": 409,
+            "allocatedNumbers": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.1",
+          "file": "phases/phase-09-signing/F9.1.md"
+        },
+        {
+          "id": "F9.4",
+          "file": "phases/phase-09-signing/F9.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.profiles.list",
+      "owner": "crm/Workflows",
+      "handler": "ListSigningProfilesQuery",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/profiles",
+      "request": {
+        "query": {
+          "provider": "simulator",
+          "limit": 25,
+          "legalEntityRef": "00000000-0000-7000-8000-000000000057"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "provider": "simulator",
+              "profileVersion": 3,
+              "profileRef": "00000000-0000-7000-8000-000000000044",
+              "legalEntityRef": "00000000-0000-7000-8000-000000000057"
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "configuration-reference-hidden-from-reader",
+          "expected": {
+            "status": 200,
+            "excludedFields": "configRef"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F9.1",
+          "file": "phases/phase-09-signing/F9.1.md"
+        },
+        {
+          "id": "F9.4",
+          "file": "phases/phase-09-signing/F9.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "workflows.signing.profiles.create",
+      "owner": "crm/Workflows",
+      "handler": "SaveSigningProfileAction",
+      "method": "POST",
+      "path": "/api/v1/processes/signing/profiles",
+      "request": {
+        "body": {
+          "legalEntityRef": "00000000-0000-7000-8000-000000000057",
+          "provider": "simulator",
+          "validFrom": "2026-12-17T00:00:00+04:00",
+          "simulatorScenario": "contract-sequential",
+          "expectedVersion": 3
+        },
+        "headers": {
+          "Idempotency-Key": "f6017e63-4ce5-52d1-a454-075b43f04958"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "provider": "simulator",
+          "profileVersion": 4,
+          "profileRef": "00000000-0000-7000-8000-000000000047",
+          "legalEntityRef": "00000000-0000-7000-8000-000000000057"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "f6017e63-4ce5-52d1-a454-075b43f04958"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "fixtureSetup": "В той же компании, юрлице и у того же провайдера уже есть версия 3. Ключ ранее не использован.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "00000000-0000-7000-8000-000000000073"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "version_conflict",
+            "profileWrites": 0
+          }
+        },
+        {
+          "scenario": "live-provider-is-disabled-on-the-simulator-profile",
+          "expected": {
+            "status": 422,
+            "profileWrites": 0
+          }
+        }
+      ]
+    }
+  ]
+}

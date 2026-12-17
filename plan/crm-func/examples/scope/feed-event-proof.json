@@ -1,0 +1,38 @@
+{
+    "php": "8.6.0",
+    "layers": "FeedAccess + FeedPost + OutboxWriter::buildEnvelope only",
+    "results": {
+        "company.feed": {
+            "active_company": "10000000-0000-7000-8000-000000000001",
+            "event_scope": "10000000-0000-7000-8000-000000000001",
+            "event_origin": [
+                "company",
+                "10000000-0000-7000-8000-000000000001"
+            ]
+        },
+        "dept.feed": {
+            "active_company": "10000000-0000-7000-8000-000000000001",
+            "event_scope": "10000000-0000-7000-8000-000000000001",
+            "event_origin": [
+                "company",
+                "10000000-0000-7000-8000-000000000001"
+            ]
+        },
+        "group.feed": {
+            "active_company": "10000000-0000-7000-8000-000000000001",
+            "event_scope": "10000000-0000-7000-8000-000000000001",
+            "event_origin": [
+                "company",
+                "10000000-0000-7000-8000-000000000001"
+            ]
+        },
+        "holding.feed": {
+            "active_company": "10000000-0000-7000-8000-000000000001",
+            "event_scope": null,
+            "event_origin": [
+                "account",
+                "90000000-0000-7000-8000-000000000001"
+            ]
+        }
+    }
+}

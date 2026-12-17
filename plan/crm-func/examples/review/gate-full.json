@@ -1,0 +1,81 @@
+{
+  "profile": "m1-mvp",
+  "candidate_sha": "4694c8897bc653f048c2502b7de242e9959b7d96",
+  "run_id": "3178cdfa",
+  "mode": "full",
+  "purpose": "full",
+  "release_eligible": false,
+  "cells": [
+    "central",
+    "crm",
+    "files",
+    "messenger",
+    "feed",
+    "ai"
+  ],
+  "passed": false,
+  "steps": [
+    {
+      "step": 1,
+      "name": "runtime-preflight",
+      "status": "pending"
+    },
+    {
+      "step": 2,
+      "name": "orphan-tests-guard",
+      "status": "pending"
+    },
+    {
+      "step": 3,
+      "name": "workspace-and-prod-doctor",
+      "status": "pending"
+    },
+    {
+      "step": 4,
+      "name": "composer-deps",
+      "status": "pending"
+    },
+    {
+      "step": 5,
+      "name": "deptrac-arch",
+      "status": "pending"
+    },
+    {
+      "step": 6,
+      "name": "phpstan-and-facts",
+      "status": "pending"
+    },
+    {
+      "step": 7,
+      "name": "contract-parity",
+      "status": "pending"
+    },
+    {
+      "step": 8,
+      "name": "unit-tests-100pct",
+      "status": "pending"
+    },
+    {
+      "step": 9,
+      "name": "db-template-and-rls",
+      "status": "pending"
+    },
+    {
+      "step": 10,
+      "name": "live-tests-100pct",
+      "status": "pending"
+    },
+    {
+      "step": 11,
+      "name": "compliance-and-security-suites",
+      "status": "pending"
+    },
+    {
+      "step": 12,
+      "name": "evidence-attest",
+      "status": "failed"
+    }
+  ],
+  "exit_code": 1,
+  "failed_step": 12
+}

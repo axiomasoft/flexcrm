@@ -1,0 +1,2238 @@
+{
+  "kind": "synthetic-contract-fixtures",
+  "phase": "F02",
+  "examples": [
+    {
+      "cards": [
+        {
+          "id": "F2.1",
+          "file": "phases/phase-02-collaboration/F2.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "messenger.discussions.resolve",
+      "owner": "messenger/Messenger",
+      "handler": "ResolveDiscussionAction",
+      "method": "POST",
+      "path": "/api/v1/discussions/resolve",
+      "request": {
+        "body": {
+          "subject": {
+            "type": "task",
+            "id": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "channelId": "00000000-0000-4000-8000-000000000002",
+          "mode": "readonly",
+          "capabilities": [
+            "read"
+          ],
+          "accessEpoch": 12,
+          "space": "entity_discussions"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "archived-project-has-no-write-capability",
+          "expected": {
+            "status": 200,
+            "excludedActions": "send"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.1",
+          "file": "phases/phase-02-collaboration/F2.1.md"
+        },
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "postMessage",
+      "owner": "messenger/Messenger",
+      "handler": "MessageController@store",
+      "method": "POST",
+      "path": "/api/v1/comms/channels/{channel}/messages",
+      "request": {
+        "body": {
+          "body": "Проверить расчёт",
+          "client_message_id": "client-42"
+        },
+        "pathParams": {
+          "channel": "00000000-0000-7000-8000-000000000010"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "id": "00000000-0000-7000-8000-000000000011",
+            "channel_id": "00000000-0000-7000-8000-000000000010",
+            "client_message_id": "client-42",
+            "body": "Проверить расчёт",
+            "position": 42,
+            "attachments": []
+          }
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "same-client-id-different-valid-body",
+          "requestChange": {
+            "body": {
+              "client_message_id": "client-42",
+              "body": "Повтор с изменённым текстом"
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "member-revoked-before-send",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "reply-target-in-another-channel",
+          "expected": {
+            "status": 404,
+            "messageWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.messages.edit",
+      "owner": "messenger/Messenger",
+      "handler": "EditChannelMessageAction",
+      "method": "PATCH",
+      "path": "/api/v1/comms/messages/{message}",
+      "request": {
+        "body": {
+          "body": "Уточнил срок",
+          "expectedVersion": 1
+        },
+        "headers": {
+          "Idempotency-Key": "8a77c61f-0fc6-5403-b171-471b67485061"
+        },
+        "pathParams": {
+          "message": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "body": "Уточнил срок",
+            "version": 2
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "8a77c61f-0fc6-5403-b171-471b67485061"
+            },
+            "body": {
+              "body": "Уточнил срок · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "7e0e2dc1-55b8-5132-83e4-94119a074fb6"
+            }
+          }
+        },
+        {
+          "scenario": "message-already-removed",
+          "expected": {
+            "status": 409,
+            "messageWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.messages.remove",
+      "owner": "messenger/Messenger",
+      "handler": "RemoveChannelMessageAction",
+      "method": "DELETE",
+      "path": "/api/v1/comms/messages/{message}",
+      "request": {
+        "body": {
+          "expectedVersion": 2,
+          "reason": "Удаление сообщения автором"
+        },
+        "headers": {
+          "Idempotency-Key": "2427feac-f83b-5afb-9282-22262e443f15"
+        },
+        "pathParams": {
+          "message": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "2427feac-f83b-5afb-9282-22262e443f15"
+            },
+            "body": {
+              "reason": "Удаление сообщения автором · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "be9a3b51-42ec-5315-911c-7a5d543f6f3d"
+            }
+          }
+        },
+        {
+          "scenario": "member-is-neither-author-nor-moderator",
+          "expected": {
+            "status": 403,
+            "messageWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.channels.change_membership",
+      "owner": "messenger/Messenger",
+      "handler": "ChangeChannelMembershipAction",
+      "method": "POST",
+      "path": "/api/v1/comms/channels/{channel}/membership",
+      "request": {
+        "body": {
+          "userId": "00000000-0000-4000-8000-000000000001",
+          "action": "invite",
+          "expectedVersion": 3
+        },
+        "headers": {
+          "Idempotency-Key": "48dc1b18-fc95-54d8-8f77-eb6787673721"
+        },
+        "pathParams": {
+          "channel": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "version": 4,
+          "state": "invited"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "48dc1b18-fc95-54d8-8f77-eb6787673721"
+            },
+            "body": {
+              "expectedVersion": 4
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "e4ffc951-2a34-532c-bc0c-03d0ff55de8d"
+            }
+          }
+        },
+        {
+          "scenario": "member-attempts-self-promotion",
+          "expected": {
+            "status": 403,
+            "membershipWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.2",
+          "file": "phases/phase-02-collaboration/F2.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "projects.project.create",
+      "owner": "crm/Projects",
+      "handler": "CreateProjectAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/projects",
+      "request": {
+        "body": {
+          "name": "Подготовка",
+          "code": "PROJ-1",
+          "visibility": "private",
+          "memberRefs": [
+            "00000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "headers": {
+          "Idempotency-Key": "31e17462-9999-5c0e-8d2d-b180102104b2"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "name": "Подготовка",
+            "provisioning_state": "pending",
+            "id": "00000000-0000-7000-8000-000000000015"
+          }
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "31e17462-9999-5c0e-8d2d-b180102104b2"
+            },
+            "body": {
+              "name": "Подготовка · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "licensed-feature-is-disabled",
+          "expected": {
+            "status": 403,
+            "provisioningIntentCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.2",
+          "file": "phases/phase-02-collaboration/F2.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "projects.project.get",
+      "owner": "crm/Projects",
+      "handler": "GetTaskProjectQuery + ProjectWorkspaceAction",
+      "method": "GET",
+      "path": "/api/v1/tasks/projects/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "provisioning_state": "ready",
+            "capabilities": [
+              "tasks",
+              "files"
+            ]
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "hidden-project-membership-fields-suppressed",
+          "expected": {
+            "status": 200,
+            "excludedFields": "memberRefs"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.2",
+          "file": "phases/phase-02-collaboration/F2.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "projects.project.update",
+      "owner": "crm/Projects",
+      "handler": "UpdateTaskProjectAction",
+      "method": "PATCH",
+      "path": "/api/v1/tasks/projects/{id}",
+      "request": {
+        "body": {
+          "status": "archived",
+          "expectedVersion": 3
+        },
+        "headers": {
+          "Idempotency-Key": "0e790479-211e-5b33-9b41-c3557305153c"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "0e790479-211e-5b33-9b41-c3557305153c"
+            },
+            "body": {
+              "expectedVersion": 4
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 2
+            },
+            "headers": {
+              "Idempotency-Key": "33cb3fc4-cee9-5250-b552-807253a6352c"
+            }
+          }
+        },
+        {
+          "scenario": "archive-and-invite-race-closes-new-writes",
+          "expected": {
+            "status": 409,
+            "membershipWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "project-fence-awaits-owner-receipt",
+          "fixtureSetup": "Сужение права принято. Подтверждение Files или Messenger не успело к дедлайну; прежний K сохранён.",
+          "expected": {
+            "status": 503,
+            "headers": {
+              "Retry-After": "1"
+            },
+            "operationState": "uncertain",
+            "newWritesAllowed": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.2",
+          "file": "phases/phase-02-collaboration/F2.2.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "projects.project.change_membership",
+      "owner": "crm/Projects",
+      "handler": "ChangeProjectMembershipAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/projects/{id}/members",
+      "request": {
+        "body": {
+          "userId": "00000000-0000-4000-8000-000000000001",
+          "role": "guest",
+          "action": "add",
+          "expectedVersion": 5
+        },
+        "headers": {
+          "Idempotency-Key": "474351e3-1770-504b-84a0-010f2883fffe"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "role": "guest",
+          "version": 6
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "474351e3-1770-504b-84a0-010f2883fffe"
+            },
+            "body": {
+              "expectedVersion": 6
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 4
+            },
+            "headers": {
+              "Idempotency-Key": "c223d677-776a-5755-be26-34452d0f25e1"
+            }
+          }
+        },
+        {
+          "scenario": "new-invite-to-archived-project",
+          "expected": {
+            "status": 409,
+            "membershipWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "project-fence-awaits-owner-receipt",
+          "fixtureSetup": "Участник с role guest сейчас состоит в проекте. Отзыв принят; подтверждение Files или Messenger не успело к дедлайну. Повторять отзыв с тем же K.",
+          "expected": {
+            "status": 503,
+            "headers": {
+              "Retry-After": "1"
+            },
+            "operationState": "uncertain",
+            "newWritesAllowed": false
+          },
+          "requestChange": {
+            "body": {
+              "action": "remove"
+            },
+            "headers": {
+              "Idempotency-Key": "00000000-0000-7000-8000-000000000077"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.3",
+          "file": "phases/phase-02-collaboration/F2.3.md"
+        },
+        {
+          "id": "F5.6",
+          "file": "phases/phase-05-views/F5.6.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "tasks.task.create_from_source",
+      "owner": "crm/Tasks",
+      "handler": "CreateTaskFromSourceAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/tasks/from-source",
+      "request": {
+        "body": {
+          "source": {
+            "kind": "message",
+            "space": "messenger",
+            "channelId": "00000000-0000-7000-8000-000000000010",
+            "messageId": "00000000-0000-7000-8000-000000000011"
+          },
+          "title": "Расчёт",
+          "assigneeId": "00000000-0000-4000-8000-000000000001",
+          "requiresAcceptance": true
+        },
+        "headers": {
+          "Idempotency-Key": "39ac0da8-6f8d-54f7-9428-d7395172b0c0"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "version": 1,
+          "origin": {
+            "kind": "message",
+            "space": "messenger"
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "39ac0da8-6f8d-54f7-9428-d7395172b0c0"
+            },
+            "body": {
+              "title": "Расчёт · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "source-message-revoked-after-preview",
+          "expected": {
+            "status": 404,
+            "taskWrites": 0
+          }
+        }
+      ],
+      "variants": [
+        {
+          "name": "confirmed-canvas-shape",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "00000000-0000-7000-8000-000000000077"
+            },
+            "body": {
+              "source": {
+                "kind": "shape",
+                "nodeId": "00000000-0000-7000-8000-000000000013",
+                "shapeId": "00000000-0000-7000-8000-000000000014",
+                "sceneVersion": 11
+              }
+            }
+          },
+          "expected": {
+            "status": 201,
+            "body": {
+              "id": "00000000-0000-7000-8000-000000000078",
+              "version": 1,
+              "origin": {
+                "kind": "shape"
+              }
+            }
+          },
+          "negativeExamples": [
+            {
+              "scenario": "shape-deleted-in-confirmed-scene",
+              "expected": {
+                "status": 404,
+                "taskWrites": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.4",
+          "file": "phases/phase-02-collaboration/F2.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "tasks.task.get",
+      "owner": "crm/Tasks",
+      "handler": "GetTaskQuery",
+      "method": "GET",
+      "path": "/api/v1/tasks/tasks/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "actions": [
+              "submit"
+            ],
+            "attemptsSummary": {
+              "count": 1
+            }
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "pinned-result-file-access-revoked",
+          "expected": {
+            "status": 200,
+            "excludedFields": "nodeName"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.4",
+          "file": "phases/phase-02-collaboration/F2.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "tasks.task.result_attempts",
+      "owner": "crm/Tasks",
+      "handler": "ListTaskResultAttemptsQuery",
+      "method": "GET",
+      "path": "/api/v1/tasks/{id}/result-attempts",
+      "request": {
+        "query": {
+          "limit": 25
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "attemptNo": 2,
+              "reviewState": "pending",
+              "version": 6
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "result-attachment-cannot-be-resolved",
+          "expected": {
+            "status": 200,
+            "excludedFields": "previewUrl"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.4",
+          "file": "phases/phase-02-collaboration/F2.4.md"
+        },
+        {
+          "id": "F3.4",
+          "file": "phases/phase-03-office/F3.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "tasks.task.submit",
+      "owner": "crm/Tasks",
+      "handler": "SubmitTaskAction + RecordTaskResultAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/{id}/submit",
+      "request": {
+        "body": {
+          "version": 5,
+          "result": {
+            "text": "Расчёт подготовлен"
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "62936ec8-959c-5551-97d7-d384b0c4d897"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "attemptNo": 2,
+            "reviewState": "pending",
+            "version": 6
+          }
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "62936ec8-959c-5551-97d7-d384b0c4d897"
+            },
+            "body": {
+              "version": 6
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние version по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "version": 4
+            },
+            "headers": {
+              "Idempotency-Key": "a04ddd56-aa54-5b83-a39f-67b50bbc5e3c"
+            }
+          }
+        },
+        {
+          "scenario": "multiple-result-variants-supplied",
+          "expected": {
+            "status": 422,
+            "attemptWrites": 0
+          }
+        },
+        {
+          "scenario": "pinned-result-revision-is-not-clean",
+          "expected": {
+            "status": 422,
+            "attemptWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ],
+      "variants": [
+        {
+          "name": "submit-pinned-file-revision",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "00000000-0000-7000-8000-000000000079"
+            },
+            "body": {
+              "result": {
+                "refs": [
+                  {
+                    "nodeId": "00000000-0000-7000-8000-000000000013",
+                    "revisionKind": "file",
+                    "revisionId": "00000000-0000-7000-8000-000000000024"
+                  }
+                ]
+              }
+            }
+          },
+          "expected": {
+            "status": 200,
+            "body": {
+              "data": {
+                "attemptNo": 2,
+                "reviewState": "pending",
+                "version": 6
+              }
+            }
+          },
+          "negativeExamples": [
+            {
+              "scenario": "requested-revision-is-not-clean",
+              "expected": {
+                "status": 422,
+                "attemptWrites": 0,
+                "resultFileWrites": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.4",
+          "file": "phases/phase-02-collaboration/F2.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "tasks.task.accept",
+      "owner": "crm/Tasks",
+      "handler": "AcceptTaskAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/{id}/accept",
+      "request": {
+        "body": {
+          "version": 6,
+          "attemptNo": 2
+        },
+        "headers": {
+          "Idempotency-Key": "e0c0438b-e0af-5d17-953f-0b5c3278bb08"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "attemptNo": 2,
+            "version": 7,
+            "reviewState": "accepted"
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "e0c0438b-e0af-5d17-953f-0b5c3278bb08"
+            },
+            "body": {
+              "version": 7
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние version по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "version": 5
+            },
+            "headers": {
+              "Idempotency-Key": "66c21cb0-0255-50e5-8e1b-23828d1583fb"
+            }
+          }
+        },
+        {
+          "scenario": "requested-attempt-is-no-longer-pending",
+          "expected": {
+            "status": 409,
+            "decisionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.4",
+          "file": "phases/phase-02-collaboration/F2.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "tasks.task.reject",
+      "owner": "crm/Tasks",
+      "handler": "RejectTaskAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/{id}/reject",
+      "request": {
+        "body": {
+          "version": 6,
+          "rejectReason": "Уточнить состав",
+          "attemptNo": 2
+        },
+        "headers": {
+          "Idempotency-Key": "0e27e941-f074-53f1-a837-c832eecc9e57"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "attemptNo": 2,
+            "version": 7,
+            "reviewState": "rejected"
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "0e27e941-f074-53f1-a837-c832eecc9e57"
+            },
+            "body": {
+              "version": 7
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние version по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "version": 5
+            },
+            "headers": {
+              "Idempotency-Key": "8122d7ab-0c7b-5ba1-bb2f-a9234baa42d6"
+            }
+          }
+        },
+        {
+          "scenario": "reject-reason-required",
+          "expected": {
+            "status": 422,
+            "decisionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.4",
+          "file": "phases/phase-02-collaboration/F2.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "tasks.task.cancel",
+      "owner": "crm/Tasks",
+      "handler": "CancelTaskAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/{id}/cancel",
+      "request": {
+        "body": {
+          "version": 6,
+          "attemptNo": 2,
+          "confirmCancelPending": true
+        },
+        "headers": {
+          "Idempotency-Key": "a5a42b92-4ab4-560b-ab51-9971e015c4f5"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "attemptNo": 2,
+            "reviewState": "cancelled",
+            "version": 7
+          }
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "a5a42b92-4ab4-560b-ab51-9971e015c4f5"
+            },
+            "body": {
+              "version": 7
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние version по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "version": 5
+            },
+            "headers": {
+              "Idempotency-Key": "163bd685-10e5-5de5-a81d-cc7468b51461"
+            }
+          }
+        },
+        {
+          "scenario": "pending-attempt-without-explicit-confirmation",
+          "expected": {
+            "status": 409,
+            "attemptWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.1",
+          "file": "phases/phase-02-collaboration/F2.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "messenger.discussions.resolve_status",
+      "owner": "messenger/Messenger",
+      "handler": "ReadDiscussionResolveStatusQuery",
+      "method": "GET",
+      "path": "/api/v1/discussions/resolve-status/{operationId}",
+      "request": {
+        "pathParams": {
+          "operationId": "00000000-0000-7000-8000-000000000013"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "mode": "write",
+          "space": "entity_discussions",
+          "channelId": "00000000-0000-7000-8000-000000000010",
+          "accessEpoch": 12,
+          "capabilities": [
+            "read",
+            "write"
+          ]
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "subject-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "operation-owned-by-another-actor",
+          "expected": {
+            "status": 404,
+            "exposesChannel": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.1",
+          "file": "phases/phase-02-collaboration/F2.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.messages.lookup_send",
+      "owner": "messenger/Messenger",
+      "handler": "ReadChannelSendOutcomeQuery",
+      "method": "GET",
+      "path": "/api/v1/comms/channels/{channel}/messages/by-client-id",
+      "request": {
+        "pathParams": {
+          "channel": "00000000-0000-7000-8000-000000000010"
+        },
+        "query": {
+          "client_message_id": "client-42"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-7000-8000-000000000011",
+            "channel_id": "00000000-0000-7000-8000-000000000010",
+            "client_message_id": "client-42",
+            "body": "Проверить расчёт",
+            "position": 42,
+            "attachments": []
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "lookup-another-sender-key",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "channel-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "lookup-cannot-find-uncommitted-send",
+          "expected": {
+            "status": 404,
+            "messageWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.1",
+          "file": "phases/phase-02-collaboration/F2.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "discussions.messages.lookup_send",
+      "owner": "messenger/Messenger",
+      "handler": "ReadChannelSendOutcomeQuery",
+      "method": "GET",
+      "path": "/api/v1/discussions/{entityType}/{entityId}/messages/by-client-id",
+      "request": {
+        "pathParams": {
+          "entityType": "task",
+          "entityId": "00000000-0000-7000-8000-000000000012"
+        },
+        "query": {
+          "client_message_id": "00000000-0000-7000-8000-000000000016"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-7000-8000-000000000011",
+            "channel_id": "00000000-0000-7000-8000-000000000010",
+            "client_message_id": "00000000-0000-7000-8000-000000000016",
+            "body": "Проверить расчёт",
+            "position": 42,
+            "attachments": []
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "lookup-another-sender-key",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "subject-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "wrong-subject-for-existing-client-message-id",
+          "expected": {
+            "status": 404,
+            "exposesMessage": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.messages.search",
+      "owner": "messenger/Messenger",
+      "handler": "SearchChannelMessagesQuery",
+      "method": "GET",
+      "path": "/api/v1/comms/channels/{channel}/search",
+      "request": {
+        "pathParams": {
+          "channel": "00000000-0000-7000-8000-000000000010"
+        },
+        "query": {
+          "q": "расчёт"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "00000000-0000-7000-8000-000000000011",
+              "channel_id": "00000000-0000-7000-8000-000000000010",
+              "client_message_id": "client-42",
+              "body": "Проверить расчёт",
+              "position": 42,
+              "attachments": []
+            }
+          ],
+          "next_cursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "channel-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "message-filtering-precedes-pagination",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.channels.members",
+      "owner": "messenger/Messenger",
+      "handler": "ListChannelMembersQuery",
+      "method": "GET",
+      "path": "/api/v1/comms/channels/{channel}/members",
+      "request": {
+        "pathParams": {
+          "channel": "00000000-0000-7000-8000-000000000010"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "00000000-0000-7000-8000-000000000014",
+              "role": "member"
+            }
+          ],
+          "next_cursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "channel-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "closed-member-fields-excluded",
+          "expected": {
+            "status": 200,
+            "excludedFields": "email"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.messages.set_reaction",
+      "owner": "messenger/Messenger",
+      "handler": "SetChannelMessageReactionAction",
+      "method": "PUT",
+      "path": "/api/v1/comms/messages/{message}/reactions/self",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "1e372010-f9c7-52b8-bade-e4e128cc2a89"
+        },
+        "pathParams": {
+          "message": "00000000-0000-7000-8000-000000000011"
+        },
+        "body": {
+          "emoji": "👍",
+          "present": true
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "channel-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "1e372010-f9c7-52b8-bade-e4e128cc2a89"
+            }
+          }
+        },
+        {
+          "scenario": "emoji-value-exceeds-limit",
+          "expected": {
+            "status": 422,
+            "reactionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "discussions.messages.set_reaction",
+      "owner": "messenger/Messenger",
+      "handler": "SetChannelMessageReactionAction",
+      "method": "PUT",
+      "path": "/api/v1/discussions/{entityType}/{entityId}/messages/{message}/reactions/self",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "82c7ee5e-bd72-5e15-acc1-3abdfdb2e424"
+        },
+        "pathParams": {
+          "entityType": "task",
+          "entityId": "00000000-0000-7000-8000-000000000012",
+          "message": "00000000-0000-7000-8000-000000000011"
+        },
+        "body": {
+          "emoji": "👍",
+          "present": true
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "message-from-another-discussion",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "reaction-on-removed-message",
+          "expected": {
+            "status": 404,
+            "reactionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "82c7ee5e-bd72-5e15-acc1-3abdfdb2e424"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "discussions.messages.edit",
+      "owner": "messenger/Messenger",
+      "handler": "EditChannelMessageAction",
+      "method": "PATCH",
+      "path": "/api/v1/discussions/{entityType}/{entityId}/messages/{message}",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "35e93432-c289-5ae9-a40f-4b5dff3338b5"
+        },
+        "pathParams": {
+          "entityType": "task",
+          "entityId": "00000000-0000-7000-8000-000000000012",
+          "message": "00000000-0000-7000-8000-000000000011"
+        },
+        "body": {
+          "expectedVersion": 1,
+          "body": "Уточнил срок"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-7000-8000-000000000011",
+            "channel_id": "00000000-0000-7000-8000-000000000010",
+            "client_message_id": "client-42",
+            "body": "Уточнил срок",
+            "position": 42,
+            "attachments": [],
+            "version": 2
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "stale-message-version",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "db22138f-4f82-586c-acf9-241667f29eae"
+            }
+          }
+        },
+        {
+          "scenario": "message-from-another-discussion",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "author-edit-after-read-access-revoked",
+          "expected": {
+            "status": 404,
+            "messageWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "35e93432-c289-5ae9-a40f-4b5dff3338b5"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "discussions.messages.remove",
+      "owner": "messenger/Messenger",
+      "handler": "RemoveChannelMessageAction",
+      "method": "DELETE",
+      "path": "/api/v1/discussions/{entityType}/{entityId}/messages/{message}",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "111ae3f1-8b4a-53f2-b878-1ad7d6dc17c0"
+        },
+        "pathParams": {
+          "entityType": "task",
+          "entityId": "00000000-0000-7000-8000-000000000012",
+          "message": "00000000-0000-7000-8000-000000000011"
+        },
+        "body": {
+          "expectedVersion": 2
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "message-from-another-discussion",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "wrong-subject-for-visible-message-id",
+          "expected": {
+            "status": 404,
+            "messageWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "111ae3f1-8b4a-53f2-b878-1ad7d6dc17c0"
+            }
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 1
+            },
+            "headers": {
+              "Idempotency-Key": "1acb73d1-9620-5bb5-abde-53c1a3decac8"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.5",
+          "file": "phases/phase-02-collaboration/F2.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "discussions.messages.mark_read",
+      "owner": "messenger/Messenger",
+      "handler": "MarkChannelReadAction",
+      "method": "PUT",
+      "path": "/api/v1/discussions/{entityType}/{entityId}/watermark",
+      "request": {
+        "pathParams": {
+          "entityType": "task",
+          "entityId": "00000000-0000-7000-8000-000000000012"
+        },
+        "body": {
+          "message_id": "00000000-0000-7000-8000-000000000011"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "message-from-another-discussion",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "older-watermark-does-not-regress",
+          "expected": {
+            "status": 204,
+            "watermarkRegressions": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.3",
+          "file": "phases/phase-02-collaboration/F2.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "tasks.task.read_source",
+      "owner": "crm/Tasks",
+      "handler": "ReadTaskSourceQuery",
+      "method": "GET",
+      "path": "/api/v1/tasks/tasks/{id}/source",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000012"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "available",
+          "source": {
+            "kind": "message",
+            "space": "messenger",
+            "channelId": "00000000-0000-7000-8000-000000000010",
+            "messageId": "00000000-0000-7000-8000-000000000011"
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "task-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "source-owner-revoked-message-and-content",
+          "expected": {
+            "status": 200,
+            "excludedFields": "body"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.3",
+          "file": "phases/phase-02-collaboration/F2.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "comms.messages.task_links",
+      "owner": "messenger/Messenger",
+      "handler": "ListMessageTaskLinksQuery",
+      "method": "GET",
+      "path": "/api/v1/comms/channels/{channel}/messages/{message}/task-links",
+      "request": {
+        "pathParams": {
+          "channel": "00000000-0000-7000-8000-000000000010",
+          "message": "00000000-0000-7000-8000-000000000011"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "taskId": "00000000-0000-7000-8000-000000000012"
+            }
+          ],
+          "next_cursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "message-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "source-visible-but-linked-task-hidden",
+          "expected": {
+            "status": 200,
+            "excludedFields": "title"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.3",
+          "file": "phases/phase-02-collaboration/F2.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "discussions.messages.task_links",
+      "owner": "messenger/Messenger",
+      "handler": "ListMessageTaskLinksQuery",
+      "method": "GET",
+      "path": "/api/v1/discussions/{entityType}/{entityId}/messages/{message}/task-links",
+      "request": {
+        "pathParams": {
+          "entityType": "task",
+          "entityId": "00000000-0000-7000-8000-000000000017",
+          "message": "00000000-0000-7000-8000-000000000011"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "taskId": "00000000-0000-7000-8000-000000000012"
+            }
+          ],
+          "next_cursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "discussion-access-revoked",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "source-visible-but-linked-task-hidden",
+          "expected": {
+            "status": 200,
+            "excludedFields": "title"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.1",
+          "file": "phases/phase-02-collaboration/F2.1.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "postEntityComment",
+      "owner": "messenger/Messenger",
+      "handler": "EntityDiscussionRoutes",
+      "method": "POST",
+      "path": "/api/v1/discussions/{entityType}/{entityId}/messages",
+      "request": {
+        "pathParams": {
+          "entityType": "task",
+          "entityId": "00000000-0000-7000-8000-000000000010"
+        },
+        "body": {
+          "body": "Ответ в обсуждении",
+          "client_message_id": "00000000-0000-7000-8000-000000000011",
+          "reply_to_id": "00000000-0000-7000-8000-000000000012"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "00000000-0000-7000-8000-000000000013",
+          "body": "Ответ в обсуждении",
+          "client_message_id": "00000000-0000-7000-8000-000000000011",
+          "reply_to_id": "00000000-0000-7000-8000-000000000012"
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "reply-target-in-another-discussion",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-client-id-different-valid-body",
+          "expected": {
+            "status": 409
+          },
+          "requestChange": {
+            "body": {
+              "client_message_id": "00000000-0000-7000-8000-000000000011",
+              "body": "Повтор с изменённым текстом"
+            }
+          }
+        },
+        {
+          "scenario": "reply-to-deleted-message",
+          "expected": {
+            "status": 404,
+            "messageWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.2",
+          "file": "phases/phase-02-collaboration/F2.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "projects.project.list",
+      "owner": "crm/Projects",
+      "handler": "ListTaskProjectsQuery",
+      "method": "GET",
+      "path": "/api/v1/tasks/projects",
+      "request": {
+        "query": {
+          "after": "00000000-0000-7000-8000-000000000014"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-project-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "archived-project-outside-scope-excluded",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F2.2",
+          "file": "phases/phase-02-collaboration/F2.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "projects.project.delete",
+      "owner": "crm/Projects",
+      "handler": "DeleteProjectAction",
+      "method": "DELETE",
+      "path": "/api/v1/tasks/projects/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000015"
+        },
+        "headers": {
+          "Idempotency-Key": "00000000-0000-7000-8000-000000000016"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "project-outside-tenant-scope",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "project-access-revoked-before-delete",
+          "expected": {
+            "status": 404,
+            "projectWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409
+          },
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "00000000-0000-7000-8000-000000000016"
+            },
+            "pathParams": {
+              "id": "00000000-0000-7000-8000-000000000075"
+            }
+          }
+        },
+        {
+          "scenario": "project-fence-awaits-owner-receipt",
+          "fixtureSetup": "Сужение права принято. Подтверждение Files или Messenger не успело к дедлайну; прежний K сохранён.",
+          "expected": {
+            "status": 503,
+            "headers": {
+              "Retry-After": "1"
+            },
+            "operationState": "uncertain",
+            "newWritesAllowed": false
+          }
+        }
+      ],
+      "replayExample": {
+        "expected": {
+          "status": 204,
+          "deletionEffects": 1
+        }
+      }
+    }
+  ]
+}

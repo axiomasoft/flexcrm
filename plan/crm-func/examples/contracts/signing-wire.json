@@ -1,0 +1,149 @@
+{
+  "kind": "synthetic-cross-cell-fixtures",
+  "examples": [
+    {
+      "card": "F9.1",
+      "operationId": "workflows.signing.safe_access.check_batch",
+      "method": "POST",
+      "path": "/internal/v1/processes/signing/safe-access/check-batch",
+      "callerFixture": "files-with-fresh-delegated-access",
+      "payload": {
+        "action": "read",
+        "checks": [
+          {
+            "checkRef": "visible-source",
+            "sourceRef": {
+              "nodeId": "00000000-0000-7000-8000-000000000013",
+              "revisionKind": "file",
+              "revisionId": "00000000-0000-7000-8000-000000000024"
+            },
+            "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+            "envelopeRef": "00000000-0000-7000-8000-000000000020",
+            "partyId": "00000000-0000-7000-8000-000000000023"
+          },
+          {
+            "checkRef": "closed-source",
+            "sourceRef": {
+              "nodeId": "00000000-0000-7000-8000-000000000027",
+              "revisionKind": "document",
+              "revisionId": "00000000-0000-7000-8000-000000000028"
+            },
+            "sourceDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "envelopeRef": "00000000-0000-7000-8000-000000000026"
+          }
+        ]
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "checks": [
+            {
+              "checkRef": "visible-source",
+              "allowed": true
+            },
+            {
+              "checkRef": "closed-source",
+              "allowed": false
+            }
+          ]
+        }
+      },
+      "negativeCases": [
+        {
+          "scenario": "fresh-proof-after-revoking-party-access",
+          "expected": {
+            "status": 200,
+            "body": {
+              "checks": [
+                {
+                  "checkRef": "visible-source",
+                  "allowed": false
+                },
+                {
+                  "checkRef": "closed-source",
+                  "allowed": false
+                }
+              ]
+            },
+            "previouslyIssuedDownloadGrant": 404
+          }
+        },
+        {
+          "scenario": "wrong-caller",
+          "expected": {
+            "status": 403
+          }
+        }
+      ],
+      "verifyVariant": {
+        "payload": {
+          "action": "verify",
+          "checks": [
+            {
+              "checkRef": "visible-source",
+              "sourceRef": {
+                "nodeId": "00000000-0000-7000-8000-000000000013",
+                "revisionKind": "file",
+                "revisionId": "00000000-0000-7000-8000-000000000024"
+              },
+              "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+              "envelopeRef": "00000000-0000-7000-8000-000000000020",
+              "partyId": "00000000-0000-7000-8000-000000000023"
+            }
+          ]
+        },
+        "consumer": "files.signing.evidence.read",
+        "expected": {
+          "allowed": 200,
+          "denied": 404,
+          "unavailable": 503,
+          "disclosedOnFailure": []
+        }
+      }
+    },
+    {
+      "card": "F9.4",
+      "operationId": "workflows.signing.simulator.receipts",
+      "method": "POST",
+      "path": "/internal/v1/processes/signing/simulator/receipts",
+      "callerFixture": "configured-signing-simulator-principal",
+      "payload": {
+        "receiptRef": "00000000-0000-7000-8000-000000000022",
+        "attemptRef": "00000000-0000-7000-8000-000000000021",
+        "status": "succeeded",
+        "profileVersion": 3,
+        "occurredAt": "2026-12-17T10:14:00+04:00",
+        "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+        "artifactRef": {
+          "nodeId": "00000000-0000-7000-8000-000000000045",
+          "revisionId": "00000000-0000-7000-8000-000000000046"
+        },
+        "artifactDigest": "c5098787f6fb0e41fa07c1bef5982eaf681fb4d330be47bf936930279f542ce7"
+      },
+      "expected": {
+        "status": 202,
+        "sameReceiptReplay": "same-outcome",
+        "partyWritesBeforeFilesEvidence": 0
+      },
+      "negativeCases": [
+        {
+          "scenario": "same-receipt-different-canonical-input",
+          "payloadChange": {
+            "artifactDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          },
+          "expected": {
+            "status": 409,
+            "partyWrites": 0
+          }
+        },
+        {
+          "scenario": "wrong-simulator-principal",
+          "expected": {
+            "status": 403,
+            "partyWrites": 0
+          }
+        }
+      ]
+    }
+  ]
+}

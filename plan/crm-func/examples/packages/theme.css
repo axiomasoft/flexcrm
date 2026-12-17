@@ -1,0 +1,48 @@
+.fx-office {
+  --office-bg-fallback: #f8fafc;
+  --office-surface-fallback: #fff;
+  --office-text-fallback: #1f2937;
+  --office-muted-fallback: #475569;
+  --office-border-fallback: #e2e8f0;
+  --office-accent-fallback: #2563eb;
+  --office-action-text-fallback: #fff;
+  --office-danger-fallback: #b91c1c;
+}
+
+.fx-office[data-office-theme="dark"] {
+  --office-bg-fallback: #0f172a;
+  --office-surface-fallback: #1e293b;
+  --office-text-fallback: #f1f5f9;
+  --office-muted-fallback: #cbd5e1;
+  --office-border-fallback: #475569;
+  --office-accent-fallback: #93c5fd;
+  --office-action-text-fallback: #0f172a;
+  --office-danger-fallback: #fca5a5;
+}
+
+@layer chatom.overrides {
+  .fx-office .chatom {
+    --chatom-color-bg: var(--color-bg-subtle, var(--office-bg-fallback));
+    --chatom-color-surface: var(--color-bg-elevated, var(--office-surface-fallback));
+    --chatom-color-text: var(--color-text, var(--office-text-fallback));
+    --chatom-color-text-muted: var(--color-text-muted, var(--office-muted-fallback));
+    --chatom-color-border: var(--color-border, var(--office-border-fallback));
+    --chatom-color-primary: var(--color-action-primary, var(--office-accent-fallback));
+    --chatom-color-focus-ring: var(--color-action-primary, var(--office-accent-fallback));
+    --chatom-bubble-own-bg: var(--color-action-primary, var(--office-accent-fallback));
+    --chatom-bubble-own-text: var(--color-text-on-accent, var(--office-action-text-fallback));
+  }
+}
+
+.fx-office[data-vaulter-theme] {
+  --vaulter-surface: var(--color-bg-elevated, var(--office-surface-fallback));
+  --vaulter-text: var(--color-text, var(--office-text-fallback));
+  --vaulter-muted: var(--color-text-muted, var(--office-muted-fallback));
+  --vaulter-border: var(--color-border, var(--office-border-fallback));
+  --vaulter-accent: var(--color-action-primary, var(--office-accent-fallback));
+  --vaulter-selected: color-mix(in srgb, var(--vaulter-accent) 10%, var(--vaulter-surface));
+  --vaulter-danger: var(--color-text-danger, var(--office-danger-fallback));
+  --vaulter-radius: 12px;
+  --vaulter-row-height: 44px;
+  --vaulter-tile-min: 180px;
+}

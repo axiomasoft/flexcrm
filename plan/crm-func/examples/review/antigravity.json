@@ -1,0 +1,1900 @@
+{
+  "revision": "4694c8897bc653f048c2502b7de242e9959b7d96",
+  "model": "gemini-4-neon-xhigh",
+  "effort": "xhigh",
+  "invocation_example": "agy --model gemini-4-neon-xhigh --effort xhigh --disable-slash-commands --print-timeout 540s --print <inline-topic-and-files>",
+  "scope": "Исследование в нескольких редакциях, с разным временем ожидания команды. SHA-256 относится к переданному содержимому. Наличие ответа по теме не доказывает проверку каждой строки, применение правок или выполнение тестов. Результаты и разбор в REVIEW.md. Учитываются вызовы с сохранёнными метаданными.",
+  "completed_topics": 83,
+  "unique_paths": 247,
+  "unique_current_digests": 89,
+  "markdown_paths_included": 153,
+  "markdown_paths_omitted": [
+    "REVIEW.md",
+    "examples/records/F01.md",
+    "examples/records/F02.md",
+    "examples/records/F03.md",
+    "examples/records/F04.md",
+    "examples/records/F05.md",
+    "examples/records/F06.md",
+    "examples/records/F07.md",
+    "examples/records/F08.md",
+    "examples/records/F09.md",
+    "examples/records/migrations.md"
+  ],
+  "supplied_cards_named_in_reply": {
+    "F0.1": [
+      "cards-00",
+      "early-v2"
+    ],
+    "F0.2": [
+      "cards-00",
+      "early-v2"
+    ],
+    "F0.3": [
+      "cards-00",
+      "early-v2"
+    ],
+    "F1.1": [
+      "cards-01",
+      "early-v2"
+    ],
+    "F1.2": [
+      "cards-01"
+    ],
+    "F1.3": [
+      "cards-01"
+    ],
+    "F1.4": [
+      "cards-01"
+    ],
+    "F1.5": [
+      "cards-01",
+      "pkg-recheck"
+    ],
+    "F1.6": [
+      "cards-01",
+      "tenant-final-cards"
+    ],
+    "F1.7": [
+      "cards-01",
+      "early-v2",
+      "neon-workspace-conclusion",
+      "tenant-final-cards"
+    ],
+    "F1.8": [
+      "cards-01"
+    ],
+    "F1.9": [
+      "cards-01"
+    ],
+    "F1.10": [
+      "cards-01",
+      "early-v2",
+      "recovery-v3-a"
+    ],
+    "F2.1": [
+      "cards-02",
+      "pkg-recheck"
+    ],
+    "F2.2": [
+      "cards-02",
+      "early-v2",
+      "edge-calls",
+      "project-final"
+    ],
+    "F2.3": [
+      "cards-02",
+      "early-v2"
+    ],
+    "F2.4": [
+      "cards-02"
+    ],
+    "F2.5": [
+      "cards-02",
+      "early-v2",
+      "edge-calls"
+    ],
+    "F3.1": [
+      "cards-03"
+    ],
+    "F3.2": [
+      "cards-03"
+    ],
+    "F3.3": [
+      "cards-03"
+    ],
+    "F3.4": [
+      "cards-03",
+      "office-v2",
+      "recovery-v3-a"
+    ],
+    "F3.5": [
+      "cards-03"
+    ],
+    "F3.6": [
+      "cards-03",
+      "office-v2",
+      "recovery-v3-b"
+    ],
+    "F4.1": [
+      "cards-04"
+    ],
+    "F4.2": [
+      "cards-04",
+      "office-v2"
+    ],
+    "F4.3": [
+      "cards-04",
+      "office-v2"
+    ],
+    "F5.1": [
+      "cards-05",
+      "edge-calls",
+      "office-v2",
+      "project-final",
+      "recovery-v3-b",
+      "scope-runner-correction",
+      "sockit-workspace-final"
+    ],
+    "F5.2": [
+      "cards-05",
+      "office-v2"
+    ],
+    "F5.3": [
+      "cards-05"
+    ],
+    "F5.4": [
+      "cards-05"
+    ],
+    "F5.5": [
+      "cards-05",
+      "office-v2"
+    ],
+    "F5.6": [
+      "cards-05",
+      "office-v2"
+    ],
+    "F6.1": [
+      "cards-06",
+      "commerce-v2-a"
+    ],
+    "F6.2": [
+      "cards-06"
+    ],
+    "F6.3": [
+      "cards-06"
+    ],
+    "F6.4": [
+      "cards-06"
+    ],
+    "F7.1": [
+      "cards-07"
+    ],
+    "F7.2": [
+      "cards-07"
+    ],
+    "F7.3": [
+      "cards-07",
+      "checkout-replay",
+      "commerce-v2-a",
+      "return-and-ack"
+    ],
+    "F7.4": [
+      "cards-07"
+    ],
+    "F7.5": [
+      "cards-07"
+    ],
+    "F7.6": [
+      "cards-07",
+      "commerce-v2-a"
+    ],
+    "F7.7": [
+      "cards-07"
+    ],
+    "F8.1": [
+      "cards-08"
+    ],
+    "F8.2": [
+      "cards-08",
+      "commerce-v2-a"
+    ],
+    "F8.3": [
+      "cards-08",
+      "checkout-replay",
+      "new-cards"
+    ],
+    "F8.4": [
+      "cards-08",
+      "checkout-replay",
+      "commerce-v2-a",
+      "return-and-ack"
+    ],
+    "F8.5": [
+      "cards-08"
+    ],
+    "F9.1": [
+      "cards-09",
+      "commerce-v2-b"
+    ],
+    "F9.2": [
+      "cards-09"
+    ],
+    "F9.3": [
+      "cards-09"
+    ],
+    "F9.4": [
+      "cards-09"
+    ],
+    "F9.5": [
+      "cards-09",
+      "commerce-v2-b",
+      "evidence-final",
+      "final-direct-evidence"
+    ],
+    "F9.6": [
+      "cards-09",
+      "commerce-v2-b"
+    ],
+    "F10.1": [
+      "cards-10",
+      "commerce-v2-b"
+    ],
+    "F10.2": [
+      "cards-10",
+      "commerce-v2-b"
+    ],
+    "F10.3": [
+      "cards-10",
+      "commerce-v2-b"
+    ],
+    "F7.8": [
+      "checkout-replay",
+      "new-cards",
+      "pkg-recheck"
+    ],
+    "F1.12": [
+      "neon-workspace-conclusion",
+      "scope-probes",
+      "tenant-final-cards",
+      "workspace-final-a",
+      "workspace-integrated",
+      "workspace-tests-final"
+    ],
+    "F1.11": [
+      "new-cards",
+      "recovery-v3-a"
+    ],
+    "F7.9": [
+      "new-cards",
+      "pkg-recheck"
+    ],
+    "F5.8": [
+      "scope-runner-correction",
+      "sockit-workspace-final"
+    ],
+    "F5.7": [
+      "sockit-workspace-final"
+    ]
+  },
+  "failed_attempts": [
+    {
+      "topic": "phase-00",
+      "files": {
+        "phases/phase-00-baseline/F0.1.md": "de2230cbebf1640072fad0394274f3b436f5b363b1c7770e453751eaa3ce1184",
+        "phases/phase-00-baseline/F0.2.md": "547c5481817903fcfe4e987bba493125b64889e4d71e7fa73690446bf86eb88f",
+        "phases/phase-00-baseline/F0.3.md": "bfef53f2f5d487d2c51016040801f6daa19c5157c620829ca67dc53a162715b6",
+        "phases/phase-00-baseline/PHASE.md": "e3f94b56c538aee15d362f85e9b929336c4baf52100a3b40e5d3972acb58a4b1",
+        "specs/trace/F00.md": "335d13630069e4d88c64ce9f25df6b5006513ce615f94b1519509819fbc08014"
+      },
+      "bytes": 30622,
+      "exit": 3,
+      "answer": 2458,
+      "seconds": 237
+    },
+    {
+      "topic": "phase-01",
+      "files": {
+        "phases/phase-01-foundation/F1.1.md": "329eb058d906b798bc09e3b5f0a4a4814f07229a0c9dd9cf6b9c4b7692f6c0a9",
+        "phases/phase-01-foundation/F1.10.md": "6666f49836d64bfdee738c2e234d6e5e21cd03dd7430fbcb5c300a70c494e9e9",
+        "phases/phase-01-foundation/F1.2.md": "30b7f115a579a03d5e9be57f7ecde858f75789d10c3b7cb641f192a1d7d21eeb",
+        "phases/phase-01-foundation/F1.3.md": "21e7257d395faddb0642804717918cce10b8823674a6f580a2c2c4f32ecea10a",
+        "phases/phase-01-foundation/F1.4.md": "3b00f4c7bdf776596173e98e8e7d72d338b708b01fbc7132df6b7a3d01986dc9",
+        "phases/phase-01-foundation/F1.5.md": "882e8ad43b35fffb299caf56c988ac0e303529079d4b6fd7282043288df826d6",
+        "phases/phase-01-foundation/F1.6.md": "215b71c62ff7074bd3a8305dfbd960a68b26fb635826230bce8f3dacd4097ef2",
+        "phases/phase-01-foundation/F1.7.md": "24b1d5ef5b6db1dd0bc0913e837615a2b12ebb18ca0d5a04e89bf6652db1537d",
+        "phases/phase-01-foundation/F1.8.md": "8f5cfc51fcd75eb7161dc80e3c1d0e5671423b1dfe4915dd8de2086e8c11f2ef",
+        "phases/phase-01-foundation/F1.9.md": "cbff51ed12d06d02769fc8b8d49088fa297abe8248174cc71fa4e0a25b18fd59",
+        "phases/phase-01-foundation/PHASE.md": "82c301f338c81fff38f1ca65b7e33404634d66be7ec83208b22b78127e581706",
+        "specs/trace/F01.md": "72a85b8dd6f62a42b0333037530a44ce393ea947316b9582f7054ea6990b1323"
+      },
+      "bytes": 116047,
+      "exit": 3,
+      "answer": 0,
+      "seconds": 237
+    }
+  ],
+  "reviews": [
+    {
+      "topic": "all-a",
+      "files": {
+        "READINESS.md": "a7cd37c0d0cd60c652145b25139d202b9b1a7a9e98d08d76d75eeccec9c9609d",
+        "README.md": "990058f2d177028b5818c7aba8b069606a5845e284e0c3cc8862f73c7282dcc4",
+        "TASK.md": "224d3a9098ed208cab76aa7c44c0add71b833df1f7443380f1c560a3772a1b9b",
+        "examples/README.md": "6991333bf71e5a6e0acb176fa8191f206c083266a27ac5af48c789d72ab6928c",
+        "phases/DAG.md": "3399e69e277496d078ca49e25374d1ec5c5c58a27b1e31ffdba63b3e469f7922"
+      },
+      "bytes": 113591,
+      "exit": 0,
+      "answer": 2365,
+      "seconds": 308,
+      "answer_sha256": "8ed302a1b3a9cefe6b1f2d98b2cb5e1240b159ec56f02f2bade2b40a1537cfae",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "all-b",
+      "files": {
+        "phases/README.md": "da143b7e92ba789097297546cd62c068c65fa84c290f69d9bced5ff734bfb771",
+        "specs/DECISIONS.md": "3f15aa14e5bfce0979a26afef3fdb655c9637b4ec075f51f5d9c751d7a5cc8b8",
+        "specs/README.md": "e78b30401ec86e7b70141dffa3db3df0404f7e585bd378ac6f9f93f7eb75d90d",
+        "specs/S00-baseline.md": "431ffae71fd9d10b957021842a1fddd00577bbe147912d94e11bfdbecfe12c87",
+        "specs/S05-access.md": "44a4a236b7298bd18d9983662b88b10a088159f97c8dd62ab73e83aa4231bc79",
+        "specs/S06-acceptance.md": "1954621178cbfd13924df61f97d26e6bd68bf5fba301250e03e5d8be6f656770"
+      },
+      "bytes": 76395,
+      "exit": 0,
+      "answer": 2333,
+      "seconds": 168,
+      "answer_sha256": "19f8ca351e2cae27629808d856c0a4a3d8441e92cf9e43239c47e080f3226b6b",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "api-retained",
+      "files": {
+        "examples/contracts/F09.json": "fa9b46b36cbbbfea7a95aa01e3acc54737d2c94e3d5d8bfe6ac5820c9b33d2ee",
+        "examples/contracts/interapp.json": "1c9174809f3135c2e563e485538d4b6b1fd81ff9a1f132829e5e2f2721a1268b",
+        "specs/api/F09.md": "6530f85237c574ad2a5537b2765d9036740d981d64f151948c16184384148192",
+        "specs/api/interapp.md": "a7970060f02339f0540b0ddba256dee0a878451715e673cb920aaeba81fe6df7"
+      },
+      "bytes": 111592,
+      "exit": 0,
+      "answer": 3048,
+      "seconds": 303,
+      "answer_sha256": "a3ab58ecaeea2ad16836f942bb416aaef23ece89e7b061838df4cf2f17824695",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "boundary",
+      "files": {
+        "examples/contracts/interapp.json": "3a7a212a74eaaaf48eb15faab94d2c6c72f1e8f7e79fc3065033a4c8b57c114c",
+        "examples/contracts/operations.json": "31daefcb5b496d06811a028c57f2445a4da14d34e5262af7e09520624c10e5d6",
+        "specs/ROUTES.md": "08cbf55ed718e28123a82a474cf077dda4c0b0cd2e284348f944e9661314cf1f",
+        "specs/S04-operations.md": "808b280d9b8ba4bd9533e936e8d86f95dba9d7273396a6f580facdd292dbe178",
+        "specs/api/README.md": "3201e3e73a52bc870e4461dd4d8d7fe80498ae548cb19863da7ca808df6b5f5d",
+        "specs/api/async.md": "3544b57dddd874af94348180bf25e929cdbfb1f53c028df96e2d95129d28091d",
+        "specs/api/interapp.md": "8808493015d415874aadd7887c5ba5cc386298092a10364807c69d1268c80c81",
+        "specs/api/realtime.md": "8c9f5ef2fa70ae90b636e22594ae76d95caaf087f53db3a90b2b54be56cd34dd"
+      },
+      "bytes": 96503,
+      "exit": 0,
+      "answer": 2318,
+      "seconds": 193,
+      "answer_sha256": "4b3e355332c5deedee314e340885bc657461d8913cc89427f910a4e469e1a77c",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 3
+    },
+    {
+      "topic": "cards-00",
+      "files": {
+        "phases/phase-00-baseline/F0.1.md": "33e796ab9b718e94ccd43f0bb682d0432b014cb2f84149a931a54f4f2d9a8e62",
+        "phases/phase-00-baseline/F0.2.md": "23ab94fc1e52f8dee0f72a5c93ae7480ad0a8301330315ddfefc517ecc3e5a63",
+        "phases/phase-00-baseline/F0.3.md": "ef3d7b90ecb8a408ac9f960931d927843c9ef5558fa6d8c4a8040edbb22203da",
+        "phases/phase-00-baseline/PHASE.md": "22bfef3002baa478b642516eaf767b2e4eaed5d5ed22727bc37352efa11efdee"
+      },
+      "bytes": 26299,
+      "exit": 0,
+      "answer": 1777,
+      "seconds": 154,
+      "answer_sha256": "dcbdaa1f9073297fbc784a0862f297585a94d85910be58429780cd66d30636b6",
+      "supplied_cards_named_in_reply": [
+        "F0.1",
+        "F0.2",
+        "F0.3"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-01",
+      "files": {
+        "phases/phase-01-foundation/F1.1.md": "6e2c09f913b993cdd1c55259bd4f6b7ce67cc484fa9e5f7acc9885611c16a752",
+        "phases/phase-01-foundation/F1.10.md": "82e576528b6da3b24ef565807b80ba7907686d31e3a1a7b3b03347bfa467bc8c",
+        "phases/phase-01-foundation/F1.2.md": "87be3bb7e0854c194bf03f9966745e26d15322c4e988396b4f36692e9286b565",
+        "phases/phase-01-foundation/F1.3.md": "304d132242357d649aa2fc8d29ba699b4eec471f3202a233fdda7c91e8d80618",
+        "phases/phase-01-foundation/F1.4.md": "ea03252a44fc2511aefbe6fbebf1c1cc2daff82362442d86fe1b49fc08b8fe13",
+        "phases/phase-01-foundation/F1.5.md": "51d885cb78363e23035b30afe607c35debc5d4fb724d3d85d34c4d0c4c16ef29",
+        "phases/phase-01-foundation/F1.6.md": "0fb48f7acbff0050dfa83cb09006a03e4239ddfaf9dd36f4b081e8401794c151",
+        "phases/phase-01-foundation/F1.7.md": "1606398bb4f483179e4413bbdf4380454052aee47ceeac402a5869b56da4e35f",
+        "phases/phase-01-foundation/F1.8.md": "6c6ba092fa44f9edf9281a12bce268d05d1d504533ef16166469a2186fda4d8d",
+        "phases/phase-01-foundation/F1.9.md": "88243b3fdfc489d99b66c8161c9a630b8374e9dc08118de8a3312065d93f3c09",
+        "phases/phase-01-foundation/PHASE.md": "ae719c9ca921934494f99fb8bb731d393059d71dc84ae233e14e981157addb46"
+      },
+      "bytes": 93716,
+      "exit": 0,
+      "answer": 1979,
+      "seconds": 168,
+      "answer_sha256": "dc84c36b508217b497877c416b262bd7f5721f6011ed9c84cb40320c28d5437f",
+      "supplied_cards_named_in_reply": [
+        "F1.1",
+        "F1.2",
+        "F1.3",
+        "F1.4",
+        "F1.5",
+        "F1.6",
+        "F1.7",
+        "F1.8",
+        "F1.9",
+        "F1.10"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-02",
+      "files": {
+        "phases/phase-02-collaboration/F2.1.md": "ea75dad1b84ffbc17224374c5b9ae2facd4c6527b899f37e358f5603b58de84f",
+        "phases/phase-02-collaboration/F2.2.md": "708a963dbb814915b52a92a1645879ef39737033c6df8a46aff2df870a1d0437",
+        "phases/phase-02-collaboration/F2.3.md": "6ad3d56e51f501204af6a22e77dc9e4d14eb248306dda36b9a728f322746793b",
+        "phases/phase-02-collaboration/F2.4.md": "866135ab8e94cc5a0ebf6e8d9defa317bac76880c1e16497a69c707c0e8afe88",
+        "phases/phase-02-collaboration/F2.5.md": "87a17e26b379aba253ae4ab4d466bdee1fab85e5bacc0878047aa6e17cb4b2eb",
+        "phases/phase-02-collaboration/PHASE.md": "b5dd190f1ad54aa9cfaddab7cf801e7c4b535fc9cf3089ff5e0413a0ad559b55"
+      },
+      "bytes": 60932,
+      "exit": 0,
+      "answer": 1962,
+      "seconds": 196,
+      "answer_sha256": "858cdf53069ee1fcd80da9fb4c8c38fd99bffcac2a3089f6300cf38fc8516a5e",
+      "supplied_cards_named_in_reply": [
+        "F2.1",
+        "F2.2",
+        "F2.3",
+        "F2.4",
+        "F2.5"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-03",
+      "files": {
+        "phases/phase-03-office/F3.1.md": "a4082c8429875bd6a0afff89e913706abfa9d9df09acea1a19de5205dd3c6f1e",
+        "phases/phase-03-office/F3.2.md": "0b27c973e53b222f2f5a7af5b8a0ba917efa58ad3a577352ab704f31ed177cc3",
+        "phases/phase-03-office/F3.3.md": "02b11f709e43a643a3c3307df6cf83bb01f67e17ead0823e9153d2a3532a697e",
+        "phases/phase-03-office/F3.4.md": "4c5bfde1b97637d2ce30320954f265f4aeee021f2319a68ad062077e8561d089",
+        "phases/phase-03-office/F3.5.md": "a30efabef4c80af44d34a2e9c7923c21241d3be6f767031dc99852967daa8efa",
+        "phases/phase-03-office/F3.6.md": "ad640c161eb954be3de2e2d904fd6410a1cf95b2d1df7623087d0ed4034923e9",
+        "phases/phase-03-office/PHASE.md": "989e0e3b7ae612b6bd997ec1a73eda392f8dc9fcb93edb87a66df1857405214d"
+      },
+      "bytes": 74340,
+      "exit": 0,
+      "answer": 1730,
+      "seconds": 186,
+      "answer_sha256": "f830a0996260f6aca75783f9af850e01ee23b451e05b0d8b3b4a6b52a99bb4ec",
+      "supplied_cards_named_in_reply": [
+        "F3.1",
+        "F3.2",
+        "F3.3",
+        "F3.4",
+        "F3.5",
+        "F3.6"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-04",
+      "files": {
+        "phases/phase-04-calendar/F4.1.md": "88ed76ea29dc1e7367548d6220a8930c76364f6712e1edef4cf36a75be52aec4",
+        "phases/phase-04-calendar/F4.2.md": "f50613f85d593211184fda527f714989f0b36f6795b364ba6c83b3ab801ea38e",
+        "phases/phase-04-calendar/F4.3.md": "d60a98c68c804c0fc77a50949ae6fa94ced7b8619f560a1c1f0301f67f88817c",
+        "phases/phase-04-calendar/PHASE.md": "4e1ddeb2c6633cb0038b4e7717c934f2a0e2296f742edb92eb581129b0a563c9"
+      },
+      "bytes": 34971,
+      "exit": 0,
+      "answer": 1779,
+      "seconds": 188,
+      "answer_sha256": "ea8bfb8560b19576169a42eb6cef42c4950c3f3a3b22e0588593fe124b820821",
+      "supplied_cards_named_in_reply": [
+        "F4.1",
+        "F4.2",
+        "F4.3"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-05",
+      "files": {
+        "phases/phase-05-views/F5.1.md": "b2fe0061372984d655a4e65fe31b055c87053652bd7ca5c3e576b2c5dd433b43",
+        "phases/phase-05-views/F5.2.md": "3650aa7c4283c292fb9674bf17adf2dfeb7eda9e8255d04cc902296b30f254fa",
+        "phases/phase-05-views/F5.3.md": "971c07c129f38e68e4ba0c301e0325b0c3f969ac109bea14f0cbc722bc33c9be",
+        "phases/phase-05-views/F5.4.md": "0486e8b45a097ecefe4a4c4b49b026c4203ac9bcc20cc8c29b28b05a176c5c80",
+        "phases/phase-05-views/F5.5.md": "ee1f43b361ef45aecdd6c95dc548698d31cc7c350a581b5828f63e2d046aa414",
+        "phases/phase-05-views/F5.6.md": "84638368c81267f55d5a9420e8345c7f199168fa68f6f61f0d873ad857553428",
+        "phases/phase-05-views/PHASE.md": "5f20d4c45dc531a543586ee41be52abdaafec5d27878c330e19e35099392c94c"
+      },
+      "bytes": 69874,
+      "exit": 0,
+      "answer": 2154,
+      "seconds": 169,
+      "answer_sha256": "5d43ce31a45485f814ef416b928f20bc6f20ec924f571a771fcbf19d1e610564",
+      "supplied_cards_named_in_reply": [
+        "F5.1",
+        "F5.2",
+        "F5.3",
+        "F5.4",
+        "F5.5",
+        "F5.6"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-06",
+      "files": {
+        "phases/phase-06-sales/F6.1.md": "79bc302362ce336e831d85b5afa8da1766e49be27b021821482e15accd98538d",
+        "phases/phase-06-sales/F6.2.md": "104f95fa221f4d719fe2a4a3bcaa6a51e680f23bbf40d8fc3e72e1477e9d7799",
+        "phases/phase-06-sales/F6.3.md": "6733729e560414d19262684cb3f7c1fc3d5698e8753eb8d538a85064ec455bb9",
+        "phases/phase-06-sales/F6.4.md": "1356b400dccba570453fdeac5a64fea671622b61f0fd3fc72f837e50bc210b9c",
+        "phases/phase-06-sales/PHASE.md": "fb662e3ef5ae0d5ddac3837bcf38a1b5cf83e96a995fc73de46f7bbd179e6759"
+      },
+      "bytes": 46376,
+      "exit": 0,
+      "answer": 2166,
+      "seconds": 196,
+      "answer_sha256": "ed30afc0887386ebc7c0394cf7693a7e57a1fe45696685a0794b7064a61565bd",
+      "supplied_cards_named_in_reply": [
+        "F6.1",
+        "F6.2",
+        "F6.3",
+        "F6.4"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-07",
+      "files": {
+        "phases/phase-07-commerce/F7.1.md": "6485ca4e0c6175287905b3fab9a957a85007315cc0f47227aad534c5df56f869",
+        "phases/phase-07-commerce/F7.2.md": "a3e6cdbcd0eb6a3d36adeb38d91568a6314a2747d71bebd9fa896f5535454c3f",
+        "phases/phase-07-commerce/F7.3.md": "102b2acdfe218f35ca86e86bea06479572b0b9b6bbd198bf8862dec9c08bbe85",
+        "phases/phase-07-commerce/F7.4.md": "f8d2a1782a884dc6ec3da4094dcc28335b7e1a8c1fcf2c2c8b3f6861d05eed73",
+        "phases/phase-07-commerce/F7.5.md": "0f59449ddba1d03ea01696dce535548bb06c7aecca8a548f4008582e58773e47",
+        "phases/phase-07-commerce/F7.6.md": "976a737a5805566eafa7ae8f81f78a00b256764db74cd6fb2423b401a4148a09",
+        "phases/phase-07-commerce/F7.7.md": "4300bc537d25d24d969a9f0020792da395d31805fb165a7e4889f494c9880bfa",
+        "phases/phase-07-commerce/PHASE.md": "66df14309aeffdf50156a14871c606289bedb155ad79d1c35a5132f0f1f6cda1"
+      },
+      "bytes": 83544,
+      "exit": 0,
+      "answer": 1821,
+      "seconds": 163,
+      "answer_sha256": "11fb85f39bca0db2da6536bca5d949d4956ef124ee5ca214399c1fba40af1564",
+      "supplied_cards_named_in_reply": [
+        "F7.1",
+        "F7.2",
+        "F7.3",
+        "F7.4",
+        "F7.5",
+        "F7.6",
+        "F7.7"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-08",
+      "files": {
+        "phases/phase-08-sites/F8.1.md": "4c07c77d28c3da8c05bf23e1cfedbb9bc45912c4a61e6844f3fa577c138d8be9",
+        "phases/phase-08-sites/F8.2.md": "dd312a719e7b6afc8627a8bc9db38d86800b2bebf0f9ec9e205c84d21384c6bf",
+        "phases/phase-08-sites/F8.3.md": "f6e7b15781290cfdaa82f54962b276d2128d064588df2dfff11275ff49423eae",
+        "phases/phase-08-sites/F8.4.md": "6bc4756696ba8b333cd102aec1afe6103a3bb9eccfe4836742cc30d4769e83e5",
+        "phases/phase-08-sites/F8.5.md": "885b8dc0f23fdb2334b6ebc3c0edbb1539356d8c9d96e7f9690b944bad9ca633",
+        "phases/phase-08-sites/PHASE.md": "6530903bf9f3eb0b11f28cb3b74cd5cd8af88606478bb6d85ca59f385bd6daf1"
+      },
+      "bytes": 63846,
+      "exit": 0,
+      "answer": 1829,
+      "seconds": 222,
+      "answer_sha256": "4bd5a6e5527f44c6981dff988dcc472c21d5e02c61b40b1d36025a66f0c6dd2b",
+      "supplied_cards_named_in_reply": [
+        "F8.1",
+        "F8.2",
+        "F8.3",
+        "F8.4",
+        "F8.5"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-09",
+      "files": {
+        "phases/phase-09-signing/F9.1.md": "59e52302536afd8de14f52157707faa6d52512cb6b8755be75c6ab7cf5d5fda8",
+        "phases/phase-09-signing/F9.2.md": "08e7d9f4da3a55f855c42c2da3a7cf8aca0c98e0d866d406a5fb423c15b231ad",
+        "phases/phase-09-signing/F9.3.md": "99b6ff77a3f8cec01e155f6e39f040d8476cd1f34cf333fd4bd41b0433f8d98c",
+        "phases/phase-09-signing/F9.4.md": "628e7048b6c077a22843214a6b8a3b9664b226ded98785ce62420cf7351aecf3",
+        "phases/phase-09-signing/F9.5.md": "bc83fa193c324b31e699dcdd00959b20d3e0f1c83fdeb2660b4cd217afd4e20d",
+        "phases/phase-09-signing/F9.6.md": "f7794c144d180f8388fd2ea5c31d4c8cc6fa90ae0915e90941f607cd019d39a1",
+        "phases/phase-09-signing/PHASE.md": "a706605f818503bd795963395ae75d154e3daa341a8412aa726ed21e34456724"
+      },
+      "bytes": 74351,
+      "exit": 0,
+      "answer": 2316,
+      "seconds": 191,
+      "answer_sha256": "2fdabbd2c97ecadea2030a2ab911465e6506f1930b7c3d606d018b1e994d23a0",
+      "supplied_cards_named_in_reply": [
+        "F9.1",
+        "F9.2",
+        "F9.3",
+        "F9.4",
+        "F9.5",
+        "F9.6"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "cards-10",
+      "files": {
+        "phases/phase-10-release/F10.1.md": "2d8421b45b4e749c8928364a56680c26d0ce0b06ca858924f50fe32c16d20a05",
+        "phases/phase-10-release/F10.2.md": "4e3391f1fc786a53becc9378c785d2abf1bc724db339a8caa117cefa9e359183",
+        "phases/phase-10-release/F10.3.md": "01315d6faa588807ba7c62ee2f556ddc4aef9576c729cfdfab25754aa22cf615",
+        "phases/phase-10-release/PHASE.md": "ce82312001460784fa092dcf1946704528989b3dafc42eef809b0e81e511eeef"
+      },
+      "bytes": 26149,
+      "exit": 0,
+      "answer": 1575,
+      "seconds": 174,
+      "answer_sha256": "5563f90d7893db4c9f57651ea214e59929988f60383c7185e5ccf3a3f68b1f51",
+      "supplied_cards_named_in_reply": [
+        "F10.1",
+        "F10.2",
+        "F10.3"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "checkout-replay",
+      "files": {
+        "examples/db/verify-checkout-replay.sql": "fe67d53bf1aa460aa194eb4578180b20caf4865b7c60642e7d507cab663a172f",
+        "phases/phase-07-commerce/F7.3.md": "6a7bb410e67b32e56fb7342cb2e201dea9d8139417afde1f5d43cb0b28b9059d",
+        "phases/phase-07-commerce/F7.8.md": "046fd4191844dcb0090342799a3a4d9343c77944ea2015e0c80c241b8ba0d206",
+        "phases/phase-08-sites/F8.3.md": "6219217bf6ffade49358958cceaeb72e1ea2a3e6bbb57659fe8f7a52318b3be9",
+        "phases/phase-08-sites/F8.4.md": "ac95a3dc08805878588cdf50e5c39ce3c3cebd4320d8c2197ef9e0192a27e214",
+        "specs/api/F08.md": "193625c7dd82eb66a5e1a53bca25840d9af42f66988972d8f1a19722d3180c40",
+        "specs/api/carriers.md": "f6a08154b70c3835909ad60d65ce178f66a7a42eb77fda804b58f385868c5def"
+      },
+      "bytes": 104615,
+      "exit": 0,
+      "answer": 2463,
+      "seconds": 275,
+      "answer_sha256": "eecb7e3a4e70344bbcd15b0e444be7db3f39df9e3d968d92a44ba0a900128976",
+      "supplied_cards_named_in_reply": [
+        "F7.3",
+        "F7.8",
+        "F8.3",
+        "F8.4"
+      ],
+      "matching_file_count": 3
+    },
+    {
+      "topic": "commerce-v2-a",
+      "files": {
+        "phases/phase-06-sales/F6.1.md": "34b71baafa16453c9c617d3cf9a39e61fe9e361b9f0332a1ff69dd9de210eec8",
+        "phases/phase-07-commerce/F7.3.md": "0c962eb5b876189486ef23f7f53fbaa62337d72915928bd55d3e4cdec5aa9b60",
+        "phases/phase-07-commerce/F7.6.md": "13208ccd9f2f10ecb3ac437de724aa8290753231aa3d8473bd5f96c9d976790c",
+        "phases/phase-08-sites/F8.2.md": "b7774268dd501842931730d4585c18a69073306c0dab64a64e951cb178ef0d9b",
+        "phases/phase-08-sites/F8.4.md": "02a8b3a778251e62c69af0355bfc0df5ccce113b9a679c5562f8456ac8f40893"
+      },
+      "bytes": 62848,
+      "exit": 0,
+      "answer": 2101,
+      "seconds": 175,
+      "answer_sha256": "8c537569112e905d470a1b8f7c88f8ce3e64558442f1d786b2704e48a222f6bb",
+      "supplied_cards_named_in_reply": [
+        "F6.1",
+        "F7.3",
+        "F7.6",
+        "F8.2",
+        "F8.4"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "commerce-v2-b",
+      "files": {
+        "phases/phase-09-signing/F9.1.md": "787a95f1e2cb01a6258b6f65c8a06ee262fd1d1048cfd17c16f7009b5e799382",
+        "phases/phase-09-signing/F9.5.md": "8a32f043ed6b77defe9b588756fe7c168aeb8078e5f034d2189edd785efe5eb2",
+        "phases/phase-09-signing/F9.6.md": "3ba129a32dd3adf650751115766645077cc3045280de70e91188cb5707da40db",
+        "phases/phase-10-release/F10.1.md": "b9e7dd77d6f2d10a6539f218d649bdb6ab3caf7bfb732704b2e71286b329784c",
+        "phases/phase-10-release/F10.2.md": "a0a082dd3688fd6cad51e0c23c214bf094c5a8be0bb76fb9b08b9dfbf8ebd083",
+        "phases/phase-10-release/F10.3.md": "65f878bd174a0ac9f5ddb242a29535df4cce46c640ac3dae897888980902331f"
+      },
+      "bytes": 65190,
+      "exit": 0,
+      "answer": 2254,
+      "seconds": 196,
+      "answer_sha256": "ee657ccfb69615df272aa433160872db7cc4a3332b6e51c5577b33886e021181",
+      "supplied_cards_named_in_reply": [
+        "F9.1",
+        "F9.5",
+        "F9.6",
+        "F10.1",
+        "F10.2",
+        "F10.3"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "coverage-a-a",
+      "files": {
+        "specs/COVERAGE.md": "56639e294b6d4e7b5e0fac6f5edcf16f99fcc2ed47034036d8283ed14ff8f97b",
+        "specs/coverage/actions-commerce.md": "63c2b382d6099df4a55666fe2c5f208b28f2cb85710104b7037ef91ea6a7d020"
+      },
+      "bytes": 75965,
+      "exit": 0,
+      "answer": 5764,
+      "seconds": 223,
+      "answer_sha256": "bf3ab33561d7df8251163515c4b6518a3b70c28db5e29199070510e97c2df999",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "coverage-a-b",
+      "files": {
+        "specs/coverage/actions-communication.md": "ddb29041b94a65946ec44b642a0bc02bdafd770d07c7ed974fd11f888774631c",
+        "specs/coverage/actions-flex.md": "f66ed93ffeb12e25a52436d53fe7d1ba522b66144a39ccff008da3862b3627ff"
+      },
+      "bytes": 51066,
+      "exit": 0,
+      "answer": 5717,
+      "seconds": 282,
+      "answer_sha256": "fc695e15bc04137873e42b133198113f398551d8c24f78b47d7649e3e76fe6bf",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "coverage-b-a",
+      "files": {
+        "specs/coverage/actions-signing.md": "8ba7d571133c39b2d18c872b5af34e91452616db39abee6b147c5cd086f26663",
+        "specs/coverage/actions-work.md": "49112c638de29d827f5b33dd57e18d33b6b68ff48b3c091dc745eb0e5c40a8a1"
+      },
+      "bytes": 64048,
+      "exit": 0,
+      "answer": 7103,
+      "seconds": 332,
+      "answer_sha256": "4ee3674b5e2c82c3a3a3c1cff14638ec2e08aaf88aad00961fecc114e8f4e048",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "coverage-b-b",
+      "files": {
+        "specs/coverage/actions.md": "780c32204720a42097e65458cb63faccdb28d7ba133c863d822f2660a7859208",
+        "specs/coverage/frames.md": "405a1e963ac5c73d8cd357864dd9c4e5b1432e8b45a64a5afe732b21fb163358",
+        "specs/coverage/scenarios.md": "112080153228e44ac8e629202ddd3fa8322f7041c52a4c19d52ac1484c28508c"
+      },
+      "bytes": 82672,
+      "exit": 0,
+      "answer": 5833,
+      "seconds": 237,
+      "answer_sha256": "a4d46beba0c919497d7f2263b792f89b97beb1cbca769b46ca31f65f86cc5385",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "db-arc",
+      "files": {
+        "specs/S01-database.md": "41045a43a489db0693c97121daa73f814150992760660e6a79adb15f45495fe8",
+        "specs/data/existing.md": "f88b6776334563325d4d8b69b62aec24cea31c08b474294a9d30351e80ac7f63",
+        "specs/data/relations.md": "d5fe963cb9220d7292a4838acb6e3fe47245063ff8f2d1c5422dac2668ab1fff",
+        "specs/data/rollout.md": "5d722f618b68b9f07894e55dec467ee616b1062d86dbf89afb79e7d3aadcd6df"
+      },
+      "bytes": 79709,
+      "exit": 0,
+      "answer": 2380,
+      "seconds": 252,
+      "answer_sha256": "d1666c00345f3b8b4fc3f11179df72b74c9793b4a1981aff0dd293c28afb7c28",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "db-ddl",
+      "files": {
+        "examples/db/expand.sql": "9207824f8d26f92b2307ca8dba5f08898bb8aa623a0ebb5c65fc652a8129515f",
+        "examples/db/org-member-removal.sql": "cc2da427690b642bf2f074156359d7cb1c39be1578c8ff985267412924f46650",
+        "examples/db/policies.sql": "be3c40a72e010543f92191b32088f71d9133af19284c931b0499d1505325a6af",
+        "examples/db/production-order.sql": "a55a2f4deb5f030a8f337f071a95ef11cf1a3eced4a6a6f0d0aa5309bdd6368d",
+        "specs/data/tables.md": "d46f92a727661f2db3ec0682eecd91d55e57f94f0548fadb240767cafc615178"
+      },
+      "bytes": 100916,
+      "exit": 0,
+      "answer": 2842,
+      "seconds": 292,
+      "answer_sha256": "304a02a5bc31693b0edc4247fd00a5fde76d0aba6ad7277a8bdfb64d94288a23",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "db-final-scope",
+      "files": {
+        "examples/db/feed-publication-worker.sql": "5d51ea71e4602df39213a7f7c35e40f44c83dd5495e05dd5e949d5b4005afe5d",
+        "examples/db/project-feed-host-write.sql": "fdeb55eab83eb83da8fa3ea22e7c13bb8341dd8b674a0a5fb30641e2f0b06f0e",
+        "examples/db/project-feed-scopes.sql": "df1db056ce3251a90f7ef5a9274f6bc98b2afcd0b5a076932f37fd9414d0b94f",
+        "examples/db/project-feed-test-context.sql": "77b80c8673b2c923ac1722bd008a4349b0bc88be5bd8641d04a82e0ec005f5d7",
+        "examples/db/verify-project-feed-after-archive.sql": "54b6c77ab62105edea91aefeaddf434e9e7b5cd5e2df14df73daa5d81b27f3d3",
+        "examples/db/verify-project-feed-host-write.sql": "5b45dd54ef14a810931617089ca45c23c97402ef7809cffb94ad80e43c828aaf",
+        "examples/db/verify-project-feed-package-write.sql": "a0630edacd5b36dac7671fa15cfc2a427541d193fd183ef1ec3a817773f151d5",
+        "examples/db/verify-project-feed-race.sh": "218064ae432e270701246507d518b677351e657226ef44ddbc2aa28ac63c12d6",
+        "examples/db/verify-project-feed.sql": "5cf716edfe73de216dfccb3893524f5876c0e66b3ae6c795fced0f3a25d20df8",
+        "specs/EDGE.md": "d234e1542bb66c4e63ea961401a2b6826b618166e2acc2f8f1caaea6dd524136"
+      },
+      "bytes": 71927,
+      "exit": 0,
+      "answer": 2550,
+      "seconds": 366,
+      "answer_sha256": "c5dea41c107b925022d5ca0bdb758b155c9b2b292bfc1c5ae242ff1920b42c48",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 6
+    },
+    {
+      "topic": "db-replay-v2",
+      "files": {
+        "examples/db/expand.sql": "f07c62854ac500087391eac7c4df203ec2387537efe4343c4c186634d2415d25",
+        "examples/db/receipt.json": "93b4c603c963e7189782630c66e28802e0c8fcce1abbdb1cfe864376748990cb",
+        "examples/db/verify.sql": "0f99b2c51f08b80b10c3bdb5a4ebfbff553feb9a090f67fe0efadabcfd09b6a1",
+        "specs/S01-database.md": "594aaeef9d6ac410d514a9d3bf21a4a1bd56ecaaf542fdd1ab6b7d764f849f9c"
+      },
+      "bytes": 89186,
+      "exit": 0,
+      "answer": 2286,
+      "seconds": 168,
+      "answer_sha256": "a8a369af66bb26f96f54319a602fae82a82eb75a69b899dab8397bade76a6f4b",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "db-scope-acceptance",
+      "files": {
+        "examples/db/feed-publication-worker.sql": "de26906c5a46d5c98bcd2bf74f25d09139c2814a67c21d33fe530204e9b85ce7",
+        "examples/db/project-feed-host-write.sql": "fdeb55eab83eb83da8fa3ea22e7c13bb8341dd8b674a0a5fb30641e2f0b06f0e",
+        "examples/db/project-feed-scopes.sql": "468f3d0d2656ed0fa56e4c3704d5e903d396c314340f04e2014854e098e314f1",
+        "examples/db/standard-feed-host-write.sql": "5b4b2c60011ad98d4659ebf3a6bdcde4d3426fe2daa4a69e256d76c563bdca1e",
+        "examples/db/verify-project-feed-after-archive.sql": "1c69c90a0a90dc32f13444a30d90c7c7eb8038d011768c1a332cde0cb3e6aa76",
+        "examples/db/verify-standard-feed-enqueue.sql": "48947a4dc2beacbf3c2e6832db901af221ae63c4060ef18b4b6bccb0f05247d2",
+        "examples/db/verify-standard-feed-worker.sql": "9c816316b15d87efed5128e6a2c67ee75e048ccc563df2e6babc96afa0d91520",
+        "specs/data/rollout.md": "18f6ba591cef1b5f08348b69dded9e24d06c15d4a384256185a1a32ada359231"
+      },
+      "bytes": 84020,
+      "exit": 0,
+      "answer": 3467,
+      "seconds": 479,
+      "answer_sha256": "da4c3f3df2d167235c73d401e45d6cf140ac458675e99a11bf137c4c33669b51",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "db-scope-v2",
+      "files": {
+        "examples/db/README.md": "29072b277335f5778c6b9ef889dad816100d8e5e0bb4c4437769573e5dba18d0",
+        "examples/db/crm-intents.sql": "2797ab0cb9de18362e3e1cf8b6d00d2ed3dfbb4e406348405034ed060f2f00c8",
+        "examples/db/org-member-removal.sql": "69322fc312dd362013078f56541ff72dd7c7113d81b29cc6679235bfa5957587",
+        "examples/db/policies.sql": "be3c40a72e010543f92191b32088f71d9133af19284c931b0499d1505325a6af",
+        "examples/db/receipt.json": "93b4c603c963e7189782630c66e28802e0c8fcce1abbdb1cfe864376748990cb",
+        "examples/db/verify-review.sql": "e457c12fc455d2f1f986943ec0ec46c06f035aea590fe13f80808bc5e86f8849"
+      },
+      "bytes": 96406,
+      "exit": 0,
+      "answer": 2837,
+      "seconds": 322,
+      "answer_sha256": "cc146d3b79c63cff43036bdb7c85c437e3726aaa5c776de54645b02636fd6b8f",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "db-verification",
+      "files": {
+        "examples/db/README.md": "c74b9a29a1adb45ece24313d63062c81474f07c2d33b433cab10377b3adbfd29",
+        "examples/db/catalog.sql": "0b765ea25c54ccd71b0b04add7fe2786b2ac0bbd7893bb160360b16923939f0b",
+        "examples/db/inventory.py": "ce0b7f6d846399771f21a7c5335fc189a77fbfb898d26958bfd1aee7a08cdfd9",
+        "examples/db/queries.sql": "6e013fde04007f9c40fbca1cdb7c4317f77ccd9cbe255235f2b83a20499bf2fa",
+        "examples/db/receipt.json": "a741f262dd5d2a5a8e0c6318b16ebea9b36ecee63dc503135abcfa5371396407",
+        "examples/db/replay.sh": "5a747b13ce553fa3ae15e2579c6c322e4be7db9ee97cf4e418bc3872c24beba5",
+        "examples/db/verify-review.sql": "f37a56b74502b915c62d9a92280d4dcdf8af66e24ced29f74c798748b32ce09f",
+        "examples/db/verify.sql": "985b77853bcc4c432adfd74c51088e1d7f11856c60b320c4b216fc28f31e23d6"
+      },
+      "bytes": 95366,
+      "exit": 0,
+      "answer": 2256,
+      "seconds": 182,
+      "answer_sha256": "444c4fdf3df62dd46b6f67a68b7ae06dd77a0abb258414dc16eb0d128a923325",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "early-v2",
+      "files": {
+        "phases/phase-00-baseline/F0.1.md": "c0f0cd7cb55b9910c04cf3acdb8a08d332de7c6ec6fed0c61261015246e1954c",
+        "phases/phase-00-baseline/F0.2.md": "7ca2e085ac3114824b5fe535dd69d954f3a97cc73bfee4dcc1d564dd6a7804e4",
+        "phases/phase-00-baseline/F0.3.md": "3fc718c904a737901343f9b152d94ed7e4de40f825f21f2a1ebc9f5bbde22fb5",
+        "phases/phase-01-foundation/F1.1.md": "3a6251f0e1dd842cee543c8b3ef2a1a8c205dc1c3d6ba8f947eabb1985453a57",
+        "phases/phase-01-foundation/F1.10.md": "568ef34097f5820711d4f78439ec0a4715c6dfeada2809847f7af090b1bef3bf",
+        "phases/phase-01-foundation/F1.7.md": "f606a91eeba31bdc3e2e0c0a1c01310ee6054405223a46d1238e6a438dd0251b",
+        "phases/phase-02-collaboration/F2.2.md": "e3ecf73393c8c5d2ba0bde16cedd56c0708b8f484c136f6d735d3624b2029eb1",
+        "phases/phase-02-collaboration/F2.3.md": "3f7559b929290409236984af5f4ebdcc0a731808f3040b80118ab9cb3cdeae5a",
+        "phases/phase-02-collaboration/F2.5.md": "fdb09c9409da9df24e2e4093651e466a6894ce380a70ecf9b9fdef42cee872a9"
+      },
+      "bytes": 97277,
+      "exit": 0,
+      "answer": 2497,
+      "seconds": 286,
+      "answer_sha256": "dc56cb88d54705481a5140b29f6a88e315580fd1e46c32651c42bcbc755251f2",
+      "supplied_cards_named_in_reply": [
+        "F0.1",
+        "F0.2",
+        "F0.3",
+        "F1.1",
+        "F1.7",
+        "F1.10",
+        "F2.2",
+        "F2.3",
+        "F2.5"
+      ],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "edge-calls",
+      "files": {
+        "examples/edge.py": "416649f573c0f236937b77659123095eb8afa46c0bce0ba4205a5be0ac809a42",
+        "phases/phase-02-collaboration/F2.2.md": "e042772b65fa930ac9490c2717d114eb8a6a321021c9cdfa1007db5066f20be0",
+        "phases/phase-02-collaboration/F2.5.md": "50ffd04bd58d1a63957ede5a59f5dddb3c9e8932f202ef9a77f04977f896ac4c",
+        "phases/phase-05-views/F5.1.md": "7ba34516d6e6eaabe20b2d294b7c011ef17955583cc1fdd1a326fd7cf3bb679e",
+        "specs/EDGE.md": "7a94850d5dca743465029fc424227c4b116af6e5f312de233024f7258342e43e",
+        "specs/api/interapp.md": "a7970060f02339f0540b0ddba256dee0a878451715e673cb920aaeba81fe6df7"
+      },
+      "bytes": 100525,
+      "exit": 0,
+      "answer": 2134,
+      "seconds": 314,
+      "answer_sha256": "2867183718f2364b41bcd713506f89b0d385ab8dcc669112dfa4e2fc795dd4e2",
+      "supplied_cards_named_in_reply": [
+        "F2.2",
+        "F2.5",
+        "F5.1"
+      ],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "evidence-final",
+      "files": {
+        "examples/contracts/F09.json": "2bab8a717d23868cd14277629c88db8177788961b15f6b4e21cc4a2c48c9f24a",
+        "examples/contracts/signing-wire.json": "4dd8e0841d5ca2fb8bfee6121c7a558e57cd9bdeb969cdcaef10e2fe8b921b27",
+        "phases/phase-09-signing/F9.5.md": "8dfa911d28a1a25eea90064c403791a3276f011c0136703f31996137147bb586",
+        "specs/api/F09.md": "7aaf33c97087d8d57e2e87645f3477f32556afe4714caf2de3d209179ad34c65",
+        "specs/api/owner-workers.md": "30edd88353784da3f57cfd07a1e771eeee60f5f502e8cf1c430fe4d68d746ad5",
+        "specs/api/signing-wire.md": "ae69f57b642d5a7a165d0dec57ec94d6d1b6ed66b7819880f86ed7070b0f771c"
+      },
+      "bytes": 102275,
+      "exit": 0,
+      "answer": 2366,
+      "seconds": 430,
+      "answer_sha256": "b68d571651224381136788f4af75efda4accf1fac02c3d68ee7868b6df04f349",
+      "supplied_cards_named_in_reply": [
+        "F9.5"
+      ],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "final-direct-evidence",
+      "files": {
+        "examples/contracts/check.py": "38fe5ca7cdd3321a51ef680b252db550f687a3263e81b5b59559657c18d033a8",
+        "examples/contracts/interapp.json": "e9702742003974c665c346e98bb71164306301068eccccda4f80ccea87c6f402",
+        "phases/phase-09-signing/F9.5.md": "0d81dc8e885356276d6629cd34624e9534abe89b224182c71efbebcc184d8a7f",
+        "specs/api/F09.md": "3795285147fbec315748fb142aa91cb7464b2a4c88757616fc13d1e99680d1e8",
+        "specs/api/owner-workers.md": "30edd88353784da3f57cfd07a1e771eeee60f5f502e8cf1c430fe4d68d746ad5",
+        "specs/api/signing-wire.md": "ae69f57b642d5a7a165d0dec57ec94d6d1b6ed66b7819880f86ed7070b0f771c"
+      },
+      "bytes": 105692,
+      "exit": 0,
+      "answer": 2467,
+      "seconds": 179,
+      "answer_sha256": "4eb2c7155ed40a5bb215899e17de16a67ed5e3c2b7efbc8bd44b43ec7926ab12",
+      "supplied_cards_named_in_reply": [
+        "F9.5"
+      ],
+      "matching_file_count": 3
+    },
+    {
+      "topic": "flows-a",
+      "files": {
+        "specs/S02-interactions.md": "c8eef7bf0580b1bc92517ff295ea635a7fd30a5c3df4cbe2819ef223fe677654",
+        "specs/flows/business.md": "b5cb77e99a4f78a14505eb4dea9b8a2ca0957b89ae21e3fef3b205ef2b5da56e"
+      },
+      "bytes": 72931,
+      "exit": 0,
+      "answer": 6317,
+      "seconds": 258,
+      "answer_sha256": "d4ff2135e8d0ad4095bbb3641629f775693304c8b9b2e59b6e013a2b5091d646",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "flows-b",
+      "files": {
+        "specs/flows/office.md": "145c4667b03b4fe29280fb773e0771288d14be0c40f88d7019a208714c1c3cfe",
+        "specs/flows/people.md": "53b7e2c0d1c1acde1ea4a753d67e003f8f216e713c8dc14a3363c4a2118a6411"
+      },
+      "bytes": 55284,
+      "exit": 0,
+      "answer": 5850,
+      "seconds": 278,
+      "answer_sha256": "2c9e98f52f3b5cd333b41e8047101129015fb6833c9005fd4e90fb5a4ad69c28",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "flows-v2-a",
+      "files": {
+        "specs/S02-interactions.md": "4f9270553d0569f1e2ca369392c1027b18576d4486944fe25cf1c60d95dd3531",
+        "specs/flows/business.md": "41bbbecfd3aed3125546fcfd8d40a7a3c8df20e81a27c54421afc1dfe1ebd18c"
+      },
+      "bytes": 81229,
+      "exit": 0,
+      "answer": 2546,
+      "seconds": 231,
+      "answer_sha256": "fcfd244c18fd63ce6c978c8f0d47b9a16d1d3ca2c514ea4dc21d72376fd30819",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "flows-v2-b",
+      "files": {
+        "specs/flows/office.md": "6775119e9f3178cca81f14cd6f43901aa426f7c79c2253815a7f1aa23bd41390",
+        "specs/flows/people.md": "bdc509274df6554b03f838803b3f16c499072fb68a9ef6689f84d27026ff8343"
+      },
+      "bytes": 63306,
+      "exit": 0,
+      "answer": 2513,
+      "seconds": 195,
+      "answer_sha256": "5aedf1ba32ce2400b0deb833eebd667d99aa04678eb72c78e704d5094777cc18",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "http-1",
+      "files": {
+        "examples/contracts/F01.json": "12bf132cf5c838cb9e5e2e221e7251f45dbf5316bdc826441f285aa63d3f1d86",
+        "specs/api/F01.md": "066f9e0fd76004ad548c9ee8b928836612c73912edf058efdf7f408e44b6df46"
+      },
+      "bytes": 34545,
+      "exit": 0,
+      "answer": 2898,
+      "seconds": 326,
+      "answer_sha256": "6d0f3fbcf333b87bfd4818d9f1e534f2a0cf137825da679074f69ff62e108326",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "http-2",
+      "files": {
+        "examples/contracts/F02.json": "09091a8fbd138b1fe7b5c26ef07c2755beec838713df217085b6a87f59da9c54",
+        "specs/api/F02.md": "f0e7d4642e0c7803ff99f4ec1c83d16f80cd4800e9c005d89b3087374e301b79"
+      },
+      "bytes": 68859,
+      "exit": 0,
+      "answer": 2274,
+      "seconds": 274,
+      "answer_sha256": "6a859d904dcb32c74851b0b7fec9c4c3a34b2f34615fd3fc1a7392d40d747445",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "http-34",
+      "files": {
+        "examples/contracts/F03.json": "b9003cdb45bac845591be795de0f3935825bb5f589fdb2c06b3672b43a593bd2",
+        "examples/contracts/F04.json": "b1d3db003e48f91e27509ba66a3f9cb850dda123a9b03f804964b29b71aea28a",
+        "specs/api/F03.md": "32daa4401a5abdd9abbaacfb0e0ea1b49d504f10d4c086ba8e8629b67952d4c7",
+        "specs/api/F04.md": "96bb7380d89a729cb98aad3097c7d9616f7c5f3e989d5a979e72b7c4bbe6ab75"
+      },
+      "bytes": 77305,
+      "exit": 0,
+      "answer": 2118,
+      "seconds": 155,
+      "answer_sha256": "07a38ac06780f3c3741fddd2b373a00f47662a9d1a03c1c5d855560d273642e2",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "http-56",
+      "files": {
+        "examples/contracts/F05.json": "22934cd1b7711974ac7ca7f64e2cdcaed626f7e860f83a9d6234842ab2c46b2f",
+        "examples/contracts/F06.json": "646731bddeb18f9d895cb277eabcc59c4b96f5576da371d9476c1c015de01a57",
+        "specs/api/F05.md": "9decd3f9ab4e102e8c4f58707612c58e97b99ea40607e40840c32977349e980a",
+        "specs/api/F06.md": "4910953b098befae31109fcb9e706307ded34ce6d6a0d2d2636d6c264aae2718"
+      },
+      "bytes": 105829,
+      "exit": 0,
+      "answer": 2643,
+      "seconds": 333,
+      "answer_sha256": "83bcd8a551717d5978695a196bfc80a3d1ac20e7d859941f1724cebf4fa1e962",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "http-7",
+      "files": {
+        "examples/contracts/F07.json": "0a58928391e11ee8ad31e40f9d0abaadcf5021cbda522f0ad7b3a265f44988c8",
+        "specs/api/F07.md": "52fb417e8a037c9d039f2f0421250053be04d12c305e3b787687fc509bff94d0"
+      },
+      "bytes": 88404,
+      "exit": 0,
+      "answer": 2549,
+      "seconds": 250,
+      "answer_sha256": "a471da719b8701d08a9453f885c7aabc6dda1e39a4d7079f20a1f8bbf3f83952",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "http-8",
+      "files": {
+        "examples/contracts/F08.json": "e4fd25a099d3ba7eab2f94a0e30f39708fede92d4688b51a9e4e85b335ff9898",
+        "specs/api/F08.md": "a7ed70c75fb7c34dcf6ca55157c01b4d6fa3d93856ad99e58dafebd3a4d7b964"
+      },
+      "bytes": 63874,
+      "exit": 0,
+      "answer": 2221,
+      "seconds": 214,
+      "answer_sha256": "8fd103503bef6ae21bae0f05050d94fb5bc9cf5100d8bfc203806ab8b90ab3e2",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "http-9",
+      "files": {
+        "examples/contracts/F09.json": "5af0dcf29b132a7d728cb6b33058d3ced2b18dec4fe9fd3406f519323679d58f",
+        "specs/api/F09.md": "81a0bc145ac96c56eb5693b3b96304f992975b6194ce87db94b4637a4088d290"
+      },
+      "bytes": 62251,
+      "exit": 0,
+      "answer": 2427,
+      "seconds": 252,
+      "answer_sha256": "c473fdfd6b93984525edd5283907921c78d93ab5d0215572e42975d718848bac",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "libraries",
+      "files": {
+        "examples/lab/README.md": "2e553ba790011169045cca62aabc29df57ef8a9749c4387f4e870e5f5309b97b",
+        "examples/lab/app/app.vue": "adfaf362916495b6729d483ac6c4429b989ce2d0b212d39d9d6661fdbbbd0f8c",
+        "examples/lab/baseline.mjs": "99c1726e5e393944f031163adc0fd2c10d8f6f3c8ecb7b4b6b1280f9e7a3c0cf",
+        "examples/lab/meta.py": "6a81544f723ac5f1977257d51348949d10a97ab23ed50c5e4f084308e296d954",
+        "examples/lab/nuxt.config.ts": "6aa30f64292ba3a78f93fceeabbdd472933c32d5fb33af0b2d1a5e1289bb5c8c",
+        "examples/lab/package.json": "97ba3b9fd763becea518b81881c0dfc81d6d5753e596fa36a27febcc1c61a7c4",
+        "examples/lab/probe.mjs": "af6bdeb3cf682d7b7c9561ea82d07adeadf7b0a6b94fdb34b68c2c00bfecf9e7",
+        "examples/lab/report.json": "00d442e058925f2727a4e58b22a4e39a10220b463709aa48f758e6390ac8f877",
+        "examples/lab/run.sh": "db0cd518ef71c6199961286f0d0d2100c405bfc5b50ed9c6da732ba41763f8bc",
+        "examples/lab/tsconfig.json": "5fce36dd5f3a4af3cd5630e0fc9b9462bb78292ea667c7b26537359f60727b84",
+        "examples/lab/versions.json": "3e213a53c969313ff7cca316a73fb0a727ea6342f9b37a83a329f9f5da54bd93",
+        "specs/PLUGINS.md": "3d37389e71e3802a34a422ed1442de597834a35522116623329de17e1f9557c3"
+      },
+      "bytes": 44603,
+      "exit": 0,
+      "answer": 2279,
+      "seconds": 274,
+      "answer_sha256": "11abdb5ccbc39997761843d20609797aaceb85ea1f6ed4fb469aa20111d246a0",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 11
+    },
+    {
+      "topic": "neon-workspace-conclusion",
+      "files": {
+        "examples/scope/packman-boundary.php": "1ed470ead5d0dcc6b79a233869635a8e176a74bb9f6d76b5983d18fe8ccdddc8",
+        "examples/scope/packman-proof.json": "9caf446b89e3dd8e62c584bdf49b17acd642b7af499a8569294d53d7de94f050",
+        "examples/scope/vaulter-boundary.php": "005f60af14d108c9ef094af982ead0b0d14a2f88d9d89bb32e9ce92f64342b15",
+        "examples/scope/vaulter-proof.json": "017c764b95ee9771b8306802684c4cc5b2340ac1c17a2e973c06683b747c1600",
+        "phases/phase-01-foundation/F1.12.md": "8a93da714f3e304aa656586dca435fd9d57581d90476399d30d7a159bbb3a749",
+        "phases/phase-01-foundation/F1.7.md": "771eea82a53c0bcfce78af6a91ba5c752211f78ae76b094d8e57a216046a29b0",
+        "specs/SCOPE.md": "15a1efec88d90097cc9b5b173d25638f241db0356551036e5d94ab11f9116428",
+        "specs/data/scope.md": "3dfc982b26715d6cbf1982117a6f4a595ba71440b1a958a47a8bf975b30f439c"
+      },
+      "bytes": 103471,
+      "exit": 0,
+      "answer": 2284,
+      "seconds": 287,
+      "answer_sha256": "cd38cda0e20faff5b467896bbc7340fbb08b67f342b02801f20b5a5bf8505561",
+      "supplied_cards_named_in_reply": [
+        "F1.7",
+        "F1.12"
+      ],
+      "matching_file_count": 4
+    },
+    {
+      "topic": "new-cards",
+      "files": {
+        "examples/packages/checkout.json": "a93afa3c215c44754446c9341fff061787a0c8d0bc2c96606531614668b3f7f6",
+        "phases/phase-01-foundation/F1.11.md": "4f6f4dc2bd0b20b22b34e3982fb14365b836469ead1b1917241b324157fdf591",
+        "phases/phase-07-commerce/F7.8.md": "14df2a8d1e47c33defe3100339e1c54ca0e0edaf18eed99a9d0979d9dc552e9c",
+        "phases/phase-07-commerce/F7.9.md": "20cc06ce1e0e89e69fd5ff07ee314d165280d01f17fb8ecf04ee362538523c4b",
+        "phases/phase-08-sites/F8.3.md": "23b19ee3fbc5c92c1ff70032ecb51fcb643294e509f39c0ee5889fa8ec5ff8b9",
+        "specs/api/carriers.md": "683dc73660a688861a5481cea816cd57065444a731a3bd1ad7273dc2e892f5c9",
+        "specs/packages/COMMERZ.md": "68cbb0c1d77fbfc197bae295a74a5366e7aec28296643e7d9e0c1ab27fa681ba"
+      },
+      "bytes": 75178,
+      "exit": 0,
+      "answer": 2076,
+      "seconds": 175,
+      "answer_sha256": "f3c98df7e58a72e1abb117f20c513cb9379acb3e2c5c31d3086e4100b8561007",
+      "supplied_cards_named_in_reply": [
+        "F1.11",
+        "F7.8",
+        "F7.9",
+        "F8.3"
+      ],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "office-v2",
+      "files": {
+        "phases/phase-03-office/F3.4.md": "40e26f49763f62130b31e45555521a2b02c90154316cac7e200ad67f994cf82b",
+        "phases/phase-03-office/F3.6.md": "27b766cb2dccb55870087d7c86b222a6a6a192615bb9de61a3b7a9e7eddcd553",
+        "phases/phase-04-calendar/F4.2.md": "9e90c49ee564bb0327b085699434eabd22503e3472ec82b000fd823486c1432f",
+        "phases/phase-04-calendar/F4.3.md": "b66fbaa1ab54749e93a9f911aaeed5b1594ecc50657f1aad7b92828decc379bd",
+        "phases/phase-05-views/F5.1.md": "2af9b674de02ba734ca3e1c7b76677a89dd8a7578e9e724abb36487efcb3f865",
+        "phases/phase-05-views/F5.2.md": "ef3cd08ff443add369233ed1219611f44309de93b6e612c37106a9c791c331dc",
+        "phases/phase-05-views/F5.5.md": "d432773014d90bed70511f21648481acfdd7e70dbb5f10960bc2868f95482916",
+        "phases/phase-05-views/F5.6.md": "7ba056838af0703c83b4b142700a1808132503f43a1cccc947530adc6f23c684"
+      },
+      "bytes": 103410,
+      "exit": 0,
+      "answer": 2148,
+      "seconds": 247,
+      "answer_sha256": "a5f89890d3702269e0dc533452a7a8574279a1eff74cf922996d133b02bbabe3",
+      "supplied_cards_named_in_reply": [
+        "F3.4",
+        "F3.6",
+        "F4.2",
+        "F4.3",
+        "F5.1",
+        "F5.2",
+        "F5.5",
+        "F5.6"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "org-workspace-recheck",
+      "files": {
+        "examples/db/feed-publication-worker.sql": "a7bf42f424cd2de1938e6a700e8ee6db31e1ed26e1f17d8876847bc7b8648dda",
+        "examples/db/standard-feed-host-write.sql": "261a77dd15a628bd62f9eee564baee9ff1c00a8fab3c79e88d38e4b9a5df1d4a",
+        "examples/db/verify-holding-feed-scope.sql": "d8f9093d4f9d127b0f285abda29b20df821fb4e69e495161d78fdaa6d8951c41",
+        "examples/db/verify-project-feed-after-archive.sql": "7ccf4729aa1c3e6cebfbfe69b7bab25ea4e5a6ca5ba1f956ac1110ba69482d01",
+        "examples/db/verify-standard-feed-worker.sql": "8a28ef21284d621ddb4526f19768a41db694a7994cc6673c1f9542f7289a8bba",
+        "specs/api/async.md": "cc85be1105d10481d1ce058e789c6b5366130a7a23da600ae21680799a4be18c"
+      },
+      "bytes": 86826,
+      "exit": 0,
+      "answer": 2118,
+      "seconds": 359,
+      "answer_sha256": "190d937aa38a9de66de8afb88fe25cd5b593907d03dcdcd213fb3c4dc84bad9f",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 3
+    },
+    {
+      "topic": "overall-final-a",
+      "files": {
+        "README.md": "43efb8bd2b05e8a45b92428f7b63f61e7f8cb4e5bd79f7f91f68095780259bb9",
+        "phases/DAG.md": "f72ab672193c3ebb74a022f2cc86e60600377fa04f1c828e3319d864aa5f1d0c",
+        "phases/README.md": "39eeb3a3ad76ce70431abebb9b7cb4bb988e5f5e87b87805e7deef34ac80b5bf"
+      },
+      "bytes": 58123,
+      "exit": 0,
+      "answer": 1872,
+      "seconds": 264,
+      "answer_sha256": "0a90e512422efda3c9d4a5708ea1d23808683cbd3839df221d70d03263465957",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "overall-final-b",
+      "files": {
+        "specs/DECISIONS.md": "fc0070eaec3852eb2d14ea552069a1910cfe7476b7ad93b74329bc3f85fd24b2",
+        "specs/S01-database.md": "e2c9dde6ff42d090f4f822c25ba931fedda9bd6a1f3c07318f0535a3d8d5e808",
+        "specs/S05-access.md": "038ac2c5a4932fe6d35521ae2b90ff40c16d9cc09b90765f0d8a4e52ed922dbb",
+        "specs/S06-acceptance.md": "d770bc813285fef3d09be1676bb6dfbc0075aba09e84fe22ed6f5b5f4891d609"
+      },
+      "bytes": 62136,
+      "exit": 0,
+      "answer": 2032,
+      "seconds": 141,
+      "answer_sha256": "bbc51a4f9374314dcd635ffb4f0e8ae4169b7180008633a5116d07da8147c0e7",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "packages-v2",
+      "files": {
+        "examples/packages/CanvasSession.vue": "c4f26a08138e0c85e2b9960ca912bd0ab451eac624d4116f353b08ea17602a44",
+        "examples/packages/ChatomConversation.vue": "035095e8ee41ba53a921d2fb9feb2fac1d6e8af7b92d67332e5d7599fdfde9b7",
+        "examples/packages/ChatomVaulterRenderers.vue": "f1cf7277d7f45896008a7f5c83d9f023a6f1b360e66fc242b6116f411ea82e7b",
+        "examples/packages/README.md": "5e181d1a1f3cb834fa15bd1da74ef553d08bdcae1f654e4da49c960c6509340f",
+        "examples/packages/VaulterSelection.vue": "65af20770217d79280fc72e8b547cf3e41e4fb457e4f496f2e1f57253e8b69c6",
+        "examples/packages/canvas-golden.json": "a3e457f977d81b60564d2e5bf2d9130259a9e00d27ea95d87a83920f3196b8d9",
+        "examples/packages/canvas-golden.php": "5f43dc8bd17144086ebda8d0bfaf57a25c6e127ced87a7fffc33d854e91da973",
+        "examples/packages/canvas-projection.mjs": "bacaece226b17d1c4fd915d56500e714b74cc305a10c08d6663d44247ca47ffc",
+        "examples/packages/hub-main.mjs": "0122dcdbfcdb4d518aa040d4591466018ef97cea3269d61e686ba5c96161c06b",
+        "examples/packages/projection-context.mjs": "03057a676e252da9fbe0eca3da3608e6e817b1aa6d180824788a16195279a493",
+        "examples/packages/theme.css": "7ea11810ed80f52dab9c9f3faa9d5845fa1e7430a83739578692d1a7b8f423d3",
+        "specs/CHATOM.md": "ed50c985540311a79c3c13fa44deca5ac6dd5feb56190fb516ef2d6b7f936f24",
+        "specs/ECOSYSTEM.md": "dab92bbb5d1b452e728371bb0d2327d5d0dffa069b6aad2bf0dce643b543c9e8",
+        "specs/VAULTER.md": "f731a067f50c905bd6bfbda7219e58651265154cecde3673e41cd10b0d33b709",
+        "specs/packages/AUDIT.md": "4425f4fe7a4f877c6a31522aa6aafd301f1ab9b49e0545bb73cf364e890bc5b4",
+        "specs/packages/COLLABORATION.md": "15496f7f0bbe18509e3a5e26d0b90b6743ed1ee9380305f3862cae5c6f35f112",
+        "specs/packages/COMMERZ.md": "aa1bdbc1f3fad09188cccb72e38c6749dbe5751e98ce36f0e3e816dbbab57297"
+      },
+      "bytes": 114897,
+      "exit": 0,
+      "answer": 3045,
+      "seconds": 344,
+      "answer_sha256": "9101d169442988eaa17353b7aaff9fc9ff06d254dffb15ff7fccb8c90b2b2ffb",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 11
+    },
+    {
+      "topic": "packages",
+      "files": {
+        "examples/packages/CanvasSession.vue": "c4f26a08138e0c85e2b9960ca912bd0ab451eac624d4116f353b08ea17602a44",
+        "examples/packages/ChatomConversation.vue": "cfd7ef4547a82259c9f6400ac172571cfc2bf34a7484106b7051325342653de6",
+        "examples/packages/README.md": "3cd55e4e8f4eb3534aacf7e4cb71be6f637c3f77eedbf63be80ef89d6cd56256",
+        "examples/packages/VaulterSelection.vue": "a96b1dae2dcf9bedffe4c4da805bd879692e0a720da101dd02f675fe56ba04af",
+        "examples/packages/canvas-projection.mjs": "acf2b647ed46271df5245032010df814c3cdfca113438b7d15e9f88435d7a723",
+        "examples/packages/hub-main.mjs": "0122dcdbfcdb4d518aa040d4591466018ef97cea3269d61e686ba5c96161c06b",
+        "examples/packages/theme.css": "31678a1f08860998e672421b0caf1827efd6078069d0f02df144b3fa381045c5",
+        "specs/CHATOM.md": "4d4ffb4415ef6b688230380892b928d60bffd1d6d051d81e3994509b9377cbc2",
+        "specs/ECOSYSTEM.md": "ff5ddc7fc97a1a30118b5e7d6cd12676d9c86464c0d12c7f1d9e18eae03b6437",
+        "specs/VAULTER.md": "4eaf82f4b46f653f7d7085de224d723f4e8786fc5b2ff91c5cf3d52f6bd36aa2",
+        "specs/packages/AUDIT.md": "f5a28c31f8744b26fa3b9d9b831100e9800b67b1d85899369b2b445fdf0f3e38",
+        "specs/packages/COLLABORATION.md": "01dae8153a98c1f73c7fc144979dfb185f7bd9924a3b5f083d94d96405d7dc45"
+      },
+      "bytes": 88954,
+      "exit": 0,
+      "answer": 6588,
+      "seconds": 310,
+      "answer_sha256": "ca144f16b6f14aa53e0519febc60cdbbf815c35abdc4d0187995dad700b65d2e",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "partial-failure-recheck",
+      "files": {
+        "specs/api/F05.md": "acb667c5cb96b90a906cecc96ae6c31a3ffb7f00843b0583a7a29fe1ced50682",
+        "specs/api/F07.md": "b497dd2d0e9c0039a54213286e2485396f0cbb44e766722dc5a61d4844adccd4",
+        "specs/api/F08.md": "fa45709b0c07ac92a65df14e231e2e967dd2015ceed417135365af3b3396d671",
+        "specs/flows/office.md": "3bc14036ffe6c722fb5cccd22019fce77d0e536e68970f5abdc3829ade82311f"
+      },
+      "bytes": 99775,
+      "exit": 0,
+      "answer": 2649,
+      "seconds": 268,
+      "answer_sha256": "791e2a934db149375401eb5434308fd9de7d515ef418942f9345f4593df1718d",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "pkg-recheck",
+      "files": {
+        "examples/packages/ChatomConversation.vue": "bf0b595efc15e64e61db3007b5dfbd2f510ce9bd94fd94227986b0fe5bba07b2",
+        "examples/packages/checkout.json": "a93afa3c215c44754446c9341fff061787a0c8d0bc2c96606531614668b3f7f6",
+        "phases/phase-01-foundation/F1.5.md": "0e0026555b7c9e2cb818c0cbc216b949036cf11c36512f16d25d6eef2fd75dc4",
+        "phases/phase-02-collaboration/F2.1.md": "53b4c2dea4181274d7df28b98a6419a9bfc8d143b9af0f80a27424dd27f6d8e0",
+        "phases/phase-07-commerce/F7.8.md": "6e7431bb333a33e495a49c8d0d9481644b1342c89f08262e7f71218014f9a887",
+        "phases/phase-07-commerce/F7.9.md": "0f2c30ba282e1ded3ad21b4c621c259c47a019e58eaf17106c2495b4af0de0e8",
+        "specs/CHATOM.md": "f12f581b076eaaf64435d3f8f0efee43dfc0552e49a79cd76f2df822ac499fac",
+        "specs/packages/COMMERZ.md": "fdb9a9ac547b73c53d6fe86720c72c3816f861f3872e03d1dc766acf6c3dad78"
+      },
+      "bytes": 89025,
+      "exit": 0,
+      "answer": 2111,
+      "seconds": 264,
+      "answer_sha256": "4dd83f086432be03e4a68962dab6b414fb49e853dae34be12d24163644466fa7",
+      "supplied_cards_named_in_reply": [
+        "F1.5",
+        "F2.1",
+        "F7.8",
+        "F7.9"
+      ],
+      "matching_file_count": 4
+    },
+    {
+      "topic": "project-examples",
+      "files": {
+        "examples/contracts/check.py": "19ef525125bbf888fb525d21982d372327a5d399dd4c60d91f57ec33fde04956",
+        "examples/contracts/interapp.json": "84f62c6e27d635c018634ce76216398b5ea130efd159cf089f34d1be2fe62f44",
+        "specs/EDGE.md": "d234e1542bb66c4e63ea961401a2b6826b618166e2acc2f8f1caaea6dd524136",
+        "specs/api/signing-wire.md": "ae69f57b642d5a7a165d0dec57ec94d6d1b6ed66b7819880f86ed7070b0f771c"
+      },
+      "bytes": 87563,
+      "exit": 0,
+      "answer": 2476,
+      "seconds": 135,
+      "answer_sha256": "5008c5b869cf10a8807cc60b756abd5b7c815ce6d846dd6023e7c18559df22eb",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "project-final",
+      "files": {
+        "phases/phase-02-collaboration/F2.2.md": "c0949e69e19f8170bf2db778e56ad5d92ac925adcc65d513c209171bed5ee59d",
+        "phases/phase-05-views/F5.1.md": "336c4d569d7ebbb9cc40acbd6bdc9258cd79bb9c1db37210c930c6901df959b8",
+        "specs/EDGE.md": "d234e1542bb66c4e63ea961401a2b6826b618166e2acc2f8f1caaea6dd524136",
+        "specs/api/interapp.md": "ff682bcc72178af8e044e9c1afc5b179ea905606abf64f6092d0b126b78bc920",
+        "specs/api/owner-workers.md": "30edd88353784da3f57cfd07a1e771eeee60f5f502e8cf1c430fe4d68d746ad5"
+      },
+      "bytes": 113718,
+      "exit": 0,
+      "answer": 1998,
+      "seconds": 309,
+      "answer_sha256": "1d453c0ea0a9fdfe4fc545b0fdc0937fb777b7d0fbe9cff440b17366946b342e",
+      "supplied_cards_named_in_reply": [
+        "F2.2",
+        "F5.1"
+      ],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "recovery-v3-a",
+      "files": {
+        "phases/phase-01-foundation/F1.10.md": "da9adad9cd6b73e2b0d39d14d872c0da108cee351d50bf49235f8e0ef8ad38da",
+        "phases/phase-01-foundation/F1.11.md": "d8751a9c153f21fa2333280c971c73bb07faffadd67cb0a0d4f2532d9f6a041b",
+        "phases/phase-03-office/F3.4.md": "ecf294c1157aa5de89ea0fe86ae92f42c5ac95edeed0f5decf91f1868c41783f"
+      },
+      "bytes": 49218,
+      "exit": 0,
+      "answer": 1847,
+      "seconds": 239,
+      "answer_sha256": "7c7ef3e47000517b00f7b0eb8bf7bc691f369f465e58d0098bba8a13e3875997",
+      "supplied_cards_named_in_reply": [
+        "F1.10",
+        "F1.11",
+        "F3.4"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "recovery-v3-b",
+      "files": {
+        "phases/phase-03-office/F3.6.md": "22521693198f1b2bf21019aaea880b9a7fe625d15627363a0252bf97321fab31",
+        "phases/phase-05-views/F5.1.md": "7ba34516d6e6eaabe20b2d294b7c011ef17955583cc1fdd1a326fd7cf3bb679e",
+        "specs/api/async.md": "50b50fad517540d5bfd9d5e69b26941015db75bba782b2c53fe1ac53199fee1d",
+        "specs/api/carriers.md": "ebe3c6666afbe1c10f12ba747b77e345cbbfc86f8dd2a627447a1678299d82bb"
+      },
+      "bytes": 72651,
+      "exit": 0,
+      "answer": 1854,
+      "seconds": 240,
+      "answer_sha256": "69321c22cf890d68ea4ab1059dc3dae2b175d34f0756c82c1ba97df07eb60409",
+      "supplied_cards_named_in_reply": [
+        "F3.6",
+        "F5.1"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "research-a",
+      "files": {
+        "specs/COVERAGE.md": "e60ed548ad6045dfd3fea43c384f2e68dcd836d981637500a59ece2d917723c3"
+      },
+      "bytes": 38699,
+      "exit": 0,
+      "answer": 2238,
+      "seconds": 193,
+      "answer_sha256": "6fb9e8ada29b52916dce650cd8bc140e58b714862c2b7eca059dd5008d42ddf5",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "research-b",
+      "files": {
+        "specs/coverage/frames.md": "de25aa5e78fe5b34f3ee76929bd6e9fbbcb7fea57b8bb03669344ec12a452fe3",
+        "specs/coverage/scenarios.md": "64b47f018921f78ec570c92201d6cf9bc92d959b2daf4109856c0bd771073557"
+      },
+      "bytes": 78275,
+      "exit": 0,
+      "answer": 3832,
+      "seconds": 176,
+      "answer_sha256": "a92d163ab8f44c0aa485d5fa240b7681bde711bf9a26f64297b3392f1b185a37",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "return-and-ack",
+      "files": {
+        "examples/contracts/order-return.sql": "57223c1682074f345f67cd5843576962c9db72fe77a88de423106a96da0ea80f",
+        "phases/phase-07-commerce/F7.3.md": "2852b15f79185bb4f4761fc36558801bb0c5d8ac9dbcb3e44088720138e65178",
+        "phases/phase-08-sites/F8.4.md": "d02db28930b53a7c06924590de7c665ce17093ea299960d9b2c7759967ec8945",
+        "specs/api/carriers.md": "de26477f41d5643e27d7517e5c92cc797a460fca34242ecfd7282676cd38c0d4",
+        "specs/api/interapp.md": "2cb8187a8c0c98c8abd7bf9e5bed7011e1f4391e3da1d2979d06f88e5499d44c",
+        "specs/api/owner-workers.md": "30edd88353784da3f57cfd07a1e771eeee60f5f502e8cf1c430fe4d68d746ad5"
+      },
+      "bytes": 109286,
+      "exit": 0,
+      "answer": 1937,
+      "seconds": 389,
+      "answer_sha256": "df49768fbc530fe30f86ce3d6904f44343d719477502779cbe7609323f278537",
+      "supplied_cards_named_in_reply": [
+        "F7.3",
+        "F8.4"
+      ],
+      "matching_file_count": 4
+    },
+    {
+      "topic": "role-replay",
+      "files": {
+        "examples/db/crm-intents.sql": "c016129d0c7808352a382ad296d502b467d4f8977368e8f722063eb5dba609ed",
+        "examples/db/feed-publication-worker.sql": "01903d1b62a15f93c4b297a1ff390df1fc6eca9448506637a97a0abd47bf6402",
+        "examples/db/receipt.json": "93aa75369669a86c4bf40c9526ca014921b34adca9e1d0837eacc5d36ad01a72",
+        "examples/db/tenant-binding-reader-grants.sql": "2721778bfe1bafb016743816a6e10b23353f45904d7048af6654fc2724efe461",
+        "examples/db/verify-binding-grants.sql": "00f10b86d1a5a54d1408ac8bc8a48c950d01a6721e3017bcbf09cbe709414ac7",
+        "specs/data/rollout.md": "1e77744fb01b8003d55f056edfc2fb215e29bc99eb95f24a0f0be325866783b6"
+      },
+      "bytes": 68589,
+      "exit": 0,
+      "answer": 1963,
+      "seconds": 497,
+      "answer_sha256": "75b16dd1642859a63c124c8ce7d9dd63dfaef1f9056ac548515e139af43967eb",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "scope-probes",
+      "files": {
+        "examples/scope/azguard-probe.php": "f2f2643b3b824b0073c5444ad22a38c41cac427318d9789f7e738071a7954358",
+        "examples/scope/azguard-proof.json": "d1c7e4d542a55224418a5e4f1931745500ddb3ba31b0779cca33c74b9429bc7e",
+        "examples/scope/azguard-run.sh": "816291eee00405f8b60af53fa0cab140db91399dfcf1942011773e0464df4771",
+        "examples/scope/cases.json": "4eccc19134ebc3278c556f3583c1ef2d47b440be18681cc25d3ff335b201be01",
+        "examples/scope/check.py": "73f0a8ebc8a5fdeb85b64a464ae6335f8a29275d3ed6b1d88b28f6c736811f29",
+        "examples/scope/tenant.sql": "bd4377b0aea9e9cb010d6e30b019e45c34a0c3a8d4b17a98bd3a6a97afab80b2",
+        "examples/scope/vaulter-boundary.php": "491eb693143d0cd619421a6f7bf807a16990c9a547f093272962ea67fc85b6c5",
+        "phases/phase-01-foundation/F1.12.md": "d74bee46b47a3b89c049e050c6ea6033783e22bee61ff712df566ac3056bbb58",
+        "specs/SCOPE.md": "b9df26894415bbbc8db9c7d7c91d3ffbb2b79ac1493fe802b152233f83593342"
+      },
+      "bytes": 77418,
+      "exit": 0,
+      "answer": 3131,
+      "seconds": 199,
+      "answer_sha256": "3706e1afcf50297fcffdd5f51b6afa00763d480059007ecc2f8d4fa3b2f55472",
+      "supplied_cards_named_in_reply": [
+        "F1.12"
+      ],
+      "matching_file_count": 3
+    },
+    {
+      "topic": "scope-runner-correction",
+      "files": {
+        "phases/phase-05-views/F5.1.md": "8882b10a1e7c6443fca14c3e5f1320265977c76b181c952d55ee8154d0d546da",
+        "phases/phase-05-views/F5.8.md": "a380425b7f13a3dd991859dd9b75c866577eaaf39158de89e153b79cb1cb2b06",
+        "specs/packages/SOCKIT.md": "3a03256254701d45dc51c2f8063dfc41e0867683ba3ed5bf08feb7761f45df7b"
+      },
+      "bytes": 79158,
+      "exit": 0,
+      "answer": 2426,
+      "seconds": 397,
+      "answer_sha256": "e5f174f64eb405937068207bd6e154f59dfc8e62a1853dc63c4c7910e5098311",
+      "supplied_cards_named_in_reply": [
+        "F5.1",
+        "F5.8"
+      ],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "sockit-workspace-final",
+      "files": {
+        "examples/packages/sockit-runner.json": "6fc8a454b3e2502db3133b35dada0414069daba20e2438dc336b785e0d6ca609",
+        "phases/phase-05-views/F5.1.md": "cd8302037b64ff2867c0bceef7befe52199e9c98b80a23a974c77eb77585a46d",
+        "phases/phase-05-views/F5.7.md": "fc37af80ab2bcee158307248dd5098d893a8f5c751f3ba0015309d006af2d910",
+        "phases/phase-05-views/F5.8.md": "8a093e7372e273ab614bf667e6382d644cb8e85d363f9723ead808b26b1fc8d6",
+        "specs/packages/SOCKIT.md": "7cbc9e1237bdc41ab3020f2c4b237365a4ad3a76ae136bdd2c7a651aa279f6c3"
+      },
+      "bytes": 85369,
+      "exit": 0,
+      "answer": 2215,
+      "seconds": 238,
+      "answer_sha256": "6f99615c73d0f73f4d86f6febe30ffa863fe9dd09b02b718387cd2cbe342f288",
+      "supplied_cards_named_in_reply": [
+        "F5.1",
+        "F5.7",
+        "F5.8"
+      ],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "tenant-azguard-vaulter",
+      "files": {
+        "specs/S05-access.md": "44a4a236b7298bd18d9983662b88b10a088159f97c8dd62ab73e83aa4231bc79",
+        "specs/SCOPE.md": "b9df26894415bbbc8db9c7d7c91d3ffbb2b79ac1493fe802b152233f83593342",
+        "specs/data/scope.md": "f299369f8bec9b32dd2e0c68a64533e6de35546139ddfc6edbd57b394c8554f7",
+        "specs/packages/AZGUARD.md": "52e906f3e2d2081fc4eef4a4caaa04c1e4245c44db562c3fd672de9839bf39c6",
+        "specs/packages/VAULTER-SCOPE.md": "20a90d27543171dba766d4d52d55012bb408e32973600b73c7be68ba603fe89c"
+      },
+      "bytes": 99470,
+      "exit": 0,
+      "answer": 6453,
+      "seconds": 161,
+      "answer_sha256": "778be6dbdbddbb62044bf41c75079ae7134e3e1a0921e63707e089f61fbae58e",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "tenant-feed-event-check",
+      "files": {
+        "examples/db/verify-standard-feed-context.sql": "010eb3ed59ea3a1435a970144c58b7e331369d491d9fb0aeac9ded852ca6f75f",
+        "examples/scope/feed-event-proof.json": "a610342b9d7ab158d3acba2eb8f7da15411fa38c121d1f50d75692ca8c805719",
+        "examples/scope/feed-event.php": "f6f9d1dd0ff0e40e6299fe039ba2a4798bdeb38a82287f8a823fd7f42698592a",
+        "specs/packages/SOCKIT.md": "471b209dce0c550f3d6bb5ccc4e96d6a482787ccb19ea63d6b2bb171b32f57ee"
+      },
+      "bytes": 45718,
+      "exit": 0,
+      "answer": 2373,
+      "seconds": 225,
+      "answer_sha256": "9aaf5d0fff5d3147c109180409a3b25ce655ab0b2a546fbb91f3cf5c9c0e02f2",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 3
+    },
+    {
+      "topic": "tenant-final-cards",
+      "files": {
+        "examples/scope/packman-boundary.php": "05194711b9d6857dd737bdfa834a04336dbfad1dbffb1ca37058b6f83533e776",
+        "examples/scope/packman-proof.json": "ff86267a0cefb82f630126103fcc55a6076598c4151cab165839832d601368e2",
+        "examples/scope/vaulter-boundary.php": "febb0e56c300a9fd4feb72933ac51e0d41bf0361ac6249673b9500335d963b77",
+        "phases/phase-01-foundation/F1.12.md": "8e1d44c2dddcb41cd59f942efe09a70c0f3b6fec286da77de099c7b80f783a82",
+        "phases/phase-01-foundation/F1.6.md": "2f3b25a87669087f3a25469c5853e32b891a2a108d22991959243eaf460792d0",
+        "phases/phase-01-foundation/F1.7.md": "3d9063f6208f623fe62eb9af9802075562f97eb572361d4353d93b3d53ae8cd6",
+        "specs/data/scope.md": "07cafe2a78eab7c0190a5d747760b9d688acb26152b694554482575e69dd2517"
+      },
+      "bytes": 77523,
+      "exit": 0,
+      "answer": 2437,
+      "seconds": 215,
+      "answer_sha256": "8cf72e40335dc6805011bf4b8a901a1651080dd73a7fa02b75d4e34255f18043",
+      "supplied_cards_named_in_reply": [
+        "F1.6",
+        "F1.7",
+        "F1.12"
+      ],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "tenant-final-integrity",
+      "files": {
+        "examples/scope/packman-proof.json": "ff86267a0cefb82f630126103fcc55a6076598c4151cab165839832d601368e2",
+        "examples/scope/vaulter-proof.json": "017c764b95ee9771b8306802684c4cc5b2340ac1c17a2e973c06683b747c1600",
+        "specs/SCOPE.md": "15a1efec88d90097cc9b5b173d25638f241db0356551036e5d94ab11f9116428",
+        "specs/packages/AZGUARD.md": "7639aef9603706ba4db6f480180e890b40f806efec4efbccff57a99bb342e20a",
+        "specs/packages/VAULTER-SCOPE.md": "0388bbd85bb896c038b59504b2406fa53d04b283e233227993e02cdf99c2359a"
+      },
+      "bytes": 101997,
+      "exit": 0,
+      "answer": 2626,
+      "seconds": 248,
+      "answer_sha256": "06d3d21793be97796a37f48635de1d614f345a4980a91964d12b1d2522a6b0a0",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 2
+    },
+    {
+      "topic": "tooling",
+      "files": {
+        "examples/build.py": "b3687deed34554d9137b65a3c502a1044608684f3f8d1b44b6494764a252156b",
+        "examples/check.mjs": "953b7581ff37c2e78926bd6068a0821294a8a1704d7b2191451fa1028fbee1f2",
+        "examples/check.py": "0913e746cd23c2c3d45dc565d3b51dac91749d1353e388c186d0899ca71f58de",
+        "examples/contracts/check.py": "01d4c0bae6b5cd48bce9cfd51fc9aa0f4f334b54a6abc758daeb819d9afd5bd3",
+        "examples/diagrams.mjs": "7a5724503224ee72df177456509bca8c7ecdc5af7842716af7c09268a17052f1",
+        "examples/edge.py": "416649f573c0f236937b77659123095eb8afa46c0bce0ba4205a5be0ac809a42",
+        "examples/indexes.py": "221beebdb7590d75bd274748ed5145180f6f810fcb0dbf334b74b828430be457",
+        "examples/reader.html": "c024481d34b80addccd51228cc7342c6422cb172f8167b3954db197329b321b5",
+        "examples/records.py": "dded4ca0f900dde5b17f166f898d9f348daa55446591071919deecbe67fbef72",
+        "examples/studio-check.mjs": "d2eb9d41db4cdf4dd95adbfcd39b6baf0afdf1b96463ace2114c5b9c14da0b0f"
+      },
+      "bytes": 109400,
+      "exit": 0,
+      "answer": 2697,
+      "seconds": 274,
+      "answer_sha256": "1a67c055d232d16a2f9a1c2d128dc209e17280ce357629f3fe32f9295e3bf4ed",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 3
+    },
+    {
+      "topic": "trace-000110",
+      "files": {
+        "specs/trace/F00.md": "91fba6c5b94974025964faef73d6707cec69e84f4496bd3f2ea59f6c7d81d1fb",
+        "specs/trace/F01.md": "617cf8c646b382af8a95fc69ae0d59617cecf041e46b9c778c6714d1534c08de",
+        "specs/trace/F10.md": "8d9a7d4c619db00f6c84ac61dcf2f4efe3241b5c7e6e4801e25f4b0c0bb944ba"
+      },
+      "bytes": 84467,
+      "exit": 0,
+      "answer": 2167,
+      "seconds": 239,
+      "answer_sha256": "3b038214db544b1799d1425cf27e9ff456c82054af40747c3409a645e6740f59",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "trace-0204",
+      "files": {
+        "specs/trace/F02.md": "e3fdbc556315ffaa2700a67e1127381ab88b44102ae115a1c13bb5e3c84ec79a",
+        "specs/trace/F04.md": "2dd5a9e9de81f6e186631648a3b2f161f3b35c36d44569442597d4da6840a545"
+      },
+      "bytes": 113273,
+      "exit": 0,
+      "answer": 2468,
+      "seconds": 157,
+      "answer_sha256": "a4d8867823231a5bb4559afd12494a988355397bec0d80e7d0fd0e402df40105",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "trace-0305-a",
+      "files": {
+        "specs/trace/F03.md": "24dfe9893ae9752f42037a9a4995c12b6c3dbfc2ffd8c8b8e52e374c7f76cb51"
+      },
+      "bytes": 69346,
+      "exit": 0,
+      "answer": 2367,
+      "seconds": 201,
+      "answer_sha256": "3ce1889a7661c368c7a1b0aaddc440230dba5e4f2f15fe01dd1a04766e084b30",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "trace-0305-b",
+      "files": {
+        "specs/trace/F05.md": "88d0b64d66ca7e45142a331dc8e9fd82a83b1126ea9d0068ede032d222334d81"
+      },
+      "bytes": 50256,
+      "exit": 0,
+      "answer": 2296,
+      "seconds": 182,
+      "answer_sha256": "4ead5beaac0ecbc680b7a977d97e09f0af280d88e1fa38c4679c9daf6e21000c",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "trace-0607",
+      "files": {
+        "specs/trace/F06.md": "331516a1795eeabd1741fb1f2b49f4253abef5fc3ff21a28dcdbbf6a0f91a633",
+        "specs/trace/F07.md": "5c42a3d31b9e9eb0dbbabe8ad42459421725d1744add11f1013a6b8add58e34c"
+      },
+      "bytes": 109816,
+      "exit": 0,
+      "answer": 2760,
+      "seconds": 191,
+      "answer_sha256": "eaae17609a95b677a9c1eb0e92a288bd77c81722068f56ae029323fdec09c576",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "trace-0809",
+      "files": {
+        "specs/trace/F08.md": "6b2ec070fa7d53a28605420b8e88777541f936962ad4aff5c99dea4a683c453e",
+        "specs/trace/F09.md": "1b8da6bbc7eb12f9535164710007209c79ece157b6e9dea1578d73aaf746e67b"
+      },
+      "bytes": 114596,
+      "exit": 0,
+      "answer": 2327,
+      "seconds": 239,
+      "answer_sha256": "b683e393bbcc5643ded2e040f0480c201186ec1a29ebd729a16a1d2821428abc",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "ux-screens-a",
+      "files": {
+        "examples/ui/demo.css": "fab6ffcdfc8de48d44b65ddc5e90835a3294b3347fec8d8772d17a86b1753aa8",
+        "examples/ui/demo.js": "da12b035d1af25d447a4ad0b0f302cf6ec7144031b3c7a39c827114b01b28a0d",
+        "examples/ui/index.html": "0d93e1b0942e7462fbb8cd1a79dca5d02ac8fce8d447e3c75a3b58b2bc77435b",
+        "examples/ui/observed.html": "f53e4d7f884a863ff2dcafe201c3e9ed45415760dd18883b84adef65e8b0e1a1",
+        "examples/ui/office.css": "98418069f3f4e3a3f5fc44d4099f658891d0d6c7e87fbdb57a0581d7d3b4a297",
+        "examples/ui/studio.css": "6dafba8b01e3f7b0b41cd1654efec3e53e981643afa58a07532e68880baede22"
+      },
+      "bytes": 43043,
+      "exit": 0,
+      "answer": 4125,
+      "seconds": 214,
+      "answer_sha256": "2d83ad19ea95294674aebb708aedf2324dfeb73c73cc908efa0c6193bbf4abd8",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 5
+    },
+    {
+      "topic": "ux-screens-b",
+      "files": {
+        "examples/ui/studio.html": "43466b45968e426488415d1715ee6c9d4803ffee7e9c3be65812cf6d9a8a97bf",
+        "examples/ui/studio.js": "f687f3a112b71058919aa6ddd735dea6d4e0ce3567be3422673e6a4ecd960005",
+        "specs/S03-ui.md": "6fed60aa6dd0b615bc844878f6a00c11286e518c876d2101434a6a26abeeb90d",
+        "specs/ui/contracts.md": "b922767902859e3679baae41167dd7b0527cac44b5385cb4ef9f551efc07575f",
+        "specs/ui/inventory.md": "6000914832f69268d98512f289286f9a79a5a426b78d8ed16c1fde450850eb1f",
+        "specs/ui/screens.md": "2d1030c9895a33e22f869f483bd5f2306d546fd0acd18f5a96fb700e6d5ae1da"
+      },
+      "bytes": 83842,
+      "exit": 0,
+      "answer": 4391,
+      "seconds": 257,
+      "answer_sha256": "eb7e072d8cc2981da4c6eb2f5911080fc84ce5c8c8f444fe50f742b45b86ec04",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 1
+    },
+    {
+      "topic": "workspace-final-a",
+      "files": {
+        "phases/phase-01-foundation/F1.12.md": "fd6bf54b1c7506fc177daafa3b6f57937cb3b9e4cdafa71611a89fedd825e1c2",
+        "specs/SCOPE.md": "7bb1d34d3a941c3a47211a38bd893d087b2cef29e07ea47874cd1a44807768eb"
+      },
+      "bytes": 45414,
+      "exit": 0,
+      "answer": 2319,
+      "seconds": 189,
+      "answer_sha256": "076239226e21a3adbaa98b8c78aa3896558030eec16734b34e3590702005785d",
+      "supplied_cards_named_in_reply": [
+        "F1.12"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "workspace-final-b",
+      "files": {
+        "specs/data/scope.md": "f299369f8bec9b32dd2e0c68a64533e6de35546139ddfc6edbd57b394c8554f7",
+        "specs/packages/AZGUARD.md": "e73e99f17a51524228d299a3ae7bc23919ac22341a232d63d02cbdb31566b4a9",
+        "specs/packages/VAULTER-SCOPE.md": "02329470112c26c1299f7f600cfd07fd2877f2f838a0d353c9931cd2360c6c72"
+      },
+      "bytes": 73983,
+      "exit": 0,
+      "answer": 2465,
+      "seconds": 192,
+      "answer_sha256": "d725500ec73eb8f3e52eac535659daa28221219bf1c9773a1fa4a444dd6740db",
+      "supplied_cards_named_in_reply": [],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "workspace-integrated",
+      "files": {
+        "phases/phase-01-foundation/F1.12.md": "fd6bf54b1c7506fc177daafa3b6f57937cb3b9e4cdafa71611a89fedd825e1c2",
+        "specs/SCOPE.md": "7bb1d34d3a941c3a47211a38bd893d087b2cef29e07ea47874cd1a44807768eb",
+        "specs/packages/AZGUARD.md": "e73e99f17a51524228d299a3ae7bc23919ac22341a232d63d02cbdb31566b4a9",
+        "specs/packages/VAULTER-SCOPE.md": "02329470112c26c1299f7f600cfd07fd2877f2f838a0d353c9931cd2360c6c72"
+      },
+      "bytes": 106964,
+      "exit": 0,
+      "answer": 2221,
+      "seconds": 263,
+      "answer_sha256": "9e63b24bdfb6a8bee1a02b864b56aaeb4a6f3aa1950b0ea295ebcee275e89223",
+      "supplied_cards_named_in_reply": [
+        "F1.12"
+      ],
+      "matching_file_count": 0
+    },
+    {
+      "topic": "workspace-tests-final",
+      "files": {
+        "examples/scope/azguard-probe.php": "f2f2643b3b824b0073c5444ad22a38c41cac427318d9789f7e738071a7954358",
+        "examples/scope/azguard-proof.json": "65d0ccb94a55e9943473270ec3405ecc36b6175b6d647d7788f5afce3f02956d",
+        "examples/scope/azguard-run.sh": "e8845eb2de58a3c01118744112255fde5680a256c8bb369ea2a708607e27db30",
+        "examples/scope/cases.json": "4eccc19134ebc3278c556f3583c1ef2d47b440be18681cc25d3ff335b201be01",
+        "examples/scope/check.py": "73f0a8ebc8a5fdeb85b64a464ae6335f8a29275d3ed6b1d88b28f6c736811f29",
+        "examples/scope/tenant.sql": "bd4377b0aea9e9cb010d6e30b019e45c34a0c3a8d4b17a98bd3a6a97afab80b2",
+        "examples/scope/vaulter-boundary.php": "41e27e6756f9e84d5f49d6ec359e7be8cb35c2e998e993b64971a5ea0c038df1",
+        "phases/phase-01-foundation/F1.12.md": "3a8726ae38cb3c5353e02b0a3b39ff64f4c3d03125fbfad92151b6c9c63b5a86",
+        "specs/SCOPE.md": "7bb1d34d3a941c3a47211a38bd893d087b2cef29e07ea47874cd1a44807768eb"
+      },
+      "bytes": 87186,
+      "exit": 0,
+      "answer": 2752,
+      "seconds": 153,
+      "answer_sha256": "8b4e5fe69214761d04dea77f032a73e81b5663afb38636bf62ffc184d3ba59f6",
+      "supplied_cards_named_in_reply": [
+        "F1.12"
+      ],
+      "matching_file_count": 4
+    }
+  ]
+}

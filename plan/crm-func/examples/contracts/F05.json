@@ -1,0 +1,1435 @@
+{
+  "kind": "synthetic-contract-fixtures",
+  "phase": "F05",
+  "examples": [
+    {
+      "cards": [
+        {
+          "id": "F5.1",
+          "file": "phases/phase-05-views/F5.1.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "listFeedPosts",
+      "owner": "feed/Feed",
+      "handler": "FeedController@index",
+      "method": "GET",
+      "path": "/api/v1/feed/posts",
+      "request": {
+        "query": {
+          "q": "План",
+          "limit": 20
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "items": [
+            {
+              "subjects": [
+                {
+                  "type": "task",
+                  "availability": "hidden"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "closed-post-subject-has-no-projected-metadata",
+          "expected": {
+            "status": 200,
+            "excludedFields": "title"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.1",
+          "file": "phases/phase-05-views/F5.1.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "publishFeedPost",
+      "owner": "feed/Feed",
+      "handler": "FeedController@store",
+      "method": "POST",
+      "path": "/api/v1/feed/posts",
+      "request": {
+        "body": {
+          "kind": "post",
+          "title": "План",
+          "surface": "company.feed",
+          "subjects": [
+            {
+              "type": "file",
+              "id": "00000000-0000-4000-8000-000000000001",
+              "companyId": "00000000-0000-4000-8000-000000000002"
+            }
+          ]
+        },
+        "headers": {
+          "Idempotency-Key": "193b921e-119a-5812-bcf8-ab8988563c7e"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "post_id": "00000000-0000-4000-8000-000000000003"
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "same-key-changes-subject-reference",
+          "expected": {
+            "status": 409
+          },
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "193b921e-119a-5812-bcf8-ab8988563c7e"
+            },
+            "body": {
+              "subjects": [
+                {
+                  "type": "file",
+                  "id": "00000000-0000-7000-8000-000000000027",
+                  "companyId": "00000000-0000-4000-8000-000000000002"
+                }
+              ]
+            }
+          },
+          "fixtureSetup": "Публикация уже принята с исходным subject; новый subject также видим, чтобы отказ проверял изменение отпечатка."
+        },
+        {
+          "scenario": "group-publication-without-required-target",
+          "expected": {
+            "status": 422,
+            "postWrites": 0
+          }
+        }
+      ],
+      "alternateResponse": {
+        "status": 202,
+        "headers": {
+          "Location": "/api/v1/feed/post-operations/00000000-0000-4000-8000-000000000004"
+        },
+        "body": {
+          "operationId": "00000000-0000-4000-8000-000000000004",
+          "state": "pending"
+        }
+      },
+      "workerScenarios": [
+        {
+          "scenario": "process-death-after-SocKit-before-host-commit",
+          "scope": {
+            "accountId": "00000000-0000-7000-8000-000000000060",
+            "scopeKind": "company",
+            "companyId": "00000000-0000-7000-8000-000000000061",
+            "surface": "company.feed",
+            "mode": "scoped",
+            "targetId": "00000000-0000-7000-8000-000000000061",
+            "originCompanyId": "00000000-0000-7000-8000-000000000061"
+          },
+          "initiatingActorId": "00000000-0000-7000-8000-000000000063",
+          "packagePrincipal": {
+            "actorRef": "service:feed-publisher",
+            "actorKind": "service",
+            "onBehalfOf": "user:00000000-0000-7000-8000-000000000063"
+          },
+          "canonicalPostId": "00000000-0000-7000-8000-000000000071",
+          "socKitCommandKey": "00000000-0000-7000-8000-000000000071",
+          "expected": {
+            "firstSocKitCaller": "scoped-worker",
+            "recoveringWorkerReusesPrincipal": true,
+            "lookupBeforeRetry": true,
+            "packageReceipts": 1,
+            "hostPosts": 1,
+            "subjectBindings": 1,
+            "outboxEvents": 1,
+            "state": "published",
+            "wrongScope": {
+              "additionalSocKitCalls": 0
+            },
+            "revokedBeforeFirstCall": {
+              "socKitCalls": 0,
+              "hostPosts": 0
+            },
+            "revokedAfterUnknownEffect": {
+              "state": "uncertain",
+              "automaticSocKitCalls": 0,
+              "postVisible": false
+            },
+            "receiptLookupRequiresPublicationAuthorization": true,
+            "receiptLookupDenied": {
+              "state": "uncertain",
+              "automaticSocKitWrites": 0
+            },
+            "otherVisibleCompany": {
+              "claimedRows": 0,
+              "statusVisible": false,
+              "newEffects": 0
+            }
+          },
+          "processDeathPoints": [
+            "after-202-before-first-claim",
+            "after-SocKit-before-host-commit"
+          ]
+        },
+        {
+          "scenario": "process-death-after-SocKit-before-host-commit",
+          "scope": {
+            "accountId": "00000000-0000-7000-8000-000000000060",
+            "scopeKind": "holding",
+            "companyId": null,
+            "surface": "holding.feed",
+            "mode": "holding_all",
+            "targetId": "00000000-0000-7000-8000-000000000060",
+            "originCompanyId": "00000000-0000-7000-8000-000000000061"
+          },
+          "initiatingActorId": "00000000-0000-7000-8000-000000000063",
+          "packagePrincipal": {
+            "actorRef": "service:feed-publisher",
+            "actorKind": "service",
+            "onBehalfOf": "user:00000000-0000-7000-8000-000000000063"
+          },
+          "canonicalPostId": "00000000-0000-7000-8000-000000000072",
+          "socKitCommandKey": "00000000-0000-7000-8000-000000000072",
+          "expected": {
+            "firstSocKitCaller": "scoped-worker",
+            "recoveringWorkerReusesPrincipal": true,
+            "lookupBeforeRetry": true,
+            "packageReceipts": 1,
+            "hostPosts": 1,
+            "subjectBindings": 1,
+            "outboxEvents": 1,
+            "state": "published",
+            "wrongScope": {
+              "additionalSocKitCalls": 0
+            },
+            "revokedBeforeFirstCall": {
+              "socKitCalls": 0,
+              "hostPosts": 0
+            },
+            "revokedAfterUnknownEffect": {
+              "state": "uncertain",
+              "automaticSocKitCalls": 0,
+              "postVisible": false
+            },
+            "receiptLookupRequiresPublicationAuthorization": true,
+            "receiptLookupDenied": {
+              "state": "uncertain",
+              "automaticSocKitWrites": 0
+            },
+            "otherVisibleCompany": {
+              "claimedRows": 0,
+              "statusVisible": false,
+              "newEffects": 0
+            }
+          },
+          "processDeathPoints": [
+            "after-202-before-first-claim",
+            "after-SocKit-before-host-commit"
+          ]
+        }
+      ],
+      "audienceCases": [
+        {
+          "fixture": "verify-feed-targets.sql",
+          "accountId": "90000000-0000-7000-8000-000000000001",
+          "companyId": "10000000-0000-7000-8000-000000000001",
+          "mode": "scoped",
+          "body": {
+            "surface": "company.feed",
+            "target_id": "10000000-0000-7000-8000-000000000001",
+            "kind": "announcement",
+            "title": "Обновление графика",
+            "requires_ack": true
+          },
+          "expected": {
+            "packageHost": "company:10000000-0000-7000-8000-000000000001",
+            "targets": 2,
+            "state": "published",
+            "hostPosts": 1,
+            "outboxEvents": 1
+          },
+          "beforeFirstWrite": {
+            "scenario": "inactive-role",
+            "status": 403,
+            "hostPosts": 0,
+            "packageCalls": 0
+          },
+          "originCompanyId": "10000000-0000-7000-8000-000000000001"
+        },
+        {
+          "fixture": "verify-feed-targets.sql",
+          "accountId": "90000000-0000-7000-8000-000000000001",
+          "companyId": null,
+          "mode": "holding_all",
+          "body": {
+            "surface": "holding.feed",
+            "target_id": "90000000-0000-7000-8000-000000000001",
+            "kind": "post",
+            "title": "Обновление графика",
+            "requires_ack": false
+          },
+          "expected": {
+            "packageHost": "holding:90000000-0000-7000-8000-000000000001",
+            "targets": 0,
+            "state": "published",
+            "hostPosts": 1,
+            "outboxEvents": 1
+          },
+          "beforeFirstWrite": {
+            "scenario": "requires-ack-in-holding",
+            "status": 422,
+            "hostPosts": 0,
+            "packageCalls": 0
+          },
+          "originCompanyId": "10000000-0000-7000-8000-000000000001"
+        },
+        {
+          "fixture": "verify-feed-targets.sql",
+          "accountId": "90000000-0000-7000-8000-000000000001",
+          "companyId": "10000000-0000-7000-8000-000000000001",
+          "mode": "scoped",
+          "body": {
+            "surface": "dept.feed",
+            "target_id": "62000000-0000-7000-8000-000000000007",
+            "kind": "announcement",
+            "title": "Обновление графика",
+            "requires_ack": true,
+            "department_path": "d_62000000000070008000000000000007"
+          },
+          "expected": {
+            "packageHost": "department:62000000-0000-7000-8000-000000000007",
+            "targets": 1,
+            "state": "published",
+            "hostPosts": 1,
+            "outboxEvents": 1
+          },
+          "beforeFirstWrite": {
+            "scenario": "different-department-path",
+            "status": 403,
+            "hostPosts": 0,
+            "packageCalls": 0
+          },
+          "originCompanyId": "10000000-0000-7000-8000-000000000001"
+        },
+        {
+          "fixture": "verify-feed-targets.sql",
+          "accountId": "90000000-0000-7000-8000-000000000001",
+          "companyId": "10000000-0000-7000-8000-000000000001",
+          "mode": "scoped",
+          "body": {
+            "surface": "group.feed",
+            "target_id": "62000000-0000-7000-8000-000000000008",
+            "kind": "announcement",
+            "title": "Обновление графика",
+            "requires_ack": true
+          },
+          "expected": {
+            "packageHost": "group:10000000-0000-7000-8000-000000000001:62000000-0000-7000-8000-000000000008",
+            "targets": 1,
+            "state": "published",
+            "hostPosts": 1,
+            "outboxEvents": 1
+          },
+          "beforeFirstWrite": {
+            "scenario": "membership-revoked",
+            "status": 403,
+            "hostPosts": 0,
+            "packageCalls": 0
+          },
+          "originCompanyId": "10000000-0000-7000-8000-000000000001"
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.1",
+          "file": "phases/phase-05-views/F5.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "feed.posts.preview_audience",
+      "owner": "feed/Feed",
+      "handler": "PreviewPostAudienceAction",
+      "method": "POST",
+      "path": "/api/v1/feed/post-audience/preview",
+      "request": {
+        "body": {
+          "surface": "company.feed",
+          "requiresAck": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "visibleCount": 120,
+          "confirmationRequired": true
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "target-outside-publisher-company",
+          "expected": {
+            "status": 404,
+            "exposesAudienceCount": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.1",
+          "file": "phases/phase-05-views/F5.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "feed.posts.resolve_subjects",
+      "owner": "feed/Feed",
+      "handler": "ResolvePostSubjectsAction",
+      "method": "POST",
+      "path": "/api/v1/feed/post-subjects/resolve",
+      "request": {
+        "body": {
+          "postIds": [
+            "00000000-0000-4000-8000-000000000001"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "kind": "task",
+              "availability": "hidden"
+            }
+          ],
+          "partial": false
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "subject-revoked-between-list-and-resolution",
+          "expected": {
+            "status": 200,
+            "excludedFields": "title"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.2",
+          "file": "phases/phase-05-views/F5.2.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "getAcknowledgementReport",
+      "owner": "feed/Feed",
+      "handler": "FeedController@ackReport + ReadPostOutcomeAction",
+      "method": "GET",
+      "path": "/api/v1/feed/posts/{post}/ack-report",
+      "request": {
+        "query": {
+          "limit": 20
+        },
+        "pathParams": {
+          "post": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "items": [],
+          "next_cursor": null
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "reader-without-ack-report-capability",
+          "expected": {
+            "status": 403,
+            "exposesAudienceCount": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.2",
+          "file": "phases/phase-05-views/F5.2.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "feed.polls.close",
+      "owner": "feed/Feed",
+      "handler": "ClosePollAction",
+      "method": "POST",
+      "path": "/api/v1/polls/{poll}/close",
+      "request": {
+        "body": {
+          "expectedState": "open"
+        },
+        "headers": {
+          "Idempotency-Key": "49f972a7-8e6a-56ee-a80b-c6ed3e3d81dd"
+        },
+        "pathParams": {
+          "poll": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "closed",
+          "closedAt": "2026-12-17T10:00:00+04:00"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "only-voter-cannot-close",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "automatic-close-beats-new-close-intent",
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "already-closed-by-scheduler",
+          "expected": {
+            "status": 409,
+            "pollWrites": 0
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "Тот же владелец видит оба опроса. Ключ уже зафиксирован для первоначального poll ID.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "49f972a7-8e6a-56ee-a80b-c6ed3e3d81dd"
+            },
+            "pathParams": {
+              "poll": "00000000-0000-4000-8000-000000000022"
+            }
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "pollWrites": 0
+          },
+          "fixtureSetup": "Автоматическое закрытие выиграло CAS после открытия формы. Новый ключ приходит с корректным DTO, опрос в базе уже closed.",
+          "requestChange": {
+            "body": {
+              "expectedState": "open"
+            },
+            "headers": {
+              "Idempotency-Key": "69c4cab3-7f57-55dc-bf80-1fee1d2abe21"
+            }
+          }
+        },
+        {
+          "scenario": "closed-is-not-a-valid-expected-state",
+          "requestChange": {
+            "body": {
+              "expectedState": "closed"
+            }
+          },
+          "expected": {
+            "status": 422,
+            "pollWrites": 0
+          }
+        }
+      ],
+      "replayExample": {
+        "expected": {
+          "status": 200,
+          "body": {
+            "state": "closed",
+            "closedAt": "2026-12-17T10:00:00+04:00"
+          },
+          "additionalPollWrites": 0
+        }
+      }
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.3",
+          "file": "phases/phase-05-views/F5.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "boards.boards.list",
+      "owner": "crm/Boards",
+      "handler": "ListBoardsQuery",
+      "method": "GET",
+      "path": "/api/v1/boards",
+      "request": {
+        "query": {
+          "limit": 25
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "someone-elses-personal-board-is-filtered",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.3",
+          "file": "phases/phase-05-views/F5.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "boards.cards.get",
+      "owner": "crm/Boards",
+      "handler": "GetBoardCardsQuery",
+      "method": "GET",
+      "path": "/api/v1/boards/{boardId}/cards",
+      "request": {
+        "query": {
+          "limit": 25
+        },
+        "pathParams": {
+          "boardId": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "entityId": "00000000-0000-4000-8000-000000000001",
+              "rankKey": "a1",
+              "positionVersion": "r5"
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "hidden-task-in-same-company",
+          "expected": {
+            "status": 200,
+            "excludedEntityIds": [
+              "00000000-0000-4000-8000-000000000003"
+            ]
+          }
+        },
+        {
+          "scenario": "invalid-column-bound-to-different-board",
+          "expected": {
+            "status": 404,
+            "exposesColumn": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.3",
+          "file": "phases/phase-05-views/F5.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "boards.cards.move",
+      "owner": "crm/Boards",
+      "handler": "MoveBoardCardAction",
+      "method": "POST",
+      "path": "/api/v1/boards/{boardId}/cards/move",
+      "request": {
+        "body": {
+          "entityType": "task",
+          "entityId": "00000000-0000-4000-8000-000000000001",
+          "targetColumnId": "00000000-0000-4000-8000-000000000002",
+          "prevRankKey": "a1",
+          "expectedVersion": "r5"
+        },
+        "headers": {
+          "Idempotency-Key": "b874efee-42fd-5f9c-99a7-b367c3637c8d"
+        },
+        "pathParams": {
+          "boardId": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "positionVersion": "r6",
+          "rankKey": "a2"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "b874efee-42fd-5f9c-99a7-b367c3637c8d"
+            },
+            "body": {
+              "expectedVersion": "r6"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409,
+            "code": "version_conflict"
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": "r-older"
+            },
+            "headers": {
+              "Idempotency-Key": "17ac4427-a44b-5056-addc-41c8dd9e9c90"
+            }
+          }
+        },
+        {
+          "scenario": "concurrent-move-takes-last-wip-slot",
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "rank-neighbors-no-longer-bracket-card",
+          "expected": {
+            "status": 409,
+            "positionWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.4",
+          "file": "phases/phase-05-views/F5.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "tasks.schedule.read_window",
+      "owner": "crm/Tasks",
+      "handler": "ReadTaskScheduleWindowAction",
+      "method": "GET",
+      "path": "/api/v1/tasks/schedule-window",
+      "request": {
+        "query": {
+          "from": "2026-12-17T00:00:00+04:00",
+          "until": "2026-12-18T00:00:00+04:00",
+          "limit": 25
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "overlong-window-does-not-expand-series",
+          "expected": {
+            "status": 422,
+            "expandedOccurrences": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.4",
+          "file": "phases/phase-05-views/F5.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "tasks.schedule.preview",
+      "owner": "crm/Tasks",
+      "handler": "PreviewTaskScheduleAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/schedule/preview",
+      "request": {
+        "body": {
+          "taskId": "00000000-0000-4000-8000-000000000001",
+          "change": {
+            "plannedStartAt": "2026-12-17T10:00:00+04:00",
+            "estimatedSeconds": 7200
+          },
+          "zone": "Europe/Astrakhan"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "impacts": [
+            {
+              "taskId": "00000000-0000-4000-8000-000000000001",
+              "plannedStartAt": "2026-12-17T10:00:00+04:00",
+              "estimatedSeconds": 7200
+            }
+          ],
+          "planToken": "authorized-plan-fixture",
+          "versions": {
+            "00000000-0000-4000-8000-000000000001": 4
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "hidden-predecessor",
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "cycle-proposal-is-blocked",
+          "expected": {
+            "status": 200,
+            "canApply": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.4",
+          "file": "phases/phase-05-views/F5.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "tasks.dependency.create",
+      "owner": "crm/Tasks",
+      "handler": "CreateTaskDependencyAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/{id}/dependencies",
+      "request": {
+        "body": {
+          "successor_task_id": "00000000-0000-4000-8000-000000000002",
+          "dependency_type": "FS",
+          "lag_minutes": 30,
+          "expectedVersions": {
+            "00000000-0000-4000-8000-000000000001": 4,
+            "00000000-0000-4000-8000-000000000002": 5
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "645d00e0-eaa4-52e3-9747-26c82fb25113"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": {
+            "successor_task_id": "00000000-0000-4000-8000-000000000002",
+            "lag_minutes": 30
+          }
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "645d00e0-eaa4-52e3-9747-26c82fb25113"
+            },
+            "body": {
+              "expectedVersions": {
+                "00000000-0000-4000-8000-000000000001": 5,
+                "00000000-0000-4000-8000-000000000002": 6
+              }
+            }
+          },
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersions по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersions": {
+                "00000000-0000-4000-8000-000000000001": 3,
+                "00000000-0000-4000-8000-000000000002": 4
+              }
+            },
+            "headers": {
+              "Idempotency-Key": "776c190c-03af-5eba-adf4-b68d72310862"
+            }
+          }
+        },
+        {
+          "scenario": "edge-completes-cycle",
+          "expected": {
+            "status": 409,
+            "edgeWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.4",
+          "file": "phases/phase-05-views/F5.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "tasks.recurrence.update",
+      "owner": "crm/Tasks",
+      "handler": "UpdateTaskRecurrenceAction",
+      "method": "PATCH",
+      "path": "/api/v1/tasks/recurrence/{id}",
+      "request": {
+        "body": {
+          "rule_version": 4,
+          "status": "paused",
+          "scope": "future"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "rule_version": 5
+          }
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние rule_version по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "rule_version": 3
+            }
+          }
+        },
+        {
+          "scenario": "completed-occurrence-cannot-be-detached",
+          "expected": {
+            "status": 409,
+            "occurrenceWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.5",
+          "file": "phases/phase-05-views/F5.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.scenes.create",
+      "owner": "files/DocumentVault",
+      "handler": "CreateSceneAction",
+      "method": "POST",
+      "path": "/api/v1/docs/scenes",
+      "request": {
+        "body": {
+          "driveId": "00000000-0000-4000-8000-000000000001",
+          "name": "Карта проекта",
+          "schemaVersion": 1
+        },
+        "headers": {
+          "Idempotency-Key": "77559aa5-d045-530b-b935-d95626a0e78d"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "type": "scene",
+          "generation": 1,
+          "seq": 0,
+          "version": 1
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "77559aa5-d045-530b-b935-d95626a0e78d"
+            },
+            "body": {
+              "name": "Карта проекта · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          }
+        },
+        {
+          "scenario": "unsupported-scene-format-version",
+          "expected": {
+            "status": 422,
+            "sceneWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.5",
+          "file": "phases/phase-05-views/F5.5.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.scenes.read",
+      "owner": "files/DocumentVault",
+      "handler": "ReadSceneQuery",
+      "method": "GET",
+      "path": "/api/v1/docs/scenes/{id}",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "type": "scene",
+          "schemaVersion": 1,
+          "generation": 1,
+          "seq": 0,
+          "objects": []
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "requested-revision-is-not-owned-by-scene",
+          "expected": {
+            "status": 404,
+            "exposesScene": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.6",
+          "file": "phases/phase-05-views/F5.6.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "files.scenes.export",
+      "owner": "files/Collab",
+      "handler": "ExportSceneAction",
+      "method": "POST",
+      "path": "/api/v1/docs/scenes/{id}/exports",
+      "request": {
+        "body": {
+          "revisionId": "00000000-0000-4000-8000-000000000001",
+          "format": "svg"
+        },
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "image/svg+xml",
+          "Content-Disposition": "attachment; filename=\"scene.svg\"",
+          "Cache-Control": "no-store"
+        },
+        "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect x=\"1\" y=\"1\" width=\"10\" height=\"10\"/></svg>"
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "unavailable-format",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "revoked-read-permission-before-export",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "hidden-subject-label-is-not-rendered",
+          "expected": {
+            "status": 200,
+            "excludedFields": "subjectLabel"
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.1",
+          "file": "phases/phase-05-views/F5.1.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "feed.posts.publish_status",
+      "owner": "feed/Feed",
+      "handler": "ReadPostPublishStatusQuery",
+      "method": "GET",
+      "path": "/api/v1/feed/post-operations/{operationId}",
+      "request": {
+        "pathParams": {
+          "operationId": "00000000-0000-4000-8000-000000000004"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "state": "published",
+          "postId": "00000000-0000-4000-8000-000000000003"
+        },
+        "headers": {
+          "Cache-Control": "no-store"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "revoked-role-cannot-read-operation",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "unknown-operation-for-current-role",
+          "expected": {
+            "status": 404,
+            "exposesPost": false
+          }
+        },
+        {
+          "scenario": "holding-publication-cannot-be-read-in-company-only-mode",
+          "expected": {
+            "status": 404,
+            "exposesPost": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F5.4",
+          "file": "phases/phase-05-views/F5.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "tasks.schedule.apply",
+      "owner": "crm/Tasks",
+      "handler": "ApplyTaskScheduleAction",
+      "method": "POST",
+      "path": "/api/v1/tasks/{id}/schedule/apply",
+      "request": {
+        "pathParams": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "headers": {
+          "Idempotency-Key": "2814a9af-a82a-5447-ba16-83aebc339af7"
+        },
+        "body": {
+          "planToken": "authorized-plan-fixture",
+          "expectedVersions": {
+            "00000000-0000-4000-8000-000000000001": 4
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "updated": [
+            {
+              "taskId": "00000000-0000-4000-8000-000000000001",
+              "version": 5,
+              "plannedStartAt": "2026-12-17T10:00:00+04:00",
+              "estimatedSeconds": 7200
+            }
+          ]
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "dependency-graph-changed-since-preview",
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "concurrent-task-change-no-partial-write",
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "snapshot-token-used-for-another-task",
+          "expected": {
+            "status": 409,
+            "changedTaskCount": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_conflict"
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "2814a9af-a82a-5447-ba16-83aebc339af7"
+            }
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersions по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersions": {
+                "00000000-0000-4000-8000-000000000001": 3
+              }
+            },
+            "headers": {
+              "Idempotency-Key": "d1686ce3-b76a-5d3e-aca7-4054ad022d5c"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

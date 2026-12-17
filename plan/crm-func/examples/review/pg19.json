@@ -1,0 +1,114 @@
+{
+  "revision": "4694c8897bc653f048c2502b7de242e9959b7d96",
+  "date_utc": "2026-12-17",
+  "command": "bash plan/crm-func/examples/db/replay.sh",
+  "exit_code": 0,
+  "input_sha256": {
+    "examples/db/catalog.sql": "0b765ea25c54ccd71b0b04add7fe2786b2ac0bbd7893bb160360b16923939f0b",
+    "examples/db/crm-intents.sql": "5cc9d83436e747f30c4bee24cc0b6bb1c2ac428f8e06ed4076b05a810817b207",
+    "examples/db/expand.sql": "bc11fb1a11d8f32eded0424dfa73d9875b461753eda7354598ae1b4eccf5b95b",
+    "examples/db/feed-audience-reader-grants.sql": "a2daa2fd47610b3ca9ebbf24ea36f531d0aa1c57d21826fabf608483359db9e0",
+    "examples/db/feed-department-provisioning.sql": "7cf9d857f3824440d2453a37ac7f8724b76db68a1f336534b11a1c1995fe8a93",
+    "examples/db/feed-publication-worker.sql": "a7bf42f424cd2de1938e6a700e8ee6db31e1ed26e1f17d8876847bc7b8648dda",
+    "examples/db/org-member-removal.sql": "69322fc312dd362013078f56541ff72dd7c7113d81b29cc6679235bfa5957587",
+    "examples/db/personal-reminder-worker.sql": "e0f2202e0823a20c8d1d099c4168d5d4f5a7993ef768d4ea022dc6cd16a5a042",
+    "examples/db/policies.sql": "68f611f67331567af00a2e24dbe66fdea8bd46ae21ec53352bdc867bc708cad2",
+    "examples/db/production-order.sql": "11fbabd08c6f56500169398716ac0bd539964b38d911855f8dcf69c79ff413b6",
+    "examples/db/project-channel-expand.sql": "31d0bda189a11c4679d16ffbd1d8070f4644e3feeb08f97fd92f5d13a05b2728",
+    "examples/db/project-feed-host-write.sql": "fdeb55eab83eb83da8fa3ea22e7c13bb8341dd8b674a0a5fb30641e2f0b06f0e",
+    "examples/db/project-feed-scopes.sql": "468f3d0d2656ed0fa56e4c3704d5e903d396c314340f04e2014854e098e314f1",
+    "examples/db/project-feed-test-context.sql": "77b80c8673b2c923ac1722bd008a4349b0bc88be5bd8641d04a82e0ec005f5d7",
+    "examples/db/queries.sql": "aab2f39b39f6e489cf37d76ac48599913b401e9739b42336c821c131106e79c3",
+    "examples/db/replay.sh": "44eca2f2786a660e12d8c88780e3a9c3676bae4c6c792c5a6e89d458bbb94db3",
+    "examples/db/standard-feed-host-write.sql": "f1196e8e46265478175de5910156de7c3d85afdeeaa5f4d7c18d0c13ad3859ef",
+    "examples/db/tenant-binding-reader-grants.sql": "691a35f365e661e32e15972b9fa2ce2f713fa9fb784eec5f5494e7bb9667d07c",
+    "examples/db/verify-binding-grants.sql": "415de76fcaa0c2210501306dc8187eb85d1f95352b24ac59bfa7e46016651a39",
+    "examples/db/verify-checkout-replay.sql": "fe67d53bf1aa460aa194eb4578180b20caf4865b7c60642e7d507cab663a172f",
+    "examples/db/verify-department-surface-provision.sql": "94a7539d7b6ce62732babaf54e24f8e9d3c30f80fa05f94ef34487039726ad83",
+    "examples/db/verify-feed-targets.sql": "f3a0826c2a3a7f3143f0965b105ad608ac2a4b8e7563230418b63b516e8c45e9",
+    "examples/db/verify-holding-feed-scope.sql": "d8f9093d4f9d127b0f285abda29b20df821fb4e69e495161d78fdaa6d8951c41",
+    "examples/db/verify-http-roles.sql": "e408e85d69d0d273120ee69c3b8b5da8baf6ab0b761691485bdb1fef2de74be8",
+    "examples/db/verify-project-channel.sql": "f04cf06003187c6abc041aabf13a88834218f51686cbd213439329f4c0a47c42",
+    "examples/db/verify-project-feed-after-archive.sql": "7ccf4729aa1c3e6cebfbfe69b7bab25ea4e5a6ca5ba1f956ac1110ba69482d01",
+    "examples/db/verify-project-feed-host-write.sql": "5b45dd54ef14a810931617089ca45c23c97402ef7809cffb94ad80e43c828aaf",
+    "examples/db/verify-project-feed-package-write.sql": "a0630edacd5b36dac7671fa15cfc2a427541d193fd183ef1ec3a817773f151d5",
+    "examples/db/verify-project-feed-race.sh": "ea68975e21b4d6ab72192a168677e41a81e014702dd2c9be545192fc0ee58338",
+    "examples/db/verify-project-feed.sql": "5cf716edfe73de216dfccb3893524f5876c0e66b3ae6c795fced0f3a25d20df8",
+    "examples/db/verify-review.sql": "c4202dd83e809b9c93aa80db95c9d627725880e9805b2433d15c0999d03a8c0d",
+    "examples/db/verify-standard-feed-context.sql": "010eb3ed59ea3a1435a970144c58b7e331369d491d9fb0aeac9ded852ca6f75f",
+    "examples/db/verify-standard-feed-enqueue.sql": "bb7921d0ba511f2631b5c8d3049eb2db30676f1b8e37a3963d84d32bbc7c4520",
+    "examples/db/verify-standard-feed-runtime-read.sql": "7d5c2229b4c19b3c4e2f269be32497ccbbed5e2d84d5cd70b436742c4c04c8ef",
+    "examples/db/verify-standard-feed-worker.sql": "483a1b270b3ae55c29fa55caeda467ad4ee03a7fb9f592f482ad922856c7175a",
+    "examples/db/verify.sql": "15ff3c47ee829bc72ce0dcf2df7f847eec0dc9e40a075ac1d7c0a4f56b44be5b",
+    "examples/scope/tenant.sql": "bd4377b0aea9e9cb010d6e30b019e45c34a0c3a8d4b17a98bd3a6a97afab80b2",
+    "examples/contracts/order-return.sql": "57223c1682074f345f67cd5843576962c9db72fe77a88de423106a96da0ea80f"
+  },
+  "catalog_sha256": {
+    "tenant": "e123f1410eb363de2b21bf52d3a69d6e8fdb73cd595055edaf95222efbc79e7a",
+    "central": "a2627a739974ef91aa200a9c0f917470549f4d3ee789a401ee44c52e0614a5c5"
+  },
+  "checks": {
+    "candidate_ddl_created_tables": 33,
+    "candidate_ddl_enable_force_rls_tables": 33,
+    "candidate_ddl_altered_existing_tables": [
+      "calendar.events",
+      "messenger.attachment_intents",
+      "messenger.channel_scopes",
+      "notifications.preferences",
+      "sales.requests"
+    ]
+  },
+  "counts": {
+    "standard-feed-host-count": [
+      "company.feed|1|1|1|1|2",
+      "dept.feed|1|1|1|1|1",
+      "group.feed|1|1|1|1|1",
+      "holding.feed|1|1|1|1|0"
+    ],
+    "project-feed-race": [
+      "archive_after_package_lock|55P03",
+      "package_after_archive_lock|55P03",
+      "host_after_archive_lock|55P03",
+      "sockit_post_rows_and_host_projection|2|1|archived"
+    ],
+    "holding-origin-count": [
+      "1|t"
+    ],
+    "checkout-replay-count": [
+      "1|t"
+    ],
+    "rollout": [
+      "requests_campaign_pair|t",
+      "requests_campaign_recipient_fk|t",
+      "sales.requests_campaign_recipient_idx|t|t",
+      "channel_scopes_project_private|t",
+      "messenger.channel_scopes_company_project_uidx|t|t"
+    ],
+    "scope": [
+      "Проверены account binding, рабочие области и дерево, назначения ролей и отделов, RLS заявок/проектов/процессов, компания Vaulter."
+    ],
+    "holding-origin": [
+      "Проверены обязательный scope и исходная компания holding intent под штатным Feed login.",
+      "Проверены обязательный scope и исходная компания holding intent под штатным Feed login."
+    ],
+    "department-provision": [
+      "Подтверждены отдельный supervisor scope, SQL первичного lifecycle и replay квитанции."
+    ],
+    "project-channel": [
+      "Проверены проектный канал, Chatom FK, scoped UNIQUE и старый view под messenger_runtime."
+    ],
+    "verify": [
+      "pending",
+      "pending",
+      "pending",
+      "Проверены membership и company fence, личный сигнал под Worker, права каналов, scoped CRM и Feed очереди, перевод, атрибуция, реестр и кадровый черновик.",
+      "Проверены 15 совместимых представлений, 6 представлений под runtime, 33 RLS-таблицы, ссылки и обязательный результат на двух компаниях."
+    ],
+    "http-roles": [
+      "Проверены команды и раздельный доступ под фактическим login.",
+      "Проверены команды и раздельный доступ под фактическим login.",
+      "Проверены команды и раздельный доступ под фактическим login.",
+      "Проверены команды и раздельный доступ под фактическим login."
+    ]
+  }
+}

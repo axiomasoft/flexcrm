@@ -1,0 +1,79 @@
+{
+  "flexcrm_pins": {
+    "tenant": "d68d86d1343d2b8d0f27d059c1e6525c8be3a520",
+    "azguard": "9b03ad132ea60d6adb7565ac11d99a0f59c9e8aa",
+    "vaulter": "c8984a1b8613462f7e4774f3f6330c894096f25b",
+    "result": {
+      "php": "8.4.1",
+      "database": "sqlite-memory",
+      "package_sources": "verified",
+      "tenant_selection_and_restore": "passed",
+      "azguard_workspace_and_account": "passed",
+      "azguard_paired_grants_count_page_bound_values": "passed",
+      "host_matcher_empty_explicit_subtree": "passed",
+      "host_permission_cache_key_separation": "passed",
+      "vaulter_bridge_unknown_actor": "passed"
+    },
+    "result_php85": {
+      "php": "8.5.12",
+      "database": "sqlite-memory",
+      "package_sources": "verified",
+      "tenant_selection_and_restore": "passed",
+      "azguard_workspace_and_account": "passed",
+      "azguard_paired_grants_count_page_bound_values": "passed",
+      "host_matcher_empty_explicit_subtree": "passed",
+      "host_permission_cache_key_separation": "passed",
+      "vaulter_bridge_unknown_actor": "passed"
+    },
+    "result_php86": {
+      "php": "8.6.0",
+      "database": "sqlite-memory",
+      "package_sources": "verified",
+      "tenant_selection_and_restore": "passed",
+      "azguard_workspace_and_account": "passed",
+      "azguard_paired_grants_count_page_bound_values": "passed",
+      "host_matcher_empty_explicit_subtree": "passed",
+      "host_permission_cache_key_separation": "passed",
+      "vaulter_bridge_unknown_actor": "passed"
+    }
+  },
+  "published_refs": {
+    "tenant": "2c3948bb2a3ed3afc10148cbc2bbc8fa24250a45",
+    "azguard": "098d2fc66831b326a1dc481503beb439d559a060",
+    "vaulter": "9faf9893f6ae0fb136077cdae0ad45caf47c8df7",
+    "result": {
+      "php": "8.4.1",
+      "database": "sqlite-memory",
+      "package_sources": "verified",
+      "tenant_selection_and_restore": "passed",
+      "azguard_workspace_and_account": "passed",
+      "azguard_paired_grants_count_page_bound_values": "passed",
+      "host_matcher_empty_explicit_subtree": "passed",
+      "host_permission_cache_key_separation": "passed",
+      "vaulter_bridge_unknown_actor": "passed"
+    },
+    "result_php85": {
+      "php": "8.5.12",
+      "database": "sqlite-memory",
+      "package_sources": "verified",
+      "tenant_selection_and_restore": "passed",
+      "azguard_workspace_and_account": "passed",
+      "azguard_paired_grants_count_page_bound_values": "passed",
+      "host_matcher_empty_explicit_subtree": "passed",
+      "host_permission_cache_key_separation": "passed",
+      "vaulter_bridge_unknown_actor": "passed"
+    },
+    "result_php86": {
+      "php": "8.6.0",
+      "database": "sqlite-memory",
+      "package_sources": "verified",
+      "tenant_selection_and_restore": "passed",
+      "azguard_workspace_and_account": "passed",
+      "azguard_paired_grants_count_page_bound_values": "passed",
+      "host_matcher_empty_explicit_subtree": "passed",
+      "host_permission_cache_key_separation": "passed",
+      "vaulter_bridge_unknown_actor": "passed"
+    }
+  },
+  "revision": "4694c8897bc653f048c2502b7de242e9959b7d96"
+}

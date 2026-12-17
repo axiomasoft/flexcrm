@@ -1,0 +1,13 @@
+{
+  "scope": "design-only / F7.8 + F7.9",
+  "unit": "minor",
+  "currency": "RUB",
+  "confirmed": {"lineId":"l1","quantity":1,"goods":9000,"delivery":1000,"total":10000},
+  "prepared": {"lineId":"l1","quantity":1,"goods":8500,"delivery":1500,"total":10000},
+  "expect": {"sameTotal":true,"sameAcceptedQuoteDigest":false,"error":"QuoteCompositionChanged","http":409,"orderWrites":0,"reserveWrites":0},
+  "cases":[
+    {"input":"same K and original digest after commit","outcome":"original order id"},
+    {"input":"same K and different confirmed digest","outcome":"receipt conflict"},
+    {"input":"no digest from legacy producer","outcome":"unchanged expectedTotal guard"}
+  ]
+}

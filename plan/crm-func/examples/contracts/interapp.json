@@ -1,0 +1,897 @@
+{
+  "kind": "synthetic-cross-cell-fixtures",
+  "examples": [
+    {
+      "operationId": "messenger.messages.read_reference",
+      "method": "POST",
+      "path": "/internal/v1/comms/read-message-reference",
+      "payload": {
+        "space": "messenger",
+        "channelId": "00000000-0000-7000-8000-000000000010",
+        "messageId": "00000000-0000-7000-8000-000000000011",
+        "accessEpoch": 12
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "space": "messenger",
+          "channelId": "00000000-0000-7000-8000-000000000010",
+          "messageId": "00000000-0000-7000-8000-000000000011"
+        },
+        "afterRevokeStatus": 404
+      }
+    },
+    {
+      "operationId": "files.signing.evidence.record",
+      "method": "POST",
+      "path": "/internal/v1/files/signing-evidence/verify-and-record",
+      "payload": {
+        "operationId": "bf47bf7e-17e1-4c79-a3a1-a4c64d93c7b7",
+        "envelopeRef": "00000000-0000-7000-8000-000000000020",
+        "attemptRef": "00000000-0000-7000-8000-000000000021",
+        "receiptRef": "00000000-0000-7000-8000-000000000022",
+        "partyRef": "00000000-0000-7000-8000-000000000023",
+        "profileVersion": 3,
+        "profileRef": "00000000-0000-7000-8000-000000000044",
+        "sourceRef": {
+          "nodeId": "00000000-0000-7000-8000-000000000013",
+          "revisionKind": "file",
+          "revisionId": "00000000-0000-7000-8000-000000000024"
+        },
+        "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+        "artifactRef": {
+          "nodeId": "00000000-0000-7000-8000-000000000045",
+          "revisionId": "00000000-0000-7000-8000-000000000046"
+        },
+        "artifactDigest": "c5098787f6fb0e41fa07c1bef5982eaf681fb4d330be47bf936930279f542ce7"
+      },
+      "expected": {
+        "status": 200,
+        "state": "verified",
+        "afterCommit": {
+          "evidenceRef": "00000000-0000-7000-8000-000000000025",
+          "state": "verified"
+        },
+        "replay": {
+          "evidenceRef": "00000000-0000-7000-8000-000000000025",
+          "state": "verified"
+        },
+        "partyWritesInFiles": 0,
+        "sameIdDifferentPayloadStatus": 409,
+        "missingArtifact": {
+          "state": "invalid",
+          "reasonCode": "artifact_unavailable",
+          "evidenceRef": null,
+          "evidenceWrites": 0
+        },
+        "artifactBytesMismatch": "invalid",
+        "body": {
+          "evidenceRef": "00000000-0000-7000-8000-000000000025",
+          "state": "verified"
+        },
+        "unconfirmed": {
+          "status": 503,
+          "headers": {
+            "Retry-After": "2"
+          },
+          "advanceParty": false,
+          "retryWithSameOperationId": true
+        }
+      },
+      "authorizationFixture": {
+        "kind": "signed-workflows-grant",
+        "claims": {
+          "operationId": "bf47bf7e-17e1-4c79-a3a1-a4c64d93c7b7",
+          "envelopeRef": "00000000-0000-7000-8000-000000000020",
+          "attemptRef": "00000000-0000-7000-8000-000000000021",
+          "receiptRef": "00000000-0000-7000-8000-000000000022",
+          "partyRef": "00000000-0000-7000-8000-000000000023",
+          "profileVersion": 3,
+          "profileRef": "00000000-0000-7000-8000-000000000044",
+          "sourceRef": {
+            "nodeId": "00000000-0000-7000-8000-000000000013",
+            "revisionKind": "file",
+            "revisionId": "00000000-0000-7000-8000-000000000024"
+          },
+          "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+          "artifactRef": {
+            "nodeId": "00000000-0000-7000-8000-000000000045",
+            "revisionId": "00000000-0000-7000-8000-000000000046"
+          },
+          "artifactDigest": "c5098787f6fb0e41fa07c1bef5982eaf681fb4d330be47bf936930279f542ce7",
+          "companyId": "00000000-0000-7000-8000-000000000043",
+          "expiresAt": "2026-12-17T12:05:00+04:00",
+          "tenantId": "00000000-0000-7000-8000-000000000042"
+        }
+      },
+      "input_digest": "03378e70b0818f23a586effa947b3ae4bf894f615820e04420aea2d13ffe1b6b",
+      "immutableFilesFixture": {
+        "source": {
+          "ref": {
+            "nodeId": "00000000-0000-7000-8000-000000000013",
+            "revisionKind": "file",
+            "revisionId": "00000000-0000-7000-8000-000000000024"
+          },
+          "utf8": "FlexCRM source fixture v1\n"
+        },
+        "artifact": {
+          "ref": {
+            "nodeId": "00000000-0000-7000-8000-000000000045",
+            "revisionId": "00000000-0000-7000-8000-000000000046"
+          },
+          "utf8": "FlexCRM simulator signed artifact fixture v1\n"
+        },
+        "signedProviderReceipt": "simulator-evidence-fixture-v1"
+      },
+      "hostScopeFixture": {
+        "tenantId": "00000000-0000-7000-8000-000000000042",
+        "companyId": "00000000-0000-7000-8000-000000000043"
+      },
+      "negativeExamples": [
+        {
+          "scenario": "signed-workflows-grant-for-another-tenant",
+          "fixtureSetup": "Host scope уже установлен Files. Валидная подпись grant покрывает другой tenantId.",
+          "claimChange": {
+            "tenantId": "00000000-0000-7000-8000-000000000095"
+          },
+          "expected": {
+            "status": 403,
+            "evidenceWrites": 0,
+            "exposesEvidence": false
+          }
+        },
+        {
+          "scenario": "declared-artifact-hash-does-not-match-stored-bytes",
+          "fixtureSetup": "Фикстура Vaulter возвращает другие байты по указанной закреплённой версии.",
+          "expected": {
+            "state": "invalid",
+            "partyTransitions": 0
+          }
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/commerce/inventory-operations/18a1a7ec-565b-4016-a18a-d57bdff06873",
+      "expected": {
+        "status": 200,
+        "body": {
+          "operationId": "18a1a7ec-565b-4016-a18a-d57bdff06873",
+          "state": "uncertain",
+          "updatedAt": "2026-12-17T10:01:00+04:00",
+          "nextCheckAt": "2026-12-17T10:02:00+04:00"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/realtime/auth",
+      "payload": {
+        "socket_id": "123.456",
+        "channel_name": "invalid-for-socket"
+      },
+      "expected": {
+        "status": 403,
+        "body": {
+          "code": "realtime_channel_denied"
+        },
+        "cacheControl": "no-store"
+      }
+    },
+    {
+      "transport": "collaboration-durable-receipt",
+      "input": {
+        "documentRef": "00000000-0000-7000-8000-000000000013",
+        "mutationId": "00000000-0000-4000-8000-000000000012",
+        "format": "scene",
+        "schemaVersion": 1,
+        "generation": 4,
+        "baseSeq": 10
+      },
+      "expected": {
+        "status": "durable",
+        "generation": 4,
+        "seq": 11,
+        "samePayloadReplaySeq": 11,
+        "changedPayloadReplay": "conflict",
+        "afterRevoke": "denied",
+        "checkpointAdmission": "signed-hub-with-lease",
+        "browserCheckpoint": false
+      }
+    },
+    {
+      "operationId": "crm.tasks.message_task_links",
+      "method": "POST",
+      "path": "/internal/v1/tasks/message-task-links",
+      "payload": {
+        "space": "messenger",
+        "channelId": "00000000-0000-7000-8000-000000000010",
+        "messageId": "00000000-0000-7000-8000-000000000011",
+        "accessEpoch": 12,
+        "limit": 25
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "taskId": "00000000-0000-7000-8000-000000000012"
+            }
+          ],
+          "nextCursor": null
+        },
+        "afterRevokeProjection": {
+          "availability": "hidden"
+        }
+      }
+    },
+    {
+      "operationId": "comms.messages.lookup_send",
+      "method": "GET",
+      "path": "/api/v1/comms/channels/00000000-0000-7000-8000-000000000010/messages/by-client-id",
+      "payload": {
+        "client_message_id": "00000000-0000-7000-8000-000000000030"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-7000-8000-000000000011",
+            "channel_id": "00000000-0000-7000-8000-000000000010"
+          }
+        },
+        "otherSenderStatus": 404
+      }
+    },
+    {
+      "operationId": "discussions.messages.lookup_send",
+      "method": "GET",
+      "path": "/api/v1/discussions/task/00000000-0000-7000-8000-000000000012/messages/by-client-id",
+      "payload": {
+        "client_message_id": "00000000-0000-7000-8000-000000000031"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "00000000-0000-7000-8000-000000000032"
+          }
+        },
+        "afterRevokeStatus": 404
+      }
+    },
+    {
+      "operationId": "files.nodes.resolve_pointer_wire",
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/resolve-pointer",
+      "payload": {
+        "nodeId": "00000000-0000-7000-8000-000000000013",
+        "mode": "pin",
+        "revisionId": "00000000-0000-7000-8000-000000000024",
+        "purpose": "task_result"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "pointerRef": "00000000-0000-7000-8000-000000000034",
+          "revisionId": "00000000-0000-7000-8000-000000000024",
+          "scan": "clean",
+          "expiresAt": "2026-12-17T14:00:00+04:00"
+        },
+        "bindConfirmed": false,
+        "afterRevokeStatus": 404,
+        "retentionChanged": false
+      }
+    },
+    {
+      "operationId": "files.revisions.retain",
+      "method": "POST",
+      "path": "/internal/v1/files/revisions/retain",
+      "payload": {
+        "nodeId": "00000000-0000-7000-8000-000000000013",
+        "revisionId": "00000000-0000-7000-8000-000000000024",
+        "purpose": "task_result",
+        "operationId": "00000000-0000-7000-8000-000000000033"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "nodeId": "00000000-0000-7000-8000-000000000013",
+          "revisionId": "00000000-0000-7000-8000-000000000024",
+          "operationId": "00000000-0000-7000-8000-000000000033",
+          "retention": "keep_forever",
+          "receiptRef": "00000000-0000-7000-8000-000000000050"
+        },
+        "sameKeySameReceipt": true,
+        "readWithoutEditStatus": 403,
+        "changedDigestStatus": 409,
+        "hiddenNodeStatus": 404,
+        "unsafeRevision": {
+          "status": 422,
+          "retentionChanged": false,
+          "receiptWritten": false
+        }
+      },
+      "headers": {
+        "Idempotency-Key": "00000000-0000-7000-8000-000000000051"
+      },
+      "coverage": {
+        "file": "FileOperations::setRevisionRetention",
+        "document": "DocumentOperations::setRetention"
+      }
+    },
+    {
+      "operationId": "files.collab.read_scene_source",
+      "method": "POST",
+      "path": "/internal/v1/files/collab/read-scene-source",
+      "payload": {
+        "nodeId": "00000000-0000-7000-8000-000000000013",
+        "shapeId": "00000000-0000-7000-8000-000000000014",
+        "sceneVersion": 11,
+        "accessEpoch": 12
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "kind": "shape",
+          "nodeId": "00000000-0000-7000-8000-000000000013",
+          "shapeId": "00000000-0000-7000-8000-000000000014",
+          "sceneVersion": 11
+        },
+        "missingShapeStatus": 404
+      }
+    },
+    {
+      "operationId": "crm.marketing.campaigns.delivery_receipt",
+      "method": "POST",
+      "path": "/internal/v1/crm/marketing/campaign-delivery-receipts",
+      "payload": {
+        "attemptId": "00000000-0000-7000-8000-000000000021",
+        "eventId": "00000000-0000-7000-8000-000000000035",
+        "outcome": "delivered",
+        "occurredAt": "2026-12-17T09:00:00+04:00"
+      },
+      "expected": {
+        "commit": "recorded",
+        "replay": "same_result",
+        "wrongSourceStatus": 403,
+        "recipientState": "confirmed"
+      },
+      "authorizationFixture": "signed-campaign-simulator"
+    },
+    {
+      "operationId": "crm.marketing.campaigns.click_receipt",
+      "method": "POST",
+      "path": "/internal/v1/crm/marketing/campaign-click-receipts",
+      "payload": {
+        "attemptId": "00000000-0000-7000-8000-000000000021",
+        "eventId": "00000000-0000-7000-8000-000000000036",
+        "occurredAt": "2026-12-17T09:15:00+04:00"
+      },
+      "expected": {
+        "status": 201,
+        "body": {
+          "receipt": "opaque-click-1"
+        },
+        "attributionRequiresVerifiedIntakeProof": true
+      },
+      "authorizationFixture": "signed-campaign-simulator"
+    },
+    {
+      "port": "Sites.PublicReleaseMediaClient",
+      "payload": {
+        "siteRef": "00000000-0000-7000-8000-000000000037",
+        "releaseOperationId": "00000000-0000-7000-8000-000000000038",
+        "nodeId": "00000000-0000-7000-8000-000000000013",
+        "revisionId": "00000000-0000-7000-8000-000000000024"
+      },
+      "expected": {
+        "scope": "publication-of-exact-revision",
+        "copyRef": "public-media-1",
+        "afterRevoke": "denied",
+        "exposesSourceUrl": false
+      }
+    },
+    {
+      "operationId": "files.signing.sealed_revision.read",
+      "method": "POST",
+      "path": "/internal/v1/files/signing/sealed-revisions/read",
+      "payload": {
+        "nodeId": "00000000-0000-7000-8000-000000000013",
+        "revisionKind": "file",
+        "revisionRef": "00000000-0000-7000-8000-000000000024",
+        "digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "nodeId": "00000000-0000-7000-8000-000000000013",
+          "revisionKind": "file",
+          "revisionRef": "00000000-0000-7000-8000-000000000024",
+          "digest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+          "holdState": "held"
+        },
+        "digestMismatchStatus": 409,
+        "hiddenRevisionStatus": 404
+      }
+    },
+    {
+      "operationId": "workflows.signing.safe_access.check_batch",
+      "method": "POST",
+      "path": "/internal/v1/processes/signing/safe-access/check-batch",
+      "authorizationFixture": "files-with-fresh-delegated-access",
+      "payload": {
+        "action": "read",
+        "checks": [
+          {
+            "checkRef": "visible-source",
+            "sourceRef": {
+              "nodeId": "00000000-0000-7000-8000-000000000013",
+              "revisionKind": "file",
+              "revisionId": "00000000-0000-7000-8000-000000000024"
+            },
+            "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+            "envelopeRef": "00000000-0000-7000-8000-000000000020",
+            "partyId": "00000000-0000-7000-8000-000000000023"
+          }
+        ]
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "checks": [
+            {
+              "checkRef": "visible-source",
+              "allowed": true
+            }
+          ]
+        }
+      },
+      "verifyVariant": {
+        "payload": {
+          "action": "verify",
+          "checks": [
+            {
+              "checkRef": "visible-source",
+              "sourceRef": {
+                "nodeId": "00000000-0000-7000-8000-000000000013",
+                "revisionKind": "file",
+                "revisionId": "00000000-0000-7000-8000-000000000024"
+              },
+              "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+              "envelopeRef": "00000000-0000-7000-8000-000000000020",
+              "partyId": "00000000-0000-7000-8000-000000000023"
+            }
+          ]
+        },
+        "consumer": "files.signing.evidence.read",
+        "expected": {
+          "allowed": 200,
+          "denied": 404,
+          "unavailable": 503,
+          "disclosedOnFailure": []
+        }
+      }
+    },
+    {
+      "operationId": "workflows.signing.simulator.receipts",
+      "method": "POST",
+      "path": "/internal/v1/processes/signing/simulator/receipts",
+      "authorizationFixture": "configured-signing-simulator-principal",
+      "payload": {
+        "receiptRef": "00000000-0000-7000-8000-000000000022",
+        "attemptRef": "00000000-0000-7000-8000-000000000021",
+        "status": "succeeded",
+        "profileVersion": 3,
+        "occurredAt": "2026-12-17T10:14:00+04:00",
+        "sourceDigest": "1abf0a9d14366178df9d1837ce412e8ab8f63f3900ae9b665a8ebf7d51e562a3",
+        "artifactRef": {
+          "nodeId": "00000000-0000-7000-8000-000000000045",
+          "revisionId": "00000000-0000-7000-8000-000000000046"
+        },
+        "artifactDigest": "c5098787f6fb0e41fa07c1bef5982eaf681fb4d330be47bf936930279f542ce7"
+      },
+      "expected": {
+        "status": 202,
+        "sameReceiptReplay": "same-outcome",
+        "sameReceiptDifferentPayloadStatus": 409,
+        "partyWritesBeforeFilesEvidence": 0
+      }
+    },
+    {
+      "operationId": "files.signing.evidence.status",
+      "method": "POST",
+      "path": "/internal/v1/files/signing-evidence/status",
+      "payload": {
+        "operationId": "bf47bf7e-17e1-4c79-a3a1-a4c64d93c7b7",
+        "envelopeRef": "00000000-0000-7000-8000-000000000020",
+        "attemptRef": "00000000-0000-7000-8000-000000000021",
+        "receiptRef": "00000000-0000-7000-8000-000000000022"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "evidenceRef": "00000000-0000-7000-8000-000000000025",
+          "state": "verified"
+        },
+        "wrongEnvelopeStatus": 404,
+        "missingArtifact": {
+          "status": 200,
+          "body": {
+            "state": "invalid",
+            "reasonCode": "artifact_unavailable"
+          }
+        }
+      },
+      "authorizationFixture": "signed-workflows-grant"
+    },
+    {
+      "operationId": "sites.releases.status",
+      "method": "GET",
+      "path": "/api/v1/sites/00000000-0000-7000-8000-000000000037/release-operations/00000000-0000-7000-8000-000000000038",
+      "payload": {},
+      "expected": {
+        "status": 200,
+        "body": {
+          "state": "running",
+          "operationId": "00000000-0000-7000-8000-000000000038"
+        }
+      }
+    },
+    {
+      "operationId": "commerce.public.payment_attempt_status",
+      "method": "GET",
+      "path": "/api/v1/public/store/orders/public-order-1/payment-attempts/00000000-0000-7000-8000-000000000021",
+      "payload": {},
+      "expected": {
+        "status": 200,
+        "body": {
+          "state": "pending"
+        },
+        "redirectCompletesPayment": false
+      }
+    },
+    {
+      "operationId": "workflows.signing.personnel.batch_status",
+      "method": "GET",
+      "path": "/api/v1/processes/signing/personnel-batches/00000000-0000-7000-8000-000000000039",
+      "payload": {},
+      "expected": {
+        "status": 200,
+        "body": {
+          "state": "preparing"
+        }
+      }
+    },
+    {
+      "operationId": "commerce.orders.read_returns",
+      "method": "GET",
+      "path": "/api/v1/commerce/orders/00000000-0000-7000-8000-000000000040/returns",
+      "payload": {
+        "operationId": "00000000-0000-7000-8000-000000000041"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "operationId": "00000000-0000-7000-8000-000000000041",
+              "state": "uncertain"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "commerce.payments.apply_receipt",
+      "method": "POST",
+      "path": "/internal/v1/commerce/payment/receipts",
+      "authorizationFixture": "signed-test-payment-gateway",
+      "payload": {
+        "kind": "refund",
+        "providerEventId": "sim-refund-event-1",
+        "refundIntentRef": "00000000-0000-7000-8000-000000000051",
+        "refundReference": "refund:00000000-0000-7000-8000-000000000052",
+        "externalRefundId": "sim-refund-52",
+        "storeRef": "00000000-0000-7000-8000-000000000053",
+        "orderRef": "00000000-0000-7000-8000-000000000054",
+        "status": "refund_succeeded",
+        "amountMinor": 1500,
+        "currency": "RUB",
+        "occurredAt": "2026-12-17T11:00:00+04:00"
+      },
+      "expected": {
+        "status": 202,
+        "route": "Refunds::recordEvent",
+        "externalEventId": "sim-refund-event-1",
+        "sameKeySamePayload": "replay",
+        "wrongCurrencyStatus": 409,
+        "unresolvableRefundStatus": 404,
+        "missingBothRefundIdentifiersStatus": 422,
+        "sameEventIdDifferentKindStatus": 409
+      }
+    },
+    {
+      "operationId": "messenger.spaces.ensure_project_space",
+      "method": "POST",
+      "path": "/internal/v1/messenger/spaces/ensure-project-space",
+      "payload": {
+        "projectId": "00000000-0000-7000-8000-000000000062",
+        "title": "Переезд",
+        "memberUserIds": [
+          "00000000-0000-7000-8000-000000000063"
+        ]
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "channelId": "00000000-0000-7000-8000-000000000076",
+          "projectId": "00000000-0000-7000-8000-000000000062",
+          "created": true
+        },
+        "newActorSameChannelId": "00000000-0000-7000-8000-000000000076",
+        "wrongCompanyStatus": 404,
+        "chatomCreatedWithRoster": true,
+        "storedChannelScope": {
+          "kind": "team_private",
+          "visibility": "company_private",
+          "projectId": "00000000-0000-7000-8000-000000000062"
+        }
+      },
+      "context": {
+        "accountId": "00000000-0000-7000-8000-000000000060",
+        "companyId": "00000000-0000-7000-8000-000000000061",
+        "actorUserId": "00000000-0000-7000-8000-000000000063",
+        "caller": "crm",
+        "audience": "messenger"
+      },
+      "headers": {
+        "Idempotency-Key": "00000000-0000-7000-8000-000000000064"
+      }
+    },
+    {
+      "operationId": "files.drives.ensure_entity_drive",
+      "method": "POST",
+      "path": "/internal/v1/files/drives/ensure-entity-drive",
+      "payload": {
+        "profile": "crm_entity",
+        "entity_type": "projects.project",
+        "entity_id": "00000000-0000-7000-8000-000000000062",
+        "seed_folders": [
+          "Документы"
+        ]
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "drive_id": "44a42a08-3399-51da-9728-228adff4b2f3",
+          "root_node_id": "cb9d0a22-486a-5f8a-b110-c2dc200ea66a"
+        },
+        "incompleteReceiptKeepsStepPending": true
+      },
+      "context": {
+        "accountId": "00000000-0000-7000-8000-000000000060",
+        "companyId": "00000000-0000-7000-8000-000000000061",
+        "actorUserId": "00000000-0000-7000-8000-000000000063",
+        "caller": "crm",
+        "audience": "files"
+      },
+      "headers": {
+        "Idempotency-Key": "00000000-0000-7000-8000-000000000065"
+      }
+    },
+    {
+      "operationId": "feed.groups.ensure_project_group",
+      "method": "POST",
+      "path": "/internal/v1/feed/groups/ensure-project-group",
+      "payload": {
+        "projectId": "00000000-0000-7000-8000-000000000062",
+        "name": "Переезд",
+        "initialMemberIds": [
+          "00000000-0000-7000-8000-000000000063"
+        ],
+        "aclEpoch": 7
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "groupId": "019bd730-1a66-7856-abe3-01fc77fe1258",
+          "projectId": "00000000-0000-7000-8000-000000000062",
+          "created": true
+        },
+        "repeatOtherAuthorizedActorGroupId": "019bd730-1a66-7856-abe3-01fc77fe1258",
+        "concurrentEnsureGroupCount": 1
+      },
+      "context": {
+        "accountId": "00000000-0000-7000-8000-000000000060",
+        "companyId": "00000000-0000-7000-8000-000000000061",
+        "actorUserId": "00000000-0000-7000-8000-000000000063",
+        "caller": "crm",
+        "audience": "feed"
+      },
+      "headers": {
+        "Idempotency-Key": "00000000-0000-7000-8000-000000000066"
+      }
+    },
+    {
+      "operationId": "projects.workspace.read_write_scope",
+      "method": "POST",
+      "path": "/internal/v1/projects/read-write-scope",
+      "payload": {
+        "projectId": "00000000-0000-7000-8000-000000000062",
+        "resourceId": "00000000-0000-7000-8000-000000000076",
+        "action": "project.channel.send",
+        "expectedEpoch": 7
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "writable": true,
+          "aclEpoch": 7,
+          "projectVersion": 12
+        },
+        "pendingFenceBody": {
+          "writable": false,
+          "aclEpoch": 7,
+          "projectVersion": 12
+        },
+        "staleEpochStatus": 409,
+        "wrongResourceStatus": 404,
+        "wrongCallerStatus": 403,
+        "withoutExpectedEpochBody": {
+          "writable": true,
+          "aclEpoch": 7,
+          "projectVersion": 12
+        },
+        "projectChannelActionsAfterFence": {
+          "project.channel.edit": {
+            "usedOldConfirmedEpochStatus": 409,
+            "writes": 0
+          },
+          "project.channel.delete": {
+            "usedOldConfirmedEpochStatus": 409,
+            "writes": 0
+          },
+          "project.channel.react": {
+            "usedOldConfirmedEpochStatus": 409,
+            "writes": 0
+          },
+          "project.channel.membership": {
+            "usedOldConfirmedEpochStatus": 409,
+            "writes": 0
+          }
+        }
+      },
+      "context": {
+        "accountId": "00000000-0000-7000-8000-000000000060",
+        "companyId": "00000000-0000-7000-8000-000000000061",
+        "actorUserId": "00000000-0000-7000-8000-000000000063",
+        "caller": "messenger",
+        "audience": "crm"
+      },
+      "filesVariant": {
+        "caller": "files",
+        "payload": {
+          "projectId": "00000000-0000-7000-8000-000000000062",
+          "resourceId": "44a42a08-3399-51da-9728-228adff4b2f3",
+          "action": "project.drive.write",
+          "expectedEpoch": 7
+        }
+      },
+      "feedVariant": {
+        "caller": "feed",
+        "payload": {
+          "projectId": "00000000-0000-7000-8000-000000000062",
+          "resourceId": "019bd730-1a66-7856-abe3-01fc77fe1258",
+          "action": "project.feed.publish",
+          "expectedEpoch": 7
+        }
+      }
+    },
+    {
+      "operationId": "files.projects.fence",
+      "method": "POST",
+      "path": "/internal/v1/files/projects/fence",
+      "payload": {
+        "projectId": "00000000-0000-7000-8000-000000000062",
+        "resourceId": "44a42a08-3399-51da-9728-228adff4b2f3",
+        "nextEpoch": 8,
+        "decision": "archive",
+        "operationId": "00000000-0000-7000-8000-000000000067"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "projectId": "00000000-0000-7000-8000-000000000062",
+          "resourceId": "44a42a08-3399-51da-9728-228adff4b2f3",
+          "appliedEpoch": 8,
+          "operationId": "00000000-0000-7000-8000-000000000067"
+        },
+        "changedDigestStatus": 409,
+        "staleWriterEffects": 0,
+        "writerRole": "office_files_worker",
+        "aclMirrorWrites": 0,
+        "deferredWriteRequiresNewRead": true
+      },
+      "context": {
+        "accountId": "00000000-0000-7000-8000-000000000060",
+        "companyId": "00000000-0000-7000-8000-000000000061",
+        "actorUserId": "00000000-0000-7000-8000-000000000063",
+        "caller": "crm",
+        "audience": "files"
+      },
+      "headers": {
+        "Idempotency-Key": "00000000-0000-7000-8000-000000000068"
+      }
+    },
+    {
+      "operationId": "messenger.projects.fence",
+      "method": "POST",
+      "path": "/internal/v1/messenger/projects/fence",
+      "payload": {
+        "projectId": "00000000-0000-7000-8000-000000000062",
+        "resourceId": "00000000-0000-7000-8000-000000000076",
+        "nextEpoch": 8,
+        "decision": "archive",
+        "operationId": "00000000-0000-7000-8000-000000000069"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "projectId": "00000000-0000-7000-8000-000000000062",
+          "resourceId": "00000000-0000-7000-8000-000000000076",
+          "appliedEpoch": 8,
+          "operationId": "00000000-0000-7000-8000-000000000069"
+        },
+        "changedDigestStatus": 409,
+        "staleWriterEffects": 0,
+        "localAclVersionIncreased": true
+      },
+      "context": {
+        "accountId": "00000000-0000-7000-8000-000000000060",
+        "companyId": "00000000-0000-7000-8000-000000000061",
+        "actorUserId": "00000000-0000-7000-8000-000000000063",
+        "caller": "crm",
+        "audience": "messenger"
+      },
+      "headers": {
+        "Idempotency-Key": "00000000-0000-7000-8000-000000000070"
+      }
+    },
+    {
+      "operationId": "feed.projects.fence",
+      "method": "POST",
+      "path": "/internal/v1/feed/projects/fence",
+      "payload": {
+        "projectId": "00000000-0000-7000-8000-000000000062",
+        "resourceId": "019bd730-1a66-7856-abe3-01fc77fe1258",
+        "nextEpoch": 8,
+        "decision": "archive",
+        "operationId": "00000000-0000-7000-8000-000000000079"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "projectId": "00000000-0000-7000-8000-000000000062",
+          "resourceId": "019bd730-1a66-7856-abe3-01fc77fe1258",
+          "operationId": "00000000-0000-7000-8000-000000000079",
+          "appliedEpoch": 8
+        },
+        "changedDigestStatus": 409,
+        "staleWriterEffects": 0,
+        "concurrentWriteLockStatus": 409,
+        "replayAfterArchiveDeliveries": 0
+      },
+      "context": {
+        "accountId": "00000000-0000-7000-8000-000000000060",
+        "companyId": "00000000-0000-7000-8000-000000000061",
+        "actorUserId": "00000000-0000-7000-8000-000000000063",
+        "caller": "crm",
+        "audience": "feed"
+      },
+      "headers": {
+        "Idempotency-Key": "00000000-0000-7000-8000-000000000079"
+      }
+    }
+  ]
+}

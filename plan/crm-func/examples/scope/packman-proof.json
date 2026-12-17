@@ -1,0 +1,68 @@
+{
+  "command": "php8.5 plan/crm-func/examples/scope/packman-boundary.php \"$HOME/projects/packages\"",
+  "package_checkout_revisions": {
+    "vaulter": "9faf9893f6ae0fb136077cdae0ad45caf47c8df7",
+    "packman": "909b7472e57af20eb65e85bbc7434a2c912655bb",
+    "tenant": "2c3948bb2a3ed3afc10148cbc2bbc8fa24250a45"
+  },
+  "fixture_scope": "Runs the actual Tenant runtime, Vaulter resolvers and restore middleware, and FlexCRM company resolver using a synthetic admitted SQL scope. Does not exercise PostgreSQL RLS or real queue admission.",
+  "result": {
+    "php": "8.5.12",
+    "database": "sqlite-memory; admitted SQL frame fixture only",
+    "account": "018f1500-0000-7000-8000-000000000001",
+    "source_provenance": "vaulter, packman and tenant core checkout source verified",
+    "packman_company_work_key": "rejected",
+    "flexcrm_host_owned_marker": false,
+    "host_owned_missing_frame": "rejected",
+    "companies": [
+      {
+        "active_company": "018f1500-0000-7000-8000-000000000002",
+        "packman_http_context": "018f1500-0000-7000-8000-000000000001",
+        "flexcrm_http_context": "018f1500-0000-7000-8000-000000000002",
+        "host_owned_job_context": "018f1500-0000-7000-8000-000000000002",
+        "other_company_job_rejected": true,
+        "account_key_job_rejected": true
+      },
+      {
+        "active_company": "018f1500-0000-7000-8000-000000000003",
+        "packman_http_context": "018f1500-0000-7000-8000-000000000001",
+        "flexcrm_http_context": "018f1500-0000-7000-8000-000000000003",
+        "host_owned_job_context": "018f1500-0000-7000-8000-000000000003",
+        "other_company_job_rejected": true,
+        "account_key_job_rejected": true
+      }
+    ]
+  },
+  "result_php86": {
+    "php": "8.6.0",
+    "database": "sqlite-memory; admitted SQL frame fixture only",
+    "account": "018f1500-0000-7000-8000-000000000001",
+    "source_provenance": "vaulter, packman and tenant core checkout source verified",
+    "packman_company_work_key": "rejected",
+    "flexcrm_host_owned_marker": false,
+    "host_owned_missing_frame": "rejected",
+    "companies": [
+      {
+        "active_company": "018f1500-0000-7000-8000-000000000002",
+        "packman_http_context": "018f1500-0000-7000-8000-000000000001",
+        "flexcrm_http_context": "018f1500-0000-7000-8000-000000000002",
+        "host_owned_job_context": "018f1500-0000-7000-8000-000000000002",
+        "other_company_job_rejected": true,
+        "account_key_job_rejected": true
+      },
+      {
+        "active_company": "018f1500-0000-7000-8000-000000000003",
+        "packman_http_context": "018f1500-0000-7000-8000-000000000001",
+        "flexcrm_http_context": "018f1500-0000-7000-8000-000000000003",
+        "host_owned_job_context": "018f1500-0000-7000-8000-000000000003",
+        "other_company_job_rejected": true,
+        "account_key_job_rejected": true
+      }
+    ]
+  },
+  "after_implementation": {
+    "argument": "--require-host-resolver",
+    "baseline_expected_failure": "real FlexCRM HostTenantResolver is required after F1.7",
+    "qualified": false
+  }
+}

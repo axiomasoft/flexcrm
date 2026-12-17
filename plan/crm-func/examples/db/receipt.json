@@ -1,0 +1,387 @@
+{
+  "revision": "4694c8897bc653f048c2502b7de242e9959b7d96",
+  "date_utc": "2026-12-17",
+  "postgres": "19.0 (Debian 19.0-2.pgdg13+1)",
+  "postgres_image": "pgvector/pgvector@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837",
+  "php_image_id": "sha256:f50c32fd6544ce64760fbb90649c4348102763a2cb900bf2018b30ce8fd11d73",
+  "php": "8.6.0",
+  "template_status": "READY",
+  "manifest_sha256": "1f841c861d0a5664ff515cb0256efeb8ad19537d6f9d7d438bf8caff118b8a55",
+  "private_packages_manifest_sha256": "cfcf09649df8eb4042520b08d0ed37339570fa4d26598506b1b27e0a6b1da984",
+  "tenant_migration_journal_matches_manifest": 104,
+  "vendor_migration_manifest_entries": 0,
+  "datasets": {
+    "tenant": {
+      "catalog_sha256": "e123f1410eb363de2b21bf52d3a69d6e8fdb73cd595055edaf95222efbc79e7a",
+      "scope_counts": {
+        "relation": 379,
+        "tenant_migration": 104
+      },
+      "full_counts": {
+        "relation": 1220,
+        "tenant_migration": 104
+      },
+      "full_relation_kinds": {
+        "r": 1019,
+        "v": 194,
+        "p": 7
+      },
+      "physical_partition_children": 272
+    },
+    "central": {
+      "catalog_sha256": "a2627a739974ef91aa200a9c0f917470549f4d3ee789a401ee44c52e0614a5c5",
+      "scope_counts": {
+        "relation": 25,
+        "control_migration": 18
+      },
+      "full_counts": {
+        "relation": 263,
+        "control_migration": 18
+      },
+      "full_relation_kinds": {
+        "r": 263
+      },
+      "physical_partition_children": 0
+    }
+  },
+  "checks": {
+    "stage": "after_soc_kit_revision_and_department_provision_checks",
+    "catalogs_identical_across_revised_replays": true,
+    "initial_scope_rows_match_revised_scope": true,
+    "added_catalog_relation": "integration.carrier_intents",
+    "original_table_candidates": 31,
+    "excluded_candidate_tables": [
+      "files.canvas_documents",
+      "files.canvas_revisions"
+    ],
+    "added_after_review": "sales.campaign_click_receipts",
+    "candidate_ddl_created_tables": 33,
+    "candidate_ddl_altered_existing_tables": [
+      "calendar.events",
+      "messenger.attachment_intents",
+      "messenger.channel_scopes",
+      "notifications.preferences",
+      "sales.requests"
+    ],
+    "candidate_ddl_created_views": [
+      "workflows.signing_register"
+    ],
+    "candidate_ddl_enable_force_rls_tables": 33,
+    "baseline_invoker_views_catalog": 15,
+    "baseline_invoker_views_runtime_query": 6,
+    "synthetic_companies": 2,
+    "requests_campaign_validate_constraints": 2,
+    "requests_campaign_index_valid_and_ready": true,
+    "files_recent_plan": "recent_nodes_actor_idx, InitPlan",
+    "result_attempt_payload_checks": "text, HTTPS URL, attachment-only, empty and mixed alternatives",
+    "scoped_membership_removal": "plain runtime denied; trusted worker requires active tenant binding and epoch; protected last local owner; other company and seat kept",
+    "entity_attachment_checks": "cross-company FK, pinned revision, verified entity scope under runtime",
+    "standalone_reminder_and_versioned_cancellation": true,
+    "stock_transfer_dispatch_and_unconfirmed_receipt": true,
+    "campaign_segment_revision_and_click_receipt": true,
+    "release_form_revision_binding_and_store_configuration": true,
+    "pending_signing_without_registration_and_operation_replay": true,
+    "personnel_draft_and_stop_cas": true,
+    "mermaid_parse_diagrams": 5,
+    "approved_n_minus_1": "unavailable",
+    "full_gate": "unavailable",
+    "first_demo_new_tables": 7,
+    "added_after_first_review": [
+      "sales.campaign_click_receipts"
+    ],
+    "added_after_second_review": [
+      "crm.operation_intents",
+      "feed.publication_intents"
+    ],
+    "notification_channel_modes": "narrow messenger_runtime UPDATE and legacy invoker view verified; future single/batch enqueue definer integration pending",
+    "personal_reminder_worker": "actual crm_core_worker SESSION_USER, correct wakeup owner/version/active lease required; reuse denied",
+    "persistent_feed_publication": "scoped A, B and holding independent in claim, recovery and settlement; actor status, committed authenticated enqueue/worker claim, original snapshot retained; current marker required for claim and complete, generation and incarnation lease-bound, stale settlement and neighboring recovery blocked",
+    "scoped_crm_intents": "initiating actor status; wrong account, company, incarnation, generation, mode and kind rejected; expired lease recovered without accepting stale settlement; lost checkout 202 recovered in separate read-only login by key and trusted digest, other actor gets no row, mismatch rejected, original single snapshot preserved",
+    "signing_legal_entity_ref": "mandatory and immutable before registration, scope matches binding before number",
+    "dev_ingress": "scope specified; production DNS/TLS and Central domain routing not qualified",
+    "catalog_receipt_checks": "SHA-256 of both projected catalogs and full-catalog delta for new tables, ENABLE+FORCE RLS and physical column changes",
+    "tenant_binding_reader_grants": "both template clone and account upgrade; six scoped reader columns each for CRM and Feed; original relation ACL and attribute ACL retained; MEMBER, USAGE and SET checked for CRM, Feed and Files roles; real migrator logins",
+    "tenant_org_azguard_vaulter_scope": "one bound account, rejected mismatched marker account, three companies including a child, scoped/holding_subtree/holding_all, independent grants and department closure, requests and process scope, private project owner restriction, active Vaulter company including mismatched GUC rejection",
+    "f2_2_messenger_project_binding": "nullable project_id uuid in messenger.channel_scopes, owner messenger_owner; real Chatom FK, team_private check, scoped UNIQUE, compatible view and foreign-company host-scope defense under messenger_runtime; separate concurrent rollout valid and ready",
+    "authenticated_http_role_probes": "crm_core_runtime, crm_core_worker, office_files_runtime and office_files_worker authenticated independently; signing draft/register/attempt and personnel author operations, campaign start/pause, scoped form receipt, worker settlement and scoped evidence access",
+    "added_project_feed_guard": "feed.project_group_scopes; feed_owner and real feed_migrator; scoped InitPlans with company/group index; SocKit UUIDv7 verified in existing group table; publisher and archive races under actual feed_worker/feed_runtime, both orders; same-operation/digest retry and late host projection rejected after archive",
+    "f2_2_project_feed_race": {
+      "archive_waiting_for_package": "55P03",
+      "package_waiting_for_archive": "55P03",
+      "host_waiting_for_archive": "55P03",
+      "synthetic_package_post_rows": 2,
+      "committed_host_posts": 1,
+      "final_write_state": "archived",
+      "project_trigger_visible_when_active_company_differs": "holding_all with missing or different active company returns project_feed_scope_mismatch; final INSERT in restored valid scoped context returns project_feed_write_denied"
+    },
+    "f5_1_standard_feed_host_commit": {
+      "company.feed": {
+        "host_posts": 1,
+        "package_bindings": 1,
+        "outbox_events": 1,
+        "subject_links": 1,
+        "announcement_targets": 2
+      },
+      "dept.feed": {
+        "host_posts": 1,
+        "package_bindings": 1,
+        "outbox_events": 1,
+        "subject_links": 1,
+        "announcement_targets": 1
+      },
+      "group.feed": {
+        "host_posts": 1,
+        "package_bindings": 1,
+        "outbox_events": 1,
+        "subject_links": 1,
+        "announcement_targets": 1
+      },
+      "holding.feed": {
+        "host_posts": 1,
+        "package_bindings": 1,
+        "outbox_events": 1,
+        "subject_links": 1,
+        "announcement_targets": 0
+      },
+      "evidence": "real enqueue and worker logins; delegated receipt and separate host transaction; canonical Department ltree and wrong-path rejection, live group membership and exact scoped SocKit group identity, preserved project guard; native departmental surface lock, post, revision and outbox; confirmed receipt cannot be changed; actor-scoped announcement targets with physical Org audience routines; revoked group member denied during host recheck"
+    },
+    "f7_3_order_return_example": "passed in the standard PostgreSQL replay after applying the CRM intent schema",
+    "f5_1_feed_audience_privileged_hook": "isolated DBA preserved org_tree_reader owner and physical column ACLs, updated three existing definers to physical Org relation names, granted exact EXECUTE to Feed callers; PHP SocKit DepartmentSurface/admission integration remains projected",
+    "f5_1_holding_origin_scope": "actual Feed runtime and worker logins; missing or invisible active company, holding_subtree and missing mode rejected; visible company B cannot read or reuse A holding K, claim A or settle A lease; one retained holding intent has origin A and company_id NULL",
+    "f5_1_terminal_receipt_replay": "actual worker SELECT FOR UPDATE under exact intent in a fresh transaction after SocKit commit on all four surfaces; terminal UPDATE rejected by publication_receipt_terminal",
+    "f5_1_posts_result_revision_read": "separate post-commit transaction under actual feed_worker; exact post_id and acknowledged revision for all four surfaces; department revision denied by mismatched digest; actual feed_runtime reads host rows on all four and preserves baseline native revision visibility (company, group, holding allowed; department denied)",
+    "f5_1_department_surface_provisioning_sql": "actual feed_worker with dedicated supervisor context; standard context cannot create; scoped absent-instance and tombstone reads; initial live incarnation=1, instance row lock, lifecycle outbox, terminal receipt replay with FOR UPDATE; terminal receipt UPDATE and lifecycle archive denied; public SocKit PHP create/owner runner not exercised"
+  },
+  "packages": [
+    {
+      "id": "packman",
+      "pin": "909b7472e57af20eb65e85bbc7434a2c912655bb",
+      "status": "match"
+    },
+    {
+      "id": "tenant",
+      "pin": "d68d86d1343d2b8d0f27d059c1e6525c8be3a520",
+      "status": "match"
+    },
+    {
+      "id": "azguard",
+      "pin": "9b03ad132ea60d6adb7565ac11d99a0f59c9e8aa",
+      "status": "match"
+    },
+    {
+      "id": "tariffler",
+      "pin": "6cedbc6cae105875cf68e4f64a029d99acea68b3",
+      "status": "match"
+    },
+    {
+      "id": "billium",
+      "pin": "a3910f4407d253e0277cb75ee8fb3abe20a08654",
+      "status": "match"
+    },
+    {
+      "id": "commerz",
+      "pin": "ac7044d4cdcc866d4e66193e8e21aa86983a30df",
+      "status": "match"
+    },
+    {
+      "id": "controllm",
+      "pin": "10adc045d5d137e17c8d96a1a4b22ea2c79beaed",
+      "status": "match"
+    },
+    {
+      "id": "vaulter",
+      "pin": "c8984a1b8613462f7e4774f3f6330c894096f25b",
+      "status": "match"
+    },
+    {
+      "id": "vaulter-collaboration",
+      "pin": "c84f8289033532b18d6d1d4146744971db5a702c",
+      "status": "match"
+    },
+    {
+      "id": "vaulter-sheets",
+      "pin": "d0497e703f92e9e645cacd8ac7b75741db8b3313",
+      "status": "match"
+    },
+    {
+      "id": "vaulter-editor-pro",
+      "pin": "8af80fdddf52f27fb51bf8190caea9456092dd9a",
+      "status": "match"
+    },
+    {
+      "id": "vaulter-ai",
+      "pin": "1b679159428f6e5cda6d62213d41aa08aecb9eb8",
+      "status": "match"
+    },
+    {
+      "id": "chatom",
+      "pin": "c44012aca009ff7dfcdedf52fa3424204dcfba71",
+      "status": "match"
+    },
+    {
+      "id": "sockit",
+      "pin": "893e143b083d26498cf36f423b24bb46efcf0028",
+      "status": "match"
+    },
+    {
+      "id": "knowkit",
+      "pin": "1029ac9a84f457474fac3c953b298b8924ede3ac",
+      "status": "match"
+    },
+    {
+      "id": "agentools-platform",
+      "pin": "f76c1ae2f7614fb5b3f50176a9d9d3c39cc3bd63",
+      "status": "match"
+    },
+    {
+      "id": "agenthub",
+      "pin": "05681ec6e3d4ea46599f9183524f7f274dffc7fe",
+      "status": "match"
+    },
+    {
+      "id": "proxyma",
+      "pin": "01bf0db08f01b13ed2502eda1a34fa8b8e2f23b7",
+      "status": "match"
+    },
+    {
+      "id": "corex",
+      "pin": "84374d24600ddf9b76261a249f479024417a67a2",
+      "status": "no_consumer"
+    }
+  ],
+  "initial_audit": {
+    "datasets": {
+      "tenant": {
+        "catalog_sha256": "e123f1410eb363de2b21bf52d3a69d6e8fdb73cd595055edaf95222efbc79e7a",
+        "scope_counts": {
+          "relation": 379,
+          "tenant_migration": 104
+        },
+        "full_counts": {
+          "relation": 1220,
+          "tenant_migration": 104
+        },
+        "full_relation_kinds": {
+          "r": 1019,
+          "v": 194,
+          "p": 7
+        },
+        "physical_partition_children": 272
+      },
+      "central": {
+        "catalog_sha256": "a2627a739974ef91aa200a9c0f917470549f4d3ee789a401ee44c52e0614a5c5",
+        "scope_counts": {
+          "relation": 25,
+          "control_migration": 18
+        },
+        "full_counts": {
+          "relation": 263,
+          "control_migration": 18
+        },
+        "full_relation_kinds": {
+          "r": 263
+        },
+        "physical_partition_children": 0
+      }
+    },
+    "checks": {
+      "replay_catalogs_identical": true,
+      "original_table_candidates": 31,
+      "existing_storage_replaces_candidates": [
+        "files.canvas_documents",
+        "files.canvas_revisions"
+      ],
+      "candidate_ddl_created_tables": 29,
+      "candidate_ddl_enable_force_rls_tables": 29,
+      "baseline_invoker_views_catalog": 15,
+      "baseline_invoker_views_runtime_query": 6,
+      "synthetic_companies": 2,
+      "files_recent_plan": "recent_nodes_actor_idx, InitPlan",
+      "requests_campaign_validate_constraints": 2,
+      "requests_campaign_index_valid_and_ready": true,
+      "approved_n_minus_1": "unavailable",
+      "full_gate": "unavailable",
+      "clean_template_runs": 3,
+      "result_attempt_payload_checks": "text, HTTPS URL, attachment-only and rejection cases passed",
+      "release_form_revision_binding": "passed",
+      "mermaid_parse_diagrams": 5
+    }
+  },
+  "after_first_review": {
+    "datasets": {
+      "tenant": {
+        "catalog_sha256": "e123f1410eb363de2b21bf52d3a69d6e8fdb73cd595055edaf95222efbc79e7a",
+        "scope_counts": {
+          "relation": 379,
+          "tenant_migration": 104
+        },
+        "full_counts": {
+          "relation": 1220,
+          "tenant_migration": 104
+        },
+        "full_relation_kinds": {
+          "r": 1019,
+          "v": 194,
+          "p": 7
+        },
+        "physical_partition_children": 272
+      },
+      "central": {
+        "catalog_sha256": "a2627a739974ef91aa200a9c0f917470549f4d3ee789a401ee44c52e0614a5c5",
+        "scope_counts": {
+          "relation": 25,
+          "control_migration": 18
+        },
+        "full_counts": {
+          "relation": 263,
+          "control_migration": 18
+        },
+        "full_relation_kinds": {
+          "r": 263
+        },
+        "physical_partition_children": 0
+      }
+    },
+    "checks": {
+      "stage": "after_independent_review",
+      "catalogs_identical_across_revised_replays": true,
+      "initial_scope_rows_match_revised_scope": true,
+      "added_catalog_relation": "integration.carrier_intents",
+      "original_table_candidates": 31,
+      "excluded_candidate_tables": [
+        "files.canvas_documents",
+        "files.canvas_revisions"
+      ],
+      "added_after_review": "sales.campaign_click_receipts",
+      "candidate_ddl_created_tables": 30,
+      "candidate_ddl_altered_existing_tables": [
+        "calendar.events",
+        "messenger.attachment_intents",
+        "notifications.preferences",
+        "sales.requests"
+      ],
+      "candidate_ddl_created_views": [
+        "workflows.signing_register"
+      ],
+      "candidate_ddl_enable_force_rls_tables": 30,
+      "baseline_invoker_views_catalog": 15,
+      "baseline_invoker_views_runtime_query": 6,
+      "synthetic_companies": 2,
+      "requests_campaign_validate_constraints": 2,
+      "requests_campaign_index_valid_and_ready": true,
+      "files_recent_plan": "recent_nodes_actor_idx, InitPlan",
+      "result_attempt_payload_checks": "text, HTTPS URL, attachment-only, empty and mixed alternatives",
+      "scoped_membership_removal": "cross-company refusal, hides inactive membership, preserves live company/seat, last membership only",
+      "entity_attachment_checks": "cross-company FK, pinned revision, verified entity scope under runtime",
+      "standalone_reminder_and_versioned_cancellation": true,
+      "stock_transfer_dispatch_and_unconfirmed_receipt": true,
+      "campaign_segment_revision_and_click_receipt": true,
+      "release_form_revision_binding_and_store_configuration": true,
+      "pending_signing_without_registration_and_operation_replay": true,
+      "personnel_draft_and_stop_cas": true,
+      "mermaid_parse_diagrams": 5,
+      "approved_n_minus_1": "unavailable",
+      "full_gate": "unavailable"
+    }
+  }
+}

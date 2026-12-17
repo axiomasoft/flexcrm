@@ -1,0 +1,112 @@
+{
+  "kind": "proposed-acceptance-oracle",
+  "tasks": [
+    "F5.7",
+    "F5.8",
+    "F2.2",
+    "F5.1"
+  ],
+  "baseline": "893e143b083d26498cf36f423b24bb46efcf0028",
+  "expected": {
+    "connection": "pgsql",
+    "transactionIsolation": "read committed",
+    "runner": "SocKit\\Operations\\Contracts\\OwnerTransactionRunner",
+    "invariant": {
+      "before": 0,
+      "local": 1,
+      "after": 0,
+      "remote": 0,
+      "lazyResults": 0,
+      "admissionAtDepthOne": 0
+    },
+    "providerSamples": [
+      "unbound-original-consumer",
+      "bound-synchronous",
+      "bound-worker-rehydration"
+    ],
+    "firstCall": [
+      [
+        "read",
+        "SurfaceInstances.current"
+      ],
+      [
+        "read",
+        "ReceiptLedger.context"
+      ],
+      [
+        "outside",
+        "verify-capability-and-authority"
+      ],
+      [
+        "transaction",
+        "claim+recheck+post+revision+receipt+outbox"
+      ],
+      [
+        "read",
+        "Posts.result/revision"
+      ]
+    ],
+    "recovery": [
+      [
+        "outside",
+        "revalidate-actor-and-publication-target"
+      ],
+      [
+        "read",
+        "SurfaceInstances.current"
+      ],
+      [
+        "read",
+        "ReceiptLedger.context"
+      ],
+      [
+        "outside",
+        "authorize-existing-result"
+      ],
+      [
+        "transaction",
+        "ReceiptLedger.result FOR UPDATE"
+      ],
+      [
+        "outside",
+        "authorize-revision"
+      ],
+      [
+        "read",
+        "PostTarget and Posts.result/revision"
+      ],
+      [
+        "host",
+        "post_meta+targets+stream+binding+subjects+outbox+settle"
+      ]
+    ],
+    "assertions": {
+      "fixture": "company.feed announcement with one subject and two active employees",
+      "committedPackagePosts": 1,
+      "committedHostPosts": 1,
+      "announcementTargets": 2,
+      "distinctCommandKeys": 1,
+      "rewrittenConfirmedReceipts": 0,
+      "callsAfterRevocation": 0,
+      "secondJobSeesFirstTransactionContext": false,
+      "publishedRequires": [
+        "PostResult.isPublished()",
+        "operation.resource.id",
+        "operation.revision.value"
+      ]
+    },
+    "negativeCases": [
+      "reader-with-different-pdo",
+      "missing-active-company",
+      "active-company-outside-visible-list",
+      "other-visible-origin-on-holding",
+      "external-transaction-before-envelope",
+      "expired-generation-before-settle",
+      "attempt-to-update-terminal-receipt",
+      "exception-after-native-write-before-commit",
+      "exception-after-commit-before-host-projection",
+      "inaccessible-revision-or-missing-surface"
+    ]
+  },
+  "notes": "Проверять границы и конечные эффекты. Промежуточные вызовы зависят от ветки Envelope. Отдельно воспроизвести реальный порядок и дополнительные выборки конкретного SHA. Это ожидаемые условия, не запись исполнения."
+}

@@ -1,0 +1,960 @@
+{
+  "kind": "synthetic-contract-fixtures",
+  "phase": "F01",
+  "examples": [
+    {
+      "cards": [
+        {
+          "id": "F1.3",
+          "file": "phases/phase-01-foundation/F1.3.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "org.departments.index",
+      "owner": "crm/Organization",
+      "handler": "DepartmentController@index",
+      "method": "GET",
+      "path": "/api/v1/org/departments",
+      "request": {
+        "query": {
+          "limit": 25,
+          "q": "Продажи"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "hidden-branch-excluded-before-page-limit",
+          "expected": {
+            "status": 200,
+            "excludedRows": 1
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.3",
+          "file": "phases/phase-01-foundation/F1.3.md"
+        },
+        {
+          "id": "F1.10",
+          "file": "phases/phase-01-foundation/F1.10.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "org.users.index",
+      "owner": "crm/Organization",
+      "handler": "MemberController@index",
+      "method": "GET",
+      "path": "/api/v1/org/users",
+      "request": {
+        "query": {
+          "limit": 25
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "data": [
+            {
+              "status": "invited",
+              "invitation_state": "queued"
+            }
+          ]
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invitation-address-hidden-without-invite-scope",
+          "expected": {
+            "status": 200,
+            "excludedFields": "delivery_email"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.3",
+          "file": "phases/phase-01-foundation/F1.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "org.departments.change_preview",
+      "owner": "crm/Organization",
+      "handler": "DepartmentChangePreviewAction",
+      "method": "POST",
+      "path": "/api/v1/org/departments/change-preview",
+      "request": {
+        "body": {
+          "departmentId": "00000000-0000-7000-8000-000000000007",
+          "change": "reassign",
+          "userId": "00000000-0000-7000-8000-000000000006",
+          "targetDepartmentId": "00000000-0000-7000-8000-000000000008",
+          "expectedVersion": 4
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "previewRef": "preview-transfer-fixture",
+          "expectedOrgEpoch": 12,
+          "impact": {
+            "affectedProjectCount": 2,
+            "unassignedTaskCount": 1
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "move-into-descendant-is-rejected",
+          "expected": {
+            "status": 409,
+            "treeWrites": 0
+          }
+        },
+        {
+          "scenario": "stale-department-version-before-preview",
+          "expected": {
+            "status": 409,
+            "treeWrites": 0
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.3",
+          "file": "phases/phase-01-foundation/F1.3.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "org.departments.update",
+      "owner": "crm/Organization",
+      "handler": "DepartmentController@update",
+      "method": "PATCH",
+      "path": "/api/v1/org/departments/{id}",
+      "request": {
+        "headers": {
+          "If-Match": "\"dept-4-fixture\"",
+          "Idempotency-Key": "9e1d49b5-6fd9-5167-9252-1e0b4eff8907"
+        },
+        "body": {
+          "status": "closed",
+          "previewRef": "preview-close-fixture",
+          "expectedOrgEpoch": 12
+        },
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "00000000-0000-7000-8000-000000000001",
+          "version": 5
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "stale-precondition",
+          "requestChange": {
+            "headers": {
+              "If-Match": "\"stale-fixture\""
+            }
+          },
+          "expected": {
+            "status": 412
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "9e1d49b5-6fd9-5167-9252-1e0b4eff8907"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_key_conflict"
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "org-epoch-changed-after-preview",
+          "expected": {
+            "status": 409,
+            "treeWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedOrgEpoch по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedOrgEpoch": 11
+            },
+            "headers": {
+              "Idempotency-Key": "1d4bc82b-0411-5b52-8a32-1ba8d9912dd2"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.4",
+          "file": "phases/phase-01-foundation/F1.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "access.explain",
+      "owner": "crm/Access",
+      "handler": "AccessExplainController + ExplainObjectAccessAction",
+      "method": "GET",
+      "path": "/api/v1/access/explain",
+      "request": {
+        "query": {
+          "capability": "tsk.task.view",
+          "resource_type": "task",
+          "resource_id": "00000000-0000-7000-8000-000000000001",
+          "field": "due_at"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "allowed": false,
+          "reason": "field_rule",
+          "policyEpoch": 21
+        }
+      },
+      "fixtureShape": "target-compatible-extension",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "hidden-subject-id-produces-neutral-result",
+          "expected": {
+            "status": 404,
+            "exposesSubject": false
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.4",
+          "file": "phases/phase-01-foundation/F1.4.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "access.assignments.preview",
+      "owner": "crm/Access",
+      "handler": "PreviewAssignmentChangeAction",
+      "method": "POST",
+      "path": "/api/v1/access/assignments/preview",
+      "request": {
+        "body": {
+          "userId": "00000000-0000-7000-8000-000000000001",
+          "roleId": "00000000-0000-7000-8000-000000000002",
+          "scope": "company",
+          "change": "revoke",
+          "expectedVersion": 3
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "canApply": true,
+          "remainingBasisCount": 1,
+          "currentVersion": 3
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "last-owner-preview-shows-blocked-decision",
+          "expected": {
+            "status": 200,
+            "canApply": false
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.4",
+          "file": "phases/phase-01-foundation/F1.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "access.assignments.assign_role",
+      "owner": "crm/Access",
+      "handler": "AssignmentController@store",
+      "method": "POST",
+      "path": "/api/v1/access/assignments",
+      "request": {
+        "body": {
+          "role_id": "00000000-0000-7000-8000-000000000001",
+          "user_id": "00000000-0000-7000-8000-000000000002",
+          "is_default": false
+        },
+        "headers": {
+          "Idempotency-Key": "f78747f5-a3ec-5bbe-bbe7-3a023836f88e"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "assignmentVersion": 1
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "f78747f5-a3ec-5bbe-bbe7-3a023836f88e"
+            }
+          },
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "role-is-outside-assignable-scope",
+          "expected": {
+            "status": 403,
+            "assignmentWrites": 0
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.4",
+          "file": "phases/phase-01-foundation/F1.4.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "access.assignments.destroy",
+      "owner": "crm/Access",
+      "handler": "AssignmentController@destroy",
+      "method": "DELETE",
+      "path": "/api/v1/access/assignments",
+      "request": {
+        "headers": {
+          "If-Match": "\"assignment-3-fixture\"",
+          "Idempotency-Key": "5c47e0b6-74de-560c-9af9-9e149e325537"
+        },
+        "query": {
+          "assignment_id": "00000000-0000-7000-8000-000000000001"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "accessEpoch": 22
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "stale-precondition",
+          "requestChange": {
+            "headers": {
+              "If-Match": "\"stale-fixture\""
+            }
+          },
+          "expected": {
+            "status": 412
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "5c47e0b6-74de-560c-9af9-9e149e325537"
+            }
+          },
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Ключ уже записан для другого допустимого отпечатка этой же операции в том же scope."
+        },
+        {
+          "scenario": "last-company-owner-cannot-be-revoked",
+          "expected": {
+            "status": 403,
+            "code": "lockout_prevented_last_company_owner"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.10",
+          "file": "phases/phase-01-foundation/F1.10.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "org.invitations.store",
+      "owner": "crm/Organization",
+      "handler": "InvitationController@store",
+      "method": "POST",
+      "path": "/api/v1/org/invitations",
+      "request": {
+        "body": {
+          "delivery_email": "employee@example.invalid",
+          "target_role_id": "00000000-0000-7000-8000-000000000001",
+          "expires_in_seconds": 86400
+        },
+        "headers": {
+          "Idempotency-Key": "836fa463-5c5f-59f2-a2e6-4418f73bba40"
+        }
+      },
+      "response": {
+        "responseDelta": {
+          "delivery_status": "queued"
+        }
+      },
+      "fixtureShape": "delta-to-published-contract",
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "836fa463-5c5f-59f2-a2e6-4418f73bba40"
+            },
+            "body": {
+              "delivery_email": "second-contact@example.invalid"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_key_conflict"
+          }
+        },
+        {
+          "scenario": "target-role-not-assignable",
+          "expected": {
+            "status": 403,
+            "code": "role_assignment_forbidden"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.10",
+          "file": "phases/phase-01-foundation/F1.10.md"
+        }
+      ],
+      "status": "Б",
+      "operationId": "org.members.destroy",
+      "owner": "crm/Organization",
+      "handler": "MemberController@destroy",
+      "method": "DELETE",
+      "path": "/api/v1/org/members/{userId}",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "2555499d-30a9-5774-804f-7a18f651c6e9"
+        },
+        "pathParams": {
+          "userId": "00000000-0000-7000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "fixtureShape": "registered-operation-excerpt",
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.10",
+          "file": "phases/phase-01-foundation/F1.10.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "org.invitations.index",
+      "owner": "crm/Organization",
+      "handler": "InvitationController@index",
+      "method": "GET",
+      "path": "/api/v1/org/invitations",
+      "request": {
+        "query": {
+          "limit": 25,
+          "status": "pending"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "revoked-token-never-projected",
+          "expected": {
+            "status": 200,
+            "excludedFields": "token_hash"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.10",
+          "file": "phases/phase-01-foundation/F1.10.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "org.invitations.revoke",
+      "owner": "crm/Organization",
+      "handler": "InvitationController@destroy",
+      "method": "DELETE",
+      "path": "/api/v1/org/invitations/{id}",
+      "request": {
+        "headers": {
+          "If-Match": "\"invitation-pending-20261217-fixture\"",
+          "Idempotency-Key": "e41b653e-53e7-52ed-8f1a-426111291d91"
+        },
+        "body": {
+          "reason": "Отзыв приглашения"
+        },
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "stale-precondition",
+          "requestChange": {
+            "headers": {
+              "If-Match": "\"stale-fixture\""
+            }
+          },
+          "expected": {
+            "status": 412
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "e41b653e-53e7-52ed-8f1a-426111291d91"
+            },
+            "body": {
+              "reason": "Отзыв приглашения · второй вариант"
+            }
+          },
+          "expected": {
+            "status": 409,
+            "code": "idempotency_key_conflict"
+          }
+        },
+        {
+          "scenario": "invitation-already-accepted",
+          "expected": {
+            "status": 409,
+            "membershipWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.10",
+          "file": "phases/phase-01-foundation/F1.10.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "org.members.removal_preview",
+      "owner": "crm/Organization",
+      "handler": "MemberController@removalPreview",
+      "method": "POST",
+      "path": "/api/v1/org/members/{userId}/removal-preview",
+      "request": {
+        "body": {
+          "expectedVersion": 5
+        },
+        "pathParams": {
+          "userId": "00000000-0000-7000-8000-000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "canRemove": true,
+          "reasons": [],
+          "currentVersion": 5,
+          "previewRef": "preview-remove-fixture",
+          "companyId": "00000000-0000-7000-8000-000000000009",
+          "membershipETag": "\"member-5-fixture\"",
+          "impact": {
+            "reassignableCount": 2
+          }
+        },
+        "headers": {
+          "Cache-Control": "no-store"
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "request-from-other-tenant",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "invalid-business-input",
+          "expected": {
+            "status": 422
+          }
+        },
+        {
+          "scenario": "last-company-owner-removal-preview-is-blocked",
+          "expected": {
+            "status": 200,
+            "canRemove": false
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedVersion по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedVersion": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.3",
+          "file": "phases/phase-01-foundation/F1.3.md"
+        }
+      ],
+      "status": "П",
+      "operationId": "org.departments.transfer_member",
+      "owner": "crm/Organization",
+      "handler": "TransferDepartmentMemberAction",
+      "method": "POST",
+      "path": "/api/v1/org/departments/{id}/transfer-member",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "38b56761-e6a0-555f-864a-bcaf321a6101"
+        },
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000007"
+        },
+        "body": {
+          "userId": "00000000-0000-7000-8000-000000000006",
+          "targetDepartmentId": "00000000-0000-7000-8000-000000000008",
+          "memberRole": "member",
+          "isPrimary": true,
+          "previewRef": "preview-transfer-fixture",
+          "expectedOrgEpoch": 12
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "departmentId": "00000000-0000-7000-8000-000000000008",
+          "orgEpoch": 13
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "parent-removed-since-preview",
+          "expected": {
+            "status": 409
+          }
+        },
+        {
+          "scenario": "cross-company-transfer",
+          "expected": {
+            "status": 404
+          }
+        },
+        {
+          "scenario": "org-epoch-changed-after-transfer-preview",
+          "expected": {
+            "status": 409,
+            "membershipWrites": 0
+          }
+        },
+        {
+          "scenario": "visible-resource-but-actor-lacks-operation-capability",
+          "expected": {
+            "status": 403
+          },
+          "fixtureSetup": "Актор допущен к объекту текущей компании; право команды отсутствует."
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_key_conflict"
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "38b56761-e6a0-555f-864a-bcaf321a6101"
+            }
+          }
+        },
+        {
+          "scenario": "stale-resource-version-with-new-intention",
+          "expected": {
+            "status": 409
+          },
+          "fixtureSetup": "Проверить версию или состояние expectedOrgEpoch по актуальному объекту перед выполнением. Текущее значение отличается от запроса.",
+          "requestChange": {
+            "body": {
+              "expectedOrgEpoch": 11
+            },
+            "headers": {
+              "Idempotency-Key": "b8a3fce1-5a4c-55f1-a171-27bf8d0305ba"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.10",
+          "file": "phases/phase-01-foundation/F1.10.md"
+        }
+      ],
+      "status": "Б+",
+      "operationId": "org.companies.members.remove",
+      "owner": "crm/Organization",
+      "handler": "CompanyController@removeMember + RemoveCompanyMemberAction",
+      "method": "DELETE",
+      "path": "/api/v1/org/companies/{id}/members",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "ee7286dc-8acd-5f79-983e-f41a56d6d8af",
+          "If-Match": "\"member-5-fixture\""
+        },
+        "pathParams": {
+          "id": "00000000-0000-7000-8000-000000000009"
+        },
+        "body": {
+          "user_id": "00000000-0000-7000-8000-000000000006",
+          "previewRef": "preview-remove-fixture"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "negativeExamples": [
+        {
+          "scenario": "last-company-owner",
+          "expected": {
+            "status": 403,
+            "code": "lockout_prevented_last_company_owner",
+            "membershipWrites": 0
+          }
+        },
+        {
+          "scenario": "stale-precondition",
+          "expected": {
+            "status": 412
+          }
+        },
+        {
+          "scenario": "company-outside-active-scope",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "previous-preview-owns-another-membership",
+          "expected": {
+            "status": 409,
+            "membershipWrites": 0
+          }
+        },
+        {
+          "scenario": "same-key-different-valid-input",
+          "expected": {
+            "status": 409,
+            "code": "idempotency_key_conflict"
+          },
+          "fixtureSetup": "До запроса зафиксирован успешный или принятый исход этой операции под тем же ключом с другим допустимым входом в той же области актора и компании.",
+          "requestChange": {
+            "headers": {
+              "Idempotency-Key": "ee7286dc-8acd-5f79-983e-f41a56d6d8af"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "documentType": "flexcrm/canvas",
+  "schemaVersion": 1,
+  "stateFormat": "yjs-update-v2",
+  "valid": [
+    {"name": "empty", "snapshot": {"rectangles": {}}, "canonical": "{\"rectangles\":{}}"},
+    {
+      "name": "ordered",
+      "snapshot": {"rectangles": {"fig-2": {"y": 10000, "x": -10000}, "fig-1": {"x": 7.0, "y": 9e0}}},
+      "canonical": "{\"rectangles\":{\"fig-1\":{\"x\":7,\"y\":9},\"fig-2\":{\"x\":-10000,\"y\":10000}}}"
+    }
+  ],
+  "invalid": [
+    {"name": "unknown-root", "snapshot": {"rectangles": {}, "layers": {}}},
+    {"name": "numeric-id", "snapshot": {"rectangles": {"1": {"x": 7, "y": 9}}}},
+    {"name": "invalid-id", "snapshot": {"rectangles": {"FIG-1": {"x": 7, "y": 9}}}},
+    {"name": "string-coordinate", "snapshot": {"rectangles": {"fig-1": {"x": "7", "y": 9}}}},
+    {"name": "outside-bounds", "snapshot": {"rectangles": {"fig-1": {"x": 10001, "y": 9}}}},
+    {"name": "fractional-coordinate", "snapshot": {"rectangles": {"fig-1": {"x": 7.5, "y": 9}}}},
+    {"name": "unexpected-field", "snapshot": {"rectangles": {"fig-1": {"x": 7, "y": 9, "w": 1}}}}
+  ]
+}

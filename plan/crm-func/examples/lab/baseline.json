@@ -1,0 +1,725 @@
+{
+  "browser": "159.0.8154.6",
+  "runs": [
+    {
+      "width": 390,
+      "ready": 304,
+      "first": 110,
+      "repeat": 37,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 172,
+      "first": 101,
+      "repeat": 30,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 299,
+      "first": 100,
+      "repeat": 44,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 172,
+      "first": 109,
+      "repeat": 30,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 172,
+      "first": 111,
+      "repeat": 31,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 178,
+      "first": 108,
+      "repeat": 29,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 190,
+      "first": 112,
+      "repeat": 30,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 183,
+      "first": 103,
+      "repeat": 31,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 189,
+      "first": 105,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 174,
+      "first": 110,
+      "repeat": 30,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 191,
+      "first": 110,
+      "repeat": 34,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 176,
+      "first": 104,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 174,
+      "first": 105,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 177,
+      "first": 104,
+      "repeat": 45,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 186,
+      "first": 114,
+      "repeat": 32,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 200,
+      "first": 112,
+      "repeat": 31,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 174,
+      "first": 110,
+      "repeat": 31,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 173,
+      "first": 109,
+      "repeat": 31,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 171,
+      "first": 114,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 390,
+      "ready": 182,
+      "first": 97,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 175,
+      "first": 104,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 188,
+      "first": 101,
+      "repeat": 30,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 305,
+      "first": 109,
+      "repeat": 34,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 317,
+      "first": 109,
+      "repeat": 29,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 177,
+      "first": 103,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 282,
+      "first": 100,
+      "repeat": 46,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 195,
+      "first": 100,
+      "repeat": 30,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 181,
+      "first": 102,
+      "repeat": 32,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 179,
+      "first": 104,
+      "repeat": 32,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 194,
+      "first": 106,
+      "repeat": 43,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 198,
+      "first": 120,
+      "repeat": 43,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 179,
+      "first": 99,
+      "repeat": 33,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 182,
+      "first": 102,
+      "repeat": 36,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 185,
+      "first": 110,
+      "repeat": 30,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 180,
+      "first": 100,
+      "repeat": 32,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 178,
+      "first": 103,
+      "repeat": 29,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 206,
+      "first": 107,
+      "repeat": 31,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 179,
+      "first": 105,
+      "repeat": 29,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 179,
+      "first": 109,
+      "repeat": 28,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    },
+    {
+      "width": 1440,
+      "ready": 188,
+      "first": 117,
+      "repeat": 46,
+      "chunks": 49,
+      "nodes": 372,
+      "calls": [
+        "/api/v1/auth/me",
+        "/api/v1/auth/accounts",
+        "/api/v1/auth/switch-account",
+        "/api/v1/ui/bootstrap",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/view",
+        "/api/v1/ui/workspace/thread"
+      ]
+    }
+  ]
+}

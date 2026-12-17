@@ -1,0 +1,29 @@
+{
+  "php": "8.6.0",
+  "profile": "baseline.synthetic",
+  "result": [
+    "OK selection_requires_admitted_scope",
+    "OK tenant_selection_is_account",
+    "OK vaulter_scope_is_verified_company",
+    "OK selection_requires_admitted_scope",
+    "OK tenant_selection_is_account",
+    "OK vaulter_scope_is_verified_company",
+    "OK vault_requires_binding",
+    "OK stream_grant_keeps_exact_revision",
+    "OK stream_grant_rejected_in_other_company",
+    "OK stream_grant_expires",
+    "OK strict_vaulter_requires_current_company",
+    "OK strict_vaulter_accepts_projected_company",
+    "OK plain_tenant_resolver_does_not_validate_owner",
+    "OK flexcrm_has_plain_tenant_resolver",
+    "OK owner_resolver_contract_rejects_unsaved_owner",
+    "OK vaulter_accepts_saved_same_company_owner",
+    "OK vaulter_rereads_foreign_owner",
+    "OK vaulter_rejects_deleted_owner"
+  ],
+  "after_implementation": {
+    "argument": "--require-owner-spi",
+    "baseline_expected_failure": "flexcrm_requires_owner_spi",
+    "qualified": false
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "date_utc": "2026-12-17",
+  "revision": "4694c8897bc653f048c2502b7de242e9959b7d96",
+  "scope": "Локальная проверка материалов плана. Строгие режимы требуют ещё не реализованных интеграций Files. Полный gate хранится отдельно.",
+  "gate_local": {
+    "profile": "m1-mvp",
+    "candidate_sha": "4694c8897bc653f048c2502b7de242e9959b7d96",
+    "run_id": "ccc60b57",
+    "mode": "local",
+    "purpose": "local",
+    "release_eligible": false,
+    "checked_files": 297,
+    "elapsed_ms": 511,
+    "passed": true
+  },
+  "book_sha256": "4021bf6fc37089650cd2dcc89488dcf7e6e4b2356872acef8782aaf7ecadb796",
+  "script_sha256": {
+    "indexes.py": "643ef3059f82d04bfba840b0c4befef297043c09e8a827f66a40c109cdac7a80",
+    "contracts/check.py": "5de0eff92dfe0d1d56ac23927fadb170039411a937d4ea7cd2288bc4f44b8166",
+    "scope/check.py": "e5fa378b137023153a096c60437bf9f17d27d17bf5a32cbede04d91e10728457",
+    "check.py": "374ede73e692961c917bfd6cc44bd72be021085a5b5650ff8accbab307763971",
+    "review/check.py": "180eab3f437fdd21fce4cb2f8de9681c93ffc9808b71a18dd1fb8926a56aa31c",
+    "build.py": "d6a7aa56580d49bf429ecab58ac4e7ebbd4c15b55497b14c6cc8ad73f1d4cb13",
+    "check.mjs": "bfcc9997dba9e3874d530e90967b4dce23051368fc0cb93dd8e0c4865ce9972e",
+    "studio-check.mjs": "d2eb9d41db4cdf4dd95adbfcd39b6baf0afdf1b96463ace2114c5b9c14da0b0f"
+  },
+  "plan": "OK · 11 фаз · 64 карточки · 195 шагов · 331 операций · 39 пересечений · 33 таблицы · 15 сценариев · 200 действий · 118 кадров",
+  "contracts": {
+    "Б": 140,
+    "Б+": 52,
+    "П": 139,
+    "examples": 193,
+    "links": 581,
+    "jsonFiles": 15
+  },
+  "scope_model": "48 ожидаемых исходов, 339 дополнительных проверок. Модель, без HTTP и SQL.",
+  "chromium": {
+    "diagrams": 9,
+    "links": 15285,
+    "anchors": 12593,
+    "files": 617,
+    "images": 245,
+    "shots": 118,
+    "workspaceCases": 48
+  },
+  "browser_checks": [
+    "OK · 164 страниц · поиск и локальные ссылки · 5 ширин · Диск · 8 переходов · нет внешних запросов",
+    "OK · studio · 390/768/1440 · связанные сценарии, конфликты, клавиатура и локальные ресурсы"
+  ],
+  "repository_checks": {
+    "php tools/bin/docs-check": 0,
+    "php tools/bin/sync-cells --check": 0,
+    "php tools/tests/static-arch/run.php --self-audit": 0
+  },
+  "url_http_status": {
+    "https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines/": 200,
+    "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/": 200,
+    "https://docs.frappe.io/gantt/config": 200,
+    "https://echarts.apache.org/handbook/en/best-practices/aria/": 200,
+    "https://element-plus.org/en-US/component/tree-v2.html": 200,
+    "https://fullcalendar.io/docs/upgrading-from-v6": 200,
+    "https://fullcalendar.io/docs/vue": 200,
+    "https://fullcalendar.io/pricing": 200,
+    "https://github.com/Akryum/vue-virtual-scroller": 200,
+    "https://github.com/DHTMLX/gantt": 200,
+    "https://github.com/DHTMLX/gantt/blob/master/LICENSE.md": 200,
+    "https://github.com/SortableJS/Sortable": 200,
+    "https://github.com/automerge/automerge": 200,
+    "https://github.com/fabricjs/fabric.js": 200,
+    "https://github.com/formkit/formkit": 200,
+    "https://github.com/konvajs/konva": 200,
+    "https://github.com/konvajs/vue-konva": 200,
+    "https://github.com/nhn/tui.calendar": 200,
+    "https://github.com/slab/quill": 200,
+    "https://github.com/tusen-ai/naive-ui": 200,
+    "https://github.com/yjs/yjs": 200,
+    "https://grapesjs.com/docs/modules/Storage.html": 200,
+    "https://tanstack.com/virtual/latest/docs/framework/vue/vue-virtual": 200,
+    "https://tiptap.dev/docs/editor/getting-started/install/vue3": 200,
+    "https://valibot.dev/guides/introduction/": 200,
+    "https://www.chartjs.org/docs/latest/general/accessibility.html": 200,
+    "https://www.postgresql.org/docs/19/ddl-rowsecurity.html": 200,
+    "https://www.postgresql.org/docs/19/sql-createview.html": 200
+  },
+  "php86_not_qualified": {
+    "--require-owner-spi": "Failed: flexcrm_requires_owner_spi",
+    "--require-host-resolver": "real FlexCRM HostTenantResolver is required after F1.7"
+  }
+}

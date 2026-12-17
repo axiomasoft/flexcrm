@@ -1,0 +1,2708 @@
+{
+  "source": "contracts/route-list.json",
+  "inactive_for_tenant": [
+    {
+      "cell": "central",
+      "path": "/api/v1/auth/switch-role",
+      "method": "POST",
+      "name": "idp.switch-role"
+    },
+    {
+      "cell": "crm",
+      "path": "/api/v1/auth/accounts",
+      "method": "GET|HEAD",
+      "name": "org.auth.accounts"
+    },
+    {
+      "cell": "crm",
+      "path": "/api/v1/auth/me",
+      "method": "GET|HEAD",
+      "name": "org.auth.me"
+    },
+    {
+      "cell": "crm",
+      "path": "/api/v1/auth/switch-account",
+      "method": "POST",
+      "name": "org.auth.switch"
+    },
+    {
+      "cell": "crm",
+      "path": "/api/v1/auth/tokens",
+      "method": "GET|HEAD",
+      "name": "org.tokens.index"
+    },
+    {
+      "cell": "crm",
+      "path": "/api/v1/auth/tokens",
+      "method": "POST",
+      "name": "org.tokens.store"
+    }
+  ],
+  "compared": 527,
+  "profiles": {
+    "docker/dev/edge-nginx.conf": {
+      "differences": 204,
+      "byOwner": {
+        "crm": 1,
+        "files": 146,
+        "messenger": 25,
+        "feed": 25,
+        "ai": 7
+      },
+      "rows": [
+        {
+          "cell": "crm",
+          "path": "/api/v1/auth/tokens/{tokenId}",
+          "method": "DELETE",
+          "name": "org.tokens.destroy",
+          "actual": "central"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/collab-token",
+          "method": "POST",
+          "name": "files.collaboration.token",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.comments.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments",
+          "method": "POST",
+          "name": "files.editor-pro.comments.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments/{comment}/archival",
+          "method": "PUT",
+          "name": "files.editor-pro.comments.archive",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments/{comment}/resolution",
+          "method": "PUT",
+          "name": "files.editor-pro.comments.resolve",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/export",
+          "method": "POST",
+          "name": "files.editor-pro.docx.export",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/import",
+          "method": "POST",
+          "name": "files.editor-pro.docx.import",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/jobs/{job}",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.docx.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/jobs/{job}/artifact",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.docx.artifact",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/revision-pins",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.pins.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/revision-pins/{revision}",
+          "method": "PUT",
+          "name": "files.editor-pro.pins.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/revision-pins/{revision}",
+          "method": "DELETE",
+          "name": "files.editor-pro.pins.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.suggestions.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions",
+          "method": "POST",
+          "name": "files.editor-pro.suggestions.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions/{suggestion}/accept",
+          "method": "POST",
+          "name": "files.editor-pro.suggestions.accept",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions/{suggestion}/reject",
+          "method": "POST",
+          "name": "files.editor-pro.suggestions.reject",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/files/stream/{grant}",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/files/uploads/complete",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/files/uploads/tus",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/files/uploads/tus/{upload}",
+          "method": "HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/files/uploads/tus/{upload}",
+          "method": "PATCH",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/files/{node}/stream",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/realtime/owner/ready",
+          "method": "POST",
+          "name": "vaulter.sheets.realtime.owner.ready",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/realtime/owner/{action}",
+          "method": "POST",
+          "name": "vaulter.sheets.realtime.owner.call",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/commands",
+          "method": "POST",
+          "name": "vaulter.sheets.v1.commit",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/commands/{command}",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/exchanges",
+          "method": "POST",
+          "name": "vaulter.sheets.v1.exchanges.register",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/exchanges/{exchange}",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.exchanges.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/exchanges/{exchange}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.exchanges.download",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/ranges",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.ranges",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/realtime/profile",
+          "method": "PUT",
+          "name": "vaulter.sheets.realtime.profile",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/realtime/session",
+          "method": "POST",
+          "name": "vaulter.sheets.realtime.session",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/{node}/collab-token",
+          "method": "POST",
+          "name": "files.sheets.collab-token",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/{node}/commands",
+          "method": "POST",
+          "name": "files.sheets.commands",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/{node}/projection",
+          "method": "GET|HEAD",
+          "name": "files.sheets.projection",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates",
+          "method": "GET|HEAD",
+          "name": "files.templates.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates",
+          "method": "POST",
+          "name": "files.templates.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/jobs/{job}",
+          "method": "GET|HEAD",
+          "name": "files.templates.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}",
+          "method": "GET|HEAD",
+          "name": "files.templates.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}",
+          "method": "PUT",
+          "name": "files.templates.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}",
+          "method": "DELETE",
+          "name": "files.templates.delete",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}/render",
+          "method": "POST",
+          "name": "files.templates.render",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/append",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.append",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/authenticate",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.authenticate",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/checkpoint",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.checkpoint",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/commands/next",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.commands.next",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/commands/settle",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.commands.settle",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/compaction/lease",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.compaction.lease",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/load",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.load",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/ownership/acquire",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.ownership.acquire",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/ownership/renew",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.ownership.renew",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/recheck",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.recheck",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/renew",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.renew",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/collaboration/session",
+          "method": "POST",
+          "name": "vaulter.v1.documents.collaboration.session",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/content",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.content.show",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/content",
+          "method": "PUT",
+          "name": "vaulter.v1.documents.content.update",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/export/{format}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.export",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.revisions.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions",
+          "method": "POST",
+          "name": "vaulter.v1.documents.revisions.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions/{revision}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.revisions.show",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions/{revision}",
+          "method": "PATCH",
+          "name": "vaulter.v1.documents.revisions.update",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions/{revision}/restore",
+          "method": "POST",
+          "name": "vaulter.v1.documents.revisions.restore",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.drives.show",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}",
+          "method": "DELETE",
+          "name": "vaulter.v1.drives.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/activity",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.activity.drive",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/archive",
+          "method": "POST",
+          "name": "vaulter.v1.drives.archive",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/changes",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.changes.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/changes/start",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.changes.start",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/documents",
+          "method": "POST",
+          "name": "vaulter.v1.documents.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/files",
+          "method": "POST",
+          "name": "vaulter.v1.files.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/folders",
+          "method": "POST",
+          "name": "vaulter.v1.folders.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/nodes",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/search",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.search",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/starred",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.starred",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/trash",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.trash.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/trash",
+          "method": "DELETE",
+          "name": "vaulter.v1.trash.empty",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/unarchive",
+          "method": "POST",
+          "name": "vaulter.v1.drives.unarchive",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/uploads",
+          "method": "POST",
+          "name": "vaulter.v1.uploads.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.files.download",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.files.revisions.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions",
+          "method": "POST",
+          "name": "vaulter.v1.files.revisions.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}",
+          "method": "PATCH",
+          "name": "vaulter.v1.files.revisions.update",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}",
+          "method": "DELETE",
+          "name": "vaulter.v1.files.revisions.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.files.revisions.download",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}/restore",
+          "method": "POST",
+          "name": "vaulter.v1.files.revisions.restore",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.show",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}",
+          "method": "PATCH",
+          "name": "vaulter.v1.nodes.update",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}",
+          "method": "DELETE",
+          "name": "vaulter.v1.nodes.purge",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/abilities",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.abilities",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/activity",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.activity.node",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.comments.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments",
+          "method": "POST",
+          "name": "vaulter.v1.comments.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments/{comment}",
+          "method": "DELETE",
+          "name": "vaulter.v1.comments.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments/{comment}/resolve",
+          "method": "POST",
+          "name": "vaulter.v1.comments.resolve",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/copy",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.copy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/grants",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.grants.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/grants",
+          "method": "POST",
+          "name": "vaulter.v1.grants.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/grants/{grant}",
+          "method": "DELETE",
+          "name": "vaulter.v1.grants.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/inheritance/restore",
+          "method": "POST",
+          "name": "vaulter.v1.access.inheritance.restore",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/inheritance/restrict",
+          "method": "POST",
+          "name": "vaulter.v1.access.inheritance.restrict",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/move",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.move",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/properties",
+          "method": "PATCH",
+          "name": "vaulter.v1.nodes.properties.update",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/restore",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.restore",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.shares.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares",
+          "method": "POST",
+          "name": "vaulter.v1.shares.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares/{share}",
+          "method": "PATCH",
+          "name": "vaulter.v1.shares.update",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares/{share}",
+          "method": "DELETE",
+          "name": "vaulter.v1.shares.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares/{share}/rotate",
+          "method": "POST",
+          "name": "vaulter.v1.shares.rotate",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/star",
+          "method": "PUT",
+          "name": "vaulter.v1.nodes.star",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/star",
+          "method": "DELETE",
+          "name": "vaulter.v1.nodes.unstar",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/trash",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.trash",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/compare",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.revisions.compare",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/pins",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.pins.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/revisions/{revision}/pin",
+          "method": "POST",
+          "name": "vaulter.v1.review.pins.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/revisions/{revision}/pin",
+          "method": "DELETE",
+          "name": "vaulter.v1.review.pins.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/revisions/{revision}/preview",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.revisions.preview",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.suggestions.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/bulk/accept",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.bulk.accept",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/bulk/reject",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.bulk.reject",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/capabilities",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.suggestions.capabilities",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/groups/{group}/accept",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.groups.accept",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/groups/{group}/reject",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.groups.reject",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/{suggestion}/accept",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.accept",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/{suggestion}/reject",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.reject",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.comments.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}",
+          "method": "DELETE",
+          "name": "vaulter.v1.review.comments.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}",
+          "method": "PATCH",
+          "name": "vaulter.v1.review.comments.update",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/archive",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.archive",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/reanchor",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.reanchor",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/reopen",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.reopen",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/resolve",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.resolve",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shared",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.shared.index",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.public-shares.show",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.public-shares.download",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}/nodes",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.public-shares.nodes",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}/unlock",
+          "method": "POST",
+          "name": "vaulter.v1.public-shares.unlock",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.uploads.show",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "HEAD",
+          "name": "vaulter.v1.uploads.tus.head",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "PATCH",
+          "name": "vaulter.v1.uploads.tus.patch",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "DELETE",
+          "name": "vaulter.v1.uploads.tus.destroy",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "OPTIONS",
+          "name": "vaulter.v1.uploads.tus.options",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}/complete",
+          "method": "POST",
+          "name": "vaulter.v1.uploads.complete",
+          "actual": "frontend"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}/parts",
+          "method": "POST",
+          "name": "vaulter.v1.uploads.parts.store",
+          "actual": "frontend"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/attachments/{attachment}",
+          "method": "GET|HEAD",
+          "name": "comms.attachments.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/channels",
+          "method": "GET|HEAD",
+          "name": "comms.channels.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/channels",
+          "method": "POST",
+          "name": "comms.channels.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/channels/{channel}/attachments",
+          "method": "POST",
+          "name": "comms.attachments.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/channels/{channel}/messages",
+          "method": "GET|HEAD",
+          "name": "comms.messages.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/channels/{channel}/messages",
+          "method": "POST",
+          "name": "comms.messages.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/channels/{channel}/polls",
+          "method": "POST",
+          "name": "comms.polls.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/channels/{channel}/watermark",
+          "method": "PUT",
+          "name": "comms.messages.read",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/direct",
+          "method": "POST",
+          "name": "comms.direct",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/messages/{message}/reactions",
+          "method": "POST",
+          "name": "comms.reactions.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/omnichannel/{bindingId}/reply",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/omnichannel/{bindingId}/whisper",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/comms/sync/bootstrap",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/badges",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/search",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/{entityType}/{entityId}/messages",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/{entityType}/{entityId}/messages",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/{entityType}/{entityId}/subscribe",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/notifications",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/notifications/preferences",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/notifications/preferences",
+          "method": "PUT",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/notifications/read-all",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/notifications/{id}/read",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/realtime/auth",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/realtime/user-auth",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/audit/events",
+          "method": "GET|HEAD",
+          "name": "audit.events.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/audit/events/{id}/proof",
+          "method": "GET|HEAD",
+          "name": "audit.events.proof",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/audit/exports",
+          "method": "POST",
+          "name": "audit.exports.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/erasure/receipts/{id}",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/erasure/requests",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/erasure/requests/{id}",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/feed/activity-stream",
+          "method": "GET|HEAD",
+          "name": "feed.activity",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/feed/posts",
+          "method": "GET|HEAD",
+          "name": "feed.posts.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/feed/posts",
+          "method": "POST",
+          "name": "feed.posts.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/feed/posts/{post}/ack",
+          "method": "POST",
+          "name": "feed.posts.ack",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/feed/posts/{post}/ack-report",
+          "method": "GET|HEAD",
+          "name": "feed.posts.ack_report",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/feed/posts/{post}/reminders/reconcile",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/groups",
+          "method": "POST",
+          "name": "feed.groups.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/polls",
+          "method": "POST",
+          "name": "feed.polls.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/polls/{poll}/results",
+          "method": "GET|HEAD",
+          "name": "feed.polls.results",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/polls/{poll}/vote",
+          "method": "POST",
+          "name": "feed.polls.vote",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/deliveries",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/deliveries/{id}",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/deliveries/{id}/replay",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}",
+          "method": "PATCH",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}",
+          "method": "DELETE",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}/rotate-secret",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}/test",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/.well-known/oauth-protected-resource",
+          "method": "GET|HEAD",
+          "name": "mcp.oauth_protected_resource",
+          "actual": "frontend"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/mcp",
+          "method": "POST",
+          "name": "mcp.streamable_post",
+          "actual": "frontend"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/mcp",
+          "method": "GET|HEAD",
+          "name": "mcp.reject_get_405",
+          "actual": "frontend"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/v1/ai/confirmations/{previewId}/approve",
+          "method": "POST",
+          "name": "ai.confirmations.approve",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/v1/confirmations/{gateId}/approve",
+          "method": "POST",
+          "name": "ai.confirmations.v1.approve",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/v1/confirmations/{gateId}/reject",
+          "method": "POST",
+          "name": "ai.confirmations.v1.reject",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/v1/runs",
+          "method": "POST",
+          "name": "ai.runs.create",
+          "actual": "crm"
+        }
+      ]
+    },
+    "compose.prod.yaml": {
+      "differences": 173,
+      "byOwner": {
+        "central": 2,
+        "crm": 2,
+        "files": 140,
+        "messenger": 7,
+        "feed": 16,
+        "ai": 6
+      },
+      "rows": [
+        {
+          "cell": "central",
+          "path": "/api/v1/identity/invitations/accept",
+          "method": "POST",
+          "name": "idp.accept-invitation",
+          "actual": "crm"
+        },
+        {
+          "cell": "central",
+          "path": "/api/v1/identity/profile",
+          "method": "PATCH",
+          "name": "idp.update-profile",
+          "actual": "crm"
+        },
+        {
+          "cell": "crm",
+          "path": "/api/v1/auth/switch-role",
+          "method": "POST",
+          "name": "access.switch_role",
+          "actual": "central"
+        },
+        {
+          "cell": "crm",
+          "path": "/api/v1/auth/tokens/{tokenId}",
+          "method": "DELETE",
+          "name": "org.tokens.destroy",
+          "actual": "central"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/collab-token",
+          "method": "POST",
+          "name": "files.collaboration.token",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.comments.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments",
+          "method": "POST",
+          "name": "files.editor-pro.comments.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments/{comment}/archival",
+          "method": "PUT",
+          "name": "files.editor-pro.comments.archive",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/comments/{comment}/resolution",
+          "method": "PUT",
+          "name": "files.editor-pro.comments.resolve",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/export",
+          "method": "POST",
+          "name": "files.editor-pro.docx.export",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/import",
+          "method": "POST",
+          "name": "files.editor-pro.docx.import",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/jobs/{job}",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.docx.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/docx/jobs/{job}/artifact",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.docx.artifact",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/revision-pins",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.pins.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/revision-pins/{revision}",
+          "method": "PUT",
+          "name": "files.editor-pro.pins.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/revision-pins/{revision}",
+          "method": "DELETE",
+          "name": "files.editor-pro.pins.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions",
+          "method": "GET|HEAD",
+          "name": "files.editor-pro.suggestions.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions",
+          "method": "POST",
+          "name": "files.editor-pro.suggestions.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions/{suggestion}/accept",
+          "method": "POST",
+          "name": "files.editor-pro.suggestions.accept",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/docs/{id}/suggestions/{suggestion}/reject",
+          "method": "POST",
+          "name": "files.editor-pro.suggestions.reject",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/realtime/owner/ready",
+          "method": "POST",
+          "name": "vaulter.sheets.realtime.owner.ready",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/realtime/owner/{action}",
+          "method": "POST",
+          "name": "vaulter.sheets.realtime.owner.call",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/commands",
+          "method": "POST",
+          "name": "vaulter.sheets.v1.commit",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/commands/{command}",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/exchanges",
+          "method": "POST",
+          "name": "vaulter.sheets.v1.exchanges.register",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/exchanges/{exchange}",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.exchanges.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/exchanges/{exchange}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.exchanges.download",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/ranges",
+          "method": "GET|HEAD",
+          "name": "vaulter.sheets.v1.ranges",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/realtime/profile",
+          "method": "PUT",
+          "name": "vaulter.sheets.realtime.profile",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/workbooks/{node}/realtime/session",
+          "method": "POST",
+          "name": "vaulter.sheets.realtime.session",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/{node}/collab-token",
+          "method": "POST",
+          "name": "files.sheets.collab-token",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/{node}/commands",
+          "method": "POST",
+          "name": "files.sheets.commands",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/sheets/{node}/projection",
+          "method": "GET|HEAD",
+          "name": "files.sheets.projection",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates",
+          "method": "GET|HEAD",
+          "name": "files.templates.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates",
+          "method": "POST",
+          "name": "files.templates.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/jobs/{job}",
+          "method": "GET|HEAD",
+          "name": "files.templates.status",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}",
+          "method": "GET|HEAD",
+          "name": "files.templates.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}",
+          "method": "PUT",
+          "name": "files.templates.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}",
+          "method": "DELETE",
+          "name": "files.templates.delete",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/v1/templates/{id}/render",
+          "method": "POST",
+          "name": "files.templates.render",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/append",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.append",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/authenticate",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.authenticate",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/checkpoint",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.checkpoint",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/commands/next",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.commands.next",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/commands/settle",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.commands.settle",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/compaction/lease",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.compaction.lease",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/load",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.load",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/ownership/acquire",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.ownership.acquire",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/ownership/renew",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.ownership.renew",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/recheck",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.recheck",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/collaboration/hub/renew",
+          "method": "POST",
+          "name": "vaulter.v1.collaboration.hub.renew",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/collaboration/session",
+          "method": "POST",
+          "name": "vaulter.v1.documents.collaboration.session",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/content",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.content.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/content",
+          "method": "PUT",
+          "name": "vaulter.v1.documents.content.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/export/{format}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.export",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.revisions.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions",
+          "method": "POST",
+          "name": "vaulter.v1.documents.revisions.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions/{revision}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.documents.revisions.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions/{revision}",
+          "method": "PATCH",
+          "name": "vaulter.v1.documents.revisions.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/documents/{node}/revisions/{revision}/restore",
+          "method": "POST",
+          "name": "vaulter.v1.documents.revisions.restore",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.drives.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}",
+          "method": "DELETE",
+          "name": "vaulter.v1.drives.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/activity",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.activity.drive",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/archive",
+          "method": "POST",
+          "name": "vaulter.v1.drives.archive",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/changes",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.changes.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/changes/start",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.changes.start",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/documents",
+          "method": "POST",
+          "name": "vaulter.v1.documents.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/files",
+          "method": "POST",
+          "name": "vaulter.v1.files.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/folders",
+          "method": "POST",
+          "name": "vaulter.v1.folders.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/nodes",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/search",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.search",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/starred",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.starred",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/trash",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.trash.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/trash",
+          "method": "DELETE",
+          "name": "vaulter.v1.trash.empty",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/unarchive",
+          "method": "POST",
+          "name": "vaulter.v1.drives.unarchive",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/drives/{drive}/uploads",
+          "method": "POST",
+          "name": "vaulter.v1.uploads.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.files.download",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.files.revisions.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions",
+          "method": "POST",
+          "name": "vaulter.v1.files.revisions.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}",
+          "method": "PATCH",
+          "name": "vaulter.v1.files.revisions.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}",
+          "method": "DELETE",
+          "name": "vaulter.v1.files.revisions.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.files.revisions.download",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/files/{node}/revisions/{revision}/restore",
+          "method": "POST",
+          "name": "vaulter.v1.files.revisions.restore",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}",
+          "method": "PATCH",
+          "name": "vaulter.v1.nodes.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}",
+          "method": "DELETE",
+          "name": "vaulter.v1.nodes.purge",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/abilities",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.nodes.abilities",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/activity",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.activity.node",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.comments.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments",
+          "method": "POST",
+          "name": "vaulter.v1.comments.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments/{comment}",
+          "method": "DELETE",
+          "name": "vaulter.v1.comments.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/comments/{comment}/resolve",
+          "method": "POST",
+          "name": "vaulter.v1.comments.resolve",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/copy",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.copy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/grants",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.grants.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/grants",
+          "method": "POST",
+          "name": "vaulter.v1.grants.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/grants/{grant}",
+          "method": "DELETE",
+          "name": "vaulter.v1.grants.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/inheritance/restore",
+          "method": "POST",
+          "name": "vaulter.v1.access.inheritance.restore",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/inheritance/restrict",
+          "method": "POST",
+          "name": "vaulter.v1.access.inheritance.restrict",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/move",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.move",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/properties",
+          "method": "PATCH",
+          "name": "vaulter.v1.nodes.properties.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/restore",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.restore",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.shares.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares",
+          "method": "POST",
+          "name": "vaulter.v1.shares.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares/{share}",
+          "method": "PATCH",
+          "name": "vaulter.v1.shares.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares/{share}",
+          "method": "DELETE",
+          "name": "vaulter.v1.shares.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/shares/{share}/rotate",
+          "method": "POST",
+          "name": "vaulter.v1.shares.rotate",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/star",
+          "method": "PUT",
+          "name": "vaulter.v1.nodes.star",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/star",
+          "method": "DELETE",
+          "name": "vaulter.v1.nodes.unstar",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/nodes/{node}/trash",
+          "method": "POST",
+          "name": "vaulter.v1.nodes.trash",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/compare",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.revisions.compare",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/pins",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.pins.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/revisions/{revision}/pin",
+          "method": "POST",
+          "name": "vaulter.v1.review.pins.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/revisions/{revision}/pin",
+          "method": "DELETE",
+          "name": "vaulter.v1.review.pins.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/revisions/{revision}/preview",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.revisions.preview",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.suggestions.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/bulk/accept",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.bulk.accept",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/bulk/reject",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.bulk.reject",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/capabilities",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.suggestions.capabilities",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/groups/{group}/accept",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.groups.accept",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/groups/{group}/reject",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.groups.reject",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/{suggestion}/accept",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.accept",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/documents/{node}/suggestions/{suggestion}/reject",
+          "method": "POST",
+          "name": "vaulter.v1.review.suggestions.reject",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.review.comments.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}",
+          "method": "DELETE",
+          "name": "vaulter.v1.review.comments.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}",
+          "method": "PATCH",
+          "name": "vaulter.v1.review.comments.update",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/archive",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.archive",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/reanchor",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.reanchor",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/reopen",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.reopen",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/review/nodes/{node}/comments/{comment}/resolve",
+          "method": "POST",
+          "name": "vaulter.v1.review.comments.resolve",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shared",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.shared.index",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.public-shares.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}/download",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.public-shares.download",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}/nodes",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.public-shares.nodes",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/shares/{token}/unlock",
+          "method": "POST",
+          "name": "vaulter.v1.public-shares.unlock",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "GET|HEAD",
+          "name": "vaulter.v1.uploads.show",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "HEAD",
+          "name": "vaulter.v1.uploads.tus.head",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "PATCH",
+          "name": "vaulter.v1.uploads.tus.patch",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "DELETE",
+          "name": "vaulter.v1.uploads.tus.destroy",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}",
+          "method": "OPTIONS",
+          "name": "vaulter.v1.uploads.tus.options",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}/complete",
+          "method": "POST",
+          "name": "vaulter.v1.uploads.complete",
+          "actual": "crm"
+        },
+        {
+          "cell": "files",
+          "path": "/api/vaulter/v1/uploads/{upload}/parts",
+          "method": "POST",
+          "name": "vaulter.v1.uploads.parts.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/badges",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/search",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/{entityType}/{entityId}/messages",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/{entityType}/{entityId}/messages",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/discussions/{entityType}/{entityId}/subscribe",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/realtime/auth",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "messenger",
+          "path": "/api/v1/realtime/user-auth",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/erasure/receipts/{id}",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/erasure/requests",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/erasure/requests/{id}",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/groups",
+          "method": "POST",
+          "name": "feed.groups.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/polls",
+          "method": "POST",
+          "name": "feed.polls.store",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/polls/{poll}/results",
+          "method": "GET|HEAD",
+          "name": "feed.polls.results",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/polls/{poll}/vote",
+          "method": "POST",
+          "name": "feed.polls.vote",
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/deliveries",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/deliveries/{id}",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/deliveries/{id}/replay",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions",
+          "method": "GET|HEAD",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}",
+          "method": "PATCH",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}",
+          "method": "DELETE",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}/rotate-secret",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "feed",
+          "path": "/api/v1/webhooks/subscriptions/{id}/test",
+          "method": "POST",
+          "name": null,
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/.well-known/oauth-protected-resource",
+          "method": "GET|HEAD",
+          "name": "mcp.oauth_protected_resource",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/mcp",
+          "method": "POST",
+          "name": "mcp.streamable_post",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/mcp",
+          "method": "GET|HEAD",
+          "name": "mcp.reject_get_405",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/v1/confirmations/{gateId}/approve",
+          "method": "POST",
+          "name": "ai.confirmations.v1.approve",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/v1/confirmations/{gateId}/reject",
+          "method": "POST",
+          "name": "ai.confirmations.v1.reject",
+          "actual": "crm"
+        },
+        {
+          "cell": "ai",
+          "path": "/api/v1/runs",
+          "method": "POST",
+          "name": "ai.runs.create",
+          "actual": "crm"
+        }
+      ]
+    }
+  }
+}

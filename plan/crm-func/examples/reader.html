@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlexCRM · План разработки</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.61 system-ui,sans-serif;color:#21324f;background:#f2f5fb}aside{width:274px;position:fixed;inset:0 auto 0 0;background:#141f3e;color:white;overflow:auto;padding:21px 17px}a{color:#2958bd;text-decoration:none}a:hover{text-decoration:underline}aside a{color:#e1e9ff;display:block;font-size:14px;line-height:1.35;padding:9px 13px;border-radius:8px}aside a:hover,aside a.current{color:white;background:#2c4179;text-decoration:none}aside h4{margin:22px 12px 6px;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#9eb4e8}aside .brand{font-size:20px;letter-spacing:-.7px;font-weight:720;display:flex;align-items:center;gap:12px}aside .brand i{font-style:normal;color:#2147ac;background:white;padding:3px 11px;border-radius:9px}input{width:100%;margin:16px 0 2px;background:#ffffff10;border:1px solid #ffffff3d;border-radius:9px;color:white;font:inherit;padding:9px 12px}input::placeholder{color:#b4c6ee}main{margin-left:274px;padding:0 clamp(16px,4vw,70px) 60px}header{min-height:77px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#516789;font-size:13px;font-weight:550}header div{display:flex;gap:17px}article{background:white;border:1px solid #e1e6f3;padding:clamp(20px,3vw,45px);max-width:1380px;margin:auto;border-radius:18px;overflow-wrap:anywhere}h1{font-size:clamp(25px,2.4vw,37px);letter-spacing:-1px;margin:0 0 20px;line-height:1.22;color:#152348}h2{font-size:23px;margin:36px 0 12px;line-height:1.34;letter-spacing:-.5px}h3{margin:27px 0 8px}li{margin:8px 0}article>p,article>ul,article>ol{max-width:92ch}.scroll,.scheme{overflow:auto}table{border-collapse:separate;border-spacing:0;border:1px solid #dfe6f3;border-radius:12px;width:100%;font-size:14px;overflow:hidden}th,td{padding:12px 15px;vertical-align:top;text-align:left;min-width:110px;border-bottom:1px solid #e3eaf5}tr:last-child td{border-bottom:0}th{background:#edf3ff;font-weight:650}tr:nth-child(even){background:#f9fbfe}th:first-child,td:first-child{min-width:132px}code{font:13px/1.45 ui-monospace,monospace;background:#eff3fa;padding:2px 4px;border-radius:5px;color:#2b466e}pre{white-space:pre-wrap}button{font:inherit;cursor:pointer;background:white;border:1px solid #dfe6f3;border-radius:8px;padding:9px 12px;display:none}#hero{display:none;background:linear-gradient(116deg,#244397,#2363c7 62%,#247881);padding:clamp(22px,3vw,40px);border-radius:17px;margin-bottom:20px;color:white}#hero b{font-size:12px;letter-spacing:1.5px;text-transform:uppercase}#hero h1{max-width:720px;color:white;margin:10px 0 22px}#hero a{display:inline-block;margin:5px 8px 0 0;padding:10px 15px;background:white;color:#1c418e;font-weight:600;border-radius:9px;font-size:14px}#hero a+a{color:white;background:#12346757;border:1px solid #ffffff55}.home #hero{display:block}.home article>h1,.home article>h1+p{display:none}.scheme svg{width:100%;height:auto;min-width:650px}.scheme{padding:10px 0}.scroll{margin:12px 0}a:focus-visible,button:focus-visible{outline:3px solid #f3b939}#search p{margin-left:12px}
+@media(max-width:860px){main{margin:0;padding:0 12px 40px}aside{display:none;z-index:5;box-shadow:0 0 0 100vw #151e3850}body.open aside{display:block}button{display:inline-block}header{min-height:61px}header span{display:none}article{padding:18px;font-size:14px}table{font-size:13px}td,th{padding:9px}ol,ul{padding-left:22px}h2{font-size:20px}}
+@media print{aside,header,#hero{display:none!important}main{margin:0;padding:0}article{padding:0;border:none}table{font-size:10px}td,th{min-width:0!important;padding:5px}tr{break-inside:avoid}.scroll{overflow:visible}}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:14px}.strip a{display:block;max-width:440px;font-size:13px;font-weight:600}.strip img{display:block;margin-bottom:7px;width:100%;aspect-ratio:1.9;object-fit:contain;background:#f1f5fa;border-radius:8px;outline:1px solid #dfe6f3}.strip a:hover img{outline:2px solid #547dd4}
+article h2[id]{scroll-margin-top:24px}
+
+.scheme{margin:18px 0;padding:10px 0;border-block:1px solid #e8edf5}.scheme svg{width:max(100%,var(--width));min-width:0;height:auto;display:block;max-width:none!important}
+article img{max-width:100%;height:auto}article pre{background:#f4f7fb;padding:12px;border-radius:8px;overflow:auto;tab-size:2}
+article pre code{padding:0;background:transparent;overflow-wrap:anywhere}article h3[id],article span[id]{scroll-margin-top:16px}
+#search small{display:block;color:#bbccec;font-size:12px;line-height:1.55;margin-top:3px;overflow-wrap:anywhere}#search a:hover small{color:white}
+aside{scrollbar-color:#496195 #141f3e;scrollbar-width:thin}input:focus-visible,summary:focus-visible,.scheme:focus-visible{outline:2px solid #e8aa38}summary{cursor:pointer;color:#2853ac}
+nav a,.scroll td{overflow-wrap:anywhere}.scroll{border-radius:8px;scrollbar-width:thin}.scroll table{width:100%}.scroll:has(th:nth-child(5)) td{min-width:170px}.scroll:has(th:nth-child(5)) td:last-child{min-width:295px}
+@media(min-width:861px){#menu{display:none}}@media(max-width:860px){header div{gap:12px}.open main{pointer-events:none}.scroll{margin-inline:-6px}.home #hero a{font-size:13px}}
+</style>
+<body><aside><a class="brand" href="#README"><i>F</i>FlexCRM</a><input type="search" aria-label="Поиск по плану" placeholder="Поиск по плану…"><div id="search"></div><nav></nav></aside>
+<main><header><button id="menu" aria-expanded="false">Разделы</button><span>План разработки　 /　 CRM и цифровой офис</span><div><a href="#phases/README"><!--COUNT--> задачи</a><a href="examples/ui/index.html">Диск ↗</a></div></header>
+<section id="hero"><b>План разработки　/　17 декабря 2026</b><h1>От сообщения в проекте до принятого результата</h1><a href="examples/ui/index.html#flow">Пройти 8 шагов →</a><a href="#READINESS">С чего начать</a><a href="#phases/DAG">Порядок работ</a><a href="examples/scope/workspace.html#read-own-subtree">Компании и права ↗</a><a href="examples/ui/studio.html#task">Экраны и роли ↗</a><a href="#specs/S01-database">Как изменятся данные</a><a href="#specs/PLUGINS">Компоненты и плагины</a></section><article></article></main>
+<script type="application/json" id="book"><!--CATALOG--></script>
+<script>
+const $=q=>document.querySelector(q),{nav,docs}=JSON.parse($('#book').textContent)
+const link=([key,title])=>`<a href="#${key}">${title.replaceAll('&','&amp;').replaceAll('<','&lt;')}</a>`
+$('nav').innerHTML=nav.map(([title,items])=>'<h4>'+title+'</h4>'+items.map(link).join('')).join('')
+function close(){document.body.classList.remove('open');$('#menu').setAttribute('aria-expanded','false')}
+function show(){
+ const [route,section]=decodeURIComponent(location.hash.slice(1)).split('#'), key=Object.hasOwn(docs,route)?route:'README', doc=docs[key]
+ document.title=doc.title+' · FlexCRM'
+ document.body.classList.toggle('home',key==='README')
+ $('article').innerHTML=doc.html
+ document.querySelectorAll('nav a').forEach(el=>el.classList.toggle('current',el.hash==='#'+key))
+ const current=$('nav a.current')
+ if(current&&!$('nav').hidden){current.setAttribute('aria-current','page');$('aside').scrollTop=Math.max(0,current.offsetTop-150)}
+ document.querySelectorAll('nav a:not(.current)').forEach(el=>el.removeAttribute('aria-current'))
+ close();window.scrollTo(0,0)
+ if(section)document.getElementById(section)?.scrollIntoView({block:'start'})
+}
+const corpus=Object.entries(docs).map(([id,d])=>{
+ const raw=d.html.replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
+ return {id,title:d.title,raw,plain:raw.toLowerCase(),label:d.title.toLowerCase()}
+})
+const safe=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+$('input').oninput=e=>{
+ const q=e.target.value.trim().toLowerCase()
+ $('nav').hidden=!!q
+ if (!q){$('#search').innerHTML='';return}
+ const hits=corpus.filter(d=>d.label.includes(q)||d.plain.includes(q))
+ const score=d=>d.label.startsWith(q+' ')?3:d.label.startsWith(q)?2:d.label.includes(q)?1:0
+ hits.sort((a,b)=>score(b)-score(a))
+ $('#search').innerHTML='<h4>Найдено · '+hits.length+'</h4>'+hits.map(d=>{
+    const from=Math.max(0,d.plain.indexOf(q)-35)
+    return '<a href="#'+d.id+'">'+safe(d.title)+'<small>'+(from?'…':'')+safe(d.raw.slice(from,from+115))+'…</small></a>'
+ }).join('')
+}
+function openMenu(){document.body.classList.add('open');$('#menu').setAttribute('aria-expanded','true');$('aside').scrollTop=0;$('input').focus()}
+$('#menu').onclick=openMenu
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('aside,#menu'))close()})
+$('aside').onclick=e=>{if(e.target.closest('a'))close()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('input').blur()}if(e.key==='/'&&e.target!==$('input')){e.preventDefault();openMenu()}})
+window.onhashchange=show;show()
+</script></body></html>
