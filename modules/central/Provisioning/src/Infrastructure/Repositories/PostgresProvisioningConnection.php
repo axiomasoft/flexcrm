@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
+use LogicException;
 use RuntimeException;
 
 final readonly class PostgresProvisioningConnection
@@ -23,7 +25,10 @@ final readonly class PostgresProvisioningConnection
     public const string CLUSTERS = 'provisioning.tenant_pg_clusters';
     public const string TEMPLATES = 'provisioning.tenant_pg_templates';
 
-    public function __construct(private DatabaseManager $database) {}
+    public function __construct(
+        private DatabaseManager $database,
+        private StateMachineSqlGuard $guard,
+    ) {}
 
     public function catalog(): Connection
     {
@@ -74,17 +79,39 @@ final readonly class PostgresProvisioningConnection
     /** @param array<string, mixed> $changes */
     public function advance(Connection $db, ProvisioningSaga $saga, SagaState $next, array $changes = []): bool
     {
-        $saga->assertTransition($next);
-        if ($next->terminal()) {
-            $changes += ['lease_expires_at' => null, 'lease_owner' => null, 'next_retry_at' => null];
+        if ($db !== $this->database->connection('control_plane') || $db->transactionLevel() < 1 || !$db->getPdo()->inTransaction()) {
+            throw new LogicException('Saga transitions require an active control_plane transaction.');
         }
-        $this->update($db, $saga, ['state' => $next->value] + $changes);
+        $saga->assertTransition($next);
+        if (array_key_exists('state', $changes)) {
+            throw new LogicException('The saga transition determines its own state.');
+        }
+        if ($next->terminal()) {
+            $cleanup = ['lease_expires_at' => null, 'lease_owner' => null, 'next_retry_at' => null];
+            if (array_intersect_key($changes, $cleanup) !== []) {
+                throw new LogicException('Cannot override terminal saga lease cleanup.');
+            }
+            $changes += $cleanup;
+        }
+
+        $this->guard->runGuarded('provisioning.saga', [self::SAGAS], function () use ($db, $saga, $next, $changes): void {
+            $this->updateOwned($db, $saga, ['state' => $next->value] + $changes);
+        }, $db);
 
         return !$next->terminal();
     }
 
     /** @param array<string, mixed> $changes */
     public function update(Connection $db, ProvisioningSaga $saga, array $changes): void
+    {
+        if (array_key_exists('state', $changes)) {
+            throw new LogicException('A saga state change requires a transition.');
+        }
+        $this->updateOwned($db, $saga, $changes);
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function updateOwned(Connection $db, ProvisioningSaga $saga, array $changes): void
     {
         if ($saga->leaseOwner === null || $this->owned($db, $saga)->update($changes + ['updated_at' => $db->raw('pg_catalog.now()')]) !== 1) {
             throw new RuntimeException('Provisioning saga lease was lost.');

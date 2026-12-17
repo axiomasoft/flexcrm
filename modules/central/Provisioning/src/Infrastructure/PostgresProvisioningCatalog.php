@@ -16,7 +16,6 @@ use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresProvisionin
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresSagaAdmissionRepository;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresSagaLeaseRepository;
 use Illuminate\Database\Connection;
-use Illuminate\Database\DatabaseManager;
 
 final readonly class PostgresProvisioningCatalog implements ProvisionAccountStore, SagaLeaseStore
 {
@@ -24,21 +23,18 @@ final readonly class PostgresProvisioningCatalog implements ProvisionAccountStor
     public const string ACCOUNTS = PostgresProvisioningConnection::ACCOUNTS;
     public const string RESOURCES = PostgresProvisioningConnection::RESOURCES;
 
-    private PostgresProvisioningConnection $connection;
     private PostgresSagaAdmissionRepository $admissions;
     private PostgresSagaLeaseRepository $leases;
     private PostgresAccountActivationRepository $activations;
     private PostgresDropJournalRepository $dropJournal;
 
     public function __construct(
-        DatabaseManager $database,
-        ?PostgresProvisioningConnection $connection = null,
+        private PostgresProvisioningConnection $connection,
         ?PostgresSagaAdmissionRepository $admissions = null,
         ?PostgresSagaLeaseRepository $leases = null,
         ?PostgresAccountActivationRepository $activations = null,
         ?PostgresDropJournalRepository $dropJournal = null,
     ) {
-        $this->connection = $connection ?? new PostgresProvisioningConnection($database);
         $this->admissions = $admissions ?? new PostgresSagaAdmissionRepository($this->connection);
         $this->leases = $leases ?? new PostgresSagaLeaseRepository($this->connection);
         $this->activations = $activations ?? new PostgresAccountActivationRepository($this->connection);

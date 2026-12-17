@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Tests\Unit;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Provisioning\Contracts\ReservedAccount;
@@ -52,7 +53,8 @@ final class ReservedAccountTest extends TestCase
         $manager->expects(self::never())->method('connection');
         $this->expectException(DomainProblem::class);
         $this->expectExceptionCode(403);
-        $_ = (new PostgresSagaAdmissionRepository(new PostgresProvisioningConnection($manager)))->admit($command, '');
+        $connection = new PostgresProvisioningConnection($manager, new StateMachineSqlGuard());
+        $_ = (new PostgresSagaAdmissionRepository($connection))->admit($command, '');
     }
 
     public function test_reserved_command_requires_matching_owner_order_line_and_paid_funding_mode(): void

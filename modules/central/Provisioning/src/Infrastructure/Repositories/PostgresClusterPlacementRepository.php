@@ -36,7 +36,9 @@ final readonly class PostgresClusterPlacementRepository implements ClusterPlacem
 
     public function advanceSaga(ProvisioningSaga $saga, SagaState $next, array $changes = []): bool
     {
-        return $this->catalog->advance($this->catalog->catalog(), $saga, $next, $changes);
+        $db = $this->catalog->catalog();
+
+        return $db->transaction(fn (): bool => $this->catalog->advance($db, $saga, $next, $changes));
     }
 
     public function savePayload(ProvisioningSaga $saga, array $payload): void

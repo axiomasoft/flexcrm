@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
+use FlexChassis\Kernel\Database\DirectStateMutationException;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Testing\GuardedPostgresProvisioner;
@@ -13,6 +15,9 @@ use FlexChassis\Testing\TestGuardConfig;
 use FlexChassis\Testing\TestRunJournal;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Jcs\JcsDigest;
+use FlexCrm\Modules\Provisioning\Application\SagaStepExecutor;
+use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
+use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use FlexCrm\Modules\Provisioning\Application\ProvisionAccountHandler;
 use FlexCrm\Modules\Provisioning\Infrastructure\PostgresProvisioningCatalog;
 use FlexCrm\Modules\Provisioning\Application\SagaWatchdogService;
@@ -254,6 +259,168 @@ final class ProvisionSagaIdempotencyTest extends TestCase
     }
 
     #[Group('provisioning_pg')]
+    public function test_guarded_first_step_commits_once_with_the_worker_and_rejects_replay(): void
+    {
+        $fixture = ProvisioningPgFixture::open();
+        try {
+            $body = ProvisioningTestInput::payload();
+            $id = $fixture->admit($body)['saga_id'];
+            $drift = $body;
+            $drift['account']['slug'] = 'another-slug';
+            self::assertSignupConflict($fixture->admit($drift, 409));
+            $fixture->awaitInitialLease($id);
+            $catalog = $fixture->app->make(PostgresProvisioningCatalog::class);
+            $saga = $catalog->claim($id);
+            self::assertNotNull($saga);
+            $db = $fixture->db;
+            $pdo = $db->getPdo();
+            self::assertSame('cp_worker', $db->scalar('SELECT session_user', [], false));
+            self::assertTrue($fixture->app->make(SagaStepExecutor::class)->step($saga));
+            self::assertSame($pdo, $db->getPdo());
+            self::assertFalse($pdo->inTransaction());
+            self::assertSame(0, $db->transactionLevel());
+            self::assertSame(SagaState::QuotaReserved, $catalog->refresh($id)?->state);
+            $db->transaction(function () use ($catalog, $db, $saga): void {
+                self::assertRefused(fn () => $catalog->advance($db, $saga, SagaState::Compensating), 'lease was lost', RuntimeException::class);
+            });
+            $body['operation_id'] = UuidV7::generate();
+            $replayed = $fixture->admit($body);
+            self::assertTrue($replayed['replayed']);
+            self::assertSame($id, $replayed['saga_id']);
+            self::assertSame(SagaState::QuotaReserved, $catalog->refresh($id)?->state);
+            self::assertSame(1, $db->table(PostgresProvisioningCatalog::SAGAS)->count());
+        } finally {
+            $fixture->close();
+        }
+    }
+
+    #[Group('provisioning_pg')]
+    public function test_guarded_transition_requires_the_current_transaction_and_clears_authority_on_rollback(): void
+    {
+        $fixture = ProvisioningPgFixture::open();
+        $manager = $fixture->app->make(DatabaseManager::class);
+        try {
+            $id = $fixture->admit(ProvisioningTestInput::payload())['saga_id'];
+            $fixture->awaitInitialLease($id);
+            $catalog = $fixture->app->make(PostgresProvisioningCatalog::class);
+            $saga = $catalog->claim($id);
+            self::assertNotNull($saga);
+            $db = $fixture->db;
+            $guard = $fixture->app->make(StateMachineSqlGuard::class);
+            $config = $fixture->app->make('config');
+            $config->set('database.connections.saga_other', $config->get('database.connections.control_plane'));
+            $other = $manager->connection('saga_other');
+            self::assertNotSame($db->getPdo(), $other->getPdo());
+            self::assertRefused(fn () => $catalog->advance($db, $saga, SagaState::QuotaReserved), 'control_plane transaction');
+            $other->transaction(function () use ($catalog, $other, $saga): void {
+                self::assertRefused(fn () => $catalog->advance($other, $saga, SagaState::QuotaReserved), 'control_plane transaction');
+            });
+            self::assertRefused(fn () => $catalog->update($db, $saga, ['state' => null]), 'state');
+            $db->beginTransaction();
+            try {
+                $pdo = $db->getPdo();
+                self::assertRefused(fn () => $catalog->advance($db, $saga, SagaState::Completed), 'Invalid provisioning saga transition');
+                self::assertRefused(fn () => $catalog->advance($db, $saga, SagaState::QuotaReserved, ['state' => null]), 'state');
+                self::assertTrue($catalog->advance($db, $saga, SagaState::QuotaReserved));
+                self::assertSame($pdo, $db->getPdo());
+                self::assertTrue($pdo->inTransaction());
+                self::assertSame('QUOTA_RESERVED', $db->table(PostgresProvisioningCatalog::SAGAS)->where('id', $id)->value('state'));
+                self::assertSame('RECEIVED', $other->table(PostgresProvisioningCatalog::SAGAS)->where('id', $id)->value('state'));
+                self::assertFalse($guard->isActive($db));
+                self::assertSame('', $db->scalar("SELECT coalesce(current_setting('chassis.fsm_guard_token', true), '')", [], false));
+                self::assertDirectWriteDenied($db, PostgresProvisioningCatalog::SAGAS, 'state');
+                self::assertDirectWriteDenied($db, PostgresProvisioningCatalog::ACCOUNTS, 'status');
+            } finally {
+                $db->rollBack();
+            }
+            self::assertFalse($guard->isActive($db));
+            self::assertSame(SagaState::Received, $catalog->refresh($id)?->state);
+            self::assertDirectWriteDenied($db, PostgresProvisioningCatalog::SAGAS, 'state');
+        } finally {
+            $manager->purge('saga_other');
+            $fixture->close();
+        }
+    }
+
+    #[Group('provisioning_pg')]
+    public function test_guarded_transition_fences_missing_expired_and_replaced_lease_and_clears_terminal_fields(): void
+    {
+        $fixture = ProvisioningPgFixture::open();
+        try {
+            $id = $fixture->admit(ProvisioningTestInput::payload())['saga_id'];
+            $fixture->awaitInitialLease($id);
+            $catalog = $fixture->app->make(PostgresProvisioningCatalog::class);
+            $unclaimed = $catalog->refresh($id);
+            self::assertNotNull($unclaimed);
+            self::assertNull($unclaimed->leaseOwner);
+            $old = $catalog->claim($id);
+            self::assertNotNull($old);
+            $db = $fixture->db;
+            $guard = $fixture->app->make(StateMachineSqlGuard::class);
+            $row = $db->table(PostgresProvisioningCatalog::SAGAS)->where('id', $id);
+            $row->update(['lease_expires_at' => $db->raw("clock_timestamp() - interval '1 second'")]);
+            $reject = static function (ProvisioningSaga $stale) use ($db, $catalog, $guard): void {
+                $db->transaction(static function () use ($db, $catalog, $stale, $guard): void {
+                    self::assertRefused(fn () => $catalog->advance($db, $stale, SagaState::QuotaReserved), 'lease was lost', RuntimeException::class);
+                    self::assertFalse($guard->isActive($db));
+                    self::assertDirectWriteDenied($db, PostgresProvisioningCatalog::SAGAS, 'state');
+                });
+            };
+            $reject($unclaimed);
+            $reject($old);
+            $lease = $catalog->claim($id);
+            self::assertNotNull($lease);
+            self::assertNotSame($old->leaseOwner, $lease->leaseOwner);
+            $reject($old);
+            self::assertSame(SagaState::Received, $catalog->refresh($id)?->state);
+            $db->transaction(static function () use ($db, $catalog, $lease, $row): void {
+                self::assertTrue($catalog->advance($db, $lease, SagaState::Compensating, ['next_retry_at' => $db->raw('now()')]));
+                $current = ProvisioningSaga::fromRow($row->first());
+                foreach (['lease_owner', 'lease_expires_at', 'next_retry_at'] as $field) {
+                    self::assertRefused(fn () => $catalog->advance($db, $current, SagaState::FailedCompensated, [$field => 'override']), 'terminal');
+                }
+                self::assertFalse($catalog->advance($db, $current, SagaState::FailedCompensated));
+            });
+            $result = $row->first();
+            self::assertSame('FAILED_COMPENSATED', $result->state);
+            self::assertNull($result->lease_owner);
+            self::assertNull($result->lease_expires_at);
+            self::assertNull($result->next_retry_at);
+            self::assertNull($catalog->claim($id));
+        } finally {
+            $fixture->close();
+        }
+    }
+
+    private static function assertRefused(callable $action, string $reason, string $type = \LogicException::class): void
+    {
+        try {
+            $action();
+            self::fail('An invalid saga write was accepted.');
+        } catch (\LogicException | RuntimeException $failure) {
+            self::assertSame($type, $failure::class);
+            self::assertStringContainsString($reason, $failure->getMessage());
+        }
+    }
+
+    private static function assertDirectWriteDenied(Connection $db, string $table, string $column): void
+    {
+        try {
+            $db->table($table)->whereRaw('false')->update([$column => 'invalid']);
+            self::fail('Unprotected state mutation was accepted.');
+        } catch (DirectStateMutationException $failure) {
+            self::assertStringContainsString($table.'.'.$column, $failure->getMessage());
+        }
+    }
+
+    private static function assertSignupConflict(array $problem): void
+    {
+        self::assertSame('provisioning.signup_key_conflict', $problem['error_code']);
+        self::assertSame('signup_key_conflict', $problem['legacy_error_code']);
+        self::assertFalse($problem['retryable']);
+    }
+
+    #[Group('provisioning_pg')]
     public function test_admission_replay_and_payload_drift_with_exactly_one_tenant_database(): void
     {
         $fixture = ProvisioningPgFixture::open();
@@ -279,13 +446,13 @@ final class ProvisionSagaIdempotencyTest extends TestCase
             self::assertSame(1, $fixture->activationEventCount());
             $drift = $body;
             $drift['entitlements']['base_plan_version'] = 'another_plan';
-            self::assertSame('signup_key_conflict', $fixture->admit($drift, 409)['error_code']);
+            self::assertSignupConflict($fixture->admit($drift, 409));
             $drift = $body;
             $drift['account']['slug'] = 'different-slug';
-            self::assertSame('signup_key_conflict', $fixture->admit($drift, 409)['error_code']);
+            self::assertSignupConflict($fixture->admit($drift, 409));
             $drift = $body;
             $drift['scenario_preset'] = 'different_preset';
-            self::assertSame('signup_key_conflict', $fixture->admit($drift, 409)['error_code']);
+            self::assertSignupConflict($fixture->admit($drift, 409));
             $json = ProvisioningTestInput::json($body);
             $duplicate = str_replace('"name":"Example"', '"name":"Example","name":"Other"', $json);
             $invalid = $fixture->request($fixture->keys->signed($duplicate, $body['signup_key'], digestSource: $json));
@@ -301,6 +468,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
         $fixture = ProvisioningPgFixture::open();
         try {
             $body = ProvisioningTestInput::payload();
+            $before = $fixture->tenantDatabases();
             $fixture->disconnect();
             $workers = [];
             for ($index = 0; $index < 8; $index++) {
@@ -342,16 +510,29 @@ final class ProvisionSagaIdempotencyTest extends TestCase
                     $sagas[] = $receipt['saga_id'];
                 } else {
                     self::assertSame(409, $http);
-                    self::assertSame('command_in_progress', $receipt['error_code']);
+                    self::assertSame('provisioning.command_in_progress', $receipt['error_code']);
+                    self::assertSame('command_in_progress', $receipt['legacy_error_code']);
+                    self::assertTrue($receipt['retryable']);
                 }
             }
             self::assertNotEmpty($sagas);
             self::assertCount(1, array_unique($sagas));
             $fixture->awaitInitialLease($sagas[0]);
             self::assertSame(1, $fixture->watchdog()->tick(id: $sagas[0]));
+            self::assertSame(1, $fixture->db->table(PostgresProvisioningCatalog::SAGAS)->count());
+            $saga = $fixture->db->table(PostgresProvisioningCatalog::SAGAS)->sole();
+            $resource = $fixture->db->table(PostgresProvisioningCatalog::RESOURCES)->sole();
+            self::assertSame($sagas[0], $saga->id);
+            self::assertSame('account:'.$saga->account_id, $resource->resource_ref);
+            self::assertSame($saga->cluster_id, $resource->cluster_id);
+            self::assertSame($saga->database_name, $resource->database_name);
+            $payload = json_decode($saga->payload_json, true, flags: JSON_THROW_ON_ERROR);
+            $after = $fixture->tenantDatabases();
+            self::assertSame([], array_diff_assoc($before, $after));
+            self::assertSame([$saga->database_name => $payload['database_oid']], array_diff($after, $before));
             $receipt = $fixture->status($sagas[0]);
             self::assertSame('COMPLETED', $receipt['state']);
-            self::assertSame(1, $fixture->db->table(PostgresProvisioningCatalog::SAGAS)->count());
+            self::assertSame($saga->database_name, $receipt['db_name']);
             self::assertSame(1, $fixture->physicalCount($receipt['db_name']));
         } finally {
             $fixture->close();
@@ -629,6 +810,14 @@ final class ProvisioningPgFixture
     public function trackClone(string $name, string $oid): void
     {
         $this->clones[$name] = $oid;
+    }
+
+    /** @return array<string, string> Tenant database names and physical OIDs on the disposable cluster. */
+    public function tenantDatabases(): array
+    {
+        return $this->catalog->pdo()->query(
+            "SELECT datname, oid::text FROM pg_catalog.pg_database WHERE datname ~ '^acc_'",
+        )->fetchAll(\PDO::FETCH_KEY_PAIR);
     }
 
     public function physicalCount(string $name): int
