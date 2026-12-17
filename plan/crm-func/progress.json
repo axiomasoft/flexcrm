@@ -40,7 +40,7 @@
   "F1.1": {
     "state": "active",
     "base": "eab66e05d3664a10f88c4a7ab42c7c27ae19f6bb",
-    "note": "Адресные проверки, живые local/product и откат пройдены. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.1. Группа ревью F1.1 и F1.8.",
+    "note": "Единый раунд /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/coordinator/review-wave3a.md. Исправить обрезку «Ещё разделы» при 390 px и дождаться содержимого на product.",
     "review_group": [
       "F1.1",
       "F1.8"
@@ -56,7 +56,7 @@
     "state": "active",
     "base": "979c842b43953aa7e1d8e5839bb7fd24c3fda907",
     "branch": "crm-func/F1.8",
-    "note": "Контракты PHP/TS, Hub, PG19, E2E восстановления и нагрузка пройдены. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.8. Группа ревью F1.1 и F1.8.",
+    "note": "Единый раунд /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/coordinator/review-wave3a.md. Исправить форму checkpoint, асинхронный отказ проектора и проверить rollback регистрации.",
     "review_group": [
       "F1.1",
       "F1.8"
