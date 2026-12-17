@@ -97,5 +97,11 @@
     "revision": "fbe526cb5eb46fcc42f6db0af2f42aa4c5253f20",
     "receipt": "wave3.vd8nll4j/F7.8.json",
     "sha256": "5e262f45a76733fc24e4615a342574d70aa851a28ffd8d7b16a739aafbbc887d"
+  },
+  "F1.13": {
+    "state": "active",
+    "base": "90a0b69a0d8edd741999cf5684e2bab0f0d5bfa6",
+    "branch": "crm-func/F1.13",
+    "note": "Перенесены 14 разрешённых harness-only правок из F1.11 на чистую продуктовую базу. Зависимость приёмки описана в обеих карточках. Стенд и suite подлежат повтору."
   }
 }
