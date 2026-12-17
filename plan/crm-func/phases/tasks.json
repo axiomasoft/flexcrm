@@ -1646,6 +1646,10 @@
       {
         "mode": "CREATE",
         "path": "packages/quotas/tests/Postgres/UsageTransitionGuardPostgresTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/core/src/Access/SignedSnapshotExporter.php"
       }
     ],
     "repo": "tariffler",
