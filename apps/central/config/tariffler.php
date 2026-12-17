@@ -13,7 +13,7 @@ return [
         'max_attempts' => (int) env('TARIFFLER_RETRY_MAX_ATTEMPTS', 3),
         'backoff_ms' => (int) env('TARIFFLER_RETRY_BACKOFF_MS', 25),
     ],
-    'digest_version' => 2,
+    'digest_version' => 1,
     'authority' => [
         'verifier' => \FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerAuthorityVerifier::class,
         'coverage_contributor' => \FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerCoverageContributor::class,

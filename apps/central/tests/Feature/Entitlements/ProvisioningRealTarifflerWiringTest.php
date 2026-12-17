@@ -13,6 +13,7 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\ControlPlane\Tests\Feature\Provisioning\ProvisioningPgFixture;
 use FlexCrm\ControlPlane\Tests\Feature\Provisioning\ProvisioningTestInput;
+use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
@@ -24,8 +25,15 @@ use FlexCrm\Modules\Entitlements\Presentation\Snapshot\EntitlementsInternalWireC
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Infrastructure\Entitlements\Ed25519SnapshotVerifier;
 use FlexCrm\Modules\Organization\Infrastructure\Entitlements\TenantEntitlementCacheRepository;
+use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
+use FlexCrm\Modules\Provisioning\Application\SagaStepExecutor;
 use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
+use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
+use FlexCrm\Modules\Provisioning\Domain\SagaState;
+use FlexCrm\Modules\Provisioning\Infrastructure\PostCloneVerifier;
+use FlexCrm\Modules\Provisioning\Infrastructure\PostgresProvisioningCatalog;
 use FlexCrm\Modules\Provisioning\Infrastructure\TarifflerEntitlementSeedingAdapter;
+use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Redis\Connections\Connection;
@@ -78,7 +86,9 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
 
             $jcs = new JcsCanonicalizer();
             $database = new CentralDatabase($manager);
-            $redis = new SnapshotPublicationRecorder($centralDb);
+            self::assertSame($fixture->db, $database->verifiedControlPlane());
+            self::assertNotSame($centralDb->getPdo(), $fixture->db->getPdo());
+            $redis = new SnapshotPublicationRecorder($centralDb, $fixture->db);
             $publisher = new PolicyEpochPublisher($redis, $jcs, new NullLogger(), $database);
             $app->instance(PolicyEpochPublisher::class, $publisher);
             $snapshots = $app->make(SnapshotExportService::class);
@@ -108,9 +118,18 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
             $account = $centralDb->table('provisioning.cp_provisioning_sagas')->where('id', $admission['saga_id'])->value('account_id');
             self::assertIsString($account);
 
+            // Activation requires the canonical route. The isolated cluster owns this clone until teardown.
+            $before = $fixture->tenantDatabases();
+            $fixture->awaitInitialLease($admission['saga_id']);
             self::assertSame(1, $fixture->watchdog()->tick(id: $admission['saga_id']));
             $completed = $fixture->status($admission['saga_id']);
             self::assertSame('COMPLETED', $completed['state']);
+            $saga = $app->make(PostgresProvisioningCatalog::class)->refresh($admission['saga_id']);
+            self::assertNotNull($saga);
+            self::assertSame($account, $saga->accountId);
+            $name = $this->verifyClone($fixture, $saga, simulated: false);
+            self::assertSame([$name => $saga->payload['database_oid']], array_diff_assoc($fixture->tenantDatabases(), $before));
+            self::assertSame($name, $completed['db_name']);
             self::assertSame(1, $fixture->physicalCount($completed['db_name']));
             $subject = new Ref('flexcrm', 'account', $account);
             $slots = $centralDb->table('entitlements.trf_assignment_revisions')->where('space_id', $space)
@@ -124,6 +143,10 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
             ]));
             $tenant = $manager->connection('p32_tenant');
             $route = $centralDb->table('provisioning.cp_control_routes')->where('account_id', $account)->first();
+            self::assertNotNull($route);
+            self::assertSame($name, $route->database_name);
+            $resource = $app->make(ClusterPlacementRepository::class)->findResource($saga);
+            self::assertSame(PostCloneVerifier::expected($resource), PostCloneVerifier::readMarker($tenant->getPdo()));
             $scope = new ScopeContext(
                 'flexcrm', $account, $route->incarnation, null, ScopeMode::System, [], null, null,
                 SchemaSearchPath::from(['org', 'pg_temp']), extensionGucs: ['vaulter.tenant_id' => null], scopeGucNoun: 'company',
@@ -157,11 +180,11 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
                 self::assertTrue($cache->store($account, $updated, $next->payload, $next->signature));
                 self::assertFalse($cache->store($account, $claims, $seeded->payload_jcs, $seeded->ed25519_sig));
                 self::assertSame(2, (int) $cache->find($account)->policy_epoch);
+                $this->exerciseRenewalAndCompensation($fixture, $centralDb, $space, $adapter, $snapshots, $public, $verifier);
             } finally {
                 unlink($publicDir.'/keys.json');
                 rmdir($publicDir);
             }
-            $this->exerciseRenewalAndCompensation($fixture, $centralDb, $space, $adapter, $snapshots, $public);
         } finally {
             if (isset($manager)) {
                 foreach (['p32_tenant', 'p32_keys', 'central'] as $name) {
@@ -175,21 +198,122 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
         }
     }
 
+    private function verifyClone(ProvisioningPgFixture $fixture, ProvisioningSaga $saga, bool $simulated): string
+    {
+        $resource = $fixture->app->make(ClusterPlacementRepository::class)->findResource($saga);
+        self::assertNotNull($resource);
+        self::assertSame($fixture->cluster, $resource->cluster_id);
+        self::assertSame('account:'.$saga->accountId, $resource->resource_ref);
+        $hex = str_replace('-', '', $saga->accountId);
+        $name = $simulated ? 'acc_'.substr($hex, 0, 16).'_sim_'.TenantDatabaseCloner::simulationRunId() : 'acc_'.$hex;
+        self::assertSame($name, $resource->database_name);
+        $oid = $saga->payload['database_oid'] ?? null;
+        self::assertIsString($oid);
+        self::assertSame($oid, $fixture->tenantDatabases()[$name] ?? null);
+        if ($simulated) {
+            $fixture->trackClone($name, $oid);
+        }
+
+        return $name;
+    }
+
     private function exerciseRenewalAndCompensation(
         ProvisioningPgFixture $fixture, PostgresConnection $db, string $space,
         TarifflerEntitlementSeedingAdapter $adapter, SnapshotExportService $snapshots, string $public,
+        Ed25519SnapshotVerifier $verifier,
     ): void {
         $body = $this->scenario();
-        $admission = $fixture->admit($body);
-        $saga = $db->table('provisioning.cp_provisioning_sagas')->where('id', $admission['saga_id']);
-        $account = $saga->value('account_id');
-        self::assertIsString($account);
+        $body['is_sim_resource'] = true;
+        $id = $fixture->admit($body)['saga_id'];
+        $fixture->awaitInitialLease($id);
         $command = ProvisioningTestInput::decode(ProvisioningTestInput::json($body));
-        $adapter->reserve($command, $account);
-        $adapter->reserve($command, $account);
-        self::assertSame(1, $db->table('entitlements.cp_entitlement_snapshots')->where('account_id', $account)->count());
-        $current = $snapshots->read($space, $account);
+        $catalog = $fixture->app->make(PostgresProvisioningCatalog::class);
+        $executor = $fixture->app->make(SagaStepExecutor::class);
+        $saga = $catalog->claim($id);
+        self::assertNotNull($saga);
+        $lease = $saga->leaseOwner;
+        self::assertNotNull($lease);
+        $account = $saga->accountId;
+        try {
+            self::assertSame(SagaState::Received, $saga->state);
+            $adapter->reserve($command, $account);
+            $adapter->reserve($command, $account);
+            self::assertSame(1, $db->table('entitlements.cp_entitlement_snapshots')->where('account_id', $account)->count());
+
+            foreach ([SagaState::QuotaReserved, SagaState::ClusterSelected, SagaState::DbCloning, SagaState::PostCloneHardened] as $next) {
+                self::assertTrue($executor->step($saga));
+                $saga = $catalog->refresh($id);
+                self::assertNotNull($saga);
+                self::assertSame($lease, $saga->leaseOwner);
+                self::assertSame($account, $saga->accountId);
+                self::assertSame($next, $saga->state);
+            }
+            $this->verifyClone($fixture, $saga, simulated: true);
+            $current = $snapshots->read($space, $account);
+            $expired = $this->expireSnapshot($fixture, $db, $current, $public);
+            $fresh = $adapter->snapshot($command, $account);
+            self::assertNotSame($expired->signature, $fresh['signature']);
+            $renewed = $verifier->verify($account, $fresh['payload'], $fresh['signature'], $fresh['key_id']);
+            self::assertSame(1, $renewed->policy_epoch);
+            self::assertSame($current->claims()->policy_digest, $renewed->policy_digest);
+            self::assertSame($fresh['issued_at'], $renewed->issued_at);
+            self::assertGreaterThan($expired->claims()->issued_at, $renewed->issued_at);
+            self::assertSame(1, (int) $db->table('provisioning.cp_accounts')->where('id', $account)->value('policy_epoch'));
+
+            $placements = $fixture->app->make(ClusterPlacementRepository::class);
+            self::assertTrue($placements->advanceSaga($saga, SagaState::Compensating));
+            $saga = $catalog->refresh($id);
+            self::assertNotNull($saga);
+            self::assertSame(SagaState::Compensating, $saga->state);
+            self::assertSame($lease, $saga->leaseOwner);
+            $this->assertReleaseRequiresTx0($fixture->db, $adapter, $command->operationId, $account);
+            $adapter->release($command->operationId, $account);
+            $commands = $db->table('entitlements.trf_commands')->count();
+            $adapter->release($command->operationId, $account);
+            self::assertSame($commands, $db->table('entitlements.trf_commands')->count());
+
+            $subject = (new Ref('flexcrm', 'account', $account))->key();
+            self::assertSame(0, $db->table('entitlements.trf_assignment_revisions')->where('space_id', $space)
+                ->whereRaw('subject_key = (?::jsonb)::text AND upper_inf(known)', [$subject])->count());
+            self::assertSame(0, $db->table('entitlements.trf_overrides')->where('space_id', $space)
+                ->whereRaw('target_key = (?::jsonb)::text AND upper_inf(known)', [$subject])->count());
+            self::assertSame(2, (int) $db->table('entitlements.cp_entitlement_epoch_heads')->where('account_id', $account)->value('policy_epoch'));
+            self::assertSame(1, $db->table('entitlements.cp_entitlement_outbox')->where('account_id', $account)
+                ->where('policy_epoch', 2)->whereNotNull('published_at')->count());
+        } finally {
+            $catalog->release($id, $lease);
+        }
+        self::assertNull($catalog->refresh($id)->leaseOwner);
+    }
+
+    private function assertReleaseRequiresTx0(
+        PostgresConnection $control, TarifflerEntitlementSeedingAdapter $adapter, string $operation, string $account,
+    ): void {
+        $commands = $control->table('entitlements.trf_commands')->count();
+        $pdo = $control->getPdo();
+        $pdo->beginTransaction();
+        try {
+            self::assertSame(0, $control->transactionLevel());
+            try {
+                $adapter->release($operation, $account);
+                self::fail('Compensation accepted a raw PDO transaction.');
+            } catch (\RuntimeException $error) {
+                self::assertSame('Provisioning entitlement work requires a verified worker in Tx0.', $error->getMessage());
+            }
+            self::assertTrue($pdo->inTransaction());
+            self::assertSame($commands, $control->table('entitlements.trf_commands')->count());
+            self::assertSame(1, (int) $control->table('entitlements.cp_entitlement_epoch_heads')
+                ->where('account_id', $account)->value('policy_epoch'));
+        } finally {
+            $pdo->rollBack();
+        }
+    }
+
+    private function expireSnapshot(
+        ProvisioningPgFixture $fixture, PostgresConnection $db, SignedSnapshot $current, string $public,
+    ): SignedSnapshot {
         $claims = $current->claims();
+        $account = $claims->account_id;
         $policy = new SnapshotPolicy($claims->account_billing_state, $claims->grace_state, $claims->org_mode, null,
             array_map(static fn ($slot) => (array) $slot, (array) $claims->slots), (array) $claims->features, (array) $claims->limits);
         $sign = (new Ed25519SnapshotSigner(new JcsCanonicalizer()))->prepare(
@@ -197,28 +321,13 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
         );
         $expired = $sign($account, 1, new DateTimeImmutable('-6 minutes'), $policy);
         $fields = $expired->provisioningFields();
-        $db->table('entitlements.cp_entitlement_snapshots')->where('account_id', $account)->update([
+        self::assertSame(1, $db->table('entitlements.cp_entitlement_snapshots')->where('account_id', $account)->update([
             'payload_jcs' => $fields['payload'], 'payload_sha256' => hash('sha256', $fields['payload']),
             'ed25519_sig' => $fields['signature'], 'issued_at' => $fields['issued_at'],
             'expires_at' => $fields['expires_at'], 'stale_until' => $fields['stale_until'],
-        ]);
-        self::assertSame(1, $saga->update(['state' => 'POST_CLONE_HARDENED']));
-        $renewed = json_decode($adapter->snapshot($command, $account)['payload'], flags: JSON_THROW_ON_ERROR);
-        self::assertSame(1, $renewed->policy_epoch);
-        self::assertSame($claims->policy_digest, $renewed->policy_digest);
-        self::assertGreaterThan($fields['issued_at'], $renewed->issued_at);
-        self::assertSame(1, (int) $db->table('provisioning.cp_accounts')->where('id', $account)->value('policy_epoch'));
+        ]));
 
-        self::assertSame(1, $saga->update(['state' => 'COMPENSATING']));
-        $adapter->release($command->operationId, $account);
-        $adapter->release($command->operationId, $account);
-
-        $subject = (new Ref('flexcrm', 'account', $account))->key();
-        self::assertSame(0, $db->table('entitlements.trf_assignment_revisions')->where('space_id', $space)
-            ->whereRaw('subject_key = (?::jsonb)::text AND upper_inf(known)', [$subject])->count());
-        self::assertSame(0, $db->table('entitlements.trf_overrides')->where('space_id', $space)
-            ->whereRaw('target_key = (?::jsonb)::text AND upper_inf(known)', [$subject])->count());
-        self::assertSame(2, (int) $db->table('entitlements.cp_entitlement_epoch_heads')->where('account_id', $account)->value('policy_epoch'));
+        return $expired;
     }
 
     private function scenario(): array
@@ -270,7 +379,7 @@ final class SnapshotPublicationRecorder extends Connection
     public array $publications = [];
     public bool $available = true;
 
-    public function __construct(private readonly PostgresConnection $database) {}
+    public function __construct(private readonly PostgresConnection $database, private readonly PostgresConnection $control) {}
 
     public function createSubscription($channels, \Closure $callback, $method = 'subscribe')
     {
@@ -283,6 +392,8 @@ final class SnapshotPublicationRecorder extends Connection
             throw new \RuntimeException('Redis is unavailable.');
         }
         TestCase::assertSame(0, $this->database->transactionLevel());
+        TestCase::assertSame(0, $this->control->transactionLevel());
+        TestCase::assertFalse($this->control->getPdo()->inTransaction());
         TestCase::assertStringContainsString("redis.call('PUBLISH', 'entitlements.policy_epoch.bumped'", $script);
         $this->publications[] = ['event' => json_decode($arguments[$keyCount + 3], flags: JSON_THROW_ON_ERROR)];
 

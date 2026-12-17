@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
 use Closure;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
@@ -17,6 +18,7 @@ use Illuminate\Database\PostgresConnection;
 use LogicException;
 use stdClass;
 use Tariffler\Core\Access\DecideAccess;
+use Tariffler\Core\Database\CentralConnection;
 use Tariffler\Core\Storage\CommandJournal;
 
 final readonly class PostgresSnapshotRepository implements SnapshotRepository
@@ -28,8 +30,11 @@ final readonly class PostgresSnapshotRepository implements SnapshotRepository
 
     public function verifiedTx0(): object
     {
-        $db = $this->database->verified();
-        if ($db->transactionLevel() !== 0) {
+        $db = $this->database->verifiedControlPlane();
+        if ($db !== CentralConnection::database()) {
+            throw new LogicException('Snapshot export requires the verified Tariffler connection.');
+        }
+        if (TransactionState::isOpen($db)) {
             throw new LogicException('Entitlement export requires Tx0.');
         }
 

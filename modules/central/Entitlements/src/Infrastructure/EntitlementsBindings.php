@@ -29,6 +29,7 @@ use FlexCrm\Modules\Entitlements\Contracts\AccountEntitlementSeeder;
 use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
 use FlexCrm\Modules\Entitlements\Contracts\EntitlementReader;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
+use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\FlexCrmUsageTransitionGuard;
 use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\TarifflerFiniteGrantCoordinator;
 use FlexCrm\Modules\Entitlements\Infrastructure\Repositories\PostgresSnapshotRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Repositories\TarifflerAccountOverrideRepository;
@@ -40,9 +41,9 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSignerAd
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\PolicyEpochPublisher;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerSnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Infrastructure\Repositories\VerticalSlotChangeService;
-use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmAuthorityVerifier;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmBillingRouteSupport;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmDeliveryEvidence;
+use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerAuthorityVerifier;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\TarifflerAccountEntitlementSeeder;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\TarifflerCatalogRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\TarifflerEntitlementReader;
@@ -60,6 +61,7 @@ use Tariffler\Core\Contracts\AuthorityVerifier;
 use Tariffler\Core\TarifflerServiceProvider;
 use Tariffler\Quotas\Contracts\BillingRouteSupport;
 use Tariffler\Quotas\Contracts\DeliveryEvidence;
+use Tariffler\Quotas\Contracts\UsageTransitionGuard;
 use Tariffler\Quotas\QuotasServiceProvider;
 use Tariffler\Sponsorship\SponsorshipServiceProvider;
 use Throwable;
@@ -70,11 +72,12 @@ final class EntitlementsBindings
     {
         $app->register(PluginsServiceProvider::class);
         $app->register(TarifflerServiceProvider::class);
+        $app->singleton(UsageTransitionGuard::class, FlexCrmUsageTransitionGuard::class);
         $app->register(QuotasServiceProvider::class);
         $app->register(SponsorshipServiceProvider::class);
 
         $app->scoped(AuthorityContext::class);
-        $app->bind(AuthorityVerifier::class, FlexCrmAuthorityVerifier::class);
+        $app->bind(AuthorityVerifier::class, FlexCrmTarifflerAuthorityVerifier::class);
         $app->singleton(BillingRouteSupport::class, FlexCrmBillingRouteSupport::class);
         $app->singleton(DeliveryEvidence::class, FlexCrmDeliveryEvidence::class);
 

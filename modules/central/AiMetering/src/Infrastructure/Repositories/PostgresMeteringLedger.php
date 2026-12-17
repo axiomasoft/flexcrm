@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\AiMetering\Infrastructure\Repositories;
 
 use Closure;
 use Brick\Math\BigInteger;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
@@ -14,6 +15,7 @@ use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;
+use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\Query\Builder;
 use stdClass;
 
@@ -21,7 +23,10 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
 {
     private const array UNRESOLVED = ['unknown', 'abandoned_unknown', 'settle_pending', 'overdraft_pending'];
 
-    public function __construct(private MeteringDatabase $database) {}
+    public function __construct(
+        private MeteringDatabase $database,
+        private StateMachineSqlGuard $guard,
+    ) {}
 
     public function assertOutsideTransaction(): void
     {
@@ -102,15 +107,27 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
 
     public function update(stdClass $record, string $state, array $fields = []): void
     {
-        $changed = $this->table('cllm_metering_records')->where('id', $record->id)->where('state', $record->state)
-            ->update(['state' => $state, 'updated_at' => $this->database->connection()->raw('pg_catalog.clock_timestamp()')] + $fields);
+        $db = $this->writeTransaction();
+        $builder = $db->table('ai_metering.cllm_metering_records')->useWritePdo()->where([
+            'id' => $record->id, 'state' => $record->state, 'dispatch_fence' => $record->dispatch_fence,
+            'account_id' => $record->account_id, 'company_id' => $record->company_id, 'incarnation' => $record->incarnation,
+            'attempt_key' => $record->attempt_key, 'tariffler_reservation_id' => $record->tariffler_reservation_id,
+        ]);
+        $changes = ['state' => $state, 'updated_at' => $db->raw('pg_catalog.clock_timestamp()')] + $fields;
+        $changed = $this->guard->runGuarded(
+            'ai_metering.record', ['ai_metering.cllm_metering_records'],
+            static fn () => $builder->update($changes), $db,
+        );
         if ($changed !== 1) {
             throw AiMeteringProblems::conflict();
         }
         $delta = (int) in_array($state, self::UNRESOLVED, true) - (int) in_array($record->state, self::UNRESOLVED, true);
         if ($delta !== 0) {
-            $this->table('cllm_policy_accounts')->where('account_id', $record->account_id)
+            $counted = $db->table('ai_metering.cllm_policy_accounts')->useWritePdo()->where('account_id', $record->account_id)
                 ->increment('open_unknown_count', $delta);
+            if ($counted !== 1) {
+                throw AiMeteringProblems::conflict();
+            }
         }
     }
 
@@ -248,10 +265,20 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
 
     public function finish(stdClass $intent, array $result, bool $succeeded = true): void
     {
-        $changed = $this->table('cllm_external_effect_intents')->where('id', $intent->id)->where('state', 'pending')->update([
-            'state' => $succeeded ? 'succeeded' : 'failed', 'result_json' => json_encode($result, JSON_THROW_ON_ERROR),
-            'updated_at' => $this->database->connection()->raw('pg_catalog.clock_timestamp()'),
+        $db = $this->writeTransaction();
+        $builder = $db->table('ai_metering.cllm_external_effect_intents')->useWritePdo()->where([
+            'id' => $intent->id, 'state' => 'pending', 'metering_record_id' => $intent->metering_record_id,
+            'effect_kind' => $intent->effect_kind, 'external_effect_key' => $intent->external_effect_key,
+            'wire_effect_key' => $intent->wire_effect_key, 'request_sha256' => $intent->request_sha256,
         ]);
+        $changes = [
+            'state' => $succeeded ? 'succeeded' : 'failed', 'result_json' => json_encode($result, JSON_THROW_ON_ERROR),
+            'updated_at' => $db->raw('pg_catalog.clock_timestamp()'),
+        ];
+        $changed = $this->guard->runGuarded(
+            'ai_metering.intent', ['ai_metering.cllm_external_effect_intents'],
+            static fn () => $builder->update($changes), $db,
+        );
         if ($changed !== 1) {
             throw AiMeteringProblems::conflict();
         }
@@ -286,6 +313,16 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
                     ->where('r.state', 'dispatching')->whereRaw('r.lease_until <= pg_catalog.statement_timestamp()'));
             })
             ->orderBy('r.lease_until')->orderBy('r.id')->limit($limit)->get(['m.*'])->all();
+    }
+
+    private function writeTransaction(): PostgresConnection
+    {
+        $db = $this->database->connection();
+        if ($db->transactionLevel() < 1) {
+            throw AiMeteringProblems::unavailable();
+        }
+
+        return $db;
     }
 
     private function table(string $name): Builder

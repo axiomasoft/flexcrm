@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
 use Brick\Math\BigInteger;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
+use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Database\PostgresConnection;
 use InvalidArgumentException;
 use Tariffler\Core\Contracts\AuthorityVerifier;
@@ -33,6 +35,8 @@ final readonly class TarifflerCapacityQuotaHandler
         private UsageStore $usage,
         private QuotaStore $quotas,
         private CommandJournal $journal,
+        private CentralDatabase $database,
+        private StateMachineSqlGuard $guard,
     ) {}
 
     public static function identity(
@@ -156,10 +160,20 @@ final readonly class TarifflerCapacityQuotaHandler
             if ($allocation->state === 'released') {
                 return new CommandEffect(ref: $id);
             }
-            (clone $rows)->where('id', $id)->where('state', 'held')->update([
-                'state' => 'released', 'released_operation_key' => $identity->operationKey,
-                'released_at' => $db->raw('pg_catalog.clock_timestamp()'), 'version' => $db->raw('version + 1'),
-            ]);
+            $this->database->assertControlPlaneTransaction($db);
+            $release = $rows->where('id', $id)->where('state', 'held')->where('version', $allocation->version);
+            $updated = $this->guard->runGuarded(
+                'tariffler.release_capacity',
+                ['entitlements.trf_capacity_allocations'],
+                static fn (): int => $release->update([
+                    'state' => 'released', 'released_operation_key' => $identity->operationKey,
+                    'released_at' => $db->raw('pg_catalog.clock_timestamp()'), 'version' => $db->raw('version + 1'),
+                ]),
+                $db,
+            );
+            if ($updated !== 1) {
+                throw new WireError('command_in_progress', 409, 'The capacity allocation changed before release.', true, 1);
+            }
             $delta = BigInteger::of($allocation->amount_minor)->negated();
         }
 

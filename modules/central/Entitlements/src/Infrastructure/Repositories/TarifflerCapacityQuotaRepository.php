@@ -64,7 +64,7 @@ final readonly class TarifflerCapacityQuotaRepository implements CapacityQuotaRe
         ?string $amountMinor,
         DeadlineClock $deadline,
     ): QuotaCommandResult {
-        $db = $this->database->verified();
+        $db = $this->database->verifiedControlPlane();
         $grant = $this->grants->forAccount($db, $accountId, $operationId);
         $space = new Ref('tariffler', 'space', $grant->spaceId);
         $accountRef = new Ref('flexcrm', 'account', $accountId);

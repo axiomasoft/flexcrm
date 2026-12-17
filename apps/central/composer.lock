@@ -1269,17 +1269,21 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/core",
-                "reference": "bdf49d4c42d13c9ee6efb939688721ba5b4faaa5"
+                "reference": "a312c0bffc5a9c7b291dc8f20ddf04588960544c"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
-                "illuminate/contracts": "^13.0",
-                "illuminate/database": "^13.0",
-                "illuminate/support": "^13.0",
+                "illuminate/contracts": "^12.0 || ^13.0",
+                "illuminate/database": "^12.0 || ^13.0",
+                "illuminate/support": "^12.0 || ^13.0",
                 "php": ">=8.4 <8.7"
+            },
+            "suggest": {
+                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2).",
+                "ext-sodium": "Required for Ed25519 snapshot signing in SignedSnapshotExporter."
             },
             "type": "library",
             "extra": {
@@ -1291,7 +1295,8 @@
             },
             "autoload": {
                 "psr-4": {
-                    "Tariffler\\Core\\": "src/"
+                    "Tariffler\\Core\\": "src/",
+                    "Tariffler\\Core\\Database\\Seeders\\": "database/seeders/"
                 }
             },
             "license": [
@@ -1309,16 +1314,19 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/quotas",
-                "reference": "a052f02a126a9d9a67a3c84ef5f76739af73b511"
+                "reference": "8fdc526197197a7d884ce931f0e1aacb8f46fcee"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0 || dev-main",
                 "ext-bcmath": "*",
-                "illuminate/database": "^13.0",
-                "illuminate/support": "^13.0",
+                "illuminate/database": "^12.0 || ^13.0",
+                "illuminate/support": "^12.0 || ^13.0",
                 "php": ">=8.4 <8.7"
+            },
+            "suggest": {
+                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {
@@ -1348,15 +1356,18 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/sponsorship",
-                "reference": "481e0bdab81e10a59660a292dbabe5b513076559"
+                "reference": "1eacbd81e3c3f86e22b139d8275f0ac7e0a5d816"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0",
-                "illuminate/database": "^13.0",
-                "illuminate/support": "^13.0",
+                "illuminate/database": "^12.0 || ^13.0",
+                "illuminate/support": "^12.0 || ^13.0",
                 "php": ">=8.4 <8.7"
+            },
+            "suggest": {
+                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {

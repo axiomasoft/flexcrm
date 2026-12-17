@@ -26,7 +26,7 @@ final class AiCreditsTarifflerPlugin implements ExtensionPlugin
         $registrar->contributeSlot(
             MeterDefinition::class,
             AiCreditsMeterDefinition::METER_ID,
-            AiCreditsMeterDefinition::class,
+            FlexCrmAiCreditsMeterDefinition::class,
             priority: 0,
             key: 'ai.credits',
         );

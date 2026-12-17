@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use DateInterval;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Entitlements\Application\Ports\CatalogRepository;
 use FlexCrm\Modules\Entitlements\Domain\CatalogVersion;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
@@ -29,6 +30,7 @@ final readonly class TarifflerCatalogRepository implements CatalogRepository
         private Repository $config,
         private CatalogStore $store,
         private PublishPlanVersion $publisher,
+        private StateMachineSqlGuard $guard,
     ) {}
 
     public function seed(TariffCatalog $catalog): array
@@ -39,12 +41,18 @@ final readonly class TarifflerCatalogRepository implements CatalogRepository
             || !is_string($slug) || preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $slug) !== 1) {
             throw new RuntimeException('Invalid configured Tariffler space.');
         }
-        $db = $this->database->verified();
+        $db = $this->database->verifiedControlPlane();
         if ($db->getConfig('username') !== 'cp_worker') {
             throw new RuntimeException('Catalog seeding requires cp_worker.');
         }
 
-        return $db->transaction(function () use ($db, $spaceId, $slug, $catalog): array {
+        $pdo = $db->getPdo();
+        $store = $this->store->connection();
+        if ($store !== $db || $store->getPdo() !== $pdo) {
+            throw new RuntimeException('Catalog seeding requires the verified Tariffler connection.');
+        }
+
+        return $db->transaction(function () use ($db, $pdo, $spaceId, $slug, $catalog): array {
             $db->statement("SELECT pg_catalog.set_config('lock_timeout', '2000ms', true)");
             $this->ensureSpace($db, $spaceId, $slug);
             $versions = [];
@@ -64,6 +72,10 @@ final readonly class TarifflerCatalogRepository implements CatalogRepository
                     || $row->tariff_feature_key !== $vertical['feature']) {
                     throw new RuntimeException("Vertical catalog drift for {$slot}.");
                 }
+            }
+
+            if ($this->store->connection() !== $db || $db->getPdo() !== $pdo) {
+                throw new RuntimeException('Tariffler connection changed during catalog seeding.');
             }
 
             return $versions;
@@ -136,7 +148,12 @@ final readonly class TarifflerCatalogRepository implements CatalogRepository
         $input = $this->publisher->input($space, $id);
         $digest = AdminProof::digest($actor, $source, $space, $action, $id, $operation, $draft->draft_revision, $input);
         $proof = new AdminProof($actor, $source, $space, $action, $id, $operation, $digest, CommandJournal::now($db)->add(new DateInterval('PT60S')));
-        $published = $this->publisher->publish($space, $id, $draft->draft_revision, $operation, $proof);
+        $published = $this->guard->runGuarded(
+            'tariffler.publish_plan_version',
+            ['entitlements.trf_plan_versions'],
+            fn () => $this->publisher->publish($space, $id, $draft->draft_revision, $operation, $proof),
+            $db,
+        );
         if ($published->resultRef !== $id) {
             throw new RuntimeException("Tariff publication failed for {$version->code}: {$published->rejection}.");
         }

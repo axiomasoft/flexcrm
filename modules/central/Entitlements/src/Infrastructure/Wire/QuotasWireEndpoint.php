@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Server\WireCall;
@@ -56,7 +57,7 @@ final readonly class QuotasWireEndpoint
     {
         try {
             foreach ($this->connections->getConnections() as $connection) {
-                if ($connection->transactionLevel() !== 0) {
+                if (TransactionState::isOpen($connection)) {
                     throw new WireError('wire_inside_transaction', 503, 'Quota Wire requires Tx0.', true);
                 }
             }
@@ -78,7 +79,7 @@ final readonly class QuotasWireEndpoint
 
         try {
             $call->deadline->statementTimeoutMs();
-            $db = $this->database->verified();
+            $db = $this->database->verifiedControlPlane();
             $this->assertQuotaDatabase($db);
             $this->bindings->assertActiveBinding($db, $call);
             $nonce = 'ent:quota:nonce:'.$call->context->issuerCell.':'.$call->context->nonce;
@@ -150,14 +151,8 @@ final readonly class QuotasWireEndpoint
         if (!in_array($db->getConfig('username'), ['cp_runtime', 'cp_worker'], true) || CentralConnection::database() !== $db) {
             throw new WireError('control_plane_unavailable', 503, 'Quota commands require the verified Control Plane connection.', true);
         }
-        $direct = CentralConnection::database(direct: true);
-        if ($direct !== $db && ($direct->transactionLevel() !== 0 || $direct->getTablePrefix() !== ''
-            || $direct->scalar(<<<'SQL'
-                SELECT pg_catalog.current_database() = ? AND session_user = ? AND current_user = session_user
-                    AND pg_catalog.current_setting('server_version_num')::int / 10000 = 19
-                    AND pg_catalog.to_regclass('public.tenant_binding') IS NULL
-                    AND pg_catalog.to_regclass('trf_spaces') = pg_catalog.to_regclass('entitlements.trf_spaces')
-                SQL, [$db->getDatabaseName(), $db->getConfig('username')], false) !== true)) {
+        $direct = $this->database->verifiedControlPlane(direct: true);
+        if ($direct !== CentralConnection::database(direct: true) || TransactionState::isOpen($direct)) {
             throw new WireError('control_plane_unavailable', 503, 'The quota storage connection does not match the control database.', true);
         }
     }

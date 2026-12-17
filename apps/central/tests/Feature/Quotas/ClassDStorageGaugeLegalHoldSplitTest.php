@@ -6,6 +6,7 @@ namespace FlexCrm\ControlPlane\Tests\Feature\Quotas;
 
 use Closure;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
@@ -21,14 +22,17 @@ use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\TarifflerFiniteGrantCoordinator as FiniteGrantCoordinator;
 use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\TarifflerStorageGaugeRecorder as StorageGaugeRecorder;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use InvalidArgumentException;
+use LogicException;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Tariffler\Core\Catalog\AssignPlan;
 use Tariffler\Core\Catalog\CatalogRejection;
 use Tariffler\Core\Data\AccessQuery;
@@ -37,10 +41,12 @@ use Tariffler\Core\Data\CanonicalJson;
 use Tariffler\Core\Data\CommandIdentity;
 use Tariffler\Core\Data\CommandReceipt;
 use Tariffler\Core\Data\Ref;
+use Tariffler\Core\Database\CentralConnection;
 use Tariffler\Core\Enums\CommandResultCode;
 use Tariffler\Core\Enums\FundingMode;
 use Tariffler\Core\Storage\CommandJournal;
 use Tariffler\Quotas\Data\GaugeSample;
+use Tariffler\Quotas\Data\PreparedReserveCommand;
 use Tariffler\Quotas\Data\ReservationReceipt;
 use Tariffler\Quotas\Data\UsageFact;
 use Tariffler\Quotas\Enums\PoolMode;
@@ -170,6 +176,39 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
             $source = new Ref('flexcrm', 'storage_sampler', self::ACCOUNT);
             $this->seedWindow($db, $space, $source, $active, $legal);
             $recorder = $app->make(StorageGaugeRecorder::class);
+            $app['config']->set('tariffler.retry.max_attempts', 2);
+            $direct = CentralConnection::database(direct: true);
+            $guard = $app->make(StateMachineSqlGuard::class);
+            $tokens = [];
+            $rolledBack = false;
+            $app['events']->listen(TransactionRolledBack::class, static function (TransactionRolledBack $event) use ($direct, $guard, &$tokens, &$rolledBack): void {
+                if ($event->connection !== $direct || count($tokens) !== 1) {
+                    return;
+                }
+                self::assertFalse($direct->getPdo()->inTransaction());
+                self::assertFalse($guard->isActive($direct));
+                self::assertSame('', (string) $direct->scalar("SELECT current_setting('chassis.fsm_guard_token', true)"));
+                self::assertSame('sealed', $direct->table('entitlements.trf_stream_windows')->where('id', self::WINDOW)->value('status'));
+                self::assertSame(0, $direct->table('entitlements.trf_gauge_samples')->count());
+                $rolledBack = true;
+            });
+            $direct->beforeExecuting(static function (string $sql) use ($direct, $guard, &$tokens, &$rolledBack): void {
+                if (!str_starts_with($sql, 'update "trf_stream_windows" set "status"')) {
+                    return;
+                }
+                if (count($tokens) === 1) {
+                    self::assertTrue($rolledBack, 'The retry must follow a complete rollback.');
+                }
+                $token = $guard->currentToken($direct);
+                self::assertNotNull($token);
+                self::assertSame($token, $direct->scalar("SELECT current_setting('chassis.fsm_guard_token')"));
+                self::assertNotContains($token, $tokens);
+                $tokens[] = $token;
+                if (count($tokens) === 1) {
+                    // Fail inside the guarded UPDATE so StreamStore must restart the whole transaction.
+                    $direct->statement("DO $$ BEGIN RAISE lock_not_available; END $$");
+                }
+            });
 
             try {
                 $recorder->record($space, $this->call());
@@ -177,6 +216,10 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
             } catch (CatalogRejection $error) {
                 self::assertSame('gauge_series_unavailable', $error->getMessage());
             }
+            self::assertCount(2, $tokens);
+            self::assertFalse($guard->isActive($direct));
+            self::assertSame('', (string) $direct->scalar("SELECT current_setting('chassis.fsm_guard_token', true)"));
+            self::assertSame('open', $db->table('entitlements.trf_stream_windows')->where('id', self::WINDOW)->value('status'));
             self::assertSame(1, $db->table('entitlements.trf_gauge_samples')->count());
             try {
                 $recorder->record($space, $this->call('9663676417'));
@@ -188,6 +231,8 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
             $this->bind($db, $space, $source, $legal);
             self::assertFalse($recorder->record($space, $this->call()));
             self::assertTrue($recorder->record($space, $this->call()));
+            self::assertCount(3, $tokens);
+            self::assertFalse($guard->isActive($direct));
             $values = $db->table('entitlements.trf_gauge_samples')->pluck('byte_level', 'series_ref');
             self::assertCount(2, $values);
             self::assertSame('2147483648', (string) $values->get($active->series->key()));
@@ -207,12 +252,8 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
         require_once dirname(__DIR__).'/Entitlements/TarifflerSchemaAndS21Test.php';
         $fixture = new EntitlementsDatabaseFixture();
         try {
-            [$app, $db] = $fixture->boot();
-            $migrator = $app->make('migrator');
-            $migrator->setConnection('control_plane');
-            self::assertCount(1, $migrator->run([
-                $app->databasePath('migrations/2026_01_01_000013_allow_runtime_quota_wire_commands.php'),
-            ]));
+            [$app] = $fixture->boot();
+            $db = $fixture->migrate(EntitlementsDatabaseFixture::QUOTA);
             $versions = $app->make(TariffCatalogSeeder::class)->seed();
             $space = new Ref('tariffler', 'space', $app['config']->get('tariffler.space_id'));
             $account = new Ref('flexcrm', 'account', UuidV7::generate());
@@ -227,8 +268,17 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
                     ReserveUsage::input($query, $meter, '10'));
                 $prepared = $this->authorized($app, $db, $query, $command,
                     fn () => $coordinator->prepareReserve($command, $query, $meter, '10'));
+                self::assertInstanceOf(PreparedReserveCommand::class, $prepared);
                 self::assertSame(0, $db->transactionLevel());
                 if ($verifyRollback) {
+                    $this->assertPreparationRequiresTx0($db, fn () => $coordinator->prepareReserve($command, $query, $meter, '10'));
+                    $legacy = $app['db']->connection('central');
+                    try {
+                        $legacy->transaction(fn () => $coordinator->executePreparedReserve($legacy, $prepared));
+                        self::fail('A prepared reservation ran on a different connection.');
+                    } catch (RuntimeException $error) {
+                        self::assertStringContainsString('verified control plane', $error->getMessage());
+                    }
                     $db->beginTransaction();
                     try {
                         self::assertSame(ReservationState::Held, $coordinator->executePreparedReserve($db, $prepared)->state);
@@ -253,6 +303,14 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
                 $result = $this->authorized($app, $db, $query, $command,
                     fn () => $app->make(DispatchReservation::class)->authorizeDispatch($command, ...$args));
                 self::assertTrue(FiniteGrantCoordinator::mayDispatch($result, true), $result->reason ?? '');
+                self::assertSame($held->stateVersion + 1, $result->stateVersion);
+                self::assertSame($held->fence + 1, $result->fence);
+                $replay = $this->authorized($app, $db, $query, $command,
+                    fn () => $app->make(DispatchReservation::class)->authorizeDispatch($command, ...$args));
+                self::assertTrue($replay->command->replayed);
+                self::assertFalse(FiniteGrantCoordinator::mayDispatch($replay, true));
+                self::assertSame($result->fence, $replay->fence);
+                self::assertFalse($app->make(StateMachineSqlGuard::class)->isActive($db));
 
                 return $result;
             };
@@ -265,6 +323,7 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
             $id = $committed->reservationId;
             $command = CommandIdentity::fromPayload($space, $source, SettleUsage::SETTLE, 'commit-usage',
                 SettleUsage::settleInput($query, $id, $fact));
+            $this->assertPreparationRequiresTx0($db, fn () => $coordinator->prepareCommit($command, $query, $id, $fact));
             $prepared = $this->authorized($app, $db, $query, $command,
                 fn () => $coordinator->prepareCommit($command, $query, $id, $fact));
             $result = $db->transaction(fn () => $coordinator->executePreparedCommit($db, $prepared));
@@ -291,6 +350,31 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
                 $fixture->close();
             } finally {
                 HandleExceptions::flushState($this);
+            }
+        }
+    }
+
+    private function assertPreparationRequiresTx0(PostgresConnection $db, Closure $prepare): void
+    {
+        foreach ([$db, CentralConnection::database(direct: true)] as $connection) {
+            try {
+                $connection->transaction($prepare);
+                self::fail('Usage preparation ran inside a transaction.');
+            } catch (LogicException $error) {
+                self::assertSame('Usage commands require an independent commit.', $error->getMessage());
+            }
+
+            $pdo = $connection->getPdo();
+            $pdo->beginTransaction();
+            try {
+                self::assertSame(0, $connection->transactionLevel());
+                $prepare();
+                self::fail('Usage preparation ignored a raw PDO transaction.');
+            } catch (LogicException $error) {
+                self::assertSame('Usage commands require an independent commit.', $error->getMessage());
+                self::assertTrue($pdo->inTransaction());
+            } finally {
+                $pdo->rollBack();
             }
         }
     }
@@ -352,6 +436,9 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
             $proof(ConfigureFunding::BIND_POOL, 'test-finite-binding', 'bind-finite', ConfigureFunding::bindingInput(...$args)), 0, ...$args,
         );
         self::assertSame(CommandResultCode::Succeeded, $binding->resultCode);
+        $row = $db->table('entitlements.trf_pool_bindings')->where('space_id', $space)->sole();
+        self::assertSame('exact_leaf', $row->scope_mode);
+        self::assertSame([1 => $pool->resultRef], $funding->rankedPools($db, $space, $row));
 
         $db->table('entitlements.trf_stream_windows')->insert([
             'space_id' => $space, 'id' => UuidV7::generate(), 'export_partition' => 'test',
@@ -379,7 +466,7 @@ final class ClassDStorageGaugeLegalHoldSplitTest extends TestCase
             $sources[$sample->position->partition] = json_decode($source->key(), flags: JSON_THROW_ON_ERROR);
         }
         $db->table('entitlements.trf_stream_windows')->insert([
-            'space_id' => $space->externalId, 'id' => self::WINDOW, 'export_partition' => 'storage',
+            'space_id' => $space->externalId, 'id' => self::WINDOW, 'export_partition' => 'storage', 'status' => 'sealed',
             'period_ref' => '2026-11', 'starts_at' => '2026-11-01T00:00:00Z', 'ends_at' => '2026-12-01T00:00:00Z',
             'basis_refs' => json_encode([$basis->key()], JSON_THROW_ON_ERROR), 'required_inputs' => json_encode($sources, JSON_THROW_ON_ERROR),
         ]);

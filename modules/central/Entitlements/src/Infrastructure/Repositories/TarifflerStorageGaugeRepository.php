@@ -22,7 +22,7 @@ final readonly class TarifflerStorageGaugeRepository implements StorageGaugeRepo
 
     public function record(StorageSampleBatch $batch, DeadlineClock $deadline): bool
     {
-        $db = $this->database->verified();
+        $db = $this->database->verifiedControlPlane();
         $grant = $this->grants->forAccount($db, $batch->accountId, $batch->operationId);
 
         return $this->recorder->recordBatch(new Ref('tariffler', 'space', $grant->spaceId), $batch, $deadline);

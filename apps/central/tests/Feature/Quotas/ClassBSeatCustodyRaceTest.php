@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Quotas;
 
 use Closure;
+use FlexChassis\Kernel\Database\DirectStateMutationException;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
@@ -47,12 +51,8 @@ final class ClassBSeatCustodyRaceTest extends TestCase
     {
         $fixture = new EntitlementsDatabaseFixture();
         try {
-            [$app, $db] = $fixture->boot();
-            $migrator = $app->make('migrator');
-            $migrator->setConnection('control_plane');
-            self::assertCount(1, $migrator->run([
-                $app->databasePath('migrations/2026_01_01_000013_allow_runtime_quota_wire_commands.php'),
-            ]));
+            [$app] = $fixture->boot();
+            $db = $fixture->migrate(EntitlementsDatabaseFixture::QUOTA);
             $app->make(TariffCatalogSeeder::class)->seed();
             $space = new Ref('tariffler', 'space', $app['config']->get('tariffler.space_id'));
             $account = new Ref('flexcrm', 'account', UuidV7::generate());
@@ -72,7 +72,7 @@ final class ClassBSeatCustodyRaceTest extends TestCase
             self::assertCount(2, array_filter($results, static fn (array $row): bool => $row['code'] === 'succeeded'));
             self::assertCount(8, array_filter($results, static fn (array $row): bool =>
                 $row === ['code' => 'rejected', 'reason' => 'seat_capacity_exhausted']));
-            $db = $app->make(CentralDatabase::class)->verified();
+            $db = $app->make(CentralDatabase::class)->verifiedControlPlane();
             self::assertSame(5, $db->table('entitlements.trf_seat_allocations')->where('pool_id', $pool)->whereNull('released_at')->count());
             self::assertSame('5', (string) $db->table('entitlements.trf_pool_balances')->where('pool_id', $pool)->value('used'));
             self::assertSame($before, $this->deadlocks($db));
@@ -89,12 +89,9 @@ final class ClassBSeatCustodyRaceTest extends TestCase
     {
         $fixture = new EntitlementsDatabaseFixture();
         try {
-            [$app, $worker] = $fixture->boot();
+            [$app] = $fixture->boot();
             $app->make(TariffCatalogSeeder::class)->seed();
-            $migrator = $app->make('migrator');
-            $migrator->setConnection('control_plane');
-            $paths = glob($app->databasePath('migrations/2026_01_01_0000{01,12,13}_*.php'), GLOB_BRACE);
-            self::assertCount(3, $migrator->run($paths));
+            $worker = $fixture->migrate(EntitlementsDatabaseFixture::WIRE);
             $space = new Ref('tariffler', 'space', $app['config']->get('tariffler.space_id'));
             $account = new Ref('flexcrm', 'account', UuidV7::generate());
             $actor = new Ref('flexcrm', 'service', 'provisioning');
@@ -115,10 +112,13 @@ final class ClassBSeatCustodyRaceTest extends TestCase
                 $pools[$metric] = $this->seedPool($app, $worker, $space, $account, $actor, $metric, 'capacity', '2');
             }
             $window = $this->seedStorage($worker, $space, $account);
-            $app['config']->set('database.connections.central', $app['config']->get('database.connections.pgsql'));
-            $app['db']->purge('central');
+            $app['db']->purge('control_plane');
+            $app['db']->purge('control_plane::direct');
+            $app['config']->set('database.connections.control_plane', $app['config']->get('database.connections.pgsql'));
+            $runtime = $app->make(CentralDatabase::class)->verifiedControlPlane();
+            self::assertSame('cp_runtime', $runtime->scalar('SELECT session_user'));
             $keys = new WireFixture();
-            $app->instance(WireProtocol::class, $keys->protocol('central'));
+            $app->instance(WireProtocol::class, $this->protocol($app, $keys, 'central'));
             $nonceStore = $this->createStub(PhpRedisConnection::class);
             $nonceStore->method('set')->willReturn(true);
             $redis = $this->createStub(RedisManager::class);
@@ -154,7 +154,7 @@ final class ClassBSeatCustodyRaceTest extends TestCase
                 self::assertCount(2, $admitted, json_encode($results, JSON_THROW_ON_ERROR));
                 self::assertCount(2, array_filter($results, static fn (array $row): bool =>
                     $row[0] === 402 && $row[4] === 'quota_exceeded'));
-                $runtime = $app->make(CentralDatabase::class)->verified();
+                $runtime = $app->make(CentralDatabase::class)->verifiedControlPlane();
                 self::assertSame('2', (string) $runtime->table('entitlements.trf_pool_balances')->where('pool_id', $pool)->value('used'));
                 [, $allocation, $body, $key] = $admitted[0];
                 $replay = $this->postQuota($app, $keys, $account, 'acquire-capacity', $body, $key, $issuer);
@@ -163,8 +163,32 @@ final class ClassBSeatCustodyRaceTest extends TestCase
 
                 $release = ['metric_key' => $metric, 'resource_id' => $body['resource_id'], 'allocation_ref' => $allocation];
                 $releaseKey = UuidV7::generate();
-                self::assertSame(200, $this->postQuota($app, $keys, $account, 'release-capacity', $release, $releaseKey, $issuer)->status);
-                self::assertTrue($this->postQuota($app, $keys, $account, 'release-capacity', $release, $releaseKey, $issuer)->replayed);
+                $guard = $app->make(StateMachineSqlGuard::class);
+                $this->interruptCapacityRelease($runtime, $guard, $allocation);
+                $conflict = $this->postQuota($app, $keys, $account, 'release-capacity', $release, $releaseKey, $issuer);
+                self::assertSame(409, $conflict->status);
+                self::assertSame('command_in_progress', $conflict->problem->error_code);
+                self::assertFalse($guard->isActive($runtime));
+                self::assertSame('', (string) $runtime->scalar("SELECT current_setting('chassis.fsm_guard_token', true)"));
+                self::assertFalse($runtime->table('entitlements.trf_commands')->where('operation_key', $releaseKey)->exists());
+                $allocations = $runtime->table('entitlements.trf_capacity_allocations')->where('id', $allocation);
+                $held = (clone $allocations)->sole();
+                self::assertSame('held', $held->state);
+                self::assertSame(1, $held->version);
+                self::assertSame('2', (string) $runtime->table('entitlements.trf_pool_balances')->where('pool_id', $pool)->value('used'));
+                $movements = $app->make(CentralDatabase::class)->verified()->table('entitlements.trf_movements')
+                    ->where('pool_id', $pool)->where('kind', CapacityQuotaHandler::RELEASE);
+                self::assertSame(0, $movements->count());
+
+                $released = $this->postQuota($app, $keys, $account, 'release-capacity', $release, $releaseKey, $issuer);
+                self::assertSame(200, $released->status);
+                $replay = $this->postQuota($app, $keys, $account, 'release-capacity', $release, $releaseKey, $issuer);
+                self::assertTrue($replay->replayed);
+                self::assertSame($released->data->allocation_ref, $replay->data->allocation_ref);
+                self::assertSame($allocation, $this->postQuota($app, $keys, $account, 'release-capacity', $release, UuidV7::generate(), $issuer)->data->allocation_ref);
+                self::assertSame(1, $movements->count());
+                self::assertSame(2, $allocations->value('version'));
+                self::assertFalse($guard->isActive($runtime));
                 self::assertSame('1', (string) $runtime->table('entitlements.trf_pool_balances')->where('pool_id', $pool)->value('used'));
             }
             $sample = [
@@ -175,7 +199,7 @@ final class ClassBSeatCustodyRaceTest extends TestCase
             $key = UuidV7::generate();
             self::assertSame(200, $this->postQuota($app, $keys, $account, 'record-storage-sample', $sample, $key, 'files')->status);
             self::assertTrue($this->postQuota($app, $keys, $account, 'record-storage-sample', $sample, $key, 'files')->replayed);
-            self::assertSame(2, $app->make(CentralDatabase::class)->verified()->table('entitlements.trf_gauge_samples')->count());
+            self::assertSame(2, $app->make(CentralDatabase::class)->verifiedControlPlane()->table('entitlements.trf_gauge_samples')->count());
         } finally {
             try {
                 $fixture->close();
@@ -183,6 +207,27 @@ final class ClassBSeatCustodyRaceTest extends TestCase
                 HandleExceptions::flushState($this);
             }
         }
+    }
+
+    private function interruptCapacityRelease(PostgresConnection $db, StateMachineSqlGuard $guard, string $allocation): void
+    {
+        $armed = true;
+        $db->beforeExecuting(static function (string $sql) use ($db, $guard, $allocation, &$armed): void {
+            if (!$armed || !str_starts_with($sql, 'update "entitlements"."trf_capacity_allocations" set "state"')) {
+                return;
+            }
+            $armed = false;
+            self::assertTrue($guard->isActive($db));
+            self::assertSame($guard->currentToken($db), $db->scalar("SELECT current_setting('chassis.fsm_guard_token')"));
+            try {
+                $db->table('entitlements.trf_stream_windows')->whereRaw('false')->update(['status' => 'open']);
+                self::fail('The capacity guard authorized an unrelated transition.');
+            } catch (DirectStateMutationException $error) {
+                self::assertStringContainsString('trf_stream_windows.status', $error->getMessage());
+            }
+            // Invalidate the version read under the pool lock. The journal must also undo this write.
+            self::assertSame(1, $db->table('entitlements.trf_capacity_allocations')->where('id', $allocation)->increment('version'));
+        });
     }
 
     private function seedStorage(PostgresConnection $db, Ref $space, Ref $account): string
@@ -220,11 +265,24 @@ final class ClassBSeatCustodyRaceTest extends TestCase
         return $window;
     }
 
+    private function protocol(Application $app, WireFixture $keys, string $cell): WireProtocol
+    {
+        $headers = new WireHeaderConfig(
+            'FlexCrm', $cell, $app['config']->array('wire.cells'), $app['config']->string('wire.control_plane_cell'),
+            signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
+        );
+
+        return new WireProtocol($headers, $keys, nonceStore: new InMemoryRingNonceStore());
+    }
+
     private function postQuota(
         Application $app, WireFixture $keys, Ref $account, string $route, array $body, string $key, string $issuer = 'crm',
     ): WireResult {
-        $sender = $keys->protocol($issuer);
-        $context = WireContext::fromClaims(array_replace(WireFixture::claims(), [
+        $sender = $this->protocol($app, $keys, $issuer);
+        $claims = WireFixture::claims();
+        unset($claims['scope_id'], $claims['scope_mode']);
+        $context = WireContext::fromClaims(array_replace($claims, [
+            'company_id' => WireFixture::SCOPE, 'company_mode' => 'scoped',
             'account_id' => $account->externalId, 'issuer_cell' => $issuer, 'audience_cell' => 'central',
             'active_role_slug' => 'system_company_admin', 'nonce' => bin2hex(random_bytes(16)),
         ]), $sender->headers, accountLevel: true);
@@ -318,7 +376,7 @@ final class ClassBSeatCustodyRaceTest extends TestCase
 
     private function acquire(Application $app, AccessQuery $query, string $pool, string $holder, string $operation): CommandReceipt
     {
-        $db = $app->make(CentralDatabase::class)->verified();
+        $db = $app->make(CentralDatabase::class)->verifiedControlPlane();
         $holderQuery = SeatOccupancyHandler::holderQuery($query, $holder);
         $identity = CommandIdentity::fromPayload($query->space, new Ref('flexcrm', 'crm', $query->beneficiary->externalId),
             SeatOccupancy::ACQUIRE, $operation, SeatOccupancy::input($holderQuery, $pool));

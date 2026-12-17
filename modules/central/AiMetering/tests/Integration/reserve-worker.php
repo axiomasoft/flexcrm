@@ -7,6 +7,7 @@ use FlexCrm\Modules\AiMetering\Application\Actions\ReserveCreditsAction;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
+use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\MeteringDatabase;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 
@@ -24,17 +25,21 @@ try {
     }
     $app = require $root.'/apps/central/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
-    $app['config']->set('database.connections.central', array_replace($app['config']->get('database.connections.central'), [
-        'host' => getenv('TEST_PGHOST'), 'port' => getenv('TEST_PGPORT'), 'database' => $input['database'],
-        'username' => 'cp_runtime', 'password' => getenv('FLEXCRM_DB_PASSWORD_CP_RUNTIME'), 'url' => null,
-    ]));
+    foreach (['central', 'control_plane'] as $name) {
+        $app['config']->set('database.connections.'.$name, array_replace($app['config']->get('database.connections.'.$name), [
+            'host' => getenv('TEST_PGHOST'), 'port' => getenv('TEST_PGPORT'), 'database' => $input['database'],
+            'username' => 'cp_runtime', 'password' => getenv('FLEXCRM_DB_PASSWORD_CP_RUNTIME'), 'url' => null,
+        ]));
+        $app['db']->purge($name);
+    }
+    $app['db']->purge('control_plane::direct');
     $app['config']->set([
         'controllm.meter_id' => $input['meter'],
         'controllm.rate_card_keys' => ['p71-key' => $input['rate_card_key']],
         'controllm.model_limits' => ['provider:model' => ['max_context_tokens' => 20, 'hard_max_output_tokens' => 10]],
         'controllm.credits_per_usd' => '100',
     ]);
-    $pid = $app['db']->connection('central')->scalar('SELECT pg_catalog.pg_backend_pid()');
+    $pid = $app->make(MeteringDatabase::class)->connection()->scalar('SELECT pg_catalog.pg_backend_pid()', [], false);
     $scope = new MeteringScope($input['account'], $input['company'], 'p71');
     $body = [
         'provider' => 'provider', 'model' => 'model', 'prompt_tokens' => 1, 'max_output_tokens' => 1,

@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use Closure;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireError;
@@ -24,6 +25,7 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerAssignmentComm
 use Illuminate\Database\PostgresConnection;
 use RuntimeException;
 use Tariffler\Core\Data\Ref;
+use Tariffler\Core\Database\CentralConnection;
 use Tariffler\Core\Storage\CommandJournal;
 
 final readonly class TarifflerAccountEntitlementSeeder implements AccountEntitlementSeeder
@@ -253,9 +255,12 @@ final readonly class TarifflerAccountEntitlementSeeder implements AccountEntitle
 
     private function connection(string $operation, string $account): PostgresConnection
     {
-        $db = $this->database->verified();
+        $db = $this->database->verifiedControlPlane();
+        if ($db !== CentralConnection::database()) {
+            throw new RuntimeException('Provisioning requires the verified Tariffler connection.');
+        }
         if (preg_match(WireContext::UUID_V7, $operation) !== 1 || preg_match(WireContext::UUID_V7, $account) !== 1
-            || $db->transactionLevel() !== 0 || $db->getConfig('username') !== 'cp_worker') {
+            || TransactionState::isOpen($db) || $db->getConfig('username') !== 'cp_worker') {
             throw new RuntimeException('Provisioning entitlement work requires a verified worker in Tx0.');
         }
 

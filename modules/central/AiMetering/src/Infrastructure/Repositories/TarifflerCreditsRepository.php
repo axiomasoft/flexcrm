@@ -51,13 +51,13 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         $meter = $this->scopes->meter();
         $db = $this->database->connection();
         $now = CommandJournal::now($db);
-        $decision = $this->authority->run($scope->account, DecideAccess::ACTION, null, fn () => $this->access->decide($query));
+        $decision = $this->authority->runRead($scope, DecideAccess::ACTION, fn () => $this->access->decide($query));
         $binding = $this->funding->bindingAt($db, $this->scopes->space(), $decision, $meter, $now)['binding'];
         if ($decision->outcome !== DecisionOutcome::Allow || ($binding->pool_id ?? null) !== $route->tariffler_pool_id
             || $this->quotas->balance($db, $this->scopes->space(), $route->tariffler_pool_id)?->mode !== PoolMode::FiniteGrants->value) {
             throw AiMeteringProblems::exhausted();
         }
-        $available = $this->authority->run($scope->account, ReadUsage::REMAINING, null, fn () => $this->read->remaining($query, $meter));
+        $available = $this->authority->runRead($scope, ReadUsage::REMAINING, fn () => $this->read->remaining($query, $meter));
         if (($available['outcome'] ?? null) !== DecisionOutcome::Allow || !is_string($available['available'] ?? null)) {
             throw AiMeteringProblems::exhausted();
         }
@@ -77,8 +77,8 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         $query = $this->scopes->query($scope);
         $identity = CommandIdentity::fromPayload($query->space, $this->scopes->source($scope), ReserveUsage::ACTION,
             $effectKey, ReserveUsage::input($query, $meter, $credits));
-        $prepared = $this->authority->run($scope->account, $identity->kind, $identity->operationKey,
-            fn () => $this->reserve->prepareReserve($identity, $query, $meter, $credits));
+        $prepared = $this->authority->runCommand($scope, $identity,
+            fn (CommandIdentity $identity) => $this->reserve->prepareReserve($identity, $query, $meter, $credits));
         $topup = $this->allows($scope, 'topup_feature');
         $overdraft = $this->allows($scope, 'overdraft_consent');
 
@@ -133,8 +133,8 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         $args = [$query, $id, $version, $fence, $attempt];
         $identity = CommandIdentity::fromPayload($query->space, $this->scopes->source($scope), DispatchReservation::AUTHORIZE,
             $key, DispatchReservation::input(...$args));
-        $receipt = $this->authority->run($scope->account, $identity->kind, $identity->operationKey,
-            fn () => $this->dispatch->authorizeDispatch($identity, ...$args));
+        $receipt = $this->authority->runCommand($scope, $identity,
+            fn (CommandIdentity $identity) => $this->dispatch->authorizeDispatch($identity, ...$args));
         $this->accepted($receipt);
 
         return $receipt->dispatchAuthorized === true && $receipt->command->replayed === false;
@@ -146,8 +146,8 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         $identity = CommandIdentity::fromPayload($query->space, $this->scopes->source($scope), DispatchReservation::RENEW, $key,
             DispatchReservation::input($query, $id, $version, $fence, leaseUntil: $lease));
 
-        $receipt = $this->authority->run($scope->account, $identity->kind, $identity->operationKey,
-            fn () => $this->dispatch->renew($identity, $query, $id, $version, $fence, $lease));
+        $receipt = $this->authority->runCommand($scope, $identity,
+            fn (CommandIdentity $identity) => $this->dispatch->renew($identity, $query, $id, $version, $fence, $lease));
         if (!$this->accepted($receipt)) {
             return null;
         }
@@ -169,8 +169,8 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         $identity = CommandIdentity::fromPayload($query->space, $this->scopes->source($scope), $action, $key,
             DispatchReservation::input(...$args, noEffect: $ref));
 
-        return $this->accepted($this->authority->run($scope->account, $identity->kind, $identity->operationKey,
-            fn () => $this->dispatch->release($identity, ...$args, noEffect: $ref)));
+        return $this->accepted($this->authority->runCommand($scope, $identity,
+            fn (CommandIdentity $identity) => $this->dispatch->release($identity, ...$args, noEffect: $ref)));
     }
 
     public function expire(stdClass $row): void
@@ -186,7 +186,7 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
     {
         $query = $this->scopes->query($scope, $feature);
 
-        return $this->authority->run($scope->account, DecideAccess::ACTION, null,
+        return $this->authority->runRead($scope, DecideAccess::ACTION,
             fn (): bool => $this->access->decide($query)->outcome === DecisionOutcome::Allow);
     }
 
@@ -196,7 +196,7 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
             return false;
         }
         $monthly = $this->scopes->query($scope);
-        $decision = $this->authority->run($scope->account, DecideAccess::ACTION, null,
+        $decision = $this->authority->runRead($scope, DecideAccess::ACTION,
             fn () => $this->access->decide($monthly));
         $db = $this->database->connection();
         $consent = $decision->overageFunding === null ? null : $this->funding->consentAt(

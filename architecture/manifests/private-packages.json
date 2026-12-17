@@ -283,7 +283,7 @@
       "local_path": "~/projects/packages/tariffler",
       "url": "https://github.com/axiomasoft/tariffler.git",
       "base_sha": "18b6044103f86be9178147e533b6e89079f47ccd",
-      "commit": "6cedbc6cae105875cf68e4f64a029d99acea68b3",
+      "commit": "2ca95333e0f9e9ae3c3dd3ee683c6b59f2cd84ca",
       "token_env": "TARIFFLER_TOKEN",
       "consumers": [
         "central"
@@ -333,8 +333,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "f1d0707856c898c8785482de1f974656cc61c1c9",
-      "branch": "main",
+      "tree_sha256": "5a873a449675357890e9b9f620ec4b75f5f8b800",
+      "branch": "compat/flexcrm-f1-18",
       "worktree_clean": true
     },
     {

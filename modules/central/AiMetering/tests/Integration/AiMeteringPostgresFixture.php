@@ -78,6 +78,27 @@ final class AiMeteringPostgresFixture
         return [$app, $this->connections->connection('central')];
     }
 
+    public function useWorkerConnection(Application $app): PostgresConnection
+    {
+        // Funding and binding upgrade tests need boot() to stop before the runtime lock grant.
+        $path = $app->databasePath('migrations/2026_12_17_000002_allow_tariffler_binding_runtime_lock.php');
+        if ($app->make(Migrator::class)->run([$path]) !== [$path]) {
+            throw new RuntimeException('The metering test database could not enable runtime binding locks.');
+        }
+
+        $manager = $app->make(DatabaseManager::class);
+        $config = $app['config'];
+        $config->set('database.connections.p71_migrator', $config->get('database.connections.control_plane'));
+        $config->set([
+            'database.connections.control_plane.username' => 'cp_worker',
+            'database.connections.control_plane.password' => self::requireEnv('FLEXCRM_DB_PASSWORD_CP_WORKER'),
+        ]);
+        $manager->purge('control_plane::direct');
+        $manager->purge('control_plane');
+
+        return $manager->connection('control_plane');
+    }
+
     public function close(): void
     {
         if ($this->connections !== null) {

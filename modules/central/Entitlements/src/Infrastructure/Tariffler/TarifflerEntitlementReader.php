@@ -58,7 +58,7 @@ final readonly class TarifflerEntitlementReader implements EntitlementEvaluator,
 
     private function evaluate(AuthorityGrant $grant, array $featureKeys, ?DateTimeImmutable $effectiveAt, ?int $epoch = null): array
     {
-        $db = $this->database->verified();
+        $db = $this->database->verifiedControlPlane();
         $subject = new SubjectRef(
             new Ref('tariffler', 'space', $grant->spaceId),
             new Ref('flexcrm', 'account', $grant->accountId),

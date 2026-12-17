@@ -58,8 +58,8 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
         $query = $this->scopes->query($scope);
         $id = CommandIdentity::fromPayload($query->space, $fact->source, SettleUsage::SETTLE, $intent->external_effect_key,
             SettleUsage::settleInput($query, $row->id, $fact));
-        $prepared = $this->authority->run($scope->account, $id->kind, $id->operationKey,
-            fn () => $this->settle->prepareCommit($id, $query, $row->id, $fact));
+        $prepared = $this->authority->runCommand($scope, $id,
+            fn (CommandIdentity $id) => $this->settle->prepareCommit($id, $query, $row->id, $fact));
 
         return fn (): array => $this->confirmed($this->settle->executePreparedCommit($db, $prepared));
     }
@@ -73,8 +73,8 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
         $reason = new Ref('flexcrm', 'ai_credit_refund', $intent->external_effect_key);
         $input = CorrectUsage::input($query, $fact, $reason);
         $id = CommandIdentity::fromPayload($query->space, $fact->source, CorrectUsage::ACTION, $intent->external_effect_key, $input);
-        $proof = $this->authority->run($scope->account, $id->kind, $id->operationKey,
-            fn () => $this->usage->authorizeRevision($this->verifier, $id, $query, $id->kind, $input));
+        $proof = $this->authority->runCommand($scope, $id,
+            fn (CommandIdentity $id) => $this->usage->authorizeRevision($this->verifier, $id, $query, $id->kind, $input));
         if (!$proof instanceof AuthorityProof) {
             throw AiMeteringProblems::unavailable();
         }

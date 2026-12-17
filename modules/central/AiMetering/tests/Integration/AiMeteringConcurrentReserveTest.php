@@ -8,45 +8,269 @@ use Closure;
 use ControLLM\Catalog\Ed25519SnapshotSigner;
 use ControLLM\Contracts\Data\RateCardEntry;
 use ControLLM\Contracts\Data\RateCardSnapshot;
-use ControLLM\Tariffler\AiCreditsMeterDefinition;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\AiMetering\Application\Actions\AuthorizeDispatchAction;
+use FlexCrm\Modules\AiMetering\Application\Actions\PreviewBudgetAction;
+use FlexCrm\Modules\AiMetering\Application\Actions\RefundCreditsAction;
+use FlexCrm\Modules\AiMetering\Application\Actions\ReleaseCreditsAction;
 use FlexCrm\Modules\AiMetering\Application\Actions\RenewReservationAction;
 use FlexCrm\Modules\AiMetering\Application\Actions\ReserveCreditsAction;
 use FlexCrm\Modules\AiMetering\Application\Actions\SettleCreditsAction;
 use FlexCrm\Modules\AiMetering\Application\Actions\SweepReservationsAction;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\AiMetering\Application\Ports\TarifflerAuthority;
 use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
+use FlexCrm\Modules\AiMetering\Infrastructure\FlexCrmAiCreditsMeterDefinition;
+use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\MeteringDatabase;
+use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\PostgresMeteringLedger;
 use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\TarifflerCreditsRepository;
+use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\TarifflerMeteringScope;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Illuminate\Support\Str;
+use Packman\Plugins\Contracts\Contributions\Extensions;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Tariffler\Core\Access\DecideAccess;
 use Tariffler\Core\Catalog\AssignPlan;
+use Tariffler\Core\Contracts\AuthorityVerifier;
 use Tariffler\Core\Data\AdminProof;
 use Tariffler\Core\Data\CanonicalJson;
+use Tariffler\Core\Data\CommandIdentity;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Enums\CommandResultCode;
 use Tariffler\Core\Enums\FundingMode;
 use Tariffler\Core\Storage\CommandJournal;
+use Tariffler\Quotas\Contracts\MeterDefinition;
 use Tariffler\Quotas\Enums\PoolMode;
 use Tariffler\Quotas\Funding\ConfigureFunding;
 use Tariffler\Quotas\Funding\FundingCalendar;
 use Tariffler\Quotas\Funding\GrantLedger;
+use Tariffler\Quotas\Storage\UsageStore;
+use Tariffler\Quotas\Usage\ReadUsage;
+use Tariffler\Quotas\Usage\ReserveUsage;
 
 #[Group('pg-integration')]
 final class AiMeteringConcurrentReserveTest extends TestCase
 {
+    public function test_ledger_reads_the_control_transaction_and_rejects_untrusted_sessions(): void
+    {
+        require_once __DIR__.'/AiMeteringPostgresFixture.php';
+        $fixture = new AiMeteringPostgresFixture();
+        try {
+            [$app, $legacy] = $fixture->boot();
+            $database = $app->make(MeteringDatabase::class);
+            $this->assertUnavailable(fn () => $database->connection());
+            $control = $fixture->useWorkerConnection($app);
+            $ledger = $app->make(PostgresMeteringLedger::class);
+            $scope = new MeteringScope((string) Str::uuid7(), (string) Str::uuid7(), 'p71');
+            $read = fn () => $ledger->record($scope, 'p71-uncommitted');
+            self::assertSame($control, $database->connection());
+            self::assertNotSame($legacy, $control);
+            $control->beginTransaction();
+            try {
+                $row = $ledger->start($scope, 'p71-uncommitted');
+                self::assertSame($row->id, $read()?->id);
+                self::assertFalse($legacy->table('ai_metering.cllm_metering_records')->where('id', $row->id)->exists());
+                $control->statement('SET LOCAL search_path TO entitlements, ai_metering, pg_temp');
+                $this->assertUnavailable($read);
+            } finally {
+                $control->rollBack();
+            }
+            self::assertNull($read());
+
+            $direct = $app['db']->connection('control_plane::direct');
+            $migrator = $app['db']->connection('p71_migrator');
+            foreach ([$control, $direct] as $connection) {
+                $pdo = $connection->getPdo();
+                $pdo->beginTransaction();
+                try {
+                    $this->assertUnavailable($read);
+                } finally {
+                    $pdo->rollBack();
+                }
+                $connection->setPdo($migrator->getPdo());
+                try {
+                    $read();
+                    self::fail('Metering accepted a substituted migrator session.');
+                } catch (RuntimeException $error) {
+                    self::assertSame('PostgreSQL database or login privileges do not match the configured identity.', $error->getMessage());
+                } finally {
+                    $connection->setPdo($pdo);
+                }
+            }
+
+            $directPdo = $direct->getPdo();
+            $direct->setPdo($control->getPdo());
+            try {
+                $this->assertUnavailable($read);
+            } finally {
+                $direct->setPdo($directPdo);
+            }
+
+            $app['config']->set('tariffler.connection', 'central');
+            $this->assertUnavailable($read);
+            $app['config']->set('tariffler.connection', 'control_plane');
+            self::assertNull($read());
+
+            $migrator->transaction(static function () use ($migrator): void {
+                $migrator->statement('SET LOCAL ROLE cp_owner');
+                $migrator->statement('CREATE TABLE public.tenant_binding (id uuid PRIMARY KEY)');
+            });
+            $this->assertUnavailable($read);
+        } finally {
+            try {
+                $fixture->close();
+            } finally {
+                HandleExceptions::flushState($this);
+            }
+        }
+    }
+
+    private function assertUnavailable(Closure $operation): void
+    {
+        try {
+            $operation();
+            self::fail('Metering accepted an untrusted control connection.');
+        } catch (DomainProblem $error) {
+            self::assertSame(AiMeteringProblems::unavailable()->errorCode, $error->errorCode);
+        }
+    }
+
+    public function test_metering_proof_is_bound_to_the_exact_command_input(): void
+    {
+        require_once __DIR__.'/AiMeteringPostgresFixture.php';
+        $fixture = new AiMeteringPostgresFixture();
+        try {
+            [$app] = $fixture->boot();
+            $db = $fixture->useWorkerConnection($app);
+            $funding = $this->seedFunding($app, $db);
+            $scope = new MeteringScope($funding['account'], $funding['company'], 'p71');
+            $scopes = $app->make(TarifflerMeteringScope::class);
+            $query = $scopes->query($scope);
+            $source = $scopes->source($scope);
+            $authority = $app->make(TarifflerAuthority::class);
+            $usage = $app->make(UsageStore::class);
+            $key = $scope->effectKey('p71-proof', 'reserve');
+            $reserve = fn (string $maximum) => CommandIdentity::fromPayload(
+                $query->space, $source, ReserveUsage::ACTION, $key, ReserveUsage::input($query, $funding['meter'], $maximum),
+            );
+            $command = $reserve('200');
+            $verify = fn () => $app->make(AuthorityVerifier::class)->verify($query, $command->kind, $command->operationKey);
+            $proof = $authority->runCommand($scope, $command, static function (CommandIdentity $bound) use ($command, $verify) {
+                self::assertSame($command, $bound);
+
+                return $verify();
+            });
+            self::assertCount(1, $proof->evidences);
+            self::assertSame($command->inputDigest, $proof->evidences[0]->digest);
+            self::assertNull($usage->checkProof($db, $command, $query, $proof));
+            self::assertNotNull($usage->checkProof($db, $reserve('201'), $query, $proof));
+            $other = new CommandIdentity($query->space, $source, $command->kind, hash('sha256', 'other'), $command->inputDigest);
+            self::assertNotNull($usage->checkProof($db, $other, $query, $proof));
+            self::assertSame([], $verify()->evidences);
+
+            $deny = static fn () => self::fail('An invalid scope received a verified command grant.');
+            $otherScope = new MeteringScope($scope->account, (string) Str::uuid7(), $scope->incarnation);
+            $otherSpace = new Ref('tariffler', 'space', (string) Str::uuid7());
+            foreach ([
+                [$scope, new CommandIdentity($otherSpace, $source, $command->kind, $key, $command->inputDigest)],
+                [$scope, new CommandIdentity($query->space, $scopes->source($otherScope), $command->kind, $key, $command->inputDigest)],
+                [$otherScope, $command],
+                [new MeteringScope($scope->account, $scope->company, 'other'), $command],
+                [new MeteringScope($scope->account, 'bad-company', 'p71'), $command],
+            ] as [$candidate, $identity]) {
+                try {
+                    $authority->runCommand($candidate, $identity, $deny);
+                    self::fail('An unrelated metering authority was accepted.');
+                } catch (DomainProblem $failure) {
+                    self::assertSame(AiMeteringProblems::invalidTenantBinding()->errorCode, $failure->errorCode);
+                }
+            }
+            $unknown = new CommandIdentity($query->space, $source, 'unexpected', $key, $command->inputDigest);
+            $badKey = new CommandIdentity($query->space, $source, $command->kind, 'not-a-digest', $command->inputDigest);
+            $this->assertUnavailable(fn () => $authority->runCommand($scope, $unknown, $deny));
+            $this->assertUnavailable(fn () => $authority->runCommand($scope, $badKey, $deny));
+            $this->assertUnavailable(fn () => $authority->runRead($scope, ReserveUsage::ACTION, $deny));
+            foreach ([DecideAccess::ACTION, ReadUsage::REMAINING] as $action) {
+                $read = $authority->runRead($scope, $action, fn () => $app->make(AuthorityVerifier::class)->verify($query, $action));
+                self::assertCount(1, $read->evidences);
+                self::assertNull($read->operationKey);
+                self::assertSame(hash('sha256', hash('sha256', $scope->account."\n".$action)."\n".$action), $read->evidences[0]->digest);
+            }
+
+            try {
+                $db->transaction(fn () => $authority->runCommand($scope, $command, $deny));
+                self::fail('A command was prepared inside a transaction.');
+            } catch (DomainProblem $failure) {
+                self::assertSame(AiMeteringProblems::wireInsideTransaction()->errorCode, $failure->errorCode);
+            }
+            $interrupted = new RuntimeException('Interrupt the command after authorization.');
+            try {
+                $authority->runCommand($scope, $command, static fn () => throw $interrupted);
+                self::fail('An interrupted grant was not propagated.');
+            } catch (RuntimeException $failure) {
+                self::assertSame($interrupted, $failure);
+            }
+            self::assertSame([], $verify()->evidences);
+
+            $heads = $app['db']->connection('p71_maintenance')->table('entitlements.trf_authority_heads');
+            foreach (['blocked', 'stream_gap'] as $column) {
+                self::assertSame(1, (clone $heads)->where('head_kind', 'stream')->update([$column => true]));
+                try {
+                    $authority->runCommand($scope, $command, $deny);
+                    self::fail('A blocked or incomplete authority stream was accepted.');
+                } catch (WireError $failure) {
+                    self::assertSame('entitlement_unverifiable', $failure->errorCode);
+                } finally {
+                    (clone $heads)->where('head_kind', 'stream')->update([$column => false]);
+                }
+                self::assertSame([], $verify()->evidences);
+            }
+        } finally {
+            try {
+                $fixture->close();
+            } finally {
+                HandleExceptions::flushState($this);
+            }
+        }
+    }
+
+    public function test_preview_and_replayed_reserve_preserve_the_company_and_hold(): void
+    {
+        $this->withFundedReservation(function (Application $app, PostgresConnection $db, MeteringScope $scope, array $binding, MeteringResult $held): void {
+            $input = $this->reserveInput($binding['attempt_key']);
+            $preview = $app->make(PreviewBudgetAction::class)->execute($this->request($scope, 'preview', $input));
+            self::assertSame('200', $preview->data['reserved_credits_minor']);
+
+            $reserve = $app->make(ReserveCreditsAction::class);
+            $foreign = new MeteringScope($scope->account, (string) Str::uuid7(), $scope->incarnation);
+            try {
+                $reserve->execute($this->request($foreign, 'reserve', $input));
+                self::fail('A different company reused the original route.');
+            } catch (DomainProblem $failure) {
+                self::assertSame(AiMeteringProblems::exhausted()->errorCode, $failure->errorCode);
+            }
+            $replayed = $reserve->execute($this->request($scope, 'reserve', $input));
+            self::assertTrue($replayed->replayed);
+            self::assertEquals($held->data, $replayed->data);
+            self::assertSame(1, $db->table('entitlements.trf_reservations')->count());
+            self::assertSame('200', (string) $db->table('entitlements.trf_pool_balances')->value('held'));
+            self::assertSame(1, $db->table('entitlements.trf_commands')->where('command_kind', ReserveUsage::ACTION)->count());
+        });
+    }
+
     public function test_real_tariffler_dispatch_uses_the_attempt_key_and_replays(): void
     {
         $this->withFundedReservation(function (Application $app, PostgresConnection $db, MeteringScope $scope, array $binding, MeteringResult $reserve): void {
@@ -70,6 +294,39 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             $replay = $action->execute($request);
             self::assertTrue($replay->replayed);
             self::assertEquals(array_replace($fresh->data, ['replayed' => true]), $replay->data);
+            self::assertSame(1, $db->table('entitlements.trf_commands')->where('operation_key', $fresh->data['external_effect_key'])->count());
+            self::assertSame(1, $db->table('ai_metering.cllm_external_effect_intents')->where('effect_kind', 'dispatch')->count());
+        });
+    }
+
+    #[TestWith([false, 'release_reservation'])]
+    #[TestWith([true, 'release_no_effect'])]
+    public function test_release_replays_without_a_second_effect(bool $dispatched, string $kind): void
+    {
+        $this->withFundedReservation(function (Application $app, PostgresConnection $db, MeteringScope $scope, array $binding) use ($dispatched, $kind): void {
+            if ($dispatched) {
+                $dispatch = $app->make(AuthorizeDispatchAction::class)->execute($this->request($scope, 'dispatch', $binding));
+                self::assertTrue($dispatch->data['dispatch_authorized']);
+                $db->table('entitlements.trf_reservations')->where('id', $binding['reservation_id'])
+                    ->update(['lease_until' => CommandJournal::now($db)->modify('-1 second')]);
+                self::assertSame(1, $app->make(SweepReservationsAction::class)->execute());
+                self::assertSame(1, $db->table('ai_metering.cllm_policy_accounts')->value('open_unknown_count'));
+                $binding += [
+                    'dispatch_fence' => $dispatch->data['dispatch_fence'],
+                    'no_effect_evidence' => hash('sha256', 'p71-provider-confirmed-no-effect'),
+                ];
+            }
+            $request = $this->request($scope, 'release', $binding);
+            $action = $app->make(ReleaseCreditsAction::class);
+            $released = $action->execute($request);
+            self::assertSame('released', $released->data['state']);
+            self::assertFalse($released->replayed);
+            $replayed = $action->execute($request);
+            self::assertTrue($replayed->replayed);
+            self::assertEquals($released->data, $replayed->data);
+            self::assertSame('0', (string) $db->table('entitlements.trf_pool_balances')->value('held'));
+            self::assertSame(1, $db->table('entitlements.trf_commands')->where('command_kind', $kind)->count());
+            self::assertSame(0, $db->table('ai_metering.cllm_policy_accounts')->value('open_unknown_count'));
         });
     }
 
@@ -92,6 +349,17 @@ final class AiMeteringConcurrentReserveTest extends TestCase
 
             $captured = $action->execute($this->settlementRequest($scope, $dispatch, false), overdraft: false);
             self::assertSame('settled', $captured->data['state']);
+            self::assertSame('200', $captured->data['billable_credits_minor']);
+
+            $correction = $this->settlementRequest($scope, $dispatch, false, completion: 0);
+            $request = $this->request($scope, 'refund', $correction->input + ['predecessor_digest' => $captured->data['usage_digest']]);
+            $refund = $app->make(RefundCreditsAction::class);
+            $corrected = $refund->execute($request);
+            self::assertSame('100', $corrected->data['billable_credits_minor']);
+            self::assertNotSame($captured->data['usage_digest'], $corrected->data['usage_digest']);
+            self::assertTrue($refund->execute($request)->replayed);
+            self::assertSame(2, $db->table('entitlements.trf_usage_revisions')->count());
+            self::assertSame('100', (string) $db->table('entitlements.trf_pool_balances')->value('used'));
         });
     }
 
@@ -121,7 +389,7 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             $held = $db->table('entitlements.trf_pool_balances')->value('held');
             $reservations = $db->table('entitlements.trf_reservations')->where('id', $binding['reservation_id']);
             self::assertSame('dispatching', $reservations->value('state'));
-            $reservations->update(['lease_until' => CommandJournal::now($db)->modify('-1 second')]);
+            self::assertSame(1, (clone $reservations)->update(['lease_until' => CommandJournal::now($db)->modify('-1 second')]));
             $sweep = $app->make(SweepReservationsAction::class);
             self::assertSame(1, $sweep->execute());
             self::assertSame('pending_reconciliation', $reservations->value('state'));
@@ -162,9 +430,10 @@ final class AiMeteringConcurrentReserveTest extends TestCase
         require_once __DIR__.'/AiMeteringPostgresFixture.php';
         $fixture = new AiMeteringPostgresFixture();
         try {
-            [$app, $db] = $fixture->boot();
+            [$app] = $fixture->boot();
+            $db = $fixture->useWorkerConnection($app);
             $funding = $this->seedFunding($app, $db);
-            $key = $this->seedRateCard($app->make('db')->connection('control_plane'));
+            $key = $this->seedRateCard($app['db']->connection('p71_migrator'));
             $workers = [];
             try {
                 for ($number = 0; $number < 20; $number++) {
@@ -235,12 +504,19 @@ final class AiMeteringConcurrentReserveTest extends TestCase
                 slot: 'base:plan', fundingMode: FundingMode::Direct, includedBasis: $basis)),
             $evidence, slot: 'base:plan', fundingMode: FundingMode::Direct, includedBasis: $basis,
         );
-        self::assertSame(CommandResultCode::Succeeded, $assignment->resultCode);
+        self::assertNull($assignment->rejection);
+        self::assertNotNull($assignment->resultRef);
 
         $funding = $app->make(ConfigureFunding::class);
-        $definition = $app->make(AiCreditsMeterDefinition::class);
+        $definition = $app->make(Extensions::class)->handler(MeterDefinition::class, 'ai.credits');
+        self::assertInstanceOf(FlexCrmAiCreditsMeterDefinition::class, $definition);
+        $input = ConfigureFunding::meterInput('1', $definition);
+        self::assertSame([
+            'version' => '1', 'unit' => 'credit', 'scale' => 0, 'aggregation' => 'additive',
+            'dimension_schema' => '{}', 'handler_id' => 'ai_credits', 'handler_version' => '1.0',
+        ], $input);
         $meter = $funding->registerMeter(
-            $proof(ConfigureFunding::REGISTER_METER, 'ai.credits', 'p71-meter', ConfigureFunding::meterInput('1', $definition)),
+            $proof(ConfigureFunding::REGISTER_METER, 'ai.credits', 'p71-meter', $input),
             '1', $definition,
         );
         self::assertSame(CommandResultCode::Succeeded, $meter->resultCode);
@@ -278,7 +554,7 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             'incarnation' => 'p71', 'route_revision' => '1', 'recovery_generation' => bin2hex(random_bytes(16)), 'route_state' => 'active',
             'pooler_dsn_ref' => 'p71-test', 'direct_dsn_ref' => 'p71-test',
         ]);
-        $app['db']->connection('control_plane')->transaction(function (PostgresConnection $owner) use ($account, $company, $pool): void {
+        $app['db']->connection('p71_migrator')->transaction(function (PostgresConnection $owner) use ($account, $company, $pool): void {
             $owner->statement('SET LOCAL ROLE cp_owner');
             $owner->table('ai_metering.cp_ai_budget_routes')->insert([
                 'account_id' => $account->externalId, 'company_id' => $company, 'tariffler_pool_id' => $pool->resultRef,
@@ -310,17 +586,25 @@ final class AiMeteringConcurrentReserveTest extends TestCase
         return base64_encode(sodium_crypto_sign_publickey($keys));
     }
 
+    private function reserveInput(string $attempt): array
+    {
+        return [
+            'provider' => 'provider', 'model' => 'model', 'prompt_tokens' => 1, 'max_output_tokens' => 1,
+            'max_credits_per_run' => '10000', 'attempt_key' => $attempt,
+        ];
+    }
+
     private function request(MeteringScope $scope, string $key, array $input): MeteringRequest
     {
         return new MeteringRequest($scope, hash('sha256', json_encode($input, JSON_THROW_ON_ERROR)),
             WireDeadlineBudget::start(5_000), $input, 'p71-'.$key);
     }
 
-    private function settlementRequest(MeteringScope $scope, MeteringResult $dispatch, bool $overdraft): MeteringRequest
+    private function settlementRequest(MeteringScope $scope, MeteringResult $dispatch, bool $overdraft, int $completion = 1): MeteringRequest
     {
         $receipt = (object) [
             'physical_call_id' => 'p71-provider-call', 'dispatch_fence' => $dispatch->data['dispatch_fence'],
-            'prompt_tokens' => 1, 'completion_tokens' => 1, 'reasoning_tokens' => 0, 'overdraft' => $overdraft,
+            'prompt_tokens' => 1, 'completion_tokens' => $completion, 'reasoning_tokens' => 0, 'overdraft' => $overdraft,
         ];
         $canonical = (new JcsCanonicalizer())->canonicalize(json_encode($receipt, JSON_THROW_ON_ERROR), true);
 
@@ -336,9 +620,10 @@ final class AiMeteringConcurrentReserveTest extends TestCase
         require_once __DIR__.'/AiMeteringPostgresFixture.php';
         $fixture = new AiMeteringPostgresFixture();
         try {
-            [$app, $db] = $fixture->boot();
+            [$app] = $fixture->boot();
+            $db = $fixture->useWorkerConnection($app);
             $funding = $this->seedFunding($app, $db);
-            $key = $this->seedRateCard($app->make('db')->connection('control_plane'));
+            $key = $this->seedRateCard($app['db']->connection('p71_migrator'));
             $app['config']->set([
                 'controllm.meter_id' => $funding['meter'],
                 'controllm.rate_card_keys' => ['p71-key' => $key],
@@ -347,10 +632,7 @@ final class AiMeteringConcurrentReserveTest extends TestCase
             ]);
             $scope = new MeteringScope($funding['account'], $funding['company'], 'p71');
             $attempt = strtoupper((string) Str::uuid7());
-            $reserve = $app->make(ReserveCreditsAction::class)->execute($this->request($scope, 'reserve', [
-                'provider' => 'provider', 'model' => 'model', 'prompt_tokens' => 1, 'max_output_tokens' => 1,
-                'max_credits_per_run' => '10000', 'attempt_key' => $attempt,
-            ]));
+            $reserve = $app->make(ReserveCreditsAction::class)->execute($this->request($scope, 'reserve', $this->reserveInput($attempt)));
             self::assertArrayHasKey('reservation_id', $reserve->data);
             $test($app, $db, $scope, ['attempt_key' => $attempt, 'reservation_id' => $reserve->data['reservation_id']], $reserve);
         } finally {

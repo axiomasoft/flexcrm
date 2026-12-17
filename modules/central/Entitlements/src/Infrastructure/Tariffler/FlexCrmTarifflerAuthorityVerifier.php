@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
+use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Database\DatabaseManager;
-use Illuminate\Database\PostgresConnection;
 use RuntimeException;
 use Tariffler\Core\Access\AuthorityHeads;
 use Tariffler\Core\Contracts\AuthorityVerifier;
@@ -28,7 +27,7 @@ final readonly class FlexCrmTarifflerAuthorityVerifier implements AuthorityVerif
     public const string CONNECTION_NAME = 'control_plane';
 
     public function __construct(
-        private DatabaseManager $database,
+        private CentralDatabase $database,
         private AuthorityContext $context,
         private Repository $config,
     ) {}
@@ -52,7 +51,10 @@ final readonly class FlexCrmTarifflerAuthorityVerifier implements AuthorityVerif
             return $unavailable;
         }
 
-        $db = $this->verifiedControlPlaneConnection();
+        if ($this->config->get('tariffler.connection') !== self::CONNECTION_NAME) {
+            throw new RuntimeException('Tariffler must use the control_plane connection.');
+        }
+        $db = $this->database->verifiedControlPlane();
         $now = CommandJournal::now($db);
         $maxStaleness = max(1, (int) $this->config->get('tariffler.authority.max_staleness_seconds', 60));
         $expiry = min($grant->expiresAt, $grant->checkedAt->modify(sprintf('+%d seconds', $maxStaleness)));
@@ -88,38 +90,18 @@ final readonly class FlexCrmTarifflerAuthorityVerifier implements AuthorityVerif
         }
 
         $evidence = new AuthorityEvidence(
-            authority: $authority,
-            stream: $stream,
-            subject: $subject,
-            epoch: $grant->authorityEpoch,
-            observedThrough: $grant->sourceSequence,
+            authorityRef: $authority,
+            streamScopeRef: $stream,
+            subjectScopeRef: $subject,
+            expectedEpoch: $grant->authorityEpoch,
+            minimumSourceSeq: $grant->sourceSequence,
             checkedAt: $grant->checkedAt,
-            expiresAt: $expiry,
-            action: $action,
+            validUntil: $expiry,
+            scope: $action,
             outcome: $blocked ? EvidenceOutcome::Deny : EvidenceOutcome::Allow,
             digest: $grant->digest,
         );
 
         return new AuthorityProof($action, $query->actor, $query->beneficiary, $query->serviceContext, $operationKey, [$evidence]);
-    }
-
-    private function verifiedControlPlaneConnection(): PostgresConnection
-    {
-        $configured = $this->config->get('tariffler.connection', self::CONNECTION_NAME);
-        $connectionName = is_string($configured) && $configured !== '' ? $configured : self::CONNECTION_NAME;
-        if ($connectionName !== self::CONNECTION_NAME) {
-            throw new RuntimeException(sprintf(
-                'Tariffler must use connection "%s", got "%s".',
-                self::CONNECTION_NAME,
-                $connectionName,
-            ));
-        }
-
-        $db = $this->database->connection($connectionName);
-        if (!$db instanceof PostgresConnection) {
-            throw new RuntimeException('Tariffler authority verifier requires a PostgreSQL control_plane connection.');
-        }
-
-        return $db;
     }
 }
