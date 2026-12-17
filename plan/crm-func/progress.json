@@ -38,13 +38,17 @@
     "sha256": "046a6fbeec22279d3022e26037f65eef0c7e882c36aeda0040965ce80f237fd2"
   },
   "F1.1": {
-    "state": "active",
+    "state": "accepted",
     "base": "eab66e05d3664a10f88c4a7ab42c7c27ae19f6bb",
-    "note": "Единый раунд /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/coordinator/review-wave3a.md. Исправить обрезку «Ещё разделы» при 390 px и дождаться содержимого на product.",
+    "commit": "3e146d85bfcf89e6f71312ea5e35b905dd32bd1a",
     "review_group": [
       "F1.1",
       "F1.8"
-    ]
+    ],
+    "review": "Единый раунд F1.1/F1.8 пройден. Исправлен доступ к мобильному меню и подтверждён выход product из ожидания по HTTP. Повтор local/product и откат прошли.",
+    "revision": "3e146d85bfcf89e6f71312ea5e35b905dd32bd1a",
+    "receipt": "wave3.vd8nll4j/F1.1.json",
+    "sha256": "2b6ca044e944a032a35be5f24167fe73742c3811cae1bd1f4074ae0b27d2210f"
   },
   "F1.5": {
     "state": "blocked",
@@ -53,14 +57,17 @@
     "note": "Штатный pnpm test требует обновить tests/Arch/__snapshots__/client-surface.snapshot.txt для новых экспортов Vue. Путь отсутствует в §2. Патч из 10 добавлений и изолированный повтор в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.5. Для продолжения нужно согласование границы, затем §6 на ветке владельца."
   },
   "F1.8": {
-    "state": "active",
+    "state": "accepted",
     "base": "979c842b43953aa7e1d8e5839bb7fd24c3fda907",
-    "branch": "crm-func/F1.8",
-    "note": "Единый раунд /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/coordinator/review-wave3a.md. Исправить форму checkpoint, асинхронный отказ проектора и проверить rollback регистрации.",
+    "commit": "9e6a8f13c6ab0531421671b00c4010f94348740a",
     "review_group": [
       "F1.1",
       "F1.8"
-    ]
+    ],
+    "review": "Единый раунд F1.1/F1.8 пройден. Повтор проверок формата, асинхронного отказа и отката успешен. Сверены git, OCI SBOM и SLSA.",
+    "revision": "9e6a8f13c6ab0531421671b00c4010f94348740a",
+    "receipt": "wave3.vd8nll4j/F1.8.json",
+    "sha256": "dbb0c1b2fadb054011424a8ccd2064dbcae7e05cd039484c04c49ba2242a2bf7"
   },
   "F1.11": {
     "state": "blocked",
@@ -74,12 +81,15 @@
     "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
   },
   "F7.8": {
-    "state": "active",
+    "state": "accepted",
     "base": "ac7044d4cdcc866d4e66193e8e21aa86983a30df",
-    "branch": "crm-func/F7.8",
-    "note": "Контракты, анализ CI и PostgreSQL 19 прошли, измерены эффект исходного кода, отрицательные случаи и откат. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F7.8. Назначен единый раунд ревью.",
+    "commit": "fbe526cb5eb46fcc42f6db0af2f42aa4c5253f20",
     "review_group": [
       "F7.8"
-    ]
+    ],
+    "review": "Единый раунд F7.8 пройден. Подтверждены расчёт состава, отказ до записи, прежние квитанции, CI владельца и опубликованная совместимая ветка.",
+    "revision": "fbe526cb5eb46fcc42f6db0af2f42aa4c5253f20",
+    "receipt": "wave3.vd8nll4j/F7.8.json",
+    "sha256": "5e262f45a76733fc24e4615a342574d70aa851a28ffd8d7b16a739aafbbc887d"
   }
 }
