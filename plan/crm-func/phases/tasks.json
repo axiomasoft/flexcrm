@@ -3035,6 +3035,10 @@
     "writeSet": [
       {
         "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/OrgStructureBindings.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/crm/Access/src/Infrastructure/Wire/AccessWireEndpoint.php"
       },
       {
@@ -5290,6 +5294,30 @@
       "markNotificationsRead"
     ],
     "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001062_verify_notification_dispatch_v1.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/providers.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/messenger/wire.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/feed/wire.json"
+      },
       {
         "mode": "EDIT",
         "path": "modules/messenger/Notifications/src/Presentation/Wire/NotificationDispatchWireController.php"
