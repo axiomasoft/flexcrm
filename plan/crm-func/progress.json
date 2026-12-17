@@ -295,12 +295,16 @@
     "state": "active",
     "base": "e6499eff3a8bb3cd2c963dd92f85f042fe9423d6",
     "branch": "crm-func/F1.4",
-    "note": "Перед реализацией Astra medium согласовал 19 путей, reuse canonical writer, real actor/subject FLS, idempotency digest, last-admin race. Минимальный runner и архитектура /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.4/handoff.md и architecture.md."
+    "note": "Ревью в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.4/review.md. Отказ replay и legacy при скрытом субъекте, RLS конкурентной заморозки исправляются с действующими owner lock. Astra medium утвердил порядок 0 → 6101 → user/owner и проверку прогноза по реальному назначению. Далее inspector и точная приёмка.",
+    "review_group": [
+      "F1.4"
+    ]
   },
   "F1.25": {
     "state": "active",
     "base": "1906d46bd554f9035093656abc2a29affa5863d9",
-    "branch": "crm-func/F1.25"
+    "branch": "crm-func/F1.25",
+    "note": "Astra medium утвердил снимок пяти полей в текущей add migration, claim и очистка в TX подтверждения. Живой N−1 pending с изменением профиля воспроизведён и исправлен, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.25/native-dc69b8.log. Далее ревью и точный SHA."
   },
   "F1.26": {
     "state": "active",
