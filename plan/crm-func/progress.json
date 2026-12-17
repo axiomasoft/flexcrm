@@ -224,5 +224,11 @@
     "revision": "9fcb6b3bb39d51c96b084206ac2830e5563cdcde",
     "receipt": "phase01-next.QdZDULzB/F1.9.json",
     "sha256": "b85f5846dda4b51728f331c6a5879f6c8713223444da61244e0498f166439dfb"
+  },
+  "F1.3": {
+    "state": "active",
+    "base": "1232f511cdd5ae8b1b9939cdb85e85341bb780fc",
+    "branch": "crm-func/F1.3",
+    "note": "После F1.9. Начать с живого дерева и действующего маршрута назначения. Адресно DepartmentChangePreviewTest на штатном feature-apps, браузер и полномочия. Общий feature-apps на итоговом SHA фазы. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.3."
   }
 }

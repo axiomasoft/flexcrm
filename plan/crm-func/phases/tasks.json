@@ -476,6 +476,14 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Organization/src/Application/DepartmentTreeService.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/httpClient.ts"
       }
     ],
     "repo": "flexcrm",
