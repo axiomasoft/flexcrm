@@ -274,12 +274,15 @@
     ]
   },
   "F1.24": {
-    "state": "active",
+    "state": "accepted",
     "base": "b9c90e24c65d1dd1aeb3e463d3b8da9aa8f19f66",
-    "branch": "crm-func/F1.24",
-    "note": "PG19 native proof 55P03/42501 в двух направлениях. Astra согласовал exact исключение одной public lock-only routine в двух проверках, 6 разрешённых путей. Новый release_tag для уже синхронизированного target. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.24/native.log.",
+    "commit": "21a299bed3269244f05dc8c1c40d3542fdea9644",
     "review_group": [
       "F1.24"
-    ]
+    ],
+    "review": "Один раунд Astra high, однородная исходная схема. PG19 exact 14/700, пропусков нет, прежний reader и две проверки V3. Подписанный новый шаблон, no-pending worker на текущем v1, 105/105 записей журнала и OID сохранены, 55P03/42501 и rollback DDL доказаны. Общий digest смешанной группы v1/v2 не квалифицировался из-за ранее различающихся имён объектов Feed.",
+    "revision": "21a299bed3269244f05dc8c1c40d3542fdea9644",
+    "receipt": "phase01-next.QdZDULzB/F1.24.json",
+    "sha256": "a17dc94be7fe620b3cc21583d302bf45d7b2ea3f6059ad1dad6452e6986eff67"
   }
 }
