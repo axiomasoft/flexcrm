@@ -2666,6 +2666,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/AccessModuleManifest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/crm/Access/src/Infrastructure/AzGuard/PreResolvedOrgScopeCompiler.php"
       },
       {
