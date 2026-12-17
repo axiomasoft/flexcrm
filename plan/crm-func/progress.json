@@ -196,13 +196,16 @@
     "note": "Точный кандидат 2ca95333 на текущей PG19 схеме не находит 11 колонок, первый отказ 42703 rank. Прежние ошибки AiMetering подтверждены на базе. Снять блокировку после принятой F1.20 и адресной квалификации, не менять рабочий pin. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.19/REPORT.md и rerun.sh, source в f119."
   },
   "F1.20": {
-    "state": "active",
+    "state": "accepted",
     "base": "403c264ace6ec53e100a59a3ca74bee082302c42",
-    "branch": "crm-func/F1.20",
-    "note": "Astra одобрил узкий host DDL, exact_leaf с одним пулом и проверку совместимости с записью 6ced и чтением 2ca. Доказательство F1.19/schema-review.md, /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.20.",
+    "commit": "573227f2710b73aa55787782777788b776cd8d06",
     "review_group": [
       "F1.20"
-    ]
+    ],
+    "review": "Одно ревью Astra без блокирующих замечаний. На PG19 обе поставки, смешанная запись и чтение, 22 теста и 444 утверждения, каталоги fresh/N−1, миграции AiMetering и S21. Семь прежних отказов AiMetering подтверждены и сохранены отдельно с exit 2.",
+    "revision": "573227f2710b73aa55787782777788b776cd8d06",
+    "receipt": "phase01-next.QdZDULzB/F1.20.json",
+    "sha256": "97368d0506988e8e9104a4fe06816d6b56888eac6a15bdb5dd126ff273dd22e4"
   },
   "F1.9": {
     "state": "active",
