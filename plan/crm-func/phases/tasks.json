@@ -1675,6 +1675,59 @@
     "steps": 3
   },
   {
+    "id": "F1.20",
+    "title": "Расширить схему финансирования Tariffler в Central",
+    "phase": 1,
+    "after": [
+      "F1.18",
+      "F1.13",
+      "F1.11"
+    ],
+    "source": [
+      "A1"
+    ],
+    "file": "phases/phase-01-foundation/F1.20.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Central Entitlements",
+    "baseline": "Функция выбора цепочки Tariffler на штатной схеме Central PG19 возвращает 42703 из-за отсутствующего rank.",
+    "migrationSources": [
+      "apps/central/database/migrations/2026_01_01_000010_create_control_plane_entitlements_tariffler_tables.php"
+    ],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "apps/central/database/migrations/2026_12_17_000001_expand_entitlements_tariffler_funding_contract.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/central/tests/Feature/Entitlements/TarifflerFundingCompatibilityTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ControlPlaneDdlAndS3AnchorTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/tests/Integration/AiMeteringPostgresFixture.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S06-acceptance.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
+    "steps": 3
+  },
+  {
     "id": "F1.19",
     "title": "Квалифицировать кандидат Tariffler для Central",
     "phase": 1,
