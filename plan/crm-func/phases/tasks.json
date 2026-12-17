@@ -1568,6 +1568,14 @@
       {
         "mode": "EDIT",
         "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerStorageGaugeRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/PostgresSnapshotRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerEntitlementReader.php"
       }
     ],
     "repo": "flexcrm",
