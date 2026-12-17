@@ -136,9 +136,15 @@
     "sha256": "c29a34b5d1bfc984bcf2ecdddf36cb0a25c0cd083addb4ffc5cf79cd37f89ba9"
   },
   "F1.17": {
-    "state": "active",
+    "state": "accepted",
     "base": "576369011f236e679800f67082ee49033681d432",
-    "branch": "crm-func/F1.17",
-    "note": "База F1.16 принята. Доказанные отказы активации и компенсации см. F1.16 и technical-decisions."
+    "commit": "a7511e302cb35cdbd5c5181ce05b6f63528c07fb",
+    "review_group": [
+      "F1.17"
+    ],
+    "review": "Единый раунд пройден. Активация, компенсация, watchdog и guards прошли. Сырой Central и прежние отказы сохранены, новых нет.",
+    "revision": "a7511e302cb35cdbd5c5181ce05b6f63528c07fb",
+    "receipt": "wave3.vd8nll4j/F1.17.json",
+    "sha256": "ceea0ea6a97e893f63d6b0cf0a1a28218822b96ce7cb0d43751cb6861db6614b"
   }
 }
