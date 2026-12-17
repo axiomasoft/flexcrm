@@ -1,6 +1,6 @@
 # Исполняемые карточки
 
-В 11 фазах 68 задачи. [Волны и общие файлы](DAG.md) · [Данные для планировщика](tasks.json) · [Допуск к старту](../READINESS.md).
+В 11 фазах 75 задач. [Волны и общие файлы](DAG.md) · [Данные для планировщика](tasks.json) · [Допуск к старту](../READINESS.md).
 
 ## [00 · Проверка работающей основы](phase-00-baseline/PHASE.md)
 
@@ -34,6 +34,7 @@
 | [F1.14](../phases/phase-01-foundation/F1.14.md) | Согласовать регистрацию Tariffler с контуром Central | [F0.2](../phases/phase-00-baseline/F0.2.md) |
 | [F1.11](../phases/phase-01-foundation/F1.11.md) | Изолировать очередь новых операций CRM | [F0.2](../phases/phase-00-baseline/F0.2.md), [F1.17](../phases/phase-01-foundation/F1.17.md) |
 | [F1.12](../phases/phase-01-foundation/F1.12.md) | Сверить рабочее пространство компании во всех ячейках | [F1.4](../phases/phase-01-foundation/F1.4.md), [F0.2](../phases/phase-00-baseline/F0.2.md) |
+| [F1.24](phase-01-foundation/F1.24.md) | Удержать проверенную привязку при обновлении прав | [F1.11](phase-01-foundation/F1.11.md), [F1.20](phase-01-foundation/F1.20.md) |
 
 ## [02 · Чаты, проекты и задачи](phase-02-collaboration/PHASE.md)
 

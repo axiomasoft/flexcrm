@@ -1795,6 +1795,62 @@
     "steps": 3
   },
   {
+    "id": "F1.24",
+    "title": "Удержать проверенную привязку при обновлении прав",
+    "phase": 1,
+    "after": [
+      "F1.11",
+      "F1.20"
+    ],
+    "source": [
+      "A3"
+    ],
+    "file": "phases/phase-01-foundation/F1.24.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Контур Central Provisioning",
+    "baseline": "Маркер доступен maintenance для SELECT. Нужна блокировка на том же PDO без выдачи прав записи.",
+    "migrationSources": [],
+    "ddl": [
+      "public.hold_tenant_binding_v1()"
+    ],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/Provisioning/GrantsApplier.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/db-verify/src/CatalogVerifier.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/FleetMigrationCanaryTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/GoldenTemplateAndRolesTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "examples/db/README.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": [
+      [],
+      [],
+      []
+    ],
+    "steps": 3
+  },
+  {
     "id": "F1.3",
     "title": "Показать дерево компании и последствия перевода",
     "phase": 1,
