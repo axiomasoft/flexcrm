@@ -1038,6 +1038,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Chatom/FlexCrmMessengerPlugin.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "apps/files/tests/Support/WorkspaceOwnerProbe.php"
       },
       {
@@ -1691,7 +1695,15 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Application/Ports/OrgInvitationRepository.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/crm/Organization/src/Infrastructure/Repositories/PgOrgMemberRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Application/Ports/OrgMemberRepository.php"
       },
       {
         "mode": "CREATE",
