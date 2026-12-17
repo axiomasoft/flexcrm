@@ -1491,6 +1491,10 @@
       {
         "mode": "EDIT",
         "path": "apps/files/tests/Contract/ZeroAgplLicenseAuditTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/GoldenTemplateAndRolesTest.php"
       }
     ],
     "repo": "flexcrm",
