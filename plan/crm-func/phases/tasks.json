@@ -697,6 +697,14 @@
       {
         "mode": "EDIT",
         "path": "tests/Arch/__snapshots__/client-surface.snapshot.txt"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/core/js/core/optimistic.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/core/js/core/__tests__/optimistic.test.ts"
       }
     ],
     "repo": "chatom",
