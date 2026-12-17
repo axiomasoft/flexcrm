@@ -53,13 +53,15 @@ def load_plan():
                 executor["reasoning_effort"] in ("medium", "high", "xhigh"),
                 f"{key}: проверьте назначение исполнителя")
         task["wave"] = waves[key]
-        task["merge_after"] = set()
+        task["merge_after"] = set(task.get("integrationAfter", []))
+        require(task["merge_after"] <= tasks.keys() - {key}, f"{key}: неизвестный вход интеграции")
         for item in task["writeSet"]:
             path = (task["repo"], item["path"])
             if path in previous:
                 task["merge_after"].add(previous[path])
             previous[path] = key
         ordered[key] = task
+    tuple(TopologicalSorter({key: set(task["after"]) | task["merge_after"] for key, task in ordered.items()}).static_order())
     return ordered
 
 

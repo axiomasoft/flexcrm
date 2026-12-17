@@ -1,6 +1,6 @@
 # Исполняемые карточки
 
-В 11 фазах 77 задач. [Волны и общие файлы](DAG.md) · [Данные для планировщика](tasks.json) · [Допуск к старту](../READINESS.md).
+В 11 фазах 78 задач. [Волны и общие файлы](DAG.md) · [Данные для планировщика](tasks.json) · [Допуск к старту](../READINESS.md).
 
 ## [00 · Проверка работающей основы](phase-00-baseline/PHASE.md)
 
@@ -42,6 +42,7 @@
 
 | Карточка | Результат | После |
 |---|---|---|
+| [F2.6](phase-02-collaboration/F2.6.md) | Допустить подписанную сессию к Messenger | [F1.12](phase-01-foundation/F1.12.md), [F1.26](phase-01-foundation/F1.26.md) |
 | [F2.1](../phases/phase-02-collaboration/F2.1.md) | Открыть один Chatom во всех контекстах | [F1.4](../phases/phase-01-foundation/F1.4.md), [F1.7](../phases/phase-01-foundation/F1.7.md), [F1.9](../phases/phase-01-foundation/F1.9.md), [F1.12](../phases/phase-01-foundation/F1.12.md) |
 | [F2.2](../phases/phase-02-collaboration/F2.2.md) | Связать проект и его рабочие области | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F5.8](../phases/phase-05-views/F5.8.md) |
 | [F2.3](../phases/phase-02-collaboration/F2.3.md) | Создать поручение из конкретного сообщения | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |

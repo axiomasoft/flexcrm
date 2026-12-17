@@ -2902,6 +2902,89 @@
     "steps": 4
   },
   {
+    "id": "F2.6",
+    "title": "Допустить подписанную сессию к Messenger",
+    "phase": 2,
+    "after": [
+      "F1.12",
+      "F1.26"
+    ],
+    "source": [
+      "A2",
+      "A3"
+    ],
+    "file": "phases/phase-02-collaboration/F2.6.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
+    "owner": "Контуры CRM и Messenger",
+    "baseline": "Messenger требует доверенный MessengerAccess. Штатный Bearer пока не формирует его до выбора tenant.",
+    "migrationSources": [
+      "apps/crm/database/migrations/2026_12_18_001013_verify_files_drive_read_v1.php"
+    ],
+    "ddl": [
+      "access.verify_messenger_admission_v1"
+    ],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/TenantRuntimeServiceProvider.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerTenantBoundaryServiceProvider.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/bootstrap/MessengerAdmissionProof.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgMessengerTransaction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001060_verify_messenger_admission_v1.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "examples/contracts/interapp.json",
+    "reference": "specs/SCOPE.md",
+    "stepOperations": [
+      [],
+      [],
+      []
+    ],
+    "steps": 3
+  },
+  {
     "id": "F2.1",
     "title": "Открыть один Chatom во всех контекстах",
     "phase": 2,
@@ -2910,6 +2993,9 @@
       "F1.7",
       "F1.9",
       "F1.12"
+    ],
+    "integrationAfter": [
+      "F2.6"
     ],
     "source": [
       "B1"
@@ -5155,6 +5241,9 @@
       "F1.7",
       "F1.9"
     ],
+    "integrationAfter": [
+      "F2.6"
+    ],
     "source": [
       "B3"
     ],
@@ -7258,6 +7347,9 @@
       "F5.7",
       "F1.7"
     ],
+    "integrationAfter": [
+      "F2.6"
+    ],
     "source": [
       "B5"
     ],
@@ -7279,6 +7371,22 @@
     "ddl": [],
     "operations": [],
     "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001061_verify_feed_surface_read_v1.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/Postgres/PostgresDefinerBootstrapper.php"
+      },
       {
         "mode": "EDIT",
         "path": "architecture/manifests/private-packages.json"
