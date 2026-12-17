@@ -214,12 +214,15 @@
     "sha256": "97368d0506988e8e9104a4fe06816d6b56888eac6a15bdb5dd126ff273dd22e4"
   },
   "F1.9": {
-    "state": "active",
+    "state": "accepted",
     "base": "44c667568007972e2e7b590ec3e8d9754610aab1",
-    "branch": "crm-func/F1.9",
-    "note": "Одно ревью выявило закрытие канала при смене роли, отмену logout и несогласованную гидратацию после switchAccount. Astra согласовал минимальные исправления и адресные проверки реального API. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.9/review.md.",
+    "commit": "9fcb6b3bb39d51c96b084206ac2830e5563cdcde",
     "review_group": [
       "F1.9"
-    ]
+    ],
+    "review": "Одно ревью, исправлены lifecycle канала, выход из сессии и гидратация аккаунта. 23 адресных теста и 30 S06 проверок без пропусков. Local и product API, поздний ответ, replay K, 409 и rollback подтверждены. Product API проверялся в изолированном HTTP профиле с правилами compose.prod; TLS и боевой корневой upstream вне прогона.",
+    "revision": "9fcb6b3bb39d51c96b084206ac2830e5563cdcde",
+    "receipt": "phase01-next.QdZDULzB/F1.9.json",
+    "sha256": "b85f5846dda4b51728f331c6a5879f6c8713223444da61244e0498f166439dfb"
   }
 }
