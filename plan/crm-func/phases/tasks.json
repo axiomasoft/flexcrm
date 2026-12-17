@@ -1464,6 +1464,84 @@
     "steps": 3
   },
   {
+    "id": "F1.26",
+    "title": "Допустить подписанную сессию к чтению дисков Files",
+    "phase": 1,
+    "after": [
+      "F1.9",
+      "F1.3"
+    ],
+    "source": [
+      "A3"
+    ],
+    "file": "phases/phase-01-foundation/F1.26.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Контур Files",
+    "baseline": "Files отказывает штатной SPA-сессии до выбора контекста. CRM уже владеет проверкой сессии, роли и компании.",
+    "migrationSources": [
+      "apps/crm/database/migrations/2026_12_18_001012_create_org_rest_wire_commands.php"
+    ],
+    "ddl": [
+      "access.verify_files_drive_read_v1"
+    ],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/ContextBoundaryServiceProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/TenantRuntimeServiceProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/app/Tenancy/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/files/bootstrap/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/files/bootstrap/FilesDrivePrincipal.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/files/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001013_verify_files_drive_read_v1.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "examples/contracts/interapp.json",
+    "reference": "specs/SCOPE.md",
+    "stepOperations": [
+      [],
+      [],
+      []
+    ],
+    "steps": 3
+  },
+  {
     "id": "F1.10",
     "title": "Пригласить сотрудника и завершить доступ в компании",
     "phase": 1,
@@ -2541,7 +2619,8 @@
     "phase": 1,
     "after": [
       "F1.4",
-      "F0.2"
+      "F0.2",
+      "F1.26"
     ],
     "source": [
       "A3"
@@ -2675,6 +2754,10 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Access/src/Application/Services/ExportEpochFencedCursor.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/api/v1/files/drives.openapi.yaml"
       }
     ],
     "repo": "flexcrm",
