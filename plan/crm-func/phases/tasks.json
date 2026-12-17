@@ -525,6 +525,10 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Access/src/Application/Services/RoleMutationCoordinator.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/AzGuard/FlexCrmAccessContext.php"
       }
     ],
     "repo": "flexcrm",
