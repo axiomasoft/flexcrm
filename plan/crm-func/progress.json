@@ -239,5 +239,17 @@
     "base": "99ffaaf71161d383c9203a03a770c26058680931",
     "branch": "crm-func/F1.21",
     "note": "Astra согласовал проекцию штатных owner policy без подмены scope. Сначала живой маршрут Projects и snapshot/fence; отдельные доказанные роли, no hidden count. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.21."
+  },
+  "F1.22": {
+    "state": "accepted",
+    "base": "979bc12eb51358c93bbf49f983fe4c0e390f6824",
+    "commit": "dfb79b4774005bb4ab008f695de0258db7ef5d7e",
+    "review_group": [
+      "F1.22"
+    ],
+    "review": "Единственное ревью без замечаний. Под настоящим cp_runtime lock проходит и конфликт NOWAIT 55P03; изменение строк и TRUNCATE отклоняются. 7 тестов и 177 утверждений вместе с каталогом, ноль пропусков. Fresh/upgrade и N−1/rollback совпали.",
+    "revision": "dfb79b4774005bb4ab008f695de0258db7ef5d7e",
+    "receipt": "phase01-next.QdZDULzB/F1.22.json",
+    "sha256": "0510f32511780a57f4815d019580ebcc2bbe014e831b8514f360d980068e63a3"
   }
 }
