@@ -23,9 +23,13 @@ final readonly class TariffGatedActionAuthorizer implements ActionAuthorizer
 
     public function decide(ActionRequest $request): AuthorizationDecision
     {
-        if ($request->action !== 'sockit.events.deliver') {
+        if ($request->action !== 'sockit.events.deliver' || $this->actors->reading()) {
             try {
-                $this->entitlements->requireFeature($this->actors->access(), 'soc.feed.enabled');
+                $access = $this->actors->access();
+                if ($this->actors->reading() && $request->actor->generation !== $access->scope->activeRoleId) {
+                    return AuthorizationDecision::deny('role_mismatch');
+                }
+                $this->entitlements->requireFeature($access, 'soc.feed.enabled');
             } catch (\RuntimeException) {
                 return AuthorizationDecision::deny('tariff_feature_disabled');
             }

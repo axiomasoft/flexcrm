@@ -959,7 +959,7 @@
       "local_path": "~/projects/packages/sockit",
       "url": "https://github.com/axiomasoft/sockit.git",
       "base_sha": "cdfc50ddf2e0547fda5e6396334698cb5532c9ec",
-      "commit": "893e143b083d26498cf36f423b24bb46efcf0028",
+      "commit": "64f334d9444249e194c3ebeebf89d0a3d4f0aa96",
       "token_env": "SOCKIT_TOKEN",
       "consumers": [
         "feed"
@@ -1018,8 +1018,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "1ae041a511f4ec9711b28942084507088c9ade70",
-      "branch": "main",
+      "tree_sha256": "a92d54a431f7117688351b1d98c4929a0f88bd0f",
+      "branch": "crm-func/F5.7",
       "worktree_clean": true
     },
     {

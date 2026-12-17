@@ -23,6 +23,16 @@ final readonly class SocKitActionAuthorizer implements ActionAuthorizer
     {
         $denied = AuthorizationDecision::deny('unverified feed action');
         try {
+            if ($this->actors->reading() || $request->action === 'sockit.surfaces.get') {
+                if ($request->action !== 'sockit.surfaces.get' || $request->resource !== null || $request->author !== null
+                    || !$this->actors->canReadSurface($request->actor, $request->surface)
+                    || !$this->audience->admit($request->actor, $request->surface)->canRead()) {
+                    return $denied;
+                }
+                $this->entitlements->requireFeature($this->actors->access(), 'soc.feed.enabled');
+
+                return AuthorizationDecision::allow('verified company surface reader');
+            }
             if ($request->action === 'sockit.events.deliver') {
                 if ($request->actor->provenance !== ContextProvenance::Worker || $request->actor->actor === null) {
                     return $denied;

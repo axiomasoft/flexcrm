@@ -22,6 +22,8 @@ use SocKit\Surfaces\Data\SurfaceRef;
 
 final readonly class SocKitActor implements ActorContextResolver
 {
+    public const string READER = 'feed.sockit.verified_reader';
+
     public function __construct(
         private Container $container,
         private DatabaseManager $database,
@@ -31,10 +33,25 @@ final readonly class SocKitActor implements ActorContextResolver
 
     public function current(): ActorContext
     {
-        try {
+        if ($this->reading()) {
             $access = $this->access();
-        } catch (UnresolvedActorException) {
-            return $this->worker();
+            if ($this->database->connection('pgsql')->getConfig('username') === 'feed_worker') {
+                return new ActorContext(
+                    new ActorRef('service', 'feed-surface-reader'),
+                    ActorKind::Service,
+                    new InstallationRef($access->accountId()),
+                    AgeBand::Unknown,
+                    ContextProvenance::Worker,
+                    onBehalfOf: new ActorRef('user', $access->actorId()),
+                    generation: (string) $access->scope->activeRoleId,
+                );
+            }
+        } else {
+            try {
+                $access = $this->access();
+            } catch (UnresolvedActorException) {
+                return $this->worker();
+            }
         }
 
         return new ActorContext(
@@ -49,8 +66,12 @@ final readonly class SocKitActor implements ActorContextResolver
 
     public function reResolve(ActorRef $actor, ContextProvenance $provenance): ActorContext
     {
-        if ($provenance === ContextProvenance::Http && ($current = $this->current())->sameActor($actor)) {
-            return $current;
+        if ($this->reading() || $provenance === ContextProvenance::Http) {
+            $current = $this->current();
+            if ($current->provenance === $provenance && $current->sameActor($actor)) {
+                return $current;
+            }
+            throw new UnresolvedActorException('SocKit principal does not match the verified scope.');
         }
 
         if ($provenance === ContextProvenance::Worker && $actor->equals(new ActorRef('service', 'comms-social'))) {
@@ -91,8 +112,38 @@ final readonly class SocKitActor implements ActorContextResolver
         }
     }
 
+    public function reading(): bool
+    {
+        return $this->container->bound(self::READER);
+    }
+
+    public function canReadSurface(ActorContext $actor, SurfaceRef $surface): bool
+    {
+        return $this->reading()
+            && $surface->panel->value === FeedPanelProvider::ID
+            && $surface->kind->value === 'flexcrm.company-feed'
+            && $surface->host->type === 'company'
+            && $surface->host->value === $this->access()->companyId()
+            && $actor == $this->current();
+    }
+
+    /** @return array{FeedAccess, array<string, mixed>} */
+    public function reader(bool $refresh = false): array
+    {
+        $reader = $this->reading() ? $this->container->make(self::READER) : null;
+        $verified = $reader instanceof \Closure ? $reader($refresh) : null;
+        if (!is_array($verified) || !($verified[0] ?? null) instanceof FeedAccess || !is_array($verified[1] ?? null)) {
+            throw new UnresolvedActorException('Expired or unverified SocKit reader.');
+        }
+
+        return $verified;
+    }
+
     public function access(): FeedAccess
     {
+        if ($this->reading()) {
+            return $this->reader()[0];
+        }
         $request = $this->container->bound('request') ? $this->container->make('request') : null;
         $access = $request instanceof Request ? $request->attributes->get(FeedAccess::class) : null;
 

@@ -14,11 +14,12 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Migrations\Migrator;
 use SocKit\Configuration\SocKitConfig;
-use SocKit\Operations\Contracts\OutboxResourceGuard;
+use SocKit\Operations\Contracts\{OutboxResourceGuard, OwnerTransactionRunner};
 use SocKit\Posts\Contracts\MediaResolver;
 use SocKit\Posts\Posts;
 use SocKit\Schema\Internal\ReadinessCatalog;
 use SocKit\Surfaces\Contracts\{TargetResolver, TargetWriteFence};
+use SocKit\Surfaces\SurfaceInstances;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Throwable;
 
@@ -60,16 +61,29 @@ final readonly class SocKitGate
         ];
     }
 
+    public function requireOwnerRunner(): void
+    {
+        if (!$this->requiredApis()) {
+            throw new \LogicException('The verified SocKit owner runner is unavailable.');
+        }
+    }
+
     private function requiredApis(): bool
     {
+        $manifest = json_decode(file_get_contents(base_path('composer.json')), true, flags: JSON_THROW_ON_ERROR);
         foreach (['sockit', 'sockit-groups', 'sockit-posts', 'sockit-reactions'] as $name) {
             $package = 'axiomasoft/'.$name;
-            if (!InstalledVersions::isInstalled($package) || InstalledVersions::getVersion($package) !== '0.1.0.0') {
+            if (!InstalledVersions::isInstalled($package) || !isset($manifest['require'][$package])
+                || InstalledVersions::getPrettyVersion($package) !== $manifest['require'][$package]) {
                 return false;
             }
         }
 
-        return method_exists(Posts::class, 'readMany') && method_exists(Posts::class, 'erase')
+        return interface_exists(OwnerTransactionRunner::class)
+            && $this->container->bound(OwnerTransactionRunner::class)
+            && $this->container->make(OwnerTransactionRunner::class) instanceof FeedOwnerTransactionRunner
+            && method_exists(SurfaceInstances::class, 'get')
+            && method_exists(Posts::class, 'readMany') && method_exists(Posts::class, 'erase')
             && interface_exists(OutboxResourceGuard::class);
     }
 
@@ -86,7 +100,7 @@ final readonly class SocKitGate
             $placeholders = implode(', ', array_fill(0, count($tables), '?'));
             $protected = $db->scalar(
                 "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-                 WHERE n.nspname = 'social' AND c.relname IN ({$placeholders}) AND c.relrowsecurity AND c.relforcerowsecurity
+                 WHERE n.nspname = 'feed' AND c.relname IN ({$placeholders}) AND c.relrowsecurity AND c.relforcerowsecurity
                  AND (SELECT count(DISTINCT p.polcmd) FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid
                     AND p.polcmd IN ('r', 'a', 'w', 'd')) = 4",
                 $tables,
@@ -114,7 +128,7 @@ final readonly class SocKitGate
                 SELECT 1 FROM pg_catalog.pg_constraint key
                 JOIN pg_catalog.pg_class src ON src.oid = key.conrelid
                 JOIN pg_catalog.pg_class dst ON dst.oid = key.confrelid
-                WHERE key.contype = 'f' AND src.relnamespace = 'social'::regnamespace
+                WHERE key.contype = 'f' AND src.relnamespace = 'feed'::regnamespace
                   AND src.relnamespace <> dst.relnamespace
             )
             SQL, [], false) === true;
