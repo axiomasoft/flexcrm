@@ -290,5 +290,11 @@
     "revision": "21a299bed3269244f05dc8c1c40d3542fdea9644",
     "receipt": "phase01-next.QdZDULzB/F1.24.json",
     "sha256": "a17dc94be7fe620b3cc21583d302bf45d7b2ea3f6059ad1dad6452e6986eff67"
+  },
+  "F1.4": {
+    "state": "active",
+    "base": "e6499eff3a8bb3cd2c963dd92f85f042fe9423d6",
+    "branch": "crm-func/F1.4",
+    "note": "Перед реализацией Astra medium согласовал 19 путей, reuse canonical writer, real actor/subject FLS, idempotency digest, last-admin race. Минимальный runner и архитектура /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.4/handoff.md и architecture.md."
   }
 }
