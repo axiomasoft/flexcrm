@@ -10,5 +10,31 @@
     "revision": "bf5ab57d169ef7de48159847ab437b13c6a3f683",
     "receipt": "s06-fresh.H20WeIma/F0.1.json",
     "sha256": "9559e008a09cc8a750afcf0c3d3e8d1ec3428d060d80812103ab108cf3a1b328"
+  },
+  "F0.2": {
+    "state": "accepted",
+    "base": "8ed8375c952800481b794ac90e4b326f05174fda",
+    "commit": "7be7ebbbaa0cb17106c8e785144ed8a871c4e4f3",
+    "review_group": [
+      "F0.2",
+      "F0.3"
+    ],
+    "review": "Astra high: уточнено отсутствие выпущенного N−1. 3644/3644, PG19 baseline/restore и v36 101→104, расхождения по владельцам зафиксированы, pins и чистая Vue сборка сверены.",
+    "revision": "e6d319136a92d48dcdcde9cf320c3a17cc1dec31",
+    "receipt": "f0.2-8ed8375c.tMCAxcnL/F0.2.json",
+    "sha256": "97ed6a602fef82581d8ff4ea40a0cc68054e141a52615e1192822b286f77b0de"
+  },
+  "F0.3": {
+    "state": "accepted",
+    "base": "8ed8375c952800481b794ac90e4b326f05174fda",
+    "commit": "399c9255ffef7f234a75fbd8a97455474188c1cf",
+    "review_group": [
+      "F0.2",
+      "F0.3"
+    ],
+    "review": "Astra high: общая проверка без замечаний к F0.3. 4624/4624, 940 проб в 32 комбинациях, независимые квантили и контрольные суммы, визуальные отказы и очистка подтверждены.",
+    "revision": "399c9255ffef7f234a75fbd8a97455474188c1cf",
+    "receipt": "s06-fresh.VWAqZGsc/F0.3.json",
+    "sha256": "046a6fbeec22279d3022e26037f65eef0c7e882c36aeda0040965ce80f237fd2"
   }
 }
