@@ -3035,6 +3035,10 @@
     "writeSet": [
       {
         "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Wire/AccessWireEndpoint.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "apps/messenger/routes/channels.php"
       },
       {
@@ -5286,6 +5290,10 @@
       "markNotificationsRead"
     ],
     "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Presentation/Wire/NotificationDispatchWireController.php"
+      },
       {
         "mode": "EDIT",
         "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
