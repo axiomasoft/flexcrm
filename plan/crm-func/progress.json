@@ -115,8 +115,9 @@
     ]
   },
   "F1.14": {
-    "state": "active",
+    "state": "blocked",
     "base": "02847974193728246d3c34029b46648df18f1f76",
-    "branch": "crm-func/F1.14"
+    "branch": "crm-func/F1.14",
+    "note": "Исправления регистрации, роли, каталог, digest и часть квот проверены. Tariffler pin 6cedbc6c не содержит необходимый ABI; диагностический dd76560 выявил ещё три запрета state guard. Нужна отдельная поставка совместимого пакета со строго локальными TX-авторизациями. Защита и pin сохранены. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.14/REPORT.md и патчи. Для предметной F1.11 это отдельная ветвь."
   }
 }
