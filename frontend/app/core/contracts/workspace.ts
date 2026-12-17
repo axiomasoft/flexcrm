@@ -1,5 +1,13 @@
 import * as v from 'valibot'
 
+// Mirrors the local-only OfficeRuntime action list in apps/crm/routes/api_org.php.
+export const WorkspaceActionSchema = v.picklist([
+  '', 'view', 'threads', 'thread', 'drive', 'download', 'document-session', 'document-info',
+  'document-comments', 'send', 'folder', 'document', 'document-rename', 'document-comment',
+  'document-reply', 'document-resolve', 'document-ai', 'upload', 'project', 'member', 'employee',
+  'assignment', 'department', 'department-member', 'task', 'transition',
+])
+
 const str = v.string(),
   nullable = v.nullable(str)
 const named = { id: str, name: str }

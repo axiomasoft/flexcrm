@@ -3,6 +3,12 @@ import { DEFAULT_RUNTIME_CONFIG, type RuntimeConfig } from '~/core/config/runtim
 import { createMockTransport } from './mockTransport'
 import type { ApiTransport } from './transport'
 
+let context = new AbortController()
+
+export function contextSignal(): AbortSignal {
+  return context.signal
+}
+
 let activeApiClient: ApiTransport | null = null
 let activeRuntimeConfig: RuntimeConfig = DEFAULT_RUNTIME_CONFIG
 let activeQueryClient: QueryClient | null = null
@@ -33,6 +39,9 @@ export function getRuntimeConfigSnapshot(): RuntimeConfig {
 }
 
 export function clearServerQueryCache(): void {
+  const previous = context
+  context = new AbortController()
+  previous.abort()
   // TanStack dispatches cancellation synchronously. Clear before the new scope mounts.
   if (!activeQueryClient) return
   void activeQueryClient.cancelQueries()

@@ -56,7 +56,9 @@ describe('workspace query isolation', () => {
   })
 
   it('forwards cancellation all the way to fetch', async () => {
-    const transport = createHttpTransport({ config })
+    const transport = createHttpTransport({
+      config: { ...config, apiMode: 'live', localWorkspace: true },
+    })
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}))
     try {
       const { signal } = new AbortController()

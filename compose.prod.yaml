@@ -142,18 +142,58 @@ services:
               proxy_set_header Connection $$connection_upgrade;
               proxy_set_header Host $$host;
             }
-            location /api/v1/auth { proxy_pass http://central-http:8080; }
-            location /api/v1/store { proxy_pass http://central-http:8080; }
-            location /api/v1/billing { proxy_pass http://central-http:8080; }
-            location /api/v1/files { proxy_pass http://files-http:8080; }
-            location /api/v1/drives { proxy_pass http://files-http:8080; }
-            location /api/v1/comms { proxy_pass http://messenger-http:8080; }
-            location /api/v1/notifications { proxy_pass http://messenger-http:8080; }
+            proxy_set_header Host $$http_host;
+            proxy_set_header X-Forwarded-Host $$http_host;
+            proxy_set_header X-Forwarded-Proto $$scheme;
+            proxy_set_header X-Forwarded-For $$remote_addr;
+            proxy_set_header X-Company-Id "";
+            proxy_set_header X-Active-Role-Id "";
+            proxy_set_header X-Tenant-Id "";
+            proxy_set_header X-Account-Id "";
+
+            location ~ ^/(internal|storage|_internal_files)(/|$$) { return 403; }
+
+            location = /api/v1/auth/switch-role {
+                if ($$request_method != POST) { return 405; }
+                proxy_pass http://crm-http:8080;
+            }
+
+            location = /api/v1/ui/bootstrap {
+                if ($$request_method !~ ^(GET|HEAD)$$) { return 405; }
+                proxy_pass http://crm-http:8080;
+            }
+
+            location ~ "^/api/v1/auth/tokens/[a-fA-F0-9-]{36}$$" {
+                if ($$request_method != DELETE) { return 405; }
+                proxy_pass http://crm-http:8080;
+            }
+
+            location = /sanctum/csrf-cookie {
+                proxy_pass http://central-http:8080;
+            }
+
+            location ~ ^/api/v1/(auth/(login|two-factor-challenge|register|verify-email|forgot-password|reset-password|refresh|me|logout|logout-all|accounts|switch-account|two-factor|password|tokens)|identity/(profile|invitations/accept))$$ {
+                proxy_pass http://central-http:8080;
+            }
+
+            location ^~ /api/v1/storefront/ {
+                proxy_pass http://central-http:8080;
+            }
+
+            location ~ ^/api/v1/(access|apps|calendars?|commerce|crm|exports|org|processes|public|search|smart-processes|tasks|verticals)(/|$$) {
+                proxy_pass http://crm-http:8080;
+            }
+
+            location = /api { return 404; }
+            location /api/ { return 404; }
+            location ^~ /api/v1/ui/workspace { return 404; }
+            location ~ ^/api/v1/(store|billing)(/|$$) { proxy_pass http://central-http:8080; }
+            location ~ ^/api/v1/(files|drives)(/|$$) { proxy_pass http://files-http:8080; }
+            location ~ ^/api/v1/(comms|notifications)(/|$$) { proxy_pass http://messenger-http:8080; }
             location /broadcasting/ { proxy_pass http://messenger-http:8080; }
-            location /api/v1/feed { proxy_pass http://feed-http:8080; }
-            location /api/v1/audit { proxy_pass http://feed-http:8080; }
+            location ~ ^/api/v1/(feed|audit)(/|$$) { proxy_pass http://feed-http:8080; }
             location /mcp { proxy_pass http://ai-http:8080; }
-            location /api/v1/ai { proxy_pass http://ai-http:8080; }
+            location ~ ^/api/v1/ai(/|$$) { proxy_pass http://ai-http:8080; }
             location /up { return 200 "ok\n"; }
             location / { proxy_pass http://crm-http:8080; }
           }

@@ -1,3 +1,4 @@
+import type { CellCall } from './cellTransport'
 import type {
   AccountsResponse,
   ForgotPasswordRequest,
@@ -21,10 +22,13 @@ import type {
 export interface ApiContextHeaders {
   readonly companyId: string | null
   readonly activeRoleId: string | null
+  readonly signal?: AbortSignal
+  readonly idempotencyKey?: string
 }
 
 export interface ApiTransport {
   readonly mode: 'live' | 'mock'
+  readonly call?: CellCall
   readonly storefront?: {
     catalog(): Promise<StorefrontCatalog>
     preview(cart: StorefrontCart): Promise<StorefrontQuote>

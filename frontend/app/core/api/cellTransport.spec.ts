@@ -1,0 +1,363 @@
+import { createApp, nextTick } from 'vue'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as v from 'valibot'
+import { DEFAULT_RUNTIME_CONFIG, RuntimeConfigSchema } from '~/core/config/runtimeConfig'
+import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
+import { useShellStore } from '~/stores/shell.store'
+import { createApiClient } from './createApiClient'
+import { useSessionStore } from '~/stores/session.store'
+import { createHttpTransport } from './httpClient'
+import { setApiRuntime } from './clientSingleton'
+
+const identity = {
+  id: 'user', email: '', fullName: '', avatarUrl: null, locale: 'ru-RU', timezone: 'UTC',
+}
+const config = v.parse(RuntimeConfigSchema, { apiMode: 'live' })
+const scope = { companyId: 'company', activeRoleId: 'old', idempotencyKey: 'key-1' }
+const input = { company_id: 'company', role_id: 'new' }
+const result = {
+  company_id: 'company', active_role_id: 'new', role_code: 'member', role_revision: 4,
+  session_epoch: 7, ui_capabilities_hash: 'hash',
+}
+const fetch = vi.fn<typeof globalThis.fetch>()
+const assertion = vi.fn(async (refresh = false): Promise<string> => refresh ? 'fresh' : 'proof')
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  document.cookie = 'XSRF-TOKEN=test; Path=/'
+  vi.stubGlobal('localStorage', { getItem: () => null })
+  vi.stubGlobal('fetch', fetch)
+})
+afterEach(() => {
+  document.cookie = 'XSRF-TOKEN=; Max-Age=0; Path=/'
+  vi.unstubAllGlobals()
+  vi.resetAllMocks()
+})
+
+function client() {
+  const api = createHttpTransport({ config, getAccessAssertion: assertion })
+  const queryClient = new QueryClient()
+  setApiRuntime({ api, config, queryClient })
+  const session = useSessionStore()
+  session.activeCompanyId = scope.companyId
+  session.activeRoleId = scope.activeRoleId
+  return { api, queryClient, session }
+}
+
+describe('registered cell transport', () => {
+  it.each([DEFAULT_RUNTIME_CONFIG, config, { ...DEFAULT_RUNTIME_CONFIG, localWorkspace: true }])(
+    'does not install a local adapter for %j', async (runtime) => {
+      const api = createHttpTransport({ config: runtime, getAccessAssertion: assertion })
+      expect(api.workspace).toBeUndefined()
+      fetch.mockResolvedValueOnce(new Response('<html>missing</html>', { status: 404 }))
+      await expect(api.fetchShellBootstrap(scope)).rejects.toMatchObject({ status: 404 })
+      expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/ui/bootstrap', expect.objectContaining({
+        method: 'GET', cache: 'no-store', redirect: 'error',
+      }))
+    },
+  )
+
+  it('never retries a missing route on Workspace, including when locally available', async () => {
+    const api = createHttpTransport({ config: { ...config, localWorkspace: true }, getAccessAssertion: assertion })
+    expect(api.workspace).toBeTypeOf('function')
+    await expect(api.workspace!(scope, '../other')).rejects.toMatchObject({ status: 404 })
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 404 }))
+    await expect(api.call('access.switch_role', input, scope)).rejects.toMatchObject({ status: 404 })
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/auth/switch-role', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('rejects unknown operations, injected destinations, missing keys and other companies before I/O', async () => {
+    const { api } = client()
+    for (const name of ['constructor', '__proto__', '//host/path', '/internal/v1']) {
+      // @ts-expect-error unknown operations can still arrive from untyped JavaScript
+      await expect(api.call(name, undefined, scope)).rejects.toMatchObject({ status: 404 })
+    }
+    const injected = { ...input, origin: 'https://other.invalid' }
+    await expect(api.call('access.switch_role', injected, scope)).rejects.toThrow()
+    await expect(api.call('access.switch_role', input, { ...scope, idempotencyKey: '' })).rejects.toThrow()
+    await expect(api.call('access.switch_role', input, { ...scope, companyId: 'other' })).rejects.toMatchObject({ status: 409 })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('fails closed without an assertion and honors abort before sending', async () => {
+    const api = createHttpTransport({ config })
+    await expect(api.fetchShellBootstrap(scope)).rejects.toMatchObject({ status: 401 })
+    const controller = new AbortController()
+    controller.abort()
+    await expect(client().api.call('org.ui.bootstrap', undefined, scope, controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('pins the host and original context on the single assertion refresh and projects the receipt', async () => {
+    const api = createHttpTransport({
+      config: { ...config, apiBaseUrl: 'https://edge.example.test/' }, getAccessAssertion: assertion,
+    })
+    fetch.mockResolvedValueOnce(new Response('', { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ ...result, internal: true }))
+    await expect(api.call('access.switch_role', input, scope)).resolves.toEqual({ ...result, company_mode: 'single' })
+    expect(assertion.mock.calls).toEqual([[false], [true]])
+    expect(fetch).toHaveBeenCalledTimes(2)
+    for (const [index, [url, init]] of fetch.mock.calls.entries()) {
+      expect(url).toBe('https://edge.example.test/api/v1/auth/switch-role')
+      expect(init?.body).toBe(JSON.stringify(input))
+      const headers = new Headers(init?.headers)
+      expect(headers.get('Authorization')).toBe(index ? 'Bearer fresh' : 'Bearer proof')
+      expect(headers.get('FlexCrm-Active-Role')).toBe(scope.activeRoleId)
+      expect(headers.get('FlexCrm-Company-Id')).toBe(scope.companyId)
+      expect(headers.get('Idempotency-Key')).toBe(scope.idempotencyKey)
+    }
+  })
+
+  it('rejects bad responses and reports conflicts without a second transport', async () => {
+    const { api } = client()
+    fetch.mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ ...result, active_role_id: 'wrong' }))
+      .mockResolvedValueOnce(Response.json({ error_code: 'active_role_mismatch' }, { status: 409 }))
+    await expect(api.call('org.ui.bootstrap', undefined, scope)).rejects.toBeInstanceOf(v.ValiError)
+    await expect(api.call('access.switch_role', input, scope)).rejects.toMatchObject({ status: 409 })
+    await expect(api.call('access.switch_role', input, scope)).rejects.toMatchObject({
+      status: 409, errorCode: 'active_role_mismatch',
+    })
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('deduplicates role commands, reuses the uncertain key and rejects a retired response', async () => {
+    const { session, queryClient } = client()
+    queryClient.setQueryData(session.queryScope, 'old')
+    const late = Promise.withResolvers<Response>()
+    fetch.mockReturnValueOnce(late.promise)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json(result))
+    const old = session.switchRole('company', 'earlier')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    const first = session.switchRole('company', 'new')
+    const same = session.switchRole('company', 'new')
+    await Promise.all([first, same].map(p => expect(p).rejects.toThrow('offline')))
+    expect(fetch).toHaveBeenCalledTimes(2)
+    await session.switchRole('company', 'new')
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    const keys = fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get('Idempotency-Key'))
+    expect(keys[1]).toBeTruthy()
+    expect(keys[1]).toBe(keys[2])
+    expect(keys[0]).not.toBe(keys[1])
+    late.resolve(Response.json({ ...result, active_role_id: 'earlier', session_epoch: 6 }))
+    await expect(old).rejects.toMatchObject({ name: 'AbortError' })
+    expect(session.activeRoleId).toBe('new')
+    expect(session.contextEpoch).toBe(1)
+    expect(session.sessionEpoch).toBe(7)
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
+  })
+
+  it.each([true, false])('opens one channel only after a matching bootstrap (local=%s)', async local => {
+    class Channel {
+      close = vi.fn()
+      onmessage: ((message: { data: unknown }) => void) | null = null
+      constructor() { channels.push(this) }
+    }
+    const channels: Channel[] = []
+    vi.stubGlobal('BroadcastChannel', Channel)
+    const runtime = { ...config, localWorkspace: local }
+    const api = createHttpTransport({ config: runtime, getAccessAssertion: assertion })
+    const queryClient = new QueryClient()
+    const invalidation = vi.spyOn(queryClient, 'invalidateQueries')
+    setApiRuntime({ api, config: runtime, queryClient })
+    const pinia = createPinia()
+    const session = useSessionStore(pinia)
+    const shell = useShellStore(pinia)
+    session.identity = identity
+    session.activeAccountId = 'account'
+    session.activeCompanyId = scope.companyId
+    session.activeRoleId = scope.activeRoleId
+    const bootstrap = () => ({
+      schema_version: 'ui-bootstrap/v1',
+      tenant: { account_id: 'account', slug: 'test', display_name: '', subdomain_host: '' },
+      context: {
+        company_id: scope.companyId, company_name: '', companies: [],
+        active_role_id: session.activeRoleId!, active_role_name: '', switchable_roles: [],
+        role_epoch: session.sessionEpoch, ui_capabilities_hash: '',
+      },
+      navigation: { default_route: '/', sidebar: [] },
+      topbar_actions: {},
+    })
+    shell.bootstrap = bootstrap()
+    const app = createApp({
+      setup() {
+        provideWorkspaceChanges()
+        return () => null
+      },
+    })
+    app.use(pinia).use(VueQueryPlugin, { queryClient })
+    app.mount(document.createElement('div'))
+    try {
+      expect(channels).toHaveLength(local ? 1 : 0)
+      const late = channels[0]?.onmessage
+      fetch.mockResolvedValueOnce(Response.json(result))
+      await session.switchRole(scope.companyId, input.role_id)
+      if (local) {
+        expect(channels[0]?.close).toHaveBeenCalledOnce()
+        expect(channels[0]?.onmessage).toBeNull()
+      }
+      expect(channels).toHaveLength(local ? 1 : 0)
+      shell.bootstrap = bootstrap()
+      await nextTick()
+      expect(channels).toHaveLength(local ? 2 : 0)
+      const event = { data: { company: scope.companyId, change: 'task' } }
+      late?.(event)
+      expect(invalidation).not.toHaveBeenCalled()
+      channels[1]?.onmessage?.(event)
+      expect(invalidation).toHaveBeenCalledTimes(local ? 1 : 0)
+    } finally {
+      app.unmount()
+    }
+    for (const channel of channels) expect(channel.close).toHaveBeenCalledOnce()
+  })
+
+  it.each([true, false])('revokes exactly once across an old role response (csrf=%s)', async csrf => {
+    const api = createApiClient(config, { tenantSlugHint: null, getAccessAssertion: assertion })
+    const queryClient = new QueryClient()
+    setApiRuntime({ api, config, queryClient })
+    const session = useSessionStore()
+    session.identity = identity
+    session.activeCompanyId = scope.companyId
+    session.activeRoleId = scope.activeRoleId
+    queryClient.setQueryData(session.queryScope, 'old')
+    const old = Promise.withResolvers<Response>()
+    const cookie = Promise.withResolvers<Response>()
+    const revoke = Promise.withResolvers<Response>()
+    fetch.mockReturnValueOnce(old.promise)
+    const switchRole = session.switchRole('company', 'new')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    if (!csrf) {
+      document.cookie = 'XSRF-TOKEN=; Max-Age=0; Path=/'
+      fetch.mockReturnValueOnce(cookie.promise)
+    }
+    fetch.mockReturnValueOnce(revoke.promise)
+    const logout = Promise.all([session.logout(), session.logout()])
+    expect(session.identity).toBeNull()
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    await expect(session.switchRole('company', 'new')).rejects.toThrow()
+    await expect(session.switchAccount('other')).rejects.toThrow()
+    await expect(session.hydrateSession(true)).resolves.toBe(false)
+    await expect(session.ensureAssertion(true)).resolves.toBeNull()
+    session.invalidateContext()
+    old.resolve(Response.json(result))
+    await expect(switchRole).rejects.toMatchObject({ name: 'AbortError' })
+    if (!csrf) {
+      expect(fetch.mock.calls[1]?.[0]).toBe('/sanctum/csrf-cookie')
+      document.cookie = 'XSRF-TOKEN=renewed; Path=/'
+      cookie.resolve(new Response(null, { status: 204 }))
+    }
+    revoke.resolve(new Response(null, { status: 204 }))
+    await logout
+    const posts = fetch.mock.calls.filter(([url]) => url === '/api/v1/auth/logout')
+    expect(posts).toHaveLength(1)
+    expect(posts[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'include' })
+    const headers = new Headers(posts[0]?.[1]?.headers)
+    expect(headers.get('X-XSRF-TOKEN')).toBe(csrf ? 'test' : 'renewed')
+    expect(headers.has('Authorization')).toBe(false)
+    expect(headers.has('FlexCrm-Active-Role')).toBe(false)
+    expect(session.activeRoleId).toBeNull()
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 401 }))
+    await expect(useSessionStore(createPinia()).hydrateSession()).resolves.toBe(false)
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/v1/auth/me')
+  })
+
+  it('propagates logout failures without restoring local identity', async () => {
+    const { session } = client()
+    session.identity = identity
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    await expect(session.logout()).rejects.toMatchObject({ status: 503 })
+    expect(session.isAuthenticated).toBe(false)
+  })
+
+  function accounts() {
+    const session = useSessionStore()
+    const shell = useShellStore()
+    session.identity = identity
+    session.activeAccountId = 'A'
+    session.activeCompanyId = 'company-A'
+    session.assertion = 'A-token'
+    session.accounts = ['A', 'B', 'C'].map(account_id => ({
+      account_id, slug: account_id, display_name: account_id, status: 'active', last_company_id: null,
+    }))
+    const api = createApiClient(config, {
+      tenantSlugHint: null, getAccessAssertion: force => session.ensureAssertion(force),
+    })
+    setApiRuntime({ api, config, queryClient: new QueryClient() })
+    return { session, shell }
+  }
+
+  const receipt = (id: string) => Response.json({
+    account_id: id, company_id: 'company-' + id, expires_in: 60, assertion: id + '-token',
+  })
+  const me = (id: string | null, actor = identity.id) => Response.json({
+    account_id: id, company_id: 'company-' + id, identity_id: actor, active_role_id: null,
+  })
+
+  it.each([
+    ['B', 'A', identity.id],
+    ['B', null, identity.id],
+    ['A', 'B', identity.id],
+    ['B', 'B', 'other-user'],
+  ] as const)('rejects B with receipt %s, /me %s, actor %s', async (account, actual, actor) => {
+    const { session, shell } = accounts()
+    fetch.mockResolvedValueOnce(receipt(account)).mockResolvedValueOnce(me(actual, actor))
+    await expect(shell.selectWorkspace('B')).rejects.toThrow()
+    expect(fetch).toHaveBeenCalledTimes(account === 'A' ? 1 : 2)
+    expect(fetch.mock.calls.some(([, init]) => new Headers(init?.headers).has('Authorization'))).toBe(false)
+    expect(session.assertion).toBeNull()
+    expect(session.identity).toBeNull()
+    expect(shell.bootstrap).toBeNull()
+  })
+
+  it('only uses a confirmed account assertion and ignores late hydration after another switch', async () => {
+    const { session, shell } = accounts()
+    const delayed = Promise.withResolvers<Response>()
+    fetch.mockResolvedValueOnce(receipt('B')).mockReturnValueOnce(delayed.promise)
+    const previous = shell.selectWorkspace('B')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    expect(session.assertion).toBeNull()
+    fetch.mockResolvedValueOnce(receipt('C')).mockResolvedValueOnce(me('C'))
+      .mockResolvedValueOnce(Response.json({ accounts: session.accounts }))
+    await session.switchAccount('C')
+    delayed.resolve(me('A'))
+    await expect(previous).rejects.toThrow()
+    expect(session.activeAccountId).toBe('C')
+    expect(session.assertion).toBe('C-token')
+    fetch.mockResolvedValueOnce(receipt('B')).mockResolvedValueOnce(me('B'))
+      .mockResolvedValueOnce(Response.json({ accounts: session.accounts }))
+      .mockResolvedValueOnce(Response.json({
+        schema_version: 'ui-bootstrap/v1',
+        tenant: { account_id: 'B', slug: 'test', display_name: '', subdomain_host: '' },
+        context: {
+          company_id: 'company-B', company_name: '', companies: [],
+          active_role_id: 'role-B', active_role_name: '', switchable_roles: [],
+          role_epoch: 2, ui_capabilities_hash: '',
+        },
+        navigation: { default_route: '/', sidebar: [] }, topbar_actions: {},
+      }))
+    await expect(shell.selectWorkspace('B')).resolves.toBe(true)
+    const calls = fetch.mock.calls.filter(([url]) => url === '/api/v1/ui/bootstrap')
+    expect(calls).toHaveLength(1)
+    expect(new Headers(calls[0]?.[1]?.headers).get('Authorization')).toBe('Bearer B-token')
+    expect(session.activeAccountId).toBe('B')
+  })
+
+  it('cancels a read during refresh and never sends its old role with the new proof', async () => {
+    const { api, session } = client()
+    const refresh = Promise.withResolvers<string>()
+    assertion.mockResolvedValueOnce('proof').mockReturnValueOnce(refresh.promise)
+    fetch.mockResolvedValueOnce(new Response('', { status: 401 }))
+    const pending = api.call('org.ui.bootstrap', undefined, session.contextHeaders)
+    await vi.waitFor(() => expect(assertion).toHaveBeenCalledWith(true))
+    session.invalidateContext()
+    refresh.resolve('new-proof')
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})

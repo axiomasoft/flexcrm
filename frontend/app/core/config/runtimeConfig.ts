@@ -3,7 +3,8 @@ import * as v from 'valibot'
 export const RuntimeConfigSchema = v.object({
   schemaVersion: v.optional(v.string(), 'runtime-config/v1'),
   apiBaseUrl: v.optional(v.string(), ''),
-  apiMode: v.optional(v.picklist(['live', 'mock']), 'mock'),
+  apiMode: v.optional(v.picklist(['live', 'mock']), 'live'),
+  localWorkspace: v.optional(v.boolean(), false),
   tenantResolution: v.optional(v.picklist(['subdomain', 'session']), 'subdomain'),
   baseDomain: v.optional(v.string(), 'flex1.ru'),
   uiVersion: v.optional(v.string(), '0.1.0'),
@@ -15,6 +16,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   schemaVersion: 'runtime-config/v1',
   apiBaseUrl: '',
   apiMode: 'mock',
+  localWorkspace: false,
   tenantResolution: 'subdomain',
   baseDomain: 'flex1.ru',
   uiVersion: '0.1.0',
@@ -46,12 +48,13 @@ export function resolveTenantSubdomain(hostname: string, config: RuntimeConfig):
  */
 export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
   if (typeof window === 'undefined') return DEFAULT_RUNTIME_CONFIG
+  const closed: RuntimeConfig = { ...DEFAULT_RUNTIME_CONFIG, apiMode: 'live' }
   try {
-    const res = await fetch('/runtime-config.json', { cache: 'no-store' })
-    if (!res.ok) return DEFAULT_RUNTIME_CONFIG
+    const res = await fetch('/runtime-config.json', { cache: 'no-store', redirect: 'error' })
+    if (!res.ok) return closed
     const raw: unknown = await res.json()
     return v.parse(RuntimeConfigSchema, raw)
   } catch {
-    return DEFAULT_RUNTIME_CONFIG
+    return closed
   }
 }

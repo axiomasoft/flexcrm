@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import * as v from 'valibot'
+import { unavailable } from '~/core/api/cellTransport'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { useWorkspaceChanges } from './useWorkspaceChanges'
 import { invalidateWorkspace, type WorkspaceChange } from '~/core/api/workspaceChanges'
@@ -8,6 +9,7 @@ import { type WorkspaceView, WorkspaceSchema } from '~/core/contracts/workspace'
 import { useSessionStore } from '~/stores/session.store'
 
 export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
+  const available = !!getApiClient().workspace
   const notify = useWorkspaceChanges()
   const request = computed(() => toValue(view))
   const session = useSessionStore()
@@ -29,13 +31,13 @@ export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
     // A query may outlive one of several observers. Mutations belong to this screen.
     if (!signal) assertCurrent()
     const transport = getApiClient()
-    if (!transport.workspace) throw new Error('Для работы с данными подключите API FlexCRM.')
+    if (!transport.workspace) throw unavailable()
     const result = await transport.workspace(session.contextHeaders, action, data, signal)
     if (!signal) assertCurrent()
     return result
   }
   const query = useQuery({
-    enabled: view !== null,
+    enabled: available && view !== null,
     queryKey: computed(() => [...scope.value, request.value?.view, request.value] as const),
     queryFn: async ({ signal, queryKey }) => {
       const params = queryKey[queryKey.length - 1] as WorkspaceView
@@ -57,8 +59,10 @@ export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
     refetchOnReconnect: 'always',
     refetchInterval: 60000,
   })
-  const state = computed(() => (query.isError.value ? undefined : query.data.value))
-  const error = computed(() => failure.value || query.error.value?.message || '')
+  const state = computed(() => (!available || query.isError.value ? undefined : query.data.value))
+  const error = computed(() =>
+    available ? failure.value || query.error.value?.message || '' : unavailable().message,
+  )
   const can = (permission: string) =>
     permission === 'tasks.task.submit'
       ? !!state.value?.task_submit

@@ -2,6 +2,7 @@
   "schemaVersion": "runtime-config/v1",
   "apiBaseUrl": "",
   "apiMode": "live",
+  "localWorkspace": true,
   "tenantResolution": "subdomain",
   "baseDomain": "flexcrm.localhost",
   "uiVersion": "0.1.0"

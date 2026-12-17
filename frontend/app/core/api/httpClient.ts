@@ -12,17 +12,18 @@ import {
   type SwitchAccountResponse,
   SwitchAccountResponseSchema,
   type SwitchRoleResponse,
-  SwitchRoleResponseSchema,
   type TwoFactorChallengeRequest,
 } from '~/core/contracts/auth.contracts'
 import { ApiError, ProblemDetailsSchema } from '~/core/contracts/problem.contracts'
-import { type ShellBootstrap, ShellBootstrapSchema } from '~/core/contracts/shell.contracts'
+import type { ShellBootstrap } from '~/core/contracts/shell.contracts'
+import { WorkspaceActionSchema } from '~/core/contracts/workspace'
 import {
   StorefrontCatalogSchema,
   StorefrontHistorySchema,
   StorefrontOrderSchema,
   StorefrontQuoteSchema,
 } from '~/core/contracts/storefront.contracts'
+import { createCellCall, type CellCall, unavailable } from './cellTransport'
 import type { ApiContextHeaders, ApiTransport } from './transport'
 
 function readCookie(name: string): string | null {
@@ -46,21 +47,29 @@ export function newIdempotencyKey(): string {
 
 export interface HttpClientOptions {
   readonly config: RuntimeConfig
+  readonly contextSignal?: () => AbortSignal
   readonly onUnauthorized?: () => void
   readonly getAccessAssertion?: (forceRefresh?: boolean) => Promise<string | null>
 }
 
-export function createHttpTransport(options: HttpClientOptions): ApiTransport {
-  const base = options.config.apiBaseUrl.replace(/\/+$/, '')
+export function createHttpTransport(options: HttpClientOptions): ApiTransport & { call: CellCall } {
+  const { config } = options
+  const base = config.apiBaseUrl.replace(/\/+$/, '')
+  const local = config.apiMode === 'live' && config.localWorkspace === true
 
   async function ensureCsrfCookie(signal?: AbortSignal): Promise<void> {
     if (readCookie('XSRF-TOKEN')) return
-    await fetch(`${base}/sanctum/csrf-cookie`, {
+    const response = await fetch(`${base}/sanctum/csrf-cookie`, {
       method: 'GET',
       signal,
       credentials: 'include',
       headers: { Accept: 'application/json' },
+      redirect: 'error',
     })
+    signal?.throwIfAborted()
+    if (!response.ok) {
+      throw new ApiError({ type: 'about:blank', title: 'Не удалось подтвердить сессию.', status: response.status })
+    }
   }
 
   async function request<TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(
@@ -75,10 +84,17 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
       signal?: AbortSignal
       requiresAssertion?: boolean
     },
-    retryingAssertion = false,
   ): Promise<v.InferOutput<TSchema>> {
+    // Central must revoke its session even if a CRM context retires during the CSRF handshake.
+    const logout = path === '/api/v1/auth/logout' && init.method === 'POST'
+    const signals = [init.signal, init.context?.signal, logout ? undefined : options.contextSignal?.()]
+      .filter((signal): signal is AbortSignal => !!signal)
+    const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0]
+    signal?.throwIfAborted()
+    const body = init.body !== undefined ? JSON.stringify(init.body) : undefined
     if (init.csrf !== false && init.method !== 'GET') {
-      await ensureCsrfCookie(init.signal)
+      await ensureCsrfCookie(signal)
+      signal?.throwIfAborted()
     }
 
     const headers = new Headers({
@@ -106,33 +122,35 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
       headers.set('FlexCrm-Active-Role', init.context.activeRoleId)
     }
 
-    if (init.requiresAssertion && options.getAccessAssertion) {
-      const token = await options.getAccessAssertion(retryingAssertion)
-      if (token) {
+    async function send(refresh: boolean) {
+      if (init.requiresAssertion && options.getAccessAssertion) {
+        const token = await options.getAccessAssertion(refresh)
+        signal?.throwIfAborted()
+        if (!token) {
+          options.onUnauthorized?.()
+          throw new ApiError({ type: 'about:blank', title: 'Сессия истекла.', status: 401 })
+        }
         headers.set('Authorization', `Bearer ${token}`)
       }
+      const response = await fetch(`${base}${path}`, {
+        method: init.method,
+        signal,
+        credentials: 'include',
+        redirect: 'error',
+        cache: 'no-store',
+        headers: new Headers(headers),
+        body,
+      })
+      signal?.throwIfAborted()
+      return response
     }
 
-    const response = await fetch(`${base}${path}`, {
-      method: init.method,
-      signal: init.signal,
-      credentials: 'include',
-      headers,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    })
-
-    if (
-      response.status === 401 &&
-      init.requiresAssertion &&
-      !retryingAssertion &&
-      options.getAccessAssertion
-    ) {
-      const refreshed = await options.getAccessAssertion(true)
-      if (refreshed) {
-        return request(path, init, true)
-      }
+    // Refresh once, keeping the original command bytes, role, company and key.
+    let response = await send(false)
+    if (response.status === 401 && init.requiresAssertion && options.getAccessAssertion) {
+      response = await send(true)
     }
-
+    signal?.throwIfAborted()
     if (response.status === 401) {
       options.onUnauthorized?.()
     }
@@ -142,7 +160,13 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
     }
 
     const text = await response.text()
-    const parsedJson: unknown = text ? JSON.parse(text) : {}
+    signal?.throwIfAborted()
+    let parsedJson: unknown = {}
+    try {
+      if (text) parsedJson = JSON.parse(text)
+    } catch {
+      if (response.ok) throw new Error('Получены некорректные данные.')
+    }
 
     if (!response.ok) {
       const problemResult = v.safeParse(ProblemDetailsSchema, {
@@ -166,8 +190,27 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
     return v.parse(init.schema, parsedJson)
   }
 
+  const call = createCellCall((path, init) => {
+    if (!options.getAccessAssertion) {
+      throw new ApiError({ type: 'about:blank', title: 'Не подтверждена сессия.', status: 401 })
+    }
+    return request(path, init)
+  })
+  const workspace: ApiTransport['workspace'] = async (context, action, data, signal) => {
+    if (!v.is(WorkspaceActionSchema, action)) throw unavailable()
+    return request('/api/v1/ui/workspace' + (action ? '/' + action : ''), {
+      signal,
+      method: action ? 'POST' : 'GET',
+      body: action ? (data ?? {}) : undefined,
+      idempotent: Boolean(action),
+      requiresAssertion: true,
+      context,
+    })
+  }
   return {
     mode: 'live',
+    call,
+    ...(local ? { workspace } : {}),
 
     storefront: {
       catalog: () =>
@@ -261,34 +304,16 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport {
       roleId: string,
       context?: ApiContextHeaders,
     ): Promise<SwitchRoleResponse> {
-      return request('/api/v1/auth/switch-role', {
-        method: 'POST',
-        idempotent: true,
-        requiresAssertion: true,
-        context,
-        body: { company_id: companyId, role_id: roleId },
-        schema: SwitchRoleResponseSchema,
+      return call('access.switch_role', { company_id: companyId, role_id: roleId }, {
+        companyId,
+        activeRoleId: null,
+        ...context,
+        idempotencyKey: context?.idempotencyKey ?? newIdempotencyKey(),
       })
     },
 
     fetchShellBootstrap(context?: ApiContextHeaders): Promise<ShellBootstrap> {
-      return request('/api/v1/ui/bootstrap', {
-        method: 'GET',
-        requiresAssertion: true,
-        context,
-        schema: ShellBootstrapSchema,
-      })
-    },
-
-    workspace(context, action, data, signal) {
-      return request('/api/v1/ui/workspace' + (action ? '/' + action : ''), {
-        signal,
-        method: action ? 'POST' : 'GET',
-        body: action ? (data ?? {}) : undefined,
-        idempotent: Boolean(action),
-        requiresAssertion: true,
-        context,
-      })
+      return call('org.ui.bootstrap', undefined, context ?? { companyId: null, activeRoleId: null })
     },
 
     async logout(): Promise<void> {
