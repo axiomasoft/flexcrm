@@ -157,7 +157,7 @@
     "state": "active",
     "base": "28291730956d45d60d0facf42656c67e85c406cd",
     "branch": "crm-func/F1.2",
-    "note": "Независимая разработка параллельно узким исправлениям F1.11. Адресно panelStack и затронутый сценарий; полный §6 на готовом кандидате. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.2.",
+    "note": "Ревью Astra выявило stale file name после отзыва, ошибку 503, устойчивый фокус и dirty guard вложенного редактора. Astra согласовал три узких дополнительных frontend-пути. Адресные исправления идут; полный §6 после freeze. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.2/review.md.",
     "review_group": [
       "F1.2"
     ]

@@ -321,6 +321,18 @@
       {
         "mode": "EDIT",
         "path": "frontend/app/features/drive/index.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/drive/useDocumentSession.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/tasks/TaskBoard.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/projects/ProjectList.vue"
       }
     ],
     "repo": "flexcrm",
