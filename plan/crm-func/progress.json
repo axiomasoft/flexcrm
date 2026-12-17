@@ -81,13 +81,16 @@
     "note": "Общецелловые причины выделены в F1.13 по решению Astra medium. Продуктовый объём F1.11 сохранён. Возобновить после приёмки F1.13 и полного повторного прогона на кандидате."
   },
   "F5.7": {
-    "state": "active",
+    "state": "accepted",
     "base": "893e143b083d26498cf36f423b24bb46efcf0028",
-    "branch": "crm-func/F5.7",
-    "note": "Единое ревью /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/coordinator/review-wave3-sockit.md. Исправляются материализация результата и очистка транзакции. Совместимость relay согласует архитектор. PG19 до уточнений 1273 теста без пропусков.",
+    "commit": "64f334d9444249e194c3ebeebf89d0a3d4f0aa96",
     "review_group": [
       "F5.7"
-    ]
+    ],
+    "review": "Единый раунд пройден. После исправлений проверены материализация результатов, очистка PDO, оба relay, A9, PG19 и штатный PG16. Совместимость и откат с прежними xmin подтверждены.",
+    "revision": "64f334d9444249e194c3ebeebf89d0a3d4f0aa96",
+    "receipt": "wave3.vd8nll4j/F5.7.json",
+    "sha256": "a9fc9c7b2f2fd8f5922c7f9b47913600ecdc0b3f18c8338c0d175a313ca7e8ab"
   },
   "F7.8": {
     "state": "accepted",
