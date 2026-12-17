@@ -1021,6 +1021,14 @@
       {
         "mode": "CREATE",
         "path": "modules/central/AiMetering/src/Infrastructure/FlexCrmAiCreditsMeterDefinition.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/src/Infrastructure/Repositories/PostgresMeteringLedger.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/tests/Integration/AiMeteringPostgresInvariantsTest.php"
       }
     ],
     "repo": "flexcrm",
