@@ -1552,6 +1552,22 @@
       {
         "mode": "EDIT",
         "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerCatalogRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Wire/QuotasWireEndpoint.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerSeatQuotaRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerCapacityQuotaRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerStorageGaugeRepository.php"
       }
     ],
     "repo": "flexcrm",
