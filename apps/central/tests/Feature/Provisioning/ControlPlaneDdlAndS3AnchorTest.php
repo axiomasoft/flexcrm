@@ -53,6 +53,7 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         '2026_12_16_000002_create_checkout_orders',
         '2026_12_16_000003_create_identity_registration_challenges',
         '2026_12_17_000001_expand_entitlements_tariffler_funding_contract',
+        '2026_12_17_000002_allow_tariffler_binding_runtime_lock',
     ];
 
     public function test_fresh_control_plane_ddl_roles_and_security_constraints(): void
@@ -129,6 +130,15 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
             ], $this->tables($db));
             $this->assertCatalogInvariants($db);
             $this->assertIdentityConstraints($db);
+
+            // The destructive SQL guard requires the standard run-owned control database.
+            self::assertSame('cp_runtime', $db->scalar('SELECT session_user'));
+            try {
+                $db->statement('TRUNCATE entitlements.trf_pool_bindings');
+                self::fail('Runtime truncated pool bindings.');
+            } catch (QueryException $failure) {
+                self::assertSame('42501', $failure->getCode());
+            }
         } finally {
             $this->disconnect($manager);
         }

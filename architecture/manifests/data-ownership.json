@@ -324,6 +324,9 @@
                     "entitlements.trf_pool_binding_pools",
                     "entitlements.trf_pool_bindings",
                     "entitlements.trf_reservation_parts"
+                ],
+                "apps/central/database/migrations/2026_12_17_000002_allow_tariffler_binding_runtime_lock.php": [
+                    "entitlements.trf_pool_bindings"
                 ]
             },
             "schemas": [
