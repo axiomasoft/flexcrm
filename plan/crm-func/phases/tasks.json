@@ -1029,6 +1029,22 @@
       {
         "mode": "EDIT",
         "path": "modules/central/AiMetering/tests/Integration/AiMeteringPostgresInvariantsTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/app/Providers/AiMeteringAuthorityServiceProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/src/Application/Ports/TarifflerAuthority.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/src/Infrastructure/Repositories/TarifflerCreditsRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/src/Infrastructure/Repositories/TarifflerSettlementRepository.php"
       }
     ],
     "repo": "flexcrm",
