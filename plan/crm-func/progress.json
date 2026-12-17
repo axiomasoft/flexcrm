@@ -63,9 +63,9 @@
     ]
   },
   "F1.11": {
-    "state": "active",
+    "state": "blocked",
     "base": "eab66e05d3664a10f88c4a7ab42c7c27ae19f6bb",
-    "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
+    "note": "PG19, SQL, replay, откат и 16 адресных тестов (441 проверка) прошли. Обязательная feature-apps останавливается одинаково на базе и кандидате (AI external_effect_key и ресурс marker). Полный CRM discovery также требует отсутствующий Sales DomainProblem. Артефакты /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.11. Повторить полную suite после исправления вне §2."
   },
   "F5.7": {
     "state": "active",
