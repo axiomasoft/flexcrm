@@ -2930,6 +2930,50 @@
     "steps": 4
   },
   {
+    "id": "F1.27",
+    "title": "Согласовать тесты оргструктуры с принятой схемой",
+    "phase": 1,
+    "after": [
+      "F1.10",
+      "F1.12",
+      "F1.19"
+    ],
+    "source": [
+      "A2"
+    ],
+    "file": "phases/phase-01-foundation/F1.27.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
+    "owner": "Контуры CRM Organization и Access",
+    "baseline": "Общий прогон первой фазы выявил несовпадение точного списка функций и отказ подписанной фикстуры.",
+    "migrationSources": [
+      "apps/crm/database/migrations/2026_12_18_001059_scope_company_member_removal.php"
+    ],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgLtreeAndClosureTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Organization/DepartmentChangePreviewTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S06-acceptance.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": [
+      [],
+      []
+    ],
+    "steps": 2
+  },
+  {
     "id": "F2.6",
     "title": "Допустить подписанную сессию к Messenger",
     "phase": 2,
