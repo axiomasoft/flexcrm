@@ -127,7 +127,7 @@
     "state": "active",
     "base": "02847974193728246d3c34029b46648df18f1f76",
     "branch": "crm-func/F1.14-resume",
-    "note": "Кандидат 8de8a9d2. Адресные проверки кредитов (включая 20 cp_runtime), квот, ролей и истории прошли. ProvisioningRealTarifflerWiringTest на той же ревизии упёрся в прямую мутацию состояния саги и начальную аренду. Ожидается узкая правка сценария через штатные переходы. Диагностика /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.14/qualification.",
+    "note": "Astra medium согласовал только ProvisioningRealTarifflerWiringTest. Сохранить подпись, epoch/digest, повтор reserve/release, guarded lease and transitions и cleanup своих клонов. Частичный прогон 8de8a9d2: 97/2281 прошли, один блокер. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.14/qualification/DIAGNOSTIC.md.",
     "review_group": [
       "F1.14"
     ]

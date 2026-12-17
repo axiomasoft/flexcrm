@@ -1038,6 +1038,10 @@
       {
         "mode": "EDIT",
         "path": "modules/central/AiMetering/src/Infrastructure/Repositories/TarifflerSettlementRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Entitlements/ProvisioningRealTarifflerWiringTest.php"
       }
     ],
     "repo": "flexcrm",
