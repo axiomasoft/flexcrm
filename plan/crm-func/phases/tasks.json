@@ -6011,6 +6011,14 @@
       {
         "mode": "EDIT",
         "path": "tests/Integration/Social/DomainOutboxRelayTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/core/src/Operations/Internal/Outbox/OutboxStore.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tests/Integration/Runtime/OutboxRelayTest.php"
       }
     ],
     "repo": "sockit",
