@@ -352,173 +352,6 @@
     "steps": 3
   },
   {
-    "id": "F1.3",
-    "title": "Показать дерево компании и последствия перевода",
-    "phase": 1,
-    "after": [
-      "F0.2",
-      "F1.1",
-      "F1.9"
-    ],
-    "source": [
-      "A3"
-    ],
-    "file": "phases/phase-01-foundation/F1.3.md",
-    "screens": [
-      "company-home",
-      "company-chart",
-      "company-tree",
-      "company-add",
-      "company-department",
-      "company-team",
-      "company-exit"
-    ],
-    "executor": {
-      "model": "gpt-6.2-sol",
-      "reasoning_effort": "high"
-    },
-    "owner": "Контур Organization",
-    "baseline": "Действуют Organization, маршруты отделов и TeamAccess. Нужны ленивое дерево и предпросмотр последствий до перемещения.",
-    "migrationSources": [
-      "apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php",
-      "apps/crm/database/migrations/2026_01_01_000007_add_org_member_mutation_functions.php"
-    ],
-    "ddl": [],
-    "operations": [
-      "org.departments.tree",
-      "org.departments.index",
-      "org.users.index",
-      "org.departments.change_preview",
-      "org.departments.update",
-      "org.departments.store",
-      "org.departments.members.add",
-      "org.departments.members.update",
-      "org.departments.members.remove",
-      "org.departments.transfer_member"
-    ],
-    "writeSet": [
-      {
-        "mode": "CREATE",
-        "path": "frontend/app/features/organization/CompanyTree.vue"
-      },
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/features/organization/TeamAccess.vue"
-      },
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/features/organization/index.ts"
-      },
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/pages/admin/organization.vue"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/crm/Organization/src/Application/Actions/DepartmentChangePreviewAction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/crm/Organization/src/Application/Dtos/DepartmentChangePreviewInput.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/crm/Organization/src/Infrastructure/Repositories/DepartmentChangePreviewRepository.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/crm/tests/Feature/Organization/DepartmentChangePreviewTest.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "frontend/tests/crm-f1-3.e2e.mjs"
-      },
-      {
-        "mode": "EDIT",
-        "path": "contracts/crm/openapi.yaml"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/routes/api_org.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "contracts/api/v1/paths/org.yaml"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Presentation/Http/Controllers/DepartmentController.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Presentation/Http/Controllers/MemberController.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/crm/Organization/src/Application/Actions/TransferDepartmentMemberAction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/crm/Organization/src/Application/Dtos/TransferDepartmentMemberInput.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Infrastructure/Repositories/PgDepartmentRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Application/DepartmentTreeService.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/core/api/cellTransport.ts"
-      },
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/core/api/httpClient.ts"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/crm/Organization/src/Application/Ports/SerializableOrgTransaction.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Infrastructure/Persistence/PgOrgTransactionManager.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Presentation/Http/Requests/OrgCommand.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Organization/src/Presentation/Http/Support/OpaqueCursorCodec.php"
-      }
-    ],
-    "repo": "flexcrm",
-    "example": "examples/contracts/F01.json",
-    "reference": "specs/api/F01.md",
-    "stepOperations": [
-      [
-        "org.departments.tree",
-        "org.departments.index",
-        "org.users.index"
-      ],
-      [
-        "org.departments.change_preview",
-        "org.departments.update",
-        "org.departments.store",
-        "org.departments.transfer_member"
-      ],
-      [
-        "org.departments.members.add",
-        "org.departments.members.update",
-        "org.departments.members.remove",
-        "org.departments.transfer_member"
-      ]
-    ],
-    "steps": 3
-  },
-  {
     "id": "F1.4",
     "title": "Объяснить право и отозвать исключение",
     "phase": 1,
@@ -1959,6 +1792,189 @@
     "example": "specs/S06-acceptance.md",
     "reference": "specs/S06-acceptance.md",
     "stepOperations": {},
+    "steps": 3
+  },
+  {
+    "id": "F1.3",
+    "title": "Показать дерево компании и последствия перевода",
+    "phase": 1,
+    "after": [
+      "F0.2",
+      "F1.1",
+      "F1.9",
+      "F1.21"
+    ],
+    "source": [
+      "A3"
+    ],
+    "file": "phases/phase-01-foundation/F1.3.md",
+    "screens": [
+      "company-home",
+      "company-chart",
+      "company-tree",
+      "company-add",
+      "company-department",
+      "company-team",
+      "company-exit"
+    ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
+    "owner": "Контур Organization",
+    "baseline": "Действуют Organization, маршруты отделов и TeamAccess. Нужны ленивое дерево и предпросмотр последствий до перемещения.",
+    "migrationSources": [
+      "apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php",
+      "apps/crm/database/migrations/2026_01_01_000007_add_org_member_mutation_functions.php",
+      "apps/crm/database/migrations/2026_12_18_001011_create_crm_operation_intents.php"
+    ],
+    "ddl": [
+      "org.org_rest_wire_commands"
+    ],
+    "operations": [
+      "org.departments.tree",
+      "org.departments.index",
+      "org.users.index",
+      "org.departments.change_preview",
+      "org.departments.update",
+      "org.departments.store",
+      "org.departments.members.add",
+      "org.departments.members.update",
+      "org.departments.members.remove",
+      "org.departments.transfer_member"
+    ],
+    "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "frontend/app/features/organization/CompanyTree.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/organization/TeamAccess.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/organization/index.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/pages/admin/organization.vue"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Application/Actions/DepartmentChangePreviewAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Application/Dtos/DepartmentChangePreviewInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Infrastructure/Repositories/DepartmentChangePreviewRepository.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/Organization/DepartmentChangePreviewTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "frontend/tests/crm-f1-3.e2e.mjs"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/openapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/routes/api_org.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/api/v1/paths/org.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Presentation/Http/Controllers/DepartmentController.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Presentation/Http/Controllers/MemberController.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Application/Actions/TransferDepartmentMemberAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Application/Dtos/TransferDepartmentMemberInput.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/Repositories/PgDepartmentRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Application/DepartmentTreeService.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/httpClient.ts"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Application/Ports/SerializableOrgTransaction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/Persistence/PgOrgTransactionManager.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Presentation/Http/Requests/OrgCommand.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Presentation/Http/Support/OpaqueCursorCodec.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001012_create_org_rest_wire_commands.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "examples/contracts/F01.json",
+    "reference": "specs/api/F01.md",
+    "stepOperations": [
+      [
+        "org.departments.tree",
+        "org.departments.index",
+        "org.users.index"
+      ],
+      [
+        "org.departments.change_preview",
+        "org.departments.update",
+        "org.departments.store",
+        "org.departments.transfer_member"
+      ],
+      [
+        "org.departments.members.add",
+        "org.departments.members.update",
+        "org.departments.members.remove",
+        "org.departments.transfer_member"
+      ]
+    ],
     "steps": 3
   },
   {

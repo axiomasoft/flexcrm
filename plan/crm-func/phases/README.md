@@ -20,7 +20,7 @@
 |---|---|---|
 | [F1.1](../phases/phase-01-foundation/F1.1.md) | Собрать визуальный язык Flex и слой Fx | [F0.3](../phases/phase-00-baseline/F0.3.md) |
 | [F1.2](../phases/phase-01-foundation/F1.2.md) | Сохранить маршрут, контекст и черновик | [F1.1](../phases/phase-01-foundation/F1.1.md) |
-| [F1.3](../phases/phase-01-foundation/F1.3.md) | Показать дерево компании и последствия перевода | [F0.2](../phases/phase-00-baseline/F0.2.md), [F1.1](../phases/phase-01-foundation/F1.1.md), [F1.9](../phases/phase-01-foundation/F1.9.md) |
+| [F1.3](../phases/phase-01-foundation/F1.3.md) | Показать дерево компании и последствия перевода | [F0.2](../phases/phase-00-baseline/F0.2.md), [F1.1](../phases/phase-01-foundation/F1.1.md), [F1.9](../phases/phase-01-foundation/F1.9.md), [F1.21](phase-01-foundation/F1.21.md), [F1.23](phase-01-foundation/F1.23.md) |
 | [F1.4](../phases/phase-01-foundation/F1.4.md) | Объяснить право и отозвать исключение | [F1.2](../phases/phase-01-foundation/F1.2.md), [F1.3](../phases/phase-01-foundation/F1.3.md), [F1.9](../phases/phase-01-foundation/F1.9.md) |
 | [F1.5](../phases/phase-01-foundation/F1.5.md) | Chatom. Подключить внешнее хранение черновика | [F0.2](../phases/phase-00-baseline/F0.2.md) |
 | [F1.6](../phases/phase-01-foundation/F1.6.md) | Vaulter. Добавить тему и групповой выбор | [F0.2](../phases/phase-00-baseline/F0.2.md), [F1.1](../phases/phase-01-foundation/F1.1.md) |
