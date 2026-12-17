@@ -2011,6 +2011,22 @@
       {
         "mode": "EDIT",
         "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Application/Actions/AssignDepartmentMemberAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Application/Ports/DepartmentMemberRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/Repositories/PgDepartmentMemberRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgDepartmentManyToManyTest.php"
       }
     ],
     "repo": "flexcrm",
