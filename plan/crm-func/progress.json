@@ -330,12 +330,15 @@
     "sha256": "840e4b61a0371f4a8a5849299e04e0f67e20274ecabfcc4b073776b09e09248f"
   },
   "F1.12": {
-    "state": "active",
+    "state": "accepted",
     "base": "1e394fd12d7b47069fbaa42df92ce0355bd1a8d9",
-    "branch": "crm-func/F1.12",
-    "note": "Заморожены 25 путей core, четыре серверных теста и браузер в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.12. Подтверждены signed Files 200, CRM list/point на PG19, независимые runtime контуры, PHP 8.5 owner-SPI и 200-node ACL. Единственный раунд review на собранном кандидате.",
+    "commit": "ca85303417bd2f2018654da5d9fb7ef959a63659",
     "review_group": [
       "F1.12"
-    ]
+    ],
+    "review": "Единственное ревью закрыто. Все шесть ячеек, 1923 утверждения, пропусков нет. Подтверждены живые list/point/ACL и обе SQL реализации, вторая страница, штатный read fence и две вкладки. 37 браузерных операций, 2 кадра, PG19 107 и PHP8.5 owner-SPI. Сбой исходной двухкластерной fixture устранён в двух тестовых путях.",
+    "revision": "ca85303417bd2f2018654da5d9fb7ef959a63659",
+    "receipt": "phase01-next.QdZDULzB/F1.12.json",
+    "sha256": "eefa02d4234a6d3d200ea39ee47522fcca70a645cbaa741ad4c7b8ae3ee0b946"
   }
 }
