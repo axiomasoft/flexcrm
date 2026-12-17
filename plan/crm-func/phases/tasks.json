@@ -1042,6 +1042,14 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Chatom/ChatomSchemaMigration.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/tests/Unit/ChatomConfigCacheTest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "apps/files/tests/Support/WorkspaceOwnerProbe.php"
       },
       {
