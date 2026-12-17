@@ -1820,6 +1820,18 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Quotas/ClassBSeatCustodyRaceTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/central/database/migrations/2026_12_18_000002_install_control_plane_outbox.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ControlPlaneDdlAndS3AnchorTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ProvisionSagaIdempotencyTest.php"
       }
     ],
     "repo": "flexcrm",
