@@ -1727,6 +1727,14 @@
       },
       {
         "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/InvitationWireAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Identity/src/Application/Actions/AcceptInvitationAction.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "apps/crm/routes/api_org.php"
       },
       {
