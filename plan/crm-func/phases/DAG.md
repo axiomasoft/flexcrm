@@ -17,7 +17,7 @@
 | 3 | [F1.1](../phases/phase-01-foundation/F1.1.md), [F1.5](../phases/phase-01-foundation/F1.5.md), [F1.8](../phases/phase-01-foundation/F1.8.md), [F1.13](../phases/phase-01-foundation/F1.13.md), [F1.18](../phases/phase-01-foundation/F1.18.md), [F5.7](../phases/phase-05-views/F5.7.md), [F7.8](../phases/phase-07-commerce/F7.8.md) | F1.1, F1.5, F1.8, F1.13, F1.18, F5.7, F7.8 |
 | 4 | [F1.2](../phases/phase-01-foundation/F1.2.md), [F1.6](../phases/phase-01-foundation/F1.6.md), [F1.16](../phases/phase-01-foundation/F1.16.md) | F1.2, F1.6, F1.16 |
 | 5 | [F1.9](../phases/phase-01-foundation/F1.9.md), [F1.17](../phases/phase-01-foundation/F1.17.md) | F1.9, F1.17 |
-| 6 | [F1.3](../phases/phase-01-foundation/F1.3.md), [F1.11](../phases/phase-01-foundation/F1.11.md) | F1.3, F1.11 |
+| 6 | [F1.3](../phases/phase-01-foundation/F1.3.md), [F1.11](../phases/phase-01-foundation/F1.11.md), [F1.23](../phases/phase-01-foundation/F1.23.md) | F1.3, F1.11, F1.23 |
 | 7 | [F1.4](../phases/phase-01-foundation/F1.4.md), [F1.20](../phases/phase-01-foundation/F1.20.md), [F1.21](../phases/phase-01-foundation/F1.21.md) | F1.4, F1.20, F1.21 |
 | 8 | [F1.12](../phases/phase-01-foundation/F1.12.md), [F1.19](../phases/phase-01-foundation/F1.19.md), [F1.22](../phases/phase-01-foundation/F1.22.md), [F7.2](../phases/phase-07-commerce/F7.2.md) | F1.12, F1.19, F1.22, F7.2 |
 | 9 | [F1.14](../phases/phase-01-foundation/F1.14.md), [F1.7](../phases/phase-01-foundation/F1.7.md), [F1.10](../phases/phase-01-foundation/F1.10.md), [F7.6](../phases/phase-07-commerce/F7.6.md) | F1.14, F1.10 / F1.7, F7.6 |

@@ -127,7 +127,7 @@
     "state": "active",
     "base": "02847974193728246d3c34029b46648df18f1f76",
     "branch": "crm-func/F1.14-resume",
-    "note": "F1.19 принята на schema F1.20. Совместимый pin 2ca95333, guard, digest v1, prepared reserve, существующий partial diff объединить с F1.13 в отдельном worktree. Приёмка на точном PG19 SHA.",
+    "note": "F1.22 принята на dfb79b47. Подключить только в явных fixture около F1.14, boot по умолчанию остаётся на схеме F1.20. Повторить 20 runtime sessions и полный §6 на точном SHA.",
     "review_group": [
       "F1.14"
     ]
