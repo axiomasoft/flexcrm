@@ -301,5 +301,10 @@
     "state": "active",
     "base": "1906d46bd554f9035093656abc2a29affa5863d9",
     "branch": "crm-func/F1.25"
+  },
+  "F1.26": {
+    "state": "active",
+    "base": "245d3027e9b1288bad6033010039177a7cbd4ec4",
+    "branch": "crm-func/F1.26"
   }
 }
