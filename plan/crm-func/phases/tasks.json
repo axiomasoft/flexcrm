@@ -1379,6 +1379,119 @@
     "steps": 3
   },
   {
+    "id": "F1.13",
+    "title": "Восстановить квалификацию feature-apps S06",
+    "phase": 1,
+    "after": [
+      "F0.2"
+    ],
+    "source": [
+      "A1"
+    ],
+    "file": "phases/phase-01-foundation/F1.13.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Инфраструктура приёмки",
+    "baseline": "Полный feature-apps выявил дефекты общих фикстур и зависимостей.",
+    "migrationSources": [],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "apps/ai/tests/Feature/E2eAiSecurityQualificationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/tests/Gate/CellAssertions.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Contract/CrmCoreOpenApiContractTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Entitlements/Ed25519SnapshotCryptoAndStalenessTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/E2E/Phase05DigitalOfficeDmsE2ETest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgRestApiTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/composer.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/composer.lock"
+      },
+      {
+        "mode": "CREATE",
+        "path": "tools/tests/Gate/FeatureContractsBaseline.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "tools/tests/Gate/FeatureContractsBaselineTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Contract/OfficeFilesOpenApiContractTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgLtreeAndClosureTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgDepartmentManyToManyTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgSettingsRlsWithCheckTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Contract/AccessTariffBillingMcpAndWireContractTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Entitlements/TarifflerSchemaAndS21Test.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ProvisionSagaIdempotencyTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ControlPlaneDdlAndS3AnchorTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Quotas/ClassDStorageGaugeLegalHoldSplitTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/AccessSchemaAndTriggersTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Contract/ZeroAgplLicenseAuditTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S06-acceptance.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
+    "steps": 3
+  },
+  {
     "id": "F1.11",
     "title": "Изолировать очередь новых операций CRM",
     "phase": 1,
@@ -1481,62 +1594,6 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Provisioning/FleetMigrationCanaryTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/ai/tests/Feature/E2eAiSecurityQualificationTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "tools/tests/Gate/CellAssertions.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Contract/CrmCoreOpenApiContractTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/central/tests/Feature/Entitlements/Ed25519SnapshotCryptoAndStalenessTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/files/tests/E2E/Phase05DigitalOfficeDmsE2ETest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Feature/OrgStructure/OrgRestApiTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "tools/composer.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "tools/composer.lock"
-      },
-      {
-        "mode": "CREATE",
-        "path": "tools/tests/Gate/FeatureContractsBaseline.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "tools/tests/Gate/FeatureContractsBaselineTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/files/tests/Contract/OfficeFilesOpenApiContractTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Feature/OrgStructure/OrgLtreeAndClosureTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Feature/OrgStructure/OrgDepartmentManyToManyTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Feature/OrgStructure/OrgSettingsRlsWithCheckTest.php"
       }
     ],
     "repo": "flexcrm",

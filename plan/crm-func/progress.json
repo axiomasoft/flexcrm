@@ -73,9 +73,9 @@
     "sha256": "dbb0c1b2fadb054011424a8ccd2064dbcae7e05cd039484c04c49ba2242a2bf7"
   },
   "F1.11": {
-    "state": "active",
+    "state": "blocked",
     "base": "eab66e05d3664a10f88c4a7ab42c7c27ae19f6bb",
-    "note": "Astra medium согласовал исправление трёх ошибок feature-apps в harness. §2 и tasks.json уточнены. Повторить полный discovery и suite на PG19."
+    "note": "Общецелловые причины выделены в F1.13 по решению Astra medium. Продуктовый объём F1.11 сохранён. Возобновить после приёмки F1.13 и полного повторного прогона на кандидате."
   },
   "F5.7": {
     "state": "active",

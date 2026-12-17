@@ -2,8 +2,6 @@
 
 [Карточки](README.md) · [Машиночитаемые границы](tasks.json) · [Готовность](../READINESS.md)
 
-Волны упорядочивают результаты карточек. Координатор параллельно готовит [внешние входы S06](../specs/S06-acceptance.md#inputs). До живой проверки F0.1 нужен стенд. В F0.2 до первого выпуска использовать исходный срез 4694c889 и репетицию с 90b3a87c, в последующих выпусках — утверждённый N−1. F0.3 после F0.1 доступна независимо от этих входов.
-
 Длина максимальной цепочки при одинаковой единице труда — **27**. Это нижняя граница по зависимостям. Время реализации и ожидание публикации пакетов не измерены. Одна из самых длинных цепочек проходит через следующие работы.
 
 [F0.1](../phases/phase-00-baseline/F0.1.md) → [F0.3](../phases/phase-00-baseline/F0.3.md) → [F1.1](../phases/phase-01-foundation/F1.1.md) → [F1.2](../phases/phase-01-foundation/F1.2.md) → [F1.9](../phases/phase-01-foundation/F1.9.md) → [F1.3](../phases/phase-01-foundation/F1.3.md) → [F1.4](../phases/phase-01-foundation/F1.4.md) → [F1.12](../phases/phase-01-foundation/F1.12.md) → [F1.7](../phases/phase-01-foundation/F1.7.md) → [F2.1](../phases/phase-02-collaboration/F2.1.md) → [F2.2](../phases/phase-02-collaboration/F2.2.md) → [F2.5](../phases/phase-02-collaboration/F2.5.md) → [F2.3](../phases/phase-02-collaboration/F2.3.md) → [F2.4](../phases/phase-02-collaboration/F2.4.md) → [F4.1](../phases/phase-04-calendar/F4.1.md) → [F4.2](../phases/phase-04-calendar/F4.2.md) → [F4.3](../phases/phase-04-calendar/F4.3.md) → [F5.3](../phases/phase-05-views/F5.3.md) → [F6.2](../phases/phase-06-sales/F6.2.md) → [F6.3](../phases/phase-06-sales/F6.3.md) → [F7.4](../phases/phase-07-commerce/F7.4.md) → [F8.2](../phases/phase-08-sites/F8.2.md) → [F8.3](../phases/phase-08-sites/F8.3.md) → [F8.4](../phases/phase-08-sites/F8.4.md) → [F10.1](../phases/phase-10-release/F10.1.md) → [F10.2](../phases/phase-10-release/F10.2.md) → [F10.3](../phases/phase-10-release/F10.3.md)
@@ -16,7 +14,7 @@
 |---|---|---|
 | 1 | [F0.1](../phases/phase-00-baseline/F0.1.md) | F0.1 |
 | 2 | [F0.2](../phases/phase-00-baseline/F0.2.md), [F0.3](../phases/phase-00-baseline/F0.3.md) | F0.2, F0.3 |
-| 3 | [F1.1](../phases/phase-01-foundation/F1.1.md), [F1.5](../phases/phase-01-foundation/F1.5.md), [F1.8](../phases/phase-01-foundation/F1.8.md), [F1.11](../phases/phase-01-foundation/F1.11.md), [F5.7](../phases/phase-05-views/F5.7.md), [F7.8](../phases/phase-07-commerce/F7.8.md) | F1.1, F1.5, F1.8, F1.11, F5.7, F7.8 |
+| 3 | [F1.1](../phases/phase-01-foundation/F1.1.md), [F1.5](../phases/phase-01-foundation/F1.5.md), [F1.8](../phases/phase-01-foundation/F1.8.md), [F1.13](../phases/phase-01-foundation/F1.13.md), [F1.11](../phases/phase-01-foundation/F1.11.md), [F5.7](../phases/phase-05-views/F5.7.md), [F7.8](../phases/phase-07-commerce/F7.8.md) | F1.1, F1.5, F1.8, F1.13, F1.11, F5.7, F7.8 |
 | 4 | [F1.2](../phases/phase-01-foundation/F1.2.md), [F1.6](../phases/phase-01-foundation/F1.6.md) | F1.2, F1.6 |
 | 5 | [F1.9](../phases/phase-01-foundation/F1.9.md) | F1.9 |
 | 6 | [F1.3](../phases/phase-01-foundation/F1.3.md) | F1.3 |
@@ -44,7 +42,7 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 39 путей могут встретиться ветви без прямой или транзитивной зависимости. Порядок задаётся волной, затем порядком в tasks.json. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты совместимости по S06.
+Для 39 путей могут встретиться ветви без прямой или транзитивной зависимости. Порядок задаётся волной, затем порядком в tasks.json. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
