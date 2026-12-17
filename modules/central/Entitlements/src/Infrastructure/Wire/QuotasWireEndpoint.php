@@ -86,8 +86,14 @@ final readonly class QuotasWireEndpoint
             if (!$this->redis->connection('central')->set($nonce, '1', 'EX', 65, 'NX')) {
                 throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
             }
-            $capabilities = ($this->capabilityLookup ?? new PresetCapabilityLookup())
-                ->forRoleSlug($call->context->activeRoleSlug);
+            $payload = get_object_vars($call->payload());
+            $lookup = $this->capabilityLookup ?? new PresetCapabilityLookup();
+            if (array_key_exists('seat_preset', $payload)) {
+                $capabilities = $this->verifiedSeatCapabilities($call, $payload, $lookup);
+                unset($payload['seat_preset']);
+            } else {
+                $capabilities = $lookup->forRoleSlug($call->context->activeRoleSlug);
+            }
             $command = new QuotaWireCommand(
                 $call->operation->name,
                 $call->operationId,
@@ -97,7 +103,7 @@ final readonly class QuotasWireEndpoint
                 $call->context->actorId,
                 $call->context->activeRoleSlug,
                 $call->context->issuerCell,
-                get_object_vars($call->payload()),
+                $payload,
                 $capabilities,
             );
             $outcome = $this->operations->dispatch($command, new WireDeadlineAdapter($call->deadline));
@@ -144,6 +150,28 @@ final readonly class QuotasWireEndpoint
                 'control_plane_unavailable', 503, 'Quota receipt signing unavailable.', true,
             )));
         }
+    }
+
+    /** @return list<string> */
+    private function verifiedSeatCapabilities(WireCall $call, array $payload, PresetCapabilityLookup $lookup): array
+    {
+        $context = $call->context;
+        $preset = match ($context->activeRoleSlug) {
+            'company_owner' => 'system.account_owner',
+            'company_admin' => 'system.company_admin',
+            default => null,
+        };
+        if ($context->issuerCell !== 'crm' || $context->scopeId === null
+            || $context->activeRoleId === null || $context->roleRevision < 1
+            || !in_array($call->operation->name, ['cp.quotas.acquire_seat', 'cp.quotas.release_seat'], true)
+            || ($payload['metric_key'] ?? null) !== 'org.seats.max'
+            || ($payload['account_id'] ?? null) !== $context->accountId
+            || $preset === null || $payload['seat_preset'] !== $preset
+            || !in_array('org.seats.manage', $lookup->forRoleSlug($preset) ?? [], true)) {
+            throw new WireError('entitlement_unverifiable', 403, 'The signed seat authority is invalid.');
+        }
+
+        return ['org.seats.manage'];
     }
 
     private function assertQuotaDatabase(PostgresConnection $db): void

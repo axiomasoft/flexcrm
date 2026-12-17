@@ -11508,6 +11508,18 @@ paths:
     $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1members"
   "/api/v1/org/departments/{id}/transfer-member":
     $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1transfer-member"
+  "/api/v1/org/invitations":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations"
+  "/api/v1/org/invitations/role-options":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations~1role-options"
+  "/api/v1/org/invitations/{id}/resend":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations~1%7Bid%7D~1resend"
+  "/api/v1/org/invitations/{id}":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations~1%7Bid%7D"
+  "/api/v1/org/members/{userId}/removal-preview":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1members~1%7BuserId%7D~1removal-preview"
+  "/api/v1/org/companies/{id}/members":
+    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1companies~1%7Bid%7D~1members"
   "/api/v1/org/users":
     $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1users"
 components:

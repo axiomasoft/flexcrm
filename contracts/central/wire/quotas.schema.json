@@ -123,6 +123,10 @@
         },
         "seat_holder_id": {
           "$ref": "#/$defs/Uuid"
+        },
+        "seat_preset": {
+          "description": "Asserted by CRM after verification of the signed role and its system lineage for this seat command.",
+          "enum": ["system.account_owner", "system.company_admin"]
         }
       }
     },
@@ -144,6 +148,10 @@
         },
         "seat_holder_id": {
           "$ref": "#/$defs/Uuid"
+        },
+        "seat_preset": {
+          "description": "Asserted by CRM after verification of the signed role and its system lineage for this seat command.",
+          "enum": ["system.account_owner", "system.company_admin"]
         },
         "allocation_ref": {
           "$ref": "#/$defs/Uuid"

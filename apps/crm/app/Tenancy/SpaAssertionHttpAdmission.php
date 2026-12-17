@@ -6,6 +6,7 @@ namespace App\Tenancy;
 
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
@@ -397,7 +398,7 @@ final readonly class SpaAssertionHttpAdmission
             $sessionKey = hash('sha256', "spa:{$accountId}:{$actorId}".$suffix);
 
             $sessStmt = $pdo->prepare(<<<'SQL'
-                SELECT s.active_role_id, s.session_epoch, s.bound_role_revision, r.code, r.name
+                SELECT s.active_role_id, s.assignment_id, s.session_epoch, s.bound_role_revision, r.code, r.name
                   FROM access.acc_active_role_sessions s
                   JOIN access.acc_roles r ON r.id = s.active_role_id
                  WHERE s.session_key = ? AND s.channel = 'web_session' AND s.company_id = ?
@@ -409,7 +410,9 @@ final readonly class SpaAssertionHttpAdmission
             $sessStmt->execute([$sessionKey, $companyId, $actorId]);
             $activeSession = $sessStmt->fetch(PDO::FETCH_ASSOC);
 
-            if (is_array($activeSession) && in_array((string) $activeSession['active_role_id'], $assignableIds, true)) {
+            if (is_array($activeSession) && array_any($assignments, static fn (array $assignment): bool =>
+                $assignment['assignment_id'] === $activeSession['assignment_id']
+                && $assignment['role_id'] === $activeSession['active_role_id'])) {
                 $activeRoleId = (string) $activeSession['active_role_id'];
                 $activeRoleCode = (string) $activeSession['code'];
                 $activeRoleName = (string) $activeSession['name'];
@@ -420,11 +423,10 @@ final readonly class SpaAssertionHttpAdmission
                 $activeRoleId = (string) $default['role_id'];
                 $activeRoleCode = (string) $default['code'];
                 $activeRoleName = (string) $default['name'];
-                $sessionEpoch = 1;
                 $roleRevision = (int) $default['role_revision'];
 
-                $pdo->prepare(<<<'SQL'
-                    INSERT INTO access.acc_active_role_sessions (
+                $open = $pdo->prepare(<<<'SQL'
+                    INSERT INTO access.acc_active_role_sessions AS existing (
                         id, account_id, session_key, channel, principal_type, principal_id, company_id,
                         active_role_id, assignment_id, bound_role_revision, session_epoch, switched_at, last_seen_at
                     ) VALUES (?, ?, ?, 'web_session', 'user', ?, ?, ?, ?, ?, 1, pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp())
@@ -434,13 +436,33 @@ final readonly class SpaAssertionHttpAdmission
                         active_role_id = EXCLUDED.active_role_id,
                         assignment_id = EXCLUDED.assignment_id,
                         bound_role_revision = EXCLUDED.bound_role_revision,
+                        session_epoch = existing.session_epoch + 1,
+                        expires_at = NULL,
+                        switched_at = pg_catalog.clock_timestamp(),
                         invalidated_at = NULL,
                         invalidation_reason = NULL,
                         last_seen_at = pg_catalog.clock_timestamp()
-                    SQL)->execute([
+                    WHERE existing.account_id = EXCLUDED.account_id AND existing.company_id = EXCLUDED.company_id
+                        AND existing.principal_id = EXCLUDED.principal_id AND existing.principal_type = 'user'
+                        AND ((existing.invalidated_at IS NOT NULL AND existing.assignment_id <> EXCLUDED.assignment_id)
+                            OR (existing.invalidated_at IS NULL
+                                AND (existing.expires_at IS NULL OR existing.expires_at > pg_catalog.clock_timestamp())
+                                AND existing.assignment_id = ? AND existing.session_epoch = ?))
+                    RETURNING session_epoch
+                    SQL);
+                $open->execute([
                     UuidV7::generate(), $accountId, $sessionKey, $actorId, $companyId,
                     $activeRoleId, $default['assignment_id'], $roleRevision,
+                    $activeSession['assignment_id'] ?? null, $activeSession['session_epoch'] ?? null,
                 ]);
+                $sessionEpoch = (int) $open->fetchColumn();
+                if ($sessionEpoch < 1) {
+                    // A role switch cannot renew an expired session or overwrite a concurrent switch.
+                    throw new HttpResponseException(ContextRequestBoundaryMiddleware::problem(
+                        $request, 'urn:flexcrm:error:', 'access.role_inactive', 'Inactive role', 403,
+                        'The selected role is no longer active.', false,
+                    ));
+                }
             }
 
             $permStmt = $pdo->prepare("SELECT permission_key FROM access.acc_role_permissions WHERE role_id = ?

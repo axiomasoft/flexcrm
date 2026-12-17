@@ -752,13 +752,7 @@ final class ProvisioningPgFixture
         $migrator->setConnection('control_plane');
         $migrator->getRepository()->createRepository();
         $migrator->run([$this->app->databasePath('migrations')]);
-        $installer = require dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
         $manager = $this->app->make(DatabaseManager::class);
-        $manager->connection('control_plane')->transaction(static function (Connection $db) use ($installer): void {
-            $db->unprepared('SET LOCAL ROLE cp_owner');
-            $installer->install($db, ownerRole: 'cp_owner', roleToCellMap: ['cp_worker' => 'central'],
-                executeRoles: ['cp_worker'], workerRoles: ['cp_worker']);
-        });
         $manager->purge('control_plane');
         $manager->purge('tenant_pg_catalog');
         $config->set('database.connections.control_plane', array_replace($connection, [

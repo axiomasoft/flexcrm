@@ -25,6 +25,8 @@ use Tenant\Data\Verification\VerifiedBinding;
  * FLEXCRM_DB_ACCOUNT_BINDING_REF, FLEXCRM_DB_ACCOUNT_INCARNATION,
  * FLEXCRM_DB_ACCOUNT_RECOVERY_GENERATION and a live signed route after
  * the fleet migration has installed public.hold_tenant_binding_v1().
+ * A single invocation applies only outstanding grant stages for the verified
+ * source catalog and advances the account policy epoch once.
  * Active SPA sessions on changed roles must POST /api/v1/auth/switch-role with
  * their current company, role and a fresh idempotency key before retrying.
  * php artisan db:seed --database=tenant_direct --class='FlexCrm\Modules\Access\Infrastructure\Seeders\OrganizationSystemGrantUpgradeSeeder'
@@ -34,7 +36,8 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
     // acc_account_epochs.catalog_hash stores the first 16 hex characters of the compiled digest.
     private const string SOURCE = '56f3dc362fbf395bb70462148ecfc0fa0e8cf0431ee5cd976fbb0edfaaf4ba1d';
     private const string DEPARTMENT = 'd0168c77ec16855da23139a4a51b56cc09cd2a2ee5a917b1ace5020752c71d30';
-    private const string TARGET = '2fbec8cfd25b378d9f9d1827232d3bdd41b90787fa81ed0954855fff2b185012';
+    private const string ROLE_VIEW = '2fbec8cfd25b378d9f9d1827232d3bdd41b90787fa81ed0954855fff2b185012';
+    private const string TARGET = '86b034049644c3e8ef0007574d16821c7cfcb5fc9c592c3965471c19fae2d2a4';
 
     private const array ROLES = [
         'system.account_owner' => 'company_owner',
@@ -43,7 +46,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
     ];
 
     // TenantPermissionCatalogSynchronizer effectiveSyncHash(preset, ['plan:base']).
-    // Only the N−1 full workspace and the shipped SystemRoleCatalogSeeder presets qualify.
+    // The original workspace and shipped SystemRoleCatalogSeeder lineage survive additive upgrades.
     private const array SOURCE_LINEAGE = [
         'system.account_owner' => [
             'b6cf141d08bf48f928fec7507af8d15a54c7dae004a6c6473013a059502c4a07',
@@ -59,7 +62,15 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         ],
     ];
 
-    private const array KEYS = [
+    // The Department and role.view releases share these exact full-workspace presets.
+    private const array ROLE_VIEW_LINEAGE = [
+        'system.account_owner' => '30f38520cb52a71f3ea1f4af485768069922fc7760cb8ffe55636a993200f19b',
+        'system.company_admin' => 'bad3fd53f1c46e0b6d0f842d5af428eeac3d6e022aca517eddfc91e1db26fd07',
+    ];
+
+    private const array MEMBER_KEYS = ['org.member.invite', 'org.member.edit'];
+
+    private const array DEPARTMENT_KEYS = [
         'org.department.view', 'org.member.view', 'org.department.create', 'org.department.edit', 'org.department.delete',
     ];
 
@@ -97,13 +108,11 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
 
                 return;
             }
-            if ($epoch?->catalog_hash === substr(self::SOURCE, 0, 16)) {
-                $this->upgradeDepartmentRoles($db, $accountId, $catalog, $pdo, $binding, $expiresAt);
-            } elseif ($epoch?->catalog_hash !== substr(self::DEPARTMENT, 0, 16) || $catalog->catalogSha256 !== self::TARGET) {
-                throw new RuntimeException('Unapproved Department upgrade source catalog.');
+            $keys = $this->upgradeKeys($epoch?->catalog_hash, $catalog->catalogSha256);
+            if ($keys !== []) {
+                $this->upgradeRoles($db, $accountId, $catalog, $pdo, $binding, $expiresAt, $keys);
             }
 
-            // The role.view alias changes policy identity only. Leave grants and role revisions untouched.
             $this->verifyAccount($pdo, $binding, $expiresAt);
             $policyEpoch = (new PgEpochFenceRepository($db))->bumpPolicyEpoch($accountId, $catalog->catalogSha256);
             if ($policyEpoch !== (int) $epoch->policy_epoch + 1) {
@@ -113,13 +122,30 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         });
     }
 
-    private function upgradeDepartmentRoles(
+    /** @return list<string> */
+    private function upgradeKeys(?string $source, string $target): array
+    {
+        // Never restore deleted Department grants once that stage has shipped.
+        return match ([$source, $target]) {
+            [substr(self::SOURCE, 0, 16), self::DEPARTMENT],
+            [substr(self::SOURCE, 0, 16), self::ROLE_VIEW] => self::DEPARTMENT_KEYS,
+            [substr(self::DEPARTMENT, 0, 16), self::ROLE_VIEW] => [], // Alias only.
+            [substr(self::SOURCE, 0, 16), self::TARGET] => [...self::DEPARTMENT_KEYS, ...self::MEMBER_KEYS],
+            [substr(self::DEPARTMENT, 0, 16), self::TARGET],
+            [substr(self::ROLE_VIEW, 0, 16), self::TARGET] => self::MEMBER_KEYS,
+            default => throw new RuntimeException('Unapproved Department upgrade source catalog.'),
+        };
+    }
+
+    /** @param list<string> $keys */
+    private function upgradeRoles(
         Connection $db,
         string $accountId,
         CompiledPermissionCatalog $catalog,
         PDO $pdo,
         VerifiedBinding $binding,
         int $expiresAt,
+        array $keys,
     ): void {
         // Protect absent role identities and lineage entries, including customized_keys.
         $db->statement('LOCK TABLE access.acc_roles IN SHARE ROW EXCLUSIVE MODE NOWAIT');
@@ -127,8 +153,10 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         $this->verifyAccount($pdo, $binding, $expiresAt);
         $provisioned = null;
         foreach (self::ROLES as $presetKey => $code) {
-            $preset = $catalog->presets[$presetKey];
-            $isProvisioned = $this->upgradeRole($db, $accountId, $presetKey, $code, $preset);
+            if ($keys === self::MEMBER_KEYS && $code === 'department_head') {
+                continue;
+            }
+            $isProvisioned = $this->upgradeRole($db, $accountId, $presetKey, $code, $catalog->presets[$presetKey], $keys);
             if ($provisioned !== null && $isProvisioned !== $provisioned) {
                 throw new RuntimeException('Mixed Department role origins.');
             }
@@ -143,7 +171,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         $payload = json_decode($jcs->canonicalize((string) $raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
         $catalog = CompiledPermissionCatalog::fromArray($payload);
         unset($payload['$schema'], $payload['catalog_sha256'], $payload['epoch_tag']);
-        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::TARGET], true)
+        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET], true)
             || $catalog->epochTag !== substr($catalog->catalogSha256, 0, 16)
             || hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true)) !== $catalog->catalogSha256) {
             throw new RuntimeException('Unverified Department upgrade target catalog.');
@@ -228,8 +256,15 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         return is_string($accountId) ? $accountId : throw new RuntimeException('Maintenance tenant binding changed or expired.');
     }
 
-    private function upgradeRole(Connection $db, string $accountId, string $presetKey, string $code, array $preset): bool
-    {
+    /** @param list<string> $keys */
+    private function upgradeRole(
+        Connection $db,
+        string $accountId,
+        string $presetKey,
+        string $code,
+        array $preset,
+        array $keys,
+    ): bool {
         $archetype = $preset['role_code'];
         $roles = $db->select(<<<'SQL'
             SELECT id, code, slug, account_id, archetype, scope_ceiling
@@ -254,9 +289,13 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
              WHERE role_id = ?::uuid OR (account_id = ?::uuid AND preset_key = ?)
             SQL, [$role->id, $accountId, $presetKey], false);
         $lineage = $lineages[0] ?? null;
+        $allowedHashes = self::SOURCE_LINEAGE[$presetKey];
+        if ($keys === self::MEMBER_KEYS) {
+            $allowedHashes[] = self::ROLE_VIEW_LINEAGE[$presetKey];
+        }
         if (count($lineages) > 1 || ($lineage !== null && ($lineage->account_id !== $accountId
             || $lineage->role_id !== $role->id || $lineage->preset_key !== $presetKey
-            || !in_array($lineage->last_synced_hash, self::SOURCE_LINEAGE[$presetKey], true)))) {
+            || !in_array($lineage->last_synced_hash, $allowedHashes, true)))) {
             throw new RuntimeException('Conflicting Department preset lineage.');
         }
         $customized = json_decode($lineage->customized_keys ?? '[]', true, flags: JSON_THROW_ON_ERROR);
@@ -278,7 +317,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
 
         // Include hidden legacy rows (including NULL-account deny) in the exclusion set.
         $excluded = array_fill_keys([...$customized, ...array_column($existing, 'permission_key')], true);
-        foreach (self::KEYS as $key) {
+        foreach ($keys as $key) {
             if (isset($excluded[$key]) || !isset($preset['grants'][$key])) {
                 continue;
             }

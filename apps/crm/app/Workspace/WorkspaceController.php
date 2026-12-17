@@ -12,6 +12,8 @@ use FlexCrm\Modules\Collab\Infrastructure\Workspace\CompanyOffice;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\CompanyDisk;
 use FlexCrm\Modules\Messenger\Infrastructure\Workspace\Discussions;
 use FlexCrm\Modules\Organization\Application\Workspace\LocalStaff;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\ControlPlaneClaims;
+use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgLocalPolicy;
 use FlexCrm\Modules\Organization\Application\Workspace\TeamDirectory;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
@@ -71,7 +73,7 @@ final readonly class WorkspaceController
         try {
             $input = $this->validated($request, $action);
             if ($action === 'employee') {
-                $result = $this->employee($proof, $input);
+                $result = $this->employee($request, $proof, $input);
                 $this->prepareSpace($proof, 'company', $proof->companyId());
 
                 return new JsonResponse($result, 201, ['Cache-Control' => 'no-store']);
@@ -152,19 +154,22 @@ final readonly class WorkspaceController
      * @param array<string, mixed> $input
      * @return array{id: string}
      */
-    private function employee(AccessProof $actor, #[\SensitiveParameter] array $input): array
+    private function employee(Request $request, AccessProof $actor, #[\SensitiveParameter] array $input): array
     {
         $email = mb_strtolower(trim($input['email']));
-        $invite = $this->db->run(fn () => (new LocalStaff($this->db->connection(), $actor))->reserve($input['operation'], $email));
+        $identity = new LocalStaffIdentity();
+        $staff = app(LocalStaff::class);
+        $claims = app(ControlPlaneClaims::class)->capture($request);
+        $policy = app(OrgLocalPolicy::class);
+        $policy->preloadKeys($actor->accountId());
+        $invite = $staff->reserve($actor, $input['operation'], $email, fn () => $policy->limit($actor->accountId(), 'org.seats.max'));
         $id = $invite['id'];
         if (! $invite['accepted']) {
-            $identity = new LocalStaffIdentity;
             $identity->prepare($id, $input['name'], $email, $input['password']);
-            $worker = $this->cell($actor, 'organization');
-            $worker->transaction(fn () => (new LocalStaff($worker, $actor))->provision($id, $input['name'], $email, $invite['role']));
-            $identity->activate($id, $actor->accountId(), $actor->companyId());
-            $this->db->run(fn () => (new LocalStaff($this->db->connection(), $actor))->accept($id));
+            $staff->accept($claims, $invite, $input['name'], $email);
         }
+        // Retry an unconfirmed Identity activation even if Organization already committed.
+        $identity->activate($id, $actor->accountId(), $actor->companyId());
 
         return ['id' => $id];
     }

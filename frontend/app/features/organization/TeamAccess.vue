@@ -23,6 +23,10 @@ import { useShellStore } from '~/stores/shell.store'
 import { useSessionStore } from '~/stores/session.store'
 import AccessInspector from './AccessInspector.vue'
 import CompanyTree from './CompanyTree.vue'
+import MemberSheet from './MemberSheet.vue'
+const sheet = ref<InstanceType<typeof MemberSheet>>()
+const treeRevision = ref(0)
+const revoked = ref(false)
 const props = defineProps<{ access?: boolean; picking?: boolean }>()
 const emit = defineEmits<{ selectionConfirmed: [selection: { employeeIds: string[]; departmentIds: string[] }] }>()
 const shell = useShellStore()
@@ -127,6 +131,7 @@ const valid = computed(() => {
   }
 })
 watch(() => session.contextEpoch, () => {
+  revoked.value = false
   visible.value = false
   selected.value = role.value = savedRights = ''
   clearForm()
@@ -153,7 +158,17 @@ function save() {
 }
 </script>
 <template>
-  <CompanyTree v-if="!props.access" :key="session.contextEpoch" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)" />
+  <template v-if="!props.access">
+    <MemberSheet v-if="!props.picking" ref="sheet" :key="session.contextEpoch" @removed="treeRevision++" @revoked="revoked = true" />
+    <CompanyTree v-if="!revoked" :key="session.contextEpoch + '-' + treeRevision" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)">
+      <template #member="{ person, department }">
+        <FxButton v-if="sheet" text :aria-label="'Карточка ' + person.full_name" @click="sheet?.open($event, person, department)">
+          {{ person.full_name }}
+        </FxButton>
+        <template v-else>{{ person.full_name }}</template>
+      </template>
+    </CompanyTree>
+  </template>
   <section v-else class="fx-work">
     <header class="bar">
       <h1>Доступ и роли</h1>

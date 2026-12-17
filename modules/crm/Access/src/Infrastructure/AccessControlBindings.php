@@ -32,6 +32,8 @@ use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\SearchFieldGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
 use FlexCrm\Modules\Access\Infrastructure\Fls\DepartmentAdmissionAdapter;
+use FlexCrm\Modules\Access\Infrastructure\Fls\MemberAuthorityAdapter;
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
 use FlexCrm\Modules\Access\Infrastructure\Fls\FieldPolicySearchReadProjector;
 use FlexCrm\Modules\Access\Infrastructure\Outbox\OutboxAccessEventPublisher;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapLimiter;
@@ -73,6 +75,7 @@ final class AccessControlBindings
         $app->bind(DynamicPermissionRegistrar::class, PgDynamicPermissionRegistrar::class);
         $app->scoped(DepartmentImpactQuery::class);
         $app->scoped(DepartmentAdmission::class, DepartmentAdmissionAdapter::class);
+        $app->scoped(MemberAuthority::class, MemberAuthorityAdapter::class);
         $app->scoped(SearchReadProjector::class, FieldPolicySearchReadProjector::class);
         $app->bind(EpochFenceRevalidator::class, PgEpochFenceRevalidator::class);
         $app->bind(AccessAuthorityQuery::class, PgAccessAuthorityRepository::class);

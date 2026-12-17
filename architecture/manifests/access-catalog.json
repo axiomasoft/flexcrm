@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "2fbec8cfd25b378d9f9d1827232d3bdd41b90787fa81ed0954855fff2b185012",
-    "epoch_tag": "2fbec8cfd25b378d",
+    "catalog_sha256": "86b034049644c3e8ef0007574d16821c7cfcb5fc9c592c3965471c19fae2d2a4",
+    "epoch_tag": "86b034049644c3e8",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1782,6 +1782,69 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View departments"
+        },
+        "org.member.edit": {
+            "description": "Review the impact and end membership in the authorized company.",
+            "domain": "org",
+            "fls_fields": [
+                "user_id",
+                "previewRef",
+                "membershipETag",
+                "companyId",
+                "currentVersion",
+                "canRemove",
+                "reasons",
+                "impact",
+                "impact.roleCount",
+                "impact.departmentCount",
+                "impact.headCount",
+                "roles"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.member.edit",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage company membership"
+        },
+        "org.member.invite": {
+            "description": "Issue, inspect and revoke invitations in the authorized company.",
+            "domain": "org",
+            "fls_fields": [
+                "delivery_email",
+                "target_role_id",
+                "department_id",
+                "expires_in_seconds",
+                "reason",
+                "id",
+                "company_id",
+                "status",
+                "expires_at",
+                "etag",
+                "delivery_status",
+                "operationId",
+                "accepted_by_identity_id"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.member.invite",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage invitations"
         },
         "org.member.view": {
             "description": "Read the visible employee directory.",
@@ -3859,6 +3922,97 @@
                         }
                     }
                 },
+                "org.member.edit": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "canRemove": {
+                                "mode": "read_only"
+                            },
+                            "companyId": {
+                                "mode": "read_only"
+                            },
+                            "currentVersion": {
+                                "mode": "read_only"
+                            },
+                            "impact": {
+                                "mode": "read_only"
+                            },
+                            "impact.departmentCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.headCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.roleCount": {
+                                "mode": "read_only"
+                            },
+                            "membershipETag": {
+                                "mode": "read_only"
+                            },
+                            "previewRef": {
+                                "mode": "read_only"
+                            },
+                            "reasons": {
+                                "mode": "read_only"
+                            },
+                            "roles": {
+                                "mode": "read_only"
+                            },
+                            "user_id": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
+                "org.member.invite": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "accepted_by_identity_id": {
+                                "mode": "read_only"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "delivery_email": {
+                                "mode": "read_write"
+                            },
+                            "delivery_status": {
+                                "mode": "read_only"
+                            },
+                            "department_id": {
+                                "mode": "read_write"
+                            },
+                            "etag": {
+                                "mode": "read_only"
+                            },
+                            "expires_at": {
+                                "mode": "read_only"
+                            },
+                            "expires_in_seconds": {
+                                "mode": "read_write"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "operationId": {
+                                "mode": "read_only"
+                            },
+                            "reason": {
+                                "mode": "read_write"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            },
+                            "target_role_id": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
                 "org.member.view": {
                     "data_scope": "company",
                     "field_policy": {
@@ -3924,12 +4078,14 @@
                 "org.department.delete",
                 "org.department.edit",
                 "org.department.view",
+                "org.member.edit",
+                "org.member.invite",
                 "org.member.view",
                 "org.seats.manage",
                 "org.seats.read",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "c4f4e6fc723c430411ca9bbba3b1c9378a4e4d24d6bc6fb3fb865634da8fd052",
+            "preset_hash": "5fef17121ad7b5404a1795f48a884e5d96238de7301ec7c435b9e2fb1b5adf69",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -4189,6 +4345,97 @@
                         }
                     }
                 },
+                "org.member.edit": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "canRemove": {
+                                "mode": "read_only"
+                            },
+                            "companyId": {
+                                "mode": "read_only"
+                            },
+                            "currentVersion": {
+                                "mode": "read_only"
+                            },
+                            "impact": {
+                                "mode": "read_only"
+                            },
+                            "impact.departmentCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.headCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.roleCount": {
+                                "mode": "read_only"
+                            },
+                            "membershipETag": {
+                                "mode": "read_only"
+                            },
+                            "previewRef": {
+                                "mode": "read_only"
+                            },
+                            "reasons": {
+                                "mode": "read_only"
+                            },
+                            "roles": {
+                                "mode": "read_only"
+                            },
+                            "user_id": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
+                "org.member.invite": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "accepted_by_identity_id": {
+                                "mode": "read_only"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "delivery_email": {
+                                "mode": "read_write"
+                            },
+                            "delivery_status": {
+                                "mode": "read_only"
+                            },
+                            "department_id": {
+                                "mode": "read_write"
+                            },
+                            "etag": {
+                                "mode": "read_only"
+                            },
+                            "expires_at": {
+                                "mode": "read_only"
+                            },
+                            "expires_in_seconds": {
+                                "mode": "read_write"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "operationId": {
+                                "mode": "read_only"
+                            },
+                            "reason": {
+                                "mode": "read_write"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            },
+                            "target_role_id": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
                 "org.member.view": {
                     "data_scope": "company",
                     "field_policy": {
@@ -4248,12 +4495,14 @@
                 "org.department.delete",
                 "org.department.edit",
                 "org.department.view",
+                "org.member.edit",
+                "org.member.invite",
                 "org.member.view",
                 "org.seats.manage",
                 "org.seats.read",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "ca8eed66f3a5d95d90c3509576abdb93632a34d599509ab53ac209a6772fd47d",
+            "preset_hash": "d533bcd13dde535b2769a2a22f19aecc94202f7a266a22a9b9eb4b778944a22c",
             "preset_key": "system.company_admin",
             "required_app_slot": null,
             "requires_app_seat": false,

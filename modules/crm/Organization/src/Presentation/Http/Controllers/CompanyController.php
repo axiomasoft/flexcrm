@@ -23,6 +23,12 @@ use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgLocalPolicy;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\EtagPreconditionGuard;
+use FlexCrm\Modules\Organization\Application\Actions\RemoveCompanyMemberAction;
+use FlexCrm\Modules\Organization\Application\Dtos\MemberRemovalPreviewInput;
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
+use App\Operations\CrmOperationIntentRepository;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Infrastructure\Queue\RemoveCompanyMemberWorker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -143,17 +149,7 @@ final readonly class CompanyController
         });
     }
 
-    public function addMember(Request $request, string $id): Response
-    {
-        return $this->member($request, $id, true);
-    }
-
-    public function removeMember(Request $request, string $id): Response
-    {
-        return $this->member($request, $id, false);
-    }
-
-    private function member(Request $request, string $id, bool $add): Response
+    public function addMember(Request $request, string $id, MemberAuthority $authority): Response
     {
         $id = OrgRequest::id($id);
         $actor = $this->context->actor($request, 'org.member.edit');
@@ -162,15 +158,71 @@ final readonly class CompanyController
             throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
         }
 
-        return $this->commands->local($request, $actor, function () use ($id, $data, $add): array {
+        $authorize = $authority->prepare($request->attributes->get(AccessProof::REQUEST_ATTRIBUTE), 'org.member.edit', $data);
+
+        return $this->commands->local($request, $actor, function () use ($id, $data): array {
             $company = $this->read->one('companies', $id, lock: true);
             if ($company['is_read_only']) {
                 throw OrganizationProblems::fromCode('company_read_only', 403);
             }
-            $this->writer->changeCompanyMembership($id, $data['user_id'], $add);
+            $this->writer->changeCompanyMembership($id, $data['user_id'], true);
 
             return ['status' => 204];
-        });
+        }, authorize: $authorize);
+    }
+
+    public function removeMember(
+        Request $request, string $id, MemberAuthority $authority, RemoveCompanyMemberAction $remove,
+        CrmOperationIntentRepository $intents, RemoveCompanyMemberWorker $worker,
+    ): Response {
+        $actor = $this->context->actor($request, 'org.member.edit', spa: true);
+        if (OrgRequest::id($id) !== $actor->companyId || $actor->companyMode !== 'scoped') {
+            throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
+        }
+        $data = OrgRequest::input($request, [
+            'user_id' => ['required', OrgRequest::UUID], 'previewRef' => 'sometimes|required|regex:/\A[a-f0-9]{64}\z/',
+        ]);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        $input = ['company' => $id, 'data' => $data, 'ifMatch' => $request->header('If-Match')];
+        $key = OrgRequest::key($request);
+        $user = $data['user_id'];
+        $admit = $authority->prepare($proof, 'org.member.edit', ['user_id' => $user]);
+        $this->transactions->run(fn () => $admit());
+        $saved = $intents->replay($worker, $key, $input);
+        if ($saved === null) {
+            $decision = ['claims' => $this->claims->capture($request),
+                'sessionEpoch' => $proof->sessionEpoch(), 'sessionKey' => $proof->sessionKey()];
+            $preview = $this->transactions->run(fn () => $remove->preview(new MemberRemovalPreviewInput($user, 0), $decision));
+            if (!$preview['canRemove']) {
+                throw OrganizationProblems::fromCode($preview['reasons'][0], 403);
+            }
+            if (isset($data['previewRef']) || $input['ifMatch'] !== null) {
+                $this->etags->assertMatch($input['ifMatch'], $preview['membershipETag']);
+                if (!hash_equals($preview['previewRef'], $data['previewRef'] ?? '')) {
+                    throw OrganizationProblems::fromCode('membership_changed', 412);
+                }
+            }
+            $snapshot = $decision + ['user' => $user, 'version' => $preview['currentVersion'], 'previewRef' => $preview['previewRef']];
+            $saved = $intents->enqueue($worker, $user, $key, $input, $snapshot, writeSubject: function () use ($admit, $remove, $snapshot, $actor, $user): void {
+                $admit();
+                $remove->validate(['payload' => $snapshot, 'actor_id' => $actor->actorId, 'subject_id' => $user]);
+            });
+        }
+        $operation = $saved['operation_id'];
+        $deadline = hrtime(true) + 300_000_000;
+        while (hrtime(true) < $deadline && in_array($saved['state'], ['pending', 'submitting'], true)) {
+            usleep(25000);
+            $saved = $intents->read($worker, $operation) ?? throw OrganizationProblems::nodeNotFound();
+        }
+        $headers = ['Cache-Control' => 'no-store', 'FlexCrm-Operation-Id' => $operation];
+
+        return match ($saved['state']) {
+            'succeeded' => new Response('', 204, $headers),
+            'failed', 'cancelled' => throw OrganizationProblems::fromCode('membership_changed', 412),
+            default => new JsonResponse(['error_code' => 'org.command_in_progress', 'operationId' => $operation,
+                'status' => 503, 'title' => 'Операция ожидает подтверждения.', 'type' => 'about:blank'], 503,
+                $headers + ['Retry-After' => '1', 'Content-Type' => 'application/problem+json']),
+        };
     }
 
     private function receipt(Request $request, string $id, bool $lock = false, int $status = 200): array

@@ -116,6 +116,18 @@ final class InvitationWireAdmissionTest extends OrgHttpPostgresTestCase
     {
         $this->invitation = UuidV7::generate();
         $this->targetRole = UuidV7::generate();
+        $this->admin->transaction(function (): void {
+            $this->app->make(\FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar::class)
+                ->register($this->admin, self::ACCOUNT, ['org.member.invite']);
+            $this->admin->table('access.role_permissions')->insert([
+                'account_id' => self::ACCOUNT, 'role_id' => self::ROLE, 'module_key' => 'org', 'entity_key' => 'member',
+                'action' => 'invite', 'permission_key' => 'org.member.invite', 'data_scope' => 'company', 'effect' => 'allow',
+                'field_policy_json' => '{"default_mode":"read_write"}',
+            ]);
+            $this->insertAccessRole($this->targetRole, 'employee', []);
+            $this->admin->table('access.roles')->where('id', $this->targetRole)->update(['hierarchy_rank' => 80, 'scope_ceiling' => 'own']);
+            $this->admin->table('access.roles')->where('id', self::ROLE)->update(['hierarchy_rank' => 10]);
+        });
         $this->admin->insert(<<<'SQL'
             INSERT INTO org.org_invitations (id, company_id, delivery_email, token_hash, intended_role_id, invited_by_user_id, expires_at)
             VALUES (?, ?, 'delivery@example.test', decode(?, 'hex'), ?, ?, now() + interval '1 hour')

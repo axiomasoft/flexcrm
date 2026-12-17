@@ -15,6 +15,13 @@
         },
         "in_tx_port_allowlist": [
             {
+                "caller": "Organization",
+                "callee": "Access",
+                "port": "FlexCrm\\Modules\\Organization\\Contracts\\MemberAuthority",
+                "rationale": "Fence the issuer, grant the approved assignment or retire company grants in the membership commit.",
+                "extraction_plan": "Keep assignment writes behind Access on the verified tenant connection."
+            },
+            {
                 "caller": "Calendar",
                 "callee": "Sales",
                 "port": "FlexCrm\\Modules\\Calendar\\Contracts\\MeetingPairService",

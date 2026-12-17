@@ -121,6 +121,8 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
             new PermissionDefinition('org.department.create', 'org', 'Create departments', 'Create a department within the authorized company.', ['company']),
             new PermissionDefinition('org.department.edit', 'org', 'Change departments', 'Edit department structure and transfer employees across authorized departments.', ['company', 'department_tree'], sensitive: true),
             new PermissionDefinition('org.department.delete', 'org', 'Close departments', 'Close a department after reviewing the impact and confirming its version.', ['company'], sensitive: true),
+            new PermissionDefinition('org.member.invite', 'org', 'Manage invitations', 'Issue, inspect and revoke invitations in the authorized company.', ['company'], sensitive: true),
+            new PermissionDefinition('org.member.edit', 'org', 'Manage company membership', 'Review the impact and end membership in the authorized company.', ['company'], sensitive: true),
             new PermissionDefinition('org.member.view', 'org', 'View employees', 'Read the visible employee directory.', ['company', 'department_tree']),
         ];
     }
@@ -128,11 +130,11 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
     /** @return array<string, array{fls_fields: list<string>}> */
     public function permissionMetadata(): array
     {
-        return array_map(static fn (array $fields): array => ['fls_fields' => array_keys($fields)], self::departmentFields());
+        return array_map(static fn (array $fields): array => ['fls_fields' => array_keys($fields)], self::organizationFields());
     }
 
     /** @return array<string, array<string, array{mode: string}>> */
-    private static function departmentFields(): array
+    private static function organizationFields(): array
     {
         $read = ['mode' => 'read_only'];
         $write = ['mode' => 'read_write'];
@@ -150,6 +152,12 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
                 + array_fill_keys(['user_id', 'member_role', 'is_primary'], $write)
                 + array_fill_keys(['company_id', 'department_id', 'departmentId', 'orgEpoch', 'operationId'], $read),
             'org.department.delete' => ['status' => $write, 'parent_id' => $write] + $impact,
+            'org.member.invite' => array_fill_keys(['delivery_email', 'target_role_id', 'department_id', 'expires_in_seconds', 'reason'], $write)
+                + array_fill_keys(['id', 'company_id', 'status', 'expires_at', 'etag', 'delivery_status', 'operationId', 'accepted_by_identity_id'], $read),
+            'org.member.edit' => ['user_id' => $write] + array_fill_keys([
+                'previewRef', 'membershipETag', 'companyId', 'currentVersion', 'canRemove', 'reasons', 'impact',
+                'impact.roleCount', 'impact.departmentCount', 'impact.headCount', 'roles',
+            ], $read),
             'org.member.view' => array_fill_keys(['id', 'full_name', 'status', 'member_role', 'is_primary'], $read),
         ];
     }
@@ -169,7 +177,7 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
     {
         $company = [];
         $head = [];
-        foreach (self::departmentFields() as $permission => $fields) {
+        foreach (self::organizationFields() as $permission => $fields) {
             $policy = ['default_mode' => 'hidden', 'fields' => $fields];
             $company[$permission] = ['data_scope' => 'company', 'field_policy' => $policy];
             if (in_array($permission, ['org.department.view', 'org.member.view'], true)) {

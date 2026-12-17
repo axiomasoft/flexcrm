@@ -31,6 +31,9 @@ Route::prefix('api/v1')->name('org.')->middleware(['api', OrgHttpBoundary::class
         Route::post('org/departments/change-preview', [DepartmentController::class, 'changePreview'])->name('departments.change_preview');
         Route::get('org/departments/{id}', [DepartmentController::class, 'show'])->name('departments.show');
         Route::get('org/departments/{id}/leadership', [MemberController::class, 'leadership'])->name('departments.leadership');
+        Route::get('org/invitations', [InvitationController::class, 'index'])->name('invitations.index');
+        Route::get('org/invitations/role-options', [InvitationController::class, 'roleOptions'])->name('invitations.role_options');
+        Route::post('org/members/{userId}/removal-preview', [MemberController::class, 'removalPreview'])->name('members.removal_preview');
         Route::get('org/users', [MemberController::class, 'index'])->name('users.index');
         Route::get('org/settings', [OrgSettingsController::class, 'show'])->name('settings.show');
         Route::get('search', GlobalSearchController::class)->name('search');
@@ -51,6 +54,8 @@ Route::prefix('api/v1')->name('org.')->middleware(['api', OrgHttpBoundary::class
         Route::patch('org/departments/{id}/members', [DepartmentController::class, 'changeMember'])->name('departments.members.update');
         Route::delete('org/departments/{id}/members', [DepartmentController::class, 'changeMember'])->name('departments.members.remove');
         Route::post('org/departments/{id}/transfer-member', [MemberController::class, 'transferDepartmentMember'])->name('departments.transfer_member');
+        Route::post('org/invitations/{id}/resend', [InvitationController::class, 'resend'])->name('invitations.resend');
+        Route::delete('org/invitations/{id}', [InvitationController::class, 'destroy'])->name('invitations.revoke');
         Route::post('org/invitations', [InvitationController::class, 'store'])->name('invitations.store');
         Route::delete('org/members/{userId}', [MemberController::class, 'destroy'])->name('members.destroy');
         Route::post('org/seats/reconcile', [MemberController::class, 'reconcile'])->name('seats.reconcile');

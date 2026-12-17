@@ -132,6 +132,31 @@ final class ClassBSeatCustodyRaceTest extends TestCase
                 $seat + ['allocation_ref' => $result->data->allocation_ref], UuidV7::generate());
             self::assertSame(200, $released->status);
 
+            $boundSeat = ['metric_key' => SeatOccupancyHandler::METRIC, 'seat_holder_id' => UuidV7::generate()];
+            $denied = $this->postQuota($app, $keys, $account, 'acquire-seat', $boundSeat,
+                UuidV7::generate(), role: 'company_owner');
+            self::assertSame(403, $denied->status);
+            self::assertSame('entitlement_unverifiable', $denied->problem->error_code);
+            $mismatched = $this->postQuota($app, $keys, $account, 'acquire-seat',
+                $boundSeat + ['seat_preset' => 'system.company_admin'], UuidV7::generate(), role: 'company_owner');
+            self::assertSame(403, $mismatched->status);
+            $wrongIssuer = $this->postQuota($app, $keys, $account, 'acquire-seat',
+                $boundSeat + ['seat_preset' => 'system.account_owner'], UuidV7::generate(), issuer: 'ai', role: 'company_owner');
+            self::assertSame(403, $wrongIssuer->status);
+
+            $ownerSeat = $boundSeat + ['seat_preset' => 'system.account_owner'];
+            $acquireKey = UuidV7::generate();
+            $owned = $this->postQuota($app, $keys, $account, 'acquire-seat', $ownerSeat, $acquireKey, role: 'company_owner');
+            self::assertSame(200, $owned->status);
+            $ownedReplay = $this->postQuota($app, $keys, $account, 'acquire-seat', $ownerSeat, $acquireKey, role: 'company_owner');
+            self::assertTrue($ownedReplay->replayed);
+            self::assertSame($owned->data->allocation_ref, $ownedReplay->data->allocation_ref);
+            $adminSeat = $boundSeat + ['seat_preset' => 'system.company_admin', 'allocation_ref' => $owned->data->allocation_ref];
+            $releaseKey = UuidV7::generate();
+            $adminRelease = $this->postQuota($app, $keys, $account, 'release-seat', $adminSeat, $releaseKey, role: 'company_admin');
+            self::assertSame(200, $adminRelease->status);
+            self::assertTrue($this->postQuota($app, $keys, $account, 'release-seat', $adminSeat, $releaseKey, role: 'company_admin')->replayed);
+
             $legacySeat = ['metric_key' => SeatOccupancyHandler::METRIC, 'seat_holder_id' => UuidV7::generate()];
             $acquired = $this->postQuota($app, $keys, $account, 'acquire-seat', $legacySeat, UuidV7::generate());
             self::assertSame(200, $acquired->status);
@@ -277,6 +302,7 @@ final class ClassBSeatCustodyRaceTest extends TestCase
 
     private function postQuota(
         Application $app, WireFixture $keys, Ref $account, string $route, array $body, string $key, string $issuer = 'crm',
+        string $role = 'system_company_admin',
     ): WireResult {
         $sender = $this->protocol($app, $keys, $issuer);
         $claims = WireFixture::claims();
@@ -284,7 +310,7 @@ final class ClassBSeatCustodyRaceTest extends TestCase
         $context = WireContext::fromClaims(array_replace($claims, [
             'company_id' => WireFixture::SCOPE, 'company_mode' => 'scoped',
             'account_id' => $account->externalId, 'issuer_cell' => $issuer, 'audience_cell' => 'central',
-            'active_role_slug' => 'system_company_admin', 'nonce' => bin2hex(random_bytes(16)),
+            'active_role_slug' => $role, 'nonce' => bin2hex(random_bytes(16)),
         ]), $sender->headers, accountLevel: true);
         $storage = $route === 'record-storage-sample';
         $operation = new WireOperation(

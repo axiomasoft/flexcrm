@@ -330,6 +330,8 @@
             "org.department_member.added",
             "org.department_member.role_changed",
             "org.department_member.removed",
+            "org.member.removed",
+            "org.invitation.revoked",
             "org.user.activated",
             "org.user.deactivated",
             "access.active_role.switched",

@@ -22,6 +22,9 @@ use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgHttpContext;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgLocalPolicy;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRead;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
+use FlexCrm\Modules\Organization\Application\Actions\RemoveCompanyMemberAction;
+use FlexCrm\Modules\Organization\Application\Dtos\MemberRemovalPreviewInput;
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -41,6 +44,7 @@ final readonly class MemberController
         private DepartmentChangePreviewRepository $directory,
         private OpaqueCursorCodec $cursors,
         private DepartmentAdmission $admission,
+        private MemberAuthority $authority,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -69,10 +73,11 @@ final readonly class MemberController
 
         $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
         $access = $this->admission->prepare($proof, 'org.member.view', ['id', 'full_name', 'status', 'member_role', 'is_primary']);
+        $versions = !$legacy && $proof->allows('org.member.edit') ? $this->authority->prepare($proof, 'org.member.edit') : null;
         $directory = $department === null ? null : $this->admission->prepare($proof, 'org.department.view', ['id'],
             $this->transactions->run(fn (): array => $this->directory->facts($actor->companyId, $department)));
 
-        return new JsonResponse($this->transactions->run(function () use ($actor, $department, $search, $cursor, $limit, $scope, $access, $directory, $legacy): array {
+        return new JsonResponse($this->transactions->run(function () use ($actor, $department, $search, $cursor, $limit, $scope, $access, $directory, $legacy, $versions): array {
             $access->revalidate();
             if (!$legacy && $access->project(['full_name' => 'name']) !== ['full_name' => 'name']) {
                 throw OrganizationProblems::fromCode('ability_required', 403);
@@ -90,7 +95,15 @@ final readonly class MemberController
             $page = $canPage ? $this->cursors->page($rows, $limit, $scope, $cursor, static fn (array $row): array => [$row[$sort], $row['id']]) : [
                 'data' => array_slice($rows, 0, $limit), 'meta' => ['next_cursor' => null, 'prev_cursor' => null, 'has_more' => false, 'limit' => $limit],
             ];
-            $page['data'] = array_map(fn (array $row): object => (object) $access->project(array_diff_key($row, ['created_at' => true])), $page['data']);
+            $epochs = $versions === null ? [] : $this->authority->versions($actor->companyId, array_column($page['data'], 'id'));
+            $page['data'] = array_map(static function (array $row) use ($epochs, $access, $versions): object {
+                $values = $access->project(array_diff_key($row, ['created_at' => true]));
+                if ($versions !== null && isset($values['id'])) {
+                    $values += $versions(['currentVersion' => (int) ($epochs[$row['id']] ?? 1)]);
+                }
+
+                return (object) $values;
+            }, $page['data']);
 
             return $page;
         }));
@@ -191,6 +204,20 @@ final readonly class MemberController
     {
         return array_intersect_key($receipt, ['orgEpoch' => true, 'operationId' => true]) +
             $access->project(array_intersect_key($receipt, ['departmentId' => true]));
+    }
+
+    public function removalPreview(Request $request, string $userId, RemoveCompanyMemberAction $remove, MemberAuthority $authority): JsonResponse
+    {
+        $this->context->actor($request, 'org.member.edit', spa: true);
+        $data = OrgRequest::input($request, ['expectedVersion' => 'required|integer|min:1|max:9007199254740991']);
+        $input = new MemberRemovalPreviewInput(OrgRequest::id($userId), (int) $data['expectedVersion']);
+        $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        $project = $authority->prepare($proof, 'org.member.edit', ['user_id' => $input->userId]);
+        $decision = ['claims' => $this->claims->capture($request),
+            'sessionEpoch' => $proof->sessionEpoch(), 'sessionKey' => $proof->sessionKey()];
+        $body = $this->transactions->run(fn () => $project($remove->preview($input, $decision)));
+
+        return new JsonResponse((object) $body, headers: ['Cache-Control' => 'no-store']);
     }
 
     public function destroy(Request $request, string $userId): Response

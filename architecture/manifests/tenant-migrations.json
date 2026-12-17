@@ -2170,6 +2170,45 @@
       "depends_on": [
         "crm:2026_12_18_001012_create_org_rest_wire_commands"
       ]
+    },
+    {
+      "seq": 108,
+      "wave": 6,
+      "migration_id": "feed:2026_12_18_001058_verify_member_removal_receipts",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_12_18_001058_verify_member_removal_receipts.php",
+      "checksum_sha256": "5c5d8c8464f55f06cc5063d6d5677a89ba9a6849a7451d86a72626bdc2203604",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001013_verify_files_drive_read_v1"
+      ]
+    },
+    {
+      "seq": 109,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001059_scope_company_member_removal",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001059_scope_company_member_removal.php",
+      "checksum_sha256": "9ab400b2ea2d684d1ece679a3f2f2b70af54acf345ff26306c6dd46a9a18b5c6",
+      "target_schemas": [
+        "org",
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_18_001058_verify_member_removal_receipts"
+      ]
     }
   ]
 }

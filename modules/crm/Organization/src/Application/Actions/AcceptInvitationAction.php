@@ -19,11 +19,13 @@ use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Domain\OrgDomainEvent;
 use PDOException;
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
 
 final readonly class AcceptInvitationAction
 {
     public function __construct(
         private OrgTransaction $transactions,
+        private MemberAuthority $authority,
         private OrgInvitationRepository $invitations,
         private OrgDirectoryRepository $directory,
         private OrgMutationPolicy $policy,
@@ -103,10 +105,10 @@ final readonly class AcceptInvitationAction
     {
         $company = (string) $claims['company_id'];
         $identity = (string) $acceptance['identity_id'];
-        $created = $this->invitations->finalizeAcceptance(
+        $epoch = $this->invitations->finalizeAcceptance(
             $company, (string) $acceptance['invitation_id'], $identity, $allocation, $acceptance['profile'],
         );
-        if ($created) {
+        if ($epoch !== null) {
             $actor = new OrgActorContext(
                 (string) $claims['account_id'], $company, (string) $claims['company_mode'], $identity, actorType: 'system',
             );
@@ -116,8 +118,8 @@ final readonly class AcceptInvitationAction
                     $this->uuids->nextUuidV7(), 'org.user.activated', new DateTimeImmutable(), 'org:user:'.$identity,
                     ['user_id' => $identity, 'company_id' => $company, 'status' => 'active'],
                 ),
-                1,
-                1,
+                $epoch,
+                $epoch,
                 $company,
             );
         }
@@ -134,7 +136,8 @@ final readonly class AcceptInvitationAction
             if ($scope->accountId !== $claims['account_id'] || $scope->scopeId !== $claims['company_id']) {
                 throw OrganizationProblems::fromCode('tenant_scope_mismatch', 403);
             }
-            if (!$this->transactions->acquireAdvisoryXactLock('org:invitation:'.$acceptance['invitation_id'])) {
+            if (!$this->transactions->acquireAdvisoryXactLock('org:member-removal:'.$scope->accountId)
+                || !$this->transactions->acquireAdvisoryXactLock('org:invitation:'.$acceptance['invitation_id'])) {
                 throw OrganizationProblems::fromCode('command_in_progress', 409, true);
             }
             $row = $this->invitations->findAndLockInvitation(
@@ -177,6 +180,9 @@ final readonly class AcceptInvitationAction
         if ($row['status'] !== 'pending' || new DateTimeImmutable($row['expires_at']) <= new DateTimeImmutable()) {
             throw OrganizationProblems::fromCode('invitation_expired', 410);
         }
+
+        $this->authority->assertAssignable($scope->scopeId, $acceptance['target_role_id']);
+        $this->invitations->checkResume($acceptance['invitation_id'], $acceptance['identity_id']);
 
         return false;
     }

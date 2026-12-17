@@ -331,6 +331,17 @@
                 ],
                 "apps/central/database/migrations/2026_12_18_000001_add_identity_invitation_issuer_context.php": [
                     "identity.cp_identities_invitations"
+                ],
+                "apps/central/database/migrations/2026_12_18_000002_install_control_plane_outbox.php": [
+                    "integration.carrier_audit",
+                    "integration.carrier_inbox",
+                    "integration.carrier_intents",
+                    "integration.carrier_outbox",
+                    "integration.consumer_stream_cursors",
+                    "integration.deliveries",
+                    "integration.effects",
+                    "integration.events",
+                    "integration.worker_leases"
                 ]
             },
             "schemas": [
@@ -636,6 +647,11 @@
                     "owner_role": "crm_core_owner",
                     "migration_order": 10,
                     "rls_mode": "enable_and_force",
+                    "security_definer_routines": [
+                        "org.remove_company_member_v1(uuid, uuid, bigint, text, text)",
+                        "org.assert_invitation_issue_ready_v1(uuid, text)",
+                        "org.resume_invitation_member_v1(uuid, uuid, uuid)"
+                    ],
                     "key_tables": [
                         "org_tree_meta",
                         "org_users",
@@ -1174,6 +1190,8 @@
                         "deliveries"
                     ],
                     "cross_cell_security_definer_routines": [
+                        "integration.member_removal_confirmed_v1(uuid, uuid, bigint, uuid)",
+                        "integration.invitation_generation_confirmed_v1(uuid, uuid, text)",
                         "integration.publish_ordered_event_v1(...)",
                         "integration.fence_operation_v1(...)",
                         "integration.store_operation_v1(...)",

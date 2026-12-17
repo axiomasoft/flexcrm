@@ -47,6 +47,19 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         'org.department.view', 'org.member.view', 'org.department.create', 'org.department.edit', 'org.department.delete',
     ];
 
+    private const string ROLE_VIEW = '2fbec8cfd25b378d';
+    private const array MEMBER_FIELDS = [
+        'org.member.invite' => [
+            'read_write' => ['delivery_email', 'target_role_id', 'department_id', 'expires_in_seconds', 'reason'],
+            'read_only' => ['id', 'company_id', 'status', 'expires_at', 'etag', 'delivery_status', 'operationId', 'accepted_by_identity_id'],
+        ],
+        'org.member.edit' => [
+            'read_write' => ['user_id'],
+            'read_only' => ['previewRef', 'membershipETag', 'companyId', 'currentVersion', 'canRemove', 'reasons', 'impact',
+                'impact.roleCount', 'impact.departmentCount', 'impact.headCount', 'roles'],
+        ],
+    ];
+
     private Connection $maintenance;
     private CompiledPermissionCatalog $catalog;
 
@@ -100,32 +113,82 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         sodium_memzero($pair);
     }
 
-    public function test_department_catalog_advances_once_for_the_view_alias_without_touching_grants_or_sessions(): void
+    public function test_original_account_receives_both_stages_in_one_epoch(): void
     {
-        $this->seedAccount();
-        $this->spaSession($this->roleId('company_admin'));
+        $this->assertUpgrade(self::SOURCE, ['company_owner' => 7, 'company_admin' => 7, 'department_head' => 2]);
+    }
+
+    public function test_department_account_receives_only_member_grants(): void
+    {
+        $this->assertUpgrade('d0168c77ec16855d', ['company_owner' => 2, 'company_admin' => 2]);
+    }
+
+    public function test_role_view_account_receives_only_member_grants(): void
+    {
+        $this->assertUpgrade(self::ROLE_VIEW, ['company_owner' => 2, 'company_admin' => 2]);
+    }
+
+    /** @param array<string, int> $increments */
+    private function assertUpgrade(string $source, array $increments): void
+    {
+        $this->seedAccount(legacy: true);
         $this->admin->table('access.acc_account_epochs')->where('account_id', self::ACCOUNT)
-            ->update(['catalog_hash' => 'd0168c77ec16855d']);
-        $this->assertEpoch(1, 'd0168c77ec16855d');
-        $before = $this->snapshot();
-        $this->upgrade();
-        $this->assertEpoch(2, '2fbec8cfd25b378d');
+            ->update(['catalog_hash' => $source]);
+        $this->assertRoleChanges($increments);
+        $this->assertEpoch(2, $this->catalog->epochTag);
+        $this->assertMemberGrants();
         $after = $this->snapshot();
-        $before['acc_account_epochs'] = $after['acc_account_epochs'];
-        self::assertSame($before, $after);
         $this->upgrade();
         self::assertSame($after, $this->snapshot());
+    }
+
+    private function assertMemberGrants(): void
+    {
+        $rows = $this->admin->table('access.acc_role_permissions')->whereIn('permission_key', array_keys(self::MEMBER_FIELDS))->get();
+        self::assertCount(4, $rows);
+        foreach (self::MEMBER_FIELDS as $key => $modes) {
+            $entry = $this->catalog->get($key);
+            self::assertTrue($entry->sensitive);
+            self::assertSame(['company'], $entry->supportedScopes);
+            self::assertSame([], $entry->legacyAliases);
+            self::assertSame([...$modes['read_write'], ...$modes['read_only']], $entry->flsFields);
+            $fields = [];
+            foreach ($modes as $mode => $names) {
+                $fields += array_fill_keys($names, ['mode' => $mode]);
+            }
+            foreach (['company_owner', 'company_admin'] as $code) {
+                $grant = $rows->where('permission_key', $key)->where('role_id', $this->roleId($code))->sole();
+                self::assertSame([self::ACCOUNT, 'allow', 'company'], [$grant->account_id, $grant->effect, $grant->data_scope]);
+                self::assertEquals(['default_mode' => 'hidden', 'fields' => $fields],
+                    json_decode($grant->field_policy_json, true, flags: JSON_THROW_ON_ERROR));
+                self::assertSame($grant->field_policy_json, $grant->fls_overrides);
+            }
+        }
     }
 
     public function test_new_account_owner_admin_and_head_use_the_published_panel_fields_and_scopes(): void
     {
         $this->seedAccount();
+        $this->assertMemberGrants();
         $before = $this->snapshot();
         $this->upgrade();
         self::assertSame($before, $this->snapshot());
         foreach (['company_owner', 'company_admin'] as $code) {
             $this->asRole($this->session($code), function (): void {
                 $facts = ['company_id' => self::COMPANY];
+                foreach (self::MEMBER_FIELDS as $key => $fields) {
+                    $decision = $this->pipeline()->prepare($key, [...$fields['read_write'], ...$fields['read_only'], 'secret'],
+                        feature: 'plan:base', resource: $facts);
+                    self::assertSame('company', $decision->dataScope);
+                    self::assertSame([self::COMPANY], $decision->companyScopeIds);
+                    self::assertSame(FieldPolicyMode::Hidden, $decision->fields->mode('secret'));
+                    foreach ($fields['read_only'] as $field) {
+                        self::assertSame(FieldPolicyMode::ReadOnly, $decision->fields->mode($field));
+                    }
+                    foreach ($fields['read_write'] as $field) {
+                        self::assertSame(FieldPolicyMode::ReadWrite, $decision->fields->mode($field));
+                    }
+                }
                 $view = $this->pipeline()->prepare('org.department.view', ['id', 'name', 'version', 'hasChildren', 'secret'], feature: 'plan:base', resource: $facts);
                 self::assertSame('company', $view->dataScope);
                 self::assertSame([self::COMPANY], $view->companyScopeIds);
@@ -168,6 +231,9 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             self::assertTrue(self::allowsRow($member, $own));
             self::assertFalse(self::allowsRow($member, $other));
             $this->denied(fn () => $this->pipeline()->prepare('org.department.create', ['name'], feature: 'plan:base', input: ['name' => 'Root']));
+            foreach (self::MEMBER_FIELDS as $key => $fields) {
+                $this->denied(fn () => $this->pipeline()->prepare($key, $fields['read_only'], feature: 'plan:base', resource: $own));
+            }
         });
     }
 
@@ -201,6 +267,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             self::assertSame($roleId, $proof->roleId());
             self::assertTrue($proof->allows('org.departments.read'));
             self::assertFalse($proof->allows('org.department.create'));
+            self::assertFalse($proof->allows('org.member.invite'));
             $this->assertCustomGrants();
             $this->denied(fn () => $this->pipeline()->prepare('org.department.create', ['name'], feature: 'plan:base'));
         });
@@ -209,7 +276,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         $assignments = $this->admin->table('access.acc_user_role_assignments')->orderBy('id')->get();
         $sessions = $this->admin->table('access.acc_active_role_sessions')->orderBy('id');
         $priorSessions = $sessions->get();
-        $this->assertRoleChanges(['company_owner' => 5, 'company_admin' => 1, 'department_head' => 2]);
+        $this->assertRoleChanges(['company_owner' => 7, 'company_admin' => 3, 'department_head' => 2]);
         self::assertEquals($priorSessions, $sessions->get());
         $this->assertEpoch(2, $this->catalog->epochTag);
         self::assertFalse($this->admin->table('access.acc_role_permissions')->where('role_id', $neighbor)->exists());
@@ -223,7 +290,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         $switch = self::json($this->switchRole($token, $roleId), 200);
         self::assertSame($roleId, $switch['active_role_id']);
         self::assertSame($proof->sessionEpoch() + 1, $switch['session_epoch']);
-        self::assertSame($proof->roleRevision() + 1, $switch['role_revision']);
+        self::assertSame($proof->roleRevision() + 3, $switch['role_revision']);
         $event = $this->admin->table('integration.events')->where('event_type', 'access.active_role.switched')->sole();
         $payload = json_decode($event->payload_jcs, true, flags: JSON_THROW_ON_ERROR);
         self::assertSame([$roleId, $roleId], [$payload['old_role_id'], $payload['new_role_id']]);
@@ -236,6 +303,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             self::assertSame($switch['session_epoch'], $fresh->sessionEpoch());
             self::assertTrue($fresh->allows('org.departments.read'));
             self::assertTrue($fresh->allows('org.department.create'));
+            self::assertTrue($fresh->allows('org.member.invite'));
             self::assertFalse($fresh->allows('org.department.delete'));
             $request = $this->app['request'];
             $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $proof);
@@ -307,7 +375,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         $identity = $this->roleIdentities();
         $prior = $this->admin->table('access.acc_role_permissions')->get()->keyBy('id');
         self::assertNotEmpty($prior);
-        $this->assertRoleChanges(['system_account_owner' => 4, 'system_company_admin' => 4, 'system_department_head' => 2]);
+        $this->assertRoleChanges(['system_account_owner' => 6, 'system_company_admin' => 6, 'system_department_head' => 2]);
         $this->assertEpoch(8, $this->catalog->epochTag);
         self::assertSame($id, $this->roleId('system_company_admin'));
         self::assertEquals($prior, $this->admin->table('access.acc_role_permissions')->whereIn('id', $prior->keys())->get()->keyBy('id'));
@@ -318,6 +386,46 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             $view = $this->pipeline()->prepare('org.department.view', ['name', 'version'], feature: 'plan:base');
             self::assertSame(FieldPolicyMode::ReadOnly, $view->fields->mode('version'));
             $this->denied(fn () => $this->pipeline()->prepare('org.department.delete', ['status'], feature: 'plan:base'));
+        });
+    }
+
+    public function test_member_upgrade_preserves_preset_lineage_customizations_denies_and_explicit_grants(): void
+    {
+        $this->seedCatalogRoles(bound: true);
+        $this->admin->table('access.acc_account_epochs')->where('account_id', self::ACCOUNT)
+            ->update(['catalog_hash' => self::ROLE_VIEW]);
+        $id = $this->roleId('system_company_admin');
+        $this->admin->table('access.acc_role_preset_lineage')->where('role_id', $id)->update([
+            'last_synced_hash' => 'bad3fd53f1c46e0b6d0f842d5af428eeac3d6e022aca517eddfc91e1db26fd07',
+            'customized_keys' => '["org.member.edit"]',
+        ]);
+        $this->withSeedContext(function (): void {
+            $this->maintenance->table('access.acc_role_permissions')->insert([
+                'role_id' => $this->roleId('system_account_owner'), 'module_key' => 'org', 'entity_key' => 'member',
+                'action' => 'invite', 'permission_key' => 'org.member.invite', 'effect' => 'deny', 'data_scope' => 'company',
+            ]);
+            $this->maintenance->table('access.acc_role_permissions')->insert([
+                'account_id' => self::ACCOUNT, 'role_id' => $this->roleId('system_account_owner'),
+                'module_key' => 'org', 'entity_key' => 'member', 'action' => 'edit', 'permission_key' => 'org.member.edit',
+                'effect' => 'allow', 'data_scope' => 'company', 'field_policy_json' => '{"fields":{"user_id":{"mode":"read_only"}}}',
+            ]);
+        });
+        $identity = $this->roleIdentities();
+        $lineage = $this->snapshot()['acc_role_preset_lineage'];
+        $prior = $this->admin->table('access.acc_role_permissions')->get()->keyBy('id');
+        self::assertNotEmpty($prior);
+        $this->assertRoleChanges(['system_company_admin' => 1]);
+        $this->assertEpoch(8, $this->catalog->epochTag);
+        self::assertSame($id, $this->roleId('system_company_admin'));
+        self::assertEquals($prior, $this->admin->table('access.acc_role_permissions')->whereIn('id', $prior->keys())->get()->keyBy('id'));
+        self::assertSame($identity, $this->roleIdentities());
+        self::assertSame($lineage, $this->snapshot()['acc_role_preset_lineage']);
+        self::assertSame(2, $this->admin->table('access.acc_role_permissions')->whereIn('permission_key', array_keys(self::MEMBER_FIELDS))
+            ->where('account_id', self::ACCOUNT)->where('role_id', '!=', self::ROLE)->count());
+        $this->asRole($this->session('system_company_admin'), function (): void {
+            $invite = $this->pipeline()->prepare('org.member.invite', ['status'], feature: 'plan:base');
+            self::assertSame(FieldPolicyMode::ReadOnly, $invite->fields->mode('status'));
+            $this->denied(fn () => $this->pipeline()->prepare('org.member.edit', ['user_id'], feature: 'plan:base'));
         });
     }
 

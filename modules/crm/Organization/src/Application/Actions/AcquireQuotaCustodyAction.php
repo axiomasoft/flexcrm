@@ -10,6 +10,7 @@ use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
 use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentStore;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Application\Services\QuotaCustodyFence;
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;
 use InvalidArgumentException;
 
@@ -22,6 +23,7 @@ final readonly class AcquireQuotaCustodyAction
         private CustodyEffectStore $effects,
         CustodyIntentStore $intents,
         ?QuotaCustodyFence $fence = null,
+        private ?MemberAuthority $authority = null,
     ) {
         $this->fence = $fence ?? new QuotaCustodyFence($transactions, $effects, $intents);
     }
@@ -56,10 +58,20 @@ final readonly class AcquireQuotaCustodyAction
         $scopeInput = ['account_id' => $ctx['account_id'], 'metric_key' => $metric];
         $durable = $scopeInput + [$holderField => $holder, 'local_input_digest' => $localInputDigest];
 
-        $record = $this->transactions->run(function () use ($ctx, $acquire, $key, $durable, $stageLocal): array {
+        $record = $this->transactions->run(function () use ($ctx, $acquire, $key, $durable, $stageLocal, $seat, $holder): array {
             $effect = $this->fence->lockEffect($ctx, $acquire, $key, $durable);
-            if ($effect['status'] === 'pending') {
+            $first = $effect['status'] === 'pending';
+            if ($first) {
                 $stageLocal($effect['operation_id']);
+            }
+            if ($seat && $holder !== null && ($first || $effect['status'] === 'submitting')) {
+                $effect['seat_preset'] = $this->pinnedSeatPreset($ctx, $effect['operation_id'], $holder, $first);
+                if ($effect['seat_preset'] !== null) {
+                    // Only the submitting result carries the attestation. The original digest stays stable.
+                    $durable['seat_preset'] = $effect['seat_preset'];
+                }
+            }
+            if ($first) {
                 $this->fence->transition($effect, 'submitting', data: $durable);
                 $effect['status'] = 'submitting';
             }
@@ -79,6 +91,9 @@ final readonly class AcquireQuotaCustodyAction
         $this->fence->requireSubmitting($record);
         $holder ??= $record['operation_id'];
         $input = $scopeInput + [$holderField => $holder];
+        if (isset($record['seat_preset'])) {
+            $input['seat_preset'] = $record['seat_preset'];
+        }
         $reply = $this->effects->sendQuotaCommand(
             $acquire, $ctx['claims'], $record['operation_id'], $seat ? $input : $input + ['delta' => 1], $remainingMs,
         );
@@ -101,5 +116,33 @@ final readonly class AcquireQuotaCustodyAction
         }
 
         return $this->fence->finalizeOrCompensate($ctx, $acquire, $release, $key, $durable, $input, $allocation, $reply, $finalizeLocal);
+    }
+
+    /** The main effect's input digest remains unchanged. Its locked operation ID owns this local proof. */
+    private function pinnedSeatPreset(array $ctx, string $operation, string $holder, bool $first): ?string
+    {
+        $claims = $ctx['claims'];
+        $preset = MemberAuthority::LEGACY_SEAT_PRESETS[$claims['active_role_slug'] ?? ''] ?? null;
+        if ($preset === null) {
+            return null;
+        }
+        $proof = array_intersect_key($claims, array_flip([
+            'account_id', 'incarnation', 'company_id', 'company_mode', 'actor_id', 'active_role_id',
+            'active_role_slug', 'role_revision', 'access_epoch', 'org_epoch', 'policy_epoch',
+        ])) + ['seat_holder_id' => $holder, 'seat_preset' => $preset];
+        $marker = $this->effects->prepareOperation($ctx['account_id'], $ctx['company_id'], 'org.seat.authority', $operation, $proof);
+        if ($marker['status'] === 'pending') {
+            if ($first && $this->authority?->seatPreset($claims) === $preset) {
+                $this->fence->transition($marker, 'completed', data: ['seat_preset' => $preset]);
+
+                return $preset;
+            }
+            // An unmarked legacy submission must replay exactly its original command.
+            $this->fence->transition($marker, 'failed', error: 'seat_preset_unconfirmed');
+
+            return null;
+        }
+
+        return !$first && $marker['status'] === 'completed' ? $preset : null;
     }
 }

@@ -20,6 +20,7 @@ use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox\EntityLifecycleOutboxPublisher;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityRelationRepository;
 use FlexCrm\Modules\Organization\Contracts\DepartmentImpact;
+use FlexCrm\Modules\Organization\Infrastructure\Queue\RemoveCompanyMemberWorker;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusAction;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusEvents;
@@ -61,6 +62,8 @@ final class OperationServiceProvider extends ServiceProvider
         $this->app->scoped(CrmOperationIntentRepository::class, static fn (Application $app) =>
             new CrmOperationIntentRepository($app->make(ScopedDatabasePort::class), $app->make(JcsCanonicalizer::class),
                 getenv('FLEXCRM_OPERATION_ENQUEUE') !== '0'));
+        $this->app->scoped(RemoveCompanyMemberWorker::class);
+        $this->app->tag([RemoveCompanyMemberWorker::class], CrmOperationIntentHandler::class);
         $this->app->scoped(CrmOperationIntentDispatcher::class);
         $this->app->when(CrmOperationIntentDispatcher::class)->needs('$handlers')->giveTagged(CrmOperationIntentHandler::class);
         $this->app->when(CrmOperationIntentDispatcher::class)->needs('$trustedKeys')

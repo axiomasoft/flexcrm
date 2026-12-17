@@ -20,7 +20,7 @@ final class PgWorkflowWakeups implements WorkflowWakeups
         }
         $time = $dueAt->format('Y-m-d\TH:i:s.uP');
         $db->affectingStatement(<<<'SQL'
-            INSERT INTO tasks.sys_wakeups (company_id, wakeup_type, dedupe_key, entity_type, entity_id, due_at, available_at, payload_json)
+            INSERT INTO tasks.wakeups (company_id, wakeup_type, dedupe_key, entity_type, entity_id, due_at, available_at, payload_json)
             VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb))
             ON CONFLICT (company_id, wakeup_type, dedupe_key) WHERE status IN ('pending', 'leased') DO NOTHING
             SQL, [$company, $type->value, $key, $entityType, $entityId, $time, $time, json_encode((object) $payload, JSON_THROW_ON_ERROR)]);

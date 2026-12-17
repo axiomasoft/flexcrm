@@ -54,7 +54,7 @@ final readonly class IssueInvitationAction
         $this->invitations->insertInvitation(
             $id,
             (string) $claims['company_id'],
-            (string) $input['delivery_email'],
+            mb_strtolower(trim((string) $input['delivery_email'])),
             $hash,
             (string) $input['target_role_id'],
             isset($input['department_id']) && is_string($input['department_id']) ? $input['department_id'] : null,
@@ -62,7 +62,8 @@ final readonly class IssueInvitationAction
             $expiresAt,
         );
 
-        return ['id' => $id, 'company_id' => (string) $claims['company_id'], 'status' => 'pending', 'expires_at' => $expiresAt];
+        return ['id' => $id, 'company_id' => (string) $claims['company_id'], 'status' => 'pending', 'expires_at' => $expiresAt,
+            'delivery_status' => 'unconfirmed'];
     }
 
     public static function tokenHash(string $token): string

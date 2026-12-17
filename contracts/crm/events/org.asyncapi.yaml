@@ -58,6 +58,16 @@ channels:
     messages:
       org_user_deactivated:
         $ref: '#/components/messages/org_user_deactivated'
+  org_member_removed:
+    address: org.member.removed
+    messages:
+      org_member_removed:
+        $ref: '#/components/messages/org_member_removed'
+  org_invitation_revoked:
+    address: org.invitation.revoked
+    messages:
+      org_invitation_revoked:
+        $ref: '#/components/messages/org_invitation_revoked'
 operations:
   publish_org_company_created:
     action: send
@@ -125,6 +135,18 @@ operations:
       $ref: '#/channels/org_user_deactivated'
     messages:
     - $ref: '#/channels/org_user_deactivated/messages/org_user_deactivated'
+  publish_org_member_removed:
+    action: send
+    channel:
+      $ref: '#/channels/org_member_removed'
+    messages:
+    - $ref: '#/channels/org_member_removed/messages/org_member_removed'
+  publish_org_invitation_revoked:
+    action: send
+    channel:
+      $ref: '#/channels/org_invitation_revoked'
+    messages:
+    - $ref: '#/channels/org_invitation_revoked/messages/org_invitation_revoked'
 components:
   messages:
     org_company_created:
@@ -436,3 +458,40 @@ components:
         - user_id
         - company_id
         - status
+    org_member_removed:
+      name: org.member.removed
+      contentType: application/json
+      x-ordering-key: org:member:{company_id}:{user_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          user_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          access_epoch:
+            type: integer
+            minimum: 1
+        required: [company_id, user_id, access_epoch]
+    org_invitation_revoked:
+      name: org.invitation.revoked
+      contentType: application/json
+      x-ordering-key: org:invitation:{invitation_id}
+      payload:
+        type: object
+        additionalProperties: false
+        properties:
+          invitation_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+          company_id:
+            type: string
+            format: uuid
+            pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+        required: [company_id, invitation_id]

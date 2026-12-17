@@ -29,19 +29,18 @@ final readonly class PgOrgDirectoryWriter implements OrgDirectoryWriter
     public function changeCompanyMembership(string $companyId, string $userId, bool $add): void
     {
         $db = $this->connections->connection();
-        $user = $db->table('org.org_users')->where('id', $userId)->whereNull('deleted_at')->first(['status', 'is_company_owner']);
-        if ($user === null || ($add && $user->status !== 'active')) {
+        if (!$add) {
+            throw OrganizationProblems::fromCode('removal_worker_required', 403);
+        }
+        PgOrgMemberRepository::lockAccount($db);
+        if (!$db->table('org.org_users')->where('id', $userId)->whereNull('deleted_at')
+            ->where('status', 'active')->where('seat_state', 'active')->exists()) {
             throw OrganizationProblems::fromCode('resource_not_found', 404);
         }
-        $key = ['company_id' => $companyId, 'user_id' => $userId];
-        if ($add) {
-            $db->table('org.org_company_members')->upsert($key + ['deleted_at' => null], ['company_id', 'user_id'], ['deleted_at']);
-        } else {
-            if ($user->is_company_owner) {
-                throw OrganizationProblems::fromCode('owner_membership_change_forbidden', 403);
-            }
-            $db->table('org.org_company_members')->where($key)->whereNull('deleted_at')->update(['deleted_at' => $db->raw('pg_catalog.clock_timestamp()')]);
-        }
+        $db->table('org.org_company_members')->upsert(
+            ['company_id' => $companyId, 'user_id' => $userId, 'deleted_at' => null],
+            ['company_id', 'user_id'], ['deleted_at'],
+        );
     }
 
     public function lockDepartmentMember(string $companyId, string $departmentId, string $userId): ?object

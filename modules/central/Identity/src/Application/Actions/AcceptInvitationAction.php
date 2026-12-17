@@ -54,6 +54,12 @@ final readonly class AcceptInvitationAction
                     throw IdentityProblems::forCode('invitation_already_accepted', 409);
                 }
 
+                // A previously claimed command must never re-enter CRM after a later account revocation.
+                if ($row->accepted_at === null && (int) ($row->accepting_account_epoch ?? 1)
+                    !== ($this->memberships->findAccountRevocationEpoch($identity, $row->account_id) ?? 1)) {
+                    throw IdentityProblems::forCode('membership_revoked', 403);
+                }
+
                 return $row;
             }
             $nowTs = $this->clock->timestamp();

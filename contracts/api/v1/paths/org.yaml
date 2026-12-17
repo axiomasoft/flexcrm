@@ -352,6 +352,10 @@ paths:
           format: uuid
           pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
       - $ref: '#/components/parameters/IdempotencyKey'
+      - name: If-Match
+        in: header
+        description: Required together with previewRef when confirming a preview.
+        schema: {type: string}
       requestBody:
         required: true
         content:
@@ -360,6 +364,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                previewRef: {type: string, pattern: '^[a-f0-9]{64}$'}
                 user_id:
                   type: string
                   format: uuid
@@ -379,6 +384,10 @@ paths:
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
         '422':
@@ -386,7 +395,18 @@ paths:
         '429':
           $ref: '#/components/responses/Problem'
         '503':
-          $ref: '#/components/responses/Problem'
+          description: Confirmation pending. Poll with the same Idempotency-Key and identical input.
+          headers:
+            Retry-After:
+              schema: {type: string}
+            FlexCrm-Operation-Id:
+              schema: {type: string, format: uuid}
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  operationId: {type: string, format: uuid}
   /api/v1/org/departments:
     get:
       operationId: listOrgDepartments
@@ -1091,6 +1111,91 @@ paths:
         '503':
           $ref: '#/components/responses/Problem'
   /api/v1/org/invitations:
+    get:
+      operationId: listOrgInvitations
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      - name: status
+        in: query
+        schema: {enum: [pending, accepted, expired, revoked]}
+      - name: department_id
+        in: query
+        schema:
+          $ref: '#/components/schemas/DepartmentUUID'
+      responses:
+        '200':
+          description: Company invitations projected through the active field policy
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id: {type: string, format: uuid}
+                        company_id: {type: string, format: uuid}
+                        delivery_email: {type: string, format: email}
+                        target_role_id: {type: string, format: uuid}
+                        department_id: {type: [string, 'null'], format: uuid}
+                        status: {enum: [pending, accepted, expired, revoked]}
+                        accepted_by_identity_id: {type: [string, 'null'], format: uuid}
+                        expires_at: {type: string, format: date-time}
+                        etag: {type: string}
+                        delivery_status: {enum: [unconfirmed, failed, sent]}
+                  meta:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      next_cursor:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                      prev_cursor:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                      has_more:
+                        type: boolean
+                      limit:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                    required:
+                    - next_cursor
+                    - prev_cursor
+                    - has_more
+                    - limit
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '402':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
     post:
       operationId: createOrgInvitation
       parameters:
@@ -1141,6 +1246,8 @@ paths:
                     type: string
                     format: uuid
                     pattern: ^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$
+                  delivery_status: {enum: [unconfirmed, failed, sent]}
+                  operationId: {type: string}
                   status:
                     const: pending
                   expires_at:
@@ -1154,6 +1261,204 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
         '401':
+          $ref: '#/components/responses/Problem'
+        '402':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/org/invitations/role-options:
+    get:
+      operationId: listAssignableInvitationRoles
+      responses:
+        '200':
+          description: The currently assignable invitation roles in the selected company
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [id, label]
+                      additionalProperties: false
+                      properties:
+                        id: {type: string, format: uuid}
+                        label: {type: string}
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/org/invitations/{id}:
+    delete:
+      operationId: revokeOrgInvitation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/DepartmentUUID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: {type: string, maxLength: 200}
+      responses:
+        '204':
+          description: Link revoked
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '402':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/org/invitations/{id}/resend:
+    post:
+      operationId: resendOrgInvitation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/DepartmentUUID'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The original invitation is unchanged. Delivery has a separate receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id: {type: string, format: uuid}
+                  company_id: {type: string, format: uuid}
+                  status: {const: pending}
+                  operationId: {type: string, format: uuid}
+                  delivery_status: {enum: [unconfirmed, failed, sent]}
+        '412':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '402':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/org/members/{userId}/removal-preview:
+    post:
+      operationId: previewOrgMemberRemoval
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/DepartmentUUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: {type: integer, minimum: 1}
+              required: [expectedVersion]
+      responses:
+        '200':
+          description: Removal impact within the selected company
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  previewRef: {type: string, pattern: '^[a-f0-9]{64}$'}
+                  membershipETag: {type: string}
+                  companyId: {type: string, format: uuid}
+                  currentVersion: {type: integer, minimum: 1}
+                  canRemove: {type: boolean}
+                  reasons:
+                    type: array
+                    items: {enum: [last_company_owner, reassign_department_head, self_removal]}
+                  roles:
+                    type: array
+                    items: {type: string}
+                  impact:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      roleCount: {type: integer, minimum: 0}
+                      departmentCount: {type: integer, minimum: 0}
+                      headCount: {type: integer, minimum: 0}
+        '412':
+          $ref: '#/components/responses/Problem'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '402':
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
@@ -1823,6 +2128,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        currentVersion: {type: integer, minimum: 1}
         id:
           type: string
           format: uuid

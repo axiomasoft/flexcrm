@@ -23,6 +23,7 @@ final class TenantAccessInitialSeeder
 
     private const array DEPARTMENT_KEYS = [
         'org.department.view', 'org.member.view', 'org.department.create', 'org.department.edit', 'org.department.delete',
+        'org.member.invite', 'org.member.edit',
     ];
 
     private const array SCOPE_RANKS = [

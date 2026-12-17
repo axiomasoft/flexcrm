@@ -6,6 +6,10 @@ namespace FlexCrm\Modules\Organization\Application\Ports;
 
 interface OrgMemberRepository
 {
+    public function preview(string $company, string $user, bool $lock = false): array;
+
+    public function closeCompany(\FlexChassis\Kernel\Scope\ScopeContext $scope, string $user, int $epoch, string $operation): array;
+
     /**
      * Executes atomic member removal via SECURITY DEFINER helper.
      *

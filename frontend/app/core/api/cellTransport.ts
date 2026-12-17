@@ -22,7 +22,7 @@ const departmentDetail = v.strictObject({ ...department, etag })
 const departmentNode = v.strictObject({ ...department, hasChildren: v.optional(v.boolean()) })
 const personName = { id: v.optional(uuid), full_name: v.optional(v.string()) }
 const user = v.strictObject({
-  ...personName, status: v.optional(v.string()), member_role: v.optional(memberRole),
+  ...personName, currentVersion: v.optional(epoch), status: v.optional(v.string()), member_role: v.optional(memberRole),
   is_primary: v.optional(v.boolean()),
 })
 const page = <S extends v.GenericSchema>(item: S) => v.strictObject({
@@ -65,6 +65,16 @@ const memberResponse = v.strictObject({
   member_role: v.optional(memberRole), is_primary: v.optional(v.boolean()),
 })
 
+const invitations = '/api/v1/org/invitations'
+const invitationState = v.picklist(['pending', 'accepted', 'expired', 'revoked'])
+const invitationReceipt = {
+  id: v.optional(uuid), company_id: v.optional(uuid), status: v.optional(invitationState),
+  expires_at: v.optional(v.string()), delivery_status: v.optional(v.picklist(['unconfirmed', 'failed', 'sent'])),
+}
+const invitation = v.strictObject({
+  ...invitationReceipt, etag: v.optional(etag), delivery_email: v.optional(v.string()), target_role_id: v.optional(uuid),
+  department_id: v.optional(v.nullable(uuid)), accepted_by_identity_id: v.optional(v.nullable(uuid)),
+})
 const assignmentTag = v.pipe(v.string(), v.regex(/^"assignment-[0-9a-f]{64}"$/))
 const assignmentPath = '/api/v1/access/assignments'
 const change = v.picklist(['grant', 'revoke'])
@@ -156,6 +166,31 @@ const operations = {
     ({ id, cursor, limit }) => ({ path: query(`${departmentPath(id)}/leadership`, { cursor, limit }) })),
   'org.users.index': operation('GET', v.strictObject({ ...paging, departmentId: v.optional(uuid) }), page(user),
     ({ departmentId, q, cursor, limit }) => ({ path: query('/api/v1/org/users', { departmentId, q, cursor, limit }) })),
+  'org.invitations.index': operation('GET', v.strictObject({
+    cursor: v.optional(cursor), limit: v.optional(limit), status: v.optional(invitationState), department_id: v.optional(uuid),
+  }), page(invitation), (params) => ({ path: query(invitations, params) })),
+  'org.invitations.role_options': operation('GET', v.undefined(),
+    v.strictObject({ data: v.array(v.strictObject({ id: uuid, label: v.string() })) }),
+    () => ({ path: '/api/v1/org/invitations/role-options' })),
+  'org.invitations.store': operation('POST', v.strictObject({
+    delivery_email: v.pipe(v.string(), v.email(), v.maxLength(254)), target_role_id: uuid,
+    department_id: v.optional(v.nullable(uuid)), expires_in_seconds: v.pipe(epoch, v.maxValue(604800)),
+  }), v.strictObject({ ...invitationReceipt, operationId: v.optional(v.string()) }), (body) => ({ path: invitations, body })),
+  'org.invitations.resend': operation('POST', v.strictObject({ id: uuid }),
+    v.strictObject({ ...invitationReceipt, operationId: v.optional(v.string()) }),
+    ({ id }) => ({ path: `/api/v1/org/invitations/${id}/resend`, body: {} }), { precondition: 'ifMatch' }),
+  'org.invitations.revoke': operation('DELETE', v.strictObject({ id: uuid, reason: v.optional(search) }),
+    v.strictObject({}), ({ id, ...body }) => ({ path: `/api/v1/org/invitations/${id}`, body }), { precondition: 'ifMatch' }),
+  'org.members.removal_preview': operation('POST', v.strictObject({ userId: uuid, expectedVersion: epoch }),
+    v.strictObject({
+      previewRef, membershipETag: etag, currentVersion: epoch, companyId: uuid, canRemove: v.boolean(),
+      reasons: v.array(v.picklist(['last_company_owner', 'self_removal', 'reassign_department_head'])),
+      roles: v.optional(v.array(v.string())), impact: v.strictObject({
+        departmentCount: v.optional(natural), roleCount: v.optional(natural), headCount: v.optional(natural),
+      }),
+    }), ({ userId, ...body }) => ({ path: `/api/v1/org/members/${userId}/removal-preview`, body })),
+  'org.companies.members.remove': operation('DELETE', v.strictObject({ id: uuid, user_id: uuid, previewRef }),
+    v.strictObject({}), ({ id, ...body }) => ({ path: `/api/v1/org/companies/${id}/members`, body }), { precondition: 'ifMatch' }),
   'org.departments.store': operation('POST', v.strictObject({
     name: v.pipe(v.string(), v.nonEmpty(), v.maxLength(200)),
     parent_id: v.nullable(uuid), head_user_id: v.optional(v.nullable(uuid)),
@@ -240,6 +275,9 @@ export function createCellCall(request: CellRequest): CellCall {
         (!v.is(uuid, context.companyId) || !v.is(uuid, context.activeRoleId))) {
       throw contextChanged()
     }
+    if (operation === 'org.companies.members.remove' && v.parse(operations['org.companies.members.remove'].input, parsed).id !== context.companyId) {
+      throw contextChanged()
+    }
     const roleSwitch = operation === 'access.switch_role' ? v.parse(operations['access.switch_role'].input, parsed) : null
     if (roleSwitch && (!context.activeRoleId || roleSwitch.company_id !== context.companyId)) {
       throw contextChanged()
@@ -286,7 +324,8 @@ export function createCellCall(request: CellRequest): CellCall {
       if (!('change' in result) || expected.change !== result.change ||
         (result.assignmentId === null) !== (expected.change === 'grant')) throw contextChanged()
     }
-    if ((operation === 'org.departments.index' || operation === 'access.assignments.index' || operation === 'access.roles.index') && 'data' in result &&
+    if ('companyId' in result && result.companyId !== context.companyId) throw contextChanged()
+    if ((operation === 'org.invitations.index' || operation === 'org.departments.index' || operation === 'access.assignments.index' || operation === 'access.roles.index') && 'data' in result &&
         result.data.some((row) => 'company_id' in row && row.company_id !== undefined && !(operation === 'access.roles.index' && row.company_id === null) && row.company_id !== context.companyId)) {
       throw contextChanged()
     }

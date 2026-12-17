@@ -498,7 +498,8 @@ const labels: Record<Mode, string> = {
           <h2>Сотрудники</h2>
           <ul class="department-list">
             <li v-for="(person, index) in searchPeople" :key="person.id ?? index">
-              {{ person.full_name ?? 'Сотрудник недоступен' }}
+              <slot v-if="!props.picking && person.id && person.full_name" name="member" :person="person" :department="undefined">{{ person.full_name }}</slot>
+              <template v-else>{{ person.full_name ?? 'Сотрудник недоступен' }}</template>
               <FxCheckbox v-if="props.picking && person.id && person.full_name" :checked="team.employeeIds.includes(person.id)" :aria-label="'Выбрать ' + person.full_name"
                 @update:checked="toggleChoice('employeeIds', person.id, $event)" />
             </li>
@@ -524,7 +525,10 @@ const labels: Record<Mode, string> = {
             <FxSearchInput v-model="personQuery" placeholder="Поиск в отделе" />
             <ul class="department-list">
               <li v-for="(person, index) in people" :key="person.id ?? index" class="person">
-                <span>{{ person.full_name ?? 'Сотрудник недоступен' }} <small v-if="person.is_primary">Основной отдел</small></span>
+                <span>
+                  <slot v-if="!props.picking && person.id && person.full_name" name="member" :person="person" :department="selected">{{ person.full_name }}</slot>
+                  <template v-else>{{ person.full_name ?? 'Сотрудник недоступен' }}</template>
+                  <small v-if="person.is_primary">Основной отдел</small></span>
                 <FxButton v-if="canEdit && selected.version && !props.picking && person.id && person.full_name && person.status === 'active' && person.member_role !== undefined && person.is_primary !== undefined" text :aria-label="'Перевести ' + person.full_name" @click="begin('reassign', person)">Перевести</FxButton>
                 <FxCheckbox
                   v-if="props.picking && person.id && person.full_name" :checked="team.employeeIds.includes(person.id)"
