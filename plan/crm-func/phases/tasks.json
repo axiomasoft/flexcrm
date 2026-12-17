@@ -2685,6 +2685,10 @@
         "path": "apps/files/tests/Feature/DocumentVault/WorkspaceDriveIsolationTest.php"
       },
       {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
         "mode": "CREATE",
         "path": "apps/messenger/tests/Feature/Messenger/WorkspaceChannelIsolationTest.php"
       },
