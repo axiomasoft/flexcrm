@@ -127,6 +127,9 @@
     "state": "active",
     "base": "b12255740cbf670b97650e9b13c0ca32926cea9a",
     "branch": "crm-func/F1.16",
-    "note": "База F1.13 принята в main. Проверить узкий guarded CAS и живую saga provisioning согласно §6, до активации F1.11."
+    "note": "Один раунд ревью. Три адресных сценария PG19 / 91 утверждение прошли, полный Provisioning и Central идут. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.11/pair-prep/f116/runs.3ddQJQA8.",
+    "review_group": [
+      "F1.16"
+    ]
   }
 }
