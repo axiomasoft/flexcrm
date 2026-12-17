@@ -112,7 +112,7 @@ tools/bin/contract-compat --base-dir="$BASELINE" --receipt-out="$RUN/contracts.j
 
 ### Адресный запуск feature-apps и integration-modules
 
-Из корня проверяемого checkout в штатном PHP-контейнере S06 выполнить для каждого класса из §6 `php "$RUN/card-feature.php" <cell> '<namespace\TestClass>' "$RUN/<cell>-<test>"`. Если класс относится к `integration-modules`, передать `integration-modules` последним аргументом. Сохранить следующий runner вне checkout. `liveSuiteConfigs` и `liveEnvironment` используют те же настройки, что и полный `suite`.
+Из корня проверяемого checkout в штатном PHP-контейнере S06 выполнить для каждого класса из §6 `php "$RUN/card-feature.php" <cell> '<namespace\TestClass>' "$RUN/<cell>-<test>"`. Для `integration-modules` передать это имя набора следующим аргументом. Когда в §6 указан файл, можно передать имя набора и затем путь к этому файлу. Discovery и тест тогда загружают одну и ту же цель. Сохранить runner вне checkout. `liveSuiteConfigs` и `liveEnvironment` используют настройки полного `suite`.
 
 ```php
 <?php
@@ -127,10 +127,18 @@ $app = realpath("apps/$cell");
 $config = \FlexCrm\Gate\liveSuiteConfigs($suite, $out)[$app];
 $env = array_replace(getenv(), \FlexCrm\Gate\liveEnvironment($app));
 $flags = ["--configuration=$config", "--testsuite=$suite", '--no-coverage'];
+$selection = [];
+if (isset($argv[5])) {
+    $file = realpath($argv[5]);
+    if ($file === false || !is_file($file) || !str_starts_with($file, getcwd().'/')) {
+        exit(1);
+    }
+    $selection[] = $file;
+}
 $commands = [
-    [PHP_BINARY, 'tools/vendor/bin/phpunit', ...$flags, "--list-tests-xml=$out/discovery.xml"],
+    [PHP_BINARY, 'tools/vendor/bin/phpunit', ...$flags, "--list-tests-xml=$out/discovery.xml", ...$selection],
     [PHP_BINARY, 'tools/vendor/bin/paratest', '--processes=1', ...$flags,
-        '--filter=/^'.preg_quote($class, '/').'::/', "--log-junit=$out/junit.xml"],
+        '--filter=/^'.preg_quote($class, '/').'::/', "--log-junit=$out/junit.xml", ...$selection],
 ];
 foreach ($commands as $index => $command) {
     $process = proc_open($command, [0 => STDIN, 1 => ['file', "$out/$index.log", 'w'], 2 => ['file', "$out/$index.stderr", 'w']], $pipes, getcwd(), $env);
