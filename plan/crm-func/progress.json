@@ -124,12 +124,15 @@
     "note": "Исправления регистрации, роли, каталог, digest и часть квот проверены. Tariffler pin 6cedbc6c не содержит необходимый ABI; диагностический dd76560 выявил ещё три запрета state guard. Нужна отдельная поставка совместимого пакета со строго локальными TX-авторизациями. Защита и pin сохранены. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.14/REPORT.md и патчи. Для предметной F1.11 это отдельная ветвь."
   },
   "F1.16": {
-    "state": "active",
+    "state": "accepted",
     "base": "b12255740cbf670b97650e9b13c0ca32926cea9a",
-    "branch": "crm-func/F1.16",
-    "note": "Один раунд ревью. Три адресных сценария PG19 / 91 утверждение прошли, полный Provisioning и Central идут. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.11/pair-prep/f116/runs.3ddQJQA8.",
+    "commit": "217add9cf019122c925f08a0dc9c4c4a8c2f97b0",
     "review_group": [
       "F1.16"
-    ]
+    ],
+    "review": "Единый раунд пройден. PG19 подтверждает lease/state/expiry CAS, откат, запрет прямых записей и одну saga и БД при восьми workers. Сырой Central и причины дальнейших отказов сохранены.",
+    "revision": "217add9cf019122c925f08a0dc9c4c4a8c2f97b0",
+    "receipt": "wave3.vd8nll4j/F1.16.json",
+    "sha256": "c29a34b5d1bfc984bcf2ecdddf36cb0a25c0cd083addb4ffc5cf79cd37f89ba9"
   }
 }
