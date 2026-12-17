@@ -25,20 +25,16 @@ final readonly class PostgresProvisioningCatalog implements ProvisionAccountStor
 
     private PostgresSagaAdmissionRepository $admissions;
     private PostgresSagaLeaseRepository $leases;
-    private PostgresAccountActivationRepository $activations;
-    private PostgresDropJournalRepository $dropJournal;
 
     public function __construct(
         private PostgresProvisioningConnection $connection,
+        private PostgresAccountActivationRepository $activations,
+        private PostgresDropJournalRepository $dropJournal,
         ?PostgresSagaAdmissionRepository $admissions = null,
         ?PostgresSagaLeaseRepository $leases = null,
-        ?PostgresAccountActivationRepository $activations = null,
-        ?PostgresDropJournalRepository $dropJournal = null,
     ) {
         $this->admissions = $admissions ?? new PostgresSagaAdmissionRepository($this->connection);
         $this->leases = $leases ?? new PostgresSagaLeaseRepository($this->connection);
-        $this->activations = $activations ?? new PostgresAccountActivationRepository($this->connection);
-        $this->dropJournal = $dropJournal ?? new PostgresDropJournalRepository();
     }
 
     public function admit(ProvisionAccountCommand $command, string $traceparent): ProvisionedAccountReceipt

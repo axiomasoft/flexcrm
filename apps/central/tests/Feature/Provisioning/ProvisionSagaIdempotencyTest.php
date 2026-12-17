@@ -392,6 +392,66 @@ final class ProvisionSagaIdempotencyTest extends TestCase
         }
     }
 
+    #[Group('provisioning_pg')]
+    public function test_activation_fences_stale_claims_and_rolls_back_route_identity_and_receipt_before_retry(): void
+    {
+        $fixture = ProvisioningPgFixture::open();
+        try {
+            $db = $fixture->db;
+            $pdo = $db->getPdo();
+            $catalog = $fixture->app->make(PostgresProvisioningCatalog::class);
+            $old = $fixture->verifiedSaga();
+            $resource = $db->table(PostgresProvisioningCatalog::RESOURCES)->sole();
+            $activate = fn (ProvisioningSaga $saga, object $claim) => $catalog->activate($db, $saga, $claim, 'test:direct', 'test:pooler');
+            $db->table(PostgresProvisioningCatalog::SAGAS)->where('id', $old->id)
+                ->update(['lease_expires_at' => $db->raw("clock_timestamp() - interval '1 second'")]);
+            $current = $catalog->claim($old->id);
+            self::assertNotNull($current);
+            self::assertNotSame($old->leaseOwner, $current->leaseOwner);
+            self::assertRefused(fn () => $activate($old, $resource), 'lease was lost', RuntimeException::class);
+            foreach ([
+                'recovery_generation' => 'fenced by the recovery generation',
+                'incarnation' => 'claim changed',
+                'cluster_id' => 'Resource identity',
+                'database_name' => 'Resource identity',
+                'resource_ref' => 'Resource identity',
+            ] as $field => $reason) {
+                $wrong = clone $resource;
+                $wrong->{$field} = UuidV7::generate();
+                self::assertRefused(fn () => $activate($current, $wrong), $reason, RuntimeException::class);
+            }
+            // The account CAS loses after the resource CAS and both dependent inserts.
+            $account = $db->table(PostgresProvisioningCatalog::ACCOUNTS)->where('id', $current->accountId);
+            self::assertSame(1, $account->update(['deleted_at' => $db->raw('clock_timestamp()')]));
+            self::assertRefused(fn () => $activate($current, $resource), 'already activated or disappeared', RuntimeException::class);
+            $fixture->assertStatusWritesDenied();
+            self::assertSame('provisioning', $db->table(PostgresProvisioningCatalog::RESOURCES)->sole()->status);
+            self::assertSame('provisioning', (clone $account)->sole()->status);
+            self::assertNull((clone $account)->sole()->activated_at);
+            self::assertSame(0, $db->table('provisioning.cp_control_routes')->count());
+            self::assertSame(0, $db->table('identity.cp_identity_accounts')->count());
+            self::assertSame(0, $fixture->activationEventCount());
+            $unchanged = $catalog->refresh($current->id);
+            self::assertSame(SagaState::Verified, $unchanged->state);
+            self::assertArrayNotHasKey('receipt', $unchanged->payload);
+
+            self::assertSame(1, $account->update(['deleted_at' => null]));
+            self::assertFalse($activate($current, $resource));
+            $fixture->assertStatusWritesDenied();
+            self::assertSame($pdo, $db->getPdo());
+            self::assertSame(SagaState::Completed, $catalog->refresh($current->id)->state);
+            self::assertRefused(fn () => $activate($current, $resource), 'lease was lost', RuntimeException::class);
+            self::assertSame('active', $db->table(PostgresProvisioningCatalog::RESOURCES)->sole()->status);
+            self::assertSame('active', $account->sole()->status);
+            self::assertSame($resource->incarnation, $db->table('provisioning.cp_control_routes')->sole()->incarnation);
+            self::assertSame($current->accountId, $db->table('identity.cp_identity_accounts')->sole()->account_id);
+            self::assertSame($resource->incarnation, $catalog->refresh($current->id)->payload['receipt']['incarnation']);
+            self::assertSame(1, $fixture->activationEventCount());
+        } finally {
+            $fixture->close();
+        }
+    }
+
     private static function assertRefused(callable $action, string $reason, string $type = \LogicException::class): void
     {
         try {
@@ -793,6 +853,44 @@ final class ProvisioningPgFixture
         } while (hrtime(true) < $deadline);
 
         TestCase::fail('Initial admission lease did not expire.');
+    }
+
+    public function verifiedSaga(bool $simulation = false): ProvisioningSaga
+    {
+        $body = ProvisioningTestInput::payload();
+        if ($simulation) {
+            $body['is_sim_resource'] = true;
+        }
+        $id = $this->admit($body)['saga_id'];
+        $this->awaitInitialLease($id);
+        $catalog = $this->app->make(PostgresProvisioningCatalog::class);
+        $executor = $this->app->make(SagaStepExecutor::class);
+        $saga = $catalog->claim($id);
+        foreach ([SagaState::Received, SagaState::QuotaReserved, SagaState::ClusterSelected,
+            SagaState::DbCloning, SagaState::PostCloneHardened, SagaState::Seeded] as $expected) {
+            TestCase::assertSame($expected, $saga->state);
+            TestCase::assertTrue($executor->step($saga));
+            $saga = $catalog->refresh($id);
+        }
+        TestCase::assertSame(SagaState::Verified, $saga->state);
+
+        return $saga;
+    }
+
+    public function assertStatusWritesDenied(): void
+    {
+        TestCase::assertSame(0, $this->db->transactionLevel());
+        TestCase::assertFalse($this->db->getPdo()->inTransaction());
+        TestCase::assertFalse($this->app->make(StateMachineSqlGuard::class)->isActive($this->db));
+        foreach ([PostgresProvisioningCatalog::ACCOUNTS, PostgresProvisioningCatalog::RESOURCES,
+            'provisioning.tenant_pg_lifecycle_operations'] as $table) {
+            try {
+                $this->db->table($table)->whereRaw('false')->update(['status' => 'invalid']);
+                TestCase::fail('Unprotected status mutation was accepted.');
+            } catch (DirectStateMutationException $failure) {
+                TestCase::assertStringContainsString($table.'.status', $failure->getMessage());
+            }
+        }
     }
 
     public function watchdog(): SagaWatchdogService
