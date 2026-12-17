@@ -3264,6 +3264,10 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Access/src/Infrastructure/Repositories/PgResourceAclRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php"
       }
     ],
     "repo": "flexcrm",
