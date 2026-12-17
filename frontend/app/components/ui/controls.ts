@@ -1,5 +1,4 @@
-// Controls with the library's native props and slots. Keep this list explicit.
-// Use a dedicated SFC for controls with FlexCRM behaviour or defaults.
+// Explicit proxies with Naive's native props and slots. Fx compositions live in their own SFCs.
 export {
   NBadge as FxBadge,
   NBreadcrumb as FxBreadcrumb,

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { cleanDrafts } from '~/core/drafts/storage'
+import { useDisplayDensity } from '~/composables/useDisplayDensity'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
 import { computed } from 'vue'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
+import FxButton from '~/components/ui/FxButton.vue'
+import FxIcon from '~/components/ui/FxIcon.vue'
 import { useSessionStore } from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
 import ShellGlobalSearch from './ShellGlobalSearch.vue'
@@ -20,10 +23,36 @@ const ready = computed(
     shell.bootstrap.context.company_id === session.activeCompanyId &&
     shell.bootstrap.context.active_role_id === session.activeRoleId,
 )
+
+const { density, setDensity } = useDisplayDensity(() => {
+  const { activeAccountId, activeCompanyId, activeRoleId, identity } = session
+  if (
+    !ready.value ||
+    shell.loading ||
+    !session.hydrated ||
+    session.hydrating ||
+    shell.bootstrap?.context.role_epoch !== session.sessionEpoch ||
+    !activeAccountId ||
+    !activeCompanyId ||
+    !activeRoleId ||
+    !identity?.id
+  ) return null
+
+  return {
+    accountId: activeAccountId,
+    companyId: activeCompanyId,
+    userId: identity.id,
+    roleId: activeRoleId,
+  }
+})
+
+function toggleDensity() {
+  setDensity(density.value === 'compact' ? 'comfortable' : 'compact')
+}
 </script>
 
 <template>
-  <div class="fx-shell">
+  <div class="fx-shell" :data-display-density="density">
     <div class="fx-shell__desktop-sidebar">
       <ShellSidebar />
     </div>
@@ -35,12 +64,39 @@ const ready = computed(
       @update:show="shell.setMobileDrawer($event)"
     >
       <FxDrawerContent :body-content-style="{ padding: '0', height: '100%' }">
-        <ShellSidebar in-drawer />
+        <div class="fx-shell__drawer">
+          <div class="fx-shell__drawer-sidebar">
+            <ShellSidebar in-drawer />
+          </div>
+          <div v-if="ready" class="fx-shell__drawer-density">
+            <FxButton
+              text
+              :aria-pressed="density === 'compact'"
+              @click="toggleDensity"
+            >
+              <FxIcon name="list" />
+              Компактные строки
+            </FxButton>
+          </div>
+        </div>
       </FxDrawerContent>
     </FxDrawer>
 
     <div class="fx-shell__main">
-      <ShellHeader />
+      <div class="fx-shell__header">
+        <ShellHeader />
+        <div v-if="ready" class="fx-shell__density">
+          <FxButton
+            text
+            aria-label="Компактные строки"
+            title="Компактные строки"
+            :aria-pressed="density === 'compact'"
+            @click="toggleDensity"
+          >
+            <FxIcon name="list" />
+          </FxButton>
+        </div>
+      </div>
 
       <main class="fx-shell__workspace">
         <div v-if="ready" :key="JSON.stringify(session.queryScope)" style="height: 100%">
@@ -79,6 +135,67 @@ const ready = computed(
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  &__header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  &__density {
+    display: flex;
+    align-items: center;
+    padding-inline-end: var(--spacing-sm);
+    border-block-end: 1px solid var(--color-border);
+    background: var(--color-shell-header-bg);
+
+    button {
+      @include fx-focus-ring;
+      width: var(--layout-touch-target);
+      height: var(--layout-touch-target);
+      border-radius: var(--radius-md);
+      color: var(--color-text-muted);
+    }
+
+    button[aria-pressed='true'] {
+      background: var(--color-shell-sidebar-active);
+      color: var(--color-link);
+    }
+
+    @include fx-respond-below($bp-mobile) {
+      display: none;
+    }
+  }
+
+  &__drawer {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  &__drawer-sidebar {
+    flex: 1;
+    min-height: 0;
+  }
+
+  &__drawer-density {
+    padding: var(--spacing-2xs) var(--spacing-sm);
+    border-block-start: 1px solid var(--color-border);
+    background: var(--color-shell-sidebar-bg);
+
+    button {
+      @include fx-focus-ring;
+      gap: var(--spacing-xs);
+      min-height: var(--layout-touch-target);
+      padding-inline: var(--spacing-xs);
+      border-radius: var(--radius-md);
+      color: var(--color-text-muted);
+    }
+
+    button[aria-pressed='true'] {
+      background: var(--color-shell-sidebar-active);
+      color: var(--color-link);
+    }
   }
 
   &__workspace {

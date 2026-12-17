@@ -1,8 +1,27 @@
 import { computed, onScopeDispose, watch, type MaybeRefOrGetter, toValue } from 'vue'
 import { createSheetApplier, type SheetApplier } from '@themeply/core'
-import { useNaiveTheme } from '@themeply/naive'
+import { toNaive } from '@themeply/naive'
 import { darkTheme, type GlobalThemeOverrides } from 'naive-ui'
 import { resolvedFlexTheme } from '#theme'
+
+const componentOverrides: GlobalThemeOverrides = {
+  common: {
+    heightMedium: 'var(--layout-control-medium)',
+    heightSmall: 'var(--layout-control-small)',
+    heightLarge: 'var(--layout-control-large)',
+  },
+  Button: {
+    fontWeight: '500',
+    borderRadiusMedium: 'var(--radius-md)',
+    borderRadiusSmall: 'var(--radius-sm)',
+  },
+  Drawer: {
+    bodyPadding: 'var(--spacing-md)',
+  },
+  Table: {
+    tdPaddingMedium: 'var(--fx-cell-padding, var(--spacing-sm))',
+  },
+}
 
 export function useAppNaiveTheme(
   isDark: MaybeRefOrGetter<boolean>,
@@ -22,7 +41,7 @@ export function useAppNaiveTheme(
           applier.clear()
         }
       },
-      { immediate: true, deep: true },
+      { immediate: true, deep: true, flush: 'sync' },
     )
 
     onScopeDispose(() => {
@@ -31,42 +50,17 @@ export function useAppNaiveTheme(
     })
   }
 
-  const componentOverrides: GlobalThemeOverrides = {
-    common: {
-      heightMedium: '34px',
-      heightSmall: '28px',
-      heightLarge: '40px',
-    },
-    Button: {
-      fontWeight: '500',
-      borderRadiusMedium: '8px',
-      borderRadiusSmall: '6px',
-    },
-    Input: {
-      borderRadius: '8px',
-    },
-    Card: {
-      borderRadius: '14px',
-    },
-    Modal: {
-      borderRadius: '14px',
-    },
-    Drawer: {
-      bodyPadding: '16px',
-    },
-    Dropdown: {
-      borderRadius: '10px',
-    },
-  }
-
   const naiveTheme = computed(() => (toValue(isDark) ? darkTheme : null))
 
-  const naiveOverrides = useNaiveTheme(resolvedFlexTheme, {
-    theme: () => (toValue(isDark) ? 'dark' : undefined),
-    appearance: () => (toValue(isDark) ? 'dark' : 'light'),
-    vars: () => toValue(tenantVars),
-    overrides: componentOverrides,
-    onInvalidColor: 'skip',
+  const naiveOverrides = computed(() => {
+    const dark = toValue(isDark)
+    return toNaive(resolvedFlexTheme, {
+      theme: dark ? 'dark' : undefined,
+      appearance: dark ? 'dark' : 'light',
+      vars: toValue(tenantVars),
+      overrides: componentOverrides,
+      onInvalidColor: 'skip',
+    })
   })
 
   return {

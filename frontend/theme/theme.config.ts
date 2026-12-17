@@ -113,6 +113,12 @@ export const flexTheme = defineTheme({
       sidebarWidth: '232px',
       sidebarCollapsedWidth: '64px',
       railWidth: '64px',
+      controlSmall: '28px',
+      controlMedium: '34px',
+      controlLarge: '40px',
+      rowComfortable: '48px',
+      rowCompact: '40px',
+      touchTarget: '44px',
     },
   },
   themes: {
