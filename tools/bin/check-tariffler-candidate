@@ -1,0 +1,691 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use FlexCrm\Modules\AiMetering\Tests\Integration\AiMeteringPostgresFixture;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
+use Illuminate\Database\PostgresConnection;
+use Illuminate\Support\Str;
+use Tariffler\Core\Contracts\AuthorityVerifier;
+use Tariffler\Core\Data\AccessQuery;
+use Tariffler\Core\Data\AuthorityEvidence;
+use Tariffler\Core\Data\CommandIdentity;
+use Tariffler\Core\Data\Ref;
+use Tariffler\Core\Storage\CommandJournal;
+use Tariffler\Quotas\Contracts\UsageTransitionGuard;
+use Tariffler\Quotas\Data\AllocationResult;
+use Tariffler\Quotas\Data\PreparedCommit;
+use Tariffler\Quotas\Data\PreparedReserveCommand;
+use Tariffler\Quotas\Data\ReservationReceipt;
+use Tariffler\Quotas\Data\UsageFact;
+use Tariffler\Quotas\Enums\PoolMode;
+use Tariffler\Quotas\Funding\ConfigureFunding;
+use Tariffler\Quotas\Storage\UsageRevisions;
+use Tariffler\Quotas\Storage\UsageStore;
+use Tariffler\Quotas\Usage\ReserveUsage;
+use Tariffler\Quotas\Usage\SettleUsage;
+
+const PACKMAN = '909b7472e57af20eb65e85bbc7434a2c912655bb';
+const PACKAGES = ['axiomasoft/tariffler', 'axiomasoft/tariffler-quotas', 'axiomasoft/tariffler-sponsorship'];
+const EXPANSION = '2026_12_17_000001_expand_entitlements_tariffler_funding_contract';
+const EXPECTED_ABI = 'd23a1a119e22c20b63d2c6e26e2ad4b00f6df220c819f7fbd1674ea9aecc2189';
+
+// replacePolicy can copy any remaining interval of the current revision, including
+// scheduled intervals. Do not restrict the scan to the current wall-clock instant.
+const HISTORICAL_CHAINS = <<<'SQL'
+    SELECT count(*) AS chains
+    FROM entitlements.trf_pool_bindings b
+    WHERE pg_catalog.upper_inf(b.known)
+      AND EXISTS (
+          SELECT FROM entitlements.trf_pool_binding_pools p
+          WHERE (p.space_id, p.binding_id) = (b.space_id, b.id)
+            AND (p.rank > 1 OR p.priority > 0 OR p.role = 'secondary_topup')
+      )
+    SQL;
+
+const USAGE = <<<'HELP'
+Usage: tools/bin/check-tariffler-candidate --sha=<commit> --tree=<git-tree> --out=<new-directory>
+       --composer=<phar from docker/artifacts.lock> --cache=<populated Composer cache>
+       --tools=<installed tools/vendor> [--packman=<clean Packman clone>]
+       [--branch=compat/flexcrm-f1-18] [--abi-sha256=<expected fingerprint>]
+
+Uses committed FlexCRM HEAD and a fresh checkout. Requires local flexcrm-dev-crm-http
+and pgvector/pgvector:pg19 images. No Composer plugins, scripts or vendor migrations.
+Exit 0 qualifies only the package delta for F1.14. PHPUnit exits are recorded separately.
+Run the emitted historical-chains.sql against the intended database before switching.
+Exit 1 rejects the probe or contract.
+Exit 2 records a completed comparison with unresolved host incompatibilities.
+HELP;
+
+final class ProbeFailure extends RuntimeException {}
+
+function check(bool $ok, string $message): void
+{
+    if (!$ok) {
+        throw new ProbeFailure($message);
+    }
+}
+
+function readJson(string $path): array
+{
+    return json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+}
+
+function save(string $path, mixed $value): void
+{
+    $data = is_string($value) ? $value : json_encode($value, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+    check(file_put_contents($path, $data) === strlen($data), 'Cannot save evidence');
+}
+
+// Child diagnostics can contain credentials and DSNs. Only return bounded, selected fields to the CLI.
+function run(array $cmd, string $cwd, string $label, ?array $env = null): string
+{
+    $process = proc_open($cmd, [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']], $pipes, $cwd, $env);
+    check(is_resource($process), $label);
+    $output = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $exit = proc_close($process);
+    check($exit === 0 && is_string($output), "$label (exit $exit)");
+
+    return $output;
+}
+
+function checkLock(string $before, string $after): array
+{
+    $original = readJson($before);
+    $updated = readJson($after);
+    $changes = [];
+    foreach ($original['packages'] as $i => $old) {
+        $new = $updated['packages'][$i] ?? [];
+        if ($old === $new) {
+            continue;
+        }
+        $name = $old['name'];
+        check(in_array($name, PACKAGES, true) && $name === ($new['name'] ?? null)
+            && $new['version'] === $old['version'] && $old['dist']['url'] === $new['dist']['url']
+            && $old['dist']['reference'] !== $new['dist']['reference'], 'Unexpected dependency change');
+        $changes[$name] = [$old['dist']['reference'], $new['dist']['reference']];
+        $updated['packages'][$i] = $old;
+    }
+    check($original === $updated && array_keys($changes) === PACKAGES, 'Unexpected lock metadata or package set');
+
+    return $changes;
+}
+
+function contract(): array
+{
+    require 'apps/central/vendor/autoload.php';
+    $ref = new Ref('probe', 'actor', 'legacy');
+    $id = CommandIdentity::fromPayload($ref, $ref, 'probe', 'op', ['amount' => '13']);
+    check($id->digestVersion === 1 && $id->inputDigest === '19d9cb1fb71a89044d2383268dcc22d8038659896de5424e1e6b9c01cb99ffcb', 'Digest v1');
+    try {
+        new CommandIdentity($ref, $ref, 'probe', 'op', $id->inputDigest, 2);
+        throw new ProbeFailure('Digest v2 accepted');
+    } catch (InvalidArgumentException) {
+    }
+    check(PoolMode::Capacity->value === 'capacity' && interface_exists(UsageTransitionGuard::class), 'Capacity or guard');
+    $guard = (new ReflectionMethod(UsageStore::class, '__construct'))->getParameters()[3];
+    check((string) $guard->getType() === '?'.UsageTransitionGuard::class && $guard->getDefaultValue() === null, 'Optional guard');
+    $types = [];
+    foreach ([
+        [ReserveUsage::class, 'prepareReserve', [CommandIdentity::class, AccessQuery::class, 'string', 'string'], PreparedReserveCommand::class],
+        [ReserveUsage::class, 'executePreparedReserve', [PostgresConnection::class, PreparedReserveCommand::class], ReservationReceipt::class],
+        [SettleUsage::class, 'prepareCommit', [CommandIdentity::class, AccessQuery::class, 'string', UsageFact::class], PreparedCommit::class],
+        [SettleUsage::class, 'executePreparedCommit', [PostgresConnection::class, PreparedCommit::class], AllocationResult::class],
+        [UsageTransitionGuard::class, 'casReservation', [PostgresConnection::class, Closure::class], 'void'],
+        [UsageTransitionGuard::class, 'reopenWindows', [PostgresConnection::class, Closure::class], 'void'],
+    ] as [$class, $method, $args, $return]) {
+        $m = new ReflectionMethod($class, $method);
+        $parameters = array_map(fn ($p) => (string) $p->getType(), $m->getParameters());
+        check($m->isPublic() && !$m->isStatic() && $parameters === $args && (string) $m->getReturnType() === $return, "ABI $method");
+        $types["$class::$method"] = [$args, $return];
+    }
+    $batch = new ReflectionMethod(Tariffler\Core\Access\DecideAccess::class, 'decideMany');
+    check((string) $batch->getReturnType() === Tariffler\Core\Data\DecisionBatch::class, 'Batch DTO');
+    $consumers = [];
+    foreach (['apps/central/app', 'modules/central', '.private-vendor/controllm/packages/tariffler/src'] as $dir) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir)) as $file) {
+            $path = $file->getPathname();
+            if ($file->getExtension() !== 'php' || ($dir === 'modules/central' && !str_contains($path, '/src/'))) {
+                continue;
+            }
+            preg_match_all('/^use (Tariffler\\\\[a-zA-Z0-9_\\\\]+)/m', file_get_contents($path), $matches);
+            foreach ($matches[1] as $class) {
+                $c = new ReflectionClass($class);
+                check(str_starts_with($c->getFileName(), '/source/.private-vendor/tariffler/'), 'Foreign provider class');
+                $consumers[$class][] = $path;
+                if (str_contains($class, '\\Data\\') && ($ctor = $c->getConstructor())) {
+                    $types[$class] = array_map(fn ($p) => [$p->name, (string) $p->getType(), $p->isOptional()], $ctor->getParameters());
+                }
+            }
+        }
+    }
+    foreach ([AuthorityEvidence::class, UsageFact::class, ReservationReceipt::class, Tariffler\Core\Data\SubjectRef::class] as $dto) {
+        check(isset($types[$dto]), 'Missing consumer DTO');
+    }
+    ksort($types);
+    save('/evidence/consumers.json', $consumers);
+    save('/evidence/contract.json', $types);
+
+    return ['capacity' => PoolMode::Capacity->value, 'digest' => $id->inputDigest, 'abi' => hash_file('sha256', '/evidence/contract.json')];
+}
+
+function legacy(PostgresConnection $db, UsageStore $store, UsageRevisions $revisions): void
+{
+    $space = (string) Str::uuid();
+    $meter = (string) Str::uuid();
+    $pool = (string) Str::uuid();
+    $grant = (string) Str::uuid();
+    $consent = (string) Str::uuid();
+    $reservation = (string) Str::uuid();
+    $ref = new Ref('probe', 'actor', 'legacy');
+    $now = CommandJournal::now($db);
+    $from = $now->modify('-1 hour');
+    $until = $now->modify('+1 hour');
+    $db->table('trf_spaces')->insert([
+        'id' => $space, 'seller_namespace' => 'probe', 'seller_type' => 'seller', 'seller_external_id' => 'legacy',
+        'environment' => 'test', 'namespace' => 'probe', 'space_key' => 'legacy',
+    ]);
+    $base = ['space_id' => $space];
+    $db->table('trf_meters')->insert($base + [
+        'id' => $meter, 'meter_key' => 'credits', 'version' => 'v1', 'unit' => 'token', 'scale' => 0,
+        'aggregation' => 'additive', 'dimension_schema' => '{}', 'handler_id' => 'probe', 'handler_version' => '1',
+        'digest' => hash('sha256','probe'),
+    ]);
+    $base['meter_id'] = $meter;
+    $db->table('trf_pools')->insert($base + [
+        'id' => $pool, 'pool_key' => 'probe', 'owner_ref' => $ref->key(), 'mode' => 'finite_grants',
+        'calendar_ref' => $ref->key(), 'calendar_version' => '1', 'calendar_rules' => '{}',
+    ]);
+    $db->table('trf_pool_balances')->insert($base + ['pool_id' => $pool, 'mode' => 'finite_grants', 'granted' => '10', 'held' => '10']);
+    $db->table('trf_grants')->insert([
+        'space_id' => $space, 'id' => $grant, 'pool_id' => $pool, 'occurrence_key' => 'probe', 'beneficiary_ref' => $ref->key(),
+        'agreement_revision' => '1', 'initial_minor' => '10', 'granted' => '10', 'held' => '10', 'priority' => 1,
+        'starts_at' => $from, 'created_at' => $from, 'funding_evidence' => $ref->key(),
+    ]);
+    $db->table('trf_consent_windows')->insert($base + [
+        'id' => $consent, 'bucket_key' => 'probe', 'payer_ref' => $ref->key(), 'period_key' => 'today',
+        'starts_at' => $from, 'ends_at' => $until, 'calendar_version' => '1', 'cap_minor' => '5', 'held' => '5',
+    ]);
+    $snapshotId = $store->storeSnapshot($db, $space, $now, 0, $ref, 'today', [
+        'allocator_version' => '1', 'included_max' => '10', 'billable_max' => '5',
+        'consent' => ['overage_basis_ref' => $ref, 'payer_ref' => $ref, 'cap_minor' => '5'],
+        'coverage' => ['included_basis' => $ref],
+    ]);
+    $db->table('trf_reservations')->insert([
+        'space_id' => $space, 'id' => $reservation, 'source_ref' => $ref->key(), 'operation_key' => 'reserve', 'work_ref' => 'work',
+        'snapshot_id' => $snapshotId, 'state' => 'held', 'lease_until' => $until, 'fence' => 1, 'state_version' => 1,
+    ]);
+    foreach ([[1, $pool, $grant, null, '10','0'], [2, null, null, $consent, '0', '5']] as [$n,$poolId,$grantId,$window,$inc,$paid]) {
+        $db->table('trf_reservation_parts')->insert($base + [
+            'id' => (string) Str::uuid(), 'reservation_id' => $reservation, 'ordinal' => $n, 'pool_id' => $poolId,
+            'grant_id' => $grantId, 'consent_window_id' => $window, 'included_max' => $inc, 'billable_max' => $paid,
+        ]);
+    }
+    $balances = static function () use ($db, $space): array {
+        $out = [];
+        foreach (['trf_pool_balances','trf_grants','trf_consent_windows'] as $table) {
+            $r = $db->table($table)->where('space_id', $space)->sole(['held','used']);
+            $out[] = [$r->held, $r->used];
+        }
+        return $out;
+    };
+    $row = $store->reservation($db, $space, $reservation);
+    $db->beginTransaction();
+    $store->returnHold($db, $row, $ref, 'release');
+    check($balances() === [['0','0'],['0','0'],['0','0']], 'release balances');
+    $db->rollBack();
+    check($balances() === [['10','0'],['10','0'],['5','0']], 'release rollback');
+    $fact = new UsageFact($ref, 'fact', 'attempt', $meter, 'token', '13', $from, $now, $ref, workRef: 'work');
+    $snapshot = $store->snapshot($db, $row);
+    $effect = $revisions->write($db, $space, $fact, $snapshot, UsageRevisions::digest($fact, $snapshot), $store->parts($db, $space, $reservation), $reservation);
+    check($effect->body['included'] === '10' && $effect->body['billable'] === '3' && $effect->body['unresolved'] === '0', 'allocation');
+    check($balances() === [['0','10'],['0','10'],['0','3']], 'settle balances');
+}
+
+// Keep the real PHPUnit exit and compare only explicitly attributed baseline failures.
+function metering(string $name): array
+{
+    $xml = "/tmp/$name.xml";
+    $cmd = [PHP_BINARY, 'tools/vendor/bin/phpunit', '--no-configuration', '--bootstrap',
+        'packages/testing/tests/integration-bootstrap.php', '--do-not-cache-result', '--fail-on-warning',
+        '--fail-on-risky', '--fail-on-skipped', '--fail-on-empty-test-suite', "--log-junit=$xml",
+        'modules/central/AiMetering/tests'];
+    $process = proc_open($cmd, [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+    check(is_resource($process), 'Start PHPUnit');
+    $exit = proc_close($process);
+    check(is_file($xml), "No report for $name");
+    $suite = simplexml_load_file($xml)->testsuite;
+    $tests = [];
+    foreach ($suite->xpath('.//testcase') as $case) {
+        $key = $case['class'].'::'.$case['name'];
+        $error = (string) $case->error;
+        $reason = match (true) {
+            isset($case->failure), isset($case->skipped) => 'unexpected',
+            !isset($case->error) => 'pass',
+            str_ends_with((string) $case['class'], '\AiMeteringConcurrentReserveTest')
+                && (string) $case->error['type'] === Illuminate\Database\QueryException::class
+                && str_contains($error, 'SQLSTATE[23503]') && str_contains($error, 'trf_plan_versions_space_id_fkey')
+                && str_contains($error, 'CatalogStore.php:100') => '23503 trf_plan_versions_space_id_fkey CatalogStore:100',
+            str_ends_with((string) $case['class'], '\AiMeteringPostgresInvariantsTest')
+                && (string) $case->error['type'] === FlexChassis\Kernel\Database\DirectStateMutationException::class
+                && str_contains($error, 'DirectStateMutationException') && str_contains($error, 'ai_metering.cllm_metering_records.state')
+                && str_contains($error, 'AiMeteringPostgresInvariantsTest.php:35') => 'protected state AiMeteringPostgresInvariantsTest:35',
+            default => 'unexpected',
+        };
+        $tests[$key] = [$reason, (int) $case['assertions']];
+        if (isset($case->error)) {
+            $case->error = $reason;
+        }
+        if (isset($case->failure)) {
+            $case->failure = $reason;
+        }
+        unset($case->{'system-out'}, $case->{'system-err'});
+    }
+    save("/evidence/$name.xml", $suite->asXML());
+    $result = ['command' => $cmd, 'exit' => $exit, 'tests' => $tests, 'assertions' => (int) $suite['assertions'],
+        'errors' => (int) $suite['errors'], 'skipped' => (int) $suite['skipped']];
+    save("/evidence/$name.json", $result);
+    check(count($tests) === (int) $suite['tests'] && count($tests) >= 23 && $result['assertions'] > 0
+        && $result['skipped'] === 0 && !in_array('unexpected', array_column($tests, 0), true)
+        && (int) $suite['failures'] === 0 && $exit === ($result['errors'] ? 2 : 0), "Unexpected AiMetering result in $name");
+
+    return $result;
+}
+
+function hostProbe(string $stage, string $run): array
+{
+    check(preg_match('/^[0-9a-f]{8}$/D', $run) === 1, 'Run ID');
+    $database = "flexcrm_test_{$run}_bootstrap_test";
+    $environment = [
+        'APP_ENV' => 'testing', 'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)), 'FLEXCRM_PROFILE' => 'm1-mvp',
+        'FLEXCRM_TEST_RUN_ID' => $run, 'FLEXCRM_TEST_ALLOWED_DB_HOSTS' => '127.0.0.1',
+        'TEST_PGHOST' => '127.0.0.1', 'TEST_PGPORT' => '5432', 'TEST_PGMAINTENANCE_DB' => $database, 'TEST_PGUSERNAME' => 'postgres',
+        'TEST_SERVICE_PATH' => '/source/apps/central', 'TEST_FRAMEWORK_AUTOLOAD' => '/source/apps/central/vendor/autoload.php',
+        'DB_DATABASE' => $database, 'DB_HOST' => '127.0.0.1', 'DB_PORT' => '5432', 'DB_SSLMODE' => 'disable',
+        'DB_CONNECTION' => 'pgsql', 'DB_USERNAME' => 'cp_runtime', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync',
+        'CACHE_STORE' => 'array', 'LOG_CHANNEL' => 'stderr',
+    ];
+    require 'apps/central/vendor/autoload.php';
+    $admin = new PDO("pgsql:host=127.0.0.1;port=5432;dbname=$database", 'postgres');
+    check($admin->query('SELECT current_database()')->fetchColumn() === $database
+        && intdiv((int) $admin->query('SHOW server_version_num')->fetchColumn(), 10000) === 19, 'PG19 identity');
+    $passwords = [];
+    foreach (ClusterRoleBootstrapper::loginRoleNames() as $role) {
+        $passwords[$role] = $environment['FLEXCRM_DB_PASSWORD_'.strtoupper($role)] = bin2hex(random_bytes(24));
+    }
+    foreach ($environment as $key => $value) {
+        putenv("$key=$value");
+        $_SERVER[$key] = $_ENV[$key] = $value;
+    }
+    (new ClusterRoleBootstrapper())->bootstrapClusterRoles($admin, $passwords);
+    $normal = metering($stage);
+    require 'packages/testing/tests/integration-bootstrap.php';
+    require 'modules/central/AiMetering/tests/Integration/AiMeteringPostgresFixture.php';
+    $result = ['php' => PHP_VERSION, 'postgres' => $admin->query('SHOW server_version')->fetchColumn(),
+        'tests' => count($normal['tests']), 'assertions' => $normal['assertions'], 'errors' => $normal['errors'],
+        'skipped' => $normal['skipped'], 'phpunit_exit' => $normal['exit']];
+    if ($stage === 'candidate') {
+        $fixture = new AiMeteringPostgresFixture();
+        try {
+            [$app, $db] = $fixture->boot(expandFunding: true);
+            $config = $app['config']->all();
+            $journal = $app['migrator']->getRepository()->getRan();
+            check(count($journal) === 7 && end($journal) === EXPANSION
+                && $app['db']->connection('control_plane')->scalar('SELECT session_user') === 'cp_migrator', 'Host migration sequence');
+            $result['host_migrations'] = $journal;
+            check($db->scalar("SELECT current_user = 'cp_worker' AND session_user = current_user
+                AND to_regclass('trf_spaces') = to_regclass('entitlements.trf_spaces')", [], false) === true, 'Worker identity');
+            check($app['config']->get('packman.schema.auto_load_migrations') === false
+                && $app['config']->get('tariffler.auto_load_migrations') === false, 'S21 config');
+            foreach ($app['migrator']->paths() as $path) {
+                check(!str_contains(realpath($path) ?: $path, 'vendor/'), 'Vendor migration path');
+            }
+            $result['registration'] = [
+                'actual' => $app->make(AuthorityVerifier::class)::class, 'declared' => $config['tariffler']['authority']['verifier'],
+                'guard_bound' => $app->bound(UsageTransitionGuard::class), 'digest_version' => $config['tariffler']['digest_version'],
+            ];
+            $result['schema'] = schema($db);
+            $result['history'] = fundingProfile($db, $app->make(ConfigureFunding::class), null);
+            $db->beginTransaction();
+            try {
+                legacy($db, $app->make(UsageStore::class), $app->make(UsageRevisions::class));
+                $result['legacy'] = ['held' => [10, 5], 'released' => [0, 0], 'restored' => [10, 5], 'settled' => [10, 3]];
+            } finally {
+                $db->rollBack(0);
+            }
+            check($db->table('trf_reservations')->count() === 0, 'Legacy rollback');
+        } finally {
+            $fixture->close();
+        }
+        // A separate owned database is populated before F1.20, since new writes
+        // cannot create secondary links after the expansion.
+        $negative = new AiMeteringPostgresFixture();
+        try {
+            [$app, $db] = $negative->boot(expandFunding: false);
+            $result['negative'] = fundingProfile($db, $app->make(ConfigureFunding::class), $app);
+        } finally {
+            $negative->close();
+        }
+    }
+    check((int) $admin->query("SELECT count(*) FROM pg_database WHERE datname LIKE 'flexcrm_test_{$run}_p71_%'")->fetchColumn() === 0, 'Fixture cleanup');
+
+    return $result;
+}
+
+function fundingProfile(PostgresConnection $db, ConfigureFunding $funding, ?Illuminate\Foundation\Application $upgrade): array
+{
+    $space = (string) Str::uuid7();
+    $assignment = (string) Str::uuid7();
+    $meter = (string) Str::uuid7();
+    $pool = (string) Str::uuid7();
+    $other = (string) Str::uuid7();
+    $id = (string) Str::uuid7();
+    $ref = new Ref('probe', 'account', 'one');
+    $db->table('trf_spaces')->insert([
+        'id' => $space, 'seller_namespace' => 'probe', 'seller_type' => 'seller', 'seller_external_id' => 'one',
+        'namespace' => 'probe', 'environment' => 'test', 'space_key' => 'history', 'policy_epoch' => 1,
+    ]);
+    $db->table('trf_assignments')->insert(['space_id' => $space, 'id' => $assignment, 'assignment_key' => 'base']);
+    $db->table('trf_meters')->insert([
+        'space_id' => $space, 'id' => $meter, 'meter_key' => 'credits', 'version' => '1', 'unit' => 'token',
+        'scale' => 0, 'aggregation' => 'additive', 'dimension_schema' => '{}', 'handler_id' => 'probe',
+        'handler_version' => '1', 'digest' => hash('sha256', 'credits'),
+    ]);
+    foreach ([$pool, $other] as $poolId) {
+        $db->table('trf_pools')->insert([
+            'id' => $poolId, 'space_id' => $space, 'meter_id' => $meter, 'mode' => 'finite_grants',
+            'pool_key' => $poolId, 'owner_ref' => $ref->key(), 'calendar_ref' => $ref->key(),
+            'calendar_version' => '1', 'calendar_rules' => '{}',
+        ]);
+    }
+    $db->table('trf_pool_bindings')->insert(ConfigureFunding::bindingInput(
+        $assignment, $ref, 'direct', $ref, $meter, $pool, new DateTimeImmutable('-1 hour'),
+    ) + [
+        'id' => $id, 'space_id' => $space, 'binding_key' => 'direct', 'revision' => 1,
+        'segment' => 1, 'known' => '[1,)', 'recorded_at' => new DateTimeImmutable(),
+    ]);
+    if ($upgrade !== null) {
+        $db->table('trf_pool_binding_pools')->insert([
+            'space_id' => $space, 'binding_id' => $id, 'meter_id' => $meter, 'priority' => 1, 'pool_id' => $other,
+        ]);
+        $path = $upgrade->databasePath('migrations/'.EXPANSION.'.php');
+        check(count($upgrade['migrator']->run([$path])) === 1, 'Upgrade historical secondary');
+    }
+    $binding = $db->table('trf_pool_bindings')->where('id', $id)->sole();
+    $ranked = $funding->rankedPools($db, $space, $binding);
+    check($ranked === ($upgrade ? [1 => $pool, 2 => $other] : [1 => $pool]), 'Candidate funding order');
+    $chains = $db->scalar(HISTORICAL_CHAINS, [], false);
+    check(is_int($chains) && $chains >= 0, 'Funding preflight count');
+    // Exercise the same read-only psql gate that F1.14 must run against the intended database.
+    $process = proc_open(['psql', '-X', '-w', '-h', '127.0.0.1', '-U', 'cp_worker', '-d', $db->getDatabaseName(),
+        '-f', '/evidence/historical-chains.sql'], [['file', '/dev/null', 'r'], ['pipe', 'w'], ['redirect', 1]], $pipes);
+    check(is_resource($process), 'Start historical chain check');
+    $log = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $exit = proc_close($process);
+    $proof = ['scope' => 'isolated PG19', 'ranks' => array_keys($ranked), 'chains' => $chains, 'psql_exit' => $exit,
+        'decision' => $exit === 0 ? 'allow' : 'stop and refer to architect'];
+    save('/evidence/'.($upgrade ? 'negative-history' : 'history').'.json', $proof);
+    check($chains === ($upgrade ? 1 : 0) && $exit === ($upgrade ? 3 : 0)
+        && str_contains($log, "Current funding bindings with additional pools: $chains")
+        && str_contains($log, $upgrade ? 'Historical funding chain blocks switchover' : 'No secondary links on open revisions.'),
+        'Unexpected historical funding chain decision');
+
+    return $proof;
+}
+
+function schema(PostgresConnection $db): array
+{
+    $tables = $db->select("SELECT table_name, column_name, data_type, is_nullable, column_default
+        FROM information_schema.columns WHERE table_schema='entitlements' AND table_name LIKE 'trf_%' ORDER BY table_name,ordinal_position");
+    save('/evidence/columns.json', $tables);
+    save('/evidence/constraints.json', $db->select("SELECT conrelid::regclass::text relation, conname, pg_get_constraintdef(oid) definition
+        FROM pg_constraint WHERE connamespace='entitlements'::regnamespace AND conrelid::regclass::text LIKE '%trf_%' ORDER BY 1,2"));
+    save('/evidence/triggers.json', $db->select("SELECT tgrelid::regclass::text relation,tgname,pg_get_triggerdef(oid) definition
+        FROM pg_trigger WHERE NOT tgisinternal AND tgrelid::regclass::text LIKE '%trf_%' ORDER BY 1,2"));
+    $columns = [];
+    foreach ($tables as $row) {
+        $columns[$row->table_name][] = $row->column_name;
+    }
+    $missing = [];
+    foreach ([
+        'trf_pool_bindings' => ['scope_mode'],
+        'trf_pool_binding_pools' => ['rank', 'role', 'sublimit_key', 'created_at'],
+        'trf_binding_windows' => ['ancestor'],
+        'trf_reservation_parts' => ['rank', 'role', 'grant_expires_at', 'grant_version', 'ancestor_binding_window_ids'],
+    ] as $table => $required) {
+        foreach (array_diff($required, $columns[$table] ?? []) as $column) {
+            $missing[] = "$table.$column";
+        }
+    }
+    return ['tables' => count($columns), 'missing' => $missing, 'grant_freezes' => isset($columns['trf_grant_freezes']),
+        'capacity_holds' => isset($columns['trf_capacity_holds']), 'capacity_allocations' => isset($columns['trf_capacity_allocations'])];
+}
+
+function resolvePath(string $path): string
+{
+    $resolved = $path === '' ? false : realpath($path);
+    check($resolved !== false && !preg_match('/[:,[:cntrl:]]/', $resolved), 'Invalid or missing path');
+
+    return $resolved;
+}
+
+function qualify(array $args): int
+{
+    $root = dirname(__DIR__, 2);
+    $options = ['branch' => 'compat/flexcrm-f1-18'];
+    foreach ($args as $arg) {
+        check((bool) preg_match('/^--(sha|tree|branch|abi-sha256|out|composer|cache|tools|packman)=(.+)$/D', $arg, $match), USAGE);
+        $options[$match[1]] = $match[2];
+    }
+    $sha = $options['sha'] ?? '';
+    $tree = $options['tree'] ?? '';
+    $branch = $options['branch'];
+    check((bool) preg_match('/^[a-f0-9]{40}$/D', $sha) && (bool) preg_match('/^[a-f0-9]{40}$/D', $tree)
+        && (bool) preg_match('~^[a-zA-Z0-9][a-zA-Z0-9._/-]*$~D', $branch), USAGE);
+    $ref = "refs/heads/$branch";
+    $env = ['PATH' => getenv('PATH'), 'HOME' => getenv('HOME'), 'GIT_TERMINAL_PROMPT' => '0', 'GIT_NO_REPLACE_OBJECTS' => '1'];
+    if (getenv('SSH_AUTH_SOCK')) {
+        $env['SSH_AUTH_SOCK'] = getenv('SSH_AUTH_SOCK');
+    }
+    $exec = fn (array $command, string $step) => trim(run($command, $root, $step, $env));
+    $revision = $exec(['git', 'rev-parse', 'HEAD'], 'Host revision');
+    $manifestPath = 'architecture/manifests/private-packages.json';
+    $manifest = json_decode($exec(['git', 'show', "$revision:$manifestPath"], 'Read committed pins'), true, flags: JSON_THROW_ON_ERROR);
+    $repos = array_column(array_filter($manifest['repositories'], fn ($r) => in_array('central', $r['consumers'], true)), null, 'id');
+    $provider = $repos['tariffler'];
+    $local = resolvePath(str_replace('~/', $env['HOME'].'/', $provider['local_path']));
+    $exec(['git', 'check-ref-format', $ref], 'Invalid branch');
+    $remote = $exec(['git', 'ls-remote', '--exit-code', '--refs', $provider['url'], $ref], 'Verify publication');
+    check($remote === "$sha\t$ref", 'Published SHA mismatch');
+    check($exec(['git', '-C', $local, 'rev-parse', "$sha^{tree}"], 'Resolve candidate tree') === $tree, 'Git tree mismatch');
+    check($repos['packman']['commit'] === PACKMAN, 'Unexpected Packman revision');
+    if (isset($options['packman'])) {
+        $repos['packman']['local_path'] = resolvePath($options['packman']);
+    }
+    $composer = resolvePath($options['composer'] ?? '');
+    $cache = resolvePath($options['cache'] ?? '');
+    $tools = resolvePath($options['tools'] ?? '');
+    $path = $options['out'] ?? '';
+    $output = resolvePath(dirname($path)).'/'.basename($path);
+    check($path !== '' && !preg_match('/[:,[:cntrl:]]/', $output) && !str_starts_with($output.'/', $root.'/')
+        && !file_exists($output) && !is_link($output) && mkdir($output, 0700), 'Expected a new evidence directory outside checkout');
+    $scratch = $output.'/.work-'.bin2hex(random_bytes(6));
+    $source = "$scratch/source";
+    check(mkdir($scratch, 0700), 'Temporary directory');
+    $pg = null;
+    $result = ['host' => $revision, 'tool' => hash_file('sha256', __FILE__), 'branch' => $branch,
+        'commit' => $sha, 'tree' => $tree, 'previous' => $provider['commit'], 'packman' => PACKMAN, 'qualified' => false];
+    try {
+        $exec(['git', 'clone', '--quiet', '--no-checkout', '--no-hardlinks', $root, $source], 'Clone host');
+        $exec(['git', '-C', $source, 'checkout', '--quiet', '--detach', $revision], 'Checkout host');
+        $pin = readJson("$source/docker/artifacts.lock")['artifacts']['composer']['linux/amd64'];
+        check(hash_file('sha256', $composer) === $pin['sha256'], 'Composer phar does not match docker/artifacts.lock');
+        $result['composer'] = $pin['version'];
+        $installed = array_column(readJson("$tools/composer/installed.json")['packages'], null, 'name');
+        $lock = readJson("$source/tools/composer.lock");
+        foreach (array_merge($lock['packages'], $lock['packages-dev']) as $package) {
+            $actual = $installed[$package['name']] ?? [];
+            check($package['version'] === ($actual['version'] ?? null)
+                && ($package['source']['reference'] ?? null) === ($actual['source']['reference'] ?? null), 'PHPUnit dependencies do not match tools lock');
+        }
+        foreach (['php' => 'flexcrm-dev-crm-http:latest', 'pg' => 'pgvector/pgvector:pg19'] as $image => $tag) {
+            $images[$image] = $exec(['docker', 'image', 'inspect', '--format={{.Id}}', $tag], 'Missing local image');
+        }
+        $result['images'] = $images;
+        $docker = ['docker', 'run', '--rm', '--user', posix_getuid().':'.posix_getgid(), '-w', '/source', '-v', "$source:/source"];
+        $composerCmd = [...$docker, '--network', 'none', '-v', "$composer:/composer.phar:ro", '-v', "$cache:/cache:ro",
+            '-e', 'COMPOSER_HOME=/tmp/home', '-e', 'COMPOSER_CACHE_DIR=/cache', '-e', 'COMPOSER_DISABLE_NETWORK=1',
+            '--entrypoint', 'sh', $images['php'], '-ec',
+            'mkdir -p "$COMPOSER_HOME"; echo \'{"config":{"cache-read-only":true}}\' > "$COMPOSER_HOME/config.json"; exec php /composer.phar "$@"',
+            '--', '--no-interaction', '--no-plugins', '--no-scripts', '--working-dir=apps/central'];
+        $probe = [...$docker, '-v', __FILE__.':/probe.php:ro', '-v', "$tools:/source/tools/vendor:ro", '-v', "$output:/evidence",
+            '--entrypoint', 'php'];
+        $run = bin2hex(random_bytes(4));
+        $result['run'] = $run;
+        $db = "flexcrm_test_{$run}_bootstrap_test";
+        $pg = $exec(['docker', 'run', '-d', '--rm', '--network', 'none', '--label', "flexcrm.audit.run=$run",
+            '--mount', 'type=tmpfs,destination=/var/lib/postgresql', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust',
+            '-e', "POSTGRES_DB=$db", $images['pg'], '-c', 'max_connections=384'], 'Start isolated PG19');
+        check(preg_match('/^[a-f0-9]{64}$/D', $pg) === 1, 'PG container identity');
+        $exec(['docker', 'exec', $pg, 'sh', '-ec', 'for i in $(seq 1 60); do pg_isready -h 127.0.0.1 -U postgres -d "$POSTGRES_DB" && exit 0; sleep 0.5; done; exit 1'], 'Wait for PG19');
+        $appLock = "$source/apps/central/composer.lock";
+        check(copy($appLock, "$scratch/baseline.lock"), 'Save baseline lock');
+        save("$output/historical-chains.sql", <<<'SQL'
+            \set ON_ERROR_STOP on
+            BEGIN READ ONLY;
+            SET LOCAL statement_timeout = '10s';
+            SQL."\n".HISTORICAL_CHAINS."\n".<<<'SQL'
+            \gset
+            \echo Current funding bindings with additional pools: :chains
+            SELECT :chains = 0 AS admissible \gset
+            \if :admissible
+            \echo No secondary links on open revisions.
+            \else
+            \echo STOP. Preserve the count and request an architecture decision.
+            DO $$ BEGIN RAISE EXCEPTION 'Historical funding chain blocks switchover'; END $$;
+            \endif
+            COMMIT;
+            SQL."\n");
+        foreach (['baseline', 'candidate'] as $stage) {
+            if ($stage === 'candidate') {
+                $repos['tariffler'] = array_replace($provider, ['commit' => $sha, 'tree_sha256' => $tree, 'branch' => $branch]);
+            }
+            $manifest['repositories'] = array_values($repos);
+            save("$scratch/manifest.json", $manifest);
+            $fetch = [PHP_BINARY, "$source/tools/bin/fetch-private", "--manifest=$scratch/manifest.json",
+                "--target=$source/.private-vendor", '--strict-clean-source'];
+            $result[$stage]['fetch'] = $exec($fetch, "Fetch $stage Central packages");
+            $result[$stage]['verify'] = $exec([...$fetch, '--check'], "Verify $stage packages");
+            if ($stage === 'candidate') {
+                $exec([...$composerCmd, 'update', ...PACKAGES, '--no-audit', '--no-install'], 'Resolve candidate lock offline');
+                save("$output/composer.lock.diff", run(['git', 'diff', '--', 'apps/central/composer.lock'], $source, 'Lock diff', $env));
+                $result['lock'] = checkLock("$scratch/baseline.lock", $appLock);
+                $result['lock_sha256'] = hash_file('sha256', $appLock);
+                save("$output/provider-migrations.tsv", run(['git', 'diff', '--name-status', $provider['commit'], $sha, '--',
+                    'packages/*/database/migrations/*', 'migrations/'], $local, 'Migration delta', $env));
+            }
+            $exec([...$composerCmd, 'install'], "Composer install $stage offline");
+            $exec([...$composerCmd, 'check-platform-reqs'], "Composer platform $stage");
+            if ($stage === 'candidate') {
+                $exec([...$probe, '--network', 'none', $images['php'], '/probe.php', 'contract'], 'Check candidate ABI');
+                $result['contract'] = readJson("$output/abi.json");
+                check($result['contract']['abi'] === EXPECTED_ABI
+                    && $result['contract']['abi'] === ($options['abi-sha256'] ?? EXPECTED_ABI), 'ABI fingerprint mismatch');
+            }
+            $exec([...$probe, '--network', "container:$pg", $images['php'], '/probe.php', $stage, $run], "PG19 $stage probe");
+            $result[$stage] += readJson("$output/$stage-host.json");
+            $exec([...$fetch, '--check'], "Verify $stage package integrity");
+        }
+        $baseline = readJson("$output/baseline.json");
+        $candidate = readJson("$output/candidate.json");
+        check($baseline['tests'] === $candidate['tests'] && $baseline['exit'] === $candidate['exit'], 'AiMetering regression or changed discovery');
+        $errors = array_filter($candidate['tests'], fn ($test) => $test[0] !== 'pass');
+        if ($errors !== []) {
+            $expected = [
+                'test_real_tariffler_dispatch_uses_the_attempt_key_and_replays',
+                'test_grant_funded_dispatch_rejects_overdraft_and_can_still_capture',
+                'test_sweep_escalates_expired_dispatch_after_receipt_persistence with data set #0',
+                'test_sweep_escalates_expired_dispatch_after_receipt_persistence with data set #1',
+                'test_renewal_replays_its_original_result_after_a_later_renewal',
+                'test_twenty_independent_runtime_sessions_reserve_without_a_deadlock',
+            ];
+            $prefix = 'FlexCrm\\Modules\\AiMetering\\Tests\\Integration\\';
+            $known = [];
+            foreach ($expected as $test) {
+                $known[$prefix.'AiMeteringConcurrentReserveTest::'.$test] = ['23503 trf_plan_versions_space_id_fkey CatalogStore:100', 0];
+            }
+            $known[$prefix.'AiMeteringPostgresInvariantsTest::test_host_migration_owns_six_tables_and_enforces_rate_windows_and_terminal_states']
+                = ['protected state AiMeteringPostgresInvariantsTest:35', 1];
+            ksort($known);
+            ksort($errors);
+            check($errors === $known && $candidate['errors'] === 7, 'Failure set differs from F1.20');
+        }
+        $result['AiMetering'] = ['same_as_baseline' => true, 'suite_passed' => $candidate['exit'] === 0, 'existing_errors' => $errors];
+        $host = $result['candidate'];
+        $result['F1.14'] = [
+            'pins' => ['architecture/manifests/private-packages.json', 'apps/central/composer.lock'],
+            'apps/central/config/tariffler.php' => 'digest_version 1 on verified control_plane, zero vendor migrations',
+            'EntitlementsBindings' => 'Bind declared FlexCrmTarifflerAuthorityVerifier and UsageTransitionGuard before UsageStore resolution',
+            'FlexCrmTarifflerAuthorityVerifier' => 'AuthorityEvidence authorityRef streamScopeRef subjectScopeRef expectedEpoch minimumSourceSeq checkedAt validUntil scope outcome digest',
+            'TarifflerFiniteGrantCoordinator' => 'Replace PreparedReservation import, prepareReserve return and executePreparedReserve argument with PreparedReserveCommand',
+            'UsageTransitionGuard' => 'reopenWindows guards only trf_stream_windows and casReservation only trf_reservations. Use the same write PDO on every attempt and release in finally.',
+            'switch' => 'Run psql -X -f historical-chains.sql on the intended PG19 control plane before switching. Stop on any nonzero exit. Preserve results for the architect.',
+            'funding' => 'Keep exact_leaf, single primary, no ancestor windows, existing host capacity allocations and grant freezes.',
+            'TarifflerCapacityQuotaHandler' => 'Guard held to released on trf_capacity_allocations and require exactly one row before movement',
+            'TarifflerCatalogRepository' => 'Guard publication on trf_plan_versions in shared transaction',
+            'connections' => 'Verify CentralDatabase, QuotasWireEndpoint, seat, capacity, gauge, snapshot and entitlement reader on same control_plane',
+            'test_environment' => 'Run from the checkout root with the isolated Central PG19 fixture, its live test environment, APP_ENV=testing, TEST_SERVICE_PATH=apps/central and TEST_FRAMEWORK_AUTOLOAD=apps/central/vendor/autoload.php.',
+            'rerun' => ['composer --working-dir=apps/central dump-autoload --no-plugins --no-scripts',
+                'composer --working-dir=apps/central test:ai-metering',
+                'tools/vendor/bin/phpunit --no-configuration --bootstrap packages/testing/tests/integration-bootstrap.php --list-tests apps/central/tests/Feature',
+                'tools/vendor/bin/phpunit --no-configuration --bootstrap packages/testing/tests/integration-bootstrap.php --fail-on-skipped --fail-on-empty-test-suite --filter="TarifflerSchemaAndS21Test|ClassBSeatCustodyRaceTest|ClassDStorageGaugeLegalHoldSplitTest" apps/central/tests/Feature'],
+        ];
+        $result['qualified'] = !$host['schema']['missing'] && !$host['schema']['capacity_holds']
+            && $host['schema']['capacity_allocations'] && $host['schema']['grant_freezes']
+            && $host['history']['chains'] === 0 && $host['negative']['chains'] === 1;
+        $result['scope'] = 'Package delta for F1.14 only. No target database or release authorization.';
+    } finally {
+        try {
+            if ($pg !== null && preg_match('/^[a-f0-9]{64}$/D', $pg)) {
+                $exec(['docker', 'rm', '-f', $pg], 'Remove PG container');
+            }
+        } finally {
+            $exec(['rm', '-r', '--', $scratch], 'Remove temporary checkout');
+        }
+    }
+    $result['cleaned'] = !file_exists($scratch);
+    save("$output/result.json", $result);
+    echo $result['qualified'] ? "Package comparison passed for F1.14 only.\n" : "Blocked by host incompatibilities.\n";
+    echo "AiMetering exit {$candidate['exit']}, {$candidate['errors']} existing errors. See result.json.\n";
+
+    return $result['qualified'] ? 0 : 2;
+}
+
+umask(0077);
+ini_set('display_errors', '0');
+try {
+    if (__FILE__ === '/probe.php') {
+        if ($argv[1] === 'contract') {
+            save('/evidence/abi.json', contract());
+        } else {
+            check(in_array($argv[1], ['baseline', 'candidate'], true), 'Invalid stage');
+            save('/evidence/'.$argv[1].'-host.json', hostProbe($argv[1], $argv[2]));
+        }
+        exit(0);
+    }
+    if ($argc === 2 && $argv[1] === '--help') {
+        echo USAGE."\n";
+        exit(0);
+    }
+    exit(qualify(array_slice($argv, 1)));
+} catch (Throwable $e) {
+    if (__FILE__ === '/probe.php') {
+        save('/evidence/probe-error.json', ['exception' => $e::class, 'line' => $e->getLine(),
+            'file' => basename($e->getFile()), 'stage' => $e instanceof ProbeFailure ? $e->getMessage() : 'probe']);
+    }
+    fwrite(STDERR, ($e instanceof ProbeFailure ? $e->getMessage() : $e::class.' at line '.$e->getLine())."\n");
+    exit(1);
+}
