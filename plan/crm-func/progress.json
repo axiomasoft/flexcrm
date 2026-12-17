@@ -169,12 +169,15 @@
     ]
   },
   "F1.18": {
-    "state": "active",
+    "state": "accepted",
     "base": "439d24ba211f7d84a857c6d14b2e38ad99e3c03c",
-    "branch": "compat/flexcrm-f1-18",
-    "note": "На исходной 974b6ea7 воспроизводится принудительный SQLite default в PG19 фикстурах. Astra согласовал отдельную ветку от 439d24ba. Просмотренная дельта совпала по stable patch-id; исходный 1a92eb97 сохранён. Полный §6 повторяется на 9967f457. Артефакты phase01-next.QdZDULzB/F1.18.",
+    "commit": "2ca95333e0f9e9ae3c3dd3ee683c6b59f2cd84ca",
     "review_group": [
       "F1.18"
-    ]
+    ],
+    "review": "Одно ревью Astra, совпавшая дельта compat, перенос точной строки upstream и полные lint, unit, PostgreSQL 19. Опубликованный SHA, Git tree и рабочая копия сверены.",
+    "revision": "2ca95333e0f9e9ae3c3dd3ee683c6b59f2cd84ca",
+    "receipt": "phase01-next.QdZDULzB/F1.18.json",
+    "sha256": "0c031e07d85cea912c64adf09613acf860298692b4fc1aa9ec9b4c7516dbcf6b"
   }
 }
