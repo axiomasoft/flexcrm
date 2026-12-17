@@ -227,11 +227,11 @@ final class OrgDepartmentManyToManyTest extends TestCase
             self::assertSame(1, $primaries);
 
             $sequences = $dbaPdo->prepare(
-                'SELECT ordering_seq, actor_type, actor_id, active_role_id FROM integration.events WHERE ordering_key = ? ORDER BY ordering_seq',
+                'SELECT stream_seq, actor_type, actor_id, active_role_id FROM integration.events WHERE stream_key = ? ORDER BY stream_seq',
             );
             $sequences->execute(['org:department_member:'.$companyId.':'.$userId]);
             $events = $sequences->fetchAll(PDO::FETCH_ASSOC);
-            self::assertSame([1, 2, 3], array_map('intval', array_column($events, 'ordering_seq')));
+            self::assertSame([1, 2, 3], array_map('intval', array_column($events, 'stream_seq')));
             foreach ($events as $event) {
                 self::assertSame('human', $event['actor_type']);
                 self::assertSame($userId, $event['actor_id']);
@@ -298,7 +298,7 @@ final class OrgDepartmentManyToManyTest extends TestCase
 
         $catalog = (new PostgresAdmin($host, $port, $maintDb, $dbaUser, $dbaPass))->catalog();
         $provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
-        $dbName = "flexcrm_test_{$runId}_p26_m2m";
+        $dbName = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$runId;
 
         $connect = static function () use ($host, $port, $dbName, $dbaUser, $dbaPass): PDO {
             $pdo = new PDO(
@@ -312,7 +312,7 @@ final class OrgDepartmentManyToManyTest extends TestCase
             return $pdo;
         };
 
-        $provisioner->create($dbName, 'template0');
+        $provisioner->create($dbName, 'flexcrm_test_'.$runId.'_tpl_v1');
         $app = null;
         try {
             $dbaPdo = $connect();
@@ -326,7 +326,12 @@ final class OrgDepartmentManyToManyTest extends TestCase
 
             $cell = dirname(__DIR__, 3);
             $app = require $cell.'/bootstrap/app.php';
-            $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            try {
+                $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            } finally {
+                restore_error_handler();
+                restore_exception_handler();
+            }
             $config = $app->make('config');
             $baseConn = [
                 'driver' => 'pgsql', 'url' => null, 'host' => $host, 'port' => $port, 'database' => $dbName,
@@ -338,19 +343,14 @@ final class OrgDepartmentManyToManyTest extends TestCase
             $config->set('database.connections.tenant_direct', array_replace($baseConn, ['username' => 'crm_core_migrator', 'password' => $passwords['crm_core_migrator']]));
             $config->set('database.connections.pgsql', array_replace($baseConn, ['username' => 'crm_core_worker', 'password' => $passwords['crm_core_worker']]));
 
-            $migrator = $app->make('migrator');
-            $migrator->setConnection('tenant_direct');
-            $migrator->getRepository()->createRepository();
-            $migrator->run([$cell.'/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php']);
+            self::assertSame(1, (int) $dbaPdo->query(
+                "SELECT count(*) FROM meta.schema_migrations WHERE migration_id = 'crm:2026_01_01_000002_create_tenant_org_and_rls_helpers'",
+            )->fetchColumn());
 
-            $installer = require dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
             $adminConn = $app->make('db')->connection('tenant_bootstrap_admin');
-            $adminConn->transaction(static function (Connection $tx) use ($installer): void {
-                $tx->unprepared('SET LOCAL ROLE crm_core_owner');
-                $installer->install($tx, ownerRole: 'crm_core_owner',
-                    roleToCellMap: ['crm_core_runtime' => 'crm', 'crm_core_worker' => 'crm'],
-                    executeRoles: ['crm_core_runtime', 'crm_core_worker'], workerRoles: ['crm_core_worker']);
-            });
+            self::assertSame('feed_owner', $dbaPdo->query(
+                "SELECT relowner::regrole::text FROM pg_catalog.pg_class WHERE oid = 'integration.events'::regclass",
+            )->fetchColumn());
 
             $test($app->make('db')->connection('pgsql'), $dbaPdo, $adminConn);
         } finally {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Gate\Tests;
 
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\TestCase;
 
@@ -133,20 +134,8 @@ trait ComponentAssertions
         $target = $service['id'] === 'central' ? 'CONTROL' : 'ACCOUNT';
         $resource = getenv("FLEXCRM_DB_{$target}_BINDING_REF");
         if ($target === 'ACCOUNT' || ($resource !== false && $resource !== '')) {
-            $binding = $db->select('SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding', [], false);
-            self::assertCount(1, $binding);
-            self::assertTrue($binding[0]->singleton);
-            self::assertSame('tenant.binding/1', $binding[0]->protocol);
-            self::assertSame('tenant-postgres', $binding[0]->owner_id);
             self::assertIsString($resource);
-            self::assertMatchesRegularExpression('/\Apg:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $resource);
-            self::assertSame($resource, $binding[0]->resource_ref);
-            foreach (['incarnation', 'recovery_generation'] as $field) {
-                $expected = getenv("FLEXCRM_DB_{$target}_".strtoupper($field));
-                self::assertIsString($expected);
-                self::assertNotSame('', $expected);
-                self::assertSame($expected, $binding[0]->{$field});
-            }
+            self::assertTenantBinding($db, $target, $resource);
         }
         $this->get('/up')->assertOk();
         $this->getJson('/ready')->assertOk()->assertJsonPath('ready', true);
@@ -170,5 +159,59 @@ trait ComponentAssertions
                 $db->rollBack();
             }
         }
+    }
+
+    private static function assertTenantBinding(Connection $db, string $target, string $resource): void
+    {
+        $signedAccount = $target === 'ACCOUNT' && self::hasSignedBindingSchema($db);
+        $rows = $db->select($signedAccount
+            ? 'SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation, plane_kind, account_id FROM public.tenant_binding'
+            : 'SELECT singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding', [], false);
+        self::assertCount(1, $rows);
+        $binding = $rows[0];
+        self::assertTrue($binding->singleton);
+        self::assertSame('tenant.binding/1', $binding->protocol);
+        self::assertSame('tenant-postgres', $binding->owner_id);
+        if ($signedAccount) {
+            self::assertSame('tenant_data', $binding->plane_kind);
+            self::assertMatchesRegularExpression('/\Aaccount:[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $resource);
+            self::assertSame('account:'.$binding->account_id, $resource);
+        } else {
+            self::assertMatchesRegularExpression('/\Apg:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/', $resource);
+        }
+        self::assertSame($resource, $binding->resource_ref);
+        foreach (['incarnation', 'recovery_generation'] as $field) {
+            $expected = getenv("FLEXCRM_DB_{$target}_".strtoupper($field));
+            self::assertIsString($expected);
+            self::assertNotSame('', $expected);
+            self::assertSame($expected, $binding->{$field});
+        }
+    }
+
+    private static function hasSignedBindingSchema(Connection $db): bool
+    {
+        // Inspect the schema without requiring SELECT on the signing columns.
+        $columns = $db->select(<<<'SQL'
+            SELECT attname || ':' || pg_catalog.format_type(atttypid, atttypmod) ||
+                   CASE WHEN attgenerated = '' THEN '' ELSE ':' || attgenerated::text END AS shape
+              FROM pg_catalog.pg_attribute
+             WHERE attrelid = 'public.tenant_binding'::regclass AND attnum > 0 AND NOT attisdropped
+             ORDER BY attnum
+            SQL, [], false);
+        $identity = [
+            'singleton:boolean', 'protocol:character varying(128)', 'owner_id:character varying(128)',
+            'resource_ref:character varying(128)', 'incarnation:character varying(128)', 'recovery_generation:character varying(128)',
+        ];
+        $shape = array_column($columns, 'shape');
+        $signedAccount = $shape === [
+            ...$identity, 'binding_id:smallint:s', 'account_id:uuid:s', 'plane_kind:text:s',
+            'legal_hold_active:boolean', 'template_version:integer', 'schema_digest:character(64)',
+            'schema_digest_signature:text', 'signing_kid:text',
+        ];
+        if (!$signedAccount) {
+            self::assertSame($identity, $shape, 'Unexpected tenant binding schema');
+        }
+
+        return $signedAccount;
     }
 }

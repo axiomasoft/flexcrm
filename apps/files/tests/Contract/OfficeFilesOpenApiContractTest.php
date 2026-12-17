@@ -7,6 +7,7 @@ namespace FlexCrm\Tests\OfficeFiles\Contract;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Runtime\Http\ProblemProjector;
 use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexCrm\Gate\Tests\FeatureContractsBaseline;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\FilesApiServiceProvider;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\RequireIdleFilesRequest;
@@ -26,6 +27,7 @@ use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 4).'/tools/tests/Gate/FeatureContractsBaseline.php';
 
 final class OfficeFilesOpenApiContractTest extends TestCase
 {
@@ -153,7 +155,42 @@ final class OfficeFilesOpenApiContractTest extends TestCase
         self::assertSame('files', $wire['cell']);
         self::assertSame(0, $wire['entry_transaction_level']);
         $operations = $wire['operations'];
-        self::assertCount(12, array_filter($operations, static fn (array $op): bool => $op['method'] === 'POST'));
+        $postOperations = array_keys(array_filter($operations, static fn (array $op): bool => $op['method'] === 'POST'));
+        sort($postOperations, SORT_STRING);
+        self::assertSame([
+            'files.acl.bump_permission_version',
+            'files.acl.evaluate_batch',
+            'files.blobs.bind_pointer',
+            'files.documents.apply_proposal',
+            'files.documents.get_read_snapshot',
+            'files.drives.ensure_entity_drive',
+            'files.entities.exists_batch',
+            'files.entities.get_summary_batch',
+            'files.entities.resolve_access_batch',
+            'files.folders.create',
+            'files.folders.list',
+            'files.legal_hold.evaluate_batch',
+            'files.legal_hold.place',
+            'files.legal_hold.release',
+            'files.nodes.copy_to_entity_drive',
+            'files.nodes.create_collab_document',
+            'files.nodes.create_univer_sheet',
+            'files.nodes.detach_pointers',
+            'files.nodes.get_meta',
+            'files.nodes.get_meta_batch',
+            'files.nodes.move',
+            'files.nodes.promote_from_personal_drive',
+            'files.nodes.request_erasure',
+            'files.nodes.search',
+            'files.nodes.update_grant',
+            'files.revisions.commit_rendered',
+            'files.templates.render_from_snapshot',
+            'files.templates.render_to_folder',
+            'files.uploads.create_session',
+            'templates.templates.describe_variables',
+            'templates.templates.list',
+            'templates.templates.render_from_entity',
+        ], $postOperations);
         self::assertSame('GET', $operations['files.nodes.get_erasure_status']['method']);
         self::assertSame(200, $operations['files.acl.evaluate_batch']['request']['properties']['node_ids']['maxItems']);
         self::assertSame(500, $operations['files.entities.exists_batch']['request']['properties']['node_ids']['maxItems']);
@@ -288,8 +325,7 @@ final class OfficeFilesOpenApiContractTest extends TestCase
     {
         $base = sys_get_temp_dir().'/p57-contracts-'.bin2hex(random_bytes(16));
         try {
-            $extract = new Process([PHP_BINARY, 'tools/bin/extract-contracts-baseline', '--out='.$base], self::ROOT);
-            $extract->mustRun();
+            FeatureContractsBaseline::extract($base);
             $published = is_dir($base.'/contracts') ? $base.'/contracts' : $base;
             $previous = glob($published.'/api/v1/files/*.openapi.yaml');
             self::assertNotEmpty($previous, 'The approved N−1 archive must contain published Files OpenAPI contracts.');

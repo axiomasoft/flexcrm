@@ -54,12 +54,50 @@ spl_autoload_register(static function (string $class): void {
 
 final class GoldenTemplateAndRolesTest extends TestCase
 {
+    private const int TEMPLATE_VERSION = 2;
+
     #[Group('unit')]
-    public function test_cluster_role_definitions_match_exact_28_role_policy_and_timeouts(): void
+    public function test_cluster_role_definitions_match_manifest_role_policy_and_timeouts(): void
     {
         $roles = ClusterRoleBootstrapper::roleDefinitions();
-        self::assertCount(28, $roles);
-        self::assertCount(22, ClusterRoleBootstrapper::loginRoleNames());
+        $manifest = json_decode(file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/cells.json'), true, flags: JSON_THROW_ON_ERROR);
+        $prefixes = array_column($manifest['cells'], 'db_role_prefix');
+        self::assertCount(6, array_unique($prefixes));
+        self::assertEqualsCanonicalizing($prefixes, ClusterRoleBootstrapper::CELL_PREFIXES);
+        $cellRoles = [];
+        $logins = ['flexcrm_archiver', 'flexcrm_replicator'];
+        foreach ($prefixes as $prefix) {
+            foreach ($manifest['role_suffixes'] as $suffix) {
+                $name = $prefix.$suffix;
+                $cellRoles[] = $name;
+                if ($suffix !== '_owner') {
+                    $logins[] = $name;
+                }
+                self::assertArrayHasKey($name, $roles);
+                self::assertSame($suffix !== '_owner', $roles[$name]['login']);
+                self::assertSame($suffix === '_migrator' ? $prefix.'_owner' : null, $roles[$name]['member_of']);
+                self::assertSame(in_array($suffix, ['_migrator', '_maintenance'], true), $roles[$name]['inherit']);
+                self::assertFalse($roles[$name]['bypassrls']);
+                self::assertFalse($roles[$name]['replication']);
+            }
+        }
+        foreach ($manifest['utility_roles'] as $name) {
+            self::assertArrayHasKey($name, $roles);
+            self::assertSame($name !== 'org_tree_reader', $roles[$name]['login']);
+            self::assertSame($name === 'flexcrm_replicator', $roles[$name]['replication']);
+            self::assertTrue($roles[$name]['bypassrls']);
+            self::assertFalse($roles[$name]['inherit']);
+            self::assertNull($roles[$name]['member_of']);
+        }
+        $declaration = (new GrantsApplier())->declaration();
+        $expected = [...$cellRoles, ...$manifest['utility_roles']];
+        self::assertCount(33, $expected);
+        self::assertCount(26, $logins);
+        self::assertSame([], preg_grep('/^comms_social_/', array_keys($roles)));
+        self::assertRoleSet($expected, array_keys($roles));
+        self::assertRoleSet($expected, [...$declaration['trusted_cell_roles'], ...$declaration['utility_roles']]);
+        self::assertRoleSet($cellRoles, $declaration['trusted_cell_roles']);
+        self::assertRoleSet($logins, ClusterRoleBootstrapper::loginRoleNames());
 
         $bypassRls = array_keys(array_filter($roles, static fn (array $r): bool => $r['bypassrls']));
         sort($bypassRls);
@@ -94,13 +132,23 @@ final class GoldenTemplateAndRolesTest extends TestCase
         }
     }
 
+    /** @param list<string> $expected @param list<string> $actual */
+    private static function assertRoleSet(array $expected, array $actual): void
+    {
+        self::assertSame($expected, array_values(array_unique($expected)));
+        self::assertSame($actual, array_values(array_unique($actual)));
+        sort($expected, SORT_STRING);
+        sort($actual, SORT_STRING);
+        self::assertSame($expected, $actual);
+    }
+
     #[Group('unit')]
     public function test_grants_applier_and_verifiers_share_single_canonical_acl_declaration(): void
     {
         $applier = new GrantsApplier();
         $declaration = $applier->declaration();
 
-        self::assertCount(25, $declaration['trusted_cell_roles']);
+        self::assertCount(30, $declaration['trusted_cell_roles']);
         self::assertSame(['org_tree_reader', 'flexcrm_archiver', 'flexcrm_replicator'], $declaration['utility_roles']);
         self::assertSame(['cp_migrator', 'cp_maintenance'], $declaration['database_connect_roles']['template']);
         self::assertCount(8, CatalogVerifier::GATE_ASSERTION_IDS);
@@ -111,7 +159,7 @@ final class GoldenTemplateAndRolesTest extends TestCase
         self::assertContains('org.org_users', $restrictedTables);
         self::assertContains('tasks.sys_wakeups', $restrictedTables);
         self::assertContains('files.doc_legal_holds', $restrictedTables);
-        self::assertContains('comms.msg_realtime_publish_intents', $restrictedTables);
+        self::assertContains('messenger.msg_realtime_publish_intents', $restrictedTables);
 
         $digest = new SchemaDigestCalculator();
         $left = $digest->encodeSortedJson(['b' => ['y' => 2, 'x' => 1], 'a' => 'ok']);
@@ -156,7 +204,52 @@ final class GoldenTemplateAndRolesTest extends TestCase
     }
 
     #[Group('pg-integration')]
-    public function test_builds_golden_template_with_28_roles_live_verifier_wal_log_clone_and_negatives(): void
+    public function test_default_acl_snapshot_preserves_catalog_rows_and_digest_on_pg19(): void
+    {
+        $guard = TestGuardConfig::forPrefix('flexcrm');
+        $host = self::env('TEST_PGHOST');
+        $port = self::env('TEST_PGPORT');
+        $admin = self::env('TEST_PGUSERNAME');
+        $password = getenv('TEST_PGPASSWORD') ?: '';
+        $catalog = (new PostgresAdmin($host, $port, self::env('TEST_PGMAINTENANCE_DB'), $admin, $password))->catalog();
+        $database = 'flexcrm_test_'.$guard->runId().'_cp';
+        $provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
+        $provisioner->create($database);
+        try {
+            $db = (new PostgresAdmin($host, $port, $database, $admin, $password))->catalog()->pdo();
+            self::assertSame(19, intdiv((int) $db->query('SHOW server_version_num')->fetchColumn(), 10000));
+            $db->exec(<<<'SQL'
+                CREATE SCHEMA provisioning AUTHORIZATION cp_owner;
+                ALTER DEFAULT PRIVILEGES FOR ROLE cp_owner IN SCHEMA provisioning
+                    GRANT SELECT ON TABLES TO flexcrm_archiver, flexcrm_replicator;
+                ALTER DEFAULT PRIVILEGES FOR ROLE cp_owner IN SCHEMA provisioning
+                    GRANT USAGE, SELECT ON SEQUENCES TO flexcrm_archiver, flexcrm_replicator;
+                SQL);
+            $expected = $db->query(<<<'SQL'
+                SELECT 'default' AS kind,
+                       pg_catalog.format('%s:%s:%s', r.rolname, n.nspname, d.defaclobjtype) AS id,
+                       d.defaclacl::text AS acl
+                  FROM pg_catalog.pg_default_acl d
+                  JOIN pg_catalog.pg_roles r ON r.oid = d.defaclrole
+                  JOIN pg_catalog.pg_namespace n ON n.oid = d.defaclnamespace
+                 ORDER BY d.defaclobjtype::text COLLATE "C"
+                SQL)->fetchAll(PDO::FETCH_ASSOC);
+            self::assertCount(2, $expected);
+            $applier = new GrantsApplier();
+            $first = $applier->snapshotAclState($db);
+            self::assertSame($expected, array_values(array_filter($first, static fn (array $row): bool => $row['kind'] === 'default')));
+            $digest = static fn (array $state): string => hash('sha256', json_encode(
+                $state, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+            ));
+            self::assertSame($digest($first), $digest($applier->snapshotAclState($db)));
+        } finally {
+            unset($db);
+            $provisioner->drop($database, $database);
+        }
+    }
+
+    #[Group('pg-integration')]
+    public function test_builds_golden_template_with_manifest_roles_live_verifier_wal_log_clone_and_negatives(): void
     {
         $guard = TestGuardConfig::forPrefix('flexcrm');
         $runId = $guard->runId();
@@ -170,7 +263,10 @@ final class GoldenTemplateAndRolesTest extends TestCase
         $catalog = (new PostgresAdmin($host, $port, $maintDb, $dbaUser, $dbaPass))->catalog();
         $provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
         $controlDb = "flexcrm_test_{$runId}_cp";
-        $templateDb = "flexcrm_test_{$runId}_tpl_v1";
+        $crmTemplate = "flexcrm_test_{$runId}_tpl_v1";
+        $before = $catalog->ownership($crmTemplate);
+        self::assertNotNull($before);
+        $templateDb = "flexcrm_test_{$runId}_tpl_v".self::TEMPLATE_VERSION;
         $cloneDb = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$runId;
         $pid = getmypid() ?: 1;
 
@@ -204,12 +300,14 @@ final class GoldenTemplateAndRolesTest extends TestCase
                 $passwords[$loginRole] = self::env('FLEXCRM_DB_PASSWORD_'.strtoupper($loginRole));
             }
             $roleReport = $bootstrapper->bootstrapClusterRoles($controlDba, $passwords);
-            self::assertSame(28, $roleReport['roles_provisioned']);
+            self::assertSame(33, $roleReport['roles_provisioned']);
 
             // Prepare Control Plane catalog tables (`tenant_pg_templates`, `cp_provisioning_sagas`, etc.).
             $controlDba->exec('ALTER DATABASE "'.$controlDb.'" OWNER TO cp_owner');
             $controlDba->exec('CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION cp_owner');
             $controlDba->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+            $controlDba->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
+            $controlDba->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
             $this->runControlPlaneMigrations($controlDb, $host, $port, $passwords['cp_migrator']);
 
             $kp = sodium_crypto_sign_keypair();
@@ -224,7 +322,7 @@ final class GoldenTemplateAndRolesTest extends TestCase
                 $controlDba,
                 $controlDba,
                 $connect,
-                1,
+                self::TEMPLATE_VERSION,
                 [
                     [
                         'cell' => 'crm',
@@ -295,6 +393,10 @@ final class GoldenTemplateAndRolesTest extends TestCase
             );
             $createdExtra[] = $templateDb;
 
+            self::assertSame(self::TEMPLATE_VERSION, $build['version']);
+            self::assertSame('template:v'.self::TEMPLATE_VERSION, $build['marker']['resource_ref']);
+            self::assertSame(self::TEMPLATE_VERSION, $build['manifest']['payload']['template_version']);
+            self::assertSame($templateDb, $build['manifest']['payload']['db_name']);
             self::assertTrue($build['verification']['passed']);
             self::assertSame(['tenant_binding'], $build['verification']['public_tables']);
             self::assertSame(1, $build['verification']['template_marker_rows']);
@@ -390,12 +492,13 @@ final class GoldenTemplateAndRolesTest extends TestCase
             self::assertFalse($v7['passed']);
 
             // Retire guard refuses < 24h retention.
-            self::assertFalse($builder->retireTemplate($controlDba, $controlDba, 1, new DateTimeImmutable('-1 hour')));
+            self::assertFalse($builder->retireTemplate($controlDba, $controlDba, self::TEMPLATE_VERSION, new DateTimeImmutable('-1 hour')));
         } finally {
             foreach (array_reverse($createdExtra) as $db) {
                 $provisioner->drop($db, $db);
             }
             $provisioner->drop($controlDb, $controlDb);
+            self::assertSame($before, $catalog->ownership($crmTemplate));
         }
     }
 
@@ -403,7 +506,12 @@ final class GoldenTemplateAndRolesTest extends TestCase
     {
         $cell = dirname(__DIR__, 3);
         $app = require $cell.'/bootstrap/app.php';
-        $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        try {
+            $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        } finally {
+            restore_error_handler();
+            restore_exception_handler();
+        }
         $config = $app->make('config');
         foreach (['pgsql', 'control_plane', 'tenant_pg_catalog'] as $name) {
             $config->set("database.connections.{$name}", array_replace($config->get("database.connections.{$name}"), [
@@ -435,7 +543,12 @@ final class GoldenTemplateAndRolesTest extends TestCase
         $cell = dirname(__DIR__, 3);
         /** @var Application $app */
         $app = require $cell.'/bootstrap/app.php';
-        $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        try {
+            $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        } finally {
+            restore_error_handler();
+            restore_exception_handler();
+        }
         $config = $app->make('config');
         $config->set('database.connections.tenant_pg_catalog', array_replace($config->get('database.connections.tenant_pg_catalog'), [
             'url' => null, 'host' => $host, 'port' => $port, 'database' => $controlDb,
@@ -451,7 +564,7 @@ final class GoldenTemplateAndRolesTest extends TestCase
             $dbManager,
             new ConnectionFactory(new Container()),
         );
-        $integrity->verifyCurrent(1);
+        $integrity->verifyCurrent(self::TEMPLATE_VERSION);
         $dbManager->disconnect('tenant_pg_catalog');
     }
 
@@ -482,9 +595,23 @@ final class GoldenTemplateAndRolesTest extends TestCase
             ]]);
             $manager->usingConnection('tenant_direct', function () use ($manager, $root): void {
                 $db = $manager->connection();
-                $migration = require $root.'/apps/ai/database/migrations/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php';
+                $manifest = json_decode(file_get_contents($root.'/architecture/manifests/tenant-migrations.json'),
+                    true, flags: JSON_THROW_ON_ERROR);
+                $matches = array_values(array_filter($manifest['migrations'], static fn (array $row): bool => $row['seq'] === 44));
+                self::assertCount(1, $matches);
+                $entry = $matches[0];
+                self::assertSame('ai', $entry['cell']);
+                self::assertSame('ai:2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables', $entry['migration_id']);
+                self::assertSame(['ai_pxm'], $entry['target_schemas']);
+                self::assertTrue($entry['transactional']);
+                $path = $root.'/'.$entry['path'];
+                self::assertSame($entry['checksum_sha256'], hash_file('sha256', $path));
+                $migration = require $path;
+                $pdo = $db->getPdo();
                 $db->beginTransaction();
                 try {
+                    self::assertSame($pdo, $db->getPdo());
+                    self::assertTrue($pdo->inTransaction());
                     foreach (['foreign_connection' => 'ai_pxm', 'tenant_direct' => 'foreign_schema'] as $name => $schema) {
                         try {
                             (new HostMigrationTransaction($name, $schema))->connection($manager);
@@ -494,11 +621,33 @@ final class GoldenTemplateAndRolesTest extends TestCase
                         }
                     }
                     $migration->up();
-                    self::assertSame(33, $db->scalar("SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'ai_pxm'::regnamespace
-                        AND relkind = 'r' AND relowner = 'ai_gateway_owner'::regrole AND relrowsecurity AND relforcerowsecurity", [], false));
+                    self::assertSame($pdo, $db->getPdo());
+                    self::assertTrue($pdo->inTransaction());
+                    $expected = array_map(static fn (string $noun): string => 'pxm_'.$noun, [
+                        'encrypted_secrets', 'endpoints', 'routes', 'route_profiles', 'route_profile_members',
+                        'targets', 'policy_heads', 'policy_revisions', 'bindings', 'binding_revisions', 'operations',
+                        'demands', 'demand_scopes', 'permits', 'attempts', 'budgets', 'quota_windows', 'quota_reservations',
+                        'reconcile_cursors', 'temporary_artifacts', 'reservations', 'route_health', 'profile_health',
+                        'route_target_health', 'target_health', 'observations', 'observation_applications', 'audit_events',
+                        'shared_route_grants', 'catalog_command_receipts', 'probe_claims',
+                    ]);
+                    $expected[] = 'webhook_delivery_receipts';
+                    sort($expected, SORT_STRING);
+                    $tables = $pdo->query(<<<'SQL'
+                        SELECT relname, pg_catalog.pg_get_userbyid(relowner) AS owner, relrowsecurity, relforcerowsecurity
+                          FROM pg_catalog.pg_class WHERE relnamespace = 'ai_pxm'::regnamespace
+                           AND relkind IN ('r', 'p') ORDER BY relname COLLATE "C"
+                        SQL)->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+                    self::assertSame($expected, array_keys($tables));
+                    foreach ($tables as $table => $attributes) {
+                        self::assertSame(['owner' => 'ai_gateway_owner', 'relrowsecurity' => true,
+                            'relforcerowsecurity' => true], $attributes, $table);
+                    }
                 } finally {
                     $db->rollBack();
                 }
+                self::assertSame($pdo, $db->getPdo());
+                self::assertFalse($pdo->inTransaction());
                 self::assertNull($db->scalar("SELECT pg_catalog.to_regnamespace('ai_pxm')", [], false));
                 $this->expectException(\LogicException::class);
                 $this->expectExceptionMessage('active host migration connection');

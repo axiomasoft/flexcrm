@@ -634,7 +634,12 @@ final class E2eAiSecurityQualificationTest extends TestCase
                     return ['reservation_id' => 'res-e105-1'];
                 }
                 if ($op === 'controllm.authorize_dispatch') {
-                    return ['dispatch_authorized' => true, 'replayed' => false, 'dispatch_fence' => 1];
+                    return [
+                        'dispatch_authorized' => true,
+                        'replayed' => false,
+                        'external_effect_key' => hash('sha256', 'quota:'.$payload['dispatch_id']),
+                        'dispatch_fence' => 1,
+                    ];
                 }
                 if ($op === 'controllm.capture_v2') {
                     $captureCalls[] = $payload;
@@ -721,6 +726,19 @@ final class E2eAiSecurityQualificationTest extends TestCase
         self::assertStringContainsString('7707083893', $socketJson);
         self::assertSame('captured', $dispatchGuards[self::COMPANY_ID.'|'.$dispatchId]['guard_state']);
         self::assertNotEmpty($dispatchResult['receipt_sha256']);
+        $effectKey = hash('sha256', 'quota:'.$dispatchId);
+        self::assertSame($effectKey, $agentHubEnvelopes[0]['external_effect_key']);
+        self::assertSame($effectKey, $agentHubEnvelopes[0]['headers']['Idempotency-Key']);
+        self::assertSame(1, $agentHubEnvelopes[0]['dispatch_fence']);
+        $stored = $receiptStore->readReceipt($dispatchId);
+        self::assertNotNull($stored);
+        self::assertSame($dispatchResult['receipt_sha256'], $stored['receipt_sha256']);
+        self::assertSame($effectKey, $stored['receipt']['external_effect_key']);
+        self::assertSame(1, $stored['receipt']['dispatch_fence']);
+        self::assertCount(1, $captureCalls);
+        self::assertSame($stored['receipt_sha256'], $captureCalls[0]['receipt_sha256']);
+        self::assertSame($effectKey, $captureCalls[0]['receipt']['external_effect_key']);
+        self::assertSame(1, $captureCalls[0]['receipt']['dispatch_fence']);
 
         // StreamingPiiDemasker restored split token and published to account-isolated Reverb channel
         $streamText = implode('', array_map(static fn (array $e): string => (string) ($e['event']['delta'] ?? ''), $reverbEvents));
@@ -730,7 +748,10 @@ final class E2eAiSecurityQualificationTest extends TestCase
 
         // SIGKILL crash recovery: fsynced receipt without capture_v2 -> ReconcileMeteredDispatchAction settles it
         $crashDispatchId = 'disp-e105-sigkill';
+        $crashEffectKey = hash('sha256', 'quota:'.$crashDispatchId);
         $fsynced = $receiptStore->persistWithFsync($crashDispatchId, [
+            'dispatch_id' => $crashDispatchId,
+            'run_id' => 'run-sigkill-1',
             'account_id' => self::ACCOUNT_ID,
             'company_id' => self::COMPANY_ID,
             'actor_id' => self::REQUESTER_ID,
@@ -738,16 +759,21 @@ final class E2eAiSecurityQualificationTest extends TestCase
             'host_scope_hash' => hash('sha256', 'scope-e105'),
             'reservation_id' => 'res-sigkill-1',
             'attempt_key' => 'att-sigkill-1',
+            'external_effect_key' => $crashEffectKey,
+            'dispatch_fence' => 2,
             'provider_call_id' => 'prov-sigkill-1',
+            'input_tokens' => 40,
+            'output_tokens' => 20,
+            'clamped_max_output_tokens' => 512,
             'overdraft' => false,
         ]);
         self::assertTrue($fsynced['fsynced']);
 
-        $reconciledCaptureCount = 0;
+        $reconciledReceipts = [];
         $reconciler = new ReconcileMeteredDispatchAction(
             listUnfinalizedReceipts: static fn (): array => $receiptStore->listUnfinalizedReceipts(),
-            settleWithControlPlane: static function () use (&$reconciledCaptureCount): array {
-                ++$reconciledCaptureCount;
+            settleWithControlPlane: static function (array $scope, string $id, string $reservation, string $attempt, array $receipt, string $sha) use (&$reconciledReceipts): array {
+                $reconciledReceipts[] = ['dispatch_id' => $id, 'receipt' => $receipt, 'receipt_sha256' => $sha];
 
                 return ['settled' => true];
             },
@@ -762,7 +788,11 @@ final class E2eAiSecurityQualificationTest extends TestCase
         );
         $recResult = $reconciler->execute(10_000_000_000);
         self::assertSame(1, $recResult['reconciled_count']);
-        self::assertSame(1, $reconciledCaptureCount);
+        self::assertCount(1, $reconciledReceipts);
+        self::assertSame($crashDispatchId, $reconciledReceipts[0]['dispatch_id']);
+        self::assertSame($fsynced['receipt_sha256'], $reconciledReceipts[0]['receipt_sha256']);
+        self::assertSame($crashEffectKey, $reconciledReceipts[0]['receipt']['external_effect_key']);
+        self::assertSame(2, $reconciledReceipts[0]['receipt']['dispatch_fence']);
         self::assertSame([], $receiptStore->listUnfinalizedReceipts());
 
         // 152-FZ PurgeSubjectKnowledgeAction clears ai_knk, ai_agt, ai.ai_pii_map and appends ai.ai_pii_erasure_journal

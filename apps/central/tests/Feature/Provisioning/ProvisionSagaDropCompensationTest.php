@@ -45,7 +45,7 @@ final class ProvisionSagaDropCompensationTest extends TestCase
             $seeder = new class extends TenantInitialSeeder {
                 public array $incarnations = [];
 
-                public function seed(PDO $db, object $resource, ProvisionAccountCommand $command, array $owner, array $snapshot): string
+                public function seed(PDO $db, object $resource, ProvisionAccountCommand $command, array $owner, array $snapshot, array $extraRoleCodes = []): string
                 {
                     $this->incarnations[] = $resource->incarnation;
                     throw new RuntimeException('Injected tenant seed failure.');
@@ -53,13 +53,16 @@ final class ProvisionSagaDropCompensationTest extends TestCase
             };
             $fixture->app->instance(TenantInitialSeeder::class, $seeder);
             $id = $fixture->admit(ProvisioningTestInput::payload())['saga_id'];
+            $fixture->awaitInitialLease($id);
             $saga = $fixture->db->table(PostgresProvisioningCatalog::SAGAS)->where('id', $id);
             for ($attempt = 1; $attempt <= 3; $attempt++) {
                 self::assertSame(1, $fixture->watchdog()->tick(id: $id));
                 $row = $saga->first();
+                self::assertSame($attempt < 3 ? SagaState::DbCloning->value : SagaState::FailedCompensated->value, $row->state);
+                self::assertIsString($row->database_name);
+                self::assertNotSame('', $row->database_name);
                 self::assertSame(0, $fixture->physicalCount($row->database_name));
                 if ($attempt < 3) {
-                    self::assertSame(SagaState::DbCloning->value, $row->state);
                     self::assertSame($attempt + 1, $row->attempt_count);
                     self::assertNotNull($row->next_retry_at);
                     $saga->update(['next_retry_at' => $fixture->db->raw("pg_catalog.now() - interval '1 second'")]);
@@ -88,6 +91,7 @@ final class ProvisionSagaDropCompensationTest extends TestCase
         $fixture = ProvisioningPgFixture::open();
         try {
             $id = $fixture->admit(ProvisioningTestInput::payload())['saga_id'];
+            $fixture->awaitInitialLease($id);
             self::assertSame(1, $fixture->watchdog()->tick(id: $id));
             $receipt = $fixture->status($id);
             self::assertSame('COMPLETED', $receipt['state']);

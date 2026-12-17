@@ -377,7 +377,21 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
                 );
             });
 
-            $runSession = static function (PDO $pdo, string $company, string $mode, string $actor, Closure $fn) use ($accountId, $roleId): void {
+            $runtimePdo = $connectRole('crm_core_runtime');
+            $migratorPdo = $connectRole('crm_core_migrator');
+            $runSession = static function (PDO $pdo, string $company, string $mode, string $actor, Closure $fn) use ($accountId, $roleId, $runtimePdo): void {
+                // Only runtime can invoke the visibility resolver. Exercise owner RLS with that same verified scope.
+                $runtimePdo->beginTransaction();
+                try {
+                    $runtimePdo->prepare("SELECT pg_catalog.set_config('flexcrm.actor_id', ?, true)")->execute([$actor]);
+                    $scope = $runtimePdo->prepare('SELECT org.resolve_visible_companies(?, ?, ?)::text');
+                    $scope->execute([$actor, $company, $mode]);
+                    $visible = $scope->fetchColumn();
+                    self::assertSame('{'.$company.'}', $visible);
+                } finally {
+                    $runtimePdo->rollBack();
+                }
+
                 $pdo->beginTransaction();
                 try {
                     $stmt = $pdo->prepare(<<<'SQL'
@@ -387,9 +401,9 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
                                pg_catalog.set_config('flexcrm.actor_id', ?, true),
                                pg_catalog.set_config('flexcrm.active_role_id', ?, true),
                                pg_catalog.set_config('flexcrm.active_role_slug', 'manager', true),
-                               pg_catalog.set_config('flexcrm.visible_company_ids', COALESCE(org.resolve_visible_companies(?, ?, ?)::text, '{}'), true)
+                               pg_catalog.set_config('flexcrm.visible_company_ids', ?, true)
                         SQL);
-                    $stmt->execute([$accountId, $company, $mode, $actor, $roleId, $actor, $company, $mode]);
+                    $stmt->execute([$accountId, $company, $mode, $actor, $roleId, $visible]);
                     $fn($pdo);
                 } finally {
                     if ($pdo->inTransaction()) {
@@ -397,9 +411,6 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
                     }
                 }
             };
-
-            $runtimePdo = $connectRole('crm_core_runtime');
-            $migratorPdo = $connectRole('crm_core_migrator'); // inherits crm_core_owner via SET ROLE crm_core_owner
 
             // 1. Fail-closed resolve_visible_companies when actor_id GUC is NULL or mismatched
             $runtimePdo->beginTransaction();
@@ -411,12 +422,34 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
             $runtimePdo->rollBack();
 
             // 2. Cross-user spoof negative on org_settings (User A attempting INSERT and UPDATE for User B in Company A)
+            $readSettings = static fn (): array => $adminDb->getPdo()->query(<<<'SQL'
+                SELECT id, company_id, user_id, setting_key, value_json::text AS value
+                  FROM org.settings
+                 WHERE scope_level = 'user' AND setting_key IN ('theme', 'spoof')
+                 ORDER BY id
+                SQL)->fetchAll(PDO::FETCH_ASSOC);
+            $seed = $readSettings();
+            self::assertCount(1, $seed);
+            self::assertSame($companyA, $seed[0]['company_id']);
+            self::assertSame($userA, $seed[0]['user_id']);
+            self::assertSame('theme', $seed[0]['setting_key']);
+            self::assertSame('"dark"', $seed[0]['value']);
             foreach ([$runtimePdo, $migratorPdo] as $idx => $pdo) {
                 $isOwner = $idx === 1;
                 $runSession($pdo, $companyA, 'scoped', $userA, function (PDO $p) use ($isOwner, $companyA, $userA, $userB): void {
                     if ($isOwner) {
                         $p->exec('SET LOCAL ROLE crm_core_owner');
                     }
+
+                    $access = $p->query(<<<'SQL'
+                        SELECT current_user AS login, relowner::regrole::text AS owner,
+                               relrowsecurity, relforcerowsecurity, pg_catalog.row_security_active(oid) AS active
+                          FROM pg_catalog.pg_class WHERE oid = 'org.settings'::regclass
+                        SQL)->fetch(PDO::FETCH_ASSOC);
+                    self::assertSame([
+                        'login' => $isOwner ? 'crm_core_owner' : 'crm_core_runtime',
+                        'owner' => 'crm_core_owner', 'relrowsecurity' => true, 'relforcerowsecurity' => true, 'active' => true,
+                    ], $access);
 
                     // Cross-user INSERT must fail 42501
                     $p->exec('SAVEPOINT sp_ins');
@@ -429,17 +462,34 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
                         $p->exec('ROLLBACK TO SAVEPOINT sp_ins');
                     }
 
-                    // Cross-user UPDATE WITH CHECK spoof (User A updating own row's user_id -> User B) must fail 42501
-                    $p->exec('SAVEPOINT sp_upd');
-                    try {
-                        $upd = $p->prepare("UPDATE org.org_settings SET user_id = ? WHERE scope_level = 'user' AND company_id = ? AND user_id = ? AND setting_key = 'theme'");
-                        $upd->execute([$userB, $companyA, $userA]);
-                        self::fail('Expected 42501 on cross-user org_settings UPDATE WITH CHECK.');
-                    } catch (PDOException $e) {
-                        self::assertSame('42501', (string) $e->getCode());
-                        $p->exec('ROLLBACK TO SAVEPOINT sp_upd');
+                    $own = $p->prepare(<<<'SQL'
+                        SELECT count(*) FROM org.org_settings
+                         WHERE scope_level = 'user' AND company_id = ? AND user_id = ?
+                           AND setting_key = 'theme' AND value_json = '"dark"'::jsonb
+                        SQL);
+                    $own->execute([$companyA, $userA]);
+                    self::assertSame($isOwner ? 0 : 1, $own->fetchColumn());
+
+                    $update = $p->prepare(<<<'SQL'
+                        UPDATE org.org_settings SET user_id = ?
+                         WHERE scope_level = 'user' AND company_id = ? AND user_id = ? AND setting_key = 'theme'
+                        SQL);
+                    if ($isOwner) {
+                        // FORCE RLS hides the target row from the owner.
+                        self::assertTrue($update->execute([$userB, $companyA, $userA]));
+                        self::assertSame(0, $update->rowCount());
+                    } else {
+                        $p->exec('SAVEPOINT sp_upd');
+                        try {
+                            $update->execute([$userB, $companyA, $userA]);
+                            self::fail('Expected 42501 on cross-user org_settings UPDATE WITH CHECK.');
+                        } catch (PDOException $e) {
+                            self::assertSame('42501', (string) $e->getCode());
+                            $p->exec('ROLLBACK TO SAVEPOINT sp_upd');
+                        }
                     }
                 });
+                self::assertSame($seed, $readSettings());
             }
 
             // 3. Cross-company negative across org_departments, org_department_members, org_invitations, org_settings
@@ -515,7 +565,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
 
         $catalog = (new PostgresAdmin($host, $port, $maintDb, $dbaUser, $dbaPass))->catalog();
         $provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
-        $dbName = "flexcrm_test_{$runId}_p26_rls";
+        $dbName = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$runId;
 
         $connectRole = static function (?string $role = null) use ($host, $port, $dbName, $dbaUser, $dbaPass): PDO {
             $user = $role ?? $dbaUser;
@@ -531,7 +581,7 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
             return $pdo;
         };
 
-        $provisioner->create($dbName, 'template0');
+        $provisioner->create($dbName, 'flexcrm_test_'.$runId.'_tpl_v1');
         $app = null;
         try {
             $dbaPdo = $connectRole(null);
@@ -545,7 +595,12 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
 
             $cell = dirname(__DIR__, 3);
             $app = require $cell.'/bootstrap/app.php';
-            $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            try {
+                $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            } finally {
+                restore_error_handler();
+                restore_exception_handler();
+            }
             $config = $app->make('config');
             $baseConn = [
                 'driver' => 'pgsql', 'url' => null, 'host' => $host, 'port' => $port, 'database' => $dbName,
@@ -557,10 +612,9 @@ final class OrgSettingsRlsWithCheckTest extends TestCase
             $config->set('database.connections.tenant_direct', array_replace($baseConn, ['username' => 'crm_core_migrator', 'password' => $passwords['crm_core_migrator']]));
             $config->set('database.connections.pgsql', array_replace($baseConn, ['username' => $dbaUser, 'password' => $dbaPass]));
 
-            $migrator = $app->make('migrator');
-            $migrator->setConnection('tenant_direct');
-            $migrator->getRepository()->createRepository();
-            $migrator->run([$cell.'/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php']);
+            self::assertSame(1, (int) $dbaPdo->query(
+                "SELECT count(*) FROM meta.schema_migrations WHERE migration_id = 'crm:2026_01_01_000002_create_tenant_org_and_rls_helpers'",
+            )->fetchColumn());
 
             $test($app->make('db')->connection('pgsql'), $connectRole);
         } finally {

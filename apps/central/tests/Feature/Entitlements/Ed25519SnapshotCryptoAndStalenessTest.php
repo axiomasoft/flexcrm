@@ -43,6 +43,8 @@ foreach ([
     'modules/central/Entitlements/src/Application/Snapshot/SnapshotPolicy.php',
     'modules/central/Entitlements/src/Application/Snapshot/SignedSnapshot.php',
     'modules/central/Entitlements/src/Infrastructure/Snapshot/Ed25519SnapshotSigner.php',
+    'modules/crm/Organization/src/Contracts/SignedSnapshotVerifier.php',
+    'modules/crm/Organization/src/Contracts/VerticalSlotReader.php',
     'modules/crm/Organization/src/Infrastructure/Entitlements/Ed25519SnapshotVerifier.php',
     'modules/crm/Organization/src/Infrastructure/Entitlements/TenantEntitlementCacheRepository.php',
     'modules/crm/Organization/src/Infrastructure/Entitlements/ThreeTierEntitlementResolver.php',

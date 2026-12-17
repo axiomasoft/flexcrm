@@ -119,7 +119,7 @@ final class TarifflerSchemaAndS21Test extends TestCase
             $kernel = $app->make(Kernel::class);
             self::assertSame(0, $kernel->call('config:cache'), $kernel->output());
             $cached = require $file;
-            self::assertSame('central', $cached['tariffler']['connection']);
+            self::assertSame('control_plane', $cached['tariffler']['connection']);
             self::assertSame('entitlements', $cached['tariffler']['schema']);
             self::assertFalse($cached['tariffler']['migrations']['auto_load_migrations']);
             self::assertFalse($cached['packman']['schema']['auto_load_migrations']);
@@ -163,7 +163,7 @@ final class EntitlementsDatabaseFixture
         $user = self::env('TEST_PGUSERNAME');
         $password = getenv('TEST_PGPASSWORD') ?: '';
         $admin = (new PostgresAdmin($host, $port, self::env('TEST_PGMAINTENANCE_DB'), $user, $password))->catalog();
-        $name = 'flexcrm_test_'.$guard->runId().'_p31_'.bin2hex(random_bytes(4));
+        $name = 'flexcrm_test_'.$guard->runId().'_cp';
         $this->provisioner = new GuardedPostgresProvisioner($guard, $admin, new TestRunJournal($guard));
         $this->provisioner->create($name);
         $this->database = $name;
@@ -171,6 +171,8 @@ final class EntitlementsDatabaseFixture
         $dbAdmin->exec('ALTER DATABASE "'.$name.'" OWNER TO cp_owner');
         $dbAdmin->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
         $dbAdmin->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+        $dbAdmin->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
+        $dbAdmin->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
 
         $app = self::application();
         foreach (['pgsql' => 'cp_runtime', 'control_plane' => 'cp_migrator', 'central' => 'cp_worker', 'p31_maintenance' => 'cp_maintenance'] as $key => $role) {
@@ -190,8 +192,11 @@ final class EntitlementsDatabaseFixture
         $paths = glob($app->databasePath('migrations/2026_01_01_00001*_create_control_plane_entitlements_*'));
         TestCase::assertIsArray($paths);
         TestCase::assertCount(2, $migrator->run($paths));
+        TestCase::assertSame('control_plane', $app['config']->get('tariffler.connection'));
         $db = $this->manager->connection('central');
-        TestCase::assertSame($name, $db->scalar('SELECT pg_catalog.current_database()'));
+        TestCase::assertSame($name, $db->scalar('SELECT pg_catalog.current_database()', [], false));
+        TestCase::assertSame('cp_worker', $db->scalar('SELECT session_user', [], false));
+        TestCase::assertSame('cp_worker', $db->scalar('SELECT current_user', [], false));
 
         return [$app, $db];
     }

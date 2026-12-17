@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Apps\Central\Tests\Contract;
 
 use Closure;
+use Composer\Autoload\ClassLoader;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
@@ -131,6 +132,22 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         '/internal/v1/crm/access/evaluate-batch',
         '/internal/v1/crm/access/release-app-seat',
     ];
+
+    private ClassLoader $accessLoader;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->accessLoader = new ClassLoader();
+        $this->accessLoader->addPsr4('FlexCrm\\Modules\\Access\\', dirname(__DIR__, 4).'/modules/crm/Access/src');
+        $this->accessLoader->register();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->accessLoader->unregister();
+        parent::tearDown();
+    }
 
     public function test_positive_all_mcp_tools_wire_routes_hitl_policies_and_catalog_bijection(): void
     {

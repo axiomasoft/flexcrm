@@ -414,7 +414,7 @@ final class GrantsApplier
                     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
                    WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
                   UNION ALL
-                  SELECT 'default', pg_catalog.pg_get_userbyid(d.defaclrole) || ':' || n.nspname || ':' || d.defaclobjtype, d.defaclacl::text
+                  SELECT 'default', pg_catalog.pg_get_userbyid(d.defaclrole) || ':' || n.nspname || ':' || d.defaclobjtype::text, d.defaclacl::text
                     FROM pg_catalog.pg_default_acl d
                     LEFT JOIN pg_catalog.pg_namespace n ON n.oid = d.defaclnamespace
               ) s

@@ -33,7 +33,115 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         return TestGuardConfig::forPrefix('flexcrm');
     }
 
+    private const array MIGRATIONS = [
+        '2026_01_01_000001_create_control_plane_provisioning_and_identity_tables',
+        '2026_01_01_000002_wrap_tenant_postgres_catalog_tables',
+        '2026_01_01_000003_add_global_identity_auth_state',
+        '2026_01_01_000010_create_control_plane_entitlements_tariffler_tables',
+        '2026_01_01_000011_create_control_plane_entitlements_host_tables',
+        '2026_01_01_000012_wire_entitlement_snapshot_runtime',
+        '2026_01_01_000013_allow_runtime_quota_wire_commands',
+        '2026_01_01_000020_create_control_plane_billing_billium_tables_and_rls',
+        '2026_01_01_000021_create_control_plane_tax_seller_profiles_table',
+        '2026_01_01_000022_create_control_plane_central_commerz_ord01_tables',
+        '2026_01_01_000023_create_control_plane_aifina_cursors_and_reconciliation_tables',
+        '2026_07_01_000001_create_control_plane_ai_metering_tables',
+        '2026_07_01_000002_create_billable_feed_checkpoints',
+        '2026_12_01_000604_create_entitlements_catalog_v2_and_seat_pools',
+        '2026_12_01_000605_create_pricing_quotes_billing_rls_and_ai_metering',
+        '2026_12_16_000001_create_account_reservations',
+        '2026_12_16_000002_create_checkout_orders',
+        '2026_12_16_000003_create_identity_registration_challenges',
+    ];
+
     public function test_fresh_control_plane_ddl_roles_and_security_constraints(): void
+    {
+        [$manager, $migrator, $path, $database] = $this->freshControlPlane();
+        $expected = array_slice(self::MIGRATIONS, 0, 2);
+        $files = array_map(static fn (string $name): string => $path.'/'.$name.'.php', $expected);
+        try {
+            self::assertCount(2, $migrator->run($files));
+            self::assertSame($expected, $migrator->getRepository()->getRan());
+            $db = $manager->connection('pgsql');
+            self::assertSame($database, $db->scalar('SELECT pg_catalog.current_database()'));
+            self::assertSame(19, $db->scalar("SELECT current_setting('server_version_num')::int / 10000"));
+            self::assertSame([
+                'identity' => [
+                    'cp_identities', 'cp_identity_accounts', 'cp_idp_sessions', 'cp_impersonation_grants',
+                    'cp_oauth_clients', 'cp_refresh_tokens', 'cp_revocation_epochs',
+                ],
+                'provisioning' => [
+                    'cp_accounts', 'cp_control_routes', 'cp_domains', 'cp_fleet_migrations', 'cp_ops_maintenance_jobs',
+                    'cp_provisioning_sagas', 'cp_schema_states', 'schema_migrations', 'tenant_pg_clusters', 'tenant_pg_control',
+                    'tenant_pg_lifecycle_operations', 'tenant_pg_lifecycle_outbox', 'tenant_pg_operations',
+                    'tenant_pg_provision_attempts', 'tenant_pg_resources', 'tenant_pg_templates',
+                ],
+            ], $this->tables($db));
+            $this->assertCatalogInvariants($db);
+            $this->assertIdentityConstraints($db);
+
+            $previous = $_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB'] ?? null;
+            $_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB'] = $database;
+            try {
+                self::assertCount(2, $migrator->rollback($files, ['step' => 2]));
+                self::assertSame(['provisioning' => ['schema_migrations']], $this->tables($db));
+                self::assertSame([], $migrator->getRepository()->getRan());
+            } finally {
+                if ($previous === null) {
+                    unset($_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB']);
+                } else {
+                    $_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB'] = $previous;
+                }
+            }
+        } finally {
+            $this->disconnect($manager);
+        }
+    }
+
+    public function test_complete_control_plane_migrations_are_host_owned_and_repeatable(): void
+    {
+        [$manager, $migrator, $path, $database] = $this->freshControlPlane();
+        try {
+            $paths = [$path, ...$migrator->paths()];
+            self::assertSame(self::MIGRATIONS, array_keys($migrator->getMigrationFiles($paths)));
+            self::assertCount(18, $migrator->run($paths));
+            self::assertSame(self::MIGRATIONS, $migrator->getRepository()->getRan());
+            self::assertSame([], $migrator->run($paths));
+            self::assertSame(self::MIGRATIONS, $migrator->getRepository()->getRan());
+            $db = $manager->connection('pgsql');
+            self::assertSame($database, $db->scalar('SELECT pg_catalog.current_database()'));
+            self::assertSame(19, $db->scalar("SELECT current_setting('server_version_num')::int / 10000"));
+            self::assertSame([
+                'identity' => [
+                    'cp_identities', 'cp_identities_invitations', 'cp_identities_password_resets', 'cp_identities_pat',
+                    'cp_identities_rest_commands', 'cp_identities_wire_commands', 'cp_identity_accounts', 'cp_idp_sessions',
+                    'cp_impersonation_grants', 'cp_oauth_clients', 'cp_refresh_tokens', 'cp_registration_challenges',
+                    'cp_revocation_epochs',
+                ],
+                'provisioning' => [
+                    'cp_account_reservations', 'cp_accounts', 'cp_control_routes', 'cp_domains', 'cp_fleet_migrations',
+                    'cp_ops_maintenance_jobs', 'cp_provisioning_sagas', 'cp_schema_states', 'schema_migrations',
+                    'tenant_pg_clusters', 'tenant_pg_control', 'tenant_pg_lifecycle_operations',
+                    'tenant_pg_lifecycle_outbox', 'tenant_pg_operations', 'tenant_pg_provision_attempts',
+                    'tenant_pg_resources', 'tenant_pg_templates',
+                ],
+            ], $this->tables($db));
+            $this->assertCatalogInvariants($db);
+            $this->assertIdentityConstraints($db);
+        } finally {
+            $this->disconnect($manager);
+        }
+    }
+
+    private function disconnect(DatabaseManager $manager): void
+    {
+        foreach (array_keys($manager->getConnections()) as $name) {
+            $manager->purge($name);
+        }
+    }
+
+    /** @return array{DatabaseManager,Migrator,string,string} */
+    private function freshControlPlane(): array
     {
         $database = 'flexcrm_test_'.$this->guardConfig()->runId().'_cp';
         $this->createDatabase($database);
@@ -45,6 +153,10 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         $admin->exec('ALTER DATABASE "'.$database.'" OWNER TO cp_owner');
         $admin->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
         $admin->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+        $admin->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
+        $admin->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
+        $admin->exec('ALTER DEFAULT PRIVILEGES FOR ROLE cp_migrator IN SCHEMA provisioning
+            GRANT SELECT ON TABLES TO flexcrm_archiver, flexcrm_replicator');
         $admin->exec('GRANT CREATE ON SCHEMA public TO PUBLIC');
 
         $app = $this->application();
@@ -72,41 +184,8 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
             self::assertStringNotContainsString('/vendor/', $registered);
             self::assertStringNotContainsString('/.private', $registered);
         }
-        self::assertCount(2, $migrator->run([$path, ...$migrator->paths()]));
 
-        $db = $manager->connection('pgsql');
-        self::assertSame($database, $db->scalar('SELECT pg_catalog.current_database()'));
-        self::assertSame(19, $db->scalar("SELECT current_setting('server_version_num')::int / 10000"));
-        self::assertSame([
-            'identity' => [
-                'cp_identities', 'cp_identity_accounts', 'cp_idp_sessions', 'cp_impersonation_grants',
-                'cp_oauth_clients', 'cp_refresh_tokens', 'cp_revocation_epochs',
-            ],
-            'provisioning' => [
-                'cp_accounts', 'cp_control_routes', 'cp_domains', 'cp_fleet_migrations', 'cp_ops_maintenance_jobs',
-                'cp_provisioning_sagas', 'cp_schema_states', 'tenant_pg_clusters', 'tenant_pg_control',
-                'tenant_pg_lifecycle_operations', 'tenant_pg_lifecycle_outbox', 'tenant_pg_operations',
-                'tenant_pg_provision_attempts', 'tenant_pg_resources', 'tenant_pg_templates',
-            ],
-        ], $this->tables($db));
-        $this->assertCatalogInvariants($db);
-        $this->assertIdentityConstraints($db);
-
-        $previous = $_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB'] ?? null;
-        $_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB'] = $database;
-        try {
-            self::assertCount(2, $migrator->rollback([$path], ['step' => 2]));
-            self::assertSame([], $this->tables($db));
-        } finally {
-            if ($previous === null) {
-                unset($_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB']);
-            } else {
-                $_ENV['FLEXCRM_CONFIRM_DESTRUCTIVE_DB'] = $previous;
-            }
-            foreach (['pgsql', 'control_plane', 'tenant_pg_catalog'] as $name) {
-                $manager->disconnect($name);
-            }
-        }
+        return [$manager, $migrator, $path, $database];
     }
 
     public function test_independent_s3_anchor_uses_durable_compare_and_swap(): void
@@ -213,7 +292,12 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         $app = require $cell.'/bootstrap/app.php';
         $app->afterBootstrapping(LoadConfiguration::class, static fn (Application $app) =>
             $app->register(ProvisioningServiceProvider::class));
-        $app->make(Kernel::class)->bootstrap();
+        try {
+            $app->make(Kernel::class)->bootstrap();
+        } finally {
+            restore_error_handler();
+            restore_exception_handler();
+        }
 
         return $app;
     }
@@ -275,7 +359,8 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         self::assertSame(0, $db->scalar(<<<'SQL'
             SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname IN ('identity', 'provisioning') AND c.relkind = 'r'
-              AND (c.relowner <> 'cp_owner'::regrole
+              AND (c.relowner <> CASE WHEN n.nspname = 'provisioning' AND c.relname = 'schema_migrations'
+                                      THEN 'cp_migrator'::regrole ELSE 'cp_owner'::regrole END
                    OR has_table_privilege('cp_runtime', c.oid, 'TRUNCATE')
                    OR has_table_privilege('cp_worker', c.oid, 'TRUNCATE')
                    OR NOT has_table_privilege('flexcrm_archiver', c.oid, 'SELECT'))

@@ -20,7 +20,8 @@ use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Infrastructure\NullEntitlementSeedingStub;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
-use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTemplateProvisioner;
+use FlexCrm\Modules\Provisioning\Infrastructure\PostCloneVerifier;
 use FlexCrm\Modules\Provisioning\Presentation\Http\ProvisionAccountController;
 use FlexCrm\Modules\Provisioning\Presentation\Http\ProvisionAccountRequest;
 use Illuminate\Config\Repository;
@@ -189,6 +190,70 @@ final class ProvisionSagaIdempotencyTest extends TestCase
     }
 
     #[Group('provisioning_pg')]
+    public function test_sealed_template_requires_the_catalog_identity_and_a_trusted_digest_on_the_clone(): void
+    {
+        $fixture = ProvisioningPgFixture::open();
+        try {
+            $template = $fixture->db->table('provisioning.tenant_pg_templates')->sole();
+            $cloner = $fixture->app->make(TenantDatabaseCloner::class);
+            $management = $cloner->management($fixture->cluster);
+            $account = UuidV7::generate();
+            $resource = (object) [
+                'database_name' => 'acc_'.bin2hex(random_bytes(8)).'_sim_'.TenantDatabaseCloner::simulationRunId(),
+                'cluster_id' => $fixture->cluster, 'template_version' => $template->version,
+                'resource_ref' => 'account:'.$account, 'incarnation' => UuidV7::generate(),
+                'recovery_generation' => bin2hex(random_bytes(16)),
+            ];
+            $clone = static function (object $candidate) use ($cloner, $management, $resource, $fixture): void {
+                $cloner->clone(
+                    $management, $resource, $candidate, static function (array $marker): void {
+                        self::assertSame('tenant.binding/1', $marker['protocol']);
+                    },
+                    static function (string $oid) use ($fixture, $resource): void {
+                        $fixture->trackClone($resource->database_name, $oid);
+                    },
+                    static function (): void {}, isSimResource: true,
+                );
+            };
+            foreach (['id' => UuidV7::generate(), 'schema_hash' => hash('sha256', 'wrong schema')] as $field => $value) {
+                $wrong = clone $template;
+                $wrong->{$field} = $value;
+                try {
+                    $clone($wrong);
+                    self::fail('The sealed template accepted an incorrect '.$field);
+                } catch (RuntimeException $error) {
+                    self::assertSame('Sealed source does not match the catalog identity.', $error->getMessage());
+                }
+                self::assertSame(0, $fixture->physicalCount($resource->database_name));
+            }
+
+            $config = $fixture->app['config'];
+            $keys = $config->get('tenant_postgres.template_public_keys');
+            $untrusted = sodium_crypto_sign_publickey(sodium_crypto_sign_keypair());
+            $config->set('tenant_postgres.template_public_keys', array_fill_keys(
+                array_keys($keys), rtrim(strtr(base64_encode($untrusted), '+/', '-_'), '='),
+            ));
+            try {
+                $clone($template);
+                self::fail('A clone signed with an untrusted key was stamped.');
+            } catch (RuntimeException $error) {
+                self::assertStringContainsString('Invalid Ed25519 schema_digest signature', $error->getMessage());
+                $marker = PostCloneVerifier::readMarker($cloner->tenant($resource, 'management'));
+                self::assertSame('template:'.$template->db_name, $marker['resource_ref']);
+            } finally {
+                $config->set('tenant_postgres.template_public_keys', $keys);
+            }
+
+            $resource->database_name = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.TenantDatabaseCloner::simulationRunId();
+            $clone($template);
+            self::assertSame(PostCloneVerifier::expected($resource), PostCloneVerifier::readMarker($cloner->tenant($resource, 'management')));
+            self::assertFalse((new StagingTemplateProvisioner())->physicalTemplate($management, $template->db_name)['allow_connections']);
+        } finally {
+            $fixture->close();
+        }
+    }
+
+    #[Group('provisioning_pg')]
     public function test_admission_replay_and_payload_drift_with_exactly_one_tenant_database(): void
     {
         $fixture = ProvisioningPgFixture::open();
@@ -200,6 +265,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
             $inFlight = $fixture->admit($body);
             self::assertTrue($inFlight['replayed']);
             self::assertSame($admission['operation_id'], $inFlight['operation_id']);
+            $fixture->awaitInitialLease($admission['saga_id']);
             self::assertSame(1, $fixture->watchdog()->tick(id: $admission['saga_id']));
             $completed = $fixture->status($admission['saga_id']);
             self::assertSame('COMPLETED', $completed['state']);
@@ -262,11 +328,15 @@ final class ProvisionSagaIdempotencyTest extends TestCase
             foreach ($workers as $socket) {
                 fwrite($socket, '1');
             }
-            $sagas = [];
+            $results = [];
             foreach ($workers as $pid => $socket) {
                 $bytes = stream_get_contents($socket);
                 fclose($socket);
                 pcntl_waitpid($pid, $status);
+                $results[] = $bytes;
+            }
+            $sagas = [];
+            foreach ($results as $bytes) {
                 [$http, $receipt] = json_decode($bytes, true, flags: JSON_THROW_ON_ERROR);
                 if ($http === 202) {
                     $sagas[] = $receipt['saga_id'];
@@ -277,6 +347,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
             }
             self::assertNotEmpty($sagas);
             self::assertCount(1, array_unique($sagas));
+            $fixture->awaitInitialLease($sagas[0]);
             self::assertSame(1, $fixture->watchdog()->tick(id: $sagas[0]));
             $receipt = $fixture->status($sagas[0]);
             self::assertSame('COMPLETED', $receipt['state']);
@@ -379,6 +450,8 @@ final class ProvisioningPgFixture
     private PostgresCatalog $controlCatalog;
     private GuardedPostgresProvisioner $provisioner;
     private string $database;
+    /** @var array<string, string> */
+    private array $clones = [];
 
     public static function open(bool $liveEntitlements = false): self
     {
@@ -415,18 +488,16 @@ final class ProvisioningPgFixture
         $target->exec('ALTER DATABASE "'.$name.'" OWNER TO cp_owner');
         $target->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
         $target->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+        $target->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
+        $target->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
 
         $cell = dirname(__DIR__, 3);
-        $handler = set_error_handler(static fn () => false);
-        $exception = set_exception_handler(static fn () => null);
-        restore_error_handler();
-        restore_exception_handler();
         try {
             $this->app = require $cell.'/bootstrap/app.php';
             $this->app->make(ConsoleKernel::class)->bootstrap();
         } finally {
-            set_error_handler($handler);
-            set_exception_handler($exception);
+            restore_error_handler();
+            restore_exception_handler();
         }
         ProvisionAccountController::routes($this->app->make('router'));
         $config = $this->app->make('config');
@@ -464,11 +535,28 @@ final class ProvisioningPgFixture
 
         $version = (int) (getenv('FLEXCRM_P24_TEMPLATE_VERSION') ?: '1');
         $templateName = 'template_flexcrm_v'.$version;
-        $template = (new PostgresAdmin($host, $port, $templateName, $admin, $password))->catalog()->pdo();
-        $this->db->table('provisioning.tenant_pg_templates')->insert([
-            'id' => UuidV7::generate(), 'db_name' => $templateName, 'version' => $version, 'status' => 'ready',
-            'schema_hash' => (new SchemaDigestCalculator())->calculateTenantPostgresCatalogHash($template),
-        ]);
+        // TEST_PGMAINTENANCE_DB is the build catalog on the same direct PostgreSQL cluster.
+        $source = $this->catalog->pdo();
+        $ready = $source->prepare(<<<'SQL'
+            SELECT id, db_name, version, status, schema_hash
+              FROM provisioning.tenant_pg_templates
+             WHERE db_name = ? AND version = ? AND status = 'ready'
+            SQL);
+        $ready->execute([$templateName, $version]);
+        $rows = $ready->fetchAll(\PDO::FETCH_ASSOC);
+        TestCase::assertCount(1, $rows);
+        $template = $rows[0];
+        $templates = new StagingTemplateProvisioner();
+        $physical = $templates->physicalTemplate($source, $templateName);
+        TestCase::assertNotNull($physical);
+        TestCase::assertTrue($physical['is_template']);
+        TestCase::assertFalse($physical['allow_connections']);
+        TestCase::assertTrue($templates->matchesPhysical($physical, $template, $version));
+        TestCase::assertSame((string) $physical['oid'], $physical['identity']['oid']);
+        TestCase::assertSame('tenant.binding/1', $physical['identity']['marker']['protocol']);
+        TestCase::assertSame('template:'.$templateName, $physical['identity']['marker']['resource_ref']);
+        TestCase::assertNotEmpty($config->get('tenant_postgres.template_public_keys'));
+        $this->db->table('provisioning.tenant_pg_templates')->insert($template);
         $this->cluster = UuidV7::generate();
         $this->db->table('provisioning.tenant_pg_clusters')->insert([
             'id' => $this->cluster, 'template_version' => $version, 'status' => 'active', 'capacity' => 500,
@@ -508,6 +596,24 @@ final class ProvisioningPgFixture
         return json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
     }
 
+    public function awaitInitialLease(string $id): void
+    {
+        // The persisted timestamp has second precision and can round up by half a second.
+        $this->db = $this->app->make(DatabaseManager::class)->connection('control_plane');
+        $deadline = hrtime(true) + 1_000_000_000;
+        do {
+            if ($this->db->scalar(<<<'SQL'
+                SELECT lease_owner IS NULL AND lease_expires_at <= pg_catalog.clock_timestamp()
+                  FROM provisioning.cp_provisioning_sagas WHERE id = ?
+                SQL, [$id]) === true) {
+                return;
+            }
+            usleep(10_000);
+        } while (hrtime(true) < $deadline);
+
+        TestCase::fail('Initial admission lease did not expire.');
+    }
+
     public function watchdog(): SagaWatchdogService
     {
         return $this->app->make(SagaWatchdogService::class);
@@ -520,6 +626,11 @@ final class ProvisioningPgFixture
         )->fetchColumn();
     }
 
+    public function trackClone(string $name, string $oid): void
+    {
+        $this->clones[$name] = $oid;
+    }
+
     public function physicalCount(string $name): int
     {
         return $this->catalog->ownership($name) === null ? 0 : 1;
@@ -530,7 +641,7 @@ final class ProvisioningPgFixture
         if (isset($this->app)) {
             $manager = $this->app->make(DatabaseManager::class);
             foreach (['control_plane', 'tenant_pg_catalog', 'pgsql'] as $connection) {
-                $manager->disconnect($connection);
+                $manager->purge($connection);
             }
         }
     }
@@ -539,6 +650,10 @@ final class ProvisioningPgFixture
     {
         try {
             $this->disconnect();
+            foreach ($this->clones as $name => $oid) {
+                TestCase::assertSame($oid, (string) $this->catalog->ownership($name)['oid']);
+                $this->provisioner->drop($name, $name);
+            }
             if (isset($this->database)) {
                 $this->provisioner->drop($this->database, $this->database);
             }

@@ -66,6 +66,10 @@ final class ZeroAgplLicenseAuditTest extends TestCase
                 }
                 self::assertAllowedDependencies($data);
             }
+            if (is_bool($lock['requires'] ?? null)) {
+                // npm lockfile metadata at the root, unlike the dependency maps on packages.
+                unset($lock['requires']);
+            }
             self::assertAllowedDependencies($lock);
         }
     }
@@ -73,6 +77,9 @@ final class ZeroAgplLicenseAuditTest extends TestCase
     private static function assertAllowedDependencies(array $manifest): void
     {
         foreach (['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'requires'] as $map) {
+            if (array_key_exists($map, $manifest)) {
+                self::assertIsArray($manifest[$map], $map);
+            }
             foreach ($manifest[$map] ?? [] as $name => $dependency) {
                 self::assertAllowed($name);
                 if (is_array($dependency)) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Crm\Contract;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCrm\Gate\Tests\FeatureContractsBaseline;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Foundation\Application as ApplicationContract;
@@ -21,8 +22,8 @@ use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 4).'/tools/tests/Gate/FeatureContractsBaseline.php';
 foreach ([
-    'Contracts/DomainProblem',
     'Application/Consent/Ports/MarketingConsentStore',
     'Application/Consent/Services/MarketingConsentService',
     'Application/Consent/SuppressionReason',
@@ -41,6 +42,27 @@ final class CrmCoreOpenApiContractTest extends TestCase
     private const DIRECTORY = self::ROOT.'/contracts/api/v1/crm/';
     private const METHODS = ['get', 'post', 'patch', 'put', 'delete'];
     private const SURFACES = ['crm', 'tasks', 'processes', 'smart-processes', 'views'];
+
+    private const CRM_PERMISSIONS = [
+        'appendTimelineNote' => ['crm.{entity}.edit'],
+        'claimConversation' => ['crm.conversation.edit'],
+        'claimNextConversation' => ['crm.conversation.edit'],
+        'convertConversation' => ['crm.conversation.edit', 'sales.request.create'],
+        'createActivity' => ['crm.{entity}.edit'],
+        'createRelation' => ['crm.{entity}.edit'],
+        'deleteActivity' => ['crm.{entity}.edit'],
+        'deleteRelation' => ['crm.{entity}.edit'],
+        'getActivity' => ['crm.{entity}.view'],
+        'getRelation' => ['crm.{entity}.edit'],
+        'getTimeline' => ['crm.{entity}.view'],
+        'hideTimelineEntry' => ['crm.{entity}.edit'],
+        'listActivityRecords' => ['crm.{entity}.view'],
+        'listConversations' => ['crm.conversation.edit'],
+        'listRelationRecords' => ['crm.{entity}.edit'],
+        'updateActivity' => ['crm.{entity}.edit'],
+        'updateRelation' => ['crm.{entity}.edit'],
+        'updateTimelineNote' => ['crm.{entity}.edit'],
+    ];
 
     private const PROFILE_SCHEMA = <<<'JSON'
         {
@@ -75,7 +97,10 @@ final class CrmCoreOpenApiContractTest extends TestCase
                       {"type": "object", "required": ["permissions", "transaction_level"],
                         "properties": {
                           "permissions": {"type": "array", "minItems": 1, "uniqueItems": true,
-                            "items": {"type": "string", "pattern": "^(sales|tasks|projects|workflows|smart_process|core)\\."}},
+                            "items": {"type": "string", "oneOf": [
+                              {"pattern": "^(sales|tasks|projects|workflows|smart_process|core)\\."},
+                              {"enum": ["crm.{entity}.view", "crm.{entity}.edit", "crm.conversation.edit"]}
+                            ]}},
                           "transaction_level": {"const": 0}
                         }},
                       {"const": {"admission": "opaque_unsubscribe_token"}}
@@ -110,20 +135,31 @@ final class CrmCoreOpenApiContractTest extends TestCase
         self::assertReferencesResolve($document, $document);
 
         $ids = [];
+        $crmPermissions = [];
         foreach (self::operations($document) as [$method, $path, $operation]) {
             $id = $operation['operationId'];
             self::assertArrayNotHasKey($id, $ids);
             $ids[$id] = true;
+            $guard = $operation['x-azguard'];
+            foreach ($guard['permissions'] ?? [] as $permission) {
+                if (str_starts_with($permission, 'crm.')) {
+                    self::assertSame(0, $guard['transaction_level'], $id);
+                    $crmPermissions[$id] = $guard['permissions'];
+                }
+            }
             if ($method === 'get' || str_ends_with($path, '/duplicates') || str_ends_with($path, '/unsubscribe/{token}')) {
                 continue;
             }
 
             self::assertContains(['$ref' => '#/components/parameters/IdempotencyKey'], $operation['parameters'], $id);
         }
+        ksort($crmPermissions, SORT_STRING);
+        self::assertSame($surface === 'crm' ? self::CRM_PERMISSIONS : [], $crmPermissions);
     }
 
     public function testWireInventoryAndEventFamiliesAreNonemptyAndCanonical(): void
     {
+        self::assertTrue(class_exists(DomainProblem::class));
         $wire = json_decode(file_get_contents(self::ROOT.'/contracts/crm/wire-operations.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('crm', $wire['cell']);
         self::assertSame(0, $wire['entry_transaction_level']);
@@ -168,7 +204,12 @@ final class CrmCoreOpenApiContractTest extends TestCase
     public function testPublishedRestOperationsMatchRegisteredTenantRoutes(): void
     {
         $app = require self::ROOT.'/apps/crm/bootstrap/app.php';
-        $app->make(Kernel::class)->bootstrap();
+        try {
+            $app->make(Kernel::class)->bootstrap();
+        } finally {
+            restore_error_handler();
+            restore_exception_handler();
+        }
         $routes = $app->make(Router::class)->getRoutes();
         $unmatched = [];
         foreach (self::SURFACES as $surface) {
@@ -194,8 +235,7 @@ final class CrmCoreOpenApiContractTest extends TestCase
     {
         $output = sys_get_temp_dir().'/p49-contracts-'.bin2hex(random_bytes(16));
         try {
-            $extract = new Process([PHP_BINARY, 'tools/bin/extract-contracts-baseline', '--out='.$output], self::ROOT);
-            $extract->mustRun();
+            FeatureContractsBaseline::extract($output);
             $published = is_dir($output.'/contracts') ? $output.'/contracts' : $output;
             $previous = glob($published.'/api/v1/crm/*.openapi.yaml');
             self::assertNotEmpty($previous, 'The approved baseline must contain published CRM OpenAPI contracts.');

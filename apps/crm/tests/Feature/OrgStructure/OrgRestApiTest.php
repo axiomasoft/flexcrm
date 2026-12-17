@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use DateTimeImmutable;
-use FlexChassis\Outbox\Database\Migrations\IntegrationSchemaInstaller;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\PostgresIdentity;
@@ -16,6 +15,8 @@ use FlexChassis\Testing\TestRunJournal;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
@@ -44,14 +45,20 @@ use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Yaml\Yaml;
 use Tenant\Contracts\Runtime\TenantRuntime;
+use Tenant\Data\Context\ExtensionRef;
 use Tenant\Data\Context\Purpose;
 use Tenant\Data\Context\Selection;
+use Tenant\Data\Verification\BindingExpectation;
 use Tenant\Laravel\Http\ContextRequestBoundary;
+use Throwable;
 
 require_once dirname(__DIR__).'/Tenancy/SafeTenantRuntimeL1L2Test.php';
 require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
-require_once dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
 require_once dirname(__DIR__, 5).'/modules/crm/Organization/src/Infrastructure/OrgStructureServiceProvider.php';
+require_once dirname(__DIR__, 5).'/modules/central/Provisioning/src/Domain/ClusterRoleCatalog.php';
+require_once dirname(__DIR__, 5).'/modules/central/Provisioning/src/Infrastructure/Postgres/PostgresRoleProvisioner.php';
+require_once dirname(__DIR__, 5).'/modules/central/Provisioning/src/Infrastructure/Postgres/PostgresSchemaPrivilegeBootstrapper.php';
+require_once dirname(__DIR__, 5).'/modules/central/Provisioning/src/Infrastructure/Postgres/PostgresDefinerBootstrapper.php';
 require_once dirname(__DIR__, 5).'/modules/central/Provisioning/src/Infrastructure/Postgres/ClusterRoleBootstrapper.php';
 require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Application/Snapshot/SignedSnapshot.php';
 require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Application/Snapshot/SnapshotPolicy.php';
@@ -60,6 +67,8 @@ require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Infrastructu
 /** Boots real routes and tenant transactions. Only admission and the outbound Wire transport are test boundaries. */
 abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
 {
+    protected const string RESOURCE = 'account:'.self::ACCOUNT;
+
     protected Application $app;
     protected Connection $admin;
     protected string $member;
@@ -82,6 +91,16 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        try {
+            $this->prepareDatabase();
+        } catch (Throwable $error) {
+            $this->releaseFixtures();
+            throw $error;
+        }
+    }
+
+    private function prepareDatabase(): void
+    {
         $guard = TestGuardConfig::forPrefix('flexcrm');
         $this->host = self::liveValue('TEST_PGHOST');
         $guard->assertEnvironmentAndHost($this->host);
@@ -92,8 +111,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
             $this->adminUser, $this->adminPassword))->catalog();
         $this->provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
         $this->database = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$guard->runId();
-        $template = $this->migratedTemplate();
-        $this->createDatabase($this->database, $template ?? 'template0');
+        $this->createDatabase($this->database, $this->migratedTemplate());
         $admin = $this->pdo($this->database, $this->adminUser, $this->adminPassword);
         self::assertSame(19, intdiv((int) $admin->query('SHOW server_version_num')->fetchColumn(), 10000));
         $passwords = [];
@@ -104,14 +122,28 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $admin->exec('GRANT org_tree_reader TO CURRENT_USER WITH ADMIN OPTION');
         $admin->exec('GRANT CONNECT ON DATABASE "'.$this->database.'" TO crm_core_runtime');
         $route = ['host' => $this->host, 'port' => $this->port, 'database' => $this->database];
-        if ($template !== null) {
-            $marker = $admin->query('SELECT resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton')->fetch(PDO::FETCH_OBJ);
-            self::assertIsObject($marker);
-            self::assertMatchesRegularExpression('/^account:([0-9a-f-]{36})$/D', $marker->resource_ref);
-            $this->bindingMarker = $marker;
-            $this->accountId = substr($marker->resource_ref, strlen('account:'));
-            $route += (array) $marker;
-        }
+        $marker = $this->runtimePdo()->query(<<<'SQL'
+            SELECT resource_ref, incarnation, recovery_generation, account_id,
+                   current_user AS active_role, session_user AS login, pg_catalog.current_database() AS database
+              FROM public.tenant_binding
+             WHERE singleton AND protocol='tenant.binding/1' AND owner_id='tenant-postgres'
+               AND plane_kind='tenant_data' AND resource_ref='account:' || account_id::text
+            SQL)->fetch(PDO::FETCH_OBJ);
+        self::assertIsObject($marker);
+        self::assertSame($this->database, $marker->database);
+        self::assertSame('crm_core_runtime', $marker->login);
+        self::assertSame($marker->login, $marker->active_role);
+        self::assertSame(self::ACCOUNT, $marker->account_id);
+        self::assertSame(self::RESOURCE, $marker->resource_ref);
+        self::assertSame(self::INCARNATION, $marker->incarnation);
+        self::assertSame(self::GENERATION, $marker->recovery_generation);
+        self::assertSame(self::liveValue('FLEXCRM_DB_ACCOUNT_BINDING_REF'), $marker->resource_ref);
+        self::assertSame(self::liveValue('FLEXCRM_DB_ACCOUNT_INCARNATION'), $marker->incarnation);
+        self::assertSame(self::liveValue('FLEXCRM_DB_ACCOUNT_RECOVERY_GENERATION'), $marker->recovery_generation);
+        $this->bindingMarker = $marker;
+        $this->accountId = $marker->account_id;
+        $route += ['resource_ref' => $marker->resource_ref, 'incarnation' => $marker->incarnation,
+            'recovery_generation' => $marker->recovery_generation];
         $this->app = $this->bootRuntime(
             static fn (array $route): PDO => new PostgresConnector()->connect($route),
             routeOverrides: $route,
@@ -121,29 +153,29 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
             'driver' => 'pgsql', 'host' => $this->host, 'port' => $this->port, 'database' => $this->database,
             'username' => $this->adminUser, 'password' => $this->adminPassword, 'url' => null, 'sslmode' => 'prefer',
         ];
-        $fixtureConnection = $template === null ? 'tenant_direct' : 'task_fixture_admin';
         $this->app['config']->set([
             'app.key' => 'base64:'.base64_encode(str_repeat('p', 32)),
-            'database.connections.'.$fixtureConnection => $base,
+            'database.connections.task_fixture_admin' => $base,
             'database.connections.tenant_bootstrap_admin' => $base,
         ]);
         if (!$this->app->getProvider(OrgStructureServiceProvider::class)) {
             $this->app->register(OrgStructureServiceProvider::class);
         }
-        $this->admin = $this->app['db']->connection($fixtureConnection);
-        if ($template === null) {
-            $migrator = $this->app->make('migrator');
-            $migrator->setConnection('tenant_direct');
-            $migrator->getRepository()->createRepository();
-            $migrator->run([$this->app->databasePath('migrations')]);
-            (new IntegrationSchemaInstaller())->install($this->admin, ownerRole: 'crm_core_owner',
-                executeRoles: ['crm_core_runtime'], workerRoles: ['crm_core_worker'], daysBefore: 0, daysAhead: 0);
-        }
+        $this->admin = $this->app['db']->connection('task_fixture_admin');
         $this->prepareEntitlementSnapshot();
         $this->seed();
     }
 
     protected function tearDown(): void
+    {
+        try {
+            $this->releaseFixtures();
+        } finally {
+            parent::tearDown();
+        }
+    }
+
+    private function releaseFixtures(): void
     {
         try {
             if (isset($this->app)) {
@@ -159,7 +191,6 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
                 unlink($this->entitlementKeys.'/keys.json');
                 rmdir($this->entitlementKeys);
             }
-            parent::tearDown();
         }
     }
 
@@ -195,9 +226,14 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         sodium_memzero($pair);
     }
 
-    protected function migratedTemplate(): ?string
+    protected function migratedTemplate(): string
     {
-        return null;
+        return 'flexcrm_test_'.TestGuardConfig::forPrefix('flexcrm')->runId().'_tpl_v1';
+    }
+
+    protected function selection(?ExtensionRef $scope = null, ?BindingExpectation $binding = null): Selection
+    {
+        return parent::selection($scope, $binding ?? new BindingExpectation($this->bindingMarker->resource_ref, $this->bindingMarker->incarnation, '1'));
     }
 
     private function createDatabase(string $database, string $template = 'template0'): void
@@ -246,9 +282,6 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         sort($this->departments);
         $this->admin->transaction(function (): void {
             $db = $this->admin;
-            $db->table('public.tenant_binding')->update([
-                'resource_ref' => self::RESOURCE, 'incarnation' => self::INCARNATION, 'recovery_generation' => self::GENERATION,
-            ]);
             $root = OrgIdentifier::companyLabel(self::COMPANY);
             $foreign = OrgIdentifier::companyLabel($this->foreignCompany);
             $db->table('org.org_companies')->insert([
@@ -297,7 +330,7 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
 
     protected function insertAccessRole(string $id, string $slug, array $permissions): void
     {
-        $account = $this->migratedTemplate() === null ? [] : ['account_id' => $this->accountId];
+        $account = ['account_id' => $this->accountId];
         $this->admin->table('access.acc_roles')->insert($account + [
             'id' => $id, 'company_id' => $this->activeCompany, 'code' => $slug, 'name' => $slug, 'scope_ceiling' => 'holding_all',
         ]);
@@ -322,14 +355,11 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
         $this->admin->table('access.acc_user_role_assignments')->insert([
             'id' => $assignment, 'principal_type' => 'user', 'principal_id' => $actor, 'role_id' => $role, 'company_id' => $this->activeCompany,
         ]);
-        $accountSession = [];
-        if ($this->migratedTemplate() !== null) {
-            $this->admin->table('access.acc_role_assignments')->insert([
-                'account_id' => $this->accountId, 'id' => $assignment, 'user_id' => $actor, 'role_id' => $role,
-                'scope_kind' => 'company', 'scope_company_id' => $this->activeCompany,
-            ]);
-            $accountSession = ['account_id' => $this->accountId, 'session_id' => $session, 'active_assignment_id' => $assignment];
-        }
+        $this->admin->table('access.acc_role_assignments')->insert([
+            'account_id' => $this->accountId, 'id' => $assignment, 'user_id' => $actor, 'role_id' => $role,
+            'scope_kind' => 'company', 'scope_company_id' => $this->activeCompany,
+        ]);
+        $accountSession = ['account_id' => $this->accountId, 'session_id' => $session, 'active_assignment_id' => $assignment];
         $this->admin->table('access.acc_active_role_sessions')->insert($accountSession + [
             'id' => $session, 'session_key' => $key, 'channel' => 'web_session', 'principal_type' => 'user',
             'principal_id' => $actor, 'company_id' => $this->activeCompany, 'active_role_id' => $role,
@@ -390,29 +420,48 @@ abstract class OrgHttpPostgresTestCase extends RuntimeTestCase
     protected function controlPlane(callable $reply): WireProtocol
     {
         $fixture = new WireFixture();
-        $tenant = $fixture->protocol();
-        $authority = $fixture->protocol('central');
+        $protocol = static fn (string $cell): WireProtocol => new WireProtocol(
+            new WireHeaderConfig(
+                'FlexCrm', $cell, ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central',
+                signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
+            ),
+            $fixture,
+            nonceStore: new InMemoryRingNonceStore(),
+        );
+        $tenant = $protocol('crm');
+        $authority = $protocol('central');
         $db = $this->app['db'];
-        $transport = new class($authority, $db, $reply(...), $this->entitlementSnapshot) implements WireTransportInterface {
+        $transport = new class($authority, $db, $reply(...), $this->entitlementSnapshot, $this->accountId) implements WireTransportInterface {
             public function __construct(private WireProtocol $authority, private \Illuminate\Database\DatabaseManager $db,
-                private \Closure $reply, private SignedSnapshot $snapshot) {}
+                private \Closure $reply, private SignedSnapshot $snapshot, private string $accountId) {}
 
             public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
             {
                 foreach ($this->db->getConnections() as $connection) {
                     \PHPUnit\Framework\Assert::assertSame(0, $connection->transactionLevel(), 'Wire transport entered with an open transaction');
                 }
-                $slug = basename($request->path);
-                if ($slug === 'snapshot') {
+                if ($request->method === 'GET' && $request->path === '/internal/v1/entitlements/'.$this->accountId.'/snapshot') {
                     $call = $this->authority->verifyRequest($request,
                         new WireOperation('cp.entitlements.get_signed_snapshot', 'GET', $request->path, false, accountLevel: true));
                     $data = json_decode($this->snapshot->envelope(new JcsCanonicalizer()), false, flags: JSON_THROW_ON_ERROR);
 
                     return $this->authority->response($call, WireResult::applied($data, revision: $data->policy_epoch));
                 }
+                $operation = match ($request->method.' '.$request->path) {
+                    'POST /internal/v1/identity/issue-invitation' => 'cp.identity.issue_invitation',
+                    'POST /internal/v1/identity/revoke-membership' => 'cp.identity.revoke_membership',
+                    'POST /internal/v1/identity/list-tokens' => 'cp.identity.list_tokens',
+                    'POST /internal/v1/identity/issue-token' => 'cp.identity.issue_token',
+                    'POST /internal/v1/identity/revoke-token' => 'cp.identity.revoke_token',
+                    'POST /internal/v1/quotas/acquire-capacity' => 'cp.quotas.acquire_capacity',
+                    'POST /internal/v1/quotas/acquire-seat' => 'cp.quotas.acquire_seat',
+                    'POST /internal/v1/quotas/release-capacity' => 'cp.quotas.release_capacity',
+                    'POST /internal/v1/quotas/release-seat' => 'cp.quotas.release_seat',
+                    default => throw new \InvalidArgumentException('Unknown control plane wire route.'),
+                };
                 $call = $this->authority->verifyRequest($request,
-                    new WireOperation('test.'.$slug, 'POST', $request->path, $slug !== 'list-tokens', accountLevel: true));
-                $result = ($this->reply)($slug, $call);
+                    new WireOperation($operation, 'POST', $request->path, $operation !== 'cp.identity.list_tokens', accountLevel: true));
+                $result = ($this->reply)(basename($request->path), $call);
                 if ($result instanceof WireResponse) {
                     return $result;
                 }

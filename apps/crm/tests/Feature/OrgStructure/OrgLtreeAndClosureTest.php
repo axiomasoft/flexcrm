@@ -393,7 +393,10 @@ final class OrgLtreeAndClosureTest extends TestCase
                 );
             });
 
-            $oldEpoch = $companyRepo->currentOrgEpoch();
+            $readEpoch = fn (): int => $this->inRuntimeTx(
+                $db, $accountId, $rootId, 'holding_all', $actorId, $roleId, $companyRepo->currentOrgEpoch(...),
+            );
+            $oldEpoch = $readEpoch();
             foreach (['scoped', 'holding_subtree'] as $mode) {
                 $limited = new OrgActorContext($accountId, $gcAlpha->id, $mode, $actorId, $roleId);
                 try {
@@ -405,7 +408,7 @@ final class OrgLtreeAndClosureTest extends TestCase
                 } catch (QueryException $error) {
                     self::assertSame('42501', (string) $error->getCode());
                 }
-                self::assertSame($oldEpoch, $companyRepo->currentOrgEpoch());
+                self::assertSame($oldEpoch, $readEpoch());
                 $checkPath = $dbaPdo->prepare('SELECT path::text FROM org.org_companies WHERE id = ?');
                 $checkPath->execute([$gcAlpha->id]);
                 self::assertSame($gcAlpha->path, $checkPath->fetchColumn());
@@ -436,7 +439,7 @@ final class OrgLtreeAndClosureTest extends TestCase
                 return compact('d1', 'd2', 'd11', 'd12', 'd21', 'd111', 'd112', 'd121');
             });
 
-            $epochBeforeMove = $companyRepo->currentOrgEpoch();
+            $epochBeforeMove = $readEpoch();
 
             // Move d11 (with children d111, d112) under d2 -> verifies ltree path rewrite, closure rows, and org_epoch++
             $moveResult = $this->inRuntimeTx($db, $accountId, $gcAlpha->id, 'holding_all', $actorId, $roleId, function () use ($deptSvc, $ctx, $gcAlpha, $depts): \FlexCrm\Modules\Organization\Contracts\Data\TreeMoveResult {
@@ -601,7 +604,7 @@ final class OrgLtreeAndClosureTest extends TestCase
 
         $catalog = (new PostgresAdmin($host, $port, $maintDb, $dbaUser, $dbaPass))->catalog();
         $provisioner = new GuardedPostgresProvisioner($guard, $catalog, new TestRunJournal($guard));
-        $dbName = "flexcrm_test_{$runId}_p26_ltree";
+        $dbName = 'acc_'.bin2hex(random_bytes(8)).'_sim_'.$runId;
 
         $connect = static function (?string $role = null) use ($host, $port, $dbName, $dbaUser, $dbaPass): PDO {
             $user = $role ?? $dbaUser;
@@ -617,7 +620,7 @@ final class OrgLtreeAndClosureTest extends TestCase
             return $pdo;
         };
 
-        $provisioner->create($dbName, 'template0');
+        $provisioner->create($dbName, 'flexcrm_test_'.$runId.'_tpl_v1');
         $app = null;
         try {
             $dbaPdo = $connect(null);
@@ -632,7 +635,12 @@ final class OrgLtreeAndClosureTest extends TestCase
 
             $cell = dirname(__DIR__, 3);
             $app = require $cell.'/bootstrap/app.php';
-            $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            try {
+                $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            } finally {
+                restore_error_handler();
+                restore_exception_handler();
+            }
             $config = $app->make('config');
             $baseConn = [
                 'driver' => 'pgsql', 'url' => null, 'host' => $host, 'port' => $port, 'database' => $dbName,
@@ -644,27 +652,32 @@ final class OrgLtreeAndClosureTest extends TestCase
             $config->set('database.connections.tenant_direct', array_replace($baseConn, ['username' => 'crm_core_migrator', 'password' => $passwords['crm_core_migrator']]));
             $config->set('database.connections.pgsql', array_replace($baseConn, ['username' => 'crm_core_worker', 'password' => $passwords['crm_core_worker']]));
 
-            $migrator = $app->make('migrator');
-            $migrator->setConnection('tenant_direct');
-            $migrator->getRepository()->createRepository();
-            $migrator->run([$cell.'/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php']);
+            self::assertSame(1, (int) $dbaPdo->query(
+                "SELECT count(*) FROM meta.schema_migrations WHERE migration_id = 'crm:2026_01_01_000002_create_tenant_org_and_rls_helpers'",
+            )->fetchColumn());
 
             $owners = $dbaPdo->query(<<<'SQL'
-                SELECT p.proowner::regrole::text
+                SELECT p.oid::regprocedure::text AS signature, p.proowner::regrole::text
                   FROM pg_catalog.pg_proc p
                   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
                  WHERE n.nspname = 'org' AND p.prosecdef
-                SQL)->fetchAll(PDO::FETCH_COLUMN);
-            self::assertSame(array_fill(0, 4, 'org_tree_reader'), $owners);
+                 ORDER BY p.oid::regprocedure::text COLLATE "C"
+                SQL)->fetchAll(PDO::FETCH_KEY_PAIR);
+            self::assertSame([
+                'org.exchange_quota_seats_v1(uuid,uuid)' => 'crm_core_owner',
+                'org.finalize_invitation_seat_v1(uuid,uuid,uuid,text,text,text,text,bigint)' => 'crm_core_owner',
+                'org.reconcile_seats_v1(numeric)' => 'crm_core_owner',
+                'org.remove_member_v1(uuid,uuid)' => 'crm_core_owner',
+                'org.resolve_visible_companies(uuid,uuid,text)' => 'org_tree_reader',
+                'org.trg_org_departments_closure_insert_fn()' => 'org_tree_reader',
+                'org.trg_org_departments_closure_reparent_fn()' => 'org_tree_reader',
+                'org.trg_org_tree_bump_epoch()' => 'org_tree_reader',
+            ], $owners);
 
-            $installer = require dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
             $adminConn = $app->make('db')->connection('tenant_bootstrap_admin');
-            $adminConn->transaction(static function (Connection $tx) use ($installer): void {
-                $tx->unprepared('SET LOCAL ROLE crm_core_owner');
-                $installer->install($tx, ownerRole: 'crm_core_owner',
-                    roleToCellMap: ['crm_core_runtime' => 'crm', 'crm_core_worker' => 'crm'],
-                    executeRoles: ['crm_core_runtime', 'crm_core_worker'], workerRoles: ['crm_core_worker']);
-            });
+            self::assertSame('feed_owner', $dbaPdo->query(
+                "SELECT relowner::regrole::text FROM pg_catalog.pg_class WHERE oid = 'integration.events'::regclass",
+            )->fetchColumn());
 
             $runtimeDb = $app->make('db')->connection('pgsql');
             $test($runtimeDb, $dbaPdo, $connect, $adminConn);

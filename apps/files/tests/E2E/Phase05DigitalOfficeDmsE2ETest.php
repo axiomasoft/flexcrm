@@ -77,8 +77,8 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
         $upload = $this->stageAndAppend($content, 'p57-'.Str::uuid7().'.txt');
         $key = 'p57:'.Str::uuid7();
         $first = $this->complete($upload, $key);
-        $receipt = self::json($first, 200);
-        self::assertSame($receipt, self::json($this->complete($upload, $key), 200));
+        $receipt = self::decodeFilesResponse($first, 200);
+        self::assertSame($receipt, self::decodeFilesResponse($this->complete($upload, $key), 200));
         $id = self::uuid($receipt['node_id'] ?? null);
         self::uuid($receipt['revision_id'] ?? null);
 
@@ -103,7 +103,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
         $id = $this->stageAndAppend($eicar, 'p57-'.Str::uuid7().'.txt');
         $failure = $this->complete($id, 'p57-eicar:'.Str::uuid7());
         self::assertStringStartsWith('application/problem+json', $failure->getHeaderLine('Content-Type'));
-        self::assertSame('malware_detected', self::json($failure, 422)['error_code'] ?? null);
+        self::assertSame('malware_detected', self::decodeFilesResponse($failure, 422)['error_code'] ?? null);
     }
 
     public function testRuntimeAndWorkerConnectionsCannotBypassRls(): void
@@ -145,11 +145,11 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
         $node = self::uuid(self::setting('FILES_E2E_HOLD_FILE_ID'));
         $trashed = self::uuid(self::setting('FILES_E2E_HOLD_TRASHED_ID'));
         $revision = self::uuid(self::setting('FILES_E2E_HOLD_OLD_REVISION_ID'));
-        $driveInfo = self::json($this->callFiles('GET', "/api/v1/drives/{$drive}"), 200);
+        $driveInfo = self::decodeFilesResponse($this->callFiles('GET', "/api/v1/drives/{$drive}"), 200);
         $nodeInfo = $this->callFiles('GET', "/api/v1/files/nodes/files/{$node}");
         self::assertSame(200, $nodeInfo->getStatusCode());
 
-        $created = self::json($this->callFiles('POST', '/api/v1/legal-holds', [
+        $created = self::decodeFilesResponse($this->callFiles('POST', '/api/v1/legal-holds', [
             'drive_id' => $drive, 'target_type' => 'drive', 'target_id' => $drive,
             'basis_code' => 'fz402_art29',
             'hold_until' => now()->addYears(6)->startOfYear()->format(DATE_ATOM),
@@ -170,7 +170,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
                 'Idempotency-Key' => 'p57-hold:'.Str::uuid7(),
                 'If-Match' => $etag,
             ]);
-            self::assertSame('legal_hold_active', self::json($result, 423)['error_code'] ?? null);
+            self::assertSame('legal_hold_active', self::decodeFilesResponse($result, 423)['error_code'] ?? null);
         }
     }
 
@@ -179,19 +179,19 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
         $sheet = self::uuid(self::setting('FILES_E2E_SHEET_ID'));
         $query = http_build_query(['sheet_id' => self::setting('FILES_E2E_SHEET_TAB'), 'range' => 'A1:B2']);
         $route = "/api/v1/sheets/{$sheet}/projection?{$query}";
-        $visible = self::json($this->callFiles('GET', $route), 200);
+        $visible = self::decodeFilesResponse($this->callFiles('GET', $route), 200);
         self::assertNotEmpty($visible['data']['ranges'] ?? []);
         $hidden = $this->callFiles('GET', $route, token: 'FILES_E2E_OTHER_COMPANY_TOKEN');
         self::assertContains($hidden->getStatusCode(), [403, 404]);
-        self::assertArrayNotHasKey('data', self::json($hidden, $hidden->getStatusCode()));
+        self::assertArrayNotHasKey('data', self::decodeFilesResponse($hidden, $hidden->getStatusCode()));
     }
 
     public function testActiveRoleSwitchClosesBothLiveRoomsAndFencesAnOldAppend(): void
     {
         $node = self::uuid(self::setting('FILES_E2E_SWITCH_DOC_ID'));
         $sheet = self::uuid(self::setting('FILES_E2E_SWITCH_SHEET_ID'));
-        $doc = self::json($this->callFiles('POST', "/api/v1/docs/{$node}/collab-token", token: 'FILES_E2E_SWITCH_TOKEN'), 201);
-        $workbook = self::json($this->callFiles('POST', "/api/v1/sheets/{$sheet}/collab-token", token: 'FILES_E2E_SWITCH_TOKEN'), 201)['data'];
+        $doc = self::decodeFilesResponse($this->callFiles('POST', "/api/v1/docs/{$node}/collab-token", token: 'FILES_E2E_SWITCH_TOKEN'), 201);
+        $workbook = self::decodeFilesResponse($this->callFiles('POST', "/api/v1/sheets/{$sheet}/collab-token", token: 'FILES_E2E_SWITCH_TOKEN'), 201)['data'];
         $probe = new FilesRealtimeCloseProbe($doc, $workbook, dirname(__DIR__, 4));
         try {
             self::assertTrue($probe->awaitAdmission(), 'Both live rooms must be admitted before role switch.');
@@ -206,7 +206,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
                 ],
                 'json' => ['company_id' => self::uuid(self::setting('FILES_E2E_COMPANY_ID')), 'role_id' => $role],
             ]);
-            $switched = self::json($switch, 200);
+            $switched = self::decodeFilesResponse($switch, 200);
             self::assertSame($role, $switched['active_role_id']);
             self::assertSame('accountant', $switched['role_code']);
             self::assertTrue($probe->closedWithinFiveSeconds(), 'Both rooms must close with code 4403 after the role switch.');
@@ -225,7 +225,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
             ],
             'body' => $body,
         ]);
-        self::assertSame('STALE_PERMISSION_VERSION', self::json($stale, 409)['code'] ?? null);
+        self::assertSame('STALE_PERMISSION_VERSION', self::decodeFilesResponse($stale, 409)['code'] ?? null);
     }
 
     public static function paidRoutes(): iterable
@@ -243,7 +243,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
         // Keep the paid and solo fixture inputs identical to distinguish tariff denial from validation.
         $body = $resource === 'FILES_E2E_SOLO_TEMPLATE_ID' ? $this->renderRequest('FILES_E2E_TYPIST_SNAPSHOT', 'FILES_E2E_SOLO_') : [];
         $result = $this->callFiles('POST', $route, $body, 'FILES_E2E_SOLO_SUPERADMIN_TOKEN');
-        self::assertSame('tariff_feature_disabled', self::json($result, 403)['error_code'] ?? null);
+        self::assertSame('tariff_feature_disabled', self::decodeFilesResponse($result, 403)['error_code'] ?? null);
     }
 
     public static function renderers(): iterable
@@ -256,12 +256,12 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
     public function testWorkerRendersAndPersistsAPdfA2bRevision(string $template, string $snapshot): void
     {
         $template = self::uuid(self::setting($template));
-        $accepted = self::json($this->callFiles('POST', "/api/v1/templates/{$template}/render", $this->renderRequest($snapshot)), 202);
+        $accepted = self::decodeFilesResponse($this->callFiles('POST', "/api/v1/templates/{$template}/render", $this->renderRequest($snapshot)), 202);
         $job = self::uuid($accepted['render_job_id'] ?? null);
         $deadline = hrtime(true) + 90_000_000_000;
 
         do {
-            $receipt = self::json($this->callFiles('GET', "/api/v1/templates/jobs/{$job}"), 200);
+            $receipt = self::decodeFilesResponse($this->callFiles('GET', "/api/v1/templates/jobs/{$job}"), 200);
             $state = $receipt['status'] ?? null;
             self::assertContains($state, ['queued', 'rendering', 'completed'], 'Render job failed.');
             if ($state === 'completed') {
@@ -348,7 +348,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
 
     private function issueGrant(string $node): string
     {
-        $grant = self::json($this->callFiles('GET', "/api/v1/files/{$node}/stream?ttl=30"), 200)['stream_grant'] ?? null;
+        $grant = self::decodeFilesResponse($this->callFiles('GET', "/api/v1/files/{$node}/stream?ttl=30"), 200)['stream_grant'] ?? null;
         self::assertIsString($grant);
         self::assertNotSame('', $grant);
 
@@ -370,7 +370,7 @@ final class Phase05DigitalOfficeDmsE2ETest extends ServiceComponentTestCase
         return $this->files->request($method, $route, $options);
     }
 
-    private static function json(ResponseInterface $response, int $status): array
+    private static function decodeFilesResponse(ResponseInterface $response, int $status): array
     {
         self::assertSame($status, $response->getStatusCode());
         $data = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
