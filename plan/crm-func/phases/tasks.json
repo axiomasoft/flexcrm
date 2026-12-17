@@ -1326,13 +1326,116 @@
     "steps": 3
   },
   {
+    "id": "F1.25",
+    "title": "Подключить подписанное принятие приглашения",
+    "phase": 1,
+    "after": [
+      "F1.11",
+      "F1.3"
+    ],
+    "source": [
+      "A3"
+    ],
+    "file": "phases/phase-01-foundation/F1.25.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Контур Central Identity",
+    "baseline": "Штатный Identity endpoint требует не зарегистрированный в приложении TenantInvitationAcceptor. CRM уже владеет локальным принятием.",
+    "migrationSources": [
+      "apps/central/database/migrations/2026_01_01_000003_add_global_identity_auth_state.php"
+    ],
+    "ddl": [
+      "identity.cp_identities_invitations.issuer_context"
+    ],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "apps/central/app/Providers/WireServiceProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/config/auth_idp.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Identity/src/Infrastructure/IdentityWireEndpoint.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Identity/src/Application/Actions/AcceptInvitationAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/central/Identity/src/Contracts/RequiresInvitationIssuerContext.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/central/app/Providers/CrmTenantInvitationAcceptor.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/central/database/migrations/2026_12_18_000001_add_identity_invitation_issuer_context.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/OrgStructureBindings.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Presentation/Wire/OrgInternalWireController.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Application/Actions/AcceptInvitationAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Application/Ports/OrgInvitationRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/Repositories/PgInvitationRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ControlPlaneDdlAndS3AnchorTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/central/tests/Feature/GlobalIdentity/InvitationAcceptanceWireTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/OrgStructure/InvitationWireAdmissionTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "examples/contracts/interapp.json",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": [
+      [],
+      [],
+      []
+    ],
+    "steps": 3
+  },
+  {
     "id": "F1.10",
     "title": "Пригласить сотрудника и завершить доступ в компании",
     "phase": 1,
     "after": [
       "F1.4",
       "F1.11",
-      "F1.12"
+      "F1.12",
+      "F1.25"
     ],
     "source": [
       "A3"
