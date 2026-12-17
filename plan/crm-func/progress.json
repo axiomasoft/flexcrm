@@ -333,6 +333,9 @@
     "state": "active",
     "base": "1e394fd12d7b47069fbaa42df92ce0355bd1a8d9",
     "branch": "crm-func/F1.12",
-    "note": "Astra xhigh. Карточка разделена на код CRM и Files, четыре серверных теста Central/Messenger/Feed/AI и браузер в трёх деревьях принятой базы 1e394fd12d7b47069fbaa42df92ce0355bd1a8d9. Контракт и адресные команды в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.12/handoff.md. Один кандидат и один раунд ревью."
+    "note": "Заморожены 25 путей core, четыре серверных теста и браузер в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.12. Подтверждены signed Files 200, CRM list/point на PG19, независимые runtime контуры, PHP 8.5 owner-SPI и 200-node ACL. Единственный раунд review на собранном кандидате.",
+    "review_group": [
+      "F1.12"
+    ]
   }
 }
