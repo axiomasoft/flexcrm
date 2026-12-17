@@ -193,7 +193,10 @@
     "state": "active",
     "base": "fa3afdecc09657b005b4bf56a6d75a1bfd1cfd4c",
     "branch": "crm-func/F1.19",
-    "note": "Принята F1.20 на 573227f2. Повторить адресный ABI/PG19, guard исторических цепочек, сравнение прежних ошибок AiMetering и передать точные условия допуска в F1.14."
+    "note": "Принята F1.20 на 573227f2. Повторить адресный ABI/PG19, guard исторических цепочек, сравнение прежних ошибок AiMetering и передать точные условия допуска в F1.14.",
+    "review_group": [
+      "F1.19"
+    ]
   },
   "F1.20": {
     "state": "accepted",
@@ -211,6 +214,9 @@
     "state": "active",
     "base": "44c667568007972e2e7b590ec3e8d9754610aab1",
     "branch": "crm-func/F1.9",
-    "note": "После принятой F1.2, адресно cellTransport, поздний switch и маршрутизация 404 без fallback. Приёмка §6 на точном SHA local/product. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.9."
+    "note": "Одно ревью выявило закрытие канала при смене роли, отмену logout и несогласованную гидратацию после switchAccount. Astra согласовал минимальные исправления и адресные проверки реального API. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.9/review.md.",
+    "review_group": [
+      "F1.9"
+    ]
   }
 }

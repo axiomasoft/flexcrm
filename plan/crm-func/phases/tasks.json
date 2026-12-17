@@ -1210,6 +1210,10 @@
       {
         "mode": "EDIT",
         "path": "frontend/tests/unit/queryScope.spec.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/composables/useWorkspaceChanges.ts"
       }
     ],
     "repo": "flexcrm",
