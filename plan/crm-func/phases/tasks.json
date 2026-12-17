@@ -529,6 +529,10 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Access/src/Infrastructure/AzGuard/FlexCrmAccessContext.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Catalog/AccessControlPermissionContributor.php"
       }
     ],
     "repo": "flexcrm",
@@ -1415,6 +1419,10 @@
       {
         "mode": "CREATE",
         "path": "apps/crm/tests/Feature/OrgStructure/InvitationWireAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/central/wire/identity.schema.json"
       }
     ],
     "repo": "flexcrm",
