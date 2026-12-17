@@ -345,7 +345,10 @@
     "state": "active",
     "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
     "branch": "crm-func/F1.7",
-    "note": "Опубликованные SHA и деревья подготовлены в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.7/. Проверенные npm архивы трёх пакетов доступны вне Git. Один адресный developer pass, затем отдельная приёмка точного SHA. Приоритет цепочек F2.1, F5.8, F3.5."
+    "note": "Опубликованные SHA и деревья подготовлены в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.7/. Проверенные npm архивы трёх пакетов доступны вне Git. Один адресный developer pass, затем отдельная приёмка точного SHA. Приоритет цепочек F2.1, F5.8, F3.5.",
+    "review_group": [
+      "F1.7"
+    ]
   },
   "F1.10": {
     "state": "active",
