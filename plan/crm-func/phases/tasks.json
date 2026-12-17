@@ -1910,6 +1910,53 @@
     "steps": 3
   },
   {
+    "id": "F1.22",
+    "title": "Дать runtime узкую блокировку привязки Tariffler",
+    "phase": 1,
+    "after": [
+      "F1.20"
+    ],
+    "source": [
+      "A1"
+    ],
+    "file": "phases/phase-01-foundation/F1.22.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "high"
+    },
+    "owner": "Central Entitlements",
+    "baseline": "Фактическая роль cp_runtime получает SQLSTATE 42501 на trf_pool_bindings FOR NO KEY UPDATE при штатном reserve.",
+    "migrationSources": [
+      "apps/central/database/migrations/2026_12_17_000001_expand_entitlements_tariffler_funding_contract.php"
+    ],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "CREATE",
+        "path": "apps/central/database/migrations/2026_12_17_000002_allow_tariffler_binding_runtime_lock.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/central/tests/Feature/Entitlements/TarifflerBindingLockPrivilegeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/ControlPlaneDdlAndS3AnchorTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S06-acceptance.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
+    "steps": 3
+  },
+  {
     "id": "F1.19",
     "title": "Квалифицировать кандидат Tariffler для Central",
     "phase": 1,
