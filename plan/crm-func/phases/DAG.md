@@ -14,7 +14,7 @@
 |---|---|---|
 | 1 | [F0.1](../phases/phase-00-baseline/F0.1.md) | F0.1 |
 | 2 | [F0.2](../phases/phase-00-baseline/F0.2.md), [F0.3](../phases/phase-00-baseline/F0.3.md) | F0.2, F0.3 |
-| 3 | [F1.1](../phases/phase-01-foundation/F1.1.md), [F1.5](../phases/phase-01-foundation/F1.5.md), [F1.8](../phases/phase-01-foundation/F1.8.md), [F1.13](../phases/phase-01-foundation/F1.13.md), [F1.11](../phases/phase-01-foundation/F1.11.md), [F5.7](../phases/phase-05-views/F5.7.md), [F7.8](../phases/phase-07-commerce/F7.8.md) | F1.1, F1.5, F1.8, F1.13, F1.11, F5.7, F7.8 |
+| 3 | [F1.1](../phases/phase-01-foundation/F1.1.md), [F1.5](../phases/phase-01-foundation/F1.5.md), [F1.8](../phases/phase-01-foundation/F1.8.md), [F1.13](../phases/phase-01-foundation/F1.13.md), [F1.14](../phases/phase-01-foundation/F1.14.md), [F1.11](../phases/phase-01-foundation/F1.11.md), [F5.7](../phases/phase-05-views/F5.7.md), [F7.8](../phases/phase-07-commerce/F7.8.md) | F1.1, F1.5, F1.8, F1.13, F5.7, F7.8 / F1.14, F1.11 |
 | 4 | [F1.2](../phases/phase-01-foundation/F1.2.md), [F1.6](../phases/phase-01-foundation/F1.6.md) | F1.2, F1.6 |
 | 5 | [F1.9](../phases/phase-01-foundation/F1.9.md) | F1.9 |
 | 6 | [F1.3](../phases/phase-01-foundation/F1.3.md) | F1.3 |
@@ -42,10 +42,13 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 39 путей могут встретиться ветви без прямой или транзитивной зависимости. Порядок задаётся волной, затем порядком в tasks.json. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 42 путей могут встретиться ветви без прямой или транзитивной зависимости. Порядок задаётся волной, затем порядком в tasks.json. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
+| `flexcrm/apps/central/tests/Feature/Entitlements/TarifflerSchemaAndS21Test.php` | [F1.13](../phases/phase-01-foundation/F1.13.md), [F1.14](../phases/phase-01-foundation/F1.14.md) |
+| `flexcrm/apps/central/tests/Feature/Provisioning/GoldenTemplateAndRolesTest.php` | [F1.13](../phases/phase-01-foundation/F1.13.md), [F1.11](../phases/phase-01-foundation/F1.11.md), [F5.1](../phases/phase-05-views/F5.1.md) |
+| `flexcrm/apps/central/tests/Feature/Quotas/ClassDStorageGaugeLegalHoldSplitTest.php` | [F1.13](../phases/phase-01-foundation/F1.13.md), [F1.14](../phases/phase-01-foundation/F1.14.md) |
 | `flexcrm/apps/crm/app/Operations/OperationServiceProvider.php` | [F1.11](../phases/phase-01-foundation/F1.11.md), [F7.2](../phases/phase-07-commerce/F7.2.md), [F1.10](../phases/phase-01-foundation/F1.10.md), [F8.5](../phases/phase-08-sites/F8.5.md), [F9.3](../phases/phase-09-signing/F9.3.md), [F9.2](../phases/phase-09-signing/F9.2.md), [F7.3](../phases/phase-07-commerce/F7.3.md), [F7.5](../phases/phase-07-commerce/F7.5.md), [F8.2](../phases/phase-08-sites/F8.2.md), [F9.4](../phases/phase-09-signing/F9.4.md), [F8.3](../phases/phase-08-sites/F8.3.md), [F8.4](../phases/phase-08-sites/F8.4.md) |
 | `flexcrm/apps/crm/bootstrap/providers.php` | [F8.1](../phases/phase-08-sites/F8.1.md), [F7.5](../phases/phase-07-commerce/F7.5.md) |
 | `flexcrm/apps/crm/composer.lock` | [F7.9](../phases/phase-07-commerce/F7.9.md), [F8.1](../phases/phase-08-sites/F8.1.md) |
