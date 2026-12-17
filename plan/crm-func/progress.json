@@ -78,7 +78,10 @@
     "state": "active",
     "base": "893e143b083d26498cf36f423b24bb46efcf0028",
     "branch": "crm-func/F5.7",
-    "note": "Астра medium согласовал точный SPI и подготовку каталога PG19. §2 и tasks.json уточнены. Повторить все проверки §6 на изолированном стенде."
+    "note": "Назначен один раунд ревью. Точный SPI и тесты каталога PG19 прошли. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F5.7/revised. Полные PG suite обоих профилей идут.",
+    "review_group": [
+      "F5.7"
+    ]
   },
   "F7.8": {
     "state": "accepted",
