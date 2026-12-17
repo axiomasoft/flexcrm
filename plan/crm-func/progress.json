@@ -127,7 +127,7 @@
     "state": "active",
     "base": "02847974193728246d3c34029b46648df18f1f76",
     "branch": "crm-func/F1.14-resume",
-    "note": "F1.22 принята на dfb79b47. Подключить только в явных fixture около F1.14, boot по умолчанию остаётся на схеме F1.20. Повторить 20 runtime sessions и полный §6 на точном SHA.",
+    "note": "Кандидат 8de8a9d2. Адресные проверки кредитов (включая 20 cp_runtime), квот, ролей и истории прошли. ProvisioningRealTarifflerWiringTest на той же ревизии упёрся в прямую мутацию состояния саги и начальную аренду. Ожидается узкая правка сценария через штатные переходы. Диагностика /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.14/qualification.",
     "review_group": [
       "F1.14"
     ]
@@ -232,13 +232,16 @@
     "state": "active",
     "base": "1232f511cdd5ae8b1b9939cdb85e85341bb780fc",
     "branch": "crm-func/F1.3",
-    "note": "После F1.9. Начать с живого дерева и действующего маршрута назначения. Адресно DepartmentChangePreviewTest на штатном feature-apps, браузер и полномочия. Общий feature-apps на итоговом SHA фазы. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.3."
+    "note": "Journal DDL изолированно проверен на PG19 с 106 миграциями, forced InitPlan, column-only lock и штатным replay. Основной сценарий ждёт принятые права F1.23 и проекцию F1.21. Границы подготовлены к регистрации. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.3/journal-probe.log."
   },
   "F1.21": {
     "state": "active",
     "base": "99ffaaf71161d383c9203a03a770c26058680931",
     "branch": "crm-func/F1.21",
-    "note": "Astra согласовал проекцию штатных owner policy без подмены scope. Сначала живой маршрут Projects и snapshot/fence; отдельные доказанные роли, no hidden count. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.21."
+    "note": "Один раунд ревью обнаружил пропуск legal_hold в прогнозе, несверенные ACL и допуск изменения только по просмотру. Astra согласовал адресные правки в имеющихся 20 путях. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.21/review.md.",
+    "review_group": [
+      "F1.21"
+    ]
   },
   "F1.22": {
     "state": "accepted",
@@ -251,5 +254,11 @@
     "revision": "dfb79b4774005bb4ab008f695de0258db7ef5d7e",
     "receipt": "phase01-next.QdZDULzB/F1.22.json",
     "sha256": "0510f32511780a57f4815d019580ebcc2bbe014e831b8514f360d980068e63a3"
+  },
+  "F1.23": {
+    "state": "active",
+    "base": "fcf737a647c699f0d2da01811b2b41541ed71c0e",
+    "branch": "crm-func/F1.23",
+    "note": "Снимок точных определений F1.3 catalog-from-f13.patch, SystemRole only, явный Pg19 tenant_direct upgrade с N−1 hash и FLS. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.23."
   }
 }
