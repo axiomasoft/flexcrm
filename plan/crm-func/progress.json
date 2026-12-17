@@ -77,6 +77,9 @@
     "state": "active",
     "base": "ac7044d4cdcc866d4e66193e8e21aa86983a30df",
     "branch": "crm-func/F7.8",
-    "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
+    "note": "Контракты, анализ CI и PostgreSQL 19 прошли, измерены эффект исходного кода, отрицательные случаи и откат. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F7.8. Назначен единый раунд ревью.",
+    "review_group": [
+      "F7.8"
+    ]
   }
 }
