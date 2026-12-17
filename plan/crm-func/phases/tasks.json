@@ -880,6 +880,112 @@
     "steps": 3
   },
   {
+    "id": "F1.14",
+    "title": "Согласовать регистрацию Tariffler с контуром Central",
+    "phase": 1,
+    "after": [
+      "F0.2",
+      "F1.19"
+    ],
+    "source": [
+      "A1"
+    ],
+    "file": "phases/phase-01-foundation/F1.14.md",
+    "screens": [],
+    "executor": {
+      "model": "gpt-6.3-astra",
+      "reasoning_effort": "xhigh"
+    },
+    "owner": "Central Entitlements",
+    "baseline": "Приняты совместимый пакет и добавочная схема Central. Старый pin и регистрация предшествуют подтверждённому ABI и узким переходам.",
+    "migrationSources": [],
+    "ddl": [],
+    "operations": [],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/EntitlementsBindings.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Database/CentralDatabase.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/FlexCrmTarifflerAuthorityVerifier.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Entitlements/TarifflerSchemaAndS21Test.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Quotas/ClassBSeatCustodyRaceTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Quotas/ClassDStorageGaugeLegalHoldSplitTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerCatalogRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Wire/QuotasWireEndpoint.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerSeatQuotaRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerCapacityQuotaRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerStorageGaugeRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/PostgresSnapshotRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerEntitlementReader.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/config/tariffler.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/private-packages.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/composer.lock"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Quotas/TarifflerFiniteGrantCoordinator.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Entitlements/src/Infrastructure/Quotas/TarifflerCapacityQuotaHandler.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/central/Entitlements/src/Infrastructure/Quotas/FlexCrmUsageTransitionGuard.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "specs/S06-acceptance.md",
+    "reference": "specs/S06-acceptance.md",
+    "stepOperations": {},
+    "steps": 3
+  },
+  {
     "id": "F1.7",
     "title": "Подготовить клиентские пакеты и темы",
     "phase": 1,
@@ -1761,91 +1867,6 @@
       {
         "mode": "CREATE",
         "path": "tools/bin/check-tariffler-candidate"
-      }
-    ],
-    "repo": "flexcrm",
-    "example": "specs/S06-acceptance.md",
-    "reference": "specs/S06-acceptance.md",
-    "stepOperations": {},
-    "steps": 3
-  },
-  {
-    "id": "F1.14",
-    "title": "Согласовать регистрацию Tariffler с контуром Central",
-    "phase": 1,
-    "after": [
-      "F0.2"
-    ],
-    "source": [
-      "A1"
-    ],
-    "file": "phases/phase-01-foundation/F1.14.md",
-    "screens": [],
-    "executor": {
-      "model": "gpt-6.3-astra",
-      "reasoning_effort": "xhigh"
-    },
-    "owner": "Central Entitlements",
-    "baseline": "Фактический provider выбирает legacy verifier, тогда как manifest и конфигурация требуют verifier Tariffler в control_plane.",
-    "migrationSources": [],
-    "ddl": [],
-    "operations": [],
-    "writeSet": [
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/EntitlementsBindings.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Database/CentralDatabase.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/FlexCrmTarifflerAuthorityVerifier.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/central/tests/Feature/Entitlements/TarifflerSchemaAndS21Test.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/central/tests/Feature/Quotas/ClassBSeatCustodyRaceTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/central/tests/Feature/Quotas/ClassDStorageGaugeLegalHoldSplitTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerCatalogRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Wire/QuotasWireEndpoint.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerSeatQuotaRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerCapacityQuotaRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/TarifflerStorageGaugeRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Repositories/PostgresSnapshotRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/central/Entitlements/src/Infrastructure/Tariffler/TarifflerEntitlementReader.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/central/config/tariffler.php"
       }
     ],
     "repo": "flexcrm",
