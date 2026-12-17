@@ -233,5 +233,11 @@
     "base": "1232f511cdd5ae8b1b9939cdb85e85341bb780fc",
     "branch": "crm-func/F1.3",
     "note": "После F1.9. Начать с живого дерева и действующего маршрута назначения. Адресно DepartmentChangePreviewTest на штатном feature-apps, браузер и полномочия. Общий feature-apps на итоговом SHA фазы. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.3."
+  },
+  "F1.21": {
+    "state": "active",
+    "base": "99ffaaf71161d383c9203a03a770c26058680931",
+    "branch": "crm-func/F1.21",
+    "note": "Astra согласовал проекцию штатных owner policy без подмены scope. Сначала живой маршрут Projects и snapshot/fence; отдельные доказанные роли, no hidden count. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.21."
   }
 }

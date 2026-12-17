@@ -1001,6 +1001,14 @@
       {
         "mode": "EDIT",
         "path": "modules/central/AiMetering/tests/Integration/reserve-worker.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/AiMetering/src/Infrastructure/AiCreditsTarifflerPlugin.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/central/AiMetering/src/Infrastructure/FlexCrmAiCreditsMeterDefinition.php"
       }
     ],
     "repo": "flexcrm",
@@ -2055,6 +2063,10 @@
         "path": "apps/crm/app/Operations/DepartmentImpactProjection.php"
       },
       {
+        "mode": "CREATE",
+        "path": "apps/crm/app/Operations/AuthorizedProjectRead.php"
+      },
+      {
         "mode": "EDIT",
         "path": "apps/crm/app/Operations/OperationServiceProvider.php"
       },
@@ -2069,6 +2081,22 @@
       {
         "mode": "CREATE",
         "path": "modules/crm/Access/src/Infrastructure/Repositories/PgDepartmentImpactEvidenceRepository.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Contracts/DepartmentAdmission.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Contracts/PreparedDepartmentAdmission.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Access/src/Infrastructure/Fls/DepartmentAdmissionAdapter.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/AccessControlBindings.php"
       },
       {
         "mode": "EDIT",
