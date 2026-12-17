@@ -1,7 +1,14 @@
 {
   "F0.1": {
-    "state": "blocked",
+    "state": "accepted",
     "base": "6eb118cd7167956306a92e53e2a19876bfd4f926",
-    "note": "Сверены 13 регистраций; подготовлены routes.md и crm-scope.e2e.cjs в §2. plan-check карточек F0.1–F0.3, node --check, 24 офлайн-проверки CLI, 5 frontend unit и check:bundle прошли. Протокол с 2 пропусками отклонён. Артефакты /home/vostrikov/.local/state/flexcrm/crm-func/f0.1-6eb118cd.mLjJBZPT. Для продолжения нужен изолированный S06 PG19 с двумя синтетическими аккаунтами, run ID, manifest и URL local/product; штатный dev-bootstrap использует acc_<32 hex> вместо БД *_test. Повторить оба §6, приложить кадры и откат, провести единственный раунд ревью. Затем параллельно F0.2/F0.3; F0.2 также требует утверждённые snapshot и contracts N−1, штатные метаданные supervisor отсутствуют."
+    "commit": "bf5ab57d169ef7de48159847ab437b13c6a3f683",
+    "review_group": [
+      "F0.1"
+    ],
+    "review": "Astra high: покрытие ошибок кэша исправлено и проверено четырьмя адресными пробами. 268/268, 0 пропусков, откат и контрольные суммы подтверждены. Baseline product-пробелы закреплены за владельцами.",
+    "revision": "bf5ab57d169ef7de48159847ab437b13c6a3f683",
+    "receipt": "s06-fresh.H20WeIma/F0.1.json",
+    "sha256": "9559e008a09cc8a750afcf0c3d3e8d1ec3428d060d80812103ab108cf3a1b328"
   }
 }
