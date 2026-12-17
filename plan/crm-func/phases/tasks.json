@@ -5283,6 +5283,14 @@
     ],
     "writeSet": [
       {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
         "mode": "CREATE",
         "path": "frontend/app/features/notifications/NotificationCenter.vue"
       },
