@@ -157,16 +157,22 @@
     "state": "active",
     "base": "28291730956d45d60d0facf42656c67e85c406cd",
     "branch": "crm-func/F1.2",
-    "note": "Независимая разработка параллельно узким исправлениям F1.11. Адресно panelStack и затронутый сценарий; полный §6 на готовом кандидате. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.2."
+    "note": "Независимая разработка параллельно узким исправлениям F1.11. Адресно panelStack и затронутый сценарий; полный §6 на готовом кандидате. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.2.",
+    "review_group": [
+      "F1.2"
+    ]
   },
   "F1.6": {
-    "state": "active",
+    "state": "accepted",
     "base": "9faf9893f6ae0fb136077cdae0ad45caf47c8df7",
-    "branch": "crm-func/F1.6",
-    "note": "Единственное ревью Astra: снятие недоступных узлов после 412 и проверка актуальной строки перед командой. Согласован узкий внутренний callback useNodes, публичная сигнатура сохранена. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.6/review.md.",
+    "commit": "6cfa2ef4dae4c4c8e0d5bb666385e53156e8f53c",
     "review_group": [
       "F1.6"
-    ]
+    ],
+    "review": "Два замечания единственного ревью устранены в согласованных путях. 405 тестов, Chromium, строгий API и tarball, бюджет 122657/122880 raw, 31359/35840 gzip. Удалённая ветка и рабочая копия сверены.",
+    "revision": "6cfa2ef4dae4c4c8e0d5bb666385e53156e8f53c",
+    "receipt": "phase01-next.QdZDULzB/F1.6.json",
+    "sha256": "61993e8a0079e740ddf497edd9b251ef97b3d6e32f1e50841be8ce468b561e28"
   },
   "F1.18": {
     "state": "accepted",
@@ -179,5 +185,11 @@
     "revision": "2ca95333e0f9e9ae3c3dd3ee683c6b59f2cd84ca",
     "receipt": "phase01-next.QdZDULzB/F1.18.json",
     "sha256": "0c031e07d85cea912c64adf09613acf860298692b4fc1aa9ec9b4c7516dbcf6b"
+  },
+  "F1.19": {
+    "state": "active",
+    "base": "fa3afdecc09657b005b4bf56a6d75a1bfd1cfd4c",
+    "branch": "crm-func/F1.19",
+    "note": "Принят upstream 2ca95333, tree 5a873a44. Проверка кандидата изолированно с фактическим Packman 909b7472 и локальным manifest, адресно ABI и AiMetering. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.19."
   }
 }
