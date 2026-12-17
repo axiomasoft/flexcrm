@@ -700,6 +700,39 @@ final class FleetMigrationCanaryTest extends TestCase
                 self::assertSame(array_column($accounts, 'id'), $migrated);
                 self::assertSame($targetDigest, $digestCalc->calculateHex($probePdo));
                 self::assertSame(10, (int) $controlPdo->query("SELECT count(*) FROM provisioning.cp_schema_states WHERE status = 'synced' AND NOT drift_detected")->fetchColumn());
+
+                // A new release must prepare a previously synced account even without pending DDL.
+                $prior = $connect($accounts[0]['db']);
+                $prior->exec('DROP FUNCTION public.hold_tenant_binding_v1()');
+                $beforeMarker = $prior->query('SELECT * FROM public.tenant_binding')->fetch(PDO::FETCH_ASSOC);
+                $release = 'v2.9.1-binding-hold';
+                $runner->registerMigration($controlPdo, $release, 'expand', 2, $targetDigest);
+                $prepared = [];
+                $verifyOnly = static function (PDO $pdo, array $target) use (&$prepared): void {
+                    GrantsApplier::verifyTenantBindingReaderGrants($pdo);
+                    $prepared[] = [$pdo->query('SELECT session_user')->fetchColumn(), $target['account_id']];
+                };
+                $config->set('provisioning.fleet.releases', [
+                    $release => ['migrator_role' => 'crm_core_migrator', 'migrate' => $verifyOnly],
+                ]);
+                $next = $runner->advance(
+                    $controlPdo, $release, $connector, $verifyOnly, $digestCalc->calculateHex(...),
+                    options: ['dispatch' => static fn (array $batch, string $claim): array => array_map(
+                        static fn (array $target): array => RunFleetMigrationCommand::executeWorker(null, $release, $claim, $target),
+                        $batch,
+                    )],
+                );
+                self::assertSame(1, $next['synced']);
+                self::assertSame([['crm_core_migrator', $accounts[0]['id']]], $prepared);
+                self::assertSame($targetDigest, $digestCalc->calculateHex($prior));
+                self::assertSame($beforeMarker, $prior->query('SELECT * FROM public.tenant_binding')->fetch(PDO::FETCH_ASSOC));
+                self::assertFalse($prior->query("SELECT has_schema_privilege('cp_owner', 'public', 'CREATE')")->fetchColumn());
+                self::assertBindingLock(
+                    $connect($accounts[0]['db'], 'crm_core_maintenance'),
+                    $connect($accounts[0]['db'], $manager),
+                    $connect($accounts[0]['db'], 'crm_core_runtime'),
+                );
+                unset($prior);
             } finally {
                 Container::setInstance($previous);
                 foreach ($restore as $key => $value) {
@@ -708,7 +741,7 @@ final class FleetMigrationCanaryTest extends TestCase
             }
             self::assertSame($before, self::cloneAccess($controlPdo, $manager));
         } finally {
-            unset($source, $stamp, $p, $probePdo, $provision, $unexpected, $blocker);
+            unset($source, $prior, $stamp, $p, $probePdo, $provision, $unexpected, $blocker);
             foreach (array_reverse($tenantDbs) as $db) {
                 $owner->drop($db, $db);
             }
@@ -719,6 +752,61 @@ final class FleetMigrationCanaryTest extends TestCase
                 $controlPdo->exec("DROP ROLE {$manager}");
             }
             $provisioner->drop($controlDb, $controlDb);
+        }
+    }
+
+    private static function assertBindingLock(PDO $maintenance, PDO $owner, PDO $runtime): void
+    {
+        $hold = 'SELECT public.hold_tenant_binding_v1()';
+        $writer = 'LOCK TABLE public.tenant_binding IN ROW EXCLUSIVE MODE NOWAIT';
+        self::assertSame('crm_core_maintenance', $maintenance->query('SELECT session_user')->fetchColumn());
+        self::assertNotSame($maintenance->query('SELECT pg_backend_pid()')->fetchColumn(), $owner->query('SELECT pg_backend_pid()')->fetchColumn());
+        foreach (['commit', 'rollBack'] as $finish) {
+            $maintenance->beginTransaction();
+            $maintenance->exec($hold);
+            self::assertTrue($maintenance->query(<<<'SQL'
+                SELECT EXISTS (SELECT FROM pg_locks WHERE pid = pg_backend_pid()
+                    AND relation = 'public.tenant_binding'::regclass AND mode = 'ShareLock' AND granted)
+                SQL)->fetchColumn());
+            $owner->beginTransaction();
+            $owner->exec('SET LOCAL ROLE cp_owner');
+            self::assertDenied($owner, $writer, '55P03');
+            $owner->rollBack();
+            $maintenance->$finish();
+
+            $owner->beginTransaction();
+            $owner->exec('SET LOCAL ROLE cp_owner');
+            $owner->exec($writer);
+            self::assertSame(1, $owner->exec('UPDATE public.tenant_binding SET incarnation = incarnation'));
+            $maintenance->beginTransaction();
+            self::assertDenied($maintenance, $hold, '55P03');
+            $maintenance->rollBack();
+            $owner->$finish();
+            $maintenance->beginTransaction();
+            $maintenance->exec($hold);
+            $maintenance->rollBack();
+        }
+
+        self::assertDenied($runtime, $hold, '42501');
+        self::assertDenied($owner, $hold, '42501');
+        foreach ([
+            'INSERT INTO public.tenant_binding DEFAULT VALUES',
+            'UPDATE public.tenant_binding SET incarnation = incarnation',
+            'DELETE FROM public.tenant_binding',
+            'TRUNCATE public.tenant_binding',
+            'CREATE TABLE public.forbidden (id integer)',
+        ] as $sql) {
+            self::assertDenied($maintenance, $sql, '42501');
+        }
+    }
+
+    private static function assertDenied(PDO $pdo, string $sql, string $state): void
+    {
+        try {
+            $pdo->exec($sql);
+            self::fail("Expected {$state} for {$sql}.");
+        } catch (PDOException $error) {
+            self::assertSame($state, $error->getCode(), $sql);
         }
     }
 

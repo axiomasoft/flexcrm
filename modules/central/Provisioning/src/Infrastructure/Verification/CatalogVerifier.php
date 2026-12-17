@@ -241,8 +241,12 @@ final readonly class CatalogVerifier
               JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
              WHERE n.nspname = 'public'
             SQL)->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($publicFns as $fn) {
-            $v3[] = "forbidden_public_function:{$fn}";
+        // Historical templates and accounts predate the optional lock. A new fleet target
+        // requires it separately, before recording the target digest.
+        if ($publicFns !== [] && ($target === 'control' || !GrantsApplier::hasValidTenantBindingHold($pdo))) {
+            foreach ($publicFns as $fn) {
+                $v3[] = "forbidden_public_function:{$fn}";
+            }
         }
     }
 

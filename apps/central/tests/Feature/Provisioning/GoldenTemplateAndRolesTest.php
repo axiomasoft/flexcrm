@@ -19,6 +19,7 @@ use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\StagingTenantCatalogInitializer;
 use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier as ProvisioningGrants;
 use FlexCrm\Modules\Provisioning\Infrastructure\Templates\SchemaDigestCalculator as SignedSchemaDigestCalculator;
+use FlexCrm\Modules\Provisioning\Infrastructure\Verification\CatalogVerifier as CentralCatalogVerifier;
 use Illuminate\Container\Container;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\DatabaseManager;
@@ -693,11 +694,26 @@ final class GoldenTemplateAndRolesTest extends TestCase
             $before = $calc->computeDigestHex($pdo);
             $tableAcl = $pdo->query("SELECT relacl::text FROM pg_class WHERE oid = 'public.tenant_binding'::regclass")->fetchColumn();
             self::assertFalse($pdo->query("SELECT has_column_privilege('crm_core_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
+            foreach (['cp_owner', 'crm_core_maintenance'] as $role) {
+                $pdo->exec("GRANT CREATE ON SCHEMA public TO {$role}");
+                try {
+                    $grants->applyTenantBindingReaderGrants($pdo, $database, $original);
+                    self::fail('Pre-existing CREATE must not be used or revoked.');
+                } catch (RuntimeException $error) {
+                    self::assertStringContainsString('CREATE privileges', $error->getMessage());
+                }
+                self::assertTrue($pdo->query("SELECT has_schema_privilege('{$role}', 'public', 'CREATE')")->fetchColumn());
+                self::assertNull($pdo->query("SELECT to_regprocedure('public.hold_tenant_binding_v1()')")->fetchColumn());
+                $pdo->exec("REVOKE CREATE ON SCHEMA public FROM {$role}");
+            }
             $grants->applyCanonicalGrants($pdo, 'template', $original);
             $after = $calc->computeDigestHex($pdo);
             self::assertNotSame($before, $after);
+            $oid = $pdo->query("SELECT 'public.hold_tenant_binding_v1()'::regprocedure::oid")->fetchColumn();
+            self::assertFalse($pdo->query("SELECT has_schema_privilege('cp_owner', 'public', 'CREATE')")->fetchColumn());
             $grants->applyCanonicalGrants($pdo, 'template', $original);
             self::assertSame($after, $calc->computeDigestHex($pdo));
+            self::assertSame($oid, $pdo->query("SELECT 'public.hold_tenant_binding_v1()'::regprocedure::oid")->fetchColumn());
             self::assertSame($tableAcl, $pdo->query("SELECT relacl::text FROM pg_class WHERE oid = 'public.tenant_binding'::regclass")->fetchColumn());
             foreach (['crm_core_owner', 'feed_owner'] as $owner) {
                 $read = $pdo->prepare(<<<'SQL'
@@ -720,6 +736,7 @@ final class GoldenTemplateAndRolesTest extends TestCase
             self::assertSame($original['incarnation'], $pdo->query('SELECT incarnation FROM public.tenant_binding')->fetchColumn());
             $account = '0195a1b2-c3d4-7e8f-9012-3456789abcd0';
             $keys = [$signed['signing_kid'] => $encode(sodium_crypto_sign_publickey($keypair))];
+            self::assertBindingHoldCatalog($pdo, $signed['schema_digest']);
             $previous = null;
             for ($attempt = 0; $attempt < 2; $attempt++) {
                 $calc->verifyAndBindAccountClone($pdo, $account, $signed['schema_digest'], 31, $signed['signature'], $signed['signing_kid'], $keys);
@@ -755,6 +772,80 @@ final class GoldenTemplateAndRolesTest extends TestCase
         } finally {
             unset($verify, $pdo);
             $provisioner->drop($database, $database);
+        }
+    }
+
+    private static function assertBindingHoldCatalog(PDO $pdo, string $signedDigest): void
+    {
+        $v3 = static function (string $target) use ($pdo): array {
+            $central = (new CentralCatalogVerifier())->verifyAll($pdo, $target);
+            $tools = (new CatalogVerifier())->verify($pdo, $target);
+
+            return [$central['gates']['V3'], array_column($tools['assertions'], 'violations', 'gate')['V3']];
+        };
+        $denied = ['forbidden_public_function:hold_tenant_binding_v1', 'public_function:hold_tenant_binding_v1'];
+        self::assertSame([[], []], $v3('template'));
+        foreach ($v3('control') as $index => $violations) {
+            self::assertContains($denied[$index], $violations);
+        }
+
+        $function = 'public.hold_tenant_binding_v1()';
+        foreach ([
+            "ALTER FUNCTION {$function} SECURITY INVOKER",
+            "ALTER FUNCTION {$function} STABLE",
+            "ALTER FUNCTION {$function} PARALLEL SAFE",
+            "ALTER FUNCTION {$function} SET search_path = pg_catalog, public, pg_temp",
+            "ALTER FUNCTION {$function} SET statement_timeout = '1s'",
+            "ALTER FUNCTION {$function} OWNER TO crm_core_owner",
+            "GRANT EXECUTE ON FUNCTION {$function} TO PUBLIC",
+            "GRANT EXECUTE ON FUNCTION {$function} TO crm_core_runtime",
+            "GRANT EXECUTE ON FUNCTION {$function} TO crm_core_maintenance WITH GRANT OPTION",
+            "REVOKE EXECUTE ON FUNCTION {$function} FROM crm_core_maintenance",
+            "CREATE OR REPLACE FUNCTION {$function} RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+                SET search_path = pg_catalog, pg_temp AS 'BEGIN NULL; END'",
+            "CREATE FUNCTION public.hold_tenant_binding_v1(int) RETURNS void LANGUAGE plpgsql AS 'BEGIN NULL; END'",
+            "CREATE PROCEDURE public.other() LANGUAGE plpgsql AS 'BEGIN NULL; END'",
+            'GRANT CREATE ON SCHEMA public TO crm_core_maintenance',
+            'GRANT CREATE ON SCHEMA public TO cp_owner',
+            'GRANT CREATE ON SCHEMA public TO PUBLIC',
+            'GRANT CREATE ON SCHEMA public TO feed_owner; GRANT feed_owner TO crm_core_maintenance WITH INHERIT FALSE, SET TRUE',
+            'GRANT MAINTAIN ON public.tenant_binding TO crm_core_maintenance',
+            'GRANT UPDATE (incarnation) ON public.tenant_binding TO crm_core_maintenance',
+            "DROP FUNCTION {$function}",
+        ] as $mutation) {
+            $pdo->beginTransaction();
+            try {
+                $pdo->exec($mutation);
+                if ($mutation === "DROP FUNCTION {$function}") {
+                    // Older signed templates do not have this function. The new target still requires it.
+                    self::assertSame([[], []], $v3('template'));
+                    self::assertNotSame($signedDigest, (new SignedSchemaDigestCalculator())->computeDigestHex($pdo));
+                } else {
+                    foreach ($v3('template') as $index => $violations) {
+                        self::assertContains($denied[$index], $violations, $mutation);
+                    }
+                }
+                try {
+                    ProvisioningGrants::verifyTenantBindingReaderGrants($pdo);
+                    self::fail("Invalid binding lock accepted after {$mutation}.");
+                } catch (RuntimeException $error) {
+                    self::assertStringContainsString('binding lock', $error->getMessage());
+                }
+            } finally {
+                $pdo->rollBack();
+            }
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec('SET LOCAL ROLE crm_core_maintenance');
+            $pdo->exec("SELECT {$function}");
+            self::fail('SET ROLE cannot substitute for the maintenance login.');
+        } catch (\PDOException $error) {
+            self::assertSame('42501', $error->getCode());
+            self::assertStringContainsString('Unexpected tenant binding caller', $error->getMessage());
+        } finally {
+            $pdo->rollBack();
         }
     }
 

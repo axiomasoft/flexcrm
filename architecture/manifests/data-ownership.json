@@ -561,6 +561,20 @@
                 "allowed_tables": [
                     "public.tenant_binding"
                 ],
+                "allowed_routines": [
+                    {
+                        "signature": "public.hold_tenant_binding_v1()",
+                        "owner_role": "cp_owner",
+                        "execute_role": "crm_core_maintenance",
+                        "returns": "void",
+                        "security_definer": true,
+                        "search_path": ["pg_catalog", "pg_temp"],
+                        "volatility": "VOLATILE",
+                        "parallel": "UNSAFE",
+                        "effect": "LOCK TABLE public.tenant_binding IN SHARE MODE NOWAIT",
+                        "prosrc_sha256": "09df70a27d5268bb752a82aa5c332e53f2c10d6813a85fe8c6078e6b6af07f42"
+                    }
+                ],
                 "template_marker_cardinality": 1,
                 "account_bound_cardinality": 1,
                 "owner_id_literal": "tenant-postgres",

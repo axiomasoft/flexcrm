@@ -17,6 +17,15 @@ use Throwable;
  */
 final readonly class GrantsApplier
 {
+    private const string HOLD_BINDING_BODY = <<<'PLPGSQL'
+        BEGIN
+            IF session_user <> 'crm_core_maintenance' THEN
+                RAISE EXCEPTION 'Unexpected tenant binding caller' USING ERRCODE = '42501';
+            END IF;
+            LOCK TABLE public.tenant_binding IN SHARE MODE NOWAIT;
+        END
+        PLPGSQL;
+
     /** @var list<string> */
     public const array TENANT_EXTENSIONS = ['pgcrypto', 'btree_gist', 'ltree', 'pg_trgm', 'vector'];
 
@@ -219,6 +228,7 @@ final readonly class GrantsApplier
                 CREATE POLICY feed_publication_binding ON public.tenant_binding
                     FOR SELECT TO feed_owner USING (singleton);
                 SQL);
+            self::installTenantBindingHold($pdo);
             self::verifyTenantBindingReaderGrants($pdo);
             $pdo->commit();
         } catch (Throwable $failure) {
@@ -229,8 +239,88 @@ final readonly class GrantsApplier
         }
     }
 
+    /** Called as cp_owner, after checking the management session and locking the expected marker. */
+    private static function installTenantBindingHold(PDO $pdo): void
+    {
+        if (ClusterRoleCatalog::asBool($pdo->query(<<<'SQL'
+            SELECT EXISTS (SELECT FROM pg_catalog.pg_proc
+                WHERE pronamespace = 'public'::regnamespace AND proname = 'hold_tenant_binding_v1')
+            SQL)->fetchColumn())) {
+            // Verification runs before commit, even if this name was already taken.
+            return;
+        }
+
+        if (!self::bindingSchemaIsRestricted($pdo)
+            || !ClusterRoleCatalog::asBool($pdo->query("SELECT has_schema_privilege(session_user, 'public', 'CREATE WITH GRANT OPTION')")->fetchColumn())) {
+            throw new RuntimeException('Unexpected CREATE privileges on the binding schema.');
+        }
+
+        // Only this transaction can see the temporary grant. A failed installation rolls it back.
+        $pdo->exec('SET LOCAL ROLE NONE; GRANT CREATE ON SCHEMA public TO cp_owner; SET LOCAL ROLE cp_owner');
+        $pdo->exec(<<<'SQL'
+            CREATE FUNCTION public.hold_tenant_binding_v1() RETURNS void
+                LANGUAGE plpgsql SECURITY DEFINER VOLATILE PARALLEL UNSAFE
+                SET search_path = pg_catalog, pg_temp
+                AS $hold$
+            SQL.self::HOLD_BINDING_BODY.<<<'SQL'
+            $hold$;
+            REVOKE ALL ON FUNCTION public.hold_tenant_binding_v1() FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION public.hold_tenant_binding_v1() TO crm_core_maintenance;
+            SQL);
+
+        $pdo->exec('SET LOCAL ROLE NONE; REVOKE CREATE ON SCHEMA public FROM cp_owner; SET LOCAL ROLE cp_owner');
+    }
+
+    private static function bindingSchemaIsRestricted(PDO $pdo): bool
+    {
+        return ClusterRoleCatalog::asBool($pdo->query(<<<'SQL'
+            SELECT NOT pg_catalog.has_schema_privilege('cp_owner', 'public', 'CREATE')
+               AND NOT EXISTS (
+                   SELECT FROM pg_catalog.pg_roles r
+                    WHERE pg_catalog.pg_has_role('crm_core_maintenance', r.oid, 'SET')
+                      AND (pg_catalog.has_schema_privilege(r.oid, 'public', 'CREATE')
+                           OR pg_catalog.has_database_privilege(r.oid, current_database(), 'CREATE'))
+               )
+            SQL)->fetchColumn());
+    }
+
+    public static function hasValidTenantBindingHold(PDO $pdo): bool
+    {
+        if (!self::bindingSchemaIsRestricted($pdo)) {
+            return false;
+        }
+        $statement = $pdo->prepare(<<<'SQL'
+            SELECT count(*) = 1 AND bool_and(
+                p.proname = 'hold_tenant_binding_v1' AND p.oid = pg_catalog.to_regprocedure('public.hold_tenant_binding_v1()')
+                AND p.prokind = 'f' AND p.pronargs = 0 AND p.proallargtypes IS NULL
+                AND p.prorettype = 'void'::regtype AND NOT p.proretset AND l.lanname = 'plpgsql'
+                AND p.proowner = 'cp_owner'::regrole AND p.prosecdef AND p.provolatile = 'v' AND p.proparallel = 'u'
+                AND NOT p.proisstrict AND NOT p.proleakproof AND p.prosupport = 0 AND p.procost = 100
+                AND p.prosrc = ? AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+                AND p.proacl = ARRAY['cp_owner=X/cp_owner'::aclitem, 'crm_core_maintenance=X/cp_owner'::aclitem]
+            )
+            AND pg_catalog.has_schema_privilege('crm_core_maintenance', 'public', 'USAGE')
+            AND pg_catalog.has_table_privilege('crm_core_maintenance', pg_catalog.to_regclass('public.tenant_binding'), 'SELECT')
+            AND NOT pg_catalog.has_table_privilege('crm_core_maintenance', pg_catalog.to_regclass('public.tenant_binding'), 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+            AND NOT pg_catalog.has_any_column_privilege('crm_core_maintenance', pg_catalog.to_regclass('public.tenant_binding'), 'INSERT,UPDATE,REFERENCES')
+            AND NOT pg_catalog.pg_has_role('crm_core_maintenance', 'cp_owner', 'MEMBER,USAGE,SET')
+            AND NOT EXISTS (
+                SELECT FROM pg_catalog.pg_roles WHERE NOT rolsuper AND rolname <> 'crm_core_maintenance'
+                  AND pg_catalog.pg_has_role(oid, 'crm_core_maintenance', 'MEMBER,USAGE,SET')
+            )
+            FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+            WHERE p.pronamespace = 'public'::regnamespace
+            SQL);
+        $statement->execute([self::HOLD_BINDING_BODY]);
+
+        return ClusterRoleCatalog::asBool($statement->fetchColumn());
+    }
+
     public static function verifyTenantBindingReaderGrants(PDO $pdo): void
     {
+        if (!self::hasValidTenantBindingHold($pdo)) {
+            throw new RuntimeException('Invalid tenant binding lock function or maintenance privileges.');
+        }
         $invalid = $pdo->query(<<<'SQL'
             SELECT r.role_name
               FROM (VALUES ('crm_core_owner', 'crm_operation_intent_binding'),
@@ -283,6 +373,9 @@ final readonly class GrantsApplier
         $dbaPdo->beginTransaction();
         try {
             $dbaPdo->exec("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s'");
+            if (!self::bindingSchemaIsRestricted($dbaPdo)) {
+                throw new RuntimeException('Unexpected CREATE privileges on the binding schema.');
+            }
             $dbaPdo->exec('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
             $owners = implode(', ', array_map(
                 static fn (string $contour): string => ClusterRoleCatalog::quoteIdent($contour.'_owner'),
@@ -359,6 +452,13 @@ final readonly class GrantsApplier
             foreach ($leafPartitions as $leaf) {
                 $qRel = ClusterRoleCatalog::quoteIdent((string) $leaf['nspname']).'.'.ClusterRoleCatalog::quoteIdent((string) $leaf['relname']);
                 $dbaPdo->exec("REVOKE ALL ON TABLE {$qRel} FROM PUBLIC, {$allRw}");
+            }
+
+            // Reject drift before the generic hardening step can silently repair a PUBLIC grant.
+            if (ClusterRoleCatalog::asBool($dbaPdo->query(<<<'SQL'
+                SELECT EXISTS (SELECT FROM pg_catalog.pg_proc WHERE pronamespace = 'public'::regnamespace)
+                SQL)->fetchColumn()) && !self::hasValidTenantBindingHold($dbaPdo)) {
+                throw new RuntimeException('Unexpected public routine on tenant database.');
             }
 
             // Revoke PUBLIC EXECUTE on all SECURITY DEFINER routines (V6)

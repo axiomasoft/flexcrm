@@ -420,6 +420,42 @@ final readonly class CatalogVerifier
         ];
     }
 
+    /** Independently pin the body in the catalog gate. No Central classes are loaded here. */
+    private static function hasOnlyTenantBindingHold(PDO $pdo): bool
+    {
+        return self::asBool($pdo->query(<<<'SQL'
+            SELECT count(*) = 1 AND bool_and(
+                p.proname = 'hold_tenant_binding_v1' AND p.oid = pg_catalog.to_regprocedure('public.hold_tenant_binding_v1()')
+                AND p.prokind = 'f' AND p.pronargs = 0 AND p.proallargtypes IS NULL
+                AND p.prorettype = 'void'::regtype AND NOT p.proretset AND l.lanname = 'plpgsql'
+                AND p.proowner = 'cp_owner'::regrole AND p.prosecdef AND p.provolatile = 'v' AND p.proparallel = 'u'
+                AND NOT p.proisstrict AND NOT p.proleakproof AND p.prosupport = 0 AND p.procost = 100
+                AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc, 'UTF8')), 'hex')
+                    = '09df70a27d5268bb752a82aa5c332e53f2c10d6813a85fe8c6078e6b6af07f42'
+                AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+                AND p.proacl = ARRAY['cp_owner=X/cp_owner'::aclitem, 'crm_core_maintenance=X/cp_owner'::aclitem]
+            )
+            AND pg_catalog.has_schema_privilege('crm_core_maintenance', 'public', 'USAGE')
+            AND NOT pg_catalog.has_schema_privilege('cp_owner', 'public', 'CREATE')
+            AND NOT EXISTS (
+                SELECT FROM pg_catalog.pg_roles r
+                 WHERE pg_catalog.pg_has_role('crm_core_maintenance', r.oid, 'SET')
+                   AND (pg_catalog.has_schema_privilege(r.oid, 'public', 'CREATE')
+                        OR pg_catalog.has_database_privilege(r.oid, current_database(), 'CREATE'))
+            )
+            AND pg_catalog.has_table_privilege('crm_core_maintenance', pg_catalog.to_regclass('public.tenant_binding'), 'SELECT')
+            AND NOT pg_catalog.has_table_privilege('crm_core_maintenance', pg_catalog.to_regclass('public.tenant_binding'), 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+            AND NOT pg_catalog.has_any_column_privilege('crm_core_maintenance', pg_catalog.to_regclass('public.tenant_binding'), 'INSERT,UPDATE,REFERENCES')
+            AND NOT pg_catalog.pg_has_role('crm_core_maintenance', 'cp_owner', 'MEMBER,USAGE,SET')
+            AND NOT EXISTS (
+                SELECT FROM pg_catalog.pg_roles WHERE NOT rolsuper AND rolname <> 'crm_core_maintenance'
+                  AND pg_catalog.pg_has_role(oid, 'crm_core_maintenance', 'MEMBER,USAGE,SET')
+            )
+            FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+            WHERE p.pronamespace = 'public'::regnamespace
+            SQL)->fetchColumn());
+    }
+
     /**
      * @param  list<string>  $v3
      * @return array{0: list<string>, 1: int}
@@ -443,8 +479,10 @@ final readonly class CatalogVerifier
         $publicTables = array_values(array_map(static fn (array $r): string => (string) $r['relname'], $publicRels));
         $publicFns = $pdo->query("SELECT p.proname FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'")
             ->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($publicFns as $fn) {
-            $v3[] = 'public_function:'.(string) $fn;
+        if ($publicFns !== [] && ($target === 'control' || !self::hasOnlyTenantBindingHold($pdo))) {
+            foreach ($publicFns as $fn) {
+                $v3[] = 'public_function:'.(string) $fn;
+            }
         }
 
         $markerRows = 0;
