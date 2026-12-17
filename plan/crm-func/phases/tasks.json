@@ -3035,6 +3035,10 @@
     "writeSet": [
       {
         "mode": "EDIT",
+        "path": "apps/messenger/routes/channels.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
       },
       {
