@@ -1493,6 +1493,26 @@
       {
         "mode": "EDIT",
         "path": "apps/crm/tests/Contract/CrmCoreOpenApiContractTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Entitlements/Ed25519SnapshotCryptoAndStalenessTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/E2E/Phase05DigitalOfficeDmsE2ETest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgRestApiTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/composer.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/composer.lock"
       }
     ],
     "repo": "flexcrm",
