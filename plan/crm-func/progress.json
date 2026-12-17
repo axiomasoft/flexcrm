@@ -134,5 +134,11 @@
     "revision": "217add9cf019122c925f08a0dc9c4c4a8c2f97b0",
     "receipt": "wave3.vd8nll4j/F1.16.json",
     "sha256": "c29a34b5d1bfc984bcf2ecdddf36cb0a25c0cd083addb4ffc5cf79cd37f89ba9"
+  },
+  "F1.17": {
+    "state": "active",
+    "base": "576369011f236e679800f67082ee49033681d432",
+    "branch": "crm-func/F1.17",
+    "note": "База F1.16 принята. Доказанные отказы активации и компенсации см. F1.16 и technical-decisions."
   }
 }
