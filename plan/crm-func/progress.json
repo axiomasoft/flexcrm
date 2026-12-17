@@ -124,13 +124,16 @@
     "sha256": "0e29a54f0882a1b1f69ac4d2a7a818837df077d81c7e9abbd1cee5c5d8abc81f"
   },
   "F1.14": {
-    "state": "active",
+    "state": "accepted",
     "base": "02847974193728246d3c34029b46648df18f1f76",
-    "branch": "crm-func/F1.14-resume",
-    "note": "Astra medium согласовал только ProvisioningRealTarifflerWiringTest. Сохранить подпись, epoch/digest, повтор reserve/release, guarded lease and transitions и cleanup своих клонов. Частичный прогон 8de8a9d2: 97/2281 прошли, один блокер. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.14/qualification/DIAGNOSTIC.md.",
+    "commit": "10ec7ca46eaf08dc02fcb3a89e9a364675118151",
     "review_group": [
       "F1.14"
-    ]
+    ],
+    "review": "Один раунд Astra high, согласованные точечные исправления подтверждены. Exact PG19: 98 тестов, 2411 утверждений, ноль пропусков. Подтверждены 20 cp_runtime сессий, guarded компенсация, повтор и возврат старого runtime. Предшествующие baseline отказы сохранены отдельно. Teardown подтверждён.",
+    "revision": "10ec7ca46eaf08dc02fcb3a89e9a364675118151",
+    "receipt": "phase01-next.QdZDULzB/F1.14.json",
+    "sha256": "56844d5d69dcb351dc6716a37ea9a0ba7fbc43579ebea09613e8bff6109bd598"
   },
   "F1.16": {
     "state": "accepted",
