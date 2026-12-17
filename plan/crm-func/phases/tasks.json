@@ -3212,6 +3212,10 @@
       {
         "mode": "CREATE",
         "path": "frontend/app/features/messenger/chatomSendJournal.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Application/Actions/EvaluateAccessBatchAction.php"
       }
     ],
     "repo": "flexcrm",
