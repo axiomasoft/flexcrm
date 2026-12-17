@@ -1050,6 +1050,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "plan/crm-func/examples/scope/packman-boundary.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "apps/files/tests/Support/WorkspaceOwnerProbe.php"
       },
       {
