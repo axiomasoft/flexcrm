@@ -1838,6 +1838,10 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Provisioning/GoldenTemplateAndRolesTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/Verification/CatalogVerifier.php"
       }
     ],
     "repo": "flexcrm",
