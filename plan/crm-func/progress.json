@@ -1,1 +1,7 @@
-{}
+{
+  "F0.1": {
+    "state": "blocked",
+    "base": "6eb118cd7167956306a92e53e2a19876bfd4f926",
+    "note": "Сверены 13 регистраций; подготовлены routes.md и crm-scope.e2e.cjs в §2. plan-check карточек F0.1–F0.3, node --check, 24 офлайн-проверки CLI, 5 frontend unit и check:bundle прошли. Протокол с 2 пропусками отклонён. Артефакты /home/vostrikov/.local/state/flexcrm/crm-func/f0.1-6eb118cd.mLjJBZPT. Для продолжения нужен изолированный S06 PG19 с двумя синтетическими аккаунтами, run ID, manifest и URL local/product; штатный dev-bootstrap использует acc_<32 hex> вместо БД *_test. Повторить оба §6, приложить кадры и откат, провести единственный раунд ревью. Затем параллельно F0.2/F0.3; F0.2 также требует утверждённые snapshot и contracts N−1, штатные метаданные supervisor отсутствуют."
+  }
+}
