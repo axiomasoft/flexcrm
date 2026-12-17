@@ -78,7 +78,7 @@
     "state": "active",
     "base": "893e143b083d26498cf36f423b24bb46efcf0028",
     "branch": "crm-func/F5.7",
-    "note": "Назначен один раунд ревью. Точный SPI и тесты каталога PG19 прошли. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F5.7/revised. Полные PG suite обоих профилей идут.",
+    "note": "Единое ревью /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/coordinator/review-wave3-sockit.md. Исправляются материализация результата и очистка транзакции. Совместимость relay согласует архитектор. PG19 до уточнений 1273 теста без пропусков.",
     "review_group": [
       "F5.7"
     ]
