@@ -102,6 +102,58 @@
         }
       ],
       "status": "П",
+      "operationId": "org.departments.leadership",
+      "owner": "crm/Organization",
+      "handler": "MemberController@leadership",
+      "method": "GET",
+      "path": "/api/v1/org/departments/{id}/leadership",
+      "request": {
+        "query": {
+          "limit": 25
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "head": {
+            "id": "00000000-0000-7000-8000-000000000006",
+            "full_name": "Руководитель тестового отдела"
+          },
+          "deputies": {
+            "data": [],
+            "meta": {
+              "next_cursor": null,
+              "prev_cursor": null,
+              "has_more": false,
+              "limit": 25
+            }
+          }
+        }
+      },
+      "negativeExamples": [
+        {
+          "scenario": "authenticated-actor-without-capability",
+          "expected": {
+            "status": 403
+          }
+        },
+        {
+          "scenario": "hidden-role-or-field",
+          "expected": {
+            "status": 200,
+            "excludedFields": "deputies"
+          }
+        }
+      ]
+    },
+    {
+      "cards": [
+        {
+          "id": "F1.3",
+          "file": "phases/phase-01-foundation/F1.3.md"
+        }
+      ],
+      "status": "П",
       "operationId": "org.departments.change_preview",
       "owner": "crm/Organization",
       "handler": "DepartmentChangePreviewAction",

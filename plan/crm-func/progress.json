@@ -232,13 +232,16 @@
     "sha256": "b85f5846dda4b51728f331c6a5879f6c8713223444da61244e0498f166439dfb"
   },
   "F1.3": {
-    "state": "active",
+    "state": "accepted",
     "base": "1232f511cdd5ae8b1b9939cdb85e85341bb780fc",
-    "branch": "crm-func/F1.3",
-    "note": "F1.21 принята, scope журнала 106 и cursor принят. Диагностический PG19 golden106: 8/934, ноль пропусков. Один раунд ревью открыт на snapshot 450eb876. Ожидаются браузерная сверка и принятый F1.23. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.3.",
+    "commit": "7156faf49b3333b3266452d665f0e9cb15c229bf",
     "review_group": [
       "F1.3"
-    ]
+    ],
+    "review": "Один раунд Astra high, замечания закрыты. Exact подписанный PostgreSQL 19: 16 тестов и 1827 утверждений без пропусков. Браузер 31 операция, четыре кадра, проверены повтор, перевод, обратная операция, отзыв полномочий и strong ETag через gzip. 105→106 один раз, прежний клиент и данные сохранились. Кандидат чист.",
+    "revision": "7156faf49b3333b3266452d665f0e9cb15c229bf",
+    "receipt": "phase01-next.QdZDULzB/F1.3.json",
+    "sha256": "acc7ec087250078a6db35e5dd3d191617e09405341f4d9dc2531bbc6ab48fe95"
   },
   "F1.21": {
     "state": "accepted",
