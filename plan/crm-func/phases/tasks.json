@@ -2948,6 +2948,26 @@
     ],
     "writeSet": [
       {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Workspace/Discussions.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/EntityDiscussions/PgEntityChannelRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Actions/EntityDiscussions/EnsureEntityChannelHandler.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Ports/SpaceChatGateway.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/tests/Integration/MessengerEntityBindingIntegrationTest.php"
+      },
+      {
         "mode": "CREATE",
         "path": "frontend/app/components/ui/FxChatomChannel.vue"
       },
