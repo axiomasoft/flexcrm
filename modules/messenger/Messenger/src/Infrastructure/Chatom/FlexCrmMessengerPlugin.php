@@ -25,6 +25,6 @@ final class FlexCrmMessengerPlugin implements ExtensionPlugin, ChatomExtension
     {
         $registrar
             ->driver(DriverKind::Storage, 'vaulter_pointer', VaulterPointerDriverFactory::class)
-            ->prunerDefinition(new PrunerDefinition('flexcrm.messenger.agent-replies', AgentReplySlotPruner::class));
+            ->pruner(new PrunerDefinition('flexcrm.messenger.agent-replies', AgentReplySlotPruner::class));
     }
 }

@@ -1178,7 +1178,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/azguard",
-                "reference": "7901a101e5ed676e7087773d0853895572833aa8"
+                "reference": "f6d4674c2faf96087a4c9cafa0017eb96a77f1ad"
             },
             "require": {
                 "axiomasoft/azguard": "^2.0@dev",
@@ -1188,7 +1188,7 @@
                 "axiomasoft/vaulter-drive": "self.version",
                 "illuminate/contracts": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "require-dev": {
                 "axiomasoft/vaulter-media": "self.version",
@@ -1278,21 +1278,21 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-collaboration/packages/collaboration",
-                "reference": "a20b0b37dbd4081e53a6e09a6ce85ef9121d555c"
+                "reference": "6f732b951fad103ddc4c4624cc085f44f2f53ca5"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1",
                 "axiomasoft/packman-schema": "^0.1",
-                "axiomasoft/vaulter-core": "self.version",
-                "axiomasoft/vaulter-documents": "self.version",
-                "axiomasoft/vaulter-drive": "self.version",
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
                 "firebase/php-jwt": "^7.0",
                 "open-telemetry/sdk": "^1.16.1",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "require-dev": {
-                "axiomasoft/vaulter-media": "self.version",
+                "axiomasoft/vaulter-media": "^1.0",
                 "larastan/larastan": "^3.15.0",
                 "laravel/pint": "^1.32",
                 "laravel/sanctum": "^4.0",
@@ -1323,6 +1323,7 @@
                         "Console",
                         "Contracts",
                         "Data",
+                        "Diagnostics",
                         "Doctor",
                         "Drain",
                         "Errors",
@@ -1400,7 +1401,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/core",
-                "reference": "fe2047c9eecc420f12e6b3432a69e5a3472e1279"
+                "reference": "6be8136c8e12a5d58024e6dfde84280b5186a501"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1413,7 +1414,7 @@
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
                 "illuminate/validation": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "psr/http-message": "^1.1|^2.0",
                 "psr/log": "^3.0",
                 "staudenmeir/laravel-cte": "^1.12"
@@ -1522,7 +1523,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/documents",
-                "reference": "512f2a4b0d6d874653191a1e4a9e2babd2ac84dd"
+                "reference": "3539e726bca803d17f51a469427ae2704207f431"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1530,7 +1531,7 @@
                 "axiomasoft/packman-schema": "^0.1",
                 "axiomasoft/vaulter-core": "self.version",
                 "axiomasoft/vaulter-drive": "self.version",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "symfony/html-sanitizer": "^6.4 || ^7.0 || ^8.0"
             },
             "require-dev": {
@@ -1543,7 +1544,7 @@
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",
                 "pestphp/pest-plugin-type-coverage": "^5.1",
-                "phpstan/phpstan": "^2.3.6",
+                "phpstan/phpstan": "^2.3",
                 "spatie/laravel-permission": "^8.0",
                 "symfony/yaml": "^8.0"
             },
@@ -1659,7 +1660,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/drive",
-                "reference": "9504e5bd82c9403af5c84d6527dcbcbf6e03b91e"
+                "reference": "220229f16b6a4aa0c125e6d6419915ec3bf0f33d"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1667,7 +1668,7 @@
                 "axiomasoft/packman-schema": "^0.1",
                 "axiomasoft/vaulter-core": "self.version",
                 "axiomasoft/vaulter-media": "self.version",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "staudenmeir/laravel-adjacency-list": "^1.0"
             },
             "require-dev": {
@@ -1679,7 +1680,7 @@
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",
                 "pestphp/pest-plugin-type-coverage": "^5.1",
-                "phpstan/phpstan": "^2.3.6",
+                "phpstan/phpstan": "^2.3",
                 "spatie/laravel-permission": "^8.0",
                 "symfony/yaml": "^8.0"
             },
@@ -1965,14 +1966,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter/packages/media",
-                "reference": "b750baee989cf6a2166135dbe7bb2ef5b2a3bf3e"
+                "reference": "d6329747e261785bb5d949082bb7cdd80a64ce3c"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1",
                 "axiomasoft/packman-schema": "^0.1",
                 "axiomasoft/vaulter-core": "self.version",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "require-dev": {
                 "aws/aws-sdk-php": "^3.0",
@@ -1982,7 +1983,7 @@
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",
                 "pestphp/pest-plugin-type-coverage": "^5.1",
-                "phpstan/phpstan": "^2.3.6"
+                "phpstan/phpstan": "^2.3"
             },
             "type": "library",
             "extra": {

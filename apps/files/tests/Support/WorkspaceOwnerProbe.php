@@ -18,6 +18,8 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Packman\Context\Exceptions\ScopeUnavailableException;
+use Vaulter\Contracts\Tenancy\HostTenantResolver;
 use Vaulter\Contracts\Tenancy\TenantResolver;
 use Vaulter\Drive\Tenancy\TenancyBoundary;
 
@@ -99,7 +101,17 @@ return static function (Closure $inspect): void {
                     throw $exception;
                 }
             }
-            if ($db->transactionLevel() !== 0 || $resolver->current() !== null) {
+            if ($db->transactionLevel() !== 0) {
+                throw new LogicException('A completed job retained an open transaction.');
+            }
+            if ($resolver instanceof HostTenantResolver) {
+                try {
+                    $resolver->current();
+                    throw new LogicException('A host resolver must reject a completed job without a frame.');
+                } catch (ScopeUnavailableException) {
+                    // The host closed the frame before the next job.
+                }
+            } elseif ($resolver->current() !== null) {
                 throw new LogicException('A completed job retained a tenant frame.');
             }
             foreach (['vaulter.tenant_id', 'flexcrm.company_id', 'flexcrm.active_role_id', 'flexcrm.actor_id'] as $guc) {

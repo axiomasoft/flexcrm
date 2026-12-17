@@ -8,7 +8,12 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmVaulterTenantRes
 return [
     'database' => ['connection' => 'pgsql', 'table_prefix' => 'v_', 'write_guard' => true],
     'ids' => ['strategy' => 'uuid7', 'host_keys' => 'uuid'],
-    'tenancy' => ['enabled' => true, 'resolver' => FlexCrmVaulterTenantResolver::class, 'rls' => true],
+    'tenancy' => [
+        'enabled' => true,
+        // Files restores and verifies the company frame before Vaulter handles a request or job.
+        'resolver' => FlexCrmVaulterTenantResolver::class,
+        'rls' => true,
+    ],
     'security' => ['accepted_risks' => []],
     'modules' => ['core' => true, 'media' => true, 'drive' => true, 'documents' => true, 'webhooks' => false],
     'routes' => ['prefix' => 'api/vaulter', 'middleware' => [

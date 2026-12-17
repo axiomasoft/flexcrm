@@ -33,6 +33,9 @@ importers:
 
   .:
     dependencies:
+      '@axiomasoft/chatom':
+        specifier: file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz
+        version: file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz(vue@3.6.0-rc.19(typescript@5.9.3))
       '@pinia/nuxt':
         specifier: 1.0.3
         version: 1.0.3(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.6.0-rc.19(typescript@5.9.3)))(rolldown@1.3.4)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.3.4)(rollup@4.71.0)(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)))
@@ -165,6 +168,25 @@ importers:
         version: 3.4.1(typescript@5.9.3)
 
 packages:
+
+  '@axiomasoft/chatom@file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz':
+    resolution: {integrity: sha512-RNBPHbIqYYw1dwW3s3f1R1MQyYEeFtulBzOPHPLKqwHMt6HizgKIxwhyb7ZeHjodmF7eqimpSq2IkSYvRV4+bA==, tarball: file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz}
+    version: 1.0.0
+    engines: {node: '>=26'}
+    peerDependencies:
+      laravel-echo: ^1.16.0 || ^2.0.0
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+      vue: 3.6.0-rc.19
+    peerDependenciesMeta:
+      laravel-echo:
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
+      vue:
+        optional: true
 
   '@babel/code-frame@7.29.17':
     resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
@@ -1565,7 +1587,7 @@ packages:
         optional: true
 
   '@vaulter/vue-collaboration@file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz':
-    resolution: {integrity: sha512-wnMofYOlbPyRJYi4aHXk8I8qiDjvzJ8V+4JeYy7Q08g4LNCEFVhbK3DGyJneefo+/XhTAEgaYO95aRkc3/uG/w==, tarball: file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz}
+    resolution: {integrity: sha512-a89q99KDKqsCQXhKMxN8Ed+xCzVRFlM3u6MEUiaBep5bfz7Km6x35fGwAPIsRSBr5HIHLtNZbKlDTQBmehSRTA==, tarball: file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz}
     version: 0.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:
@@ -1574,7 +1596,7 @@ packages:
       yjs: ^13.6.33
 
   '@vaulter/vue@file:local-packages/vaulter/vaulter-vue-1.0.0.tgz':
-    resolution: {integrity: sha512-Dc+DnZia1ScitMIi9PBqYSrAw4PK1193KChEBQzbS2MlSo/UKftSBWCuMRd9Nf+TfItAERU3CgSoIYHDmldvew==, tarball: file:local-packages/vaulter/vaulter-vue-1.0.0.tgz}
+    resolution: {integrity: sha512-ZjPAbolbSooJvh+c22c6oUySBIo28ufTkKV/MMwKelcXlEDKhzjvYfd36DWUprgQhu2uObmN1KW0FZu+sJ9j9w==, tarball: file:local-packages/vaulter/vaulter-vue-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:
@@ -4069,6 +4091,10 @@ packages:
     engines: {node: '>=18'}
 
 snapshots:
+
+  '@axiomasoft/chatom@file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz(vue@3.6.0-rc.19(typescript@5.9.3))':
+    optionalDependencies:
+      vue: 3.6.0-rc.19(typescript@5.9.3)
 
   '@babel/code-frame@7.29.17':
     dependencies:

@@ -395,7 +395,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/core",
-                "reference": "b8a9fcac62b4b2b728adc8fd0018c726bf29a660"
+                "reference": "d27562a38b8a2682a3345cc7c115e8ed5d730ad1"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -421,7 +421,7 @@
                 "laravel/framework": "^13.0",
                 "nesbot/carbon": "^3.0",
                 "opis/json-schema": "^2.4",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "ramsey/uuid": "^4.9",
                 "symfony/console": "^7.0|^8.0",
                 "symfony/http-foundation": "^7.0|^8.1",

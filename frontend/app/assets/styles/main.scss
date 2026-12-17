@@ -2,6 +2,7 @@
 @layer app.shell, app.components, app.overrides;
 
 @include meta.load-css('./motion');
+@include meta.load-css('./office');
 
 @layer app.shell {
   html,

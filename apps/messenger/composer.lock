@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bbc69395519e3148ded32c8f08f1536c",
+    "content-hash": "4699e50bb3deec86ed3704f85adc6b02",
     "packages": [
         {
             "name": "agentools/chatom",
@@ -12,12 +12,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
-                "reference": "773a0600073704223d106e2edd2180896a2d0a9d"
+                "reference": "8cd5648b91135e238d23f4ee3e34a08abf777e77"
             },
             "require": {
-                "axiomasoft/chatom": "^1.0@RC",
+                "agentools/sdk": "^0.1 || ^1.0 || @dev",
+                "axiomasoft/chatom": "^1.0",
                 "axiomasoft/packman-plugins": "^0.1",
-                "php": "^8.4"
+                "php": "^8.5"
             },
             "suggest": {
                 "agentools/platform-postgres": "Optional PostgreSQL inbox, delivery and source fencing adapters; requires the compatible private owner candidate and explicit trusted host mapping."
@@ -35,10 +36,91 @@
                     "AgenTools\\Chatom\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "AgenTools\\Chatom\\Tests\\": "tests/"
+                }
+            },
             "license": [
                 "MIT"
             ],
-            "description": "Candidate AgenTools–Chatom typed transcript, delivery and lifecycle adapters; no generation runtime.",
+            "description": "Candidate AgenTools–Chatom typed transcript, history, routing, delivery and lifecycle adapters; no generation runtime.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "agentools/sdk",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../.private-vendor/agentools-platform/php",
+                "reference": "4eb9ad51406ef2ee44e17aaef14ec447bac722ee"
+            },
+            "require": {
+                "ext-mbstring": "*",
+                "mmccook/php-json-canonicalization-scheme": "^1.0",
+                "opis/json-schema": "^2.6",
+                "php": ">=8.4",
+                "symfony/uid": "^7.4"
+            },
+            "conflict": {
+                "paragonie/random_compat": "<9.99.99"
+            },
+            "require-dev": {
+                "infection/infection": "^0.35.4",
+                "phpstan/phpstan": "^2.2",
+                "phpunit/phpunit": "^12"
+            },
+            "suggest": {
+                "ext-pdo_pgsql": "Required for PdoPostgresConfirmationTokenStore, PdoPostgresIdempotencyStore and PdoPostgresEventStore"
+            },
+            "type": "library",
+            "extra": {
+                "agentools": {
+                    "spec_rev": "v1",
+                    "declared_level": "L3"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "AgenTools\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "AgenTools\\Reference\\": "reference/",
+                    "AgenTools\\TestKit\\": "testkit/",
+                    "AgenTools\\Tests\\": "tests/"
+                }
+            },
+            "archive": {
+                "exclude": [
+                    "/conformance",
+                    "/reference",
+                    "/testkit",
+                    "/tests",
+                    "/vendor",
+                    "/tmp",
+                    "/.phpunit.result.cache"
+                ]
+            },
+            "scripts": {
+                "analyse": [
+                    "phpstan analyse -c phpstan.neon --no-progress --memory-limit=1G"
+                ],
+                "test": [
+                    "phpunit"
+                ],
+                "infection": [
+                    "infection --threads=max --ignore-msi-with-no-mutations"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "PHP contracts and validators for the AgenTools protocol.",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -50,7 +132,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/core",
-                "reference": "b8a9fcac62b4b2b728adc8fd0018c726bf29a660"
+                "reference": "d27562a38b8a2682a3345cc7c115e8ed5d730ad1"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -76,7 +158,7 @@
                 "laravel/framework": "^13.0",
                 "nesbot/carbon": "^3.0",
                 "opis/json-schema": "^2.4",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "ramsey/uuid": "^4.9",
                 "symfony/console": "^7.0|^8.0",
                 "symfony/http-foundation": "^7.0|^8.1",
@@ -308,7 +390,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/attachments",
-                "reference": "890672e9e68887da1cdac98717b17fcb409aa69c"
+                "reference": "0a3e090cf4ff3ee1f9bc8f66407258dccd74bf22"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0",
@@ -327,7 +409,7 @@
                 "illuminate/support": "^13.0",
                 "illuminate/validation": "^13.0",
                 "nesbot/carbon": "^3.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "symfony/http-foundation": "^7.0|^8.1"
             },
             "require-dev": {
@@ -445,7 +527,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/forum",
-                "reference": "75cec98c9ae1704dcd5974e84d410cb8d5dd7147"
+                "reference": "9ebe62037c35e451ae3d0baa4c9d0c579e1d64e6"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0",
@@ -464,7 +546,7 @@
                 "illuminate/routing": "^13.0",
                 "illuminate/support": "^13.0",
                 "illuminate/validation": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "symfony/http-foundation": "^7.0|^8.1",
                 "symfony/http-kernel": "^7.0|^8.1"
             },
@@ -605,7 +687,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/poll",
-                "reference": "4d6e1c5efbdb63ba33958923c6db47bc7ce8a87b"
+                "reference": "9786df1502ea0310ddfb2134855a8a62dbd19b5e"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0",
@@ -617,7 +699,7 @@
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
                 "illuminate/validation": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "require-dev": {
                 "axiomasoft/chatom-testkit": "^1.0",
@@ -722,7 +804,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/voice-message",
-                "reference": "97257b634ccdfcf80f4c99359cc6ac7647a64abd"
+                "reference": "d646cba0b7fe0e837d7b87646731bfcdabcbd6b2"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0",
@@ -733,7 +815,7 @@
                 "illuminate/contracts": "^13.0",
                 "illuminate/http": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "symfony/process": "^7.0|^8.1"
             },
             "require-dev": {
@@ -843,7 +925,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/chatom/packages/webhooks",
-                "reference": "b3eb1569761f678784cd5b75a06b6f7932d3f2fd"
+                "reference": "69e43285f0a8aff65cf50056d452543d6e0e4914"
             },
             "require": {
                 "axiomasoft/chatom": "^1.0",
@@ -863,7 +945,7 @@
                 "illuminate/queue": "^13.0",
                 "illuminate/support": "^13.0",
                 "nesbot/carbon": "^3.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "require-dev": {
                 "axiomasoft/chatom-testkit": "^1.0",
@@ -3880,6 +3962,65 @@
                 }
             ],
             "time": "2026-11-28T14:18:10+00:00"
+        },
+        {
+            "name": "mmccook/php-json-canonicalization-scheme",
+            "version": "1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/mmccook/php-json-canonicalization-scheme.git",
+                "reference": "cd6d3e7645a2c1e62574a9a2437d68e9e74e799f"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/mmccook/php-json-canonicalization-scheme/zipball/cd6d3e7645a2c1e62574a9a2437d68e9e74e799f",
+                "reference": "cd6d3e7645a2c1e62574a9a2437d68e9e74e799f",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.1"
+            },
+            "require-dev": {
+                "friendsofphp/php-cs-fixer": "^3.13",
+                "pestphp/pest": "^1.20",
+                "phpstan/phpstan": "^1.10",
+                "spatie/ray": "^1.28"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Mmccook\\JsonCanonicalizator\\": "src"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Mark M. McCook",
+                    "email": "mark.mccook@gmail.com",
+                    "role": "Developer"
+                }
+            ],
+            "description": "This is my package php-json-canonicalization-scheme",
+            "homepage": "https://github.com/mmccook/php-json-canonicalization-scheme",
+            "keywords": [
+                "mmccook",
+                "php-json-canonicalization-scheme"
+            ],
+            "support": {
+                "issues": "https://github.com/mmccook/php-json-canonicalization-scheme/issues",
+                "source": "https://github.com/mmccook/php-json-canonicalization-scheme/tree/1.0.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/mmccook",
+                    "type": "github"
+                }
+            ],
+            "time": "2023-08-07T18:12:27+00:00",
+            "published-time": "2023-08-07T18:14:48+00:00"
         },
         {
             "name": "monolog/monolog",
@@ -7836,6 +7977,90 @@
             "time": "2026-08-07T13:08:13+00:00"
         },
         {
+            "name": "symfony/polyfill-uuid",
+            "version": "v1.43.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/polyfill-uuid.git",
+                "reference": "b23ff8245cc5c4479ea2be3d0132d2e6dd433993"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/polyfill-uuid/zipball/b23ff8245cc5c4479ea2be3d0132d2e6dd433993",
+                "reference": "b23ff8245cc5c4479ea2be3d0132d2e6dd433993",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=7.2"
+            },
+            "provide": {
+                "ext-uuid": "*"
+            },
+            "suggest": {
+                "ext-uuid": "For best performance"
+            },
+            "type": "library",
+            "extra": {
+                "thanks": {
+                    "url": "https://github.com/symfony/polyfill",
+                    "name": "symfony/polyfill"
+                }
+            },
+            "autoload": {
+                "files": [
+                    "bootstrap.php"
+                ],
+                "psr-4": {
+                    "Symfony\\Polyfill\\Uuid\\": ""
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Grégoire Pineau",
+                    "email": "lyrixx@lyrixx.info"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Symfony polyfill for uuid functions",
+            "homepage": "https://symfony.com",
+            "keywords": [
+                "compatibility",
+                "polyfill",
+                "portable",
+                "uuid"
+            ],
+            "support": {
+                "source": "https://github.com/symfony/polyfill-uuid/tree/v1.43.0"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-09-24T05:20:52+00:00",
+            "published-time": "2026-09-30T10:23:49+00:00"
+        },
+        {
             "name": "symfony/process",
             "version": "v8.2.0",
             "source": {
@@ -8357,30 +8582,24 @@
         },
         {
             "name": "symfony/uid",
-            "version": "v8.2.0",
+            "version": "v7.4.26",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/uid.git",
-                "reference": "99e23541e3c9f3ef266be02ff7556671bbdd4544"
+                "reference": "92cb6f0e2017f74ecb289b0f9182c1078584391b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/uid/zipball/99e23541e3c9f3ef266be02ff7556671bbdd4544",
-                "reference": "99e23541e3c9f3ef266be02ff7556671bbdd4544",
+                "url": "https://api.github.com/repos/symfony/uid/zipball/92cb6f0e2017f74ecb289b0f9182c1078584391b",
+                "reference": "92cb6f0e2017f74ecb289b0f9182c1078584391b",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.4.1"
-            },
-            "conflict": {
-                "symfony/console": "<8.2",
-                "symfony/dependency-injection": "<8.1"
+                "php": ">=8.2",
+                "symfony/polyfill-uuid": "^1.15"
             },
             "require-dev": {
-                "symfony/config": "^7.4|^8.0",
-                "symfony/console": "^8.2",
-                "symfony/dependency-injection": "^8.1",
-                "symfony/http-kernel": "^7.4|^8.0"
+                "symfony/console": "^6.4|^7.0|^8.0"
             },
             "type": "library",
             "autoload": {
@@ -8417,7 +8636,7 @@
                 "uuid"
             ],
             "support": {
-                "source": "https://github.com/symfony/uid/tree/v8.2.0"
+                "source": "https://github.com/symfony/uid/tree/v7.4.26"
             },
             "funding": [
                 {
@@ -8437,7 +8656,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-22T16:53:57+00:00"
+            "time": "2026-12-04T21:32:55+00:00",
+            "published-time": "2026-12-10T12:08:33+00:00"
         },
         {
             "name": "symfony/var-dumper",

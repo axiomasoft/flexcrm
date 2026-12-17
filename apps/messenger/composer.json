@@ -78,6 +78,17 @@
         },
         {
             "type": "path",
+            "url": "../../.private-vendor/agentools-platform/php",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "agentools/sdk": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
             "url": "../../.private-vendor/chatom/integrations/agentools-chatom",
             "options": {
                 "symlink": true,

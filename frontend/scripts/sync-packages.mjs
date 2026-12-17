@@ -3,11 +3,11 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -24,6 +24,7 @@ const manifest = json(join(root, 'architecture/manifests/private-packages.json')
 const packages = process.env.AXIOMA_PACKAGES_DIR || join(homedir(), 'projects/packages')
 const lock = readFileSync(join(frontend, 'pnpm-lock.yaml'), 'utf8')
 const groups = {
+  chatom: { chatom: ['core'] },
   vaulter: {
     vaulter: ['vue'],
     'vaulter-collaboration': ['vue-collaboration'],
@@ -33,13 +34,20 @@ const groups = {
   themeply: { themeply: ['core', 'colors', 'css', 'vue', 'naive', 'nuxt'] },
 }
 
+function read(cwd, command, ...args) {
+  return execFileSync(command, args, { cwd, encoding: 'utf8' }).trim()
+}
+
 function run(cwd, command, ...args) {
   execFileSync(command, args, { cwd, stdio: 'inherit' })
 }
 
 async function checkout(work, id) {
-  const repo = app.axioma[id] ?? manifest.repositories.find((r) => r.id === id)
+  const privateRepo = manifest.repositories.find((repo) => repo.id === id)
+  const repo = privateRepo ?? app.axioma[id]
   if (!repo || !/^[a-f0-9]{40}$/.test(repo.commit)) throw new Error('Missing Git pin for ' + id)
+  if (privateRepo && !/^[a-f0-9]{40}$/.test(repo.tree_sha256))
+    throw new Error('Missing Git tree for ' + id)
   const sources = [join(packages, id), join(root, '.private-vendor', id)]
   if (id === 'themeply') sources.unshift(process.env.THEMEPLY_SRC || join(packages, 'themeon'))
   const local =
@@ -77,7 +85,28 @@ async function checkout(work, id) {
     }
   }
   run(dir, 'git', 'checkout', '--quiet', '--detach', repo.commit)
+  if (
+    read(dir, 'git', 'rev-parse', 'HEAD') !== repo.commit ||
+    (privateRepo && read(dir, 'git', 'rev-parse', 'HEAD^{tree}') !== repo.tree_sha256)
+  )
+    throw new Error('Git snapshot differs from the pin for ' + id)
   return dir
+}
+
+function checkHubProtocol(dir) {
+  // Both protocol definitions come from the verified Collaboration tree used by Files and the Hub.
+  const backend = readFileSync(join(dir, 'packages/hub/src/backend.js'), 'utf8')
+  const php = readFileSync(
+    join(dir, 'packages/collaboration/src/Http/Support/HubProtocol.php'),
+    'utf8',
+  )
+  const hubHeader = backend.match(/^export const PROTOCOL_HEADER = '([^']+)'$/m)?.[1]
+  const hubVersion = backend.match(/^export const PROTOCOL_VERSION = '(\d+)'$/m)?.[1]
+  const phpHeader = php.match(/public const string HEADER = '([^']+)';/)?.[1]
+  const phpVersion = php.match(/public const int VERSION = (\d+);/)?.[1]
+  if (!hubHeader || !hubVersion || hubHeader !== phpHeader || hubVersion !== phpVersion)
+    throw new Error('Collaboration Hub and PHP protocol declarations differ')
+  console.log('Verified Collaboration Hub/PHP protocol', hubVersion, 'at', read(dir, 'git', 'rev-parse', 'HEAD'))
 }
 
 function buildVaulter(dir, names, out) {
@@ -85,13 +114,21 @@ function buildVaulter(dir, names, out) {
   if (names.includes('vue-collaboration')) {
     // The workspace symlink would load a second Vue instance for the peer's Ref types.
     // Use the built peer in this temporary install, just as a consumer would.
-    const peer = join(dir, 'packages/vue-collaboration/node_modules/@vaulter/vue')
+    const pkg = join(dir, 'packages/vue-collaboration')
+    const peer = join(pkg, 'node_modules/@vaulter/vue')
     const source = join(dir, '../vaulter/packages/vue')
-    cpSync(join(source, 'dist'), join(peer, 'dist'), { recursive: true })
-    copyFileSync(join(source, 'package.json'), join(peer, 'package.json'))
+    // Use the packed public entry, including emitted declaration files, as the peer.
+    rmSync(peer, { recursive: true, force: true })
+    mkdirSync(peer, { recursive: true })
+    run(peer, 'tar', '-xf', join(out, 'vaulter-vue-' + json(join(source, 'package.json')).version + '.tgz'), '--strip-components=1')
   }
   for (const name of names) {
     const pkg = join(dir, 'packages', name)
+    if (name === 'vue' && basename(dir) === 'vaulter') {
+      run(pkg, 'npm', 'run', 'build')
+      run(pkg, 'npm', 'pack', '--ignore-scripts', '--silent', '--pack-destination', out)
+      continue
+    }
     const file = join(pkg, 'tsconfig.json')
     const config = json(file)
     // Keep monorepo source aliases out of the public declarations.
@@ -105,14 +142,36 @@ function buildVaulter(dir, names, out) {
   }
 }
 
-function buildThemeply(dir, names, out) {
-  // This workspace uses a different pnpm major from FlexCRM.
+function workspacePnpm(dir) {
   const manager = json(join(dir, 'package.json')).packageManager.split('+')[0]
   const corepack = spawnSync('corepack', ['--version'], { stdio: 'ignore' }).status === 0
-  const pnpm = (cwd, ...args) => {
+  return (cwd, ...args) => {
     if (corepack) run(cwd, 'corepack', 'pnpm', ...args)
     else run(cwd, 'npm', 'exec', '--yes', '--package', manager, '--', 'pnpm', ...args)
   }
+}
+
+function buildChatom(dir, out) {
+  const pkg = join(dir, 'packages/core')
+  const pnpm = workspacePnpm(dir)
+  pnpm(dir, 'install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline')
+  pnpm(pkg, 'run', 'build')
+  const exports = json(join(pkg, 'package.json')).exports
+  for (const [key, conditions] of [
+    ['./vue', ['types', 'import']],
+    ['./vue/style.css', ['types', 'default']],
+  ]) {
+    for (const condition of conditions) {
+      const file = exports[key]?.[condition]
+      if (!file || !existsSync(join(pkg, file)) || !realpathSync(join(pkg, file)).startsWith(pkg + '/'))
+        throw new Error('Missing built Chatom export ' + key + ' (' + condition + ')')
+    }
+  }
+  run(pkg, 'npm', 'pack', '--ignore-scripts', '--silent', '--pack-destination', out)
+}
+
+function buildThemeply(dir, names, out) {
+  const pnpm = workspacePnpm(dir)
   pnpm(dir, 'install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline')
   pnpm(dir, '-r', ...names.flatMap((name) => ['--filter', '@themeply/' + name]), 'build')
   for (const name of names) {
@@ -159,7 +218,9 @@ async function build(group, repos) {
     mkdirSync(out)
     for (const [id, names] of Object.entries(repos)) {
       const dir = await checkout(work, id)
-      if (group === 'themeply') buildThemeply(dir, names, out)
+      if (id === 'vaulter-collaboration') checkHubProtocol(dir)
+      if (group === 'chatom') buildChatom(dir, out)
+      else if (group === 'themeply') buildThemeply(dir, names, out)
       else buildVaulter(dir, names, out)
     }
     for (const path of paths) {
@@ -178,5 +239,7 @@ async function build(group, repos) {
 }
 
 const selected = process.argv.slice(2).filter((arg) => !arg.startsWith('--'))
-for (const group of selected.length ? selected : Object.keys(groups))
+for (const group of selected.length ? selected : Object.keys(groups)) {
+  if (!Object.hasOwn(groups, group)) throw new Error('Unknown package group ' + group)
   await build(group, groups[group])
+}

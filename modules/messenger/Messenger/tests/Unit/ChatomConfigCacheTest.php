@@ -6,11 +6,15 @@ namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Chatom\ChatManager;
 use Chatom\Configuration\ChatomOptions;
+use Chatom\Schema\Internal\Data\CompiledSchema;
+use Chatom\Schema\Internal\Steps\V1\CreateMembers;
 use Chatom\Spaces\ChatSpaceProvider;
 use FlexCrm\Modules\Messenger\Infrastructure\Chatom\ChatomSchemaMigration;
 use FlexCrm\Modules\Messenger\Infrastructure\Chatom\VaulterPointerDriver;
 use FlexCrm\Modules\Messenger\Tests\Support\MessengerApplication;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\DatabaseManager;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -52,5 +56,21 @@ final class ChatomConfigCacheTest extends TestCase
         self::assertStringContainsString('notification_join_position', implode("\n", $ddl));
         self::assertStringNotContainsString('chatom_ent_members', implode("\n", $ddl));
         self::assertStringNotContainsString('chatom_omni_members', implode("\n", $ddl));
+        self::assertSame('fcd56df2fb4a5ac5dc482141a0da6fc15495ba7409fbaf253cc961cb3d2f0afb',
+            hash('sha256', implode("\n", $ddl)));
+    }
+
+    public function testTheBaselineRejectsAnUnapprovedStep(): void
+    {
+        $app = MessengerApplication::boot();
+        $vendor = $app->make(CompiledSchema::class);
+        $components = $vendor->components;
+        $components['core']['steps']['2026_12_18_000999_unapproved_step'] = CreateMembers::class;
+        $migration = new ChatomSchemaMigration($app->make(DatabaseManager::class),
+            new CompiledSchema($components, $vendor->spaces, $vendor->applicable));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Chatom migration 34 differs from its approved baseline plan.');
+        $migration->statements();
     }
 }

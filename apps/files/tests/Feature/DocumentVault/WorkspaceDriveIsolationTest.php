@@ -13,6 +13,7 @@ use FlexChassis\Testing\TestResourceGuard;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgCompanyReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel;
@@ -21,12 +22,18 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\Routing;
+use InvalidArgumentException;
+use Packman\Context\Exceptions\ScopeUnavailableException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Enums\ContextKind;
 use Throwable;
+use Vaulter\Contracts\Tenancy\HostTenantResolver;
+use Vaulter\Contracts\Tenancy\ResolvesOwnerTenant;
 use Vaulter\Contracts\Tenancy\TenantResolver;
+use Vaulter\Tenancy\RestoreTenantContext;
 
 /** The CRM kernel issues the proof over TLS. Fixtures only write to its guarded per-test clone. */
 abstract class WorkspaceDriveCase extends TestCase
@@ -229,9 +236,19 @@ abstract class WorkspaceDriveCase extends TestCase
         self::assertFalse($request->attributes->has(FilesDrivePrincipal::class));
         self::assertSame(ContextKind::Missing, $this->app->make(TenantRuntime::class)->current()->kind);
         self::assertSame(0, $this->app['db']->connection('pgsql')->transactionLevel());
-        self::assertNull($this->app->make(TenantResolver::class)->current());
+        $this->assertNoVaulterFrame();
 
         return $response;
+    }
+
+    protected function assertNoVaulterFrame(): void
+    {
+        try {
+            $this->app->make(TenantResolver::class)->current();
+            self::fail('Vaulter must reject a missing Files company frame.');
+        } catch (ScopeUnavailableException $exception) {
+            self::assertSame('Vaulter requires a binding-verified Files company frame.', $exception->getMessage());
+        }
     }
 
     protected function page(Response $response, int $status = 200): array
@@ -326,6 +343,98 @@ final class WorkspaceDriveIsolationTest extends WorkspaceDriveCase
             self::assertEqualsCanonicalizing([$own, $personal], array_column($this->page($this->getPage('per_page=20'))['data'], 'id'));
             $this->admin->table('files.ref_org_users')->where('company_id', $this->company)->update(['is_active' => false]);
             self::assertSame([], $this->page($this->getPage())['data']);
+        });
+    }
+
+    public function testHostTenantRejectsAnotherCompanyAndRestoresWorkerAfterFailure(): void
+    {
+        $this->withWorkspace(function (): void {
+            $resolver = $this->app->make(TenantResolver::class);
+            self::assertInstanceOf(HostTenantResolver::class, $resolver);
+            self::assertInstanceOf(ResolvesOwnerTenant::class, $resolver);
+            $this->assertNoVaulterFrame();
+
+            $scopes = [];
+            $owners = [];
+            $readScope = function (FilesDrivePrincipal $current) use ($resolver, &$scopes, &$owners): void {
+                $company = $current->scope->scopeId;
+                $scopes[$company] = $current->scope;
+                $this->app->make(OfficeFilesTransactionContext::class)->run($this->app['db']->connection('pgsql'), $current->scope,
+                    function (Connection $db) use ($company, $current, $resolver, &$owners): void {
+                        $owners[$company] = OrgCompanyReference::query()->findOrFail($company);
+                        self::assertSame($this->actor, $current->scope->actorId);
+                        self::assertSame($company, $db->scalar("SELECT current_setting('vaulter.tenant_id')", [], false));
+                        self::assertSame($current->scope->activeRoleId, $db->scalar("SELECT current_setting('flexcrm.active_role_id')", [], false));
+                        self::assertNotSame($current->scope->accountId, $company);
+                        self::assertSame($company, $resolver->current());
+                        self::assertSame($company, $resolver->tenantOf($owners[$company]));
+                    });
+            };
+            $this->page($this->getPage(inspect: $readScope));
+            $this->page($this->getPage(role: $this->fixture['role'], company: $this->parent, inspect: $readScope));
+            $this->switchRole($this->secondRole);
+            $this->page($this->getPage(role: $this->secondRole, inspect: $readScope));
+            self::assertSame($this->secondRole, $scopes[$this->company]->activeRoleId);
+            self::assertSame($scopes[$this->company]->accountId, $scopes[$this->parent]->accountId);
+
+            $this->app['config']->set([
+                'database.connections.pgsql.username' => 'office_files_worker',
+                'database.connections.pgsql.password' => getenv('FLEXCRM_DB_PASSWORD_OFFICE_FILES_WORKER'),
+            ]);
+            $this->app['db']->purge('pgsql');
+            $db = $this->app['db']->connection('pgsql');
+            self::assertSame('office_files_worker', $db->scalar('SELECT session_user', [], false));
+            $runtime = $this->app->make(OfficeFilesTransactionContext::class);
+            $restore = $this->app->make(RestoreTenantContext::class);
+            $this->assertNoVaulterFrame();
+
+            $jobA = (object) ['tenantId' => $this->company];
+            $jobB = (object) ['tenantId' => $this->parent];
+            $failure = new RuntimeException('Deliberate interruption of job A.');
+            try {
+                $runtime->run($db, $scopes[$this->company], function (Connection $db) use ($resolver, $restore, $owners, $jobA, $jobB, $failure): void {
+                    self::assertNull($resolver->tenantOf($owners[$jobB->tenantId]));
+                    try {
+                        $restore->run($jobB->tenantId, static fn () => self::fail('A foreign job entered run().'));
+                        self::fail('run() must reject a job from company B in the company A frame.');
+                    } catch (InvalidArgumentException $exception) {
+                        self::assertSame('Work tenant_id does not match the active host scope.', $exception->getMessage());
+                    }
+                    try {
+                        $restore->handle($jobB, static fn () => self::fail('A foreign job entered handle().'));
+                        self::fail('handle() must reject a job from company B in the company A frame.');
+                    } catch (InvalidArgumentException $exception) {
+                        self::assertSame('Work tenant_id does not match the active host scope.', $exception->getMessage());
+                    }
+                    self::assertNull(RestoreTenantContext::current());
+                    self::assertSame($jobA->tenantId, $resolver->current());
+                    self::assertSame($jobA->tenantId, $db->scalar("SELECT current_setting('vaulter.tenant_id')", [], false));
+                    $restore->handle($jobA, static function (object $job) use ($resolver, $failure): never {
+                        self::assertSame($job->tenantId, RestoreTenantContext::current());
+                        self::assertSame($job->tenantId, $resolver->current());
+                        throw $failure;
+                    });
+                    self::fail('The failed job did not propagate its exception.');
+                });
+            } catch (RuntimeException $exception) {
+                self::assertSame($failure, $exception);
+            }
+
+            self::assertNull(RestoreTenantContext::current());
+            $this->assertNoVaulterFrame();
+            $result = $runtime->run($db, $scopes[$this->parent], static function (Connection $db) use ($resolver, $restore, $owners, $jobB): string {
+                return $restore->handle($jobB, static function (object $job) use ($db, $resolver, $owners): string {
+                    self::assertSame($job->tenantId, RestoreTenantContext::current());
+                    self::assertSame($job->tenantId, $db->scalar("SELECT current_setting('vaulter.tenant_id')", [], false));
+                    self::assertSame($job->tenantId, $resolver->tenantOf($owners[$job->tenantId]));
+
+                    return $resolver->current();
+                });
+            });
+            self::assertSame($this->parent, $result);
+            self::assertSame(0, $db->transactionLevel());
+            self::assertNull(RestoreTenantContext::current());
+            $this->assertNoVaulterFrame();
         });
     }
 }

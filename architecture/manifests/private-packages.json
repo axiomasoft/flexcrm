@@ -604,7 +604,7 @@
       "local_path": "~/projects/packages/vaulter",
       "url": "https://github.com/axiomasoft/vaulter.git",
       "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
-      "commit": "c8984a1b8613462f7e4774f3f6330c894096f25b",
+      "commit": "6cfa2ef4dae4c4c8e0d5bb666385e53156e8f53c",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -662,8 +662,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "97a068596cf70409aa0c770f5c657689207326b0",
-      "branch": "fix/drive-listings-and-comment-tenants",
+      "tree_sha256": "8ee7e665b7e1378dd984b676440a4b7f1d3c2986",
+      "branch": "crm-func/F1.6",
       "worktree_clean": true
     },
     {
@@ -673,7 +673,7 @@
       "local_path": "~/projects/packages/vaulter-collaboration",
       "url": "https://github.com/axiomasoft/vaulter-collaboration.git",
       "base_sha": "ce204323f88f05aa39ff644d01fa29bdd0d44688",
-      "commit": "c84f8289033532b18d6d1d4146744971db5a702c",
+      "commit": "9e6a8f13c6ab0531421671b00c4010f94348740a",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -695,8 +695,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "931f465c477b1123199affa8751d3a2ad6f05be9",
-      "branch": "main",
+      "tree_sha256": "29c0598f017df5ca1d6bc1f7f8b822a07b7deb8a",
+      "branch": "crm-func/F1.8",
       "worktree_clean": true
     },
     {
@@ -860,7 +860,7 @@
       "local_path": "~/projects/packages/chatom",
       "url": "https://github.com/axiomasoft/chatom.git",
       "base_sha": "90f17f453c8a420912117b4c62c0064376e88137",
-      "commit": "c44012aca009ff7dfcdedf52fa3424204dcfba71",
+      "commit": "586eeef89d961990c1a5054079d64b8da67b4b8d",
       "token_env": "CHATOM_TOKEN",
       "consumers": [
         "messenger",
@@ -948,8 +948,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "7030ea7b8e592f2dafb6ca8b63fbefac2afe3d2d",
-      "branch": "main",
+      "tree_sha256": "882fc097c99b2253bdb341d79372401b9b87db46",
+      "branch": "crm-func/F1.5",
       "worktree_clean": true
     },
     {
@@ -1138,7 +1138,8 @@
       "token_env": "AGENTOOLS_TOKEN",
       "consumers": [
         "files",
-        "ai"
+        "ai",
+        "messenger"
       ],
       "options": {
         "reference": "config",
@@ -1159,7 +1160,8 @@
           "version": "1.0.0",
           "consumers": [
             "files",
-            "ai"
+            "ai",
+            "messenger"
           ]
         },
         {
@@ -1314,7 +1316,7 @@
       ],
       "artifact_kind": "composer",
       "tree_sha256": "f89265c148143b2a5608e7fd97a0e73755224a50",
-      "branch": "flexcrm/candidate-P0.8",
+      "branch": "main",
       "worktree_clean": true
     }
   ],

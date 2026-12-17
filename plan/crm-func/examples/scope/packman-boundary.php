@@ -11,6 +11,7 @@ use FlexChassis\Runtime\Tenancy\CellTenantRuntimeFactory;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Files\FilesHttpTenantResolver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmVaulterTenantResolver;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager;
 use Illuminate\Events\Dispatcher;
@@ -135,10 +136,16 @@ foreach ($companies as $index => $company) {
     verify($selection?->identity?->namespace === 'account' && $selection->identity->id === $account, 'Files selects an account');
 
     $observations[] = $runtime->run($selection, new Purpose('files:probe'), static function () use (
-        $connection, $guard, $scope, $account, $company, $other, $request, $packman, $namespaced, $host, $projected, $restore, $configure, $restored,
+        $connection, $guard, $scope, $account, $company, $other, $request, $packman, $namespaced, $host, $projected, $restore, $configure, $restored, $requireHost,
     ): array {
         // SQLite models the already-admitted SQL frame. PostgreSQL RLS and real request middleware are outside this probe.
-        return $connection->transaction(static fn (): array => $guard->within($connection, $scope, static function () use (
+        if ($requireHost) {
+            $connection->transaction(static fn () => $guard->within($connection, $scope,
+                static fn () => verify(rejects($host->current(...), ScopeUnavailableException::class),
+                    'a company frame without the Vaulter GUC is unavailable')));
+        }
+
+        return $connection->transaction(static fn (): array => $guard->within($connection, OfficeFilesTransactionContext::forCompany($scope), static function () use (
             $account, $company, $other, $request, $packman, $namespaced, $host, $projected, $restore, $configure, $restored,
         ): array {
             $configure($packman);

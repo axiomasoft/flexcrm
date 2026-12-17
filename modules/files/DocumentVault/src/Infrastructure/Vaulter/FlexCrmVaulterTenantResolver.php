@@ -11,20 +11,21 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgUserRefer
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\AclReadConnection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
+use Packman\Context\Exceptions\ScopeUnavailableException;
+use Vaulter\Contracts\Tenancy\HostTenantResolver;
 use Vaulter\Contracts\Tenancy\ResolvesOwnerTenant;
-use Vaulter\Contracts\Tenancy\TenantResolver;
 
-final readonly class FlexCrmVaulterTenantResolver implements TenantResolver, ResolvesOwnerTenant
+final readonly class FlexCrmVaulterTenantResolver implements HostTenantResolver, ResolvesOwnerTenant
 {
     public function __construct(private TenantSqlGuard $guard, private DatabaseManager $database) {}
 
-    public function current(): ?string
+    public function current(): string
     {
         $scope = $this->guard->activeContextOrNull(AclReadConnection::active($this->database));
         if ($scope === null || !$scope->verifyBinding || $scope->binding === null || $scope->scopeMode->isSystem()
-            || $scope->scopeGucNoun !== 'company' || ($scope->extensionGucs['vaulter.tenant_id'] ?? null) !== $scope->scopeId
+            || $scope->gucPrefix !== 'flexcrm' || $scope->scopeGucNoun !== 'company' || !is_string($scope->scopeId) || ($scope->extensionGucs['vaulter.tenant_id'] ?? null) !== $scope->scopeId
             || !in_array($scope->scopeId, $scope->visibleScopeIds, true)) {
-            return null;
+            throw new ScopeUnavailableException('Vaulter requires a binding-verified Files company frame.');
         }
 
         return $scope->scopeId;
@@ -33,7 +34,7 @@ final readonly class FlexCrmVaulterTenantResolver implements TenantResolver, Res
     public function tenantOf(Model $owner): ?string
     {
         $company = $this->current();
-        if ($company === null || !$owner->exists || $owner->getConnectionName() !== 'pgsql'
+        if (!$owner->exists || $owner->getConnectionName() !== 'pgsql'
             || !in_array($owner::class, [OrgCompanyReference::class, OrgDepartmentReference::class, OrgUserReference::class], true)
             || $owner->getRawOriginal('company_id') !== $company || $owner->getAttribute('company_id') !== $company
             || !is_string($owner->getKey()) || $owner->getKey() !== $owner->getRawOriginal('id')) {
@@ -53,7 +54,7 @@ final readonly class FlexCrmVaulterTenantResolver implements TenantResolver, Res
             default => null,
         };
 
-        return $model !== null && $company !== null && $this->owns($model, $ownerId, $company);
+        return $model !== null && $this->owns($model, $ownerId, $company);
     }
 
     /** @param class-string<Model> $model */

@@ -19,6 +19,7 @@
     "benchmark:routes": "node scripts/benchmark-routes.mjs",
     "dev": "nuxt dev",
     "build": "nuxt build",
+    "build:office-fixture": "nuxt build tests/fixtures/office-packages",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
@@ -32,6 +33,7 @@
     "sync:themeply": "bash scripts/sync-themeply.sh"
   },
   "dependencies": {
+    "@axiomasoft/chatom": "file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz",
     "@pinia/nuxt": "1.0.3",
     "@tanstack/vue-query": "5.108.7",
     "@themeply/colors": "file:./local-packages/themeply/themeply-colors-0.0.0.tgz",
