@@ -178,12 +178,48 @@ def check_graph(audit, tasks):
     return ordered, ancestors, waves
 
 
+def check_started_card(audit, task, entry):
+    """Сверяем CREATE с деревом до начала карточки, даже если результат уже в HEAD."""
+    task_id = task["id"]
+    base = entry.get("base", "")
+    accepted = entry.get("state") == "accepted"
+    commit = entry.get("commit", "") if accepted else "HEAD"
+    if not audit.require(entry.get("state") in ("active", "blocked", "accepted")
+                         and isinstance(base, str) and re.fullmatch("[0-9a-f]{40}", base)
+                         and (not accepted or isinstance(commit, str) and re.fullmatch("[0-9a-f]{40}", commit)),
+                         f"{task_id} неверная запись progress.json"):
+        return set()
+    allowed = {item["path"] for item in task["writeSet"]}
+    creates = {item["path"] for item in task["writeSet"] if item["mode"] == "CREATE"}
+    try:
+        git(REPO, "merge-base", "--is-ancestor", base, commit + "^" if accepted else "HEAD")
+        existing = set(git(REPO, "ls-tree", "--name-only", base, "--", *creates).splitlines()) if creates else set()
+        if accepted:
+            git(REPO, "merge-base", "--is-ancestor", commit, "HEAD")
+            changes = git(REPO, "diff", "--name-status", "--no-renames", commit + "^", commit)
+            status = {path: mode for mode, path in (line.split("\t", 1) for line in changes.splitlines())}
+            audit.require(status and status.keys() <= allowed,
+                          f"{task_id} пустой коммит или выход за §2: {sorted(status.keys() - allowed)}")
+            for path in creates:
+                audit.require(status.get(path) == "A" and (REPO / path).is_file(),
+                              f"{task_id} не подтверждён CREATE: {path}")
+        return creates - existing
+    except (OSError, subprocess.CalledProcessError) as error:
+        audit.errors.append(f"{task_id} не удалось проверить историю карточки: {error}")
+        return set()
+
+
 def check_writes_and_merge(audit, tasks, ordered, ancestors, waves):
     git_paths = dict(package_files(audit, tasks))
+    journal = load(ROOT / "progress.json")
+    planned = {(task["repo"], item["path"]) for task in tasks.values()
+               for item in task["writeSet"] if item["mode"] == "CREATE"}
     creators = {}
     paths_by_card = {}
     for task_id in ordered:
         task = tasks[task_id]
+        started = task["repo"] == "flexcrm" and task_id in journal
+        fresh = check_started_card(audit, task, journal[task_id]) if started else set()
         files = paths_by_card.setdefault(task_id, set())
         for item in task["writeSet"]:
             mode, path = item["mode"], item["path"]
@@ -201,11 +237,12 @@ def check_writes_and_merge(audit, tasks, ordered, ancestors, waves):
             else:
                 continue
             if mode == "CREATE":
-                audit.require(not exists, f"{task_id} CREATE уже существующего файла: {key}")
+                audit.require(path in fresh if started else not exists,
+                              f"{task_id} CREATE уже существующего файла: {key}")
                 audit.require(key not in creators, f"{task_id} повтор CREATE после {creators.get(key)}: {key}")
                 creators[key] = task_id
             elif mode == "EDIT":
-                audit.require(exists or creators.get(key) in ancestors[task_id],
+                audit.require(creators.get(key) in ancestors[task_id] if key in planned else exists,
                               f"{task_id} EDIT без исходного файла или входа CREATE: {key}")
             else:
                 audit.errors.append(f"{task_id} неожиданный режим §2: {item}")
