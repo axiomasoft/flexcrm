@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Messenger;
 
+use Closure;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
 use FlexChassis\Runtime\Tenancy\CellTenantRuntimeFactory;
+use FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgMessengerTransaction;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Connection;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Http\Kernel as LaravelKernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use Tenant\Contracts\Runtime\TenantRuntime;
@@ -21,6 +26,16 @@ final class MessengerTenantBoundaryServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->when(PgMessengerTransaction::class)->needs(Closure::class)->give(
+            static fn (Application $app) => static function (Connection $db, ScopeContext $scope) use ($app): void {
+                if ($app->bound(MessengerAdmissionProof::class)) {
+                    $app->make(MessengerAdmissionProof::class)->assertCurrent($db, $scope);
+                } elseif (isset($scope->extensionGucs['messenger.incarnation'])) {
+                    throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException();
+                }
+            },
+        );
+
         $this->app->singleton(TenantRuntime::class, static fn (Application $app): TenantRuntime => CellTenantRuntimeFactory::buildRuntime(
             static fn () => MessengerHttpTenantResolver::deployedBinding($app),
         ));
@@ -41,5 +56,8 @@ final class MessengerTenantBoundaryServiceProvider extends ServiceProvider
     public function boot(Kernel $kernel): void
     {
         CellHttpTenantAdmission::installMiddleware($kernel);
+        if ($kernel instanceof LaravelKernel) {
+            $kernel->prependMiddleware(MessengerAdmission::class);
+        }
     }
 }

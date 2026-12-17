@@ -62,6 +62,10 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
 
     public static function resolveSelection(Request $request, Container $app): Selection
     {
+        if ($request->getPathInfo() === MessengerAdmission::PATH) {
+            return $app->make(MessengerAdmission::class)->admit($request);
+        }
+
         if ($request->getPathInfo() === FilesDriveAdmission::PATH) {
             return $app->make(FilesDriveAdmission::class)->admit($request);
         }
@@ -111,6 +115,7 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
     {
         if (!$this->app->routesAreCached()) {
             $this->app['router']->post(FilesDriveAdmission::PATH, FilesDriveAdmission::class);
+            $this->app['router']->post(MessengerAdmission::PATH, MessengerAdmission::class);
         }
         if ($kernel instanceof LaravelKernel) {
             $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);

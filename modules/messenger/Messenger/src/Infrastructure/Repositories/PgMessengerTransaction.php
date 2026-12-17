@@ -8,12 +8,17 @@ use Closure;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
+use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
 
 final readonly class PgMessengerTransaction implements MessengerTransaction
 {
-    public function __construct(private DatabaseManager $database, private SafeTenantRuntime $runtime) {}
+    public function __construct(
+        private DatabaseManager $database,
+        private SafeTenantRuntime $runtime,
+        private ?Closure $assertAdmission = null,
+    ) {}
 
     public function run(ScopeContext $scope, Closure $work): mixed
     {
@@ -24,6 +29,14 @@ final readonly class PgMessengerTransaction implements MessengerTransaction
             throw new LogicException('Messenger requires a verified Comms runtime transaction.');
         }
 
-        return $this->runtime->run($connection, $scope, $work);
+        return $this->runtime->run($connection, $scope, function (Connection $db) use ($scope, $work): mixed {
+            if ($this->assertAdmission !== null) {
+                ($this->assertAdmission)($db, $scope);
+            } elseif (isset($scope->extensionGucs['messenger.incarnation'])) {
+                throw new LogicException('Messenger session verification is unavailable.');
+            }
+
+            return $work($db);
+        });
     }
 }

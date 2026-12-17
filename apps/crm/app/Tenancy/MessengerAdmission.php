@@ -1,0 +1,222 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tenancy;
+
+use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexChassis\Wire\Signing\WireSignatureVerifier;
+use FlexChassis\Wire\Signing\WireSigner;
+use FlexCrm\Modules\Access\Application\Workspace\WorkspaceAccess;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
+use FlexCrm\Modules\Organization\Infrastructure\Identity\MountedProfileWireKeys;
+use Illuminate\Cache\CacheManager;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Tenant\Data\Context\Selection;
+use Tenant\Exceptions\Context\ContextDenied;
+use Throwable;
+
+final readonly class MessengerAdmission
+{
+    public const string PATH = '/internal/v1/access/messenger-admission';
+    private const string PERMISSION = 'messenger.channel.read';
+
+    private MountedProfileWireKeys $keys;
+
+    public function __construct(private Application $app, private JcsCanonicalizer $jcs)
+    {
+        $this->keys = new MountedProfileWireKeys(new FileSecrets(
+            $app['config']->string('org_structure.wire_key_directory', '/run/secrets/crm/wire'),
+        ));
+    }
+
+    /** Called by the tenant boundary before the internal controller can run. */
+    public function admit(Request $request): Selection
+    {
+        try {
+            $body = $request->getContent();
+            if ($request->getRealMethod() !== 'POST' || $request->method() !== 'POST'
+                || $request->getRequestUri() !== self::PATH || !$request->isSecure()
+                || strlen($body) > 4096 || $this->jcs->canonicalize($body, zeroFloat: true) !== $body
+                || count($request->headers->all('Authorization')) !== 1
+                || count($request->headers->all('FlexCrm-Admission-Sig')) !== 1
+                || preg_match('/\ABearer ([a-zA-Z0-9._-]{1,16384})\z/', (string) $request->header('Authorization'), $auth) !== 1) {
+                throw new ContextDenied();
+            }
+            (new WireSignatureVerifier($this->keys))->verify('messenger', $request->header('FlexCrm-Admission-Sig'),
+                "flexcrm:messenger:challenge:v1\n".$body);
+            $challenge = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+            $now = (int) (microtime(true) * 1000);
+            if (!is_array($challenge) || count($challenge) !== 19
+                || ($challenge['issuer'] ?? null) !== 'messenger' || ($challenge['audience'] ?? null) !== 'crm'
+                || !is_int($challenge['issued_ms'] ?? null) || $challenge['issued_ms'] > $now
+                || ($challenge['expires_ms'] ?? null) !== $challenge['issued_ms'] + 3000
+                || !hash_equals(hash('sha256', $auth[1]), $challenge['credential_sha256'] ?? '')
+                || !UuidV7::isValid($challenge['account_id'] ?? '') || !UuidV7::isValid($challenge['company_id'] ?? '')
+                || !UuidV7::isValid($challenge['role_id'] ?? '')
+                || ($challenge['resource_ref'] ?? null) !== 'account:'.$challenge['account_id']
+                || !is_string($challenge['incarnation'] ?? null) || !is_string($challenge['recovery_generation'] ?? null)
+                || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['nonce'] ?? '')
+                || ($challenge['method'] ?? null) !== 'GET' || ($challenge['path'] ?? null) !== '/api/v1/comms/channels') {
+                throw new ContextDenied();
+            }
+            $parts = [$challenge['method'], $challenge['path']];
+            foreach (['query_sha256', 'body_sha256', 'if_match_sha256', 'idempotency_key_sha256'] as $name) {
+                if (!preg_match('/\A[0-9a-f]{64}\z/', $challenge[$name] ?? '')) {
+                    throw new ContextDenied();
+                }
+                $parts[] = $challenge[$name];
+            }
+            if (($challenge['request_sha256'] ?? null) !== hash('sha256', implode("\n", $parts))
+                || $challenge['body_sha256'] !== hash('sha256', '')) {
+                throw new ContextDenied();
+            }
+            $remaining = $challenge['expires_ms'] - $now;
+            WireDeadlineBudget::admitInbound($remaining);
+            $budget = WireDeadlineBudget::start($remaining);
+            $store = $this->app->make(CacheManager::class)->store('central');
+            if (!$store->add('messenger:nonce:v1:'.$challenge['nonce'], true, 65)) {
+                throw new ContextDenied();
+            }
+
+            // PAT and impersonation assertions have additional restrictions. This path accepts only SPA claims.
+            $payload = sodium_base642bin(explode('.', $auth[1])[1] ?? '', SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+            $claims = json_decode($payload, true, flags: JSON_THROW_ON_ERROR);
+            if (!is_array($claims) || array_diff(array_keys($claims), [
+                'iss', 'sub', 'aud', 'jti', 'iat', 'exp', 'rev_epoch', 'acc_rev_epoch', 'pol_epoch',
+            ]) || ($claims['aud'] ?? null) !== $challenge['account_id']) {
+                throw new ContextDenied();
+            }
+            $request->headers->set('FlexCrm-Company-Id', $challenge['company_id']);
+            $request->headers->set('FlexCrm-Active-Role', $challenge['role_id']);
+            $selection = $this->app->make(SpaAssertionHttpAdmission::class)->admit($request, $auth[1]);
+            $actor = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+            if (!$actor instanceof AccessProof || $actor->principalType() !== 'spa'
+                || !is_int($claims['pol_epoch'] ?? null) || $claims['pol_epoch'] < 1
+                || $claims['pol_epoch'] !== $actor->policyEpoch()
+                || $actor->accountId() !== $challenge['account_id'] || $actor->companyId() !== $challenge['company_id']
+                || $actor->roleId() !== $challenge['role_id'] || $actor->sessionKey() === null
+                || $selection->expectedBinding?->resourceRef !== $challenge['resource_ref']
+                || $selection->expectedBinding->incarnation !== $challenge['incarnation']) {
+                throw new ContextDenied();
+            }
+
+            // Bound the proof by the original assertion's expiry, even across a second boundary.
+            $expires = min($challenge['expires_ms'], $claims['exp'] * 1000);
+            $request->attributes->set(self::class, [$challenge, hash('sha256', $body), $expires, $budget]);
+
+            return $selection;
+        } catch (Throwable) {
+            throw new ContextDenied();
+        }
+    }
+
+    public function __invoke(Request $request, FlexCrmTenantSqlTransaction $transaction, SignedSnapshotVerifier $verifier): Response
+    {
+        try {
+            [$challenge, $digest, $expires, $budget] = $request->attributes->get(self::class);
+            $actor = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+            $frame = $this->app->make(OrgScopeFacility::ACTIVE);
+            if ($frame->recoveryGeneration !== $challenge['recovery_generation'] || !$budget->remainingMs()) {
+                throw new ContextDenied();
+            }
+            // Read only from this frame. Mounted verification and signing keys are used after commit.
+            [$versions, $snapshot] = $transaction->run(fn (Connection $db) => $this->readAuthority($db, $actor, $budget));
+            $policy = $verifier->verify($actor->accountId(), $snapshot->payload_jcs, $snapshot->ed25519_sig, $snapshot->key_id);
+            $slot = $policy->slots->{'base:plan'};
+            $now = time();
+            if ($policy->policy_epoch !== $actor->policyEpoch() || strtotime($policy->issued_at) > $now
+                || ($policy->features->{'comms.messenger.enabled'} ?? null) !== true
+                || !in_array($policy->account_billing_state, ['active', 'trial', 'grace_over_quota'], true)
+                || !in_array($slot->state, ['active', 'grace'], true)
+                || (isset($slot->effective_from) && strtotime($slot->effective_from) > $now)) {
+                throw new ContextDenied();
+            }
+            $expires = min($expires, strtotime($policy->expires_at) * 1000);
+            if (isset($slot->effective_until)) {
+                $expires = min($expires, strtotime($slot->effective_until) * 1000);
+            }
+            if ($expires <= microtime(true) * 1000 || !$budget->remainingMs()) {
+                throw new ContextDenied();
+            }
+
+            $body = $this->jcs->canonicalizeValue([
+                'issuer' => 'crm', 'audience' => 'messenger', 'permission' => self::PERMISSION,
+                'active_role_slug' => $snapshot->active_role_slug,
+                'nonce' => $challenge['nonce'], 'challenge_sha256' => $digest, 'expires_ms' => $expires,
+                'actor_id' => $actor->actorId(), 'versions' => $versions,
+            ], zeroFloat: true);
+
+            return new Response($body, 200, [
+                'Content-Type' => 'application/json', 'Cache-Control' => 'no-store',
+                'FlexCrm-Admission-Sig' => (new WireSigner($this->keys))->sign('crm', "flexcrm:messenger:proof:v1\n".$body),
+            ]);
+        } catch (Throwable) {
+            return new Response('', 403, ['Cache-Control' => 'no-store']);
+        } finally {
+            $request->attributes->remove(self::class);
+        }
+    }
+
+    private function readAuthority(Connection $db, AccessProof $actor, WireDeadlineBudget $budget): array
+    {
+        $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) $budget->statementTimeoutMs()], false);
+        if (!(new WorkspaceAccess($db, $actor))->companyScope(self::PERMISSION)) {
+            throw new ContextDenied();
+        }
+        $row = $db->selectOne(<<<'SQL'
+            SELECT s.id AS session_id, a.id AS assignment_id, f.org_scope_epoch, h.hierarchy_epoch,
+                   r.code AS active_role_slug, e.payload_jcs, e.ed25519_sig, e.key_id
+              FROM access.active_role_sessions s
+              JOIN access.user_role_assignments a ON a.id = s.assignment_id
+                  AND (a.company_id, a.principal_type, a.principal_id, a.role_id)
+                      = (s.company_id, s.principal_type, s.principal_id, s.active_role_id)
+              JOIN access.roles r ON r.id = s.active_role_id AND r.account_id = s.account_id
+              JOIN access.epoch_fence f ON (f.company_id, f.principal_type, f.principal_id)
+                  = (s.company_id, s.principal_type, s.principal_id)
+              JOIN org.tree_meta h ON h.id = 1
+              JOIN org.entitlement_cache e ON e.id = 1 AND e.account_id = s.account_id
+             WHERE s.account_id = ? AND s.company_id = ? AND s.bound_company_id = s.company_id
+               AND s.principal_type = 'user' AND s.principal_id = ? AND s.user_id = s.principal_id
+               AND s.channel = 'web_session' AND s.session_key = ? AND s.active_role_id = ?
+               AND s.invalidated_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > clock_timestamp())
+               AND a.revoked_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp())
+               AND r.azguard_panel = 'crm' AND NOT r.is_archived AND r.deleted_at IS NULL
+               AND (r.company_id IS NULL OR r.company_id = s.company_id)
+               AND r.role_revision = ? AND s.bound_role_revision = r.role_revision AND s.session_epoch = ?
+               AND f.access_epoch = ? AND greatest(f.org_scope_epoch, h.hierarchy_epoch) = ?
+               AND e.policy_epoch = ? AND e.expires_at > clock_timestamp()
+               AND EXISTS (
+                   SELECT FROM access.role_permissions g
+                    WHERE g.account_id = s.account_id AND g.role_id = r.id AND g.permission_key = ?
+                      AND g.effect = 'allow' AND g.data_scope = 'company'
+                      AND (g.company_id IS NULL OR g.company_id = s.company_id)
+                      AND g.abac_caveat IS NULL AND g.allowed_stage_ids IS NULL
+                      AND COALESCE(g.condition_json, '{}') = '{}' AND COALESCE(g.stage_scope_json, '{}') = '{}'
+                      AND g.field_policy_json IN ('{}', '{"default_mode":"read_write"}')
+                      AND g.fls_overrides IN ('{}', '{"default_mode":"read_write"}')
+               )
+            SQL, [
+                $actor->accountId(), $actor->companyId(), $actor->actorId(), $actor->sessionKey(), $actor->roleId(),
+                $actor->roleRevision(), $actor->sessionEpoch(), $actor->accessEpoch(), $actor->orgEpoch(),
+                $actor->policyEpoch(), self::PERMISSION,
+            ], false);
+        if ($row === null || !preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $row->active_role_slug)) {
+            throw new ContextDenied();
+        }
+
+        return [[
+            'session_id' => $row->session_id, 'assignment_id' => $row->assignment_id,
+            'role_revision' => $actor->roleRevision(), 'session_epoch' => $actor->sessionEpoch(),
+            'access_epoch' => $actor->accessEpoch(), 'org_scope_epoch' => (int) $row->org_scope_epoch,
+            'hierarchy_epoch' => (int) $row->hierarchy_epoch, 'policy_epoch' => $actor->policyEpoch(),
+        ], $row];
+    }
+}
