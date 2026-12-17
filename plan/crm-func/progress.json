@@ -342,18 +342,33 @@
     "sha256": "eefa02d4234a6d3d200ea39ee47522fcca70a645cbaa741ad4c7b8ae3ee0b946"
   },
   "F1.7": {
-    "state": "active",
+    "state": "accepted",
     "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
-    "branch": "crm-func/F1.7",
-    "note": "Опубликованные SHA и деревья подготовлены в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.7/. Проверенные npm архивы трёх пакетов доступны вне Git. Один адресный developer pass, затем отдельная приёмка точного SHA. Приоритет цепочек F2.1, F5.8, F3.5.",
+    "commit": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "review_group": [
       "F1.7"
-    ]
+    ],
+    "review": "Ревью закрыто. Проверены сохранение пинов и исторической схемы, два PHP, один Vue и изолированные рабочие пространства.",
+    "revision": "d1384e34a89989c170dd72426a46b9722b71d31b",
+    "receipt": "F1.7/F1.7.json",
+    "sha256": "c683a35303d0dc05b3af7700d3b5f969f9ee9fcc49c7dc6924e4a9ac496f2e4c"
   },
   "F1.10": {
     "state": "active",
     "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
     "branch": "crm-func/F1.10",
     "note": "Штатный приглашение→Central→CRM и компенсация приняты в F1.25. Параллельная работа в отдельном worktree, границы §2 и минимальная проба MemberLifecycleTest в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.10/handoff.md."
+  },
+  "F2.1": {
+    "state": "active",
+    "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
+    "branch": "crm-func/F2.1",
+    "note": "Начало сразу после F1.7. Рецепт и точная проверка Messenger в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/. Разработка изолирована, интеграция после F1.10."
+  },
+  "F5.8": {
+    "state": "active",
+    "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
+    "branch": "crm-func/F5.8",
+    "note": "Начало сразу после F1.7. Исходный SocKit SHA, дерево и архив в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F5.8/. Адресный Feed прогон по §6."
   }
 }
