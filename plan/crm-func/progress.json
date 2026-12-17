@@ -265,13 +265,16 @@
     "sha256": "0510f32511780a57f4815d019580ebcc2bbe014e831b8514f360d980068e63a3"
   },
   "F1.23": {
-    "state": "active",
+    "state": "accepted",
     "base": "fcf737a647c699f0d2da01811b2b41541ed71c0e",
-    "branch": "crm-func/F1.23",
-    "note": "Раунд ревью выявил stale роль и необходимость атомарной блокировки marker. Диагностика signed SPA same-role switch, N−1 и TTL rollback: 12/1177. F1.24 устанавливает checked binding lock на том же maintenance PDO. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.23/resume.md.",
+    "commit": "47759ca4ffb53f83e550e80e5571479291fc3436",
     "review_group": [
       "F1.23"
-    ]
+    ],
+    "review": "Один раунд Astra high. Exact PG19 Central 1/202 и CRM 16/1525 без пропусков. Подтверждены смена SPA на ту же роль, отказ старого proof, signed physical clone, holder 55P03, короткий TTL с rollback, оба допустимых вида ролей и прежние permissions N−1. Строгий каталог 152 разрешения и 14 preset. Cleanup подтверждён.",
+    "revision": "47759ca4ffb53f83e550e80e5571479291fc3436",
+    "receipt": "phase01-next.QdZDULzB/F1.23.json",
+    "sha256": "f22b3f75350caa47c7f01941974bb03e4d4e3e9bfdf66652bfb57986656ca014"
   },
   "F1.24": {
     "state": "accepted",
