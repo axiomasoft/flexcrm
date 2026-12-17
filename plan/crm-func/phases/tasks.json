@@ -1495,6 +1495,10 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Provisioning/GoldenTemplateAndRolesTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/db-verify/src/GrantsApplier.php"
       }
     ],
     "repo": "flexcrm",
