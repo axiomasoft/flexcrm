@@ -3035,6 +3035,14 @@
     "writeSet": [
       {
         "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/EntityDiscussions/PgEntityDiscussionEvents.php"
       },
       {
