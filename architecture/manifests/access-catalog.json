@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "56f3dc362fbf395bb70462148ecfc0fa0e8cf0431ee5cd976fbb0edfaaf4ba1d",
-    "epoch_tag": "56f3dc362fbf395b",
+    "catalog_sha256": "d0168c77ec16855da23139a4a51b56cc09cd2a2ee5a917b1ace5020752c71d30",
+    "epoch_tag": "d0168c77ec16855d",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1650,6 +1650,160 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Manage account ownership"
+        },
+        "org.department.create": {
+            "description": "Create a department within the authorized company.",
+            "domain": "org",
+            "fls_fields": [
+                "parent_id",
+                "name",
+                "code",
+                "head_user_id",
+                "sort_order",
+                "id",
+                "company_id",
+                "path_ltree",
+                "version"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.department.create",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create departments"
+        },
+        "org.department.delete": {
+            "description": "Close a department after reviewing the impact and confirming its version.",
+            "domain": "org",
+            "fls_fields": [
+                "status",
+                "parent_id",
+                "impact",
+                "impact.departmentCount",
+                "impact.memberCount",
+                "impact.affectedProjectCount",
+                "impact.affectedProjectIds",
+                "impact.unassignedTaskCount",
+                "impact.lostPermissions"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.department.delete",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Close departments"
+        },
+        "org.department.edit": {
+            "description": "Edit department structure and transfer employees across authorized departments.",
+            "domain": "org",
+            "fls_fields": [
+                "parent_id",
+                "name",
+                "code",
+                "head_user_id",
+                "sort_order",
+                "impact",
+                "impact.departmentCount",
+                "impact.memberCount",
+                "impact.affectedProjectCount",
+                "impact.affectedProjectIds",
+                "impact.unassignedTaskCount",
+                "impact.lostPermissions",
+                "user_id",
+                "member_role",
+                "is_primary",
+                "company_id",
+                "department_id",
+                "departmentId",
+                "orgEpoch",
+                "operationId"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.department.edit",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company",
+                "department_tree"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Change departments"
+        },
+        "org.department.view": {
+            "description": "Read visible department structure and its membership.",
+            "domain": "org",
+            "fls_fields": [
+                "id",
+                "company_id",
+                "parent_id",
+                "path_ltree",
+                "name",
+                "code",
+                "head_user_id",
+                "sort_order",
+                "version",
+                "hasChildren",
+                "status",
+                "orgEpoch",
+                "operationId"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.department.view",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company",
+                "department_tree"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View departments"
+        },
+        "org.member.view": {
+            "description": "Read the visible employee directory.",
+            "domain": "org",
+            "fls_fields": [
+                "id",
+                "full_name",
+                "status",
+                "member_role",
+                "is_primary"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "org.member.view",
+            "legacy_aliases": [],
+            "owner_module": "Organization",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company",
+                "department_tree"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View employees"
         },
         "org.seats.manage": {
             "description": "Acquire and release seat allocations for organization members (System Capability).",
@@ -3517,6 +3671,214 @@
                     "data_scope": "holding_all",
                     "field_policy": []
                 },
+                "org.department.create": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "code": {
+                                "mode": "read_write"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "head_user_id": {
+                                "mode": "read_write"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "name": {
+                                "mode": "read_write"
+                            },
+                            "parent_id": {
+                                "mode": "read_write"
+                            },
+                            "path_ltree": {
+                                "mode": "read_only"
+                            },
+                            "sort_order": {
+                                "mode": "read_write"
+                            },
+                            "version": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
+                "org.department.delete": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "impact": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectIds": {
+                                "mode": "read_only"
+                            },
+                            "impact.departmentCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.lostPermissions": {
+                                "mode": "read_only"
+                            },
+                            "impact.memberCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.unassignedTaskCount": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_write"
+                            },
+                            "status": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
+                "org.department.edit": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "code": {
+                                "mode": "read_write"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "departmentId": {
+                                "mode": "read_only"
+                            },
+                            "department_id": {
+                                "mode": "read_only"
+                            },
+                            "head_user_id": {
+                                "mode": "read_write"
+                            },
+                            "impact": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectIds": {
+                                "mode": "read_only"
+                            },
+                            "impact.departmentCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.lostPermissions": {
+                                "mode": "read_only"
+                            },
+                            "impact.memberCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.unassignedTaskCount": {
+                                "mode": "read_only"
+                            },
+                            "is_primary": {
+                                "mode": "read_write"
+                            },
+                            "member_role": {
+                                "mode": "read_write"
+                            },
+                            "name": {
+                                "mode": "read_write"
+                            },
+                            "operationId": {
+                                "mode": "read_only"
+                            },
+                            "orgEpoch": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_write"
+                            },
+                            "sort_order": {
+                                "mode": "read_write"
+                            },
+                            "user_id": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
+                "org.department.view": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "code": {
+                                "mode": "read_only"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "hasChildren": {
+                                "mode": "read_only"
+                            },
+                            "head_user_id": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "name": {
+                                "mode": "read_only"
+                            },
+                            "operationId": {
+                                "mode": "read_only"
+                            },
+                            "orgEpoch": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_only"
+                            },
+                            "path_ltree": {
+                                "mode": "read_only"
+                            },
+                            "sort_order": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            },
+                            "version": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
+                "org.member.view": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "full_name": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "is_primary": {
+                                "mode": "read_only"
+                            },
+                            "member_role": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
                 "org.seats.manage": {
                     "data_scope": "holding_all",
                     "field_policy": []
@@ -3555,11 +3917,16 @@
                 "identity.profile.view",
                 "identity.token.view",
                 "org.account.manage_ownership",
+                "org.department.create",
+                "org.department.delete",
+                "org.department.edit",
+                "org.department.view",
+                "org.member.view",
                 "org.seats.manage",
                 "org.seats.read",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "ad2e22616a217417629904b47063346d99affd13a254eec4710459293732e92d",
+            "preset_hash": "c4f4e6fc723c430411ca9bbba3b1c9378a4e4d24d6bc6fb3fb865634da8fd052",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -3634,6 +4001,214 @@
                     "data_scope": "own",
                     "field_policy": []
                 },
+                "org.department.create": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "code": {
+                                "mode": "read_write"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "head_user_id": {
+                                "mode": "read_write"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "name": {
+                                "mode": "read_write"
+                            },
+                            "parent_id": {
+                                "mode": "read_write"
+                            },
+                            "path_ltree": {
+                                "mode": "read_only"
+                            },
+                            "sort_order": {
+                                "mode": "read_write"
+                            },
+                            "version": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
+                "org.department.delete": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "impact": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectIds": {
+                                "mode": "read_only"
+                            },
+                            "impact.departmentCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.lostPermissions": {
+                                "mode": "read_only"
+                            },
+                            "impact.memberCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.unassignedTaskCount": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_write"
+                            },
+                            "status": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
+                "org.department.edit": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "code": {
+                                "mode": "read_write"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "departmentId": {
+                                "mode": "read_only"
+                            },
+                            "department_id": {
+                                "mode": "read_only"
+                            },
+                            "head_user_id": {
+                                "mode": "read_write"
+                            },
+                            "impact": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.affectedProjectIds": {
+                                "mode": "read_only"
+                            },
+                            "impact.departmentCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.lostPermissions": {
+                                "mode": "read_only"
+                            },
+                            "impact.memberCount": {
+                                "mode": "read_only"
+                            },
+                            "impact.unassignedTaskCount": {
+                                "mode": "read_only"
+                            },
+                            "is_primary": {
+                                "mode": "read_write"
+                            },
+                            "member_role": {
+                                "mode": "read_write"
+                            },
+                            "name": {
+                                "mode": "read_write"
+                            },
+                            "operationId": {
+                                "mode": "read_only"
+                            },
+                            "orgEpoch": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_write"
+                            },
+                            "sort_order": {
+                                "mode": "read_write"
+                            },
+                            "user_id": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
+                "org.department.view": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "code": {
+                                "mode": "read_only"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "hasChildren": {
+                                "mode": "read_only"
+                            },
+                            "head_user_id": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "name": {
+                                "mode": "read_only"
+                            },
+                            "operationId": {
+                                "mode": "read_only"
+                            },
+                            "orgEpoch": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_only"
+                            },
+                            "path_ltree": {
+                                "mode": "read_only"
+                            },
+                            "sort_order": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            },
+                            "version": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
+                "org.member.view": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "full_name": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "is_primary": {
+                                "mode": "read_only"
+                            },
+                            "member_role": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
                 "org.seats.manage": {
                     "data_scope": "company",
                     "field_policy": []
@@ -3666,11 +4241,16 @@
                 "entitlements.subscription.read",
                 "identity.profile.view",
                 "identity.token.view",
+                "org.department.create",
+                "org.department.delete",
+                "org.department.edit",
+                "org.department.view",
+                "org.member.view",
                 "org.seats.manage",
                 "org.seats.read",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "772e8eda2a3b140e33e7ffe7d2dff039fff0be382245cba526aa8acfc011b0e6",
+            "preset_hash": "ca8eed66f3a5d95d90c3509576abdb93632a34d599509ab53ac209a6772fd47d",
             "preset_key": "system.company_admin",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -3761,6 +4341,76 @@
                     "data_scope": "department",
                     "field_policy": []
                 },
+                "org.department.view": {
+                    "data_scope": "department_tree",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "code": {
+                                "mode": "read_only"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "hasChildren": {
+                                "mode": "read_only"
+                            },
+                            "head_user_id": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "name": {
+                                "mode": "read_only"
+                            },
+                            "operationId": {
+                                "mode": "read_only"
+                            },
+                            "orgEpoch": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_only"
+                            },
+                            "path_ltree": {
+                                "mode": "read_only"
+                            },
+                            "sort_order": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            },
+                            "version": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
+                "org.member.view": {
+                    "data_scope": "department_tree",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "full_name": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "is_primary": {
+                                "mode": "read_only"
+                            },
+                            "member_role": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
                 "vertical_host.placement.read": {
                     "data_scope": "own",
                     "field_policy": []
@@ -3789,9 +4439,11 @@
                 "messenger.message.react",
                 "messenger.message.whisper",
                 "messenger.omnichannel.reply_external",
+                "org.department.view",
+                "org.member.view",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "da71f2fa71376ac71b031020e093c2232690dc40452f481466a317510803c112",
+            "preset_hash": "2a7732e5ca297ece81eb1660c9b22888b55a04ad2abaacbdfa8aaf055dd21952",
             "preset_key": "system.department_head",
             "required_app_slot": null,
             "requires_app_seat": false,

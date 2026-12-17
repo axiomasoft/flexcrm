@@ -55,7 +55,8 @@ final class SystemRoleCatalogSeeder extends Seeder
         );
     }
 
-    private function initializeSeedContext(Connection $db): string
+    /** Shared PG19 and tenant guard for direct seed transactions. */
+    public static function guardSeedContext(Connection $db): void
     {
         $db->unprepared("SET LOCAL lock_timeout = '2s'; SET LOCAL statement_timeout = '60s';");
         if ($db->scalar(<<<'SQL'
@@ -77,6 +78,11 @@ final class SystemRoleCatalogSeeder extends Seeder
             SELECT pg_catalog.set_config('flexcrm.company_mode', 'system', true),
                    pg_catalog.set_config('flexcrm.allow_system_seed', 'on', true)
             SQL, [], false);
+    }
+
+    private function initializeSeedContext(Connection $db): string
+    {
+        self::guardSeedContext($db);
 
         $accountId = $db->scalar(
             "SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')",

@@ -16,6 +16,9 @@ use FlexCrm\Modules\Organization\Application\Queries\GetOrgTreeQuery;
 use FlexCrm\Modules\Organization\Application\Queries\ListDepartmentsQuery;
 use FlexCrm\Modules\Organization\Application\Queries\SearchMembersQuery;
 use FlexCrm\Modules\Organization\Infrastructure\Catalog\OrganizationPermissionContributor;
+use FlexCrm\Sdk\Access\PermissionCatalogContributor;
+use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\Access\RolePresetGrant;
 use FlexCrm\Sdk\ModuleManifest;
 use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\Settings\SettingDefinition;
@@ -27,7 +30,7 @@ use Illuminate\Support\ServiceProvider;
  * Declarative `Organization` module manifest, settings contributor (`ADR-N13`),
  * and `ltree` department hierarchy path lookup bridge for cross-module consumers.
  */
-final class OrganizationModuleManifest extends ServiceProvider implements ModuleManifest, ModuleSettingsContributor
+final class OrganizationModuleManifest extends ServiceProvider implements ModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
 {
     public const string DEPT_PATH_LOOKUP_BINDING = 'flexcrm.org.department_path_lookup';
 
@@ -108,7 +111,77 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
 
     public function permissionCatalogContributors(): array
     {
-        return [OrganizationPermissionContributor::class];
+        return [OrganizationPermissionContributor::class, self::class];
+    }
+
+    public function permissions(): array
+    {
+        return [
+            new PermissionDefinition('org.department.view', 'org', 'View departments', 'Read visible department structure and its membership.', ['company', 'department_tree']),
+            new PermissionDefinition('org.department.create', 'org', 'Create departments', 'Create a department within the authorized company.', ['company']),
+            new PermissionDefinition('org.department.edit', 'org', 'Change departments', 'Edit department structure and transfer employees across authorized departments.', ['company', 'department_tree'], sensitive: true),
+            new PermissionDefinition('org.department.delete', 'org', 'Close departments', 'Close a department after reviewing the impact and confirming its version.', ['company'], sensitive: true),
+            new PermissionDefinition('org.member.view', 'org', 'View employees', 'Read the visible employee directory.', ['company', 'department_tree']),
+        ];
+    }
+
+    /** @return array<string, array{fls_fields: list<string>}> */
+    public function permissionMetadata(): array
+    {
+        return array_map(static fn (array $fields): array => ['fls_fields' => array_keys($fields)], self::departmentFields());
+    }
+
+    /** @return array<string, array<string, array{mode: string}>> */
+    private static function departmentFields(): array
+    {
+        $read = ['mode' => 'read_only'];
+        $write = ['mode' => 'read_write'];
+        $record = ['id', 'company_id', 'parent_id', 'path_ltree', 'name', 'code', 'head_user_id', 'sort_order', 'version'];
+        $changes = array_fill_keys(['parent_id', 'name', 'code', 'head_user_id', 'sort_order'], $write);
+        $impact = array_fill_keys([
+            'impact', 'impact.departmentCount', 'impact.memberCount', 'impact.affectedProjectCount',
+            'impact.affectedProjectIds', 'impact.unassignedTaskCount', 'impact.lostPermissions',
+        ], $read);
+
+        return [
+            'org.department.view' => array_fill_keys([...$record, 'hasChildren', 'status', 'orgEpoch', 'operationId'], $read),
+            'org.department.create' => $changes + array_fill_keys($record, $read),
+            'org.department.edit' => $changes + $impact
+                + array_fill_keys(['user_id', 'member_role', 'is_primary'], $write)
+                + array_fill_keys(['company_id', 'department_id', 'departmentId', 'orgEpoch', 'operationId'], $read),
+            'org.department.delete' => ['status' => $write, 'parent_id' => $write] + $impact,
+            'org.member.view' => array_fill_keys(['id', 'full_name', 'status', 'member_role', 'is_primary'], $read),
+        ];
+    }
+
+    public function rolePresetGrants(): array
+    {
+        $grants = [];
+        foreach ($this->presetMetadata() as $slug => $preset) {
+            $grants[] = new RolePresetGrant($slug, array_keys($preset['grants']));
+        }
+
+        return $grants;
+    }
+
+    /** @return array<string, array{grants: array<string, array<string, mixed>>}> */
+    public function presetMetadata(): array
+    {
+        $company = [];
+        $head = [];
+        foreach (self::departmentFields() as $permission => $fields) {
+            $policy = ['default_mode' => 'hidden', 'fields' => $fields];
+            $company[$permission] = ['data_scope' => 'company', 'field_policy' => $policy];
+            if (in_array($permission, ['org.department.view', 'org.member.view'], true)) {
+                $head[$permission] = ['data_scope' => 'department_tree', 'field_policy' => $policy];
+            }
+        }
+
+        return [
+            'system_account_owner' => ['grants' => $company],
+            'system_company_admin' => ['grants' => $company],
+            'system_department_head' => ['grants' => $head],
+        ];
     }
 
     public function settingsContributors(): array

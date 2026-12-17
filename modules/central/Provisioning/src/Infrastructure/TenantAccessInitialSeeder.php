@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use PDO;
 use RuntimeException;
 
@@ -14,6 +15,16 @@ use RuntimeException;
  */
 final class TenantAccessInitialSeeder
 {
+    private const array DEPARTMENT_PRESETS = [
+        'company_owner' => 'system.account_owner',
+        'company_admin' => 'system.company_admin',
+        'department_head' => 'system.department_head',
+    ];
+
+    private const array DEPARTMENT_KEYS = [
+        'org.department.view', 'org.member.view', 'org.department.create', 'org.department.edit', 'org.department.delete',
+    ];
+
     private const array SCOPE_RANKS = [
         'none' => 0,
         'own' => 10,
@@ -137,6 +148,9 @@ final class TenantAccessInitialSeeder
             $roleIds[$code] = $roleId;
             $grants = $this->resolveGrantsForRole($code, $spec['scope_ceiling'], $catalog);
             $this->insertRolePermissions($db, $accountId, $roleId, $grants, $permColumns);
+            if (isset($catalog['departments'][$code])) {
+                $this->insertDepartmentGrants($db, $accountId, $roleId, $catalog['departments'][$code]);
+            }
         }
 
         $ownerRoleId = $roleIds['company_owner'] ?? throw new RuntimeException('System owner role was not seeded.');
@@ -158,23 +172,25 @@ final class TenantAccessInitialSeeder
         $this->seedEpochMetadata($db, $accountId, $ownerId, $catalog['epoch_tag']);
     }
 
-    /** @return array{epoch_tag: string, keys: array<string, string>} */
+    /** @return array{epoch_tag: string, keys: array<string, string>, departments: array<string, array>} */
     private function loadCatalogPermissions(): array
     {
         $path = dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json';
         if (!is_file($path)) {
-            $keys = [];
-            foreach (self::BASELINE_UI_PERMISSIONS as $perm) {
-                $keys[$perm] = 'holding_all';
-            }
-
-            return ['epoch_tag' => substr(hash('sha256', implode(',', array_keys($keys))), 0, 16), 'keys' => $keys];
+            throw new RuntimeException('The published permission catalog is required for AccountSeed.');
         }
 
-        $decoded = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        $jcs = new JcsCanonicalizer();
+        $decoded = json_decode($jcs->canonicalize((string) file_get_contents($path), zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
+        $payload = array_diff_key($decoded, array_flip(['$schema', 'epoch_tag', 'catalog_sha256']));
+        $hash = hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true));
+        if (($decoded['catalog_sha256'] ?? null) !== $hash || ($decoded['epoch_tag'] ?? null) !== substr($hash, 0, 16)) {
+            throw new RuntimeException('Unverified permission catalog.');
+        }
+
         $keys = [];
         foreach ((array) ($decoded['permissions'] ?? []) as $key => $meta) {
-            if (!is_string($key) || !$this->validPermissionKey($key)) {
+            if (!is_string($key) || !$this->validPermissionKey($key) || in_array($key, self::DEPARTMENT_KEYS, true)) {
                 continue;
             }
             $supported = is_array($meta['supported_scopes'] ?? null) ? $meta['supported_scopes'] : ['company'];
@@ -185,11 +201,46 @@ final class TenantAccessInitialSeeder
                 $keys[$perm] = 'company';
             }
         }
-        $epochTag = is_string($decoded['epoch_tag'] ?? null) && strlen($decoded['epoch_tag']) === 16
-            ? $decoded['epoch_tag']
-            : substr(hash('sha256', implode(',', array_keys($keys))), 0, 16);
 
-        return ['epoch_tag' => $epochTag, 'keys' => $keys];
+        return ['epoch_tag' => $decoded['epoch_tag'], 'keys' => $keys, 'departments' => $this->departmentGrants($decoded)];
+    }
+
+    /** @return array<string, array<string, array{data_scope: string, field_policy: array}>> */
+    private function departmentGrants(array $catalog): array
+    {
+        $grants = [];
+        foreach (self::DEPARTMENT_PRESETS as $code => $key) {
+            $archetype = self::SYSTEM_ROLES[$code]['archetype'];
+            $matches = array_filter($catalog['presets'], static fn (array $preset): bool =>
+                $preset['role_code'] === $archetype || $preset['target_archetype'] === $key);
+            $preset = $matches[$key] ?? null;
+            if (count($matches) !== 1 || $preset === null || $preset['preset_key'] !== $key
+                || $preset['role_code'] !== $archetype || $preset['target_archetype'] !== $key
+                || $preset['required_app_slot'] !== null || $preset['requires_app_seat'] !== false) {
+                throw new RuntimeException('Missing or ambiguous Department system preset.');
+            }
+
+            $head = $code === 'department_head';
+            foreach (self::DEPARTMENT_KEYS as $permission) {
+                $grant = $preset['grants'][$permission] ?? null;
+                if ($head && !in_array($permission, ['org.department.view', 'org.member.view'], true)) {
+                    if ($grant !== null) {
+                        throw new RuntimeException('Unexpected Department head mutation grant.');
+                    }
+                    continue;
+                }
+                if (($catalog['permissions'][$permission]['owner_module'] ?? null) !== 'Organization'
+                    || !in_array($permission, $preset['permission_keys'], true)
+                    || ($grant['data_scope'] ?? null) !== ($head ? 'department_tree' : 'company')
+                    || ($grant['field_policy']['default_mode'] ?? null) !== 'hidden'
+                    || empty($grant['field_policy']['fields'])) {
+                    throw new RuntimeException('Invalid Department preset grant.');
+                }
+                $grants[$code][$permission] = $grant;
+            }
+        }
+
+        return $grants;
     }
 
     /**
@@ -308,6 +359,21 @@ final class TenantAccessInitialSeeder
                 ? [UuidV7::generate(), $accountId, $roleId, $moduleKey, $entityKey, $action, $permissionKey, $dataScope]
                 : [UuidV7::generate(), $roleId, $moduleKey, $entityKey, $action, $permissionKey, $dataScope];
             $stmt->execute($params);
+        }
+    }
+
+    /** @param array<string, array{data_scope: string, field_policy: array}> $grants */
+    private function insertDepartmentGrants(PDO $db, string $accountId, string $roleId, array $grants): void
+    {
+        $insert = $db->prepare(<<<'SQL'
+            INSERT INTO access.acc_role_permissions
+                (account_id, role_id, module_key, entity_key, action, permission_key, effect, data_scope, field_policy_json, fls_overrides)
+            VALUES (?::uuid, ?::uuid, 'org', ?, ?, ?, 'allow', ?, ?::jsonb, ?::jsonb)
+            SQL);
+        foreach ($grants as $key => $grant) {
+            [, $entity, $action] = explode('.', $key);
+            $policy = json_encode($grant['field_policy'], JSON_THROW_ON_ERROR);
+            $insert->execute([$accountId, $roleId, $entity, $action, $key, $grant['data_scope'], $policy, $policy]);
         }
     }
 
