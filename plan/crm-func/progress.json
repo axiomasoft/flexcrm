@@ -340,5 +340,17 @@
     "revision": "ca85303417bd2f2018654da5d9fb7ef959a63659",
     "receipt": "phase01-next.QdZDULzB/F1.12.json",
     "sha256": "eefa02d4234a6d3d200ea39ee47522fcca70a645cbaa741ad4c7b8ae3ee0b946"
+  },
+  "F1.7": {
+    "state": "active",
+    "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
+    "branch": "crm-func/F1.7",
+    "note": "Опубликованные SHA и деревья подготовлены в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.7/. Проверенные npm архивы трёх пакетов доступны вне Git. Один адресный developer pass, затем отдельная приёмка точного SHA. Приоритет цепочек F2.1, F5.8, F3.5."
+  },
+  "F1.10": {
+    "state": "active",
+    "base": "3f3bf4b57444350ae0fb9feddac2154461e3a515",
+    "branch": "crm-func/F1.10",
+    "note": "Штатный приглашение→Central→CRM и компенсация приняты в F1.25. Параллельная работа в отдельном worktree, границы §2 и минимальная проба MemberLifecycleTest в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.10/handoff.md."
   }
 }
