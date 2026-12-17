@@ -52,6 +52,7 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         '2026_12_16_000001_create_account_reservations',
         '2026_12_16_000002_create_checkout_orders',
         '2026_12_16_000003_create_identity_registration_challenges',
+        '2026_12_17_000001_expand_entitlements_tariffler_funding_contract',
     ];
 
     public function test_fresh_control_plane_ddl_roles_and_security_constraints(): void
@@ -104,7 +105,7 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         try {
             $paths = [$path, ...$migrator->paths()];
             self::assertSame(self::MIGRATIONS, array_keys($migrator->getMigrationFiles($paths)));
-            self::assertCount(18, $migrator->run($paths));
+            self::assertCount(count(self::MIGRATIONS), $migrator->run($paths));
             self::assertSame(self::MIGRATIONS, $migrator->getRepository()->getRan());
             self::assertSame([], $migrator->run($paths));
             self::assertSame(self::MIGRATIONS, $migrator->getRepository()->getRan());

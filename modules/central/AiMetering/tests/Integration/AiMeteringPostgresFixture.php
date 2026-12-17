@@ -22,7 +22,7 @@ final class AiMeteringPostgresFixture
     private ?string $database = null;
 
     /** @return array{Application, PostgresConnection} */
-    public function boot(): array
+    public function boot(bool $expandFunding = true): array
     {
         $guard = new TestGuardConfig('flexcrm', 'FLEXCRM_TEST_RUN_ID', 'FLEXCRM_TEST_ALLOWED_DB_HOSTS', [
             'cp' => '/\Aflexcrm_test_(?<run>[0-9a-f]{8})_p71_[0-9a-f]{8}\z/',
@@ -54,6 +54,8 @@ final class AiMeteringPostgresFixture
                 'username' => $role, 'password' => self::requireEnv('FLEXCRM_DB_PASSWORD_'.strtoupper($role)),
             ]));
         }
+        // The first host migration creates provisioning. The fixture already owns integration.
+        $config->set('database.migrations', 'integration.schema_migrations');
         $this->connections = $app->make(DatabaseManager::class);
         $migrator = $app->make(Migrator::class);
         $migrator->setConnection('control_plane');
@@ -66,6 +68,9 @@ final class AiMeteringPostgresFixture
             '2026_01_01_000013_allow_runtime_quota_wire_commands.php',
             '2026_07_01_000001_create_control_plane_ai_metering_tables.php',
         ];
+        if ($expandFunding) {
+            $migrations[] = '2026_12_17_000001_expand_entitlements_tariffler_funding_contract.php';
+        }
         if (count($migrator->run(array_map(fn (string $name): string => $app->databasePath('migrations/'.$name), $migrations))) !== count($migrations)) {
             throw new RuntimeException('The metering test database could not run the host migrations.');
         }

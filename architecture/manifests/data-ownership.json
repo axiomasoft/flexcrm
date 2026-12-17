@@ -318,6 +318,12 @@
                 ],
                 "apps/central/database/migrations/2026_12_16_000003_create_identity_registration_challenges.php": [
                     "identity.cp_registration_challenges"
+                ],
+                "apps/central/database/migrations/2026_12_17_000001_expand_entitlements_tariffler_funding_contract.php": [
+                    "entitlements.trf_binding_windows",
+                    "entitlements.trf_pool_binding_pools",
+                    "entitlements.trf_pool_bindings",
+                    "entitlements.trf_reservation_parts"
                 ]
             },
             "schemas": [
