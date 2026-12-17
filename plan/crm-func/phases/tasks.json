@@ -2662,6 +2662,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/AccessControlBindings.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/crm/Access/src/Infrastructure/AzGuard/PreResolvedOrgScopeCompiler.php"
       },
       {
