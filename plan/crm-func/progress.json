@@ -366,13 +366,21 @@
     "state": "active",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "branch": "crm-func/F2.1",
-    "note": "Начало сразу после F1.7. Рецепт и точная проверка Messenger в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/. Разработка изолирована, интеграция после F1.10."
+    "note": "Начало сразу после F1.7. Рецепт и точная проверка Messenger в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/. Разработка изолирована, интеграция после F1.10.",
+    "review_group": [
+      "F2.1",
+      "F5.8"
+    ]
   },
   "F5.8": {
     "state": "active",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "branch": "crm-func/F5.8",
-    "note": "Начало сразу после F1.7. Исходный SocKit SHA, дерево и архив в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F5.8/. Адресный Feed прогон по §6."
+    "note": "Начало сразу после F1.7. Исходный SocKit SHA, дерево и архив в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F5.8/. Адресный Feed прогон по §6.",
+    "review_group": [
+      "F2.1",
+      "F5.8"
+    ]
   },
   "F3.5": {
     "state": "active",
