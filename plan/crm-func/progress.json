@@ -54,7 +54,10 @@
     "state": "active",
     "base": "74e80d17db1fe1d2a31421dbf4eb6508bc1901da",
     "branch": "crm-func/F1.5",
-    "note": "Astra medium согласовал модель жизненного цикла staging и обновление эталона API. §2 и tasks.json уточнены. Повторить §6 core и attachments."
+    "note": "Назначено единое ревью. Все §6 core/attachments прошли, включая 12 тестов реального renderer. Доказательства /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.5/resumed.",
+    "review_group": [
+      "F1.5"
+    ]
   },
   "F1.8": {
     "state": "accepted",
