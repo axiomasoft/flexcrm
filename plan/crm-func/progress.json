@@ -40,7 +40,11 @@
   "F1.1": {
     "state": "active",
     "base": "eab66e05d3664a10f88c4a7ab42c7c27ae19f6bb",
-    "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
+    "note": "Адресные проверки, живые local/product и откат пройдены. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.1. Группа ревью F1.1 и F1.8.",
+    "review_group": [
+      "F1.1",
+      "F1.8"
+    ]
   },
   "F1.5": {
     "state": "blocked",
@@ -52,7 +56,11 @@
     "state": "active",
     "base": "979c842b43953aa7e1d8e5839bb7fd24c3fda907",
     "branch": "crm-func/F1.8",
-    "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
+    "note": "Контракты PHP/TS, Hub, PG19, E2E восстановления и нагрузка пройдены. /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.8. Группа ревью F1.1 и F1.8.",
+    "review_group": [
+      "F1.1",
+      "F1.8"
+    ]
   },
   "F1.11": {
     "state": "active",
