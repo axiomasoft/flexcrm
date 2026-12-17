@@ -296,5 +296,10 @@
     "base": "e6499eff3a8bb3cd2c963dd92f85f042fe9423d6",
     "branch": "crm-func/F1.4",
     "note": "Перед реализацией Astra medium согласовал 19 путей, reuse canonical writer, real actor/subject FLS, idempotency digest, last-admin race. Минимальный runner и архитектура /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F1.4/handoff.md и architecture.md."
+  },
+  "F1.25": {
+    "state": "active",
+    "base": "1906d46bd554f9035093656abc2a29affa5863d9",
+    "branch": "crm-func/F1.25"
   }
 }
