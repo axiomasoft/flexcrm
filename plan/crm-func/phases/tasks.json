@@ -1666,6 +1666,10 @@
         "path": "frontend/app/features/organization/TeamAccess.vue"
       },
       {
+        "mode": "EDIT",
+        "path": "frontend/app/features/organization/CompanyTree.vue"
+      },
+      {
         "mode": "CREATE",
         "path": "frontend/app/features/organization/MemberSheet.vue"
       },
