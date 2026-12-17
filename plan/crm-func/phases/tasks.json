@@ -1525,6 +1525,18 @@
       {
         "mode": "EDIT",
         "path": "apps/files/tests/Contract/OfficeFilesOpenApiContractTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgLtreeAndClosureTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgDepartmentManyToManyTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/OrgStructure/OrgSettingsRlsWithCheckTest.php"
       }
     ],
     "repo": "flexcrm",
