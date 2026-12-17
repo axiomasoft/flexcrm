@@ -1513,6 +1513,18 @@
       {
         "mode": "EDIT",
         "path": "tools/composer.lock"
+      },
+      {
+        "mode": "CREATE",
+        "path": "tools/tests/Gate/FeatureContractsBaseline.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "tools/tests/Gate/FeatureContractsBaselineTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Contract/OfficeFilesOpenApiContractTest.php"
       }
     ],
     "repo": "flexcrm",
