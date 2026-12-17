@@ -67,7 +67,7 @@
       "reasoning_effort": "high"
     },
     "owner": "Контур Tasks",
-    "baseline": "На чистом PG19 получены каталог и 104+18 миграций. Обе projects физические. Проверены Git tree pins. Осталось сравнение на утверждённом N−1 и проверка живой связи двух project ID.",
+    "baseline": "На чистом PG19 проверены 104 миграции tenant и 18 Central. Обе projects физические. Проверены Git tree pins. Для первого выпуска сверить 4694c889, восстановление, обновление v36 и живую связь двух project ID.",
     "migrationSources": [
       "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
       "apps/crm/database/migrations/revisions/v2/2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views.php",
@@ -10206,7 +10206,7 @@
       "reasoning_effort": "high"
     },
     "owner": "Контур Access",
-    "baseline": "Проверки N−1 и распознавание квитанции уже предусмотрены tools. Нужен прогон всех новых операций на двух версиях.",
+    "baseline": "Для первого выпуска проверить кандидат в паре с 4694c889. После первого выпуска использовать утверждённый N−1. Нужен прогон всех новых операций на двух версиях.",
     "migrationSources": [
       "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
       "apps/crm/database/migrations/revisions/v2/2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views.php",

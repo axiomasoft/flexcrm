@@ -1,6 +1,6 @@
 # 10 · Совместимость и выпуск
 
-**Результат.** Пройдены F01–F15, N−1, нагрузка и восстановление. Подписана полная квитанция кандидата.
+**Результат.** Пройдены F01–F15, смешанные версии по S06, нагрузка и восстановление. Подписана полная квитанция кандидата.
 
 Входы из других фаз · [F0.3](../../phases/phase-00-baseline/F0.3.md), [F1.12](../../phases/phase-01-foundation/F1.12.md), [F5.2](../../phases/phase-05-views/F5.2.md), [F5.4](../../phases/phase-05-views/F5.4.md), [F5.6](../../phases/phase-05-views/F5.6.md), [F9.2](../../phases/phase-09-signing/F9.2.md), [F7.5](../../phases/phase-07-commerce/F7.5.md), [F9.4](../../phases/phase-09-signing/F9.4.md), [F9.6](../../phases/phase-09-signing/F9.6.md), [F7.7](../../phases/phase-07-commerce/F7.7.md), [F8.4](../../phases/phase-08-sites/F8.4.md).
 
