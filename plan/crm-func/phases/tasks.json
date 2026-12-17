@@ -5959,6 +5959,14 @@
       {
         "mode": "EDIT",
         "path": "tests/Integration/Schema/DoctorReadinessTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/posts/src/Internal/PostOutboxGuard.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tests/Integration/Social/DomainOutboxRelayTest.php"
       }
     ],
     "repo": "sockit",
