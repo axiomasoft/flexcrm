@@ -43,10 +43,10 @@
     "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
   },
   "F1.5": {
-    "state": "active",
+    "state": "blocked",
     "base": "74e80d17db1fe1d2a31421dbf4eb6508bc1901da",
     "branch": "crm-func/F1.5",
-    "note": "Структура карточки проверена. Журналы и рабочие деревья в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j. Далее реализация и проверки §6."
+    "note": "Штатный pnpm test требует обновить tests/Arch/__snapshots__/client-surface.snapshot.txt для новых экспортов Vue. Путь отсутствует в §2. Патч из 10 добавлений и изолированный повтор в /home/vostrikov/.local/state/flexcrm/crm-func/wave3.vd8nll4j/F1.5. Для продолжения нужно согласование границы, затем §6 на ветке владельца."
   },
   "F1.8": {
     "state": "active",
