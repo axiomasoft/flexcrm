@@ -440,7 +440,7 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.1",
-    "note": "Независимые PG19 2/234, включая 10k поиск, курсор и recents. Upstream Vaulter cd94005503d3d2907b273bbd9e2fefc229a7c687 опубликован и проверен, workstation чистый на этом SHA. Отдельный pin snapshot проверен. Neutral gate 5/44. Canonical signed/TUS адресная квалификация продолжается. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.1/."
+    "note": "Независимый кандидат bdc484f69709acbe562d3a561d93ec300c05d848, 54 согласованных пути, checkout чистый. Адресная PG19 квалификация provisional 4/355 без пропусков. Фронтенд overlay F2.2 2eadfada + Vaulter exact cd940055 и Chatom artifact: architecture/typecheck прошли. Условный ProjectPanel-after-F2.2.patch сохранён. Итоговая сборка и проверка точной миграционной последовательности ожидаются. Артефакты: phase01-next.QdZDULzB/F3.1/early-work/."
   },
   "F2.5": {
     "state": "active",
