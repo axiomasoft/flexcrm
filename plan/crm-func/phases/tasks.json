@@ -5930,6 +5930,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/files/Spreadsheets/src/Infrastructure/Vaulter/FilesSheetTarget.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/files/Spreadsheets/tests/Integration/SheetProjectionPublicationIntegrationTest.php"
       },
       {
@@ -5975,6 +5979,18 @@
       {
         "mode": "EDIT",
         "path": "modules/files/Collab/src/Application/Token/Actions/IssueCollaborationTokenAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Collab/src/Application/Webhook/Actions/RunFencedHubRequestAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Collab/src/Application/Webhook/Actions/RecheckHubSessionsAction.php"
       },
       {
         "mode": "EDIT",
