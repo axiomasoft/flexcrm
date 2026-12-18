@@ -3920,6 +3920,14 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Tasks/src/Infrastructure/Persistence/TaskTable.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/TenantAccessInitialSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
       }
     ],
     "repo": "flexcrm",
@@ -5341,6 +5349,34 @@
       {
         "mode": "CREATE",
         "path": "modules/files/DocumentVault/src/Infrastructure/Repositories/DriveMoveConfirmationRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDrivePrincipal.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FilesAclBindings.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php"
       }
     ],
     "repo": "flexcrm",
