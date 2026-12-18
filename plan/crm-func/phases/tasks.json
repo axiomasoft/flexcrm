@@ -3928,6 +3928,62 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/TenantInitialSeeder.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001098_create_files_directory_intents.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Organization/src/Infrastructure/Outbox/InitialFilesDirectoryPublisher.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/OrgStructure/InitialFilesDirectoryTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/events/org.asyncapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/events.asyncapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/files/events.asyncapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Providers/DocumentAclAndHoldServiceProvider.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Consumers/InitialFilesDirectoryConsumer.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Persistence/Repositories/PgOrgProjectionRepository.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/files/tests/Feature/DocumentVault/InitialFilesDirectoryTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgChannelVersions.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Integration/RealtimeIntentPostgresTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/database/migrations/2026_12_18_001099_restrict_realtime_version_lookup.php"
       }
     ],
     "repo": "flexcrm",
