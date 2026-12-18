@@ -4593,6 +4593,42 @@
       {
         "mode": "EDIT",
         "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001097_extend_messenger_admission_v1.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Domain/MessengerPermissionCatalogContributor.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Chatom/Spaces/MessengerSpaceProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgAttachmentRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeChannelResources.php"
       }
     ],
     "repo": "flexcrm",
