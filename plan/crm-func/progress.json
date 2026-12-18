@@ -422,6 +422,6 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "F5.8 принят. Astra согласовал раннюю работу только над Files и Feed. Общие манифесты, CRM, Messenger, Tasks, SPA и приемка ждут F2.1. Пути и команды в /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/."
+    "note": "Files и Feed прошли адресные живые проверки на PG19. Astra согласовал раннюю разработку CRM/Tasks/SPA на точном 4419c852: пересечение 54 путей с 40 путями F2.1 пустое; четыре общих пути Messenger ждут F2.1. Интеграция и §6 после приёмки F2.1. N=/home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/."
   }
 }
