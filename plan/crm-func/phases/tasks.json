@@ -4762,6 +4762,30 @@
       {
         "mode": "CREATE",
         "path": "modules/files/DocumentVault/src/Application/Dtos/RecordNodeViewInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Application/Dtos/ReadDrivePageOutput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Application/Dtos/RecentNodesOutput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Application/Dtos/RecordNodeViewOutput.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/runtime/src/Entitlements/RedisSignedEntitlementGate.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "packages/runtime/tests/Unit/RedisSignedEntitlementGateTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/private-packages.json"
       }
     ],
     "repo": "flexcrm",
