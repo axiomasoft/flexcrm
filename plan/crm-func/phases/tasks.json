@@ -3860,6 +3860,14 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Projects/src/Application/Dtos/CreatedProjectOutput.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Operations/CrmOperationIntentDispatcher.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/plugins/03.feature-registry.client.ts"
       }
     ],
     "repo": "flexcrm",
