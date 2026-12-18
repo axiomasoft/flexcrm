@@ -26,7 +26,9 @@ use Throwable;
 final readonly class MessengerAdmission
 {
     public const string PATH = '/internal/v1/access/messenger-admission';
-    private const string PERMISSION = 'messenger.channel.read';
+    private const string READ = 'messenger.channel.read';
+    private const string SEND = 'messenger.message.post_internal';
+    private const string REACT = 'messenger.message.react';
 
     private MountedProfileWireKeys $keys;
 
@@ -64,7 +66,8 @@ final readonly class MessengerAdmission
                 || ($challenge['resource_ref'] ?? null) !== 'account:'.$challenge['account_id']
                 || !is_string($challenge['incarnation'] ?? null) || !is_string($challenge['recovery_generation'] ?? null)
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['nonce'] ?? '')
-                || ($challenge['method'] ?? null) !== 'GET' || ($challenge['path'] ?? null) !== '/api/v1/comms/channels') {
+                || !is_string($challenge['method'] ?? null) || !is_string($challenge['path'] ?? null)
+                || ($permission = self::permission($challenge['method'], $challenge['path'])) === null) {
                 throw new ContextDenied();
             }
             $parts = [$challenge['method'], $challenge['path']];
@@ -75,7 +78,8 @@ final readonly class MessengerAdmission
                 $parts[] = $challenge[$name];
             }
             if (($challenge['request_sha256'] ?? null) !== hash('sha256', implode("\n", $parts))
-                || $challenge['body_sha256'] !== hash('sha256', '')) {
+                || ($challenge['method'] === 'GET' && $challenge['body_sha256'] !== hash('sha256', ''))
+                || (str_starts_with($challenge['path'], '/broadcasting/') && $challenge['query_sha256'] !== hash('sha256', ''))) {
                 throw new ContextDenied();
             }
             $remaining = $challenge['expires_ms'] - $now;
@@ -110,7 +114,7 @@ final readonly class MessengerAdmission
 
             // Bound the proof by the original assertion's expiry, even across a second boundary.
             $expires = min($challenge['expires_ms'], $claims['exp'] * 1000);
-            $request->attributes->set(self::class, [$challenge, hash('sha256', $body), $expires, $budget]);
+            $request->attributes->set(self::class, [$challenge, hash('sha256', $body), $expires, $budget, $permission]);
 
             return $selection;
         } catch (Throwable) {
@@ -121,14 +125,17 @@ final readonly class MessengerAdmission
     public function __invoke(Request $request, FlexCrmTenantSqlTransaction $transaction, SignedSnapshotVerifier $verifier): Response
     {
         try {
-            [$challenge, $digest, $expires, $budget] = $request->attributes->get(self::class);
+            [$challenge, $digest, $expires, $budget, $permission] = $request->attributes->get(self::class);
             $actor = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
             $frame = $this->app->make(OrgScopeFacility::ACTIVE);
             if ($frame->recoveryGeneration !== $challenge['recovery_generation'] || !$budget->remainingMs()) {
                 throw new ContextDenied();
             }
             // Read only from this frame. Mounted verification and signing keys are used after commit.
-            [$versions, $snapshot] = $transaction->run(fn (Connection $db) => $this->readAuthority($db, $actor, $budget));
+            $resolve = self::isResolve($challenge['path']);
+            [$versions, $snapshot, $additional] = $transaction->run(
+                fn (Connection $db) => $this->readAuthority($db, $actor, $budget, $permission, $resolve),
+            );
             $policy = $verifier->verify($actor->accountId(), $snapshot->payload_jcs, $snapshot->ed25519_sig, $snapshot->key_id);
             $slot = $policy->slots->{'base:plan'};
             $now = time();
@@ -148,10 +155,11 @@ final readonly class MessengerAdmission
             }
 
             $body = $this->jcs->canonicalizeValue([
-                'issuer' => 'crm', 'audience' => 'messenger', 'permission' => self::PERMISSION,
+                'issuer' => 'crm', 'audience' => 'messenger', 'permission' => $permission,
                 'active_role_slug' => $snapshot->active_role_slug,
                 'nonce' => $challenge['nonce'], 'challenge_sha256' => $digest, 'expires_ms' => $expires,
                 'actor_id' => $actor->actorId(), 'versions' => $versions,
+                ...($resolve ? ['additional_permissions' => $additional] : []),
             ], zeroFloat: true);
 
             return new Response($body, 200, [
@@ -165,10 +173,11 @@ final readonly class MessengerAdmission
         }
     }
 
-    private function readAuthority(Connection $db, AccessProof $actor, WireDeadlineBudget $budget): array
+    private function readAuthority(Connection $db, AccessProof $actor, WireDeadlineBudget $budget, string $permission, bool $resolve): array
     {
         $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) $budget->statementTimeoutMs()], false);
-        if (!(new WorkspaceAccess($db, $actor))->companyScope(self::PERMISSION)) {
+        $access = new WorkspaceAccess($db, $actor);
+        if (!$access->companyScope(self::READ) || ($permission !== self::READ && !$access->companyScope($permission))) {
             throw new ContextDenied();
         }
         $row = $db->selectOne(<<<'SQL'
@@ -206,10 +215,19 @@ final readonly class MessengerAdmission
             SQL, [
                 $actor->accountId(), $actor->companyId(), $actor->actorId(), $actor->sessionKey(), $actor->roleId(),
                 $actor->roleRevision(), $actor->sessionEpoch(), $actor->accessEpoch(), $actor->orgEpoch(),
-                $actor->policyEpoch(), self::PERMISSION,
+                $actor->policyEpoch(), $permission,
             ], false);
         if ($row === null || !preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $row->active_role_slug)) {
             throw new ContextDenied();
+        }
+
+        $additional = [];
+        if ($resolve) {
+            foreach ([self::SEND, self::REACT] as $grant) {
+                if ($access->companyScope($grant) && $this->hasUnrestrictedGrant($db, $actor, $grant)) {
+                    $additional[] = $grant;
+                }
+            }
         }
 
         return [[
@@ -217,6 +235,59 @@ final readonly class MessengerAdmission
             'role_revision' => $actor->roleRevision(), 'session_epoch' => $actor->sessionEpoch(),
             'access_epoch' => $actor->accessEpoch(), 'org_scope_epoch' => (int) $row->org_scope_epoch,
             'hierarchy_epoch' => (int) $row->hierarchy_epoch, 'policy_epoch' => $actor->policyEpoch(),
-        ], $row];
+        ], $row, $additional];
     }
+    private function hasUnrestrictedGrant(Connection $db, AccessProof $actor, string $permission): bool
+    {
+        return $db->scalar(<<<'SQL'
+            SELECT EXISTS (
+                SELECT FROM access.role_permissions g
+                 WHERE g.account_id = ? AND g.role_id = ? AND g.permission_key = ?
+                   AND g.effect = 'allow' AND g.data_scope = 'company'
+                   AND (g.company_id IS NULL OR g.company_id = ?)
+                   AND g.abac_caveat IS NULL AND g.allowed_stage_ids IS NULL
+                   AND COALESCE(g.condition_json, '{}') = '{}' AND COALESCE(g.stage_scope_json, '{}') = '{}'
+                   AND g.field_policy_json IN ('{}', '{"default_mode":"read_write"}')
+                   AND g.fls_overrides IN ('{}', '{"default_mode":"read_write"}')
+            )
+            SQL, [$actor->accountId(), $actor->roleId(), $permission, $actor->companyId()], false) === true;
+    }
+
+    /** Returns the sole permission required by this exact browser operation. */
+    private static function permission(string $method, string $path): ?string
+    {
+        $uuid = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+        $comms = '/api/v1/comms';
+        $discussion = '/api/v1/(?:comms/)?discussions';
+        $subject = $discussion.'/(?:task|deal|tenant_company)/'.$uuid;
+        $channel = $comms.'/channels/'.$uuid;
+
+        if ($method === 'POST' && in_array($path, [
+            '/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve', '/broadcasting/user-auth', '/broadcasting/auth',
+        ], true)) {
+            return self::READ;
+        }
+        if ($method === 'GET' && ($path === $comms.'/channels'
+            || preg_match('#\A(?:'.$channel.'|'.$subject.')/messages(?:/by-client-id)?\z#D', $path)
+            || preg_match('#\A(?:'.$discussion.'/resolve-status/'.$uuid.'|'.$comms.'/attachments/'.$uuid.')\z#D', $path))) {
+            return self::READ;
+        }
+        if ($method === 'PUT' && preg_match('#\A(?:'.$channel.'|'.$subject.')/watermark\z#D', $path)) {
+            return self::READ;
+        }
+        if ($method === 'POST' && preg_match('#\A(?:'.$channel.'|'.$subject.')/(?:messages|typing/(?:start|stop))\z#D', $path)) {
+            return self::SEND;
+        }
+        if ($method === 'POST' && preg_match('#\A'.$comms.'/messages/'.$uuid.'/reactions\z#D', $path)) {
+            return self::REACT;
+        }
+
+        return null;
+    }
+
+    private static function isResolve(string $path): bool
+    {
+        return in_array($path, ['/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve'], true);
+    }
+
 }

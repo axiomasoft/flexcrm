@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
 use Closure;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
@@ -21,27 +22,29 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
         private DatabaseManager $database,
         private SafeTenantRuntime $runtime,
         private ChannelVersions $versions,
+        private StateMachineSqlGuard $guard = new StateMachineSqlGuard(),
     ) {}
 
     public function claim(ScopeContext $scope, bool $notification, bool $reconcile): ?RealtimeIntent
     {
-        [$table, $state] = self::table($notification);
         $waiting = $reconcile ? 'uncertain' : 'pending';
         $order = $notification ? 'is_mandatory_immediate DESC,' : "(disposition = 'clear') DESC,";
-        $row = $this->run($scope, static fn (Connection $db) => $db->selectOne(
-            "WITH next AS (
-                SELECT id FROM {$table}
-                WHERE {$state} = ? AND available_at <= pg_catalog.clock_timestamp()
-                ORDER BY {$order} available_at, id
-                LIMIT 1 FOR UPDATE SKIP LOCKED
-            )
-            UPDATE {$table} AS intent
-            SET {$state} = 'submitting',
-                attempts = LEAST(intent.attempts + 1, 30000)::smallint,
-                lease_token = pg_catalog.uuidv7(),
-                lease_expires_at = pg_catalog.clock_timestamp() + interval '30 seconds'
-            FROM next WHERE intent.id = next.id RETURNING intent.*",
-            [$waiting], false,
+        $row = $this->run($scope, fn (Connection $db) => $this->transition(
+            $db, $notification, static fn (string $table, string $state) => $db->selectOne(
+                "WITH next AS (
+                    SELECT id FROM {$table}
+                    WHERE {$state} = ? AND available_at <= pg_catalog.clock_timestamp()
+                    ORDER BY {$order} available_at, id
+                    LIMIT 1 FOR UPDATE SKIP LOCKED
+                )
+                UPDATE {$table} AS intent
+                SET {$state} = 'submitting',
+                    attempts = LEAST(intent.attempts + 1, 30000)::smallint,
+                    lease_token = pg_catalog.uuidv7(),
+                    lease_expires_at = pg_catalog.clock_timestamp() + interval '30 seconds'
+                FROM next WHERE intent.id = next.id RETURNING intent.*",
+                [$waiting], false,
+            ),
         ));
         if (!$row instanceof stdClass) {
             return null;
@@ -54,9 +57,8 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
 
     public function canPublish(ScopeContext $scope, RealtimeIntent $intent): bool
     {
-        [$table, $state] = self::table($intent->notification);
-
-        return $this->run($scope, function (Connection $db) use ($table, $state, $intent): bool {
+        return $this->run($scope, function (Connection $db) use ($intent): bool {
+            [$table, $state] = self::table($db, $intent->notification);
             $exists = $db->selectOne(
                 "SELECT 1 FROM {$table}
                  WHERE id = ? AND lease_token = ? AND {$state} = 'submitting'
@@ -79,7 +81,6 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
 
     public function finish(ScopeContext $scope, RealtimeIntent $intent, string $outcome): bool
     {
-        [$table, $state] = self::table($intent->notification);
         if ($outcome === 'sent') {
             $outcome = $intent->notification ? 'completed' : 'published';
         }
@@ -87,30 +88,33 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
             throw new LogicException('Invalid intent settlement.');
         }
 
-        return $this->run($scope, static fn (Connection $db): bool => $db->affectingStatement(
-            "UPDATE {$table}
-             SET {$state} = ?, lease_token = NULL, lease_expires_at = NULL,
-                 available_at = pg_catalog.clock_timestamp()
-                     + (pg_catalog.power(2, LEAST(attempts, 8))::int * interval '1 second')
-             WHERE id = ? AND lease_token = ? AND {$state} = 'submitting'
-               AND lease_expires_at > pg_catalog.clock_timestamp()",
-            [$outcome, $intent->id, $intent->lease],
-        ) === 1);
+        return $this->run($scope, fn (Connection $db): bool => $this->transition(
+            $db, $intent->notification, static fn (string $table, string $state): bool => $db->affectingStatement(
+                "UPDATE {$table}
+                 SET {$state} = ?, lease_token = NULL, lease_expires_at = NULL,
+                     available_at = pg_catalog.clock_timestamp()
+                         + (pg_catalog.power(2, LEAST(attempts, 8))::int * interval '1 second')
+                 WHERE id = ? AND lease_token = ? AND {$state} = 'submitting'
+                   AND lease_expires_at > pg_catalog.clock_timestamp()",
+                [$outcome, $intent->id, $intent->lease],
+            ) === 1,
+        ));
     }
 
     public function expireLeases(ScopeContext $scope): int
     {
-        return $this->run($scope, static function (Connection $db): int {
+        return $this->run($scope, function (Connection $db): int {
             $count = 0;
             foreach ([false, true] as $notification) {
-                [$table, $state] = self::table($notification);
-                $count += $db->affectingStatement("WITH abandoned AS (
-                    SELECT id FROM {$table} WHERE {$state} = 'submitting'
-                    AND lease_expires_at <= pg_catalog.clock_timestamp()
-                    ORDER BY lease_expires_at, id LIMIT 100 FOR UPDATE SKIP LOCKED
-                )
-                UPDATE {$table} AS intent SET {$state} = 'uncertain', lease_token = NULL, lease_expires_at = NULL
-                FROM abandoned WHERE intent.id = abandoned.id");
+                $count += $this->transition($db, $notification, static fn (string $table, string $state): int =>
+                    $db->affectingStatement("WITH abandoned AS (
+                        SELECT id FROM {$table} WHERE {$state} = 'submitting'
+                        AND lease_expires_at <= pg_catalog.clock_timestamp()
+                        ORDER BY lease_expires_at, id LIMIT 100 FOR UPDATE SKIP LOCKED
+                    )
+                    UPDATE {$table} AS intent SET {$state} = 'uncertain', lease_token = NULL, lease_expires_at = NULL
+                    FROM abandoned WHERE intent.id = abandoned.id"),
+                );
             }
 
             return $count;
@@ -129,9 +133,36 @@ final readonly class PgRealtimeIntents implements RealtimeIntents
         return $this->runtime->run($db, $scope, fn () => $work($db));
     }
 
-    /** @return array{string, string} */
-    private static function table(bool $notification): array
+    /** @param Closure(string, string): mixed $statement */
+    private function transition(Connection $db, bool $notification, Closure $statement): mixed
     {
-        return $notification ? ['notifications.ntf_realtime_delivery_intents', 'state'] : ['messenger.msg_realtime_publish_intents', 'status'];
+        [$table, $state] = self::table($db, $notification);
+
+        return $this->guard->runGuarded(
+            $notification ? 'notifications.realtime_delivery_intent' : 'messenger.realtime_publish_intent',
+            [$table], static fn () => $statement($table, $state), $db, gucName: 'flexcrm.fsm_guard_token',
+        );
+    }
+
+    /** @return array{string, string} */
+    private static function table(Connection $db, bool $notification): array
+    {
+        [$schema, $current, $previous, $state] = $notification
+            ? ['notifications', 'realtime_delivery_intents', 'ntf_realtime_delivery_intents', 'state']
+            : ['messenger', 'realtime_publish_intents', 'msg_realtime_publish_intents', 'status'];
+        // A compatibility view must never stand in for the physical transition target.
+        $relations = $db->select(<<<'SQL'
+            SELECT c.relname FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = ? AND c.relkind IN ('r', 'p') AND c.relname IN (?, ?)
+            SQL, [$schema, $current, $previous], false);
+        $physical = array_column($relations, 'relname');
+        foreach ([$current, $previous] as $name) {
+            if (in_array($name, $physical, true)) {
+                return [$schema.'.'.$name, $state];
+            }
+        }
+
+        throw new LogicException('Missing physical realtime intent table.');
     }
 }

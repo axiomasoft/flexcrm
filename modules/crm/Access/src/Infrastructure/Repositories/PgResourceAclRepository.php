@@ -10,6 +10,12 @@ use Illuminate\Database\Query\Builder;
 
 final readonly class PgResourceAclRepository implements ResourceAclRepository
 {
+    private const array TASK_TABLE_NAMES = [
+        'tasks' => 'tsk_tasks',
+        'projects' => 'tsk_projects',
+        'task_coassignees' => 'tsk_task_coassignees',
+    ];
+
     public function fetchResources(object $db, string $type, array $ids, string $actorId): ?array
     {
         assert($db instanceof Connection);
@@ -139,15 +145,36 @@ final readonly class PgResourceAclRepository implements ResourceAclRepository
                     ->whereIn('entity.id', $ids)->whereNull('entity.archived_at')
                     ->select('entity.id as resource_id', 'entity.company_id', 'entity.owner_id', 'entity.owner_department_id as department_id', 'entity.pipeline_id', 'stage.code as stage')
                 : null,
-            'tsk_task' => self::hasRelation($db, 'tasks.tsk_tasks')
-                ? $db->table('tasks.tsk_tasks as entity')->leftJoin('tasks.tsk_projects as project', static fn ($join) =>
-                    $join->on('project.id', '=', 'entity.project_id')->on('project.company_id', '=', 'entity.company_id'))
-                    ->whereIn('entity.id', $ids)
-                    ->select('entity.id as resource_id', 'entity.company_id', 'entity.author_id', 'entity.assignee_id as owner_id', 'entity.department_id', 'project.group_id')
-                    ->selectRaw('EXISTS (SELECT 1 FROM tasks.tsk_task_coassignees co WHERE co.company_id = entity.company_id AND co.task_id = entity.id AND co.user_id = ?) AS coassigned', [$actorId])
-                : null,
+            'tsk_task' => $this->taskResourcesQuery($db, $ids, $actorId),
             default => null,
         };
+    }
+
+    private function taskResourcesQuery(Connection $db, array $ids, string $actorId): ?Builder
+    {
+        $relations = $db->select(<<<'SQL'
+            SELECT t.relname FROM pg_catalog.pg_class t
+            JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+            WHERE n.nspname = 'tasks' AND t.relkind IN ('r', 'p') AND t.relname IN (?, ?, ?, ?, ?, ?)
+            SQL, [...array_keys(self::TASK_TABLE_NAMES), ...array_values(self::TASK_TABLE_NAMES)], false);
+        $physical = array_fill_keys(array_column($relations, 'relname'), true);
+        $tables = [];
+        foreach (self::TASK_TABLE_NAMES as $current => $previous) {
+            if (isset($physical[$current])) {
+                $tables[$current] = 'tasks.'.$current;
+            } elseif (isset($physical[$previous])) {
+                $tables[$current] = 'tasks.'.$previous;
+            } else {
+                return null;
+            }
+        }
+
+        return $db->table($tables['tasks'].' as entity')->useWritePdo()
+            ->leftJoin($tables['projects'].' as project', static fn ($join) =>
+                $join->on('project.id', '=', 'entity.project_id')->on('project.company_id', '=', 'entity.company_id'))
+            ->whereIn('entity.id', $ids)
+            ->select('entity.id as resource_id', 'entity.company_id', 'entity.author_id', 'entity.assignee_id as owner_id', 'entity.department_id', 'project.group_id')
+            ->selectRaw('EXISTS (SELECT 1 FROM '.$tables['task_coassignees'].' co WHERE co.company_id = entity.company_id AND co.task_id = entity.id AND co.user_id = ?) AS coassigned', [$actorId]);
     }
 
     private function departmentsQuery(Connection $db): Builder

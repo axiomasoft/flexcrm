@@ -31,7 +31,8 @@ final readonly class PgEntityDiscussionEvents implements EntityDiscussionEvents
         $id = Uuid::uuid7()->toString();
         $envelope = $writer->buildEnvelope($id, $event, 'messenger', 'intra_account', $access->scope->accountId,
             $access->companyId, 'company', $access->companyId, 'human', $access->actorId,
-            $access->scope->activeRoleId, $stream, $sequence, $sequence, null, $payload);
+            $access->scope->activeRoleId, $stream, $sequence, $sequence,
+            '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-00', $payload);
         $consumer = $this->consumerRouting->resolve('webhook_outbound', self::WEBHOOK_OUTBOUND_CONSUMER) ?? self::WEBHOOK_OUTBOUND_CONSUMER;
         if ($writer->write($db, $envelope, [$consumer])->eventId !== $id) {
             throw new LogicException('Comms outbox did not return the expected event ID.');

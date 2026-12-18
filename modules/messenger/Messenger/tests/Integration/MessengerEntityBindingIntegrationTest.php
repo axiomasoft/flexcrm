@@ -40,6 +40,7 @@ use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
+use FlexCrm\Modules\Messenger\Infrastructure\Repositories\ResolveDiscussionRepository;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -284,7 +285,8 @@ final class MessengerEntityBindingIntegrationTest extends TestCase
         $events = $this->createStub(EntityDiscussionEvents::class);
         $ensure = new EnsureEntityChannelHandler($hygiene, $this->transactions(), $policy, $channels, $chat, $subscriptions, $events, $cache);
 
-        return new EntityDiscussionMessages($ensure, $this->transactions(), $channels, $chat, $this->createStub(MentionFanOutQueue::class), $events, $sync);
+        return new EntityDiscussionMessages($ensure, $this->transactions(), $channels, $chat, $this->createStub(MentionFanOutQueue::class), $events, $sync,
+            new ResolveDiscussionRepository($database));
     }
 
     private function chat(bool $expectSends): SpaceChatGateway
@@ -301,7 +303,7 @@ final class MessengerEntityBindingIntegrationTest extends TestCase
                 $this->messages = &$messages;
             }
 
-            public function createEntityChannel(string $actorId): string
+            public function createEntityChannel(string $actorId, ?string $company = null, ?EntityReference $entity = null): string
             {
                 throw new RuntimeException('No channel is provisioned in this scenario.');
             }

@@ -33,6 +33,12 @@ use FlexCrm\Sdk\ModuleManifest;
 
 final readonly class MessengerModuleManifest implements ModuleManifest
 {
+    // These REST operations run through the MessengerAccess admission and owner transactions.
+    public const string DISCUSSION_RESOLVE_OPERATION = 'messenger.discussions.resolve';
+    public const string DISCUSSION_STATUS_OPERATION = 'messenger.discussions.resolve_status';
+    public const string DISCUSSION_SEND_OUTCOME_OPERATION = 'discussions.messages.lookup_send';
+    public const string CHANNEL_SEND_OUTCOME_OPERATION = 'comms.messages.lookup_send';
+
     public function moduleSlug(): string
     {
         return 'messenger';

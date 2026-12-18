@@ -12,7 +12,8 @@ final class MessageResource extends JsonResource
     public function toArray(Request $request): array
     {
         $message = array_intersect_key($this->resource, array_flip([
-            'id', 'channel_id', 'sender_id', 'body', 'position', 'created_at',
+            'id', 'channel_id', 'sender_id', 'sender_type', 'body', 'position', 'created_at',
+            'client_message_id', 'reply_to_id', 'reaction_summary',
         ]));
 
         if (is_array($this->resource['poll'] ?? null)) {

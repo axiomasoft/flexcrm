@@ -220,7 +220,15 @@ paths:
           format: uuid
     post:
       operationId: postMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelMessageInput'
       responses:
+        '201':
+          description: Message committed or replayed with its original key.
         '200':
           description: OK
         '403':
@@ -469,6 +477,205 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/discussions/resolve:
+    post: &resolveDiscussion
+      operationId: messenger.discussions.resolve
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveDiscussionInput'
+      responses:
+        '200':
+          description: The authorized binding or a disabled subject type.
+          headers:
+            Cache-Control:
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscussionRef'
+        '403':
+          description: The subject or channel is unavailable to the active principal.
+        '409':
+          description: A conflicting subject update is in progress.
+        '422':
+          description: Invalid subject reference.
+        '503':
+          description: The verifying authority is unavailable.
+  /api/v1/comms/discussions/resolve:
+    post:
+      <<: *resolveDiscussion
+      operationId: resolveDiscussionBrowser
+  /api/v1/discussions/resolve-status/{operationId}:
+    get: &resolveDiscussionStatus
+      operationId: messenger.discussions.resolve_status
+      parameters:
+      - name: operationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '404':
+          description: No visible resolution operation has been issued for this ID. Current owners resolve synchronously.
+  /api/v1/comms/discussions/resolve-status/{operationId}:
+    get:
+      <<: *resolveDiscussionStatus
+      operationId: readDiscussionResolveStatusBrowser
+  /api/v1/comms/channels/{channel}/messages/by-client-id:
+    get:
+      operationId: comms.messages.lookup_send
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: client_message_id
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses: &sendOutcomeResponses
+        '200':
+          description: Caller-owned committed send.
+          headers:
+            Cache-Control:
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageSendOutcome'
+        '404':
+          description: No visible send outcome for this principal, channel and key.
+        '422':
+          description: Invalid key.
+        '503':
+          description: The verifying authority is unavailable.
+  /api/v1/discussions/{entityType}/{entityId}/messages/by-client-id:
+    get: &lookupDiscussionSend
+      operationId: discussions.messages.lookup_send
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: client_message_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses: *sendOutcomeResponses
+  /api/v1/comms/discussions/{entityType}/{entityId}/messages/by-client-id:
+    get:
+      <<: *lookupDiscussionSend
+      operationId: lookupDiscussionSendBrowser
+  /api/v1/discussions/{entityType}/{entityId}/watermark:
+    put: &discussionWatermark
+      operationId: markDiscussionRead
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message_id]
+              properties:
+                message_id:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Read watermark is current.
+        '403':
+          description: Access denied.
+        '404':
+          description: Message is unavailable.
+        '422':
+          description: Invalid message reference.
+  /api/v1/comms/discussions/{entityType}/{entityId}/watermark:
+    put:
+      <<: *discussionWatermark
+      operationId: markDiscussionReadBrowser
+  /api/v1/comms/channels/{channel}/typing/{state}:
+    post:
+      operationId: notifyCommsTyping
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: state
+        in: path
+        required: true
+        schema:
+          enum: [start, stop]
+      responses: &typingResponses
+        '204':
+          description: The authorized ephemeral notice was broadcast.
+        '403':
+          description: The subject or channel is unavailable to the active principal.
+        '503':
+          description: The verifying authority or delivery service is unavailable.
+  /api/v1/discussions/{entityType}/{entityId}/typing/{state}:
+    post: &notifyDiscussionTyping
+      operationId: notifyDiscussionTyping
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: state
+        in: path
+        required: true
+        schema:
+          enum: [start, stop]
+      responses: *typingResponses
+  /api/v1/comms/discussions/{entityType}/{entityId}/typing/{state}:
+    post:
+      <<: *notifyDiscussionTyping
+      operationId: notifyDiscussionTypingBrowser
   /api/v1/discussions/search:
     get:
       operationId: searchDiscussions
@@ -530,7 +737,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
   /api/v1/discussions/{entityType}/{entityId}/messages:
-    get:
+    get: &readEntityDiscussion
       operationId: readEntityDiscussion
       responses:
         '200':
@@ -571,9 +778,17 @@ paths:
         schema:
           type: string
           format: uuid
-    post:
+    post: &postEntityComment
       operationId: postEntityComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscussionMessageInput'
       responses:
+        '201':
+          description: Message committed or replayed with its original key.
         '200':
           description: OK
         '403':
@@ -612,6 +827,13 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/comms/discussions/{entityType}/{entityId}/messages:
+    get:
+      <<: *readEntityDiscussion
+      operationId: readEntityDiscussionBrowser
+    post:
+      <<: *postEntityComment
+      operationId: postEntityCommentBrowser
   /api/v1/discussions/{entityType}/{entityId}/subscribe:
     post:
       operationId: subscribeToEntityDiscussion
@@ -998,6 +1220,94 @@ components:
       type: http
       scheme: bearer
   schemas:
+    ResolveDiscussionInput:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject:
+          type: object
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type:
+              type: string
+              description: channel is ordinary comms, tenant_company is an active company. Entity types use their registered owner.
+              maxLength: 64
+            id:
+              type: string
+              format: uuid
+    DiscussionRef:
+      type: object
+      required: [space, channelId, mode, capabilities, accessEpoch]
+      properties:
+        space:
+          enum: [messenger, entity_discussions, null]
+        channelId:
+          type: [string, 'null']
+          format: uuid
+        mode:
+          enum: [disabled, readonly, write]
+        capabilities:
+          type: array
+          items:
+            type: string
+        accessEpoch:
+          type: [integer, 'null']
+          minimum: 1
+        principalAccessEpoch:
+          type: integer
+          minimum: 1
+        roleRevision:
+          type: integer
+          minimum: 1
+        lastReadMessageId:
+          type: [string, 'null']
+          format: uuid
+    ChannelMessageInput:
+      type: object
+      required: [body, client_message_id]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        client_message_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        reply_to_id:
+          type: string
+          format: uuid
+    DiscussionMessageInput:
+      allOf:
+      - $ref: '#/components/schemas/ChannelMessageInput'
+      - type: object
+        properties:
+          client_message_id:
+            type: string
+            format: uuid
+    MessageSendOutcome:
+      type: object
+      required: [id, channel_id, sender_id, body, position, created_at, client_message_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel_id:
+          type: string
+          format: uuid
+        sender_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        position:
+          type: integer
+        client_message_id:
+          type: string
+        created_at:
+          type: string
     Problem:
       type: object
       properties:

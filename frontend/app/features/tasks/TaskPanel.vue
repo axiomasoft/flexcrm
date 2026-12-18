@@ -128,14 +128,14 @@ function change(t: Task, action: string) {
         </div>
         <FxAlert type="error" v-if="error">{{ error }}</FxAlert>
       </div>
-      <div v-if="can('messenger.chats.read')" class="stack chat">
+      <div v-if="can('messenger.channel.read') || can('messenger.chats.read')" class="stack chat">
         <div class="row">
           <h3>Обсуждение</h3>
           <NuxtLink class="push" :to="'/messenger/tasks?chat=' + selected.id"
             >В мессенджер ↗</NuxtLink
           >
         </div>
-        <Conversation kind="task" :id="selected.id" :key="selected.id" />
+        <Conversation v-if="show" kind="task" :id="selected.id" :key="selected.id" />
       </div>
     </div>
     <FxAlert v-else-if="error || state" type="warning">{{ error || 'Задача недоступна' }}</FxAlert>

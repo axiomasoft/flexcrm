@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ChannelList, ChatProvider } from '@axiomasoft/chatom/vue'
+import { createChatomChat, createChatomClient, type Channel } from '@axiomasoft/chatom'
 import Conversation from './Conversation.vue'
+import { discussionOwner } from './chatomClient'
 import FxButton from '~/components/ui/FxButton.vue'
-import { FxBadge } from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import { useListRoute } from '~/composables/useListRoute'
 import { computed } from 'vue'
@@ -9,49 +11,80 @@ import { useQuery } from '@tanstack/vue-query'
 import { useRoute, useRouter } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import * as v from 'valibot'
-import { ThreadsSchema, type Thread } from '~/core/contracts/workspace'
-import { localDate, useWorkspace } from '~/composables/useWorkspace'
+import { WorkspaceSchema } from '~/core/contracts/workspace'
+import { useWorkspace } from '~/composables/useWorkspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useShellStore } from '~/stores/shell.store'
+import type { ConversationProps } from '~/core/contracts/extensions'
 
+type Entry = Required<Pick<ConversationProps, 'kind' | 'id' | 'title'>>
 const shell = useShellStore()
 const panels = usePanelStackStore()
-const route = useRoute(),
-  router = useRouter()
+const route = useRoute()
+const router = useRouter()
 const mobile = useMediaQuery('(max-width:767px)')
 const { api, scope, error } = useWorkspace(null)
 const { search } = useListRoute()
 const tasksOnly = computed(() => route.path.startsWith('/messenger/tasks'))
-const query = useQuery({
-  queryKey: computed(() => [...scope.value, 'threads']),
-  queryFn: async ({ signal }) => v.parse(ThreadsSchema, await api('threads', undefined, signal)),
-  refetchOnWindowFocus: true,
-  refetchInterval: 30000,
+const subjects = useQuery({
+  queryKey: computed(() => [...scope.value, 'discussion-subjects']),
+  queryFn: async ({ signal }) => {
+    const data = v.parse(WorkspaceSchema, await api('', undefined, signal))
+    if (data.company !== scope.value[1]) throw new Error('Рабочий контекст изменился')
+    const result: Entry[] = data.tasks.map(({ id, title }) => ({ kind: 'task', id, title }))
+    if (data.permissions.some((permission) => ['messenger.chats.read', 'messenger.channel.read'].includes(permission))) {
+      result.unshift({ id: data.company, kind: 'company', title: 'Общий чат' })
+      result.push(...data.projects.map(({ id, title }): Entry => ({ id, title, kind: 'project' })))
+    }
+    return result
+  },
   retry: false,
+  refetchOnWindowFocus: true,
 })
-const subjects = { company: 'Компания', project: 'Проект', task: 'Задача' }
-const icons = { company: 'users', project: 'folder', task: 'check-square' }
-const threads = computed(() => {
-  const list = query.isError.value ? [] : (query.data.value?.threads ?? [])
-  if (tasksOnly.value) return list.filter((t) => t.kind === 'task')
-  const company = list.find((t) => t.kind === 'company')
-  return company ? [company, ...list.filter((t) => t !== company)] : list
+const channels = useQuery({
+  enabled: computed(() => !tasksOnly.value),
+  queryKey: computed(() => [...scope.value, 'ordinary-channels']),
+  queryFn: ({ signal }) => discussionOwner(signal).channels(),
+  retry: false,
+  refetchOnWindowFocus: true,
 })
-const matches = computed(() =>
-  threads.value.filter((t) =>
-    [t.title, t.preview].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()),
-  ),
-)
-const selected = computed(() =>
-  route.query.chat
-    ? threads.value.find((t) => t.id === route.query.chat)
-    : mobile.value
-      ? null
-      : threads.value[0],
-)
+const entries = computed(() => subjects.isError.value ? [] :
+  (subjects.data.value ?? []).filter((entry) => !tasksOnly.value || entry.kind === 'task'))
+const matches = computed(() => entries.value.filter((entry) =>
+  entry.title.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())))
+const ordinary = computed((): Entry[] => channels.isError.value ? [] :
+  (channels.data.value ?? []).map(({ id, title }) => ({ id, title: title ?? 'Беседа', kind: 'channel' })))
+const directory = computed(() => {
+  const list: Channel[] = ordinary.value.filter((entry) => entry.title.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))
+    .map(({ id, title }) => ({
+      id, title, name: title, type: 'team_private', revision: 1, archived_at: null, locked_at: null,
+      created_at: new Date(0).toISOString(), updated_at: new Date(0).toISOString(), frozen: false,
+      member_count: 0, last_message_at: null, extra_data: null, settings: null,
+    }))
+  return createChatomChat({
+    client: createChatomClient({
+      baseUrl: '/api/v1/chatom',
+      fetch: async () => new Response(JSON.stringify({ data: list, meta: { next_cursor: null, has_more: false, limit: 50 } }),
+        { headers: { 'Content-Type': 'application/json' } }),
+    }),
+  })
+})
+const selected = computed(() => {
+  const all = [...entries.value, ...ordinary.value]
+  return route.query.chat ? all.find((entry) => entry.id === route.query.chat) : mobile.value ? null : all[0]
+})
 const hideList = computed(() => mobile.value && !!selected.value)
-function open(t: Thread) {
-  void router.push({ path: route.path, query: { ...route.query, chat: t.id } })
+const labels = { company: 'Компания', project: 'Проект', task: 'Задача', channel: 'Чат' }
+const icons = { company: 'users', project: 'folder', task: 'check-square', channel: 'messages' }
+
+function open(id: string) {
+  void router.push({ path: route.path, query: { ...route.query, chat: id } })
+}
+
+function openPanel(entry: Entry, event: MouseEvent) {
+  if (entry.kind === 'task' || entry.kind === 'project') {
+    void panels.open({ kind: entry.kind, id: entry.id }, event.currentTarget as HTMLElement)
+  }
 }
 </script>
 
@@ -68,7 +101,6 @@ function open(t: Thread) {
       <div class="stack pad">
         <div class="row">
           <h2 class="wide">{{ tasksOnly ? 'Задачи' : 'Мессенджер' }}</h2>
-          <FxBadge :value="threads.length" type="info" show-zero />
         </div>
         <FxSearchInput
           v-model="search"
@@ -83,23 +115,25 @@ function open(t: Thread) {
           :key="t.id"
           class="thread"
           :class="{ chosen: selected?.id === t.id }"
-          @click="open(t)"
+          @click="open(t.id)"
         >
           <span class="round" :class="t.kind"><FxIcon :name="icons[t.kind]" :size="21" /></span>
           <span class="info"
             ><strong class="clip">{{ t.title }}</strong>
-            <small class="clip">{{ t.preview || 'Пока нет сообщений' }}</small>
-            <small class="line"
-              >{{ subjects[t.kind] }} <span v-if="t.at">· {{ localDate(t.at, true) }}</span></small
-            >
+            <small class="line">{{ labels[t.kind] }}</small>
           </span>
         </FxButton>
-        <FxAlert v-if="error || query.error.value" type="error">
-          {{ error || query.error.value?.message }}
+        <ChatProvider v-if="!tasksOnly && ordinary.length" :chat="directory">
+          <ChannelList :active-channel-id="selected?.id" @select="open($event.id)">
+            <template #empty />
+          </ChannelList>
+        </ChatProvider>
+        <FxAlert v-if="error || subjects.error.value" type="error">
+          {{ error || subjects.error.value?.message }}
         </FxAlert>
-        <div v-else-if="!matches.length" class="empty">
+        <div v-else-if="!matches.length && !ordinary.length" class="empty">
           <span>{{
-            query.isPending.value
+            subjects.isPending.value
               ? 'Загрузка…'
               : search
                 ? 'Ничего не найдено'
@@ -123,19 +157,26 @@ function open(t: Thread) {
         <div class="wide clip">
           <h2 class="clip">{{ selected.title }}</h2>
           <small>{{
-            selected.kind === 'company' ? 'Все сотрудники компании' : subjects[selected.kind]
+            selected.kind === 'company' ? 'Все сотрудники компании' : labels[selected.kind]
           }}</small>
         </div>
         <FxButton
-          v-if="selected.kind !== 'company'"
+          v-if="selected.kind === 'task' || selected.kind === 'project'"
           text
           type="primary"
-          @click="panels.open({ kind: selected.kind, id: selected.id })"
+          :data-panel-trigger="selected.kind + ':' + selected.id"
+          @click="openPanel(selected, $event)"
         >
           Открыть <FxIcon name="open" :size="16" />
         </FxButton>
       </header>
-      <Conversation :key="selected.id" :id="selected.id" :kind="selected.kind" />
+      <Conversation
+        v-if="!panels.stack.length"
+        :key="selected.kind + ':' + selected.id"
+        :id="selected.id"
+        :kind="selected.kind"
+        :title="selected.title"
+      />
     </template>
     <div v-else class="empty wide">
       <FxIcon name="messages" :size="44" />

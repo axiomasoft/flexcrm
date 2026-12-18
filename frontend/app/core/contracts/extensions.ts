@@ -4,8 +4,28 @@ import type { PanelDescriptor, PanelProps } from './panel'
 import type { Task, Thread } from './workspace'
 
 export interface ConversationProps {
-  kind: Thread['kind']
+  kind: Thread['kind'] | 'channel'
   id: string
+  embedded?: boolean
+  title?: string
+}
+
+export type DiscussionSubject = Readonly<{ type: Exclude<ConversationProps['kind'], 'company'> | 'tenant_company'; id: string }>
+export type DiscussionMessageRef = Readonly<{
+  subject: DiscussionSubject
+  space: 'entity_discussions' | 'messenger'
+  channelId: string
+  messageId: string
+}>
+
+export interface DiscussionExtension {
+  messageActions: readonly {
+    id: string
+    label: string
+    allows: (source: DiscussionMessageRef) => boolean
+    run: (source: DiscussionMessageRef) => Promise<void>
+  }[]
+  passport?: Component<{ subject: DiscussionSubject; channelId: string }>
 }
 
 export interface TaskExtension {
@@ -25,6 +45,7 @@ export interface WorkspaceExtensions {
   taskExtensions: TaskExtension[]
   EmbeddedRail: Component
   Conversation: Component<ConversationProps>
+  discussions: DiscussionExtension
   panels: Partial<Record<PanelDescriptor['kind'], { view: Component<PanelProps>; access: PanelAccess }>>
 }
 
