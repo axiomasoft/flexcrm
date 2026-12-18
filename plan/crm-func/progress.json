@@ -366,14 +366,17 @@
     "sha256": "03a99ce815509d7f3c58d6e4f81dd793d011ff764545a0b934db323072551de0"
   },
   "F2.1": {
-    "state": "active",
+    "state": "accepted",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
-    "branch": "crm-func/F2.1",
-    "note": "11e7adbf exact browser прошёл 3 отправки, lost ACK, retry, peer/reload, 59/59 published attempts=1; обнаружен legacy permission панели. df1c934c подтвердил канонический допуск, channel, watermark, исходный черновик. Astra согласовал немедленный dispose редактора при hide; f66de4b7 проходит адресный tail до exact и rollback. PG на f4784a8d 113 утверждений без ошибок. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/.",
+    "commit": "ccc3474a700ab4a875e0b9f7e7b5919f69bb8cb1",
     "review_group": [
       "F2.1",
       "F5.8"
-    ]
+    ],
+    "review": "Один раунд Astra high с F5.8; замечания устранены. Точный PG19 85+28, браузер candidate/rollback, 59 published, один UUID/ряд после трёх попыток, реальный отзыв, черновик/typing/история. Два N−1 oasdiff расхождения обязательных тел документируют старые валидаторы; сырой отчёт сохранён для signoff.",
+    "revision": "ccc3474a700ab4a875e0b9f7e7b5919f69bb8cb1",
+    "receipt": "phase01-next.QdZDULzB/F2.1.json",
+    "sha256": "e74ec87fd60128330cbe648352db4cb176dd107eca8b8bde3fe0456961f79d58"
   },
   "F5.8": {
     "state": "accepted",
