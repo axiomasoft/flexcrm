@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Files frozen 99c6aad6, 5/209; Feed frozen 576d62b3, 4/356 на PG19. CRM developer 3/1066, дополнительно архив с 721 утверждением, signed project.drive.read contract. Astra согласовал существующий scheduler и реестр canonical project panel. Messenger lane ожидает координации. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/.",
+    "note": "Все 4 lane заморожены: CRM 8/3416, Files 5/209, Feed 4/356, Messenger 8/1169. Собран кандидат e47b24c7 с миграциями 112–113, rollback creation-only флагом и проверкой реальных повторов. Все 4 SDK manifest компиляции зелёные. Один раунд ревью зарезервирован, браузерный стенд готовится. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/.",
     "review_group": [
       "F2.2"
     ]
@@ -434,7 +434,7 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.6",
-    "note": "Ранний патч 10a7032f на базе 21631c82 заморожен, 36 путей. Реальный PG19 developer 4 теста/32 утверждения, без пропусков. Открыта обязательная проверка политики и доступа realtime перед fanout, DST и итоговые допуски, §6 на принятых входах. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.6/early-work/."
+    "note": "Кумулятивный realtime patch da6cc290 на основе 21631c82, 41/42 пути, полный exact dev snapshot проверен: PG19 4/69, worker unit 7/65. Подтверждены отдельный recipient proof/owner ACL, stale lease, sibling company, mandatory urgency, DST и SQL/PHP сроки. Final admissions/browser и интеграция после F3.5. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.6/early-work/."
   },
   "F3.1": {
     "state": "active",
