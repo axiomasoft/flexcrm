@@ -5689,6 +5689,10 @@
       {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php"
       }
     ],
     "repo": "flexcrm",
