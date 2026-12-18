@@ -26,6 +26,8 @@ final class TenantAccessInitialSeeder
         'org.member.invite', 'org.member.edit',
     ];
 
+    private const array PROJECT_KEYS = ['tasks.project.manage' => 'Tasks', 'projects.member.manage' => 'Projects'];
+
     private const array SCOPE_RANKS = [
         'none' => 0,
         'own' => 10,
@@ -148,9 +150,13 @@ final class TenantAccessInitialSeeder
             $roleId = $this->insertSystemRole($db, $accountId, $code, $spec, $roleColumns);
             $roleIds[$code] = $roleId;
             $grants = $this->resolveGrantsForRole($code, $spec['scope_ceiling'], $catalog);
+            if ($code === 'company_owner') {
+                $grants = array_diff_key($grants, $catalog['projects']);
+                $this->insertPolicyGrants($db, $accountId, $roleId, $catalog['projects']);
+            }
             $this->insertRolePermissions($db, $accountId, $roleId, $grants, $permColumns);
             if (isset($catalog['departments'][$code])) {
-                $this->insertDepartmentGrants($db, $accountId, $roleId, $catalog['departments'][$code]);
+                $this->insertPolicyGrants($db, $accountId, $roleId, $catalog['departments'][$code]);
             }
         }
 
@@ -173,7 +179,7 @@ final class TenantAccessInitialSeeder
         $this->seedEpochMetadata($db, $accountId, $ownerId, $catalog['epoch_tag']);
     }
 
-    /** @return array{epoch_tag: string, keys: array<string, string>, departments: array<string, array>} */
+    /** @return array{epoch_tag: string, keys: array<string, string>, departments: array<string, array>, projects: array<string, array>} */
     private function loadCatalogPermissions(): array
     {
         $path = dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json';
@@ -203,7 +209,30 @@ final class TenantAccessInitialSeeder
             }
         }
 
-        return ['epoch_tag' => $decoded['epoch_tag'], 'keys' => $keys, 'departments' => $this->departmentGrants($decoded)];
+        return ['epoch_tag' => $decoded['epoch_tag'], 'keys' => $keys, 'departments' => $this->departmentGrants($decoded), 'projects' => $this->projectGrants($decoded)];
+    }
+
+    /** @return array<string, array{data_scope: string, field_policy: array}> */
+    private function projectGrants(array $catalog): array
+    {
+        $preset = $catalog['presets']['system.account_owner'] ?? null;
+        if (($preset['role_code'] ?? null) !== 'system_account_owner' || ($preset['target_archetype'] ?? null) !== 'system.account_owner'
+            || !array_key_exists('required_app_slot', $preset) || $preset['required_app_slot'] !== null || ($preset['requires_app_seat'] ?? null) !== false) {
+            throw new RuntimeException('Invalid Project owner preset.');
+        }
+        $grants = [];
+        foreach (self::PROJECT_KEYS as $permission => $owner) {
+            $grant = $preset['grants'][$permission] ?? null;
+            if (($catalog['permissions'][$permission]['owner_module'] ?? null) !== $owner
+                || !in_array($permission, $preset['permission_keys'], true)
+                || ($grant['data_scope'] ?? null) !== 'company'
+                || ($grant['field_policy']['default_mode'] ?? null) !== 'hidden'
+                || empty($grant['field_policy']['fields'])) {
+                throw new RuntimeException('Invalid Project owner preset grant.');
+            }
+            $grants[$permission] = $grant;
+        }
+        return $grants;
     }
 
     /** @return array<string, array<string, array{data_scope: string, field_policy: array}>> */
@@ -364,17 +393,17 @@ final class TenantAccessInitialSeeder
     }
 
     /** @param array<string, array{data_scope: string, field_policy: array}> $grants */
-    private function insertDepartmentGrants(PDO $db, string $accountId, string $roleId, array $grants): void
+    private function insertPolicyGrants(PDO $db, string $accountId, string $roleId, array $grants): void
     {
         $insert = $db->prepare(<<<'SQL'
             INSERT INTO access.acc_role_permissions
                 (account_id, role_id, module_key, entity_key, action, permission_key, effect, data_scope, field_policy_json, fls_overrides)
-            VALUES (?::uuid, ?::uuid, 'org', ?, ?, ?, 'allow', ?, ?::jsonb, ?::jsonb)
+            VALUES (?::uuid, ?::uuid, ?, ?, ?, ?, 'allow', ?, ?::jsonb, ?::jsonb)
             SQL);
         foreach ($grants as $key => $grant) {
-            [, $entity, $action] = explode('.', $key);
+            [$module, $entity, $action] = explode('.', $key);
             $policy = json_encode($grant['field_policy'], JSON_THROW_ON_ERROR);
-            $insert->execute([$accountId, $roleId, $entity, $action, $key, $grant['data_scope'], $policy, $policy]);
+            $insert->execute([$accountId, $roleId, $module, $entity, $action, $key, $grant['data_scope'], $policy, $policy]);
         }
     }
 

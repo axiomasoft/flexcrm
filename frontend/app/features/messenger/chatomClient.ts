@@ -149,7 +149,12 @@ export function discussionOwner(signal: AbortSignal, session = useSessionStore()
       subject: { type: subject.type, id: v.parse(uuid, subject.id) },
     }))
     if (!response.ok) throw new DiscussionHttpError(response.status)
-    return v.parse(resolution, await response.json())
+    const access = v.parse(resolution, await response.json())
+    if (subject.type === 'channel' && access.mode !== 'disabled') {
+      if (access.space !== 'messenger' || access.channelId !== subject.id || !access.capabilities.includes('read')
+        || (access.mode === 'write' && !access.capabilities.includes('send'))) throw new DiscussionHttpError(403)
+    }
+    return access
   }
 
   async function channels() {
@@ -211,6 +216,7 @@ export async function connectDiscussion(
       return current
     } catch (error) {
       if (error instanceof DiscussionHttpError && [401, 403, 404].includes(error.status)) deny()
+      if (subject.type === 'channel' && (v.isValiError(error) || error instanceof SyntaxError)) deny()
       throw error
     }
   }

@@ -1261,5 +1261,101 @@
         ]
       }
     }
+  },
+  "project_operations": {
+    "projects.workspace.read_write_scope": {
+      "method": "POST",
+      "path": "/internal/v1/projects/read-write-scope",
+      "callers": [
+        "files",
+        "messenger",
+        "feed"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "project.drive.write",
+              "project.drive.read",
+              "project.channel.send",
+              "project.feed.publish",
+              "project.feed.vote",
+              "project.feed.ack",
+              "project.channel.read"
+            ]
+          },
+          "expectedEpoch": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "projectId",
+          "resourceId",
+          "action"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "writable": {
+                "type": "boolean"
+              },
+              "aclEpoch": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "projectVersion": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "writable",
+              "aclEpoch",
+              "projectVersion"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "readable": {
+                "type": "boolean"
+              },
+              "aclEpoch": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "projectVersion": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "readable",
+              "aclEpoch",
+              "projectVersion"
+            ]
+          }
+        ]
+      }
+    }
   }
 }

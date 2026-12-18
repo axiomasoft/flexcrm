@@ -12,6 +12,7 @@ use FlexChassis\Runtime\Tenancy\CellTenantRuntimeFactory;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Tenant\Contracts\Runtime\TenantRuntime;
@@ -20,6 +21,9 @@ use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Selection;
 use Tenant\Data\Verification\BindingExpectation;
 use Tenant\Laravel\Http\ContextRequestBoundary;
+use FlexCrm\Files\Operations\FilesOwnerAdmission;
+use FlexCrm\Files\Operations\FilesOwnerCommandRegistry;
+use Illuminate\Contracts\Http\Kernel;
 use Throwable;
 
 /**
@@ -48,7 +52,6 @@ final class FilesHttpTenantResolver
         '/internal/v1/files/blobs/bind-pointer' => true,
         '/internal/v1/files/documents/apply-proposal' => true,
         '/internal/v1/files/documents/get-read-snapshot' => false,
-        '/internal/v1/files/drives/ensure-entity-drive' => true,
         '/internal/v1/files/entities/exists-batch' => false,
         '/internal/v1/files/entities/get-summary-batch' => false,
         '/internal/v1/files/entities/resolve-access-batch' => false,
@@ -84,6 +87,24 @@ final class FilesHttpTenantResolver
 
     public static function register(Application $app): void
     {
+        require_once dirname(__DIR__).'/app/Operations/FilesOwnerCommandRegistry.php';
+        require_once dirname(__DIR__).'/app/Operations/FilesOwnerAdmission.php';
+        FilesAclBindings::registerProjectAdmission($app);
+        if ($app->runningInConsole()) {
+            // The Files PSR-4 root lives under bootstrap/. Cache that namespace before
+            // Laravel discovers app/Console/Commands, then restore the application path.
+            $path = $app->path();
+            try {
+                $app->useAppPath($app->bootstrapPath())->getNamespace();
+            } finally {
+                $app->useAppPath($path);
+            }
+            require_once dirname(__DIR__).'/app/Console/Kernel.php';
+            \App\Console\Kernel::registerOwnerCommand();
+        }
+        $app->booted(static function (Application $app): void {
+            $app->make(Kernel::class)->prependMiddleware(FilesOwnerAdmission::class);
+        });
         $app->singleton(TenantRuntime::class, static fn (Application $app): TenantRuntime => CellTenantRuntimeFactory::buildRuntime(
             static fn (): ?CellTenantBinding => self::deployedBinding($app),
         ));
@@ -147,6 +168,12 @@ final class FilesHttpTenantResolver
     {
         $path = $request->getPathInfo();
         $method = $request->method();
+        if ($method === 'POST' && isset(FilesOwnerCommandRegistry::ROUTES[$path])) {
+            return [
+                'protocol' => FilesWireReceiver::protocol($app, requireReadReplayProtection: false),
+                'operation' => FilesOwnerCommandRegistry::operation($path),
+            ];
+        }
         if ($method === 'GET' && preg_match('#\A/internal/v1/files/nodes/erasure/[0-9A-Fa-f-]{36}\z#', $path) === 1) {
             return self::wire($app, $method, $path, false);
         }

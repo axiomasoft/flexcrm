@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Application\Actions;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{ManageFeedGroupMemberInput, ManageFeedGroupMemberOutput};
+use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
@@ -26,7 +27,7 @@ use Ramsey\Uuid\Uuid;
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
 final readonly class ManageFeedGroupMemberAction
 {
-    public function __construct(private ?FeedGroupStorage $groups = null) {}
+    public function __construct(private FeedGroupStorage $groups, private FeedTransaction $transaction) {}
 
     #[\NoDiscard]
     public function execute(ManageFeedGroupMemberInput $input, OperationContext $ctx): ManageFeedGroupMemberOutput
@@ -35,17 +36,10 @@ final readonly class ManageFeedGroupMemberAction
             || !in_array($input->action, ['add', 'remove'], true)) {
             throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_group_member_request', 'Invalid group member operation payload.');
         }
-        if ($this->groups === null) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'feed.groups_unavailable', 'Feed group storage port is unavailable.');
-        }
-
         $access = FeedOperationScope::access($ctx, ['soc.group.manage']);
-        $state = $this->groups->manageMember($access, $input->groupId, $input->memberUserId, $input->action);
+        $state = $this->transaction->run($access->scope, fn (): string =>
+            $this->groups->manageMember($access, $input->groupId, $input->memberUserId, $input->action));
 
-        return new ManageFeedGroupMemberOutput(
-            $input->groupId,
-            $input->memberUserId,
-            $state,
-        );
+        return new ManageFeedGroupMemberOutput($input->groupId, $input->memberUserId, $state);
     }
 }

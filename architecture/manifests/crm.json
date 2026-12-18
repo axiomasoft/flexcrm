@@ -321,6 +321,7 @@
             "workflows.executions.start"
         ],
         "events": [
+            "org.files_directory.initialized.v1",
             "org.company.created",
             "org.company.updated",
             "org.company.archived",

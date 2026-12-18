@@ -7,16 +7,11 @@ namespace FlexCrm\Modules\Projects\Domain\ValueObjects;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 
-/**
- * Deterministic RFC 9562 UUIDv5 space identifier generator for a project's
- * sibling workspaces (`drive_id`, `chat_space_id`, `feed_group_id`) (`ADR-N14`).
- *
- * Uses pure RFC 9562 SHA-1 derivation (`<account_id>:<project_id>`) aligned with
- * `apps/messenger` (`018f1500-0000-7000-8000-00000000c4a7`) and `apps/feed`
- * (`018f1500-0000-7000-8000-00000000feed`) with zero vendor dependencies in Domain.
- */
+/** Local reservations for NOT NULL columns. Only a signed receipt identifies a resource. */
 final readonly class DeterministicSpaceIds
 {
+    public const string ENTITY_DRIVE_NAMESPACE_UUID = '018f1500-0000-7000-8000-00000000d417';
+
     public const string DRIVE_NAMESPACE_UUID = '018f1500-0000-7000-8000-00000000d41e';
 
     public const string CHAT_SPACE_NAMESPACE_UUID = '018f1500-0000-7000-8000-00000000c4a7';
@@ -36,14 +31,16 @@ final readonly class DeterministicSpaceIds
     }
 
     #[\NoDiscard]
-    public static function forProject(string $accountId, string $projectId): self
+    public static function forProject(string $accountId, string $projectId, ?string $companyId = null): self
     {
         $normalizedAccount = self::normalizeUuid($accountId, 'accountId');
         $normalizedProject = self::normalizeUuid($projectId, 'projectId');
         $seed = $normalizedAccount.':'.$normalizedProject;
 
         return new self(
-            driveId: self::uuidV5(self::DRIVE_NAMESPACE_UUID, $seed),
+            driveId: $companyId === null
+                ? self::uuidV5(self::DRIVE_NAMESPACE_UUID, $seed)
+                : self::uuidV5(self::ENTITY_DRIVE_NAMESPACE_UUID, $normalizedAccount.':'.self::normalizeUuid($companyId, 'companyId').':entity_drive:projects.project:'.$normalizedProject),
             chatSpaceId: self::uuidV5(self::CHAT_SPACE_NAMESPACE_UUID, $seed),
             feedGroupId: self::uuidV5(self::FEED_GROUP_NAMESPACE_UUID, $seed),
         );

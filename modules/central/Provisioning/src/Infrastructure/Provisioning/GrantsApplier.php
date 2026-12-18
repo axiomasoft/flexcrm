@@ -185,7 +185,7 @@ final readonly class GrantsApplier
                                   AND inet_server_port() = 5432 END)
                    AND NOT EXISTS (
                        SELECT FROM pg_catalog.pg_roles
-                        WHERE rolname ~ '^(crm_core|feed)_(owner|migrator|runtime|worker)$'
+                        WHERE rolname ~ '^(crm_core|feed|messenger)_(owner|migrator|runtime|worker)$'
                           AND pg_catalog.pg_has_role(oid, 'cp_owner', 'MEMBER,USAGE,SET')
                    )
                   FROM pg_catalog.pg_roles r
@@ -220,13 +220,16 @@ final readonly class GrantsApplier
             }
             $pdo->exec(<<<'SQL'
                 GRANT SELECT (singleton, protocol, owner_id, resource_ref, incarnation, recovery_generation)
-                    ON public.tenant_binding TO crm_core_owner, feed_owner;
+                    ON public.tenant_binding TO crm_core_owner, feed_owner, messenger_owner;
                 DROP POLICY IF EXISTS crm_operation_intent_binding ON public.tenant_binding;
                 CREATE POLICY crm_operation_intent_binding ON public.tenant_binding
                     FOR SELECT TO crm_core_owner USING (singleton);
                 DROP POLICY IF EXISTS feed_publication_binding ON public.tenant_binding;
                 CREATE POLICY feed_publication_binding ON public.tenant_binding
                     FOR SELECT TO feed_owner USING (singleton);
+                DROP POLICY IF EXISTS messenger_realtime_version_binding ON public.tenant_binding;
+                CREATE POLICY messenger_realtime_version_binding ON public.tenant_binding
+                    FOR SELECT TO messenger_owner USING (singleton);
                 SQL);
             self::installTenantBindingHold($pdo);
             self::verifyTenantBindingReaderGrants($pdo);
@@ -324,7 +327,8 @@ final readonly class GrantsApplier
         $invalid = $pdo->query(<<<'SQL'
             SELECT r.role_name
               FROM (VALUES ('crm_core_owner', 'crm_operation_intent_binding'),
-                           ('feed_owner', 'feed_publication_binding')) r(role_name, policy_name)
+                           ('feed_owner', 'feed_publication_binding'),
+                           ('messenger_owner', 'messenger_realtime_version_binding')) r(role_name, policy_name)
              WHERE has_table_privilege(r.role_name, 'public.tenant_binding', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
                 OR has_any_column_privilege(r.role_name, 'public.tenant_binding', 'INSERT,UPDATE,REFERENCES')
                 OR EXISTS (
@@ -340,6 +344,9 @@ final readonly class GrantsApplier
                       AND policyname = r.policy_name AND roles = ARRAY[r.role_name::name]
                       AND cmd = 'SELECT' AND qual = 'singleton' AND permissive = 'PERMISSIVE'
                 )
+            UNION ALL
+            SELECT rolname FROM pg_roles WHERE rolname ~ '^(crm_core|feed|messenger)_(owner|migrator|runtime|worker)$'
+               AND pg_has_role(oid, 'cp_owner', 'MEMBER,USAGE,SET')
             SQL)->fetchColumn();
         if ($invalid !== false) {
             throw new RuntimeException('Unexpected tenant binding reader privileges.');

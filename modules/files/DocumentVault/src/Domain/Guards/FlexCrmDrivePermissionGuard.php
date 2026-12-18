@@ -45,6 +45,15 @@ final readonly class FlexCrmDrivePermissionGuard
         'vertical_object' => self::PROFILE_ENTITY,
     ];
 
+    public static function requireProjectProvisioner(OperationContext $ctx, string $profile): void
+    {
+        if ($ctx->channel !== 'wire' || $ctx->callerCell !== 'crm' || $profile !== 'crm_entity'
+            || $ctx->activeRoleId === null || $ctx->policyEpoch < 1 || $ctx->activeCompanyId === null
+            || $ctx->visibleCompanyIds !== [$ctx->activeCompanyId->value]) {
+            throw DocumentVaultProblems::fromCode('access_denied', 403);
+        }
+    }
+
     public function __construct(private FlexCrmSubjectEnumerator $enumerator = new FlexCrmSubjectEnumerator()) {}
 
     #[\NoDiscard]

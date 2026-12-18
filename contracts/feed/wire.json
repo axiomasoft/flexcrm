@@ -469,6 +469,227 @@
       "consumer_cells": [
         "feed"
       ]
+    },
+    {
+      "name": "feed.groups.ensure_project_group",
+      "method": "POST",
+      "path": "/internal/v1/feed/groups/ensure-project-group",
+      "direction": "inbound",
+      "owner_cell": "feed",
+      "callers": [
+        "crm"
+      ],
+      "idempotencyRequired": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "A non-blank group name of at most 512 UTF-8 bytes.",
+            "pattern": "\\S"
+          },
+          "initialMemberIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "uniqueItems": true
+          },
+          "aclEpoch": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "projectId",
+          "name",
+          "initialMemberIds",
+          "aclEpoch"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "projectId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "created": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "groupId",
+            "projectId",
+            "created"
+          ]
+        }
+      }
+    },
+    {
+      "name": "feed.projects.fence",
+      "method": "POST",
+      "path": "/internal/v1/feed/projects/fence",
+      "direction": "inbound",
+      "owner_cell": "feed",
+      "callers": [
+        "crm"
+      ],
+      "idempotencyKey": "operationId",
+      "idempotencyRequired": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "nextEpoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "archive",
+              "revoke",
+              "restrict"
+            ]
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "projectId",
+          "resourceId",
+          "nextEpoch",
+          "decision",
+          "operationId"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "resourceId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "appliedEpoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "operationId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "resourceId",
+            "appliedEpoch",
+            "operationId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "projects.workspace.read_write_scope",
+      "method": "POST",
+      "path": "/internal/v1/projects/read-write-scope",
+      "direction": "outbound",
+      "consumer_cells": [
+        "feed"
+      ],
+      "idempotencyRequired": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "project.feed.publish",
+              "project.feed.vote",
+              "project.feed.ack"
+            ]
+          },
+          "expectedEpoch": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "projectId",
+          "resourceId",
+          "action"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "writable": {
+              "type": "boolean"
+            },
+            "aclEpoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "projectVersion": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "writable",
+            "aclEpoch",
+            "projectVersion"
+          ]
+        }
+      }
     }
   ]
 }

@@ -19,5 +19,8 @@ final readonly class UpdateProjectInput
         public ?string $status = null,
         /** @var list<string> */
         public array $providedFields = [],
+        public ?string $visibility = null,
+        public ?int $expectedVersion = null,
+        public ?string $retryOperationId = null,
     ) {}
 }

@@ -33,7 +33,7 @@ final readonly class MessageController
             isset($extra['reply_to_id']) ? strtolower($extra['reply_to_id']) : null,
         );
 
-        return (new MessageResource($message))->response()->setStatusCode(201);
+        return (new MessageResource($message))->response()->setStatusCode(201)->header('Cache-Control', 'no-store');
     }
 
     public function sendOutcome(Request $request, string $channel, ReadChannelSendOutcomeQuery $query): JsonResponse

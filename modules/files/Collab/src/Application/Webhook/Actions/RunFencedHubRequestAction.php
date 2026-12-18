@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Application\Webhook\Actions;
 
 use Closure;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Wire\ReadProjectWriteScopeClient;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;
@@ -22,6 +23,7 @@ final readonly class RunFencedHubRequestAction
         private DatabaseManager $database,
         private FourVectorPermissionVersionService $versions,
         private LegalHoldRepository $holds,
+        private ReadProjectWriteScopeClient $projects,
     ) {}
 
     /** @template T
@@ -39,16 +41,19 @@ final readonly class RunFencedHubRequestAction
         $this->tariffs->requireFeature($scope->accountId);
         $call = $room->call;
 
-        return $this->transaction->run($this->database->connection('pgsql'), $scope,
-            function (Connection $db) use ($room, $company, $actor, $call, $writesDocument, $operation): mixed {
-                $this->versions->assertCurrent($db, $company, $call->ref->driveId, $call->ref->nodeId,
-                    $actor, 'org_user', $room->version);
-                if ($writesDocument && (!$call->mayStore()
-                    || $this->holds->blocksDeletion($company, $call->ref->driveId, [$call->ref->nodeId]))) {
-                    throw new AccessDeniedHttpException();
-                }
+        $run = function (Connection $db) use ($room, $company, $actor, $call, $writesDocument, $operation): mixed {
+            $this->versions->assertCurrent($db, $company, $call->ref->driveId, $call->ref->nodeId,
+                $actor, 'org_user', $room->version);
+            if ($writesDocument && (!$call->mayStore()
+                || $this->holds->blocksDeletion($company, $call->ref->driveId, [$call->ref->nodeId]))) {
+                throw new AccessDeniedHttpException();
+            }
 
-                return $operation();
-            });
+            return $operation();
+        };
+
+        return $writesDocument
+            ? $this->projects->room($scope, $call->ref->driveId, $call->ref->nodeId, $run)
+            : $this->transaction->run($this->database->connection('pgsql'), $scope, $run);
     }
 }

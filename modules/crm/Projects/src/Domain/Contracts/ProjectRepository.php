@@ -68,5 +68,6 @@ interface ProjectRepository
         ?callable $inTxMutation = null,
     ): Project;
 
+    /** The ready transition requires leased outbox and owner receipts in worker TX2. */
     public function markProvisioningState(string $projectId, string $provisioningState): void;
 }

@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Application\Services\AclEpochDeltaPublisher;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
-use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Domain\ValueObjects\ProjectPrincipalUrn;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -44,6 +42,7 @@ final readonly class ManageProjectMembersAction
         private ProjectRepository $projects,
         private ProjectMemberRepository $members,
         private AclEpochDeltaPublisher $deltaPublisher,
+        private ?ProjectWorkspaceAction $workspace = null,
     ) {}
 
     #[\NoDiscard]
@@ -60,85 +59,20 @@ final readonly class ManageProjectMembersAction
             );
         }
 
-        $project = $this->projects->findById($projectId);
-        if ($project === null) {
-            throw new DomainProblem(ProblemCategory::NotFound, 'projects.project_not_found', 'Project not found.');
-        }
-        $project->assertMutable();
-
-        $normalizedDbRole = ProjectPrincipalUrn::normalizeToDatabaseRole($in->projectRole);
-        $principalUrn = ProjectPrincipalUrn::forProjectRole($project->id, $normalizedDbRole)->value;
-        $previousEpoch = $project->aclEpoch;
-
-        if ($mutation === 'remove') {
-            if ($userId === $project->ownerUserId) {
-                throw new DomainProblem(
-                    ProblemCategory::Conflict,
-                    'projects.cannot_remove_primary_owner',
-                    'Primary project owner cannot be removed from project membership.',
-                );
+        if ($this->workspace !== null) {
+            $role = ProjectPrincipalUrn::normalizeToDatabaseRole($in->projectRole);
+            if ($in->requiredAppSeat !== null || ($role === 'external_guest' && $in->guestScope !== 'assigned_or_followed_only')) {
+                throw new DomainProblem(ProblemCategory::Authorization, 'projects.guest_scope_denied', 'Unsupported membership restriction.');
             }
-            $existingMember = $this->members->findMember($project->id, $userId);
-            if ($existingMember !== null) {
-                $principalUrn = $existingMember->principalUrn()->value;
-            }
-            $inTxMutation = function () use ($project, $userId): void {
-                $this->members->removeMember($project->id, $userId);
-            };
-        } else {
-            $member = new ProjectMember(
-                id: UuidV7::generate(),
-                projectId: $project->id,
-                companyId: $project->companyId,
-                userId: $userId,
-                projectRole: $normalizedDbRole,
-                guestScope: $in->guestScope,
-                requiredAppSeat: $in->requiredAppSeat,
-            );
-            $inTxMutation = function () use ($member): void {
-                $this->members->upsertMember($member);
-            };
+            $result = $this->workspace->change($ctx, $projectId, 'legacy_membership', [
+                'user_id' => $userId, 'action' => $mutation, 'role' => $role,
+            ], null);
+
+            return new ManageProjectMembersOutput($projectId, $userId, $mutation,
+                ProjectPrincipalUrn::forProjectRole($projectId, $role)->value, $result['acl_epoch']);
         }
 
-        $idempotencyKey = $ctx->idempotencyKey ?? ('manage-member:'.$ctx->operationId->value);
-        $updatedProject = $this->projects->bumpAclEpochWithOutbox(
-            projectId: $project->id,
-            accountId: $ctx->accountId->value,
-            operationId: $ctx->operationId->value,
-            idempotencyKey: $idempotencyKey,
-            eventType: 'projects.members.changed.v1',
-            payloadBuilder: static fn (int $newAclEpoch): array => [
-                'events' => ['core.entity.acl_changed.v1', 'projects.members.changed.v1'],
-                'project_id' => $project->id,
-                'previous_acl_version' => $previousEpoch,
-                'new_acl_version' => $newAclEpoch,
-                'added_actor_ids' => $mutation === 'remove' ? [] : [$userId],
-                'revoked_actor_ids' => $mutation === 'remove' ? [$userId] : [],
-                'principal_urn' => $principalUrn,
-                'mutation' => $mutation,
-                'share_rules_changed' => true,
-            ],
-            traceparent: $ctx->traceparent,
-            inTxMutation: $inTxMutation,
-        );
-
-        $this->deltaPublisher->publishDelta([
-            'account_id' => $ctx->accountId->value,
-            'company_id' => $updatedProject->companyId,
-            'project_id' => $updatedProject->id,
-            'acl_epoch' => $updatedProject->aclEpoch,
-            'previous_acl_epoch' => $previousEpoch,
-            'principal_urn' => $principalUrn,
-            'mutation' => $mutation,
-            'subject_user_id' => $userId,
-        ]);
-
-        return new ManageProjectMembersOutput(
-            projectId: $updatedProject->id,
-            userId: $userId,
-            mutation: $mutation,
-            principalUrn: $principalUrn,
-            aclEpoch: $updatedProject->aclEpoch,
-        );
+        throw new DomainProblem(ProblemCategory::Conflict, 'projects.canonical_command_required',
+            'Submit this command through /api/v1/tasks/projects.');
     }
 }

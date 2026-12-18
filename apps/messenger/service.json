@@ -168,7 +168,9 @@
     "/internal/v1/messenger/entities/exists-batch",
     "/internal/v1/notifications/dispatch-batch",
     "/internal/v1/messenger/erasure/purge-subject",
-    "/internal/v1/messenger/erasure"
+    "/internal/v1/messenger/erasure",
+    "/internal/v1/messenger/spaces/ensure-project-space",
+    "/internal/v1/messenger/projects/fence"
   ],
   "provides": {
     "http": [
@@ -177,7 +179,9 @@
       "messenger.entities.exists_batch",
       "messenger.notifications.dispatch_batch",
       "messenger.erasure.purge_subject",
-      "messenger.erasure.get_status"
+      "messenger.erasure.get_status",
+      "messenger.spaces.ensure_project_space",
+      "messenger.projects.fence"
     ],
     "events": [
       "comms.message.posted",
@@ -204,7 +208,8 @@
       "crm.crm.resolve_inbound_conversation",
       "files.uploads.create_session",
       "files.blobs.bind_pointer",
-      "files.acl.evaluate_batch"
+      "files.acl.evaluate_batch",
+      "projects.workspace.read_write_scope"
     ],
     "events": [
       "tenancy.account.suspended",

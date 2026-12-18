@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Projects\Application\Actions;
 
 use FlexCrm\Modules\Projects\Application\Dtos\DeleteProjectInput;
 use FlexCrm\Modules\Projects\Application\Dtos\ProjectsPayloadOutput;
-use FlexCrm\Modules\Tasks\Contracts\ProjectRecords;
+
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
 use FlexCrm\Sdk\Attributes\HttpMethod;
@@ -22,12 +22,12 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'tasks.processes.enabled')]
 final readonly class DeleteProjectAction
 {
-    public function __construct(private ProjectRecords $projects) {}
+    public function __construct(private ProjectWorkspaceAction $projects) {}
 
     #[\NoDiscard]
     public function execute(#[FromRoute] DeleteProjectInput $in, OperationContext $ctx): ProjectsPayloadOutput
     {
-        $this->projects->deleteProject(strtolower($in->id));
+        $this->projects->change($ctx, strtolower($in->id), 'delete', [], null);
 
         return new ProjectsPayloadOutput([]);
     }

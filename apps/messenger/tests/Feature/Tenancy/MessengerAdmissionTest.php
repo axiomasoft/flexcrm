@@ -92,14 +92,22 @@ final class MessengerAdmissionTest extends TestCase
             $observed = [];
             $reads = 0;
             $app['events']->listen(QueryExecuted::class, static function (QueryExecuted $event) use (&$reads): void {
-                if (str_contains($event->sql, 'msg_channel_scopes')) {
+                if (str_contains($event->sql, 'channel_scopes')) {
                     ++$reads;
                 }
             });
             $app['events']->listen(Routing::class, function (Routing $event) use ($app, &$observed, $fixture): void {
                 $access = $event->request->attributes->get(MessengerAccess::class);
                 self::assertInstanceOf(MessengerAccess::class, $access);
-                self::assertNull($access->wireClaims);
+                self::assertSame($access->actorId, $access->wireClaims['actor_id']);
+                self::assertSame($fixture['company'], $access->wireClaims['company_id']);
+                self::assertSame($fixture['role'], $access->wireClaims['active_role_id']);
+                self::assertSame('auditor', $access->wireClaims['active_role_slug']);
+                self::assertSame('messenger', $access->wireClaims['issuer_cell']);
+                self::assertSame('crm', $access->wireClaims['audience_cell']);
+                foreach (['role_revision', 'policy_epoch', 'org_epoch', 'access_epoch'] as $epoch) {
+                    self::assertGreaterThan(0, $access->wireClaims[$epoch]);
+                }
                 self::assertSame(['comms.messenger.enabled', 'messenger.channel.read'], $access->capabilities);
                 self::assertSame($fixture['company'], $access->companyId);
                 self::assertSame($fixture['role'], $access->scope->activeRoleId);

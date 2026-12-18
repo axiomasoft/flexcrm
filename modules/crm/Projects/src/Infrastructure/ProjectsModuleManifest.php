@@ -7,12 +7,15 @@ namespace FlexCrm\Modules\Projects\Infrastructure;
 use Closure;
 use FlexChassis\Kernel\Database\ExternalIoGuard;
 use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Wire\Client\WireClient;
+use FlexCrm\Modules\Projects\Infrastructure\Repositories\ProjectWorkspaceRepository;
+use FlexCrm\Modules\Projects\Infrastructure\Wire\ProjectsWireAdmission;
+use FlexCrm\Modules\Projects\Application\Actions\ChangeProjectMembershipAction;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Projects\Application\Actions\BindProjectDepartmentAction;
 use FlexCrm\Modules\Projects\Application\Actions\CreateProjectFromTemplateAction;
 use FlexCrm\Modules\Projects\Application\Actions\LinkEntityToProjectAction;
 use FlexCrm\Modules\Projects\Application\Actions\ManageProjectMembersAction;
+use FlexCrm\Modules\Projects\Application\Actions\ProjectWorkspaceAction;
 use FlexCrm\Modules\Projects\Application\Actions\TransitionProjectStatusAction;
 use FlexCrm\Modules\Projects\Application\Actions\UpdateProjectAction;
 use FlexCrm\Modules\Projects\Application\Queries\GetProjectQuery;
@@ -38,6 +41,7 @@ use FlexCrm\Modules\Projects\Infrastructure\Wire\WireFeedProvisioningClient;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\WireMessengerProvisioningClient;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\Access\RolePresetGrant;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
 use FlexCrm\Sdk\Entity\EntityTypeContributor;
@@ -67,7 +71,8 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
     {
         $dbResolver = static fn (Application $c): Closure => static fn (): ConnectionInterface => $c->make(DatabaseManager::class)->connection('tenant');
 
-        $this->app->singleton(ProjectRepository::class, static fn (Application $c): ProjectRepository => new PgProjectRepository($dbResolver($c)));
+        $this->app->singleton(PgProjectRepository::class, static fn (Application $c) => new PgProjectRepository($dbResolver($c)));
+        $this->app->alias(PgProjectRepository::class, ProjectRepository::class);
         $this->app->singleton(ProjectMemberRepository::class, static fn (Application $c): ProjectMemberRepository => new PgProjectMemberRepository($dbResolver($c)));
         $this->app->singleton(ProjectDepartmentBindingRepository::class, static fn (Application $c): ProjectDepartmentBindingRepository => new PgProjectDepartmentBindingRepository($dbResolver($c)));
         $this->app->singleton(ProjectEntityLinkRepository::class, static fn (Application $c): ProjectEntityLinkRepository => new PgProjectEntityLinkRepository($dbResolver($c)));
@@ -103,28 +108,33 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
         });
 
         $this->app->singleton(WireDriveProvisioningClient::class, static fn (Application $c): WireDriveProvisioningClient => new WireDriveProvisioningClient(
-            wire: $c->make(WireClient::class),
+            wire: $c->make(ProjectsWireAdmission::CLIENT),
+            contextFactory: $c->make(ProjectsWireAdmission::class)->outgoing(...),
             dbGuard: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class) ? $c->make(DatabaseManager::class)->connection('tenant') : null,
         ));
         $this->app->singleton(WireMessengerProvisioningClient::class, static fn (Application $c): WireMessengerProvisioningClient => new WireMessengerProvisioningClient(
-            wire: $c->make(WireClient::class),
+            wire: $c->make(ProjectsWireAdmission::CLIENT),
+            contextFactory: $c->make(ProjectsWireAdmission::class)->outgoing(...),
             dbGuard: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class) ? $c->make(DatabaseManager::class)->connection('tenant') : null,
         ));
         $this->app->singleton(WireFeedProvisioningClient::class, static fn (Application $c): WireFeedProvisioningClient => new WireFeedProvisioningClient(
-            wire: $c->make(WireClient::class),
+            wire: $c->make(ProjectsWireAdmission::CLIENT),
+            contextFactory: $c->make(ProjectsWireAdmission::class)->outgoing(...),
             dbGuard: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class) ? $c->make(DatabaseManager::class)->connection('tenant') : null,
         ));
 
-        $this->app->singleton(ProjectWorkspaceProvisioner::class, static function (Application $c): ProjectWorkspaceProvisioner {
+        $this->app->bind(ProjectWorkspaceProvisioner::class, static function (Application $c, array $parameters): ProjectWorkspaceProvisioner {
             return new class(
                 $c->make(WireDriveProvisioningClient::class),
                 $c->make(WireMessengerProvisioningClient::class),
                 $c->make(WireFeedProvisioningClient::class),
+                $parameters['lease'] ?? null,
             ) implements ProjectWorkspaceProvisioner {
                 public function __construct(
                     private readonly WireDriveProvisioningClient $drive,
                     private readonly WireMessengerProvisioningClient $messenger,
                     private readonly WireFeedProvisioningClient $feed,
+                    private readonly ?object $lease,
                 ) {}
 
                 public function ensureEntityDrive(
@@ -148,6 +158,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
                         seedFolders: $seedFolders,
                         principalGroupUrns: $principalGroupUrns,
                         traceparent: $traceparent,
+                        lease: $this->lease,
                     );
                 }
 
@@ -172,6 +183,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
                         memberUserIds: $memberUserIds,
                         principalGroupUrns: $principalGroupUrns,
                         traceparent: $traceparent,
+                        lease: $this->lease,
                     );
                 }
 
@@ -196,6 +208,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
                         initialMemberIds: $initialMemberIds,
                         principalGroupUrns: $principalGroupUrns,
                         traceparent: $traceparent,
+                        lease: $this->lease,
                     );
                 }
 
@@ -207,17 +220,21 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
         });
 
         $this->app->singleton(AclEpochDeltaPublisher::class, static function (Application $c): AclEpochDeltaPublisher {
+            $redis = static function () use ($c): object {
+                $db = $c->make(DatabaseManager::class)->connection('tenant');
+                ExternalIoGuard::assertOutsideTransaction($db, AclEpochDeltaPublisher::REDIS_CHANNEL);
+                $connection = $c['config']->get('cache.stores.tenant.connection');
+                if (!is_string($connection) || $connection === '' || !$c['config']->has('database.redis.'.$connection)) {
+                    throw new \RuntimeException('Redis tenant cache is unavailable.');
+                }
+
+                return $c->make('redis')->connection($connection);
+            };
+
             return new AclEpochDeltaPublisher(
-                redisPublish: static function (string $channel, string $canonicalPayload) use ($c): void {
-                    $conn = $c->bound(DatabaseManager::class)
-                        ? $c->make(DatabaseManager::class)->connection('tenant')
-                        : null;
-                    if ($conn instanceof ConnectionInterface) {
-                        ExternalIoGuard::assertOutsideTransaction($conn, AclEpochDeltaPublisher::REDIS_CHANNEL);
-                    }
-                    if ($c->bound('redis')) {
-                        $c->make('redis')->connection('tenant')->publish($channel, $canonicalPayload);
-                    }
+                redisConnection: $redis,
+                redisPublish: static function (string $channel, string $canonicalPayload) use ($redis): void {
+                    $redis()->publish($channel, $canonicalPayload);
                 },
                 afterCommitScheduler: static function (Closure $work, Closure $defer) use ($c): void {
                     $conn = $c->bound(DatabaseManager::class)
@@ -253,12 +270,19 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
             );
         });
 
-        $this->app->singleton(ProjectProvisioningOrchestrator::class);
-        $this->app->singleton(ProjectOutboxWorker::class);
+        $this->app->bind(ProjectProvisioningOrchestrator::class, static fn (Application $c) => new ProjectProvisioningOrchestrator(
+            $c->make(ProjectWorkspaceProvisioner::class), $c->make(ProjectRepository::class),
+            forLease: static fn (object $lease): ProjectWorkspaceProvisioner =>
+                $c->make(ProjectWorkspaceProvisioner::class, ['lease' => $lease]),
+        ));
+        $this->app->bind(ProjectWorkspaceRepository::class);
+        $this->app->bind(ProjectsWireAdmission::class);
+        $this->app->bind(ProjectOutboxWorker::class);
 
         $this->app->singleton(CreateProjectFromTemplateAction::class);
         $this->app->singleton(UpdateProjectAction::class);
-        $this->app->singleton(ManageProjectMembersAction::class);
+        $this->app->bind(ProjectWorkspaceAction::class);
+        $this->app->bind(ManageProjectMembersAction::class);
         $this->app->singleton(BindProjectDepartmentAction::class);
         $this->app->singleton(LinkEntityToProjectAction::class);
         $this->app->singleton(TransitionProjectStatusAction::class);
@@ -294,6 +318,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
             CreateProjectFromTemplateAction::class,
             UpdateProjectAction::class,
             ManageProjectMembersAction::class,
+            ChangeProjectMembershipAction::class,
             BindProjectDepartmentAction::class,
             LinkEntityToProjectAction::class,
             TransitionProjectStatusAction::class,
@@ -363,7 +388,25 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
 
     public function rolePresetGrants(): array
     {
-        return [];
+        return [new RolePresetGrant('system_account_owner', ['projects.member.manage'])];
+    }
+
+    private static function membershipFields(): array
+    {
+        return array_fill_keys(['memberRefs', 'memberRefs.userId', 'memberRefs.role', 'user_id', 'role', 'action'], ['mode' => 'read_write'])
+            + array_fill_keys(['version', 'acl_epoch'], ['mode' => 'read_only']);
+    }
+
+    public function permissionMetadata(): array
+    {
+        return ['projects.member.manage' => ['fls_fields' => array_keys(self::membershipFields())]];
+    }
+
+    public function presetMetadata(): array
+    {
+        return ['system_account_owner' => ['grants' => ['projects.member.manage' => [
+            'data_scope' => 'company', 'field_policy' => ['default_mode' => 'hidden', 'fields' => self::membershipFields()],
+        ]]]];
     }
 
     public function entityTypes(): array
@@ -377,7 +420,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
                 discussionProfile: new DiscussionProfile(enabled: true, autoCreateChannel: true),
                 driveProfile: new DriveProfile(
                     enabled: true,
-                    profileCode: 'project_drive',
+                    profileCode: 'crm_entity',
                     defaultSubfolders: ProjectProvisioningOrchestrator::DEFAULT_DRIVE_SEED_FOLDERS,
                     usesPrincipalGroupUrn: true,
                 ),

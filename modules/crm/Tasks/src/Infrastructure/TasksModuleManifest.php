@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure;
 
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction;
+use FlexCrm\Modules\Tasks\Infrastructure\Repositories\ProjectProjectionRepository;
 use FlexCrm\Modules\Tasks\Application\Actions\{ConfigureTaskRecurrenceAction, CreateTaskAction, CreateTaskTemplateAction, DeleteTaskAction, InstantiateTaskTemplateAction, LinkTaskDependencyAction, LogTaskTimeEntryAction, ScheduleWakeupAction, SpawnTasksFromEventAction, TransitionTaskStatusAction, UpdateTaskAction, UpdateTaskChecklistAction};
 use FlexCrm\Modules\Tasks\Application\Queries\{GetMemberKpiQuery, GetTaskCardQuery, GetTaskDependencyGraphQuery, SearchTasksQuery};
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
-use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition, RolePresetGrant};
 use FlexCrm\Sdk\Entity\{DiscussionProfile, DriveProfile, EntityTypeContributor, EntityTypeDescriptor, EntityTypeKey, RetentionProfile};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
@@ -17,7 +20,17 @@ use Illuminate\Support\ServiceProvider;
 final class TasksModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor, EntityTypeContributor
 {
     public function __construct(mixed $app = null) { if ($app instanceof Application) { parent::__construct($app); } }
-    public function register(): void { PgTaskRepository::registerModule($this->app, $this->operationClasses()); }
+    public function register(): void
+    {
+        PgTaskRepository::registerModule($this->app, $this->operationClasses());
+        $this->app->extend(CreateTaskAction::class, static fn (CreateTaskAction $action, Application $app) =>
+            $action->withProjection($app->make(ProjectProjectionAction::class)));
+        $this->app->bind(ProjectProjectionAction::class, static fn (Application $app) => new ProjectProjectionAction(
+            $app->make(ScopedDatabasePort::class),
+            $app->make(ProjectProjectionRepository::class),
+            $app->bound(ProjectProjectionAction::WRITE_GUARD) ? $app->make(ProjectProjectionAction::WRITE_GUARD) : null,
+        ));
+    }
     public function boot(): void { PgTaskRepository::bootModule($this->app); }
     public function moduleSlug(): string { return 'tasks'; }
     public function cellId(): string { return 'crm'; }
@@ -28,7 +41,7 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
     public function permissionCatalogContributors(): array { return [self::class]; }
     public function settingsContributors(): array { return []; }
     public function placements(): array { return []; }
-    public function rolePresetGrants(): array { return []; }
+    public function rolePresetGrants(): array { return [new RolePresetGrant('system_account_owner', ['tasks.project.manage'])]; }
 
     public function operationClasses(): array
     {
@@ -53,6 +66,7 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
         return array_map(
             static fn (array $p): PermissionDefinition => new PermissionDefinition($p[0], $p[1], $p[2], $p[3], supportedScopes: $p[4] ?? ['account', 'company', 'department', 'resource'], sensitive: $p[5] ?? false),
             [
+                ['tasks.project.manage', 'tasks', 'Manage task projects', 'Manage project workspaces and task planning records.', ['company'], true],
                 ['tasks.task.view', 'tasks', 'View tasks', 'Allows searching tasks, reading task cards, and inspecting DAG dependencies.'],
                 ['tasks.task.create', 'tasks', 'Create tasks', 'Allows creating tasks and instantiating task templates.'],
                 ['tasks.task.edit', 'tasks', 'Edit tasks', 'Allows updating tasks, checklists, DAG links, and RRULE recurrences.'],
@@ -71,12 +85,33 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
 
     public function permissionMetadata(): array
     {
-        $metadata = [];
+        $metadata = ['tasks.project.manage' => ['legacy_aliases' => ['tsk.project.manage'], 'fls_fields' => array_keys(self::projectFields())]];
         foreach (['create', 'edit', 'submit', 'complete', 'accept'] as $action) {
             $metadata['tasks.task.'.$action] = ['legacy_aliases' => ['tsk.task.'.$action]];
         }
 
         return $metadata;
+    }
+
+    private static function projectFields(): array
+    {
+        return array_fill_keys([
+            'code', 'name', 'owner_id', 'description', 'department_id', 'group_id', 'default_task_type_id',
+            'auto_schedule_dag', 'status', 'visibility', 'goal', 'startsOn', 'endsOn', 'tags', 'guestScope',
+            'switches', 'switches.drive', 'switches.chat', 'switches.tasks', 'switches.feed', 'switches.notifications',
+            'memberRefs', 'memberRefs.userId', 'memberRefs.role', 'retry_operation_id', 'user_id', 'role', 'action',
+        ], ['mode' => 'read_write']) + array_fill_keys([
+            'id', 'company_id', 'version', 'acl_epoch', 'provisioning_state', 'operation_id', 'drive_id',
+            'chat_space_id', 'feed_group_id', 'capabilities', 'fence_pending', 'resources', 'resources.drive',
+            'resources.chat', 'resources.feed',
+        ], ['mode' => 'read_only']);
+    }
+
+    public function presetMetadata(): array
+    {
+        return ['system_account_owner' => ['grants' => ['tasks.project.manage' => [
+            'data_scope' => 'company', 'field_policy' => ['default_mode' => 'hidden', 'fields' => self::projectFields()],
+        ]]]];
     }
 
     public function entityTypes(): array

@@ -252,8 +252,8 @@ final class GrantsApplier
                         ...$decl['public_binding_readers'],
                         'cp_maintenance',
                     ]))));
-                    // The marker owner manages the two column-only grants in Central Provisioning.
-                    $reset = array_diff($decl['trusted_cell_roles'], ['crm_core_owner', 'feed_owner']);
+                    // The marker owner manages the column-only grants in Central Provisioning.
+                    $reset = array_diff($decl['trusted_cell_roles'], ['crm_core_owner', 'feed_owner', 'messenger_owner']);
                     $allRoles = implode(', ', array_map(self::quoteIdent(...), array_merge($reset, $decl['utility_roles'])));
                     $pdo->exec('REVOKE ALL ON TABLE public.tenant_binding FROM PUBLIC');
                     $pdo->exec("REVOKE ALL ON TABLE public.tenant_binding FROM {$allRoles}");

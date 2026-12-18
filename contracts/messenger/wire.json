@@ -246,6 +246,252 @@
       "consumer_cells": [
         "messenger"
       ]
+    },
+    {
+      "name": "messenger.spaces.ensure_project_space",
+      "method": "POST",
+      "path": "/internal/v1/messenger/spaces/ensure-project-space",
+      "direction": "inbound",
+      "owner_cell": "messenger",
+      "callers": [
+        "crm"
+      ],
+      "idempotencyRequired": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "\\S"
+          },
+          "memberUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "projectId",
+          "title",
+          "memberUserIds"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "channelId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "projectId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "created": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "channelId",
+            "projectId",
+            "created"
+          ]
+        }
+      }
+    },
+    {
+      "name": "messenger.projects.fence",
+      "method": "POST",
+      "path": "/internal/v1/messenger/projects/fence",
+      "direction": "inbound",
+      "owner_cell": "messenger",
+      "callers": [
+        "crm"
+      ],
+      "idempotencyRequired": true,
+      "idempotencyKey": "operationId",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "nextEpoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "archive",
+              "revoke",
+              "restrict"
+            ]
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "projectId",
+          "resourceId",
+          "nextEpoch",
+          "decision",
+          "operationId"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "resourceId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "appliedEpoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "operationId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          "required": [
+            "projectId",
+            "resourceId",
+            "appliedEpoch",
+            "operationId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "projects.workspace.read_write_scope",
+      "method": "POST",
+      "path": "/internal/v1/projects/read-write-scope",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ],
+      "owner_cell": "crm",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "project.channel.read",
+              "project.channel.send"
+            ]
+          },
+          "expectedEpoch": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "projectId",
+          "resourceId",
+          "action"
+        ]
+      },
+      "responses": {
+        "200": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "readable": {
+                  "type": "boolean"
+                },
+                "aclEpoch": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "projectVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "readable",
+                "aclEpoch",
+                "projectVersion"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "writable": {
+                  "type": "boolean"
+                },
+                "aclEpoch": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "projectVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "writable",
+                "aclEpoch",
+                "projectVersion"
+              ]
+            }
+          ]
+        }
+      }
     }
   ]
 }

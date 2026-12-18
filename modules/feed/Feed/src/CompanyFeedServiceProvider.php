@@ -16,17 +16,21 @@ use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedGroupRepository, SocKitActio
 use FlexCrm\Modules\Feed\Infrastructure\Wire\{FeedWireClient, WireActivityAccess, WireReminderWakeups};
 use FlexCrm\Modules\Feed\Presentation\Console\{CloseFeedPollsCommand, ConsumeFeedEventsCommand, FeedWorkerSchedule, SocKitGateCheckCommand};
 use FlexCrm\Modules\Feed\Presentation\Http\{FeedProblemResponse, FeedRoutes};
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\FeedMutationAuthorityFence;
+use FlexCrm\Modules\Feed\Presentation\Wire\ApplyProjectFenceHandler;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use SocKit\Audience\Contracts\ActionAuthorizer;
+use SocKit\Operations\Contracts\MutationAuthorityFence;
 
 final class CompanyFeedServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->scoped(MutationAuthorityFence::class, FeedMutationAuthorityFence::class);
         $this->app->bind(SocKitActionAuthorizer::class);
         $this->app->bind(ActionAuthorizer::class, TariffGatedActionAuthorizer::class);
         $this->app->make('config')->set('sockit.resolvers.authorizer', TariffGatedActionAuthorizer::class);
@@ -63,6 +67,11 @@ final class CompanyFeedServiceProvider extends ServiceProvider
     {
         if (!$this->app->routesAreCached()) {
             FeedRoutes::register($router);
+            $router->getRoutes()->refreshNameLookups();
+            $router->getRoutes()->getByName('feed.posts.store')->middleware(FeedMutationAuthorityFence::class);
+            foreach (FeedModuleManifest::PROJECT_WIRE_ROUTES as $path => $operation) {
+                $router->post($path, ApplyProjectFenceHandler::class)->name($operation);
+            }
         }
         if ($this->app->runningInConsole()) {
             $this->commands([SocKitGateCheckCommand::class, ConsumeFeedEventsCommand::class, CloseFeedPollsCommand::class]);

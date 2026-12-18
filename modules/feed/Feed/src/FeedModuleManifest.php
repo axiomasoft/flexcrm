@@ -27,11 +27,17 @@ use FlexCrm\Modules\Feed\Application\Queries\{
 };
 use FlexCrm\Modules\Feed\Domain\FeedPermissionCatalogContributor;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedEventConsumer;
+use FlexCrm\Modules\Feed\Presentation\Wire\ApplyProjectFenceHandler;
 use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
 
 final readonly class FeedModuleManifest implements ModuleManifest
 {
+    public const array PROJECT_WIRE_ROUTES = [
+        EnsureProjectFeedGroupAction::PATH => EnsureProjectFeedGroupAction::OPERATION,
+        ApplyProjectFenceHandler::PATH => ApplyProjectFenceHandler::OPERATION,
+    ];
+
     public function moduleSlug(): string
     {
         return 'feed';

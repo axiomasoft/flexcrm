@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexChassis\Wire\WireError;
+use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Files\FilesDrivePrincipal;
 use Illuminate\Contracts\Foundation\Application;
@@ -12,6 +15,20 @@ use Illuminate\Database\DatabaseManager;
 final readonly class PgSubjectDirectory implements SubjectDirectory
 {
     public function __construct(private DatabaseManager $database, private Application $app) {}
+
+    /** The signed owner command supplies assignment and epochs. Projection alone cannot issue a grant. */
+    public function requireActiveRole(ConnectionInterface $db, ScopeContext $scope): void
+    {
+        if ($db !== $this->database->connection('pgsql') || $db->transactionLevel() !== 1
+            || $scope->activeRoleSlug === null || $scope->scopeId === null
+            || !$db->table('files.ref_org_users as u')
+                ->join('files.ref_org_companies as c', 'c.company_id', '=', 'u.company_id')
+                ->join('files.ref_acc_roles as r', 'r.company_id', '=', 'u.company_id')
+                ->where('u.company_id', $scope->scopeId)->where('u.id', $scope->actorId)->where('u.is_active', true)
+                ->where('r.id', $scope->activeRoleId)->where('r.slug', $scope->activeRoleSlug)->exists()) {
+            throw new WireError('files_role_denied', 403, 'A current Files company role is required.');
+        }
+    }
 
     public function departments(string $company, string $user, string $activeRole): ?array
     {

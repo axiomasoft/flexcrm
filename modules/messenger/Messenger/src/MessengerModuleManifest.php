@@ -28,6 +28,7 @@ use FlexCrm\Modules\Messenger\Application\Queries\{
 };
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussionSyncService;
 use FlexCrm\Modules\Messenger\Domain\MessengerPermissionCatalogContributor;
+use FlexCrm\Modules\Messenger\Presentation\Wire\ApplyProjectFenceHandler;
 use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
 
@@ -38,6 +39,11 @@ final readonly class MessengerModuleManifest implements ModuleManifest
     public const string DISCUSSION_STATUS_OPERATION = 'messenger.discussions.resolve_status';
     public const string DISCUSSION_SEND_OUTCOME_OPERATION = 'discussions.messages.lookup_send';
     public const string CHANNEL_SEND_OUTCOME_OPERATION = 'comms.messages.lookup_send';
+
+    public const array PROJECT_WIRE_ROUTES = [
+        EnsureProjectSpaceAction::PATH => EnsureProjectSpaceAction::OPERATION,
+        ApplyProjectFenceHandler::PATH => ApplyProjectFenceHandler::OPERATION,
+    ];
 
     public function moduleSlug(): string
     {

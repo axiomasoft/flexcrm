@@ -68,7 +68,18 @@ channels:
     messages:
       org_invitation_revoked:
         $ref: '#/components/messages/org_invitation_revoked'
+  org_files_directory_initialized:
+    address: org.files_directory.initialized.v1
+    messages:
+      org_files_directory_initialized:
+        $ref: '#/components/messages/org_files_directory_initialized'
 operations:
+  publish_org_files_directory_initialized:
+    action: send
+    channel:
+      $ref: '#/channels/org_files_directory_initialized'
+    messages:
+    - $ref: '#/channels/org_files_directory_initialized/messages/org_files_directory_initialized'
   publish_org_company_created:
     action: send
     channel:
@@ -149,6 +160,47 @@ operations:
     - $ref: '#/channels/org_invitation_revoked/messages/org_invitation_revoked'
 components:
   messages:
+    org_files_directory_initialized:
+      name: org.files_directory.initialized.v1
+      contentType: application/json
+      x-ordering-key: files-directory:{assignment_id}
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+        - company_id
+        - user_id
+        - role_id
+        - role_slug
+        - assignment_id
+        - role_revision
+        - incarnation
+        - recovery_generation
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          user_id:
+            type: string
+            format: uuid
+          role_id:
+            type: string
+            format: uuid
+          assignment_id:
+            type: string
+            format: uuid
+          incarnation:
+            type: string
+            format: uuid
+          role_slug:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,63}$
+          role_revision:
+            type: integer
+            minimum: 1
+          recovery_generation:
+            type: string
+            pattern: ^[a-f0-9]{32}$
     org_company_created:
       name: org.company.created
       contentType: application/json

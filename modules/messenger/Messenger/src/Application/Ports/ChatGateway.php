@@ -8,13 +8,14 @@ interface ChatGateway
 {
     public function openDirect(string $actorId, string $recipientId): string;
 
-    public function createChannel(string $actorId, string $kind, string $title): string;
+    /** @param list<string> $members */
+    public function createChannel(string $actorId, string $kind, string $title, array $members = [], ?string $projectId = null): string;
 
     /** @return array{items: list<array<string, mixed>>, next_cursor: ?string} */
-    public function messages(string $actorId, string $channelId, ?string $cursor): array;
+    public function messages(string $actorId, string $channelId, ?string $cursor, ?string $projectId = null): array;
 
     /** @return array<string, mixed> */
-    public function send(string $actorId, string $channelId, string $body, string $clientMessageId): array;
+    public function send(string $actorId, string $channelId, string $body, string $clientMessageId, ?string $replyTo = null, ?string $projectId = null): array;
 
     public function react(string $actorId, string $messageId, string $emoji): void;
 

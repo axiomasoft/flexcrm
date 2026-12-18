@@ -14,7 +14,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Migrations\Migrator;
 use SocKit\Configuration\SocKitConfig;
-use SocKit\Operations\Contracts\{OutboxResourceGuard, OwnerTransactionRunner};
+use SocKit\Operations\Contracts\{MutationAuthorityFence, OutboxResourceGuard, OwnerTransactionRunner};
 use SocKit\Posts\Contracts\MediaResolver;
 use SocKit\Posts\Posts;
 use SocKit\Schema\Internal\ReadinessCatalog;
@@ -82,6 +82,8 @@ final readonly class SocKitGate
         return interface_exists(OwnerTransactionRunner::class)
             && $this->container->bound(OwnerTransactionRunner::class)
             && $this->container->make(OwnerTransactionRunner::class) instanceof FeedOwnerTransactionRunner
+            && $this->container->bound(MutationAuthorityFence::class)
+            && $this->container->make(MutationAuthorityFence::class) instanceof FeedMutationAuthorityFence
             && method_exists(SurfaceInstances::class, 'get')
             && method_exists(Posts::class, 'readMany') && method_exists(Posts::class, 'erase')
             && interface_exists(OutboxResourceGuard::class);

@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCrm\Modules\Feed\Contracts\FeedContext;
-use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
-use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;
+use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCrm\Modules\Feed\Application\Dto\{EnsureProjectFeedGroupInput, EnsureProjectFeedGroupOutput};
+use FlexCrm\Modules\Feed\Application\Ports\FeedIdGenerator;
+use FlexCrm\Modules\Feed\Contracts\{FeedContext, FeedGroupStorage};
+use FlexCrm\Modules\Feed\Domain\FeedAccess;
+use FlexCrm\Modules\Feed\Infrastructure\Repositories\{FeedDatabase, PgProjectGroupScopeRepository};
 use Illuminate\Database\QueryException;
 use Ramsey\Uuid\Uuid;
 use SocKit\Groups\Internal\GroupIdentity;
@@ -22,7 +26,31 @@ use SocKit\Surfaces\Data\SurfaceRef;
 
 final readonly class FeedGroupRepository implements FeedGroupStorage
 {
-    public function __construct(private FeedDatabase $database) {}
+    public function __construct(
+        private FeedDatabase $database,
+        private PgProjectGroupScopeRepository $projects,
+        private FeedIdGenerator $ids,
+        private StateMachineSqlGuard $guard,
+    ) {}
+
+    public function ensureProject(FeedAccess $access, EnsureProjectFeedGroupInput $input, ?string $limit): EnsureProjectFeedGroupOutput
+    {
+        $access->require('wire.feed.ensure_group');
+        $group = $this->projects->lockEnsure($access, $input->projectId);
+        $created = $group === null;
+        if ($created) {
+            $group = $this->ids->nextId();
+            $this->create($access, $group, trim($input->name), $limit);
+            foreach ($input->initialMemberIds as $actor) {
+                if ($actor !== $access->actorId()) {
+                    $this->addMember($group, $actor);
+                }
+            }
+        }
+        $this->projects->bind($access, $input->projectId, $group, $input->aclEpoch);
+
+        return new EnsureProjectFeedGroupOutput($group, $input->projectId, $created);
+    }
 
     public function create(FeedContext $access, string $groupId, string $name, ?string $limit): void
     {
@@ -70,7 +98,10 @@ final readonly class FeedGroupRepository implements FeedGroupStorage
     public function list(FeedContext $access, ?string $cursor, int $limit): array
     {
         $db = $this->database->connection();
-        $bindings = [$access->accountId()];
+        if (!$access instanceof FeedAccess || $access->scope->scopeMode !== ScopeMode::Scoped) {
+            return [];
+        }
+        $bindings = [$access->accountId(), $access->companyId(), 'user:'.$access->actorId(), $access->companyId()];
         $cursorSql = '';
         if ($cursor !== null) {
             $cursorSql = 'AND g.id > ?::uuid';
@@ -82,7 +113,11 @@ final readonly class FeedGroupRepository implements FeedGroupStorage
             SELECT g.id::text AS group_id, g.name, count(m.id)::int AS member_count
             FROM feed.sck_groups g
             LEFT JOIN feed.sck_group_members m ON m.group_id = g.id AND m.state = 'active'
-            WHERE g.installation = ?::uuid {$cursorSql}
+            WHERE g.installation = ? AND g.host_type = 'group' AND g.host_key = ? || ':' || g.id::text
+              AND EXISTS (SELECT FROM feed.sck_group_members mine WHERE mine.group_id = g.id
+                    AND mine.actor_ref = ? AND mine.state = 'active')
+              AND NOT EXISTS (SELECT FROM feed.project_group_scopes s WHERE s.company_id = ? AND s.group_id = g.id)
+              {$cursorSql}
             GROUP BY g.id, g.name
             ORDER BY g.id ASC
             LIMIT ?
@@ -98,31 +133,39 @@ final readonly class FeedGroupRepository implements FeedGroupStorage
     public function manageMember(FeedContext $access, string $groupId, string $memberUserId, string $action): string
     {
         $db = $this->database->connection();
-        $now = $db->raw('statement_timestamp()');
-        if ($action === 'remove') {
-            $db->table('feed.sck_group_members')
-                ->where('group_id', $groupId)
-                ->where('actor_id', $memberUserId)
-                ->update(['state' => 'removed', 'updated_at' => $now]);
-
-            return 'removed';
+        if (!$access instanceof FeedAccess || $access->scope->scopeMode !== ScopeMode::Scoped
+            || ($member = $this->projects->membership($access, $groupId, true)) === null || $member->project_id !== null) {
+            throw new DomainProblem(ProblemCategory::Authorization, 'feed.group_membership_denied', 'Membership change unavailable.');
+        }
+        $access->require('soc.group.manage');
+        $existing = $db->table('feed.sck_group_members')
+            ->where('group_id', $groupId)->where('actor_ref', 'user:'.$memberUserId)
+            ->lock('FOR NO KEY UPDATE NOWAIT')->first();
+        if ($existing === null && $action === 'add') {
+            $this->addMember($groupId, $memberUserId);
+        } elseif ($existing !== null && $existing->role !== 'owner') {
+            $state = $action === 'remove' ? 'left' : 'active';
+            if ($existing->state !== $state) {
+                $this->guard->runGuarded('feed.group.membership', ['feed.sck_group_members'],
+                    static fn () => $db->table('feed.sck_group_members')->where('id', $existing->id)->update([
+                        'state' => $state, 'revision' => $existing->revision + 1, 'updated_at' => $db->raw('statement_timestamp()'),
+                    ]), $db);
+            }
+        } elseif ($existing?->role === 'owner' && $action === 'remove') {
+            throw new DomainProblem(ProblemCategory::Authorization, 'feed.owner_required', 'Cannot remove group owner.');
         }
 
-        $member = new MemberIdentity($groupId, new ActorRef('user', $memberUserId));
-        $db->table('feed.sck_group_members')->upsert(
-            $member->columns() + [
-                'id' => Uuid::uuid7()->toString(),
-                'actor_digest' => $member->digest(),
-                'state' => 'active',
-                'role' => 'member',
-                'revision' => 1,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ],
-            ['actor_digest'],
-            ['state', 'updated_at'],
-        );
+        return $action === 'remove' ? 'removed' : 'active';
+    }
 
-        return 'active';
+    private function addMember(string $groupId, string $memberUserId): void
+    {
+        $db = $this->database->connection();
+        $now = $db->raw('statement_timestamp()');
+        $member = new MemberIdentity($groupId, new ActorRef('user', $memberUserId));
+        $db->table('feed.sck_group_members')->insert($member->columns() + [
+            'id' => Uuid::uuid7()->toString(), 'actor_digest' => $member->digest(), 'state' => 'active',
+            'role' => 'member', 'revision' => 1, 'created_at' => $now, 'updated_at' => $now,
+        ]);
     }
 }

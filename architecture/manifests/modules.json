@@ -322,7 +322,9 @@
             "path": "modules/crm/Projects",
             "namespace": "FlexCrm\\Modules\\Projects",
             "depends_on": [
-                "Tasks"
+                "Tasks",
+                "Access",
+                "Organization"
             ],
             "owns_schemas": [
                 "projects"

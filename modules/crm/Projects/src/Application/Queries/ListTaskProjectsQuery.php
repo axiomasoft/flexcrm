@@ -8,12 +8,12 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Application\Dtos\ListProjectsInput as LegacyListProjectsInput;
 use FlexCrm\Modules\Projects\Application\Dtos\ProjectsPayloadOutput;
-use FlexCrm\Modules\Tasks\Contracts\ProjectRecords;
+use FlexCrm\Modules\Projects\Application\Actions\ProjectWorkspaceAction;
 use FlexCrm\Sdk\Operations\OperationContext;
 
 final readonly class ListTaskProjectsQuery
 {
-    public function __construct(private ProjectRecords $projects) {}
+    public function __construct(private ProjectWorkspaceAction $projects) {}
 
     #[\NoDiscard]
     public function execute(LegacyListProjectsInput $in, OperationContext $ctx): ProjectsPayloadOutput
@@ -22,6 +22,6 @@ final readonly class ListTaskProjectsQuery
             throw new DomainProblem(ProblemCategory::Validation, 'protocol.validation_failed', 'Invalid task input.', httpStatusOverride: 422);
         }
 
-        return new ProjectsPayloadOutput($this->projects->pageProjects($in->after === null ? null : strtolower($in->after)));
+        return new ProjectsPayloadOutput($this->projects->page($ctx, $in->after === null ? null : strtolower($in->after)));
     }
 }

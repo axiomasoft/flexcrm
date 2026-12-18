@@ -69,16 +69,23 @@ const directory = computed(() => {
     }),
   })
 })
-const selected = computed(() => {
+const channelId = v.pipe(v.string(), v.uuid())
+const selected = computed<Entry | null | undefined>(() => {
+  const { kind, chat } = route.query
+  if (kind !== undefined) {
+    if (kind !== 'channel' || tasksOnly.value || !v.is(channelId, chat)) return null
+    // The directory is paged. Conversation resolves this exact channel with the owner.
+    return ordinary.value.find((entry) => entry.id === chat) ?? { kind: 'channel', id: chat, title: 'Чат' }
+  }
   const all = [...entries.value, ...ordinary.value]
-  return route.query.chat ? all.find((entry) => entry.id === route.query.chat) : mobile.value ? null : all[0]
+  return chat ? all.find((entry) => entry.id === chat) : mobile.value ? null : all[0]
 })
 const hideList = computed(() => mobile.value && !!selected.value)
 const labels = { company: 'Компания', project: 'Проект', task: 'Задача', channel: 'Чат' }
 const icons = { company: 'users', project: 'folder', task: 'check-square', channel: 'messages' }
 
-function open(id: string) {
-  void router.push({ path: route.path, query: { ...route.query, chat: id } })
+function open(id: string, kind?: 'channel') {
+  void router.push({ path: route.path, query: { ...route.query, kind, chat: id } })
 }
 
 function openPanel(entry: Entry, event: MouseEvent) {
@@ -124,7 +131,7 @@ function openPanel(entry: Entry, event: MouseEvent) {
           </span>
         </FxButton>
         <ChatProvider v-if="!tasksOnly && ordinary.length" :chat="directory">
-          <ChannelList :active-channel-id="selected?.id" @select="open($event.id)">
+          <ChannelList :active-channel-id="selected?.id" @select="open($event.id, 'channel')">
             <template #empty />
           </ChannelList>
         </ChatProvider>
@@ -150,7 +157,7 @@ function openPanel(entry: Entry, event: MouseEvent) {
           quaternary
           circle
           aria-label="К списку"
-          @click="router.push({ query: { ...route.query, chat: undefined } })"
+          @click="router.push({ query: { ...route.query, kind: undefined, chat: undefined } })"
         >
           <FxIcon name="back" />
         </FxButton>
@@ -180,7 +187,7 @@ function openPanel(entry: Entry, event: MouseEvent) {
     </template>
     <div v-else class="empty wide">
       <FxIcon name="messages" :size="44" />
-      <h2>{{ route.query.chat ? 'Беседа недоступна' : 'Выберите беседу' }}</h2>
+      <h2>{{ route.query.kind !== undefined || route.query.chat ? 'Беседа недоступна' : 'Выберите беседу' }}</h2>
     </div>
   </ShellSectionRail>
 </template>

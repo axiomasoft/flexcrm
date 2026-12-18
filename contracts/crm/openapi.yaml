@@ -5712,6 +5712,144 @@ paths:
                 required:
                   - "relations"
                 type: "object"
+  "/api/v1/tasks/projects":
+    get:
+      operationId: "projects.project.list"
+      parameters:
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/parameters/0"
+      responses:
+        "200":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/200"
+        "401":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/401"
+        "403":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/403"
+        "404":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/404"
+        "409":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/409"
+        "422":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/422"
+        "429":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/429"
+        "503":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/503"
+    post:
+      operationId: "projects.project.create"
+      parameters:
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/parameters/0"
+      requestBody:
+        $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/requestBody"
+      responses:
+        "201":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/201"
+        "401":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/401"
+        "403":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/403"
+        "404":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/404"
+        "409":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/409"
+        "422":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/422"
+        "429":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/429"
+        "503":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/503"
+  "/api/v1/tasks/projects/{id}":
+    get:
+      operationId: "projects.project.get"
+      parameters:
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/parameters/0"
+      responses:
+        "200":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/200"
+        "401":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/401"
+        "403":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/403"
+        "404":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/404"
+        "409":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/409"
+        "422":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/422"
+        "429":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/429"
+        "503":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/503"
+    patch:
+      operationId: "projects.project.update"
+      parameters:
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/parameters/0"
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/parameters/1"
+      requestBody:
+        $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/requestBody"
+      responses:
+        "204":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/204"
+        "401":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/401"
+        "403":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/403"
+        "404":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/404"
+        "409":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/409"
+        "422":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/422"
+        "429":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/429"
+        "503":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/503"
+    delete:
+      operationId: "projects.project.delete"
+      parameters:
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/parameters/0"
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/parameters/1"
+      responses:
+        "204":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/204"
+        "401":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/401"
+        "403":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/403"
+        "404":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/404"
+        "409":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/409"
+        "422":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/422"
+        "429":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/429"
+        "503":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/503"
+  "/api/v1/tasks/projects/{id}/members":
+    post:
+      operationId: "projects.project.change_membership"
+      parameters:
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/parameters/0"
+        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/parameters/1"
+      requestBody:
+        $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/requestBody"
+      responses:
+        "200":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/200"
+        "401":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/401"
+        "403":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/403"
+        "404":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/404"
+        "409":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/409"
+        "422":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/422"
+        "429":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/429"
+        "503":
+          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/503"
   "/api/v1/projects":
     get:
       operationId: "projects.projects.list"

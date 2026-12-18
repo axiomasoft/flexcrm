@@ -16,6 +16,7 @@ final readonly class MessengerChannels
         private MessengerTransaction $transactions,
         private ChannelRepository $channels,
         private ChatGateway $chat,
+        private ChannelPolicy $policy,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -23,7 +24,9 @@ final readonly class MessengerChannels
     {
         $access->require('comms.messenger.enabled');
 
-        return $this->transactions->run($access->scope, fn (): array => $this->channels->listForMember($access->actorId, $after));
+        $rows = $this->transactions->run($access->scope, fn (): array => $this->channels->candidatesForMember($access->actorId, $after));
+
+        return $this->policy->readableChannels($access, $rows);
     }
 
     /** @return array<string, mixed> */

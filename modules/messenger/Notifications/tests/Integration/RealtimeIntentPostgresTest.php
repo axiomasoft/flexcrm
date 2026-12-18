@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Tests\Integration;
 
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\SafeTenantRuntime;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;
+use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Application\Services\RealtimeIntentWorker;
@@ -26,6 +29,53 @@ require_once __DIR__.'/NotificationDatabaseTestCase.php';
 #[Group('postgres')]
 final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
 {
+    public function testBoundWorkerReadsOrdinaryChannelVersionWithoutMembershipAccess(): void
+    {
+        $db = $this->runtimeConnection();
+        $marker = $db->selectOne('SELECT account_id, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton');
+        $account = $marker->account_id;
+        $actor = Uuid::uuid7()->toString();
+        $member = Uuid::uuid7()->toString();
+        $project = Uuid::uuid7()->toString();
+        $base = $this->scope($actor, $account);
+        $scope = new ScopeContext($base->gucPrefix, $base->accountId, $base->incarnation, $base->scopeId,
+            $base->scopeMode, $base->visibleScopeIds, $base->actorId, $base->activeRoleId,
+            SchemaSearchPath::from(['messenger', 'comms', 'social', 'audit', 'integration', 'ext', 'pg_temp']),
+            scopeGucNoun: $base->scopeGucNoun, binding: $base->binding);
+        $system = $this->scope(null, $account);
+        $channel = TenantSqlTransaction::run($db, $scope, function () use ($db, $scope, $actor, $member, $project): string {
+            $channel = $this->app->make(ChatGateway::class)->createChannel($actor, 'team_private', 'Version fixture', [$member], $project);
+            $db->table('messenger.channel_scopes')->insert([
+                'company_id'=>$scope->scopeId,'chatom_channel_id'=>$channel,'visibility_scope'=>'company_private',
+                'channel_kind'=>'team_private','created_by'=>$actor,'project_id'=>$project,
+            ]);
+            self::assertGreaterThan(0, $db->table('messenger.chatom_msg_members')->where('channel_id',$channel)->count());
+            return $channel;
+        });
+        $workerDatabase = $this->workerDatabase();
+        $worker = $workerDatabase->connection('pgsql');
+        $versions = new PgChannelVersions($workerDatabase);
+        self::assertFalse((bool)$worker->scalar("SELECT has_any_column_privilege('messenger.chatom_msg_members','SELECT')"));
+        self::assertFalse((bool)$worker->scalar("SELECT has_table_privilege('messenger.chatom_msg_messages','SELECT')"));
+        self::assertSame(1, TenantSqlTransaction::run($worker, $system, fn () => $versions->current('msg', $channel)));
+        self::assertSame(1, TenantSqlTransaction::run($worker, $system, fn () => $versions->current('msg', $channel, lock: true)));
+        $routine = 'SELECT messenger.read_realtime_channel_version_v1(?,?::uuid,?::uuid,?,?,false)';
+        foreach ([[$worker,$system,Uuid::uuid7()->toString(),$marker->incarnation,$marker->recovery_generation],
+                  [$worker,$system,$account,'stale',$marker->recovery_generation],
+                  [$worker,$system,$account,$marker->incarnation,'stale'],
+                  [$worker,$scope,$account,$marker->incarnation,$marker->recovery_generation],
+                  [$db,$scope,$account,$marker->incarnation,$marker->recovery_generation]] as [$connection,$context,$id,$incarnation,$generation]) {
+            try {
+                TenantSqlTransaction::run($connection, $context, fn () => $connection->scalar($routine, ['msg',$channel,$id,$incarnation,$generation]));
+                self::fail('Unbound channel version lookup was allowed.');
+            } catch (QueryException $error) {
+                self::assertSame('42501', $error->errorInfo[0]);
+            }
+        }
+        TenantSqlTransaction::run($db, $scope, fn () => $db->table('messenger.channel_scopes')->where('chatom_channel_id',$channel)->update(['acl_version'=>2]));
+        self::assertSame(2, TenantSqlTransaction::run($worker, $system, fn () => $versions->current('msg', $channel)));
+    }
+
     public function testTheDatabaseFencesPendingAndUncertainIntentsAfterRotation(): void
     {
         $db = $this->runtimeConnection();

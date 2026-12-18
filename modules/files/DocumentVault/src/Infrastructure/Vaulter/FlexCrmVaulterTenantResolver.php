@@ -34,6 +34,17 @@ final readonly class FlexCrmVaulterTenantResolver implements HostTenantResolver,
     public function tenantOf(Model $owner): ?string
     {
         $company = $this->current();
+        if ($owner instanceof ProjectDriveProfile) {
+            if (!$owner->exists || $owner->getConnectionName() !== 'pgsql'
+                || $owner->getAttribute('tenant_id') !== $company || $owner->getRawOriginal('tenant_id') !== $company
+                || $owner->isDirty() || !is_string($owner->getKey()) || !is_string($owner->getAttribute('id'))
+                || AclReadConnection::active($this->database) !== $this->database->connection('pgsql')) {
+                return null;
+            }
+
+            return ProjectDriveProfile::on('pgsql')->useWritePdo()->where('tenant_id', $company)
+                ->whereKey($owner->getKey())->where('id', $owner->getAttribute('id'))->exists() ? $company : null;
+        }
         if (!$owner->exists || $owner->getConnectionName() !== 'pgsql'
             || !in_array($owner::class, [OrgCompanyReference::class, OrgDepartmentReference::class, OrgUserReference::class], true)
             || $owner->getRawOriginal('company_id') !== $company || $owner->getAttribute('company_id') !== $company

@@ -95,8 +95,12 @@ return static function (Application $app, Router $router): void {
                     ->authorizedChannel($access, $entity, $channel['version'])->channelId) === $channel['id'];
             }
 
+            if ($channel['type'] === 'msg') {
+                return $this->app->make(ChannelPolicy::class)->withChannel($access, $channel['id'],
+                    static fn (array $row): bool => (int) $row['acl_version'] === $channel['version']);
+            }
+
             return $tx->run($access->scope, fn () => match ($channel['type']) {
-                'msg' => (int) $this->app->make(ChannelPolicy::class)->authorize($access, $channel['id'])['acl_version'] === $channel['version'],
                 'omni' => in_array('comms.omnichannel.read', $access->capabilities, true)
                     && $this->app->make(ChannelVersions::class)->current('omni', $channel['id']) === $channel['version'],
                 'company', 'dept', 'group' => $this->app->make(RealtimeChannelResources::class)->member($channel['type'], $channel['id']),
@@ -144,6 +148,22 @@ return static function (Application $app, Router $router): void {
             $result[$id] = ['status' => 'revoked'];
             foreach (['msg', 'ent', 'omni'] as $space) {
                 try {
+                    if ($space === 'msg') {
+                        $result[$id] = app(ChannelPolicy::class)->withChannel($access, $id, static function (array $row) use (
+                            $resources, $versions, $id, $version, $after, $revision,
+                        ): array {
+                            $live = $versions->current('msg', $id, lock: true);
+                            if ($live === null || ($row['project_id'] !== null && ($live !== $version || $live !== $row['acl_version']))) {
+                                return ['status' => 'revoked'];
+                            }
+                            $items = $after === null && $revision > 0 ? null : $resources->delta('msg', $id, $after);
+
+                            return $items === null
+                                ? ['status' => 'gap_repair_required']
+                                : ['status' => 'delta', 'acl_version' => $live, 'messages' => $items];
+                        });
+                        break;
+                    }
                     $entity = null;
                     $entityVersion = null;
                     if ($space === 'ent') {
@@ -175,8 +195,6 @@ return static function (Application $app, Router $router): void {
                                 || app(EnsureEntityChannelHandler::class)->authorizedChannel($access, $entity, $liveVersion)->channelId !== $id) {
                                 return null;
                             }
-                        } elseif ($space === 'msg') {
-                            app(ChannelPolicy::class)->authorize($access, $id);
                         } else {
                             $access->require('comms.omnichannel.read');
                         }
@@ -192,6 +210,9 @@ return static function (Application $app, Router $router): void {
                         break;
                     }
                 } catch (DomainProblem $problem) {
+                    if ($space === 'msg' && $problem->errorCode === 'messenger.project_scope_unavailable') {
+                        break;
+                    }
                     if (!in_array($problem->httpStatus(), [403, 404, 409], true)) {
                         throw $problem;
                     }

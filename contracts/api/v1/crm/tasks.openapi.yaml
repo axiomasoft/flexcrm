@@ -6,9 +6,10 @@ paths:
   /api/v1/tasks/projects:
     get:
       operationId: listProjectRecords
+      x-operation-id: projects.project.list
       summary: List project records
-      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
-      x-rls: {required: true, schema: tasks}
+      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-rls: {required: true, schema: projects}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
       responses:
@@ -27,15 +28,17 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
     post:
       operationId: createProject
+      x-operation-id: projects.project.create
       summary: Create project
-      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
-      x-rls: {required: true, schema: tasks}
+      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-rls: {required: true, schema: projects}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -59,6 +62,23 @@ paths:
                   anyOf:
                   - {type: string, format: uuid}
                   - {type: 'null'}
+                goal: {type: [string, 'null'], maxLength: 500}
+                startsOn: {type: [string, 'null'], format: date}
+                endsOn: {type: [string, 'null'], format: date}
+                tags: {type: array, items: {type: string, maxLength: 64}, maxItems: 20}
+                guestScope: {type: string, const: assigned_or_followed_only}
+                switches: {$ref: '#/components/schemas/ProjectSwitches'}
+                memberRefs:
+                  type: array
+                  maxItems: 100
+                  items:
+                    oneOf:
+                    - {type: string, format: uuid}
+                    - {$ref: '#/components/schemas/ProjectMemberRef'}
+                ownerId: {type: string, format: uuid}
+                owner_id: {type: string, format: uuid}
+                default_task_type_id: {type: string, format: uuid}
+                visibility: {type: string, enum: [private, internal_company, public_portal]}
                 auto_schedule_dag: {type: boolean}
                 status:
                   type: string
@@ -73,7 +93,14 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: {$ref: '#/components/schemas/ProjectRecord'}
+                  data:
+                    type: object
+                    required: [id, operation_id, provisioning_state, version]
+                    properties:
+                      id: {type: string, format: uuid}
+                      operation_id: {type: string, format: uuid}
+                      provisioning_state: {type: string, const: provisioning}
+                      version: {type: integer, minimum: 1}
                 required: [data]
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -86,9 +113,10 @@ paths:
   /api/v1/tasks/projects/{id}:
     get:
       operationId: getProject
+      x-operation-id: projects.project.get
       summary: Get project
-      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
-      x-rls: {required: true, schema: tasks}
+      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-rls: {required: true, schema: projects}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -104,15 +132,17 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
     patch:
       operationId: updateProject
+      x-operation-id: projects.project.update
       summary: Update project
-      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
-      x-rls: {required: true, schema: tasks}
+      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-rls: {required: true, schema: projects}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -137,6 +167,11 @@ paths:
                   anyOf:
                   - {type: string, format: uuid}
                   - {type: 'null'}
+                expectedVersion: {type: integer, minimum: 1, description: "Required for archive, visibility and retry"}
+                retryOperationId: {type: string, format: uuid, description: Original ensure operation ID}
+                owner_id: {type: string, format: uuid}
+                default_task_type_id: {type: string, format: uuid}
+                visibility: {type: string, enum: [private, internal_company, public_portal]}
                 auto_schedule_dag: {type: boolean}
                 status:
                   type: string
@@ -155,9 +190,10 @@ paths:
       x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
     delete:
       operationId: deleteProject
+      x-operation-id: projects.project.delete
       summary: Delete project
-      x-azguard: {permissions: [projects.project.manage], transaction_level: 0}
-      x-rls: {required: true, schema: tasks}
+      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-rls: {required: true, schema: projects}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -171,6 +207,53 @@ paths:
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
+  /api/v1/tasks/projects/{id}/members:
+    post:
+      operationId: projects.project.change_membership
+      summary: Join an open project or change membership as its owner
+      x-azguard: {permissions: [projects.member.manage], transaction_level: 0}
+      x-rls: {required: true, schema: projects}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, role, action, expectedVersion]
+              properties:
+                userId: {type: string, format: uuid}
+                role: {type: string, enum: [project_member, project_moderator, external_guest, member, moderator, guest]}
+                action: {type: string, enum: [join, add, remove, upsert]}
+                expectedVersion: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Confirmed membership change
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user_id: {type: string, format: uuid}
+                      role: {type: string}
+                      action: {type: string}
+                      version: {type: integer, minimum: 1}
+                      acl_epoch: {type: integer, minimum: 1}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
   /api/v1/tasks/stages:
     get:
       operationId: listTaskStageRecords
@@ -2075,6 +2158,22 @@ components:
       oneOf:
       - {type: integer, minimum: 0, maximum: 9007199254740991}
       - {type: string, pattern: '^(?:0|[1-9][0-9]{0,18})$'}
+    ProjectSwitches:
+      type: object
+      additionalProperties: false
+      properties:
+        drive: {type: boolean}
+        tasks: {type: boolean}
+        chat: {type: boolean}
+        feed: {type: boolean}
+        notifications: {type: boolean}
+    ProjectMemberRef:
+      type: object
+      additionalProperties: false
+      required: [userId, role]
+      properties:
+        userId: {type: string, format: uuid}
+        role: {type: string, enum: [project_member, project_moderator, external_guest]}
     ProjectRecord:
       type: object
       properties:
@@ -2097,6 +2196,35 @@ components:
         status:
           type: string
           enum: [active, archived]
+        owner_id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        default_task_type_id: {type: [string, 'null'], format: uuid}
+        visibility: {type: string, enum: [private, internal_company, public_portal]}
+        provisioning_state: {type: string, enum: [provisioning, degraded, ready]}
+        operation_id: {type: [string, 'null'], format: uuid}
+        version: {type: integer, minimum: 1}
+        acl_epoch: {type: integer, minimum: 1}
+        fence_pending: {type: boolean}
+        chat_space_id: {type: string, format: uuid}
+        drive_id: {type: string, format: uuid}
+        feed_group_id: {type: string, format: uuid}
+        goal: {type: [string, 'null']}
+        startsOn: {type: [string, 'null'], format: date}
+        endsOn: {type: [string, 'null'], format: date}
+        tags: {type: array, items: {type: string}}
+        guestScope: {type: string, const: assigned_or_followed_only}
+        switches: {$ref: '#/components/schemas/ProjectSwitches'}
+        capabilities: {type: array, items: {type: string}}
+        resources:
+          type: object
+          additionalProperties: {type: string, enum: [provisioning, degraded, ready]}
+        memberRefs:
+          type: array
+          items:
+            type: object
+            properties:
+              userId: {type: string, format: uuid}
+              role: {type: string, enum: [project_owner, project_member, project_moderator, external_guest]}
     TaskStageRecord:
       type: object
       properties:

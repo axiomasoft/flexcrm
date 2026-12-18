@@ -44,6 +44,7 @@ class TenantInitialSeeder
             $primary = $this->insertCompanies($db, $command, $owner['id']);
             $this->insertSnapshot($db, $accountId, $command, $snapshot);
             (new TenantAccessInitialSeeder())->seed($db, $accountId, $primary, $owner['id'], $extraRoleCodes);
+            $this->recordInitialFilesDirectory($db, $accountId, $owner['id'], $resource);
             $db->commit();
 
             return $primary;
@@ -52,6 +53,28 @@ class TenantInitialSeeder
                 $db->rollBack();
             }
             throw $failure;
+        }
+    }
+
+    private function recordInitialFilesDirectory(PDO $db, string $account, string $owner, object $resource): void
+    {
+        $assignments = $db->prepare(<<<'SQL'
+            SELECT a.id, a.company_id, a.role_id, r.slug, r.role_revision
+              FROM access.acc_user_role_assignments a JOIN access.roles r ON r.id=a.role_id
+              JOIN org.org_company_members m ON m.company_id=a.company_id AND m.user_id=a.principal_id
+             WHERE a.principal_type='user' AND a.principal_id=? AND a.revoked_at IS NULL
+               AND m.deleted_at IS NULL AND r.deleted_at IS NULL AND NOT r.is_archived
+             ORDER BY a.company_id, a.id
+            SQL);
+        $assignments->execute([$owner]);
+        $insert = $db->prepare(<<<'SQL'
+            INSERT INTO org.files_directory_intents
+                (id,account_id,company_id,user_id,assignment_id,role_id,role_slug,role_revision,incarnation,recovery_generation)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
+            SQL);
+        foreach ($assignments->fetchAll(PDO::FETCH_ASSOC) as $assignment) {
+            $insert->execute([UuidV7::generate(), $account, $assignment['company_id'], $owner, $assignment['id'],
+                $assignment['role_id'], $assignment['slug'], $assignment['role_revision'], $resource->incarnation, $resource->recovery_generation]);
         }
     }
 

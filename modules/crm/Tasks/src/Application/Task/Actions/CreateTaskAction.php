@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use DateTimeImmutable;
+use FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
@@ -24,6 +25,7 @@ final readonly class CreateTaskAction
         private TaskPerformanceProjector $performance,
         private TaskEventPublisher $events,
         private ScheduleTaskDeadlines $deadlines,
+        private ?ProjectProjectionAction $projection = null,
     ) {}
 
     /** @param array<string, mixed> $fields @return array{id: string, version: int} */
@@ -47,7 +49,10 @@ final readonly class CreateTaskAction
 
         return $this->access->execute($grant, function () use ($grant, $fields): array {
             $at = new DateTimeImmutable();
-            $task = $this->tasks->create($grant->companyId, $grant->actorId, $fields, $at);
+            $save = fn () => $this->tasks->create($grant->companyId, $grant->actorId, $fields, $at);
+            $task = !isset($fields['project_id']) ? $save()
+                : ($this->projection?->withWrite($grant->companyId, $grant->actorId, $fields['project_id'], $save)
+                    ?? throw TaskRuleViolation::denied('authorization_denied', 'Project owner is unavailable.'));
             $this->performance->assigned($task, $at);
             $this->events->publish('tsk.task.created', $task->id, $task->version, ['assignee_id' => $task->assigneeId]);
             $this->events->publish('tsk.task.assigned', $task->id, $task->version, ['assignee_id' => $task->assigneeId]);

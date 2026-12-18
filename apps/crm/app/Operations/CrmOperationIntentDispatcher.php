@@ -8,6 +8,8 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCrm\Modules\Projects\Infrastructure\Outbox\ProjectOutboxWorker;
+use FlexCrm\Modules\Organization\Infrastructure\Outbox\InitialFilesDirectoryPublisher;
 use FlexCrm\Modules\Sales\Infrastructure\Consumers\CrmTenantSelection;
 use Illuminate\Contracts\Cache\Factory;
 use LogicException;
@@ -31,6 +33,8 @@ final readonly class CrmOperationIntentDispatcher
         private Factory $cache,
         private LoggerInterface $logger,
         private array $trustedKeys,
+        private ?ProjectOutboxWorker $projects = null,
+        private InitialFilesDirectoryPublisher $initialFilesDirectory = new InitialFilesDirectoryPublisher(),
     ) {
         $byKind = [];
         foreach ($handlers as $handler) {
@@ -47,9 +51,6 @@ final readonly class CrmOperationIntentDispatcher
     /** Each lane owns at most one lease. No subsequent lease is held during I/O. */
     public function dispatch(string $account, string $company): int
     {
-        if ($this->handlers === []) {
-            return 0;
-        }
         $worker = $this->verifiedRegistry()[$account.'/'.$company]
             ?? throw new LogicException('CRM worker is absent from the signed registry.');
         $selection = $this->selections->resolve($account, [
@@ -87,6 +88,34 @@ final readonly class CrmOperationIntentDispatcher
                         $this->database->run(fn () => $this->assertScope($worker));
                         $firstFailure ??= $failure;
                     }
+                }
+            }
+            try {
+                $count += $this->database->run(function () use ($worker): int {
+                    $this->assertScope($worker);
+                    return $this->initialFilesDirectory->publish($this->database->connection(), $this->database->scope());
+                });
+            } catch (Throwable $failure) {
+                $this->assertOutsideTransaction();
+                $firstFailure ??= $failure;
+            }
+            if ($this->projects) {
+                try {
+                    $db = $this->database->run(function () use ($worker) {
+                        $this->assertScope($worker);
+                        $db = $this->database->connection();
+                        if ($db->scalar('SELECT current_user', [], false) !== 'crm_core_worker') {
+                            throw new LogicException('Project delivery requires the registered worker.');
+                        }
+
+                        return $db;
+                    });
+                    $this->assertOutsideTransaction();
+                    $batch = $this->projects->processBatch($db, 'projects-'.$worker['actorId'], 1);
+                    $count += $batch['published'];
+                } catch (Throwable $failure) {
+                    $this->assertOutsideTransaction();
+                    $firstFailure ??= $failure;
                 }
             }
             if ($firstFailure !== null) {

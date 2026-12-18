@@ -543,6 +543,7 @@ final class FleetMigrationCanaryTest extends TestCase
                 }
             }
             self::assertFalse($probePdo->query("SELECT has_column_privilege('crm_core_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
+            self::assertFalse($probePdo->query("SELECT has_column_privilege('messenger_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
             $grants->applyTenantBindingReaderGrants($provision, $tenantDbs[0], $identity, managementLogin: $manager);
             $digestWithReaders = $digestCalc->calculateHex($probePdo);
             $grants->applyTenantBindingReaderGrants($provision, $tenantDbs[0], $identity, managementLogin: $manager);
@@ -556,8 +557,9 @@ final class FleetMigrationCanaryTest extends TestCase
             $probePdo->exec(<<<'SQL'
                 DROP POLICY crm_operation_intent_binding ON public.tenant_binding;
                 DROP POLICY feed_publication_binding ON public.tenant_binding;
+                DROP POLICY messenger_realtime_version_binding ON public.tenant_binding;
                 REVOKE SELECT (singleton,protocol,owner_id,resource_ref,incarnation,recovery_generation)
-                  ON public.tenant_binding FROM crm_core_owner, feed_owner;
+                  ON public.tenant_binding FROM crm_core_owner, feed_owner, messenger_owner;
                 SQL);
             unset($probePdo, $provision, $unexpected);
 
@@ -694,6 +696,7 @@ final class FleetMigrationCanaryTest extends TestCase
                 $updateRoute->execute([$generation, $dormant]);
                 self::assertCount(9, $migrated);
                 self::assertFalse($probePdo->query("SELECT has_column_privilege('crm_core_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
+            self::assertFalse($probePdo->query("SELECT has_column_privilege('messenger_owner','public.tenant_binding','incarnation','SELECT')")->fetchColumn());
                 $result = $jit(0);
                 self::assertSame(200, $result['http_status']);
                 self::assertTrue($result['migrated']);

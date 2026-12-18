@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 return [
     'default' => env('QUEUE_CONNECTION', 'database'),
+    'owner' => [
+        'stream' => 'files:owner:v1',
+        'max_messages' => 256,
+        'max_bytes' => 65536,
+    ],
     'connections' => [
         'sync' => [
             'driver' => 'sync',

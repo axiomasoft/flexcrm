@@ -1,6 +1,7 @@
 import { defineNuxtPlugin } from '#app'
 import { defineAsyncComponent } from 'vue'
 import * as v from 'valibot'
+import { ProjectSchema, unavailable } from '~/core/api/cellTransport'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { workspaceExtensions, type PanelAccess } from '~/core/contracts/extensions'
 import { WorkspaceSchema } from '~/core/contracts/workspace'
@@ -26,7 +27,22 @@ const documentAccess: PanelAccess = {
   },
 }
 
-function workspaceAccess(view: 'task' | 'project'): PanelAccess {
+const projectAccess: PanelAccess = {
+  key: (id) => ['projects.project.get', id],
+  async read(id, context, signal) {
+    const call = getApiClient().call
+    if (!call) throw unavailable()
+    const { data } = await call('projects.project.get', { id }, context, signal)
+    if (data.id !== id || data.company_id !== context.companyId) throw unavailable()
+    return data
+  },
+  allows(id, data) {
+    const result = v.safeParse(ProjectSchema, data)
+    return result.success && result.output.id === id
+  },
+}
+
+function workspaceAccess(view: 'task'): PanelAccess {
   return {
     key: (id) => [view, { view, id }],
     async read(id, context, signal) {
@@ -38,7 +54,7 @@ function workspaceAccess(view: 'task' | 'project'): PanelAccess {
     },
     allows(id, data) {
       const result = v.safeParse(WorkspaceSchema, data)
-      return result.success && result.output[view === 'task' ? 'tasks' : 'projects']
+      return result.success && result.output.tasks
         .some((item) => item.id === id)
     },
   }
@@ -61,7 +77,7 @@ export default defineNuxtPlugin({
         },
         project: {
           view: defineAsyncComponent(() => import('~/features/projects').then((m) => m.loadProjectPanel())),
-          access: workspaceAccess('project'),
+          access: projectAccess,
         },
         ...(documentPanels ? {
           document: {

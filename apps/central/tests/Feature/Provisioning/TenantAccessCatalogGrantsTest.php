@@ -128,6 +128,42 @@ final class TenantAccessCatalogGrantsTest extends TestCase
             $counts[$row->code] = ($counts[$row->code] ?? 0) + 1;
         }
         self::assertSame(['company_admin' => 5, 'company_owner' => 5, 'department_head' => 2], $counts);
+        $projectGrants = $catalog['presets']['system.account_owner']['grants'];
+        $expectedOwners = ['tasks.project.manage' => 'Tasks', 'projects.member.manage' => 'Projects'];
+        $found = [];
+        foreach ($db->query(<<<'SQL'
+            SELECT r.code, p.permission_key, p.data_scope, p.field_policy_json, p.fls_overrides, p.effect
+              FROM access.acc_roles r JOIN access.acc_role_permissions p ON r.id=p.role_id
+             WHERE p.permission_key IN ('tasks.project.manage','projects.member.manage')
+            SQL)->fetchAll(PDO::FETCH_OBJ) as $row) {
+            if ($row->code !== 'company_owner') {
+                self::assertSame('{}', $row->field_policy_json);
+                self::assertSame('{}', $row->fls_overrides);
+                continue;
+            }
+            $key = $row->permission_key;
+            $found[] = $key;
+            $policy = $projectGrants[$key]['field_policy'];
+            self::assertSame($expectedOwners[$key], $catalog['permissions'][$key]['owner_module']);
+            self::assertSame('company', $row->data_scope);
+            self::assertSame('allow', $row->effect);
+            self::assertSame('hidden', $policy['default_mode']);
+            self::assertEquals($policy, json_decode($row->field_policy_json, true, flags: JSON_THROW_ON_ERROR));
+            self::assertSame($row->field_policy_json, $row->fls_overrides);
+            self::assertSame('read_write', $policy['fields']['memberRefs.userId']['mode']);
+            self::assertSame('read_write', $policy['fields']['memberRefs.role']['mode']);
+            self::assertSame('read_only', $policy['fields']['version']['mode']);
+            self::assertSame('read_only', $policy['fields']['acl_epoch']['mode']);
+            if ($key === 'tasks.project.manage') {
+                self::assertSame('read_write', $policy['fields']['switches.drive']['mode']);
+                self::assertSame('read_only', $policy['fields']['drive_id']['mode']);
+                self::assertSame('read_only', $policy['fields']['operation_id']['mode']);
+            } else {
+                self::assertArrayNotHasKey('switches', $policy['fields']);
+                self::assertArrayNotHasKey('name', $policy['fields']);
+            }
+        }
+        self::assertEqualsCanonicalizing(array_keys($expectedOwners), $found);
     }
 
     private static function env(string $name): string

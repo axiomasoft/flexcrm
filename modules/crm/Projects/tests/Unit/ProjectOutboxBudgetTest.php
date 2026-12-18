@@ -11,8 +11,10 @@ use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
 use FlexChassis\Wire\Signing\KeyRingInterface;
+use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\Signing\WireKey;
+use FlexChassis\Wire\Tests\Support\WireFixture;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexChassis\Wire\WireRequest;
@@ -23,7 +25,6 @@ use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectWorkspaceProvisioner;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
-use FlexCrm\Modules\Projects\Domain\ValueObjects\DeterministicSpaceIds;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\WireDriveProvisioningClient;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\WireFeedProvisioningClient;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\WireMessengerProvisioningClient;
@@ -50,9 +51,16 @@ final class ProjectOutboxBudgetTest extends TestCase
         $sentRequests = [];
         $wireClient = $this->createSignedWireClient($sentRequests);
 
-        $driveClient = new WireDriveProvisioningClient($wireClient);
-        $messengerClient = new WireMessengerProvisioningClient($wireClient);
-        $feedClient = new WireFeedProvisioningClient($wireClient);
+        $headers = new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'messenger', 'feed', 'files', 'ai'], 'central');
+        $context = static fn (string $account, string $company, string $actor, string $cell) =>
+            WireContext::fromClaims(array_replace(WireFixture::claims(), [
+                'issuer_cell' => 'crm', 'audience_cell' => $cell, 'account_id' => $account,
+                'scope_id' => $company, 'actor_id' => $actor, 'issued_at_unix_ms' => (int) (microtime(true) * 1000),
+                'nonce' => bin2hex(random_bytes(16)),
+            ]), $headers);
+        $driveClient = new WireDriveProvisioningClient($wireClient, contextFactory: $context);
+        $messengerClient = new WireMessengerProvisioningClient($wireClient, contextFactory: $context);
+        $feedClient = new WireFeedProvisioningClient($wireClient, contextFactory: $context);
         $project = $this->makeProject();
 
         $fixedNowNs = 1_000_000_000_000;
@@ -80,7 +88,7 @@ final class ProjectOutboxBudgetTest extends TestCase
 
         self::assertCount(0, $sentRequests, 'Zero HTTP/Wire requests may be sent when deadline budget < 201ms.');
 
-        // With >= 201ms budget (e.g. 450ms), all 3 Wire calls succeed with canonical `FlexCrm-*` headers (no `X-`) and transition project to `ready`
+        // With >= 201ms budget (e.g. 450ms), all 3 Wire calls succeed with canonical `FlexCrm-*` headers (no `X-`)
         $sufficientBudget = WireDeadlineBudget::start(450, $clock, $fixedNowNs);
         $driveRes = $driveClient->ensureEntityDrive($project, self::ACCOUNT_ID, self::ACTOR_ID, self::OPERATION_ID, 'idem-drive-ok', $sufficientBudget, ['Документы']);
         $chatRes = $messengerClient->ensureProjectSpace($project, self::ACCOUNT_ID, self::ACTOR_ID, self::OPERATION_ID, 'idem-chat-ok', $sufficientBudget, [self::ACTOR_ID]);
@@ -122,7 +130,7 @@ final class ProjectOutboxBudgetTest extends TestCase
         unset($ignored);
     }
 
-    public function test_orchestrator_rejects_budget_below_201ms_and_marks_ready_when_valid(): void
+    public function test_orchestrator_rejects_budget_below_201ms_and_returns_receipts_without_marking_ready(): void
     {
         $markedState = null;
         $repo = new class($markedState) implements ProjectRepository {
@@ -167,7 +175,7 @@ final class ProjectOutboxBudgetTest extends TestCase
             {
                 ++$this->callsRef;
 
-                return ['drive_id' => $project->driveId, 'root_node_id' => $project->driveId];
+                return ['drive_id' => $project->driveId, 'root_node_id' => '0194f3a0-6666-7000-8000-000000000006'];
             }
 
             public function ensureProjectSpace(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $memberUserIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
@@ -200,8 +208,13 @@ final class ProjectOutboxBudgetTest extends TestCase
 
         $res = $orchestrator->provisionWorkspace($project, self::ACCOUNT_ID, self::ACTOR_ID, self::OPERATION_ID, 'idem', 500);
         self::assertSame(3, $calls);
-        self::assertSame('ready', $markedState);
-        self::assertSame('ready', $res['provisioning_state']);
+        self::assertNull($markedState);
+        self::assertSame(['project_id', 'drive', 'chat', 'feed'], array_keys($res));
+        self::assertSame($project->id, $res['project_id']);
+        self::assertSame($project->driveId, $res['drive']['drive_id']);
+        self::assertNotSame($project->driveId, $res['drive']['root_node_id']);
+        self::assertSame($project->chatSpaceId, $res['chat']['space_id']);
+        self::assertSame($project->feedGroupId, $res['feed']['group_id']);
     }
 
     public function test_orchestrator_enforces_monotonic_budget_across_sequential_wire_calls(): void
@@ -262,7 +275,7 @@ final class ProjectOutboxBudgetTest extends TestCase
                 // Simulate drive RPC consuming 350ms out of 500ms, leaving 150ms (< 201ms!)
                 $this->nowNsRef += 350_000_000;
 
-                return ['drive_id' => $project->driveId, 'root_node_id' => $project->driveId];
+                return ['drive_id' => $project->driveId, 'root_node_id' => '0194f3a0-6666-7000-8000-000000000006'];
             }
 
             public function ensureProjectSpace(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $memberUserIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
@@ -298,8 +311,6 @@ final class ProjectOutboxBudgetTest extends TestCase
 
     private function makeProject(): Project
     {
-        $spaces = DeterministicSpaceIds::forProject(self::ACCOUNT_ID, self::PROJECT_ID);
-
         return new Project(
             id: self::PROJECT_ID,
             companyId: self::COMPANY_ID,
@@ -308,9 +319,9 @@ final class ProjectOutboxBudgetTest extends TestCase
             kind: 'project',
             visibility: 'private',
             status: 'active',
-            driveId: $spaces->driveId,
-            chatSpaceId: $spaces->chatSpaceId,
-            feedGroupId: $spaces->feedGroupId,
+            driveId: '0194f3a0-7777-7000-8000-000000000007',
+            chatSpaceId: '0194f3a0-8888-7000-8000-000000000008',
+            feedGroupId: '0194f3a0-9999-7000-8000-000000000009',
             provisioningState: 'provisioning',
             aclEpoch: 1,
             version: 1,
@@ -371,7 +382,7 @@ final class ProjectOutboxBudgetTest extends TestCase
                 [$op, $respPayload] = match ($audienceCell) {
                     'files' => [
                         new WireOperation(WireDriveProvisioningClient::OPERATION_ID, 'POST', WireDriveProvisioningClient::PATH),
-                        ['drive_id' => $this->project->driveId, 'root_node_id' => $this->project->driveId],
+                        ['drive_id' => $this->project->driveId, 'root_node_id' => '0194f3a0-6666-7000-8000-000000000006'],
                     ],
                     'messenger' => [
                         new WireOperation(WireMessengerProvisioningClient::OPERATION_ID, 'POST', WireMessengerProvisioningClient::PATH),

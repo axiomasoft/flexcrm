@@ -3,6 +3,21 @@
   "version": 1,
   "entry_transaction_level": 0,
   "operations": {
+    "files.projects.fence": {
+      "method": "POST",
+      "path": "/internal/v1/files/projects/fence",
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "$ref": "wire-schemas/apply-project-fence.json"
+      },
+      "responses": {
+        "200": {
+          "$ref": "wire-schemas/apply-project-fence.json#/$defs/receipt"
+        }
+      }
+    },
     "files.drives.ensure_entity_drive": {
       "method": "POST",
       "path": "/internal/v1/files/drives/ensure-entity-drive",

@@ -15,6 +15,7 @@ use FlexCrm\Modules\Audit\Domain\AuditAccess;
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\EraseSubjectWireEndpoint;
 use FlexCrm\Modules\Audit\Presentation\Http\AuditPrincipal;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
+use FlexCrm\Modules\Feed\FeedModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Tenant\Data\Context\IsolationIdentity;
@@ -57,18 +58,25 @@ final class FeedHttpTenantResolver
      */
     public static function wireRoute(Application $app, Request $request): ?array
     {
-        if ($request->method() === 'POST' && $request->getPathInfo() === EraseSubjectWireEndpoint::PATH) {
+        $path = $request->getPathInfo();
+        $operation = FeedModuleManifest::PROJECT_WIRE_ROUTES[$path] ?? null;
+        if ($request->method() === 'POST' && ($operation !== null || $path === EraseSubjectWireEndpoint::PATH)) {
             $dir = $app->make('config')->get('feed.wire_key_directory');
             if (!is_string($dir) || $dir === '') {
                 $dir = (string) (getenv('FEED_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/feed/wire');
             }
 
+            $protocol = new WireProtocol(
+                new WireHeaderConfig('FlexCrm', 'feed', self::CELLS, 'central', 'Context-Sig', 'company_id', 'company_mode'),
+                new MountedWireKeys(new FileSecrets($dir)),
+            );
+            if ($operation !== null) {
+                $request->attributes->set(WireProtocol::class, $protocol);
+            }
+
             return [
-                'protocol' => new WireProtocol(
-                    new WireHeaderConfig('FlexCrm', 'feed', self::CELLS, 'central', 'Context-Sig', 'company_id', 'company_mode'),
-                    new MountedWireKeys(new FileSecrets($dir)),
-                ),
-                'operation' => new WireOperation(EraseSubjectWireEndpoint::OPERATION, 'POST', EraseSubjectWireEndpoint::PATH),
+                'protocol' => $protocol,
+                'operation' => new WireOperation($operation ?? EraseSubjectWireEndpoint::OPERATION, 'POST', $path),
             ];
         }
 

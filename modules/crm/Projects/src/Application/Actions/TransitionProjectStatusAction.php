@@ -7,7 +7,6 @@ namespace FlexCrm\Modules\Projects\Application\Actions;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
-use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\ExposeWire;
 use FlexCrm\Sdk\Attributes\HitlPolicy;
@@ -38,69 +37,7 @@ final readonly class TransitionProjectStatusAction
     #[\NoDiscard]
     public function execute(TransitionProjectStatusInput $in, OperationContext $ctx): TransitionProjectStatusOutput
     {
-        $projectId = strtolower(trim($in->projectId));
-        $targetStatus = strtolower(trim($in->targetStatus));
-        if (! in_array($targetStatus, Project::ALLOWED_STATUSES, true)) {
-            throw new DomainProblem(
-                ProblemCategory::Validation,
-                'projects.invalid_status',
-                sprintf('Unsupported target project status "%s".', $in->targetStatus),
-            );
-        }
-
-        $existing = $this->projects->findById($projectId);
-        if ($existing === null) {
-            throw new DomainProblem(ProblemCategory::NotFound, 'projects.project_not_found', 'Project not found.');
-        }
-
-        $existing->assertMutable();
-
-        $updated = new Project(
-            id: $existing->id,
-            companyId: $existing->companyId,
-            code: $existing->code,
-            title: $existing->title,
-            kind: $existing->kind,
-            visibility: $existing->visibility,
-            status: $targetStatus,
-            driveId: $existing->driveId,
-            chatSpaceId: $existing->chatSpaceId,
-            feedGroupId: $existing->feedGroupId,
-            provisioningState: $existing->provisioningState,
-            aclEpoch: $existing->aclEpoch,
-            version: $in->expectedVersion + 1,
-            ownerUserId: $existing->ownerUserId,
-            features: $existing->features,
-            scrumConfig: $existing->scrumConfig,
-            customFields: $existing->customFields,
-            createdAt: $existing->createdAt,
-        );
-
-        $eventType = $targetStatus === 'archived' ? 'core.entity.archived.v1' : 'core.entity.updated.v1';
-        $idempotencyKey = $ctx->idempotencyKey ?? ('transition-project:'.$ctx->operationId->value);
-        $saved = $this->projects->updateWithOutbox(
-            updated: $updated,
-            expectedVersion: $in->expectedVersion,
-            accountId: $ctx->accountId->value,
-            operationId: $ctx->operationId->value,
-            idempotencyKey: $idempotencyKey,
-            eventType: $eventType,
-            outboxPayload: [
-                'project_id' => $updated->id,
-                'changed_field_keys' => ['status'],
-                'status_from' => $existing->status,
-                'status_to' => $updated->status,
-                'is_closed' => in_array($updated->status, ['completed', 'archived'], true),
-                'acl_version' => $updated->aclEpoch,
-            ],
-            traceparent: $ctx->traceparent,
-        );
-
-        return new TransitionProjectStatusOutput(
-            projectId: $saved->id,
-            previousStatus: $existing->status,
-            status: $saved->status,
-            version: $saved->version,
-        );
+        throw new DomainProblem(ProblemCategory::Conflict, 'projects.canonical_command_required',
+            'Submit this command through /api/v1/tasks/projects.');
     }
 }

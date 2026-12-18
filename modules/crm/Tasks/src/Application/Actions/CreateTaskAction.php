@@ -86,7 +86,13 @@ final readonly class CreateTaskAction
     public function __construct(
         private TaskRepository $tasks,
         private ?Closure $outboxPublisher = null,
+        private ?ProjectProjectionAction $projection = null,
     ) {}
+
+    public function withProjection(ProjectProjectionAction $projection): self
+    {
+        return new self($this->tasks, $this->outboxPublisher, $projection);
+    }
 
     #[\NoDiscard]
     public function execute(CreateTaskInput $in, OperationContext $ctx): CreateTaskOutput
@@ -126,7 +132,10 @@ final readonly class CreateTaskAction
             version: 1,
         );
 
-        $saved = $this->tasks->create($task);
+        $save = fn () => $this->tasks->create($task);
+        $saved = $task->projectId === null ? $save()
+            : ($this->projection?->withWrite($companyId, $ctx->actorUserId->value, $task->projectId, $save)
+                ?? throw new DomainProblem(ProblemCategory::Authorization, 'tasks.project_unavailable', 'Project owner is unavailable.'));
 
         if ($this->outboxPublisher !== null) {
             ($this->outboxPublisher)('tasks.task.created.v1', $saved->id, [

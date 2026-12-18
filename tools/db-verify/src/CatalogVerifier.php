@@ -814,7 +814,8 @@ final readonly class CatalogVerifier
     {
         $checks = $pdo->query(<<<'SQL'
             WITH readers(role_name, policy_name) AS (
-                VALUES ('crm_core_owner', 'crm_operation_intent_binding'), ('feed_owner', 'feed_publication_binding')
+                VALUES ('crm_core_owner', 'crm_operation_intent_binding'), ('feed_owner', 'feed_publication_binding'),
+                       ('messenger_owner', 'messenger_realtime_version_binding')
             ), api(routine, role_name) AS (
                 VALUES ('assert_operation_intent_scope_v1', NULL),
                        ('enqueue_operation_intent_v1', 'crm_core_runtime'),
@@ -843,7 +844,7 @@ final readonly class CatalogVerifier
                 )
             UNION ALL
             SELECT 'unexpected_binding_membership:' || rolname FROM pg_roles
-             WHERE rolname ~ '^(crm_core|feed)_(owner|migrator|runtime|worker)$'
+             WHERE rolname ~ '^(crm_core|feed|messenger)_(owner|migrator|runtime|worker)$'
                AND pg_has_role(oid, 'cp_owner', 'MEMBER,USAGE,SET')
             UNION ALL
             SELECT 'operation_intent_grants:' || rolname FROM pg_roles

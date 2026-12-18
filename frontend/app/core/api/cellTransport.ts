@@ -120,8 +120,56 @@ function operation<I extends v.GenericSchema, O extends v.GenericSchema, M exten
   return { cell: 'crm', method, input, response, prepare, ...options } as const
 }
 
+const projectsPath = '/api/v1/tasks/projects'
+const projectVisibility = v.picklist(['private', 'internal_company', 'public_portal'])
+const projectState = v.picklist(['provisioning', 'degraded', 'ready'])
+const projectRole = v.picklist(['project_member', 'project_moderator', 'external_guest'])
+const projectMember = v.strictObject({ userId: uuid, role: projectRole })
+const projectSwitches = v.strictObject({
+  tasks: v.boolean(), drive: v.boolean(), chat: v.boolean(), feed: v.boolean(), notifications: v.optional(v.boolean()),
+})
+const projectDetails = {
+  goal: v.nullish(v.string()), description: v.nullish(v.string()), tags: v.optional(v.array(v.string())),
+  startsOn: v.nullish(v.string()), endsOn: v.nullish(v.string()), guestScope: v.optional(v.literal('assigned_or_followed_only')),
+}
+const resourceId = v.pipe(v.string(), v.uuid())
+export const ProjectSchema = v.strictObject({
+  id: uuid, company_id: uuid, code: v.optional(v.string()), name: v.optional(v.string()), ...projectDetails,
+  department_id: v.nullish(uuid), group_id: v.nullish(uuid), default_task_type_id: v.nullish(uuid),
+  auto_schedule_dag: v.optional(v.boolean()), owner_id: v.optional(uuid), switches: v.optional(projectSwitches),
+  status: v.optional(v.picklist(['active', 'archived'])), visibility: v.optional(projectVisibility),
+  version: v.optional(epoch), acl_epoch: v.optional(epoch), provisioning_state: v.optional(projectState),
+  operation_id: v.nullish(uuid), fence_pending: v.optional(v.boolean()),
+  resources: v.optional(v.strictObject({ drive: projectState, chat: projectState, feed: projectState })),
+  capabilities: v.optional(v.array(v.picklist(['tasks', 'chat', 'files', 'feed', 'calendar', 'manage', 'members', 'join']))),
+  drive_id: v.optional(resourceId), chat_space_id: v.optional(resourceId), feed_group_id: v.optional(uuid),
+  memberRefs: v.optional(v.array(v.strictObject({ userId: uuid, role: v.union([projectRole, v.literal('project_owner')]) }))),
+})
+const projectCreate = v.strictObject({
+  ...projectDetails, code: v.pipe(v.string(), v.regex(/^[A-Z0-9][A-Z0-9_-]{1,15}$/)),
+  name: v.pipe(v.string(), v.nonEmpty(), v.maxLength(160)), visibility: projectVisibility,
+  ownerId: v.optional(uuid), memberRefs: v.array(projectMember), switches: projectSwitches,
+})
+export type ProjectCreate = v.InferInput<typeof projectCreate>
+
 // Only registered CRM owner operations can select a browser path or a request shape.
 const operations = {
+  'projects.project.list': operation('GET', v.strictObject({ after: v.optional(uuid) }),
+    v.strictObject({ data: v.array(ProjectSchema) }), (params) => ({ path: query(projectsPath, params) })),
+  'projects.project.get': operation('GET', v.strictObject({ id: uuid }), v.strictObject({ data: ProjectSchema }),
+    ({ id }) => ({ path: (projectsPath + '/' + id) as OwnerPath })),
+  'projects.project.create': operation('POST', projectCreate, v.strictObject({
+    data: v.strictObject({ id: uuid, version: epoch, operation_id: uuid, provisioning_state: projectState }),
+  }), (body) => ({ path: projectsPath, body })),
+  'projects.project.update': operation('PATCH', v.strictObject({
+    id: uuid, expectedVersion: epoch, status: v.optional(v.literal('archived')),
+    visibility: v.optional(projectVisibility), retryOperationId: v.optional(uuid),
+  }), v.strictObject({}), ({ id, ...body }) => ({ path: (projectsPath + '/' + id) as OwnerPath, body })),
+  'projects.project.change_membership': operation('POST', v.strictObject({
+    id: uuid, userId: uuid, role: projectRole, action: v.picklist(['join', 'add', 'remove', 'upsert']), expectedVersion: epoch,
+  }), v.strictObject({ data: v.strictObject({
+    user_id: uuid, role: projectRole, action: v.string(), version: epoch, acl_epoch: epoch,
+  }) }), ({ id, ...body }) => ({ path: (projectsPath + '/' + id + '/members') as OwnerPath, body })),
   'org.ui.bootstrap': operation('GET', v.undefined(), ShellBootstrapSchema, () => ({ path: '/api/v1/ui/bootstrap' })),
   'access.switch_role': operation('POST', v.strictObject({
     company_id: v.pipe(v.string(), v.nonEmpty()),
@@ -325,7 +373,7 @@ export function createCellCall(request: CellRequest): CellCall {
         (result.assignmentId === null) !== (expected.change === 'grant')) throw contextChanged()
     }
     if ('companyId' in result && result.companyId !== context.companyId) throw contextChanged()
-    if ((operation === 'org.invitations.index' || operation === 'org.departments.index' || operation === 'access.assignments.index' || operation === 'access.roles.index') && 'data' in result &&
+    if ((operation === 'org.invitations.index' || operation === 'org.departments.index' || operation === 'access.assignments.index' || operation === 'access.roles.index') && 'data' in result && Array.isArray(result.data) &&
         result.data.some((row) => 'company_id' in row && row.company_id !== undefined && !(operation === 'access.roles.index' && row.company_id === null) && row.company_id !== context.companyId)) {
       throw contextChanged()
     }
@@ -333,6 +381,12 @@ export function createCellCall(request: CellRequest): CellCall {
         result.departmentId !== v.parse(operations['org.departments.transfer_member'].input, parsed).targetDepartmentId) {
       throw contextChanged()
     }
+    if (operation === 'projects.project.get') {
+      const row = v.parse(operations['projects.project.get'].response, result).data
+      if (row.id !== v.parse(operations['projects.project.get'].input, parsed).id || row.company_id !== context.companyId) throw contextChanged()
+    }
+    if (operation === 'projects.project.list' &&
+        v.parse(operations['projects.project.list'].response, result).data.some((row) => row.company_id !== context.companyId)) throw contextChanged()
     if (operation === 'org.departments.members.add' && 'department_id' in result && result.department_id !== undefined &&
         result.department_id !== v.parse(operations['org.departments.members.add'].input, parsed).id) {
       throw contextChanged()

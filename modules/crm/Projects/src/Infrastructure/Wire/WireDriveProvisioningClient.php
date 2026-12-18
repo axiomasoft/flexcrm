@@ -8,18 +8,16 @@ use Closure;
 use FlexChassis\Kernel\Database\ExternalIoGuard;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCrm\Modules\Projects\Application\Services\ProjectProvisioningOrchestrator;
 use FlexChassis\Wire\Client\WireClient;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Client\WireDeadlineClass;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use Illuminate\Database\ConnectionInterface;
-use stdClass;
 
 /**
  * Signed Wire RPC client for `files.drives.ensure_entity_drive`
@@ -38,7 +36,7 @@ final readonly class WireDriveProvisioningClient
 
     /**
      * @param (Closure(): ?ConnectionInterface)|ConnectionInterface|null $dbGuard
-     * @param (Closure(string, string, string, string): WireContext)|null $contextFactory
+     * @param (Closure(string, string, string, string, string, string, ?object): WireContext)|null $contextFactory
      */
     public function __construct(
         private WireClient $wire,
@@ -65,6 +63,7 @@ final readonly class WireDriveProvisioningClient
         array $seedFolders = [],
         array $principalGroupUrns = [],
         ?string $traceparent = null,
+        ?object $lease = null,
     ): array {
         $this->assertOutsideTransaction();
 
@@ -103,7 +102,10 @@ final readonly class WireDriveProvisioningClient
             true,
         );
 
-        $wireContext = $this->resolveWireContext($accountId, $project->companyId, $actorUserId, 'files');
+        $wireContext = ($this->contextFactory ?? throw new DomainProblem(ProblemCategory::Authorization,
+            'projects.missing_authority', 'Verified project authority is required.'))(
+            $accountId, $project->companyId, $actorUserId, 'files', $project->id, $operationId, $lease,
+        );
         $receipt = $this->wire->call(
             operation: new WireOperation(self::OPERATION_ID, 'POST', self::PATH),
             context: $wireContext,
@@ -124,24 +126,23 @@ final readonly class WireDriveProvisioningClient
                     'project_id' => $project->id,
                     'outcome' => $receipt->result->outcome->value,
                     'status' => $receipt->result->status,
+                    'owner_error' => $receipt->result->problem->error_code ?? null,
                 ],
-                retryable: $receipt->result->outcome === WireOutcome::Unknown || $receipt->result->status >= 500,
+                retryable: $receipt->result->outcome === WireOutcome::Unknown
+                    || ($receipt->result->problem->retryable ?? false) === true
+                    || ($receipt->result->outcome === WireOutcome::NotApplied && $receipt->result->status === 403
+                        && ($receipt->result->problem->error_code ?? null) === 'files_role_denied'),
                 httpStatusOverride: 503,
             );
         }
 
-        $data = $receipt->result->data instanceof stdClass ? get_object_vars($receipt->result->data) : [];
-        $driveId = isset($data['drive_id']) && is_string($data['drive_id']) && $data['drive_id'] !== ''
-            ? $data['drive_id']
-            : $project->driveId;
-        $rootNodeId = isset($data['root_node_id']) && is_string($data['root_node_id']) && $data['root_node_id'] !== ''
-            ? $data['root_node_id']
-            : $project->driveId;
+        $data = $receipt->result->data;
+        if ($receipt->result->status !== 200 || !is_string($data->drive_id ?? null) || !is_string($data->root_node_id ?? null)
+            || $data->drive_id === '' || $data->root_node_id === '' || $data->drive_id === $data->root_node_id) {
+            throw ProjectProvisioningOrchestrator::incomplete('files');
+        }
 
-        return [
-            'drive_id' => $driveId,
-            'root_node_id' => $rootNodeId,
-        ];
+        return ['drive_id' => $data->drive_id, 'root_node_id' => $data->root_node_id];
     }
 
     private function assertOutsideTransaction(): void
@@ -150,42 +151,5 @@ final readonly class WireDriveProvisioningClient
         if ($conn instanceof ConnectionInterface) {
             ExternalIoGuard::assertOutsideTransaction($conn, self::OPERATION_ID);
         }
-    }
-
-    private function resolveWireContext(
-        string $accountId,
-        string $companyId,
-        string $actorUserId,
-        string $audienceCell,
-    ): WireContext {
-        if ($this->contextFactory !== null) {
-            return ($this->contextFactory)($accountId, $companyId, $actorUserId, $audienceCell);
-        }
-
-        $headerConfig = new WireHeaderConfig(
-            prefix: 'FlexCrm',
-            localCell: 'crm',
-            cells: ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
-            controlPlaneCell: 'central',
-        );
-
-        return WireContext::fromClaims([
-            'account_id' => $accountId,
-            'incarnation' => 'inc-1',
-            'scope_id' => $companyId,
-            'scope_mode' => ScopeMode::Scoped->value,
-            'actor_id' => $actorUserId,
-            'active_role_id' => $companyId,
-            'active_role_slug' => 'project_provisioner',
-            'role_revision' => 1,
-            'policy_epoch' => 1,
-            'access_epoch' => 1,
-            'org_epoch' => 1,
-            'issuer_cell' => 'crm',
-            'audience_cell' => $audienceCell,
-            'issued_at_unix_ms' => (int) floor(microtime(true) * 1000),
-            'nonce' => bin2hex(random_bytes(12)),
-            'hop_count' => 0,
-        ], $headerConfig);
     }
 }

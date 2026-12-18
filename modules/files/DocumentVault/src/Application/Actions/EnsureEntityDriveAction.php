@@ -70,6 +70,9 @@ final readonly class EnsureEntityDriveAction
             throw DocumentVaultProblems::fromCode('entity_archived', 409, detail: 'Cannot ensure drive for an archived entity.');
         }
 
+        if ($input->entityType === 'projects.project' && $input->profile === 'crm_entity') {
+            $this->guard->requireProjectProvisioner($ctx, $input->profile);
+        }
         $profile = $this->guard->resolveProfile($input->profile);
 
         if ($profile->profileCode === FlexCrmDrivePermissionGuard::PROFILE_PERSONAL) {
@@ -126,9 +129,15 @@ final readonly class EnsureEntityDriveAction
             aclSeq: max(1, $input->aclSeq),
         );
 
+        foreach (['drive_id', 'root_node_id'] as $field) {
+            if (!is_string($row[$field] ?? null) || preg_match(self::UUID_PATTERN, $row[$field]) !== 1) {
+                throw DocumentVaultProblems::fromCode('drive_receipt_incomplete', 503, true);
+            }
+        }
+
         return new EnsureEntityDriveOutput(
-            driveId: (string) ($row['drive_id'] ?? $deterministicDriveId),
-            rootNodeId: (string) ($row['root_node_id'] ?? $deterministicRootId),
+            driveId: $row['drive_id'],
+            rootNodeId: $row['root_node_id'],
             profileCode: $profile->profileCode,
             seedFolders: $seedFolders,
             jcsDigest: $jcsFingerprint,

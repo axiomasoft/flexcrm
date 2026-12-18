@@ -9,7 +9,7 @@ use FlexChassis\Testing\{PostgresAdmin, ServiceComponentTestCase, TestGuardConfi
 use FlexCrm\Feed\FeedPublicationScopeFacility;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
-use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedOwnerTransactionRunner, SocKitActor, TariffGatedActionAuthorizer};
+use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedMutationAuthorityFence, FeedOwnerTransactionRunner, SocKitActor, TariffGatedActionAuthorizer};
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedPanelProvider, SocKitPanelMigration};
 use Illuminate\Database\{Connection, PostgresConnection};
 use Illuminate\Foundation\Application;
@@ -75,6 +75,9 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         $facility = $this->app->make(FeedPublicationScopeFacility::class);
         $actors = $this->app->make(SocKitActor::class);
         $runner = $this->app->make(OwnerTransactionRunner::class);
+        $fence = $this->app->make(MutationAuthorityFence::class);
+        self::assertInstanceOf(FeedMutationAuthorityFence::class, $fence);
+        self::assertSame($fence, $this->app->make(MutationAuthorityFence::class));
         self::assertInstanceOf(FeedOwnerTransactionRunner::class, $runner);
         self::assertInstanceOf(TariffGatedActionAuthorizer::class, $this->app->make(ActionAuthorizer::class));
         foreach (['feed_runtime' => 'tenant:http', 'feed_worker' => 'tenant:queue'] as $login => $purposeId) {
@@ -87,14 +90,20 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
             $purpose = new Purpose($purposeId);
             $pdo = $db->getPdo();
             $events = [];
-            $db->beforeExecuting(static function (string $sql, array $bindings, Connection $owner) use (&$events, $pdo): void {
+            $expected = null;
+            $db->beforeExecuting(static function (string $sql, array $bindings, Connection $owner) use (&$events, $pdo, $login, &$expected): void {
                 if (str_starts_with($sql, 'SHOW transaction_isolation') || str_contains($sql, 'sck_surface_instances')) {
                     self::assertSame($pdo, $owner->getRawPdo());
                     self::assertSame(1, $owner->transactionLevel());
+                    self::assertSame($login, $owner->scalar('SELECT session_user', useReadPdo: false));
+                    self::assertSame($expected->companyId(), $owner->scalar("SELECT current_setting('flexcrm.company_id')", useReadPdo: false));
+                    self::assertSame($expected->actorId(), $owner->scalar("SELECT current_setting('flexcrm.actor_id')", useReadPdo: false));
+                    self::assertSame($expected->scope->activeRoleId, $owner->scalar("SELECT current_setting('flexcrm.active_role_id')", useReadPdo: false));
                     $events[] = str_starts_with($sql, 'SHOW') ? 'isolation' : 'surface';
                 }
             });
             foreach ([$a, $b] as $access) {
+                $expected = $access;
                 $versions[$access->companyId()]['hierarchy_epoch'] = $fixture->table('org.tree_meta')->value('hierarchy_epoch');
                 $signature = $this->sign($db, $access, $purpose, $versions[$access->companyId()]);
                 self::assertSame(0, $db->transactionLevel());
@@ -159,6 +168,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
                 self::assertNull($db->scalar("SELECT nullif(current_setting('flexcrm.active_role_id', true),'')"));
                 self::assertNull($db->scalar("SELECT nullif(current_setting('flexcrm.company_id', true),'')"));
             }
+            $expected = $a;
             self::assertSame(1, $tx->run($a->scope, static fn () => $db->table('feed.sck_surface_instances')
                 ->where('id', $surfaces[$a->companyId()])->value('revision')));
         }

@@ -123,6 +123,13 @@
             "mem_limit": "1792M",
             "pm_max_children": 3,
             "php_workers_max": 3,
+            "owner_operations": {
+                "command": "files:owner:consume",
+                "stream": "files:owner:v1",
+                "role": "office_files_worker",
+                "queue": "files",
+                "requires_tls": true
+            },
             "php_mem_mib": 256,
             "php_workers_mem_cap": "768M",
             "os_overhead_mem_cap": "256M",
@@ -269,6 +276,7 @@
     "provides": {
         "http": [
             "files.drives.ensure_entity_drive",
+            "files.projects.fence",
             "files.uploads.create_session",
             "files.blobs.bind_pointer",
             "files.acl.bump_permission_version",
@@ -283,6 +291,8 @@
             "files.entities.exists_batch"
         ],
         "http_routes": {
+            "files.drives.ensure_entity_drive": "POST /internal/v1/files/drives/ensure-entity-drive",
+            "files.projects.fence": "POST /internal/v1/files/projects/fence",
             "files.nodes.request_erasure": "POST /internal/v1/files/nodes/request-erasure",
             "files.nodes.get_erasure_status": "GET /internal/v1/files/nodes/erasure/{erasure_id}"
         },
@@ -310,6 +320,7 @@
         "http": [
             "cp.entitlements.get_signed_snapshot",
             "cp.entitlements.record_storage_sample",
+            "projects.workspace.read_write_scope",
             "crm.access.evaluate",
             "crm.access.check_batch",
             "crm.access.fetch_entity_snapshot",
@@ -331,6 +342,7 @@
             "access.active_role.switched",
             "access.assignment.revoked",
             "access.acl.changed",
+            "projects.workspace.changed.v1",
             "crm.deal.created",
             "crm.deal.acl_changed",
             "cns.object.created",

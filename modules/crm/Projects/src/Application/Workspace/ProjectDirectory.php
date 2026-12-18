@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Workspace;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -57,7 +56,7 @@ final readonly class ProjectDirectory
     }
 
     /**
-     * @return array<string, object{id: string, title: string, owner_user_id: string, drive_id: string, chat_space_id: string, version: int, members: list<string>}&\stdClass>
+     * @return array<string, object{id: string, title: string, owner_user_id: string, drive_id: ?string, chat_space_id: ?string, version: int, members: list<string>}&\stdClass>
      */
     public function visible(bool $companyWide, bool $members = true, ?string $projectId = null): array
     {
@@ -74,7 +73,15 @@ final readonly class ProjectDirectory
         $actor = $this->actor;
         $items = $query->orderBy('p.title')->orderBy('p.id')
             ->get(['p.id', 'p.title', 'p.owner_user_id', 'p.drive_id', 'p.chat_space_id', 'p.version'])->keyBy('id')->all();
+        // Managed spaces are resolved exclusively by their owners. The legacy
+        // adapter treats a drive ID as a folder ID and a channel as a local thread.
+        $managed = $this->db->table('projects.outbox_events')->where('company_id', $actor->companyId())
+            ->whereIn('project_id', array_keys($items))->whereIn('event_type', ['ensure_project_spaces', 'project_write_fence'])
+            ->pluck('project_id')->flip();
         foreach ($items as $item) {
+            if ($managed->has($item->id)) {
+                $item->drive_id = $item->chat_space_id = null;
+            }
             $item->members = [];
         }
         if (! $includeMembers || $items === []) {
@@ -92,36 +99,11 @@ final readonly class ProjectDirectory
 
     public function create(string $title): string
     {
-        abort_unless($this->actor->allows('projects.project.create'), 403);
-        $id = UuidV7::generate();
-        $company = $this->actor->companyId();
-        $user = $this->actor->actorId();
-        $code = 'P'.strtoupper(substr(str_replace('-', '', $id), -12));
-        $this->db->table('projects.projects')->insert([
-            'id' => $id, 'company_id' => $company, 'code' => $code, 'title' => $title,
-            'kind' => 'project', 'visibility' => 'private', 'owner_user_id' => $user,
-            'drive_id' => UuidV7::generate(), 'chat_space_id' => UuidV7::generate(), 'feed_group_id' => UuidV7::generate(),
-        ]);
-        $this->db->table('projects.project_members')->insert([
-            'company_id' => $company, 'project_id' => $id, 'user_id' => $user, 'project_role' => 'project_owner',
-        ]);
-
-        return $id;
+        abort(409, 'Use the project workspace command.');
     }
 
     public function membership(object $project, string $user, bool $enabled): void
     {
-        abort_unless($this->actor->allows('projects.member.manage') && $project->owner_user_id !== $user, 403);
-        $company = $this->actor->companyId();
-        $affected = $this->db->table('projects.projects')->where('id', $project->id)->where('company_id', $company)
-            ->where('version', $project->version)->increment('acl_epoch', 1, ['version' => $project->version + 1]);
-        abort_unless($affected === 1, 409);
-        $key = ['company_id' => $company, 'project_id' => $project->id, 'user_id' => $user];
-        $members = $this->db->table('projects.project_members');
-        if ($enabled) {
-            $members->insertOrIgnore($key + ['project_role' => 'project_member']);
-        } else {
-            $members->where($key)->where('project_role', 'project_member')->delete();
-        }
+        abort(409, 'Use the project workspace command.');
     }
 }

@@ -8,14 +8,20 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Tenancy\CellTenantBinding;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
+use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
+use FlexChassis\Wire\WireRequest;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Messenger\MessengerModuleManifest;
 use FlexCrm\Modules\Messenger\Presentation\Wire\MessengerErasureWireController;
 use FlexCrm\Modules\Notifications\Presentation\Wire\NotificationDispatchWireController;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Tenant\Data\Context\IsolationIdentity;
 use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Selection;
@@ -61,6 +67,28 @@ final class MessengerHttpTenantResolver
     {
         $path = $request->getPathInfo();
         $method = $request->method();
+
+        if (isset(MessengerModuleManifest::PROJECT_WIRE_ROUTES[$path])) {
+            $protocol = self::wireProtocol($app, true);
+            $operation = new WireOperation(MessengerModuleManifest::PROJECT_WIRE_ROUTES[$path], 'POST', $path);
+            $raw = new WireRequest($request->getRealMethod(), $request->getRequestUri(), $request->headers->all(), $request->getContent());
+            try {
+                if (!$request->isSecure() || $method !== 'POST' || $request->headers->has('X-HTTP-Method-Override')) {
+                    throw new WireError('invalid_project_route', 403, 'Secure project route required.');
+                }
+                $call = $protocol->verifyRequest($raw, $operation);
+                if ($call->context->issuerCell !== 'crm' || $call->context->audienceCell !== 'messenger') {
+                    throw new WireError('forbidden_issuer', 403, 'Project commands require CRM.');
+                }
+            } catch (WireError $error) {
+                $rejected = $protocol->rejectRequest($raw, $error);
+                throw new HttpResponseException(new Response($rejected->body, $rejected->status, $rejected->headers));
+            }
+            $request->attributes->set(WireCall::class, $call);
+            $request->attributes->set(WireProtocol::class, $protocol);
+
+            return ['protocol' => $protocol, 'operation' => $operation];
+        }
 
         if ($method === 'POST' && $path === MessengerErasureWireController::PURGE_PATH) {
             return [

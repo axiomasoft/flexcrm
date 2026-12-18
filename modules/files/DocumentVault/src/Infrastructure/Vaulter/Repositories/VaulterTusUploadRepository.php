@@ -12,9 +12,8 @@ use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterStagedUpload;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterTusSession;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaultTransaction;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Wire\ReadProjectWriteScopeClient;
 use Illuminate\Database\Connection;
-use Illuminate\Database\DatabaseManager;
 use LogicException;
 use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Access\OperationGuard;
@@ -30,8 +29,7 @@ use Vaulter\Drive\Repositories\Uploads\UploadSessionStoreRepository;
 final readonly class VaulterTusUploadRepository implements TusUploadRepository
 {
     public function __construct(
-        private DatabaseManager $database,
-        private VaultTransaction $transaction,
+        private ReadProjectWriteScopeClient $projects,
         private TusIdempotencyRegistry $idempotencyRegistry,
         private IngestFileAction $ingest,
         private VaulterTusSessionReader $sessionReader,
@@ -46,7 +44,7 @@ final readonly class VaulterTusUploadRepository implements TusUploadRepository
     {
         $contextScope = FilesScope::context($scope);
 
-        return $this->transaction->run($this->database->connection('pgsql'), $contextScope, function (Connection $db) use ($contextScope, $actor, $upload, $key): TusSession|array {
+        return $this->projects->upload($contextScope, $upload, function (Connection $db) use ($contextScope, $actor, $upload, $key): TusSession|array {
             $receipt = $this->idempotencyRegistry->find($db, $contextScope, $upload, $key);
             [$session, $context] = $this->sessionReader->authorize($contextScope, $actor, $upload, false);
             if ($receipt !== null) {
@@ -72,7 +70,7 @@ final readonly class VaulterTusUploadRepository implements TusUploadRepository
         $contextScope = FilesScope::context($scope);
         $vaulterPrepared = $prepared->prepared;
 
-        return $this->transaction->run($this->database->connection('pgsql'), $contextScope, function (Connection $db) use ($contextScope, $actor, $upload, $key, $vaulterPrepared): array {
+        return $this->projects->upload($contextScope, $upload, function (Connection $db) use ($contextScope, $actor, $upload, $key, $vaulterPrepared): array {
             $this->idempotencyRegistry->lock($db, $contextScope, $key);
             [$session, $context] = $this->sessionReader->authorize($contextScope, $actor, $upload, true);
             $receipt = $this->idempotencyRegistry->find($db, $contextScope, $upload, $key);

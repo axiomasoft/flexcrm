@@ -70,6 +70,10 @@ final readonly class WorkspaceController
             return $this->error(409, 'Рабочий контекст изменился. Обновите страницу.');
         }
 
+        if (in_array($action, [self::PROJECT, 'member'], true)) {
+            return $this->error(409, 'Создавайте проекты и меняйте состав участников в карточке проекта.');
+        }
+
         try {
             $input = $this->validated($request, $action);
             if ($action === 'employee') {
@@ -80,7 +84,7 @@ final readonly class WorkspaceController
             }
             $result = $this->db->run(fn () => $this->crm($proof, $action, $input));
             // No cell connection or object storage I/O while the CRM transaction is open.
-            if (in_array($action, [self::PROJECT, self::TASK], true)) {
+            if ($action === self::TASK) {
                 $this->prepareSpace($proof, $action, $result['id']);
             }
             if (in_array($action, ['threads', 'thread', 'send'], true)) {
@@ -349,15 +353,6 @@ final readonly class WorkspaceController
                     'projects' => array_values($projects), 'tasks' => array_values($tasks),
                     'permissions' => $actor->effectivePermissions(),
                 ] + $rights + $access->directory();
-            case self::PROJECT:
-                $id = $directory->create($input['title']);
-                $work->registerProject($actor, $id, $input['title']);
-
-                return ['id' => $id];
-            case 'member':
-                $project = $projects[$input['project']] ?? abort(404);
-                $directory->membership($project, $input['user'], $input['enabled']);
-                break;
             case 'assignment':
                 $access->change($input['user'], $input['role'], $input['enabled'], array_intersect_key($input, $rights));
                 break;
@@ -395,6 +390,9 @@ final readonly class WorkspaceController
             case 'send':
                 $subjects = ['company:'.$actor->companyId() => ['kind' => 'company', 'id' => $actor->companyId(), 'title' => 'Общий чат']];
                 foreach ($projects as $project) {
+                    if ($project->chat_space_id === null) {
+                        continue;
+                    }
                     $subjects[self::PROJECT.':'.$project->id] = [
                         'kind' => self::PROJECT, 'id' => $project->id,
                         'title' => $project->title, 'channel' => $project->chat_space_id,
@@ -420,7 +418,9 @@ final readonly class WorkspaceController
                     abort_unless($rights['disk_write'], 403);
                 }
 
-                return ['projects' => array_values($projects), 'write' => $rights['disk_write']];
+                $legacy = array_filter($projects, static fn (object $project) => $project->drive_id !== null);
+
+                return ['projects' => array_values($legacy), 'write' => $rights['disk_write']];
         }
 
         return ['ok' => true];

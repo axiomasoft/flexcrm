@@ -14,6 +14,7 @@ enum TaskTable: string
     case TemplateChildren = 'template_children';
     case TaskCoassignees = 'task_coassignees';
     case Projects = 'projects';
+    case RecurrenceRules = 'recurrence_rules';
     case ChecklistItems = 'checklist_items';
     case Timers = 'timers';
     case UserPerformanceDaily = 'user_performance_daily';

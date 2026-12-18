@@ -1,12 +1,13 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "86b034049644c3e8ef0007574d16821c7cfcb5fc9c592c3965471c19fae2d2a4",
-    "epoch_tag": "86b034049644c3e8",
+    "catalog_sha256": "48a0a3fa7de80047ab7ce6cb19a0be58cafb2e97cc468892c12336db7c4fccb0",
+    "epoch_tag": "48a0a3fa7de80047",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
         "access.role.manage": "access.roles.manage",
         "access.role.view": "access.roles.view",
+        "tsk.project.manage": "tasks.project.manage",
         "tsk.task.accept": "tasks.task.accept",
         "tsk.task.complete": "tasks.task.complete",
         "tsk.task.create": "tasks.task.create",
@@ -1912,7 +1913,16 @@
         "projects.member.manage": {
             "description": "Allows adding/removing members and binding departments with Principal-Group URN sync.",
             "domain": "projects",
-            "fls_fields": [],
+            "fls_fields": [
+                "memberRefs",
+                "memberRefs.userId",
+                "memberRefs.role",
+                "user_id",
+                "role",
+                "action",
+                "version",
+                "acl_epoch"
+            ],
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
             "key": "projects.member.manage",
@@ -2307,6 +2317,70 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View task KPI"
+        },
+        "tasks.project.manage": {
+            "description": "Manage project workspaces and task planning records.",
+            "domain": "tasks",
+            "fls_fields": [
+                "code",
+                "name",
+                "owner_id",
+                "description",
+                "department_id",
+                "group_id",
+                "default_task_type_id",
+                "auto_schedule_dag",
+                "status",
+                "visibility",
+                "goal",
+                "startsOn",
+                "endsOn",
+                "tags",
+                "guestScope",
+                "switches",
+                "switches.drive",
+                "switches.chat",
+                "switches.tasks",
+                "switches.feed",
+                "switches.notifications",
+                "memberRefs",
+                "memberRefs.userId",
+                "memberRefs.role",
+                "retry_operation_id",
+                "user_id",
+                "role",
+                "action",
+                "id",
+                "company_id",
+                "version",
+                "acl_epoch",
+                "provisioning_state",
+                "operation_id",
+                "drive_id",
+                "chat_space_id",
+                "feed_group_id",
+                "capabilities",
+                "fence_pending",
+                "resources",
+                "resources.drive",
+                "resources.chat",
+                "resources.feed"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "tasks.project.manage",
+            "legacy_aliases": [
+                "tsk.project.manage"
+            ],
+            "owner_module": "Tasks",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage task projects"
         },
         "tasks.task.accept": {
             "description": "Allows accepting or rejecting submitted tasks within the granted scope.",
@@ -4044,6 +4118,175 @@
                     "data_scope": "holding_all",
                     "field_policy": []
                 },
+                "projects.member.manage": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "acl_epoch": {
+                                "mode": "read_only"
+                            },
+                            "action": {
+                                "mode": "read_write"
+                            },
+                            "memberRefs": {
+                                "mode": "read_write"
+                            },
+                            "memberRefs.role": {
+                                "mode": "read_write"
+                            },
+                            "memberRefs.userId": {
+                                "mode": "read_write"
+                            },
+                            "role": {
+                                "mode": "read_write"
+                            },
+                            "user_id": {
+                                "mode": "read_write"
+                            },
+                            "version": {
+                                "mode": "read_only"
+                            }
+                        }
+                    }
+                },
+                "tasks.project.manage": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "acl_epoch": {
+                                "mode": "read_only"
+                            },
+                            "action": {
+                                "mode": "read_write"
+                            },
+                            "auto_schedule_dag": {
+                                "mode": "read_write"
+                            },
+                            "capabilities": {
+                                "mode": "read_only"
+                            },
+                            "chat_space_id": {
+                                "mode": "read_only"
+                            },
+                            "code": {
+                                "mode": "read_write"
+                            },
+                            "company_id": {
+                                "mode": "read_only"
+                            },
+                            "default_task_type_id": {
+                                "mode": "read_write"
+                            },
+                            "department_id": {
+                                "mode": "read_write"
+                            },
+                            "description": {
+                                "mode": "read_write"
+                            },
+                            "drive_id": {
+                                "mode": "read_only"
+                            },
+                            "endsOn": {
+                                "mode": "read_write"
+                            },
+                            "feed_group_id": {
+                                "mode": "read_only"
+                            },
+                            "fence_pending": {
+                                "mode": "read_only"
+                            },
+                            "goal": {
+                                "mode": "read_write"
+                            },
+                            "group_id": {
+                                "mode": "read_write"
+                            },
+                            "guestScope": {
+                                "mode": "read_write"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "memberRefs": {
+                                "mode": "read_write"
+                            },
+                            "memberRefs.role": {
+                                "mode": "read_write"
+                            },
+                            "memberRefs.userId": {
+                                "mode": "read_write"
+                            },
+                            "name": {
+                                "mode": "read_write"
+                            },
+                            "operation_id": {
+                                "mode": "read_only"
+                            },
+                            "owner_id": {
+                                "mode": "read_write"
+                            },
+                            "provisioning_state": {
+                                "mode": "read_only"
+                            },
+                            "resources": {
+                                "mode": "read_only"
+                            },
+                            "resources.chat": {
+                                "mode": "read_only"
+                            },
+                            "resources.drive": {
+                                "mode": "read_only"
+                            },
+                            "resources.feed": {
+                                "mode": "read_only"
+                            },
+                            "retry_operation_id": {
+                                "mode": "read_write"
+                            },
+                            "role": {
+                                "mode": "read_write"
+                            },
+                            "startsOn": {
+                                "mode": "read_write"
+                            },
+                            "status": {
+                                "mode": "read_write"
+                            },
+                            "switches": {
+                                "mode": "read_write"
+                            },
+                            "switches.chat": {
+                                "mode": "read_write"
+                            },
+                            "switches.drive": {
+                                "mode": "read_write"
+                            },
+                            "switches.feed": {
+                                "mode": "read_write"
+                            },
+                            "switches.notifications": {
+                                "mode": "read_write"
+                            },
+                            "switches.tasks": {
+                                "mode": "read_write"
+                            },
+                            "tags": {
+                                "mode": "read_write"
+                            },
+                            "user_id": {
+                                "mode": "read_write"
+                            },
+                            "version": {
+                                "mode": "read_only"
+                            },
+                            "visibility": {
+                                "mode": "read_write"
+                            }
+                        }
+                    }
+                },
                 "vertical_host.placement.read": {
                     "data_scope": "holding_all",
                     "field_policy": []
@@ -4083,9 +4326,11 @@
                 "org.member.view",
                 "org.seats.manage",
                 "org.seats.read",
+                "projects.member.manage",
+                "tasks.project.manage",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "5fef17121ad7b5404a1795f48a884e5d96238de7301ec7c435b9e2fb1b5adf69",
+            "preset_hash": "f74422316177be4df5e6eec2754ed69e24b54dce748ec4e19d2118394b572633",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,

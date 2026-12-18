@@ -164,7 +164,7 @@ final readonly class MessengerAdmission
         );
 
         $versions = $proof['versions'];
-        $wireClaims = $path === '/api/v1/comms/channels' ? null : [
+        $wireClaims = [
             'account_id' => $scope->accountId, 'incarnation' => $scope->incarnation, 'company_id' => $scope->scopeId,
             'company_mode' => $scope->scopeMode->value, 'actor_id' => $scope->actorId,
             'active_role_id' => $scope->activeRoleId, 'active_role_slug' => $scope->activeRoleSlug,

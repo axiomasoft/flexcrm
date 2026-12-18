@@ -664,6 +664,7 @@
                         "org_invitations",
                         "org_settings",
                         "org_entitlement_cache",
+                        "files_directory_intents",
                         "mod_modules",
                         "mod_records",
                         "mod_lifecycle_log"
@@ -934,6 +935,7 @@
                         "v_ai_owner_routes",
                         "v_ai_run_delegations",
                         "ref_org_members",
+                        "directory_archive_fences",
                         "crm_entity_acl_entries",
                         "doc_templates",
                         "doc_template_versions",
@@ -952,6 +954,9 @@
                     "owner_role": "messenger_owner",
                     "migration_order": 80,
                     "rls_mode": "enable_and_force",
+                    "security_definer_routines": [
+                        "messenger.read_realtime_channel_version_v1(text, uuid, uuid, text, text, boolean)"
+                    ],
                     "package_table_counts": {
                         "chatom": 44
                     },
@@ -971,6 +976,7 @@
                         "chatom_ent_*",
                         "chatom_omni_*",
                         "msg_channel_scopes",
+                        "channel_scopes",
                         "msg_channel_company_grants",
                         "msg_member_watermarks",
                         "msg_thread_subscriptions",
@@ -1041,6 +1047,7 @@
                         "feed_poll_ballots",
                         "feed_poll_ephemeral_keys",
                         "feed_post_discussions",
+                        "project_group_scopes",
                         "activity_stream_entries"
                     ]
                 },

@@ -21,6 +21,7 @@ use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesDriveIndexC
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnforceAppSeat;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use FlexCrm\Modules\DocumentVault\Presentation\Streaming\FilesStreamingRoutes;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\FilesApiServiceProvider;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
@@ -34,6 +35,7 @@ final class DocumentVaultEndpointCatalog
 {
     public static function register(Router $router, Application $app): void
     {
+        FilesApiServiceProvider::registerOwnerRoutes($router);
         FilesStreamingRoutes::register($router);
         $router->get('api/v1/drives', FilesDriveIndexController::class)
             ->middleware([FilesHttpBoundary::class, RequireFilesScope::class]);

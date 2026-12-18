@@ -6,8 +6,9 @@ namespace FlexCrm\Modules\Projects\Tests\Integration;
 
 use Closure;
 use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JcsDigest;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\Operations\ManifestCompiler;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
@@ -48,6 +49,7 @@ use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\TestCase;
@@ -99,94 +101,42 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
 
         $ownerCtx = $this->makeContext(self::OWNER_ID, 'hq.delivery');
 
-        // 1. CreateProjectFromTemplateAction writes project (acl_epoch=1, provisioning_state='provisioning') + outbox intent in Tx1
-        $created = $createAction->execute(
-            new CreateProjectFromTemplateInput(
-                code: 'PRJ-ALPHA',
-                title: 'Alpha Platform Workspace',
-                kind: 'scrum',
-                visibility: 'private',
-                templateKey: 'scrum_team',
-            ),
-            $ownerCtx,
-        );
+        $create = new CreateProjectFromTemplateInput(code: 'PRJ-ALPHA', title: 'Alpha Platform Workspace');
+        $previous = getenv('FLEXCRM_PROJECT_CREATION');
+        try {
+            putenv('FLEXCRM_PROJECT_CREATION=off');
+            $this->assertNoLegacyMutation(fn () => $createAction->execute($create, $ownerCtx), 'projects.creation_disabled');
+            putenv('FLEXCRM_PROJECT_CREATION=on');
+            $this->assertNoLegacyMutation(fn () => $createAction->execute($create, $ownerCtx));
+        } finally {
+            putenv($previous === false ? 'FLEXCRM_PROJECT_CREATION' : 'FLEXCRM_PROJECT_CREATION='.$previous);
+        }
+        self::assertSame([], $state['outboxRows']);
 
+        $created = $this->seedProject($state['projects']);
         self::assertSame('provisioning', $created->provisioningState);
         self::assertSame(1, $created->aclEpoch);
-        self::assertCount(4, $created->principalGroupUrns);
+        self::assertCount(4, $created->principalGroupUrns());
         self::assertCount(1, $state['outboxRows']);
         self::assertSame('ensure_project_spaces', $state['outboxRows'][0]['event_type']);
 
-        // 2. ProjectOutboxWorker claims fenced outbox intent outside TX (S04/S06), calls Drive/Chat/Feed Wire, marks 'ready'
-        $provisionedCalls = [];
-        $provisioner = $this->createRecordingProvisioner($provisionedCalls);
-        $orchestrator = new ProjectProvisioningOrchestrator($provisioner, $state['projects']);
-        $worker = new ProjectOutboxWorker($orchestrator, $state['projects']);
+        // Legacy SDK calls without a canonical membership command cannot write even during provisioning.
+        $this->assertNoLegacyMutation(fn () => $manageMembers->execute(
+            new ManageProjectMembersInput($created->id, 'add', self::GUEST_ID, 'external_guest'), $ownerCtx));
+        $this->assertNoLegacyMutation(fn () => (new UpdateProjectAction($state['projects']))->execute(
+            new UpdateProjectInput($created->id, 1, title: 'Unsafe edit'), $ownerCtx));
+        $this->assertNoLegacyMutation(fn () => (new TransitionProjectStatusAction($state['projects']))->execute(
+            new TransitionProjectStatusInput($created->id, 'archived', 1), $ownerCtx));
+        self::assertNull($state['members']->findMember($created->id, self::GUEST_ID));
+        self::assertCount(1, $state['outboxRows']);
 
-        // Simulate a crashed prior lease that expired -> must move strictly to 'uncertain', NEVER 'pending' (S06)
-        $staleId = KernelUuidV7::generate();
-        $state['outboxRows'][] = [
-            'id' => $staleId,
-            'account_id' => self::ACCOUNT_ID,
-            'company_id' => self::COMPANY_ID,
-            'project_id' => $created->projectId,
-            'event_type' => 'ensure_project_spaces',
-            'operation_id' => KernelUuidV7::generate(),
-            'idempotency_key' => 'stale-lease-1',
-            'ordering_seq' => 1,
-            'payload_jcs' => '{}',
-            'state' => 'leased',
-            'attempts' => 1,
-            'lease_token' => KernelUuidV7::generate(),
-            'fencing_token' => 1,
-            'expired' => true,
-        ];
-
-        $batchStats = $worker->processBatch(
-            db: $state['outboxConnection'],
-            workerId: 'crm-projects-worker-1',
-            limit: 10,
-            leaseTtlSeconds: 30,
-            budget: WireDeadlineBudget::start(2000),
-        );
-
-        self::assertSame(1, $batchStats['expired_to_uncertain']);
-        self::assertSame(1, $batchStats['claimed']);
-        self::assertSame(1, $batchStats['published']);
-        self::assertCount(3, $provisionedCalls);
-
-        $readyProject = $state['projects']->findById($created->projectId);
-        self::assertNotNull($readyProject);
-        self::assertSame('ready', $readyProject->provisioningState);
-
-        // 3. ManageProjectMembersAction inside simulated Tx1 bumps acl_epoch -> 2 and defers Redis delta until commit
+        // Seed an existing legacy workspace for guest projections and department deltas.
+        $state['members']->upsertMember(new ProjectMember(KernelUuidV7::generate(), $created->id,
+            self::COMPANY_ID, self::GUEST_ID, 'external_guest'));
         $txOpen = true;
-        $memberOut = $manageMembers->execute(
-            new ManageProjectMembersInput(
-                projectId: $created->projectId,
-                mutation: 'add',
-                userId: self::GUEST_ID,
-                projectRole: 'external_guest',
-                guestScope: 'assigned_or_followed_only',
-            ),
-            $ownerCtx,
-        );
-        self::assertSame(2, $memberOut->aclEpoch);
-        self::assertSame('urn:flex:project:'.$created->projectId.':guest', $memberOut->principalUrn);
-        self::assertCount(0, $redisMessages, 'Redis acl:principal:sync must wait until TX commit.');
-
-        $txOpen = false;
-        foreach ($afterCommitQueue as $cb) {
-            $cb();
-        }
-        $afterCommitQueue = [];
-        self::assertCount(1, $redisMessages);
-        self::assertSame(AclEpochDeltaPublisher::REDIS_CHANNEL, $redisMessages[0]['channel']);
-
-        // 4. BindProjectDepartmentAction bumps acl_epoch -> 3 and emits ltree URN delta
         $deptOut = $bindDept->execute(
             new BindProjectDepartmentInput(
-                projectId: $created->projectId,
+                projectId: $created->id,
                 mutation: 'bind',
                 deptPath: 'hq.delivery',
                 includeSubdepartments: true,
@@ -194,15 +144,21 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             ),
             $ownerCtx,
         );
-        self::assertSame(3, $deptOut->aclEpoch);
+        self::assertSame(2, $deptOut->aclEpoch);
         self::assertSame('urn:flex:org:dept:hq.delivery', $deptOut->departmentUrn);
-        self::assertCount(2, $redisMessages);
+        self::assertCount(0, $redisMessages, 'Redis publication must wait until commit.');
+        $txOpen = false;
+        foreach ($afterCommitQueue as $cb) {
+            $cb();
+        }
+        self::assertCount(1, $redisMessages);
+        self::assertSame(AclEpochDeltaPublisher::REDIS_CHANNEL, $redisMessages[0]['channel']);
 
-        // 5. Link entities (1 hidden from guests, 1 exposed to guests) and verify GetProjectQuery + ProjectSpaceCardProjector
+        // Link entities (1 hidden from guests, 1 exposed to guests) and verify GetProjectQuery + ProjectSpaceCardProjector
         $hiddenId = '0194f3a0-9001-7000-8000-000000000001';
         $exposedId = '0194f3a0-9002-7000-8000-000000000002';
-        $ignored1 = $linkEntity->execute(new LinkEntityToProjectInput($created->projectId, 'sp.contract', $hiddenId, false), $ownerCtx);
-        $ignored2 = $linkEntity->execute(new LinkEntityToProjectInput($created->projectId, 'sp.milestone', $exposedId, true), $ownerCtx);
+        $ignored1 = $linkEntity->execute(new LinkEntityToProjectInput($created->id, 'sp.contract', $hiddenId, false), $ownerCtx);
+        $ignored2 = $linkEntity->execute(new LinkEntityToProjectInput($created->id, 'sp.milestone', $exposedId, true), $ownerCtx);
         unset($ignored1, $ignored2);
 
         $listOut = $listQuery->execute(new ListProjectsInput(), $ownerCtx);
@@ -210,7 +166,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
 
         $guestCtx = $this->makeContext(self::GUEST_ID, 'extranet.partner');
         // Fail-closed: unbound ProjectAssignedEntityReader returns [] -> guest sees 0 links
-        $unboundGuestCard = $getQuery->execute(new GetProjectInput($created->projectId), $guestCtx);
+        $unboundGuestCard = $getQuery->execute(new GetProjectInput($created->id), $guestCtx);
         self::assertSame('external_guest', $unboundGuestCard->effectiveProjectRole);
         self::assertCount(0, $unboundGuestCard->visibleEntityLinks);
 
@@ -233,26 +189,26 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             },
         );
         $guestCard = $serverScopedGetQuery->execute(
-            new GetProjectInput($created->projectId),
+            new GetProjectInput($created->id),
             $guestCtx,
         );
         self::assertSame('external_guest', $guestCard->effectiveProjectRole);
         self::assertCount(1, $guestCard->visibleEntityLinks);
         self::assertSame($exposedId, $guestCard->visibleEntityLinks[0]['entity_id']);
 
-        $projectEntity = $state['projects']->findById($created->projectId);
+        $projectEntity = $state['projects']->findById($created->id);
         self::assertNotNull($projectEntity);
         $projected = $projector->projectCard(
             project: $projectEntity,
             ctx: $ownerCtx,
-            directMember: $state['members']->findMember($created->projectId, self::OWNER_ID),
-            departmentBindings: $state['departments']->listByProject($created->projectId),
-            entityLinks: $state['links']->listByProject($created->projectId),
+            directMember: $state['members']->findMember($created->id, self::OWNER_ID),
+            departmentBindings: $state['departments']->listByProject($created->id),
+            entityLinks: $state['links']->listByProject($created->id),
         );
         self::assertNotNull($projected);
         self::assertCount(2, $projected['entity_links']);
 
-        // 6. Verify all 5 `projects_*` MCP tools compile cleanly in SdkManifestBridge
+        // Verify all 5 `projects_*` MCP tools compile cleanly in SdkManifestBridge
         if (function_exists('mb_convert_encoding') && class_exists(SdkManifestBridge::class)) {
             $bridge = new SdkManifestBridge();
             $specs = $bridge->bridgeManifests([new ProjectsModuleManifest()], 'crm');
@@ -318,31 +274,15 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
 
             $runtimeConn = $this->wrapPdo($runtimePdo);
             $pgRepo = new PgProjectRepository($runtimeConn);
-            $createAction = new CreateProjectFromTemplateAction($pgRepo);
-            $transitionAction = new TransitionProjectStatusAction($pgRepo);
-            $ctx = $this->makeContext(self::OWNER_ID, 'hq.legal');
-
-            $createdId = null;
+            $runtimePdo->beginTransaction();
             try {
-                $runtimePdo->beginTransaction();
                 $this->applyPgGucs($runtimePdo, self::ACCOUNT_ID, self::COMPANY_ID, self::OWNER_ID, 'hq.legal');
-                $out = $createAction->execute(
-                    new CreateProjectFromTemplateInput(code: 'PRJ-HOLD-PG', title: 'Legal Hold PG Check'),
-                    $ctx,
-                );
-                $createdId = $out->projectId;
-
-                // Transition active -> legal_hold succeeds (WITH CHECK allows new status = 'legal_hold')
-                $held = $transitionAction->execute(
-                    new TransitionProjectStatusInput($createdId, 'legal_hold', 1),
-                    $ctx,
-                );
-                self::assertSame('legal_hold', $held->status);
-                $runtimePdo->commit();
+                $createdId = $this->seedProject($pgRepo)->id;
+                $transition = $runtimePdo->prepare("UPDATE projects.projects SET status = 'legal_hold' WHERE id = ?::uuid");
+                $transition->execute([$createdId]);
+                self::assertSame(1, $transition->rowCount());
 
                 // Subsequent UPDATE and DELETE under crm_core_runtime MUST affect 0 rows due to RLS USING (... AND "status" <> 'legal_hold')
-                $runtimePdo->beginTransaction();
-                $this->applyPgGucs($runtimePdo, self::ACCOUNT_ID, self::COMPANY_ID, self::OWNER_ID, 'hq.legal');
                 $updStmt = $runtimePdo->prepare("UPDATE projects.projects SET title = 'Tampered' WHERE id = ?::uuid");
                 $updStmt->execute([$createdId]);
                 self::assertSame(0, $updStmt->rowCount(), 'PG 19 RLS FOR UPDATE USING must block updates on legal_hold projects.');
@@ -355,40 +295,22 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 if ($runtimePdo->inTransaction()) {
                     $runtimePdo->rollBack();
                 }
-                if ($createdId !== null) {
-                    $adminPdo->beginTransaction();
-                    $adminPdo->exec('SET LOCAL ROLE crm_core_owner');
-                    $cleanup = $adminPdo->prepare('DELETE FROM projects.projects WHERE id = ?::uuid');
-                    $cleanup->execute([$createdId]);
-                    $adminPdo->commit();
-                }
             }
         }
 
-        // 3. Deterministic RLS-enforcing repository + Action guard verification
         $state = $this->createRlsAndOutboxFixtureState();
-        $createAction = new CreateProjectFromTemplateAction($state['projects']);
-        $transitionAction = new TransitionProjectStatusAction($state['projects']);
-        $updateAction = new UpdateProjectAction($state['projects']);
-        $ctx = $this->makeContext(self::OWNER_ID, 'hq.legal');
-
-        $created = $createAction->execute(new CreateProjectFromTemplateInput(code: 'PRJ-LH', title: 'Statutory Hold'), $ctx);
-        $transitioned = $transitionAction->execute(new TransitionProjectStatusInput($created->projectId, 'legal_hold', 1), $ctx);
-        self::assertSame('legal_hold', $transitioned->status);
-
-        // UPDATE blocked under legal_hold
+        $created = $this->seedProject($state['projects'], 'legal_hold');
         try {
-            $ignored = $updateAction->execute(new UpdateProjectInput($created->projectId, 2, title: 'Illegal Edit'), $ctx);
-            unset($ignored);
-            self::fail('Expected UpdateProjectAction to fail when status = legal_hold.');
+            $created->assertMutable();
+            self::fail('Expected an immutable project.');
         } catch (DomainProblem $problem) {
             self::assertSame('projects.legal_hold_immutable', $problem->errorCode);
         }
 
         // Direct repository UPDATE and DELETE blocked by RLS `status <> 'legal_hold'` predicate
-        self::assertFalse(($state['deleteAttempt'])($created->projectId));
+        self::assertFalse(($state['deleteAttempt'])($created->id));
         try {
-            $heldEntity = $state['projects']->findById($created->projectId);
+            $heldEntity = $state['projects']->findById($created->id);
             self::assertNotNull($heldEntity);
             $state['projects']->updateWithOutbox($heldEntity, 2, self::ACCOUNT_ID, KernelUuidV7::generate(), 'idem-blocked', 'core.entity.updated.v1', []);
             self::fail('Expected RLS-enforcing repository update to reject legal_hold row.');
@@ -400,151 +322,35 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
     public function test_outbox_worker_skips_degraded_and_counters_when_fencing_token_lost(): void
     {
         $state = $this->createRlsAndOutboxFixtureState();
-        $createAction = new CreateProjectFromTemplateAction($state['projects']);
-        $ownerCtx = $this->makeContext(self::OWNER_ID, 'hq.delivery');
-        $created = $createAction->execute(new CreateProjectFromTemplateInput(code: 'PRJ-FENCE', title: 'Fencing Loss Check'), $ownerCtx);
-        $state['projects']->markProvisioningState($created->projectId, 'ready');
+        $created = $this->seedProject($state['projects']);
+        $event = (object) $state['outboxRows'][0];
+        $event->attempts = 1;
+        $event->lease_token = KernelUuidV7::generate();
+        $event->fencing_token = 1;
+        $event->state = 'leased';
+        $event->payload_digest = JcsDigest::ofCanonical((new JcsCanonicalizer())->canonicalize($event->payload_jcs, true))->value;
 
-        $eventId = (string) $state['outboxRows'][0]['id'];
-        $staleLeaseToken = KernelUuidV7::generate();
-
-        $failingProvisioner = new class implements ProjectWorkspaceProvisioner {
-            public function ensureEntityDrive(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $seedFolders = [], array $principalGroupUrns = [], ?string $traceparent = null): array
-            {
-                throw new DomainProblem(\FlexChassis\Kernel\Problem\ProblemCategory::Unavailable, 'projects.non_retryable_fail', 'Fatal error', retryable: false);
-            }
-
-            public function ensureProjectSpace(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $memberUserIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
-            {
-                return ['space_id' => $project->chatSpaceId, 'created' => false];
-            }
-
-            public function ensureProjectFeedGroup(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $initialMemberIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
-            {
-                return ['group_id' => $project->feedGroupId, 'created' => false];
-            }
-        };
-
-        $fencedOutConn = new class($created->projectId, $eventId, $staleLeaseToken, self::ACCOUNT_ID, self::COMPANY_ID) implements ConnectionInterface {
-            public function __construct(
-                private readonly string $projectId,
-                private readonly string $eventId,
-                private readonly string $leaseToken,
-                private readonly string $accountId,
-                private readonly string $companyId,
-            ) {}
-
-            public function table($table, $as = null)
-            {
-                throw new \RuntimeException('Unused');
-            }
-
-            public function raw($value)
-            {
-                return $value;
-            }
-
-            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
-            {
-                return null;
-            }
-
-            public function scalar($query, $bindings = [], $useReadPdo = true): mixed
-            {
-                return null;
-            }
-
-            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
-            {
-                if (str_contains((string) $query, 'FOR UPDATE SKIP LOCKED')) {
-                    return [[
-                        'id' => $this->eventId,
-                        'account_id' => $this->accountId,
-                        'company_id' => $this->companyId,
-                        'project_id' => $this->projectId,
-                        'event_type' => 'ensure_project_spaces',
-                        'operation_id' => KernelUuidV7::generate(),
-                        'idempotency_key' => 'fence-loss',
-                        'ordering_seq' => 1,
-                        'payload_jcs' => '{}',
-                        'state' => 'leased',
-                        'attempts' => 1,
-                        'lease_token' => $this->leaseToken,
-                        'fencing_token' => 1,
-                        'traceparent' => null,
-                    ]];
-                }
-
-                return [];
-            }
-
-            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
-            {
-                yield from [];
-            }
-
-            public function insert($query, $bindings = []): bool
-            {
-                return true;
-            }
-
-            public function update($query, $bindings = []): int
-            {
-                return 0;
-            }
-
-            public function delete($query, $bindings = []): int
-            {
-                return 0;
-            }
-
-            public function statement($query, $bindings = []): bool
-            {
-                return true;
-            }
-
-            public function affectingStatement($query, $bindings = []): int
-            {
-                // Simulate 0 rows affected on CAS settlement because another worker superseded the fencing_token
-                return 0;
-            }
-
-            public function unprepared($query): bool
-            {
-                return true;
-            }
-
-            public function prepareBindings(array $bindings): array
-            {
-                return $bindings;
-            }
-
-            public function transaction(Closure $callback, $attempts = 1): mixed
-            {
-                return $callback($this);
-            }
-
-            public function beginTransaction(): void {}
-
-            public function commit(): void {}
-
-            public function rollBack($toLevel = null): void {}
-
-            public function transactionLevel(): int
-            {
-                return 0;
-            }
-
-            public function pretend(Closure $callback): array
-            {
-                return [];
-            }
-
-            public function getDatabaseName(): string
-            {
-                return 'acc_test';
-            }
-        };
+        $failingProvisioner = $this->createMock(ProjectWorkspaceProvisioner::class);
+        $failingProvisioner->expects(self::once())->method('ensureEntityDrive')
+            ->willReturnCallback(static function () use ($state, $created): never {
+                // A concurrent generation already published ready. This worker subsequently loses its response.
+                $state['projects']->markProvisioningState($created->id, 'ready');
+                throw new \RuntimeException('Late response from a superseded generation.');
+            });
+        $claim = $this->createMock(Builder::class);
+        $claim->expects(self::once())->method('where')->with([
+            'id' => $event->id, 'company_id' => $event->company_id, 'account_id' => $event->account_id,
+            'project_id' => $created->id, 'operation_id' => $event->operation_id, 'payload_digest' => $event->payload_digest,
+            'state' => 'leased', 'lease_token' => $event->lease_token, 'fencing_token' => 1,
+        ])->willReturnSelf();
+        $claim->expects(self::once())->method('whereRaw')->with('lease_expires_at > clock_timestamp()')->willReturnSelf();
+        $claim->expects(self::once())->method('update')->willReturn(0);
+        $fencedOutConn = $this->createMock(ConnectionInterface::class);
+        $fencedOutConn->method('transactionLevel')->willReturn(0);
+        $fencedOutConn->method('transaction')->willReturnCallback(fn (Closure $work) => $work($fencedOutConn));
+        $fencedOutConn->method('affectingStatement')->willReturn(0);
+        $fencedOutConn->expects(self::once())->method('select')->with(self::stringContains('FOR UPDATE SKIP LOCKED'))->willReturn([$event]);
+        $fencedOutConn->expects(self::once())->method('table')->with('projects.outbox_events')->willReturn($claim);
 
         $worker = new ProjectOutboxWorker(
             new ProjectProvisioningOrchestrator($failingProvisioner, $state['projects']),
@@ -557,7 +363,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
         self::assertSame(0, $report['retried']);
         self::assertSame(0, $report['uncertain']);
 
-        $projectAfter = $state['projects']->findById($created->projectId);
+        $projectAfter = $state['projects']->findById($created->id);
         self::assertNotNull($projectAfter);
         self::assertSame('ready', $projectAfter->provisioningState, 'Stale worker losing its fence MUST NOT overwrite ready state with degraded.');
     }
@@ -582,38 +388,30 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
         );
     }
 
-    /**
-     * @param list<string> $provisionedCalls
-     */
-    private function createRecordingProvisioner(array &$provisionedCalls): ProjectWorkspaceProvisioner
+    private function assertNoLegacyMutation(Closure $execute, string $code = 'projects.canonical_command_required'): void
     {
-        return new class($provisionedCalls) implements ProjectWorkspaceProvisioner {
-            /**
-             * @param list<string> $callsRef
-             */
-            public function __construct(private array &$callsRef) {}
+        try {
+            $ignored = $execute();
+            unset($ignored);
+            self::fail('Legacy command must reject the mutation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame($code, $problem->errorCode);
+        }
+    }
 
-            public function ensureEntityDrive(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $seedFolders = [], array $principalGroupUrns = [], ?string $traceparent = null): array
-            {
-                $this->callsRef[] = 'drive:'.$project->driveId;
+    private function seedProject(ProjectRepository $projects, string $status = 'active'): Project
+    {
+        $id = KernelUuidV7::generate();
+        $project = new Project($id, self::COMPANY_ID, 'PRJ-ALPHA', 'Alpha Platform Workspace', 'scrum', 'private',
+            $status, KernelUuidV7::generate(), KernelUuidV7::generate(), KernelUuidV7::generate(), 'provisioning',
+            1, 1, self::OWNER_ID);
+        $owner = new ProjectMember(KernelUuidV7::generate(), $id, self::COMPANY_ID, self::OWNER_ID, 'project_owner', 'project_wide');
 
-                return ['drive_id' => $project->driveId, 'root_node_id' => $project->driveId];
-            }
-
-            public function ensureProjectSpace(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $memberUserIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
-            {
-                $this->callsRef[] = 'chat:'.$project->chatSpaceId;
-
-                return ['space_id' => $project->chatSpaceId, 'created' => true];
-            }
-
-            public function ensureProjectFeedGroup(Project $project, string $accountId, string $actorUserId, string $operationId, string $idempotencyKey, int $remainingBudgetMs, array $initialMemberIds = [], array $principalGroupUrns = [], ?string $traceparent = null): array
-            {
-                $this->callsRef[] = 'feed:'.$project->feedGroupId;
-
-                return ['group_id' => $project->feedGroupId, 'created' => true];
-            }
-        };
+        return $projects->createWithOutbox($project, $owner, self::ACCOUNT_ID, KernelUuidV7::generate(), 'seed-'.$id, [
+            'project_id' => $id, 'version' => 1, 'acl_epoch' => 1, 'status' => $status, 'actor_id' => self::OWNER_ID,
+            'member_user_ids' => [self::OWNER_ID], 'member_grants' => [self::OWNER_ID => $owner->id],
+            'children' => ['files' => KernelUuidV7::generate(), 'messenger' => KernelUuidV7::generate(), 'feed' => KernelUuidV7::generate()],
+        ]);
     }
 
     /**
@@ -623,7 +421,6 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
      *     departments: ProjectDepartmentBindingRepository,
      *     links: ProjectEntityLinkRepository,
      *     outboxRows: list<array<string, mixed>>,
-     *     outboxConnection: ConnectionInterface,
      *     deleteAttempt: Closure(string): bool
      * }
      */
@@ -917,178 +714,6 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             }
         };
 
-        $outboxConn = new class($outboxRows) implements ConnectionInterface {
-            private int $txDepth = 0;
-
-            /** @param list<array<string, mixed>> $rows */
-            public function __construct(private array &$rows) {}
-
-            public function table($table, $as = null)
-            {
-                throw new \RuntimeException('Unused');
-            }
-
-            public function raw($value)
-            {
-                return $value;
-            }
-
-            public function selectOne($query, $bindings = [], $useReadPdo = true): mixed
-            {
-                return null;
-            }
-
-            public function scalar($query, $bindings = [], $useReadPdo = true): mixed
-            {
-                return null;
-            }
-
-            public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array
-            {
-                if (str_contains((string) $query, 'FOR UPDATE SKIP LOCKED')) {
-                    [$limit, $workerId, $leaseToken] = $bindings;
-                    $claimed = [];
-                    foreach ($this->rows as &$row) {
-                        if (count($claimed) >= (int) $limit) {
-                            break;
-                        }
-                        if ($row['state'] === 'pending') {
-                            $row['state'] = 'leased';
-                            $row['attempts'] = ((int) $row['attempts']) + 1;
-                            $row['worker_id'] = (string) $workerId;
-                            $row['lease_token'] = (string) $leaseToken;
-                            $row['fencing_token'] = ((int) $row['fencing_token']) + 1;
-                            $claimed[] = (object) $row;
-                        }
-                    }
-
-                    return $claimed;
-                }
-
-                return [];
-            }
-
-            public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): Generator
-            {
-                yield from [];
-            }
-
-            public function insert($query, $bindings = []): bool
-            {
-                return true;
-            }
-
-            public function update($query, $bindings = []): int
-            {
-                return 0;
-            }
-
-            public function delete($query, $bindings = []): int
-            {
-                return 0;
-            }
-
-            public function statement($query, $bindings = []): bool
-            {
-                return true;
-            }
-
-            public function affectingStatement($query, $bindings = []): int
-            {
-                $sql = (string) $query;
-                if (str_contains($sql, "SET state = 'uncertain'") && str_contains($sql, 'lease_expires_at')) {
-                    $moved = 0;
-                    foreach ($this->rows as &$row) {
-                        if ($row['state'] === 'leased' && ($row['expired'] ?? false) === true) {
-                            $row['state'] = 'uncertain';
-                            ++$moved;
-                        }
-                    }
-
-                    return $moved;
-                }
-
-                if (str_contains($sql, "SET state = 'published'")) {
-                    [$eventId, $leaseToken, $fencingToken] = $bindings;
-                    foreach ($this->rows as &$row) {
-                        if ($row['id'] === $eventId && $row['state'] === 'leased' && $row['lease_token'] === $leaseToken && (int) $row['fencing_token'] === (int) $fencingToken) {
-                            $row['state'] = 'published';
-                            $row['lease_token'] = null;
-
-                            return 1;
-                        }
-                    }
-
-                    return 0;
-                }
-
-                if (str_contains($sql, 'SET state = ?')) {
-                    [$nextState, , , $errorCode, $errorDetail, $eventId, $leaseToken, $fencingToken] = $bindings;
-                    foreach ($this->rows as &$row) {
-                        if ($row['id'] === $eventId && $row['state'] === 'leased' && $row['lease_token'] === $leaseToken && (int) $row['fencing_token'] === (int) $fencingToken) {
-                            $row['state'] = (string) $nextState;
-                            $row['last_error_code'] = (string) $errorCode;
-                            $row['last_error_detail'] = (string) $errorDetail;
-
-                            return 1;
-                        }
-                    }
-                }
-
-                return 0;
-            }
-
-            public function unprepared($query): bool
-            {
-                return true;
-            }
-
-            public function prepareBindings(array $bindings): array
-            {
-                return $bindings;
-            }
-
-            public function transaction(Closure $callback, $attempts = 1): mixed
-            {
-                ++$this->txDepth;
-                try {
-                    return $callback($this);
-                } finally {
-                    $this->txDepth = max(0, $this->txDepth - 1);
-                }
-            }
-
-            public function beginTransaction(): void
-            {
-                ++$this->txDepth;
-            }
-
-            public function commit(): void
-            {
-                $this->txDepth = max(0, $this->txDepth - 1);
-            }
-
-            public function rollBack($toLevel = null): void
-            {
-                $this->txDepth = 0;
-            }
-
-            public function transactionLevel(): int
-            {
-                return $this->txDepth;
-            }
-
-            public function pretend(Closure $callback): array
-            {
-                return [];
-            }
-
-            public function getDatabaseName(): string
-            {
-                return 'acc_test';
-            }
-        };
-
         $deleteAttempt = static function (string $projectId) use (&$projectsMap): bool {
             $current = $projectsMap[$projectId] ?? null;
             // Enforces PG 19 RLS FOR DELETE USING ("status" <> 'legal_hold')
@@ -1106,7 +731,6 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             'departments' => $deptsRepo,
             'links' => $linksRepo,
             'outboxRows' => &$outboxRows,
-            'outboxConnection' => $outboxConn,
             'deleteAttempt' => $deleteAttempt,
         ];
     }

@@ -8,7 +8,7 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Application\Dtos\CreatedProjectOutput;
 use FlexCrm\Modules\Projects\Application\Dtos\CreateProjectInput;
-use FlexCrm\Modules\Tasks\Contracts\ProjectRecords;
+
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\HttpMethod;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
@@ -23,7 +23,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'tasks.processes.enabled')]
 final readonly class CreateProjectAction
 {
-    public function __construct(private ProjectRecords $projects) {}
+    public function __construct(private ProjectWorkspaceAction $projects) {}
 
     #[\NoDiscard]
     public function execute(CreateProjectInput $in, OperationContext $ctx): CreatedProjectOutput
@@ -33,7 +33,7 @@ final readonly class CreateProjectAction
         }
         $fields = self::mapFields($in);
 
-        return new CreatedProjectOutput($this->projects->createProject($fields));
+        return $this->projects->create($ctx, $in, $fields);
     }
 
     /** @return array<string, mixed> */

@@ -40,22 +40,28 @@ final readonly class ChatomGateway implements ChatGateway
         );
     }
 
-    public function createChannel(string $actorId, string $kind, string $title): string
+    /** @param list<string> $members */
+    public function createChannel(string $actorId, string $kind, string $title, array $members = [], ?string $projectId = null): string
     {
         return $this->vendorMutation(
-            fn (): string => $this->channels->create(new CreateChannel($kind, $this->actor($actorId), title: $title))->id->value,
+            fn (): string => $this->channels->create(new CreateChannel(
+                $kind, $this->actor($actorId), title: $title, members: array_map($this->actor(...), $members),
+                extraData: $projectId === null ? [] : ['project_id' => $projectId],
+            ))->id->value,
         );
     }
 
-    public function messages(string $actorId, string $channelId, ?string $cursor): array
+    public function messages(string $actorId, string $channelId, ?string $cursor, ?string $projectId = null): array
     {
+        $this->assertBinding($actorId, $channelId, $projectId);
         $page = $this->messagesApi->history(new MessageHistory(ChannelId::from($channelId), cursor: $cursor));
 
         return ['items' => array_map($this->project(...), $page->items), 'next_cursor' => $page->nextCursor];
     }
 
-    public function send(string $actorId, string $channelId, string $body, string $clientMessageId, ?string $replyTo = null): array
+    public function send(string $actorId, string $channelId, string $body, string $clientMessageId, ?string $replyTo = null, ?string $projectId = null): array
     {
+        $this->assertBinding($actorId, $channelId, $projectId);
         if ($replyTo !== null) {
             $target = $this->database?->connection('pgsql')->table('messenger.chatom_msg_messages')
                 ->where('id', $replyTo)->where('channel_id', $channelId)->whereNull('deleted_at')
@@ -70,11 +76,15 @@ final readonly class ChatomGateway implements ChatGateway
 
     public function react(string $actorId, string $messageId, string $emoji): void
     {
+        $channel = $this->database?->connection('pgsql')->table('messenger.chatom_msg_messages')
+            ->where('id', $messageId)->value('channel_id');
+        $this->assertBinding($actorId, $channel, null);
         $this->vendorMutation(fn () => $this->reactions->add(new AddReaction(MessageId::from($messageId), $this->actor($actorId), $emoji)), message: true);
     }
 
     public function createPoll(string $actorId, string $channelId, string $question, array $options, string $clientMessageId): array
     {
+        $this->assertBinding($actorId, $channelId, null);
         $choices = [];
         foreach ($options as $index => $label) {
             $choices[] = ['id' => (string) ($index + 1), 'label' => $label];
@@ -102,6 +112,7 @@ final readonly class ChatomGateway implements ChatGateway
         string $clientMessageId,
         ?string $runId = null,
     ): array {
+        $this->assertBinding($actorId, $channelId, null);
         $extraData = ['blocks' => $blocks];
         if ($runId !== null && $runId !== '') {
             $extraData['run_id'] = $runId;
@@ -117,6 +128,22 @@ final readonly class ChatomGateway implements ChatGateway
         $sent = $this->vendorMutation($send, message: true);
 
         return $this->project($sent->message) + ['blocks' => $blocks];
+    }
+
+    /** Legacy SDK callers have no project proof and must never reach project history or mutations. */
+    private function assertBinding(string $actorId, ?string $channelId, ?string $projectId): void
+    {
+        $db = $this->database?->connection('pgsql');
+        if (!$channelId || !$db || !$db->transactionLevel()
+            || !$db->table('messenger.channel_scopes as scope')
+                ->join('messenger.chatom_msg_channels as channel', 'channel.id', '=', 'scope.chatom_channel_id')
+                ->join('messenger.chatom_msg_members as member', 'member.channel_id', '=', 'channel.id')
+                ->where(['scope.chatom_channel_id' => $channelId, 'scope.project_id' => $projectId,
+                    'member.actor_id' => $actorId, 'member.actor_type' => 'user'])
+                ->whereRaw("channel.extra_data->>'project_id' IS NOT DISTINCT FROM scope.project_id::text")
+                ->whereNull('channel.deleted_at')->whereNull('member.left_at')->exists()) {
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.');
+        }
     }
 
     private function sendDocument(string $actorId, string $channelId, MessageDocument $document, string $clientMessageId, ?string $replyTo = null): array

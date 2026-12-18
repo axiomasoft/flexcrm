@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 
+use FlexCrm\Modules\DocumentVault\Infrastructure\Consumers\InitialFilesDirectoryConsumer;
+
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\AccessibleNodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\AclCommitFence;
@@ -25,6 +27,7 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\PublishVaulterAclFence;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\PurgeDriveQueue;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\Handler;
@@ -43,6 +46,7 @@ final class DocumentAclAndHoldServiceProvider extends ServiceProvider
         $this->app->bind(AclCommitFence::class, RedisAclCommitFence::class);
         $this->app->bind(EntityAclProjectionRepository::class, PgEntityAclProjectionRepository::class);
         $this->app->bind(OrgProjectionRepository::class, PgOrgProjectionRepository::class);
+        $this->app->bind(InitialFilesDirectoryConsumer::class);
         $this->app->bind(StorageGaugeRepository::class, PgStorageGaugeRepository::class);
         $this->app->bind(LegalHoldRepository::class, PgLegalHoldRepository::class);
     }
@@ -53,6 +57,13 @@ final class DocumentAclAndHoldServiceProvider extends ServiceProvider
         PurgeDriveQueue::register($this->app);
         $this->callAfterResolving(ExceptionHandler::class, self::registerLegalHoldRenderer(...));
         $this->app->make('events')->listen(EffectivePermissionsChanged::class, PublishVaulterAclFence::class);
+        if (config('database.connections.pgsql.username') === 'office_files_worker') {
+            $register = fn (Schedule $schedule) => \App\Console\Kernel::registerInitialDirectorySchedule($schedule, $this->app);
+            $this->app->afterResolving(Schedule::class, $register);
+            if ($this->app->resolved(Schedule::class)) {
+                $register($this->app->make(Schedule::class));
+            }
+        }
         if (in_array(config('database.connections.pgsql.username'), ['office_files_migrator', 'office_files_maintenance'], true)) {
             return;
         }

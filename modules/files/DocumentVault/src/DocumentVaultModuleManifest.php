@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault;
 
+use FlexCrm\Modules\DocumentVault\Infrastructure\Consumers\InitialFilesDirectoryConsumer;
+use FlexCrm\Sdk\Events\ConsumerRegistration;
+
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CopyNodeToEntityDriveAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateFolderAction;
@@ -80,7 +83,7 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest
 
     public function eventConsumers(): array
     {
-        return [];
+        return [new ConsumerRegistration(InitialFilesDirectoryConsumer::NAME, InitialFilesDirectoryConsumer::EVENT, InitialFilesDirectoryConsumer::class, 20)];
     }
 
     public function serviceProviderClass(): ?string

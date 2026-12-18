@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Application\Services;
 
 use Closure;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
@@ -18,7 +19,7 @@ use FlexCrm\Modules\Projects\Domain\Entities\Project;
  * 3. `feed.groups.ensure_project_group`
  *
  * Requires caller remaining deadline budget `>= 201ms` (`WireDeadlineBudget::CALLER_MIN_MS`)
- * without `clamp(30, 150)`. Transitions `provisioning_state` to `'ready'` upon 3/3 success.
+ * and returns receipts to the worker. Only the leased TX2 may mark the project ready.
  */
 final readonly class ProjectProvisioningOrchestrator
 {
@@ -39,6 +40,8 @@ final readonly class ProjectProvisioningOrchestrator
         private ProjectWorkspaceProvisioner $provisioner,
         private ProjectRepository $projects,
         private ?Closure $nowNs = null,
+        /** @var (Closure(object): ProjectWorkspaceProvisioner)|null */
+        private ?Closure $forLease = null,
     ) {}
 
     /**
@@ -46,7 +49,6 @@ final readonly class ProjectProvisioningOrchestrator
      * @param list<string> $seedFolders
      * @return array{
      *     project_id: string,
-     *     provisioning_state: string,
      *     drive: array{drive_id: string, root_node_id: string},
      *     chat: array{space_id: string, created: bool},
      *     feed: array{group_id: string, created: bool}
@@ -63,7 +65,10 @@ final readonly class ProjectProvisioningOrchestrator
         array $memberUserIds = [],
         array $seedFolders = self::DEFAULT_DRIVE_SEED_FOLDERS,
         ?string $traceparent = null,
+        array $children = [],
+        ?object $lease = null,
     ): array {
+        $provisioner = $lease !== null && $this->forLease !== null ? ($this->forLease)($lease) : $this->provisioner;
         $clock = $this->nowNs ?? static fn (): int => (int) hrtime(true);
         $deadlineNs = $clock() + max(0, $remainingBudgetMs) * 1_000_000;
 
@@ -73,55 +78,79 @@ final readonly class ProjectProvisioningOrchestrator
         $members = $memberUserIds !== [] ? $memberUserIds : [$project->ownerUserId];
         $folders = $seedFolders !== [] ? $seedFolders : self::DEFAULT_DRIVE_SEED_FOLDERS;
 
-        $driveResult = $this->provisioner->ensureEntityDrive(
+        $driveResult = $provisioner->ensureEntityDrive(
             project: $project,
             accountId: $accountId,
             actorUserId: $actorUserId,
-            operationId: $operationId,
-            idempotencyKey: $idempotencyKey.':drive',
+            operationId: $children['files'] ?? $operationId,
+            idempotencyKey: $children['files'] ?? $idempotencyKey.':drive',
             remainingBudgetMs: $driveBudgetMs,
             seedFolders: $folders,
             principalGroupUrns: $principalUrns,
             traceparent: $traceparent,
         );
 
+        if (!self::uuid($driveResult['drive_id'] ?? null) || !self::uuid($driveResult['root_node_id'] ?? null)
+            || $driveResult['drive_id'] === $driveResult['root_node_id']
+            || in_array($project->id, [$driveResult['drive_id'], $driveResult['root_node_id']], true)) {
+            throw self::incomplete('files');
+        }
+
         $chatBudgetMs = $this->requireRemainingBudgetMs($project->id, $deadlineNs, $clock);
 
-        $chatResult = $this->provisioner->ensureProjectSpace(
+        $chatResult = $provisioner->ensureProjectSpace(
             project: $project,
             accountId: $accountId,
             actorUserId: $actorUserId,
-            operationId: $operationId,
-            idempotencyKey: $idempotencyKey.':chat',
+            operationId: $children['messenger'] ?? $operationId,
+            idempotencyKey: $children['messenger'] ?? $idempotencyKey.':chat',
             remainingBudgetMs: $chatBudgetMs,
             memberUserIds: $members,
             principalGroupUrns: $principalUrns,
             traceparent: $traceparent,
         );
 
+        if (!UuidV7::isValid($chatResult['space_id'] ?? '') || !is_bool($chatResult['created'] ?? null)
+            || $chatResult['space_id'] === $project->id) {
+            throw self::incomplete('messenger');
+        }
+
         $feedBudgetMs = $this->requireRemainingBudgetMs($project->id, $deadlineNs, $clock);
 
-        $feedResult = $this->provisioner->ensureProjectFeedGroup(
+        $feedResult = $provisioner->ensureProjectFeedGroup(
             project: $project,
             accountId: $accountId,
             actorUserId: $actorUserId,
-            operationId: $operationId,
-            idempotencyKey: $idempotencyKey.':feed',
+            operationId: $children['feed'] ?? $operationId,
+            idempotencyKey: $children['feed'] ?? $idempotencyKey.':feed',
             remainingBudgetMs: $feedBudgetMs,
             initialMemberIds: $members,
             principalGroupUrns: $principalUrns,
             traceparent: $traceparent,
         );
 
-        $this->projects->markProvisioningState($project->id, 'ready');
+        if (!UuidV7::isValid($feedResult['group_id'] ?? '') || !is_bool($feedResult['created'] ?? null)
+            || in_array($feedResult['group_id'], [$project->id, $chatResult['space_id']], true)) {
+            throw self::incomplete('feed');
+        }
 
         return [
             'project_id' => $project->id,
-            'provisioning_state' => 'ready',
             'drive' => $driveResult,
             'chat' => $chatResult,
             'feed' => $feedResult,
         ];
+    }
+
+    private static function uuid(mixed $id): bool
+    {
+        return is_string($id) && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[457][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $id) === 1;
+    }
+
+    public static function incomplete(string $cell): DomainProblem
+    {
+        return new DomainProblem(ProblemCategory::Unavailable, 'projects.receipt_incomplete', 'The resource receipt is incomplete.',
+            context: ['outcome' => 'unknown', 'cell' => $cell], retryable: true);
     }
 
     /**

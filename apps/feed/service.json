@@ -153,12 +153,16 @@
   ],
   "wire_prefixes": [
     "/internal/v1/audit/append-record",
-    "/internal/v1/erasure/erase-subject-data"
+    "/internal/v1/erasure/erase-subject-data",
+    "/internal/v1/feed/groups/ensure-project-group",
+    "/internal/v1/feed/projects/fence"
   ],
   "provides": {
     "http": [
       "feed.audit.append_record",
-      "feed.erasure.erase_subject_data"
+      "feed.erasure.erase_subject_data",
+      "feed.groups.ensure_project_group",
+      "feed.projects.fence"
     ],
     "events": [
       "soc.post.published",
@@ -203,7 +207,8 @@
       "ai.proxyma.deliver_webhook",
       "messenger.erasure.purge_subject",
       "messenger.erasure.get_status",
-      "messenger.notifications.dispatch_batch"
+      "messenger.notifications.dispatch_batch",
+      "projects.workspace.read_write_scope"
     ],
     "events": [
       "org.user.deactivated",

@@ -2249,6 +2249,101 @@
       "depends_on": [
         "crm:2026_12_18_001060_verify_messenger_admission_v1"
       ]
+    },
+    {
+      "seq": 112,
+      "wave": 6,
+      "migration_id": "messenger:2026_12_18_001022_bind_project_channel",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_12_18_001022_bind_project_channel.php",
+      "checksum_sha256": "47112e95b39a94528f4911318934f01db8ad5abe3c640432290172ec2b1e01cc",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": false,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 300000,
+      "depends_on": [
+        "crm:2026_12_18_001061_verify_feed_surface_read_v1"
+      ]
+    },
+    {
+      "seq": 113,
+      "wave": 6,
+      "migration_id": "feed:2026_12_18_001023_bind_project_feed_group",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_12_18_001023_bind_project_feed_group.php",
+      "checksum_sha256": "6f064ac77a47c0d7fef0d203ecd916af0f2551487f8d3142e37d14f1b8ab1bd5",
+      "target_schemas": [
+        "feed"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_12_18_001022_bind_project_channel"
+      ]
+    },
+    {
+      "seq": 114,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001098_create_files_directory_intents",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001098_create_files_directory_intents.php",
+      "checksum_sha256": "d8fbec870f6b47a890640aafcfc63f5e50a9698196372e10e68085f70571427e",
+      "target_schemas": [
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_18_001023_bind_project_feed_group"
+      ]
+    },
+    {
+      "seq": 115,
+      "wave": 6,
+      "migration_id": "messenger:2026_12_18_001099_restrict_realtime_version_lookup",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_12_18_001099_restrict_realtime_version_lookup.php",
+      "checksum_sha256": "c924bd10c677641e65e89234b8545b95fa25c1200bca317d541b464d1cb24b2a",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001098_create_files_directory_intents"
+      ]
+    },
+    {
+      "seq": 116,
+      "wave": 6,
+      "migration_id": "files:2026_12_18_001100_fence_initial_directory_projection",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_18_001100_fence_initial_directory_projection.php",
+      "checksum_sha256": "7e65d1341115585ce3f338fbc197a2794957f6b5d4ee98b652ff38566bdffa70",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_12_18_001099_restrict_realtime_version_lookup"
+      ]
     }
   ]
 }

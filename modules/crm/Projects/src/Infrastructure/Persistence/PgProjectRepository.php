@@ -118,7 +118,9 @@ final readonly class PgProjectRepository implements ProjectRepository
                 operationId: $operationId,
                 idempotencyKey: $idempotencyKey,
                 orderingSeq: 1,
-                payload: $outboxPayload,
+                payload: $outboxPayload + ['children' => [
+                    'files' => UuidV7::generate(), 'messenger' => UuidV7::generate(), 'feed' => UuidV7::generate(),
+                ]],
                 traceparent: $traceparent,
             );
 
@@ -229,6 +231,11 @@ final readonly class PgProjectRepository implements ProjectRepository
                      updated_at = pg_catalog.clock_timestamp()
                  WHERE id = ?::uuid
                    AND version = ?
+                   AND NOT EXISTS (
+                       SELECT 1 FROM projects.outbox_events AS e
+                        WHERE e.company_id = projects.projects.company_id AND e.project_id = projects.projects.id
+                          AND e.event_type IN (\'ensure_project_spaces\', \'project_write_fence\')
+                   )
                  RETURNING *',
                 [
                     $updated->title,
@@ -303,6 +310,11 @@ final readonly class PgProjectRepository implements ProjectRepository
                      version = version + 1,
                      updated_at = pg_catalog.clock_timestamp()
                  WHERE id = ?::uuid
+                   AND NOT EXISTS (
+                       SELECT 1 FROM projects.outbox_events AS e
+                        WHERE e.company_id = projects.projects.company_id AND e.project_id = projects.projects.id
+                          AND e.event_type IN (\'ensure_project_spaces\', \'project_write_fence\')
+                   )
                  RETURNING *',
                 [$projectId],
                 false,
@@ -347,6 +359,9 @@ final readonly class PgProjectRepository implements ProjectRepository
 
     public function markProvisioningState(string $projectId, string $provisioningState): void
     {
+        if ($provisioningState === 'ready') {
+            throw new DomainProblem(ProblemCategory::Conflict, 'projects.lease_required', 'Ready requires a fenced receipt.');
+        }
         $affected = $this->connection()->affectingStatement(
             'UPDATE projects.projects
              SET provisioning_state = ?,
@@ -368,7 +383,7 @@ final readonly class PgProjectRepository implements ProjectRepository
     /**
      * @param array<string, mixed> $payload
      */
-    private function insertOutboxRow(
+    public function insertOutboxRow(
         ConnectionInterface $tx,
         string $accountId,
         string $companyId,
@@ -388,12 +403,12 @@ final readonly class PgProjectRepository implements ProjectRepository
             'INSERT INTO projects.outbox_events (
                 id, account_id, company_id, project_id, event_type,
                 operation_id, idempotency_key, ordering_seq,
-                payload_jcs, payload_digest, state, traceparent
+                payload_jcs, payload_digest, state, published_at, traceparent
             ) VALUES (
                 ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?,
                 ?::uuid, ?, ?,
-                ?::jsonb, ?, \'pending\', ?
-            ) ON CONFLICT (company_id, idempotency_key) DO NOTHING',
+                ?::jsonb, ?, ?, CASE WHEN ? THEN clock_timestamp() ELSE NULL END, ?
+            )',
             [
                 UuidV7::generate(),
                 $accountId,
@@ -405,6 +420,9 @@ final readonly class PgProjectRepository implements ProjectRepository
                 max(1, $orderingSeq),
                 $canonical,
                 $digest,
+                // A manual retry is complete when TX1 reschedules the original durable operation.
+                $eventType === 'projects.provisioning.retry' ? 'published' : 'pending',
+                $eventType === 'projects.provisioning.retry',
                 $traceparent,
             ],
         );

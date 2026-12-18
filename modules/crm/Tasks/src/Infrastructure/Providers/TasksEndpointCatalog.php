@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
+use FlexChassis\Kernel\Identifiers\UuidV7 as OperationId;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Tasks\Application\Actions\AcceptTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskChecklistItemAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskCoassigneeAction;
@@ -200,6 +204,22 @@ final class TasksEndpointCatalog
     {
         return static function (Request $request, array $spec): OperationContext {
             $key = $request->header('Idempotency-Key');
+            if ($spec['operation_id'] === 'tasks.task.create' && ($request->json()->has('project_id') || $request->json()->has('projectId'))) {
+                $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+                if (!$proof instanceof AccessProof) {
+                    throw new DomainProblem(ProblemCategory::Authorization, 'tasks.project_unavailable', 'Missing project authority.');
+                }
+
+                return new OperationContext(
+                    accountId: UuidV7::fromString($proof->accountId()), activeCompanyId: UuidV7::fromString($proof->companyId()),
+                    companyMode: 'scoped', visibleCompanyIds: [$proof->companyId()], actorUserId: UuidV7::fromString($proof->actorId()),
+                    activeRoleId: UuidV7::fromString($proof->roleId()), orgScopeLtree: null, licensedAppSlots: [],
+                    policyEpoch: $proof->policyEpoch(), operationId: UuidV7::fromString(OperationId::generate()),
+                    idempotencyKey: is_string($key) && $key !== '' ? $key : null,
+                    traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
+                    deadlineMonotonicNs: hrtime(true) + 5_000_000_000, channel: 'rest',
+                );
+            }
             $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
 
             return new OperationContext(

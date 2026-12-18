@@ -22,7 +22,8 @@ interface DriveRepository
     public function findByEntity(string $accountId, string $companyId, string $entityType, string $entityId): ?array;
 
     /**
-     * Idempotent provisioning (`ON CONFLICT DO NOTHING / DO UPDATE`) for all 4 DriveProfiles.
+     * Return the persisted drive_id and root_node_id after verifying both bindings.
+     * A proposal alone is never a receipt. Existing projects keep their original root.
      *
      * @param list<string> $seedFolders
      * @param list<string> $principalUrns
