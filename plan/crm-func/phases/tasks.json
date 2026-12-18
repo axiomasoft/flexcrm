@@ -3984,6 +3984,10 @@
       {
         "mode": "CREATE",
         "path": "apps/messenger/database/migrations/2026_12_18_001099_restrict_realtime_version_lookup.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/crm.json"
       }
     ],
     "repo": "flexcrm",
@@ -4726,6 +4730,46 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Tasks/src/Application/Dtos/TransitionTaskInput.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.spec.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Workspace/WorkspaceController.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Workspace/WorkList.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Actions/TransitionTaskStatusAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Task/Actions/TransitionTaskAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Infrastructure/Outbox/OutboxTaskEventPublisher.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/events.asyncapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/crm.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/service.json"
       }
     ],
     "repo": "flexcrm",
@@ -5647,6 +5691,26 @@
       {
         "mode": "CREATE",
         "path": "modules/files/Spreadsheets/tests/Integration/WorkbookRecoveryContextIsolationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/drive/driveAdapter.ts"
       }
     ],
     "repo": "flexcrm",
@@ -6003,6 +6067,30 @@
       {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Persistence/Queries/DeletionHolds.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDrivePrincipal.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FilesAclBindings.php"
       }
     ],
     "repo": "flexcrm",
