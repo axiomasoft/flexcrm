@@ -6383,6 +6383,54 @@
       {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FilesAclBindings.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/DocumentVault/CompanyDriveVisibilityTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/DocumentVault/WorkspaceDriveIsolationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Queries/GetTaskQuery.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Queries/ListTaskResultAttemptsQuery.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.spec.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/messenger/chatomClient.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
       }
     ],
     "repo": "flexcrm",
