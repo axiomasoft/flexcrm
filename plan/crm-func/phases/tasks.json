@@ -4997,6 +4997,18 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/TenantAccessInitialSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterDownloadRepository.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "architecture/manifests/tenant-migrations.json"
       },
       {
