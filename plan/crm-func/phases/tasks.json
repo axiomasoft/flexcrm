@@ -5447,6 +5447,10 @@
         "path": "modules/messenger/Notifications/tests/Unit/RealtimeIntentWorkerTest.php"
       },
       {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Queries/GetEntitySubscriptionQuery.php"
+      },
+      {
         "mode": "CREATE",
         "path": "modules/messenger/Notifications/src/Contracts/RealtimeDeliveryLookup.php"
       },
