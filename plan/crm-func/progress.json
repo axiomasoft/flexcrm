@@ -446,13 +446,16 @@
     "note": "Кандидат ed61bd29cd97d8681e797a954453b70938d9beab, 41 согласованный путь, checkout чистый. Backend SHA совпадает с сохранённой PG19 квалификацией 4/69 и realtime unit 7/65 (0 skips); дополнительные dispatch/digest unit 11/3797 прошли. ChannelMatrix сохраняет команду при потере ответа и блокирует повторную отправку во время ожидания. Frontend typecheck/architecture/build и адресный lint прошли. Артефакты F3.6/early-work/candidate-handoff.md и candidate-evidence.sha256; итоговая миграция и приёмка после F3.5. Parallel F3.6/acceptance-recipe ready (README.md/pg19.sh/browser.sh/rollback.sh/retry.mjs/SHA256SUMS), offline syntax/recipe build passed, two-company role/worker fixture and pending/replay/rollback preparation, no runtime or copies. Parallel F3.6 rehearsal 9ee65925c6f1aea1a06a7b648b2439601bc57f79 on frozen F3.5 f61330cd: 27 independent + 8 stable F3.5 paths, shared OpenAPI/MessengerAdmission tests reconcile F2.3/F2.5. Deferred both migrations, four registries and NotificationsModuleManifest. PHP8.6 lint 31, node/check/plan/diff PASS. Evidence F3.6/f61330cd-rehearsal; personal tree/container removed. Full conditional rehearsal 9162a1c1b6d0833154733baa044fda66e6b550bc on F3.1 56ef4c91, 41 paths, preserved F2.5 operations/channel.read in 001063 (only preferences.manage added), seq123/124 and checksum/prefix verified, static checks/cleanup. F3.6/56ef4c91-rehearsal. Independent temporary index chain on d2c4a149 applied F3.5 24, F3.1 54 excluding catalog, F3.6 41; office-d2c4a149-drift/conditional-chain.json, no copies. Final real integration pending."
   },
   "F3.1": {
-    "state": "active",
+    "state": "accepted",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
-    "branch": "crm-func/F3.1",
-    "note": "Промежуточная приёмка: PG19 contention 17e123a7 2/165, TUS d4399d7b 3/398; p5 1561b2de реальная загрузка 201/204/200, повтор complete 200 с тем же node/revision и одна чистая зашифрованная ревизия. Доказательства в F3.1/read-contention-17e123a7, F3.1/tus-guard-d4399d7b, F3.1/acceptance/1561b2de-candidate-p5 внешнего RUN. Новый предварительный 88d04b97 проверяет отделённое скачивание, штатную политику scan и финальную браузерную матрицу; обязательный итоговый SHA ещё не зафиксирован. Очистка стендов подтверждена.",
+    "commit": "8b82b4ee4f146c34f0660f35bae07ec3eaefaed9",
     "review_group": [
       "F3.1"
-    ]
+    ],
+    "review": "Единый зарезервированный раунд 9943da08 и адресные согласованные исправления. Exact PG19 41/4304 без пропусков, 144 browser artifacts, real TUS/download/409/revoke/old reader/rollback, 122 migrations; очистка подтверждена.",
+    "revision": "8b82b4ee4f146c34f0660f35bae07ec3eaefaed9",
+    "receipt": "phase01-next.QdZDULzB/F3.1.json",
+    "sha256": "03682cbc8929e69405f01b1c776ea2b69e7fb701ed429da6e8d7007e5fe537ab"
   },
   "F2.5": {
     "state": "accepted",
