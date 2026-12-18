@@ -423,5 +423,17 @@
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
     "note": "Files и Feed прошли адресные живые проверки на PG19. Astra согласовал раннюю разработку CRM/Tasks/SPA на точном 4419c852: пересечение 54 путей с 40 путями F2.1 пустое; четыре общих пути Messenger ждут F2.1. Интеграция и §6 после приёмки F2.1. N=/home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/."
+  },
+  "F3.6": {
+    "state": "active",
+    "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
+    "branch": "crm-func/F3.6",
+    "note": "Astra согласовал раннюю разработку на замороженном F3.5 b1a18f7b с исправленной датой и проверенным live witness. Изолированная база 21631c82, слияние по DAG после F3.5 и общих предшественников. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.6/."
+  },
+  "F3.1": {
+    "state": "active",
+    "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
+    "branch": "crm-func/F3.1",
+    "note": "Astra согласовал раннюю разработку на проверенном патче Files F2.2 99c6aad6 и pin Vaulter. Живой CRM producer и четыре подтверждённые версии Access обязательны для TUS/Hub; приёмка и слияние после F2.2 и общих предшественников. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.1/."
   }
 }
