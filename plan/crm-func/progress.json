@@ -395,7 +395,7 @@
     "state": "active",
     "base": "3ddd83bc544a1cb5853bc4f63a08f2786f890ed8",
     "branch": "crm-func/F3.5",
-    "note": "Кандидат 2ed2c8f896bf9582249da01e00c5eaa9fa43f58a (только синхронизация e2e после b1a18f7b). S06 targeted 2 теста/99 assertions, zero skips. Браузер candidate b1a18f7b и rollback 2ed2c8f8 прошли, при 503 read-all очередь без изменений, mark read отдельно, задача остаётся review, нейтральная карточка и sibling unread=1. 24 пути из §2. Свидетельства F3.5/corrected-feature.evHGWR56/suite и reopened-rollback-retry.path. Готово к интеграции после предшественников и проверке итогового SHA."
+    "note": "Кандидат 2ed2c8f896bf9582249da01e00c5eaa9fa43f58a (только синхронизация e2e после b1a18f7b). S06 targeted 2 теста/99 assertions, zero skips. Браузер candidate b1a18f7b и rollback 2ed2c8f8 прошли, при 503 read-all очередь без изменений, mark read отдельно, задача остаётся review, нейтральная карточка и sibling unread=1. 24 пути из §2. Свидетельства F3.5/corrected-feature.evHGWR56/suite и reopened-rollback-retry.path. Готово к интеграции после предшественников и проверке итогового SHA. Parallel integration rehearsal on e5cd0047: 15 paths applied, lint PHP8.6 11, node check, plan-check/diff-check passed. 9 deferred shared paths, 4 conflicts; no live acceptance. Evidence F3.5/e5cd0047-rehearsal/{isolated-e5cd0047.patch,deferred-source.patch}. Own worktree and container removed."
   },
   "F2.6": {
     "state": "accepted",
@@ -443,7 +443,7 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.1",
-    "note": "Независимый кандидат bdc484f69709acbe562d3a561d93ec300c05d848, 54 согласованных пути, checkout чистый. Адресная PG19 квалификация provisional 4/355 без пропусков. Фронтенд overlay F2.2 2eadfada + Vaulter exact cd940055 и Chatom artifact: architecture/typecheck прошли. Условный ProjectPanel-after-F2.2.patch сохранён. Итоговая сборка и проверка точной миграционной последовательности ожидаются. Артефакты: phase01-next.QdZDULzB/F3.1/early-work/."
+    "note": "Независимый кандидат bdc484f69709acbe562d3a561d93ec300c05d848, 54 согласованных пути, checkout чистый. Адресная PG19 квалификация provisional 4/355 без пропусков. Фронтенд overlay F2.2 2eadfada + Vaulter exact cd940055 и Chatom artifact: architecture/typecheck прошли. Условный ProjectPanel-after-F2.2.patch сохранён. Итоговая сборка и проверка точной миграционной последовательности ожидаются. Артефакты: phase01-next.QdZDULzB/F3.1/early-work/. Parallel integration rehearsal 13bced6d280464f3961c5df3a2dc407f9a4f8ec9 on e5cd0047, 50 scoped paths incl ProjectPanel; DocumentVault manifest preserved production initial directory consumer. diff-check, plan-check pass. 5 shared/migration paths deferred to final merge after F2.4/F3.5. Evidence F3.1/e5cd0047-rehearsal/{scope.json,rehearsal.patch,deferred-source.patch,teardown.log}, worktree removed."
   },
   "F2.5": {
     "state": "accepted",
