@@ -434,7 +434,7 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.6",
-    "note": "Кумулятивный realtime patch da6cc290 на основе 21631c82, 41/42 пути, полный exact dev snapshot проверен: PG19 4/69, worker unit 7/65. Подтверждены отдельный recipient proof/owner ACL, stale lease, sibling company, mandatory urgency, DST и SQL/PHP сроки. Final admissions/browser и интеграция после F3.5. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.6/early-work/."
+    "note": "Кандидат ed61bd29cd97d8681e797a954453b70938d9beab, 41 согласованный путь, checkout чистый. Backend SHA совпадает с сохранённой PG19 квалификацией 4/69 и realtime unit 7/65 (0 skips); дополнительные dispatch/digest unit 11/3797 прошли. ChannelMatrix сохраняет команду при потере ответа и блокирует повторную отправку во время ожидания. Frontend typecheck/architecture/build и адресный lint прошли. Артефакты F3.6/early-work/candidate-handoff.md и candidate-evidence.sha256; итоговая миграция и приёмка после F3.5."
   },
   "F3.1": {
     "state": "active",
