@@ -5056,6 +5056,18 @@
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FilesAclBindings.php"
       },
       {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Http/DetachedVaultDownload.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Persistence/Repositories/PgDriveRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/DocumentVault/ProjectWireAdmissionTest.php"
+      },
+      {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Domain/Guards/FlexCrmDrivePermissionGuard.php"
       },
