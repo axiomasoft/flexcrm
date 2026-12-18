@@ -3884,6 +3884,38 @@
       {
         "mode": "EDIT",
         "path": "modules/messenger/Messenger/src/Application/Services/MessengerChannels.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Workspace/WorkspaceController.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Application/Workspace/ProjectDirectory.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Application/Actions/TransitionProjectStatusAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Application/Actions/UpdateProjectAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/tests/Unit/ProjectOutboxBudgetTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/tests/Integration/ProjectsRlsAndOutboxIntegrationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/messenger/MessengerScreen.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/messenger/chatomClient.ts"
       }
     ],
     "repo": "flexcrm",
