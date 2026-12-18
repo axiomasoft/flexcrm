@@ -43,7 +43,7 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 119 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 120 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
@@ -130,6 +130,7 @@
 | `flexcrm/modules/crm/Sales/src/Presentation/Manifest/SalesModuleManifest.php` | [F6.1](../phases/phase-06-sales/F6.1.md), [F6.4](../phases/phase-06-sales/F6.4.md), [F6.2](../phases/phase-06-sales/F6.2.md), [F6.3](../phases/phase-06-sales/F6.3.md), [F7.4](../phases/phase-07-commerce/F7.4.md), [F7.5](../phases/phase-07-commerce/F7.5.md), [F7.7](../phases/phase-07-commerce/F7.7.md), [F8.2](../phases/phase-08-sites/F8.2.md) |
 | `flexcrm/modules/crm/Tasks/src/Application/Actions/RecordTaskResultAction.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/modules/crm/Tasks/src/Application/Dtos/RecordTaskResultInput.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
+| `flexcrm/modules/crm/Tasks/src/Infrastructure/Persistence/TaskTable.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.4](../phases/phase-02-collaboration/F2.4.md) |
 | `flexcrm/modules/crm/Tasks/src/Infrastructure/Providers/TasksEndpointCatalog.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.4](../phases/phase-05-views/F5.4.md), [F5.6](../phases/phase-05-views/F5.6.md) |
 | `flexcrm/modules/crm/Tasks/src/Infrastructure/Repositories/RecordTaskResultRepository.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/modules/crm/Tasks/src/Infrastructure/TasksModuleManifest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md), [F4.1](../phases/phase-04-calendar/F4.1.md), [F5.4](../phases/phase-05-views/F5.4.md), [F5.6](../phases/phase-05-views/F5.6.md) |
