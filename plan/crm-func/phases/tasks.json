@@ -3947,10 +3947,331 @@
     "steps": 3
   },
   {
+    "id": "F2.5",
+    "title": "Управлять составом чатов и действиями над сообщением",
+    "phase": 2,
+    "after": [
+      "F2.1"
+    ],
+    "integrationAfter": [
+      "F2.2"
+    ],
+    "source": [
+      "B1"
+    ],
+    "file": "phases/phase-02-collaboration/F2.5.md",
+    "screens": [
+      "messenger-home",
+      "messenger-new",
+      "messenger-rights",
+      "messenger-chat",
+      "messenger-panel",
+      "messenger-attach"
+    ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
+    "owner": "Контур Messenger",
+    "baseline": "В Messenger есть список, direct, сообщения, реакции и watermark. Расширить управление участниками и редактирование через Chatom.",
+    "migrationSources": [
+      "apps/messenger/database/migrations/2026_06_01_000001_create_comms_chatom_three_spaces_tables.php",
+      "apps/messenger/database/migrations/2026_06_01_000002_create_comms_host_msg_tables_and_rls.php",
+      "apps/messenger/database/migrations/2026_12_08_000099_lock_existing_reactions.php"
+    ],
+    "ddl": [],
+    "operations": [
+      "listChannels",
+      "createChannel",
+      "openDirectChannel",
+      "readMessages",
+      "postMessage",
+      "markChannelRead",
+      "addMessageReaction",
+      "comms.messages.edit",
+      "comms.messages.remove",
+      "comms.channels.change_membership",
+      "comms.messages.search",
+      "searchDiscussions",
+      "comms.channels.members",
+      "comms.messages.set_reaction",
+      "discussions.messages.set_reaction",
+      "discussions.messages.edit",
+      "discussions.messages.remove",
+      "discussions.messages.mark_read"
+    ],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/messenger/MessengerScreen.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/messenger/chatomClient.ts"
+      },
+      {
+        "mode": "CREATE",
+        "path": "frontend/app/features/messenger/ChannelDetails.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/messenger/Conversation.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/MessengerRoutes.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/Controllers/MessageController.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/Controllers/ChannelController.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/tests/Feature/Messenger/ChannelActionsTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/messenger/openapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/access-catalog.json"
+      },
+      {
+        "mode": "CREATE",
+        "path": "frontend/tests/crm-f2-5.e2e.mjs"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Messenger/src/Application/Actions/EditChannelMessageAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Messenger/src/Application/Actions/RemoveChannelMessageAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Messenger/src/Application/Actions/ChangeChannelMembershipAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Messenger/src/Application/Queries/SearchChannelMessagesQuery.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Messenger/src/Application/Queries/ListChannelMembersQuery.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Messenger/src/Application/Actions/SetChannelMessageReactionAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Actions/MarkChannelReadAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/Requests/MessengerRequest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/EntityDiscussions/EntityDiscussionRoutes.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/EntityDiscussions/EntityDiscussionController.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Services/MessengerMessages.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Services/EntityDiscussions/EntityDiscussionMessages.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Ports/ChatGateway.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Ports/SpaceChatGateway.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Chatom/ChatomGateway.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgMemberlessChat.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/MessengerModuleManifest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Services/ChannelPolicy.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/tests/Integration/MessengerEntityBindingIntegrationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/Resources/MessageResource.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/database/migrations/2026_12_18_001025_extend_channel_actions.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Ports/MessageIndex.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgMessageIndex.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgChannelRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Infrastructure/Wire/ProjectsWireAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Presentation/Wire/ReadProjectWriteScopeHandler.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/wire-operations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/wire-schemas/read-project-write-scope.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/messenger/wire.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tasks/ProjectWriteAccessTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/tests/Feature/Messenger/ProjectSpaceScopeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Ports/EntityDiscussions/EntityDiscussionEvents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/EntityDiscussions/PgEntityDiscussionEvents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001097_extend_messenger_admission_v1.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Domain/MessengerPermissionCatalogContributor.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Chatom/Spaces/MessengerSpaceProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgAttachmentRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeChannelResources.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "examples/ui/studio.html#chat",
+    "reference": "specs/CHATOM.md",
+    "stepOperations": [
+      [
+        "listChannels",
+        "createChannel",
+        "openDirectChannel",
+        "comms.channels.change_membership",
+        "comms.channels.members"
+      ],
+      [
+        "readMessages",
+        "postMessage",
+        "markChannelRead",
+        "addMessageReaction",
+        "comms.messages.edit",
+        "comms.messages.remove",
+        "comms.messages.search",
+        "searchDiscussions",
+        "comms.messages.set_reaction",
+        "discussions.messages.set_reaction",
+        "discussions.messages.edit",
+        "discussions.messages.remove",
+        "discussions.messages.mark_read"
+      ],
+      [
+        "comms.channels.change_membership",
+        "comms.channels.members"
+      ]
+    ],
+    "steps": 3
+  },
+  {
     "id": "F2.3",
     "title": "Создать поручение из конкретного сообщения",
     "phase": 2,
     "after": [
+      "F2.1",
+      "F5.8"
+    ],
+    "integrationAfter": [
       "F2.2",
       "F2.5"
     ],
@@ -4348,323 +4669,6 @@
     "steps": 3
   },
   {
-    "id": "F2.5",
-    "title": "Управлять составом чатов и действиями над сообщением",
-    "phase": 2,
-    "after": [
-      "F2.1"
-    ],
-    "integrationAfter": [
-      "F2.2"
-    ],
-    "source": [
-      "B1"
-    ],
-    "file": "phases/phase-02-collaboration/F2.5.md",
-    "screens": [
-      "messenger-home",
-      "messenger-new",
-      "messenger-rights",
-      "messenger-chat",
-      "messenger-panel",
-      "messenger-attach"
-    ],
-    "executor": {
-      "model": "gpt-6.2-sol",
-      "reasoning_effort": "high"
-    },
-    "owner": "Контур Messenger",
-    "baseline": "В Messenger есть список, direct, сообщения, реакции и watermark. Расширить управление участниками и редактирование через Chatom.",
-    "migrationSources": [
-      "apps/messenger/database/migrations/2026_06_01_000001_create_comms_chatom_three_spaces_tables.php",
-      "apps/messenger/database/migrations/2026_06_01_000002_create_comms_host_msg_tables_and_rls.php",
-      "apps/messenger/database/migrations/2026_12_08_000099_lock_existing_reactions.php"
-    ],
-    "ddl": [],
-    "operations": [
-      "listChannels",
-      "createChannel",
-      "openDirectChannel",
-      "readMessages",
-      "postMessage",
-      "markChannelRead",
-      "addMessageReaction",
-      "comms.messages.edit",
-      "comms.messages.remove",
-      "comms.channels.change_membership",
-      "comms.messages.search",
-      "searchDiscussions",
-      "comms.channels.members",
-      "comms.messages.set_reaction",
-      "discussions.messages.set_reaction",
-      "discussions.messages.edit",
-      "discussions.messages.remove",
-      "discussions.messages.mark_read"
-    ],
-    "writeSet": [
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/features/messenger/MessengerScreen.vue"
-      },
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/features/messenger/chatomClient.ts"
-      },
-      {
-        "mode": "CREATE",
-        "path": "frontend/app/features/messenger/ChannelDetails.vue"
-      },
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/features/messenger/Conversation.vue"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Presentation/Http/MessengerRoutes.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Presentation/Http/Controllers/MessageController.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Presentation/Http/Controllers/ChannelController.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/messenger/tests/Feature/Messenger/ChannelActionsTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "contracts/messenger/openapi.yaml"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/access-catalog.json"
-      },
-      {
-        "mode": "CREATE",
-        "path": "frontend/tests/crm-f2-5.e2e.mjs"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Messenger/src/Application/Actions/EditChannelMessageAction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Messenger/src/Application/Actions/RemoveChannelMessageAction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Messenger/src/Application/Actions/ChangeChannelMembershipAction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Messenger/src/Application/Queries/SearchChannelMessagesQuery.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Messenger/src/Application/Queries/ListChannelMembersQuery.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Messenger/src/Application/Actions/SetChannelMessageReactionAction.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Actions/MarkChannelReadAction.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Presentation/Http/Requests/MessengerRequest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Presentation/Http/EntityDiscussions/EntityDiscussionRoutes.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Presentation/Http/EntityDiscussions/EntityDiscussionController.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Services/MessengerMessages.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Services/EntityDiscussions/EntityDiscussionMessages.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Ports/ChatGateway.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Ports/SpaceChatGateway.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Chatom/ChatomGateway.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgMemberlessChat.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/MessengerModuleManifest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Services/ChannelPolicy.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/tests/Integration/MessengerEntityBindingIntegrationTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Presentation/Http/Resources/MessageResource.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/messenger/database/migrations/2026_12_18_001025_extend_channel_actions.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Ports/MessageIndex.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgMessageIndex.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgChannelRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Projects/src/Infrastructure/Wire/ProjectsWireAdmission.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/crm/Projects/src/Presentation/Wire/ReadProjectWriteScopeHandler.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "contracts/crm/wire-operations.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "contracts/crm/wire-schemas/read-project-write-scope.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "contracts/messenger/wire.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Feature/Tasks/ProjectWriteAccessTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/messenger/tests/Feature/Messenger/ProjectSpaceScopeTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Application/Ports/EntityDiscussions/EntityDiscussionEvents.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/EntityDiscussions/PgEntityDiscussionEvents.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/tenant-migrations.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/data-ownership.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/crm/database/migrations/2026_12_18_001097_extend_messenger_admission_v1.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Domain/MessengerPermissionCatalogContributor.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Chatom/Spaces/MessengerSpaceProvider.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgAttachmentRepository.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeChannelResources.php"
-      }
-    ],
-    "repo": "flexcrm",
-    "example": "examples/ui/studio.html#chat",
-    "reference": "specs/CHATOM.md",
-    "stepOperations": [
-      [
-        "listChannels",
-        "createChannel",
-        "openDirectChannel",
-        "comms.channels.change_membership",
-        "comms.channels.members"
-      ],
-      [
-        "readMessages",
-        "postMessage",
-        "markChannelRead",
-        "addMessageReaction",
-        "comms.messages.edit",
-        "comms.messages.remove",
-        "comms.messages.search",
-        "searchDiscussions",
-        "comms.messages.set_reaction",
-        "discussions.messages.set_reaction",
-        "discussions.messages.edit",
-        "discussions.messages.remove",
-        "discussions.messages.mark_read"
-      ],
-      [
-        "comms.channels.change_membership",
-        "comms.channels.members"
-      ]
-    ],
-    "steps": 3
-  },
-  {
     "id": "F3.1",
     "title": "Пересобрать Диск на Vaulter",
     "phase": 3,
@@ -4976,11 +4980,252 @@
     "steps": 3
   },
   {
+    "id": "F3.6",
+    "title": "Объяснить каналы и режим тишины",
+    "phase": 3,
+    "after": [
+      "F1.4",
+      "F1.7",
+      "F1.9",
+      "F2.6",
+      "F5.8"
+    ],
+    "integrationAfter": [
+      "F3.5"
+    ],
+    "source": [
+      "B3"
+    ],
+    "file": "phases/phase-03-office/F3.6.md",
+    "screens": [
+      "notifications-settings",
+      "notifications-matrix",
+      "notifications-reset"
+    ],
+    "executor": {
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "high"
+    },
+    "owner": "Контур Notifications",
+    "baseline": "Настройки, тишина и mute существуют отдельно. Объяснить итоговое решение для события и канала, добавить тестовую доставку.",
+    "migrationSources": [
+      "apps/messenger/database/migrations/2026_06_05_000001_create_notifications_and_realtime_intents_tables.php"
+    ],
+    "ddl": [
+      "notifications.preferences"
+    ],
+    "operations": [
+      "getNotificationPreferences",
+      "updateNotificationPreferences",
+      "notifications.preferences.preview",
+      "notifications.preferences.test",
+      "notifications.preferences.test_status"
+    ],
+    "writeSet": [
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/notifications/NotificationCenter.vue"
+      },
+      {
+        "mode": "CREATE",
+        "path": "frontend/app/features/notifications/ChannelMatrix.vue"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Application/Actions/PreviewDeliveryPolicyAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Application/Dtos/PreviewDeliveryPolicyInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PreviewDeliveryPolicyRepository.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/tests/Feature/Notifications/PreviewDeliveryPolicyTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "frontend/tests/crm-f3-6.e2e.mjs"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/messenger/openapi.yaml"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/NotificationsModuleManifest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/access-catalog.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/NotificationsServiceProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Presentation/Http/NotificationController.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Application/Actions/SendNotificationTestAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Application/Queries/ReadNotificationTestStatusQuery.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgNotifications.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Ports/Notifications.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Actions/UpdateNotificationPreferenceAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Actions/UpdateQuietHoursAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Services/DigestDeliveryPipeline.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Application/Services/NotificationDeliveryPolicy.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/database/migrations/2026_12_18_001036_expand_notification_channels.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/modules.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/NotificationDispatchFunction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/tests/Feature/Notifications/ChannelModeDispatchTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Services/DigestFlushWorker.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Contracts/DigestMailer.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Unit/NotificationWorkerAndDigestS05Test.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Unit/NotificationDispatchTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001063_expand_messenger_preferences_admission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/NotificationProcessScope.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmissionProof.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Ports/RealtimeIntents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Services/RealtimeIntentWorker.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Unit/RealtimeIntentWorkerTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Integration/NotificationHttpTest.php"
+      }
+    ],
+    "repo": "flexcrm",
+    "example": "examples/contracts/F03.json",
+    "reference": "specs/api/F03.md",
+    "stepOperations": [
+      [
+        "getNotificationPreferences",
+        "updateNotificationPreferences",
+        "notifications.preferences.preview"
+      ],
+      [
+        "updateNotificationPreferences",
+        "notifications.preferences.preview",
+        "notifications.preferences.test"
+      ],
+      [
+        "notifications.preferences.test",
+        "notifications.preferences.test_status"
+      ]
+    ],
+    "steps": 3
+  },
+  {
     "id": "F3.2",
     "title": "Открыть доступ, версии и восстановление",
     "phase": 3,
     "after": [
-      "F3.1"
+      "F1.4",
+      "F1.7",
+      "F1.9",
+      "F1.12",
+      "F5.8"
+    ],
+    "integrationAfter": [
+      "F3.1",
+      "F3.6"
     ],
     "source": [
       "B2"
@@ -5798,239 +6043,6 @@
         "listNotifications",
         "markNotificationRead",
         "markNotificationsRead"
-      ]
-    ],
-    "steps": 3
-  },
-  {
-    "id": "F3.6",
-    "title": "Объяснить каналы и режим тишины",
-    "phase": 3,
-    "after": [
-      "F1.4",
-      "F1.7",
-      "F1.9",
-      "F2.6",
-      "F5.8"
-    ],
-    "integrationAfter": [
-      "F3.5"
-    ],
-    "source": [
-      "B3"
-    ],
-    "file": "phases/phase-03-office/F3.6.md",
-    "screens": [
-      "notifications-settings",
-      "notifications-matrix",
-      "notifications-reset"
-    ],
-    "executor": {
-      "model": "gpt-6.2-sol",
-      "reasoning_effort": "high"
-    },
-    "owner": "Контур Notifications",
-    "baseline": "Настройки, тишина и mute существуют отдельно. Объяснить итоговое решение для события и канала, добавить тестовую доставку.",
-    "migrationSources": [
-      "apps/messenger/database/migrations/2026_06_05_000001_create_notifications_and_realtime_intents_tables.php"
-    ],
-    "ddl": [
-      "notifications.preferences"
-    ],
-    "operations": [
-      "getNotificationPreferences",
-      "updateNotificationPreferences",
-      "notifications.preferences.preview",
-      "notifications.preferences.test",
-      "notifications.preferences.test_status"
-    ],
-    "writeSet": [
-      {
-        "mode": "EDIT",
-        "path": "frontend/app/features/notifications/NotificationCenter.vue"
-      },
-      {
-        "mode": "CREATE",
-        "path": "frontend/app/features/notifications/ChannelMatrix.vue"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Notifications/src/Application/Actions/PreviewDeliveryPolicyAction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Notifications/src/Application/Dtos/PreviewDeliveryPolicyInput.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PreviewDeliveryPolicyRepository.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/messenger/tests/Feature/Notifications/PreviewDeliveryPolicyTest.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "frontend/tests/crm-f3-6.e2e.mjs"
-      },
-      {
-        "mode": "EDIT",
-        "path": "contracts/messenger/openapi.yaml"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/NotificationsModuleManifest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/access-catalog.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Infrastructure/NotificationsServiceProvider.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Presentation/Http/NotificationController.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Notifications/src/Application/Actions/SendNotificationTestAction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Notifications/src/Application/Queries/ReadNotificationTestStatusQuery.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgNotifications.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Application/Ports/Notifications.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Application/Actions/UpdateNotificationPreferenceAction.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Application/Actions/UpdateQuietHoursAction.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Application/Services/DigestDeliveryPipeline.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "modules/messenger/Notifications/src/Application/Services/NotificationDeliveryPolicy.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/messenger/database/migrations/2026_12_18_001036_expand_notification_channels.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/tenant-migrations.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/modules.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "architecture/manifests/data-ownership.json"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/NotificationDispatchFunction.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/messenger/tests/Feature/Notifications/ChannelModeDispatchTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Application/Services/DigestFlushWorker.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Contracts/DigestMailer.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/tests/Unit/NotificationWorkerAndDigestS05Test.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/tests/Unit/NotificationDispatchTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
-      },
-      {
-        "mode": "CREATE",
-        "path": "apps/crm/database/migrations/2026_12_18_001063_expand_messenger_preferences_admission.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Infrastructure/NotificationProcessScope.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "apps/messenger/bootstrap/MessengerAdmissionProof.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Application/Ports/RealtimeIntents.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Application/Services/RealtimeIntentWorker.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/tests/Unit/RealtimeIntentWorkerTest.php"
-      },
-      {
-        "mode": "EDIT",
-        "path": "modules/messenger/Notifications/tests/Integration/NotificationHttpTest.php"
-      }
-    ],
-    "repo": "flexcrm",
-    "example": "examples/contracts/F03.json",
-    "reference": "specs/api/F03.md",
-    "stepOperations": [
-      [
-        "getNotificationPreferences",
-        "updateNotificationPreferences",
-        "notifications.preferences.preview"
-      ],
-      [
-        "updateNotificationPreferences",
-        "notifications.preferences.preview",
-        "notifications.preferences.test"
-      ],
-      [
-        "notifications.preferences.test",
-        "notifications.preferences.test_status"
       ]
     ],
     "steps": 3
