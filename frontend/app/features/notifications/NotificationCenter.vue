@@ -9,6 +9,8 @@ import { usePanelStackStore } from '~/stores/panelStack.store'
 import * as v from 'valibot'
 import { getApiClient, getRuntimeConfigSnapshot } from '~/core/api/clientSingleton'
 import { useSessionStore } from '~/stores/session.store'
+import { useRoute, useRouter } from 'vue-router'
+import ChannelMatrix from './ChannelMatrix.vue'
 
 const uuid = v.pipe(v.string(), v.regex(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/))
 const baseItem = { id: uuid, read_at: v.nullable(v.string()), created_at: v.string() }
@@ -108,6 +110,15 @@ function useNotificationInbox() {
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ close: []; unread: [count: number, scope: string]; afterLeave: [] }>()
 const inbox = useNotificationInbox()
+const route = useRoute()
+const router = useRouter()
+const settingsOpen = computed(() => route.query['notification-settings'] === '1')
+function showSettings() { void router.push({ query: { ...route.query, 'notification-settings': '1' }, hash: route.hash }) }
+async function hideSettings() {
+  const query = { ...route.query }; delete query['notification-settings']
+  await router.replace({ query, hash: route.hash }); await nextTick()
+  document.querySelector<HTMLElement>('[data-notification-settings]')?.focus()
+}
 const session = useSessionStore()
 const scope = JSON.stringify(session.queryScope)
 const workspace = useWorkspace(null)
@@ -418,6 +429,7 @@ function accept(row: InboxItem) {
 }
 
 function dismiss() {
+  if (settingsOpen.value) { void hideSettings(); return }
   if (!suspended.value) emit('close')
 }
 </script>
@@ -426,10 +438,12 @@ function dismiss() {
   <FxDrawer :show="visible" placement="right" width="min(100vw, 660px)"
     @update:show="!$event && dismiss()" @after-leave="!show && emit('afterLeave')">
     <FxDrawerContent title="Уведомления" closable :body-content-style="{ padding: '0' }" @close="dismiss">
-      <section class="notification-center" aria-label="Центр уведомлений" :aria-busy="pending">
+      <ChannelMatrix v-if="settingsOpen" @close="hideSettings" />
+      <section v-else class="notification-center" aria-label="Центр уведомлений" :aria-busy="pending">
         <div class="notification-center__toolbar">
           <div class="notification-center__summary">
             <strong aria-live="polite">{{ loaded ? `${unread} новых` : 'Входящие' }}</strong>
+            <FxButton text data-notification-settings :disabled="!!action || pending" @click="showSettings">Настройки</FxButton>
             <FxButton v-if="loaded && unread > 0" text :disabled="!!action || pending" @click="read(null)">
               Прочитать все
             </FxButton>

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Infrastructure;
 
 use FlexCrm\Modules\Notifications\Application\Ports\{ChannelVersions, NotificationEventStore, Notifications, RealtimeChannelResources, RealtimeIntents, RealtimeSessions};
-use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
+use FlexCrm\Modules\Notifications\Application\Services\NotificationDeliveryPolicy;
+use FlexCrm\Modules\Notifications\Contracts\{DigestMailer, RealtimeBroker};
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\{ReverbPubSubIncomingMessageHandler, ReverbRealtimePublisher, SignedInConnections, TenantPusherEvents};
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\{PgChannelVersions, PgNotificationEvents, PgNotifications, PgRealtimeChannelResources, PgRealtimeIntents, RedisRealtimeSessions};
 use FlexCrm\Modules\Notifications\Presentation\Console\NotificationWorkerCommands;
+use FlexCrm\Modules\Notifications\NotificationsModuleManifest;
 use FlexCrm\Modules\Notifications\Presentation\Http\NotificationController;
 use FlexCrm\Modules\Notifications\Presentation\Wire\NotificationDispatchWireController;
 use Illuminate\Console\Scheduling\Schedule;
@@ -35,6 +37,8 @@ final class NotificationsServiceProvider extends ServiceProvider
         ] as $port => $adapter) {
             $this->app->singletonIf($port, $adapter);
         }
+        $this->app->singleton(NotificationProcessScope::class);
+        $this->app->singleton(NotificationDeliveryPolicy::class, static fn ($app) => new NotificationDeliveryPolicy($app->bound(DigestMailer::class)));
         $this->app->singleton(SignedInConnections::class);
         $this->app->alias(SignedInConnections::class, ChannelManager::class);
         $this->callAfterResolving(Schedule::class, NotificationWorkerCommands::schedule(...));
@@ -53,8 +57,12 @@ final class NotificationsServiceProvider extends ServiceProvider
                 $router->get('/{id}/open', [NotificationController::class, 'open'])->whereUuid('id');
                 $router->post('/{id}/read', [NotificationController::class, 'read'])->whereUuid('id');
                 $router->post('/read-all', [NotificationController::class, 'readAll']);
-                $router->get('/preferences', [NotificationController::class, 'preferences']);
-                $router->put('/preferences', [NotificationController::class, 'updatePreferences']);
+                foreach (NotificationsModuleManifest::preferenceRoutes() as [$method, $path, $handler]) {
+                    $route = $router->match([$method], $path, [NotificationController::class, $handler]);
+                    if ($handler === 'testStatus') {
+                        $route->whereUuid('operationId');
+                    }
+                }
             });
         }
     }

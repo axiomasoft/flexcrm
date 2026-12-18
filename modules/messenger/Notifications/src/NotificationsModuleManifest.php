@@ -54,6 +54,18 @@ final readonly class NotificationsModuleManifest implements ModuleManifest
         ];
     }
 
+    /** The browser operations use the cell's verified MessengerAdmissionProof. */
+    public static function preferenceRoutes(): array
+    {
+        return [
+            ['GET', '/preferences', 'preferences'],
+            ['PUT', '/preferences', 'updatePreferences'],
+            ['POST', '/preferences/preview', 'previewPreferences'],
+            ['POST', '/preferences/test', 'testPreferences'],
+            ['GET', '/preferences/tests/{operationId}', 'testStatus'],
+        ];
+    }
+
     public function eventConsumers(): array
     {
         return [

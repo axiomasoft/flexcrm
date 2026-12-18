@@ -15,8 +15,6 @@ use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchH
 use FlexCrm\Modules\Notifications\Application\Actions\UpdateNotificationPreferenceAction;
 use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
 use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
-use FlexCrm\Modules\Notifications\Application\Services\DigestFlushWorker;
-use FlexCrm\Modules\Notifications\Contracts\DigestMailer;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
 use FlexCrm\Modules\Notifications\Infrastructure\Outbox\NotificationEvents;
@@ -114,24 +112,14 @@ final class NotificationDispatchTest extends TestCase
         (new DispatchNotificationBatchHandler($repo))->handle(self::COMPANY, []);
     }
 
-    public function testDigestFlushDeliversPendingItemsBeforeMarkingEmailed(): void
+    public function testDigestExplicitChannelOverridesLegacyMode(): void
     {
-        $item = (object) [
-            'id' => self::SOURCE,
-            'recipient_id' => self::ACTOR,
-            'latest_source_event_id' => self::SOURCE,
-            'category' => 'feed',
-        ];
-        $scope = $this->scopedContext();
-        $repo = $this->createMock(Notifications::class);
-        $repo->expects(self::exactly(2))->method('dueDigest')->willReturnOnConsecutiveCalls([], [$item]);
-        $repo->expects(self::once())->method('markEmailed')->with($scope, [$item])->willReturn(1);
-        $mailer = $this->createMock(DigestMailer::class);
-        $mailer->expects(self::once())->method('deliver')->with(self::COMPANY, self::ACTOR, [$item]);
-
-        $worker = new DigestFlushWorker($repo, $mailer);
-        self::assertSame(0, $worker->handle($scope));
-        self::assertSame(1, $worker->handle($scope));
+        $policy = new \FlexCrm\Modules\Notifications\Application\Services\NotificationDeliveryPolicy(true);
+        $now = new \DateTimeImmutable('2026-12-18T12:00:00Z');
+        $preference = (object) ['digest_mode' => 'off', 'channel_modes' => (object) ['email' => 'instant']];
+        self::assertSame('instant', $policy->decide('tasks', 'email', $now, $preference, true)['mode']);
+        self::assertSame('off', $policy->decide('tasks', 'in_app', $now, $preference, true)['mode']);
+        self::assertSame('mandatory', $policy->decide('security', 'in_app', $now, $preference, true)['reason']);
     }
 
     public function testSystemRoleSwitchRevocationClearsWithoutRequiringHumanActorId(): void

@@ -182,12 +182,13 @@ final class MessengerAdmissionTest extends OrgHttpPostgresTestCase
     {
         $this->checkInboxGrant('notifications.inbox.view', 'notifications.inbox.manage', 'condition_json');
         $this->checkInboxGrant('notifications.inbox.manage', 'notifications.inbox.view', 'abac_caveat');
+        $this->checkInboxGrant('notifications.preferences.manage', 'notifications.inbox.view', 'condition_json');
     }
 
     private function checkInboxGrant(string $allowed, string $restricted, string $caveat): void
     {
         $role = UuidV7::generate();
-        $slug = 'inbox_'.substr($allowed, strrpos($allowed, '.') + 1);
+        $slug = str_replace('.', '_', $allowed);
         $this->insertAccessRole($role, $slug, [
             'messenger.channel.read' => ['scope' => 'coassignee'],
             $allowed => ['scope' => 'coassignee'],

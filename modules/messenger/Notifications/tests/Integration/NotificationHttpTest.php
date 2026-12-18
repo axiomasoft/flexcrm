@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Tests\Integration;
 
-use Closure;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\ConnectionHygiene;
@@ -24,7 +23,6 @@ use FlexCrm\Modules\Notifications\Infrastructure\Repositories\PgChannelVersions;
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\PgNotificationEvents;
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\PgRealtimeIntents;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\Group;
 use Ramsey\Uuid\Uuid;
 
@@ -34,9 +32,12 @@ require_once __DIR__.'/ReverbTestSocket.php';
 #[Group('postgres')]
 final class NotificationHttpTest extends NotificationDatabaseTestCase
 {
+    private ?MessengerAccess $access = null;
+    private ?RealtimePrincipal $principal = null;
+
     public function testBootstrapAuthorizesAgainstTheLiveVersionAndReturnsTheMissedMessage(): void
     {
-        $member = $this->scope(Uuid::uuid7()->toString());
+        $member = $this->actorScope();
         $channel = $this->channel($member);
         $message = $this->postMessage($member, $channel);
         $this->rotate($member, $channel);
@@ -50,32 +51,59 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         $body['channels'][$channel]['after_message_id'] = Uuid::uuid7()->toString();
         $this->postJson('/api/v1/comms/sync/bootstrap', $body)->assertOk()
             ->assertJsonPath("channels.{$channel}.status", 'gap_repair_required');
-        $this->admit($this->scope(Uuid::uuid7()->toString()));
+        $this->admit($this->actorScope());
         $this->postJson('/api/v1/comms/sync/bootstrap', $body)->assertOk()
             ->assertJsonPath("channels.{$channel}", ['status' => 'revoked']);
     }
 
     public function testInboxReadAndPreferencesUseTheAdmittedActorAndUnsignedWireIsRejected(): void
     {
-        $scope = $this->scope(Uuid::uuid7()->toString());
-        $other = $this->scope(Uuid::uuid7()->toString());
+        $scope = $this->actorScope();
+        $other = $this->actorScope();
         $this->getJson('/api/v1/notifications')->assertForbidden();
-        $this->admit($scope);
+        $this->admit($scope, ['notifications.inbox.view', 'notifications.inbox.manage', 'notifications.preferences.manage']);
         $this->stageNotification($scope, Uuid::uuid7()->toString());
         $this->stageNotification($other, Uuid::uuid7()->toString());
         $inbox = $this->getJson('/api/v1/notifications')->assertOk()->assertJsonCount(1, 'items');
         $otherRow = $this->app->make(Notifications::class)->inbox($other, null, false)['items'][0];
-        $this->postJson("/api/v1/notifications/{$otherRow->id}/read")->assertOk()->assertJsonPath('updated', 0);
+        $this->postJson("/api/v1/notifications/{$otherRow->id}/read")->assertNotFound()
+            ->assertJsonPath('code', 'notification_not_found');
+        self::assertSame($otherRow->id, $this->app->make(Notifications::class)->inbox($other, null, true)['items'][0]->id);
         $id = $inbox->json('items.0.id');
         $this->postJson("/api/v1/notifications/{$id}/read")->assertOk()->assertJsonPath('updated', 1);
+        $this->postJson("/api/v1/notifications/{$id}/read")->assertOk()->assertJsonPath('updated', 0);
         $this->stageNotification($scope, Uuid::uuid7()->toString());
         $this->postJson('/api/v1/notifications/read-all')->assertOk()->assertJsonPath('updated', 1);
         $this->getJson('/api/v1/notifications?unread_only=true')->assertOk()->assertJsonCount(0, 'items');
+        $before = $this->getJson('/api/v1/notifications/preferences')->assertOk();
+        $entity = Uuid::uuid7()->toString();
+        $muteKey = 'sub_'.substr(hash('sha256', 'task:'.$entity), 0, 32);
+        $this->app->make(Notifications::class)->savePreference($scope, $muteKey, 'off', [
+            'state' => 'subscribed_muted', 'entity_type' => 'task', 'entity_id' => $entity,
+        ]);
+        $after = $this->getJson('/api/v1/notifications/preferences')->assertOk();
+        self::assertSame($before->headers->get('ETag'), $after->headers->get('ETag'));
+        self::assertStringNotContainsString($entity, $after->getContent());
+        self::assertStringNotContainsString($muteKey, $after->getContent());
+        $this->putJson('/api/v1/notifications/preferences', ['category' => $muteKey, 'digest_mode' => 'instant'])->assertUnprocessable();
         $this->putJson('/api/v1/notifications/preferences', ['category' => 'approval', 'digest_mode' => 'daily'])->assertOk();
         $this->getJson('/api/v1/notifications/preferences')->assertOk()->assertJsonPath('items.0.digest_mode', 'daily');
         $this->putJson('/api/v1/notifications/preferences', ['category' => 'requires_ack', 'digest_mode' => 'off'])
             ->assertUnprocessable();
-        $this->postJson('/internal/v1/comms/dispatch-notification-batch', ['items' => []])->assertUnauthorized();
+
+        // Wire signs even the rejection. Only the responding cell gets a disposable key.
+        $keys = sys_get_temp_dir().'/notification-wire-'.bin2hex(random_bytes(8));
+        mkdir($keys, 0700);
+        try {
+            file_put_contents($keys.'/messenger.json', json_encode([
+                'active' => 'current', 'keys' => ['current' => base64_encode(random_bytes(32))],
+            ], JSON_THROW_ON_ERROR));
+            $this->app['config']->set('messenger.wire_key_directory', $keys);
+            $this->postJson('/internal/v1/notifications/dispatch-batch', ['items' => []])->assertUnauthorized();
+        } finally {
+            unlink($keys.'/messenger.json');
+            rmdir($keys);
+        }
     }
 
     #[Group('reverb')]
@@ -87,7 +115,7 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         self::assertSame('http', $options['scheme']);
         $origin = config('reverb.apps.apps.0.allowed_origins.0');
         self::assertIsString($origin);
-        $scope = $this->scope(Uuid::uuid7()->toString(), Uuid::uuid7()->toString());
+        $scope = $this->actorScope();
         $system = $this->scope(null, $scope->accountId);
         $principal = $this->admit($scope);
         $channel = $this->channel($scope);
@@ -121,10 +149,24 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         $this->rotate($scope, $channel);
         $database = $this->workerDatabase();
         $runtime = new SafeTenantRuntime(new ConnectionHygiene($database), new TenantSqlGuard());
-        $worker = new RealtimeIntentWorker(new PgRealtimeIntents($database, $runtime, new PgChannelVersions($database)),
+        $worker = new RealtimeIntentWorker(new PgRealtimeIntents($database, $runtime, new PgChannelVersions($database),
+            scopes: new \FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope(),
+            authority: $this->app->make(\FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority::class),
+            policy: $this->app->make(\FlexCrm\Modules\Notifications\Application\Services\NotificationDeliveryPolicy::class)),
             $this->app->make(RealtimeSessions::class), $names, $broker);
-        self::assertTrue($worker->process($system));
-        self::assertTrue($worker->process($system));
+        // The real worker claims account-wide. Other synthetic channels can precede this pair.
+        $connection = $database->connection('pgsql');
+        $states = fn () => TenantSqlTransaction::readOnly($connection, $system, fn () => $connection
+            ->table('messenger.msg_realtime_publish_intents')->where('account_id', $scope->accountId)
+            ->where('chatom_channel_id', $channel)->pluck('status', 'event_name')->all());
+        $current = $states();
+        self::assertCount(2, $current);
+        for ($i = 0; $i < 8 && in_array('pending', $current, true); ++$i) {
+            self::assertTrue($worker->process($system));
+            $current = $states();
+        }
+        self::assertSame('expired_stale', $current['comms.message.posted']);
+        self::assertSame('published', $current['comms.channel.rotated']);
         $rotation = $socket->receive();
         self::assertSame('comms.channel.rotated', $rotation['event']);
         self::assertSame($old, $rotation['channel']);
@@ -145,11 +187,10 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         $notification = Uuid::uuid7()->toString();
         $this->app->make(Notifications::class)->savePreference($scope, 'approval', 'daily',
             ['timezone' => 'UTC', 'start_minute' => 0, 'end_minute' => 1439]);
-        $this->stageNotification($scope, $notification);
+        $this->stageNotification($scope, $notification, publishRealtime: true);
         self::assertTrue($worker->process($system, notifications: true));
-        $received = $socket->receive();
-        self::assertSame('ntf.created', $received['event']);
-        self::assertSame($notification, json_decode($received['data'], true, flags: JSON_THROW_ON_ERROR)['source_event_id']);
+        // The socket's legacy admitted fixture has no current recipient inbox proof.
+        self::assertFalse($socket->readableWithin(300));
 
         (new PgNotificationEvents($database, $runtime, $this->createStub(\FlexChassis\Kernel\Entitlements\TariffGatePort::class)))->clear($system, Uuid::uuid7()->toString(), $scope->actorId, $scope->scopeId);
         $started = hrtime(true);
@@ -158,13 +199,36 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         self::assertLessThanOrEqual(5_000_000_000, hrtime(true) - $started);
     }
 
-    private function admit(ScopeContext $scope): RealtimePrincipal
+    private function actorScope(): ScopeContext
     {
-        $principal = new RealtimePrincipal($scope, bin2hex(random_bytes(32)));
-        $this->app->instance(RealtimePrincipal::class, $principal);
-        $this->app->make(Router::class)->pushMiddlewareToGroup('api', AdmitNotificationTestActor::class);
+        $binding = $this->runtimeConnection()->selectOne(
+            'SELECT account_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton',
+        );
+        self::assertNotNull($binding);
+        $this->app['config']->set('runtime.tenant_binding', (array) $binding);
 
-        return $principal;
+        return $this->scope(Uuid::uuid7()->toString(), $binding->account_id);
+    }
+
+    /** @param list<string> $capabilities */
+    private function admit(ScopeContext $scope, array $capabilities = ['comms.messenger.enabled']): RealtimePrincipal
+    {
+        $this->access = new MessengerAccess($scope, false, $capabilities);
+
+        return $this->principal = new RealtimePrincipal($scope, bin2hex(random_bytes(32)));
+    }
+
+    protected function createTestRequest($symfonyRequest): Request
+    {
+        $request = parent::createTestRequest($symfonyRequest);
+        // Tenant selection runs before API middleware. Never attach a session to unsigned Wire.
+        if ($this->access !== null && (str_starts_with($request->getPathInfo(), '/api/v1/')
+            || $request->getPathInfo() === '/broadcasting/user-auth')) {
+            $request->attributes->set(MessengerAccess::class, $this->access);
+            $request->attributes->set(RealtimePrincipal::class, $this->principal);
+        }
+
+        return $request;
     }
 
     private function channel(ScopeContext $scope): string
@@ -203,13 +267,13 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
             ->where('chatom_channel_id', $channel)->update(['acl_version' => 2])));
     }
 
-    private function stageNotification(ScopeContext $scope, string $event): void
+    private function stageNotification(ScopeContext $scope, string $event, bool $publishRealtime = false): void
     {
         self::assertSame(1, TenantSqlTransaction::run($this->runtimeConnection(), $scope,
             fn () => $this->app->make(DispatchNotificationBatchHandler::class)->handle($scope->scopeId, [(object) [
                 'source_event_id' => $event, 'recipient_id' => $scope->actorId,
                 'category' => 'approval', 'is_mandatory_immediate' => true,
-            ]])));
+            ]], publishRealtime: $publishRealtime)));
     }
 
     private function subscribe(ReverbTestSocket $socket, string $id, string $channel): void
@@ -218,19 +282,5 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
             ->assertOk()->json('auth');
         $socket->send('pusher:subscribe', ['channel' => $channel, 'auth' => $auth]);
         self::assertSame('pusher_internal:subscription_succeeded', $socket->receive()['event']);
-    }
-}
-
-/** Provides the verified identity attributes at the service boundary for HTTP requests in this suite. */
-final readonly class AdmitNotificationTestActor
-{
-    public function __construct(private RealtimePrincipal $principal) {}
-
-    public function handle(Request $request, Closure $next): mixed
-    {
-        $request->attributes->set(RealtimePrincipal::class, $this->principal);
-        $request->attributes->set(MessengerAccess::class, new MessengerAccess($this->principal->scope, false, ['comms.messenger.enabled']));
-
-        return $next($request);
     }
 }

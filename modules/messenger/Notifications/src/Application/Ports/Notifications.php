@@ -34,9 +34,22 @@ interface Notifications
 
     public function preferences(ScopeContext $scope): array;
 
+    /** Read only the actor’s subscription for one exact entity reference. */
+    public function entitySubscription(ScopeContext $scope, string $kind, string $id): ?object;
+
     public function savePreference(ScopeContext $scope, string $category, string $mode, ?array $quiet): void;
 
+    /** Apply all validated changes atomically under one account/actor matrix lock. */
+    public function saveMatrix(ScopeContext $scope, array $changes, string $expectedVersion, string $key, string $inputHash): array;
+
+    public function sendTest(ScopeContext $scope, string $channel, string $key, string $inputHash): string;
+
+    public function testStatus(ScopeContext $scope, string $id): ?string;
+
     public function dueDigest(ScopeContext $scope): array;
+
+    /** Revalidate the exact selected digest membership in the worker transaction. */
+    public function currentDigest(ScopeContext $scope, array $items): array;
 
     public function markEmailed(ScopeContext $scope, array $items): int;
 }

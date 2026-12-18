@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Application\Services;
 
+use DateTimeImmutable;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeIntents;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeDeliveryLookup;
 use FlexCrm\Modules\Notifications\Domain\RealtimeIntent;
 use FlexCrm\Modules\Notifications\Domain\RealtimeRejected;
 use LogicException;
@@ -33,7 +35,30 @@ final readonly class RealtimeIntentWorker
         if ($intent === null) {
             return false;
         }
-        if (!$this->intents->canPublish($scope, $intent)) {
+        if ($intent->notification) {
+            $decision = $this->intents->notificationDecision($scope, $intent);
+            if ($decision['state'] === 'deferred') {
+                return $this->intents->deferNotification($scope, $intent, new DateTimeImmutable($decision['nextAt']), $reconcile);
+            }
+            if ($reconcile) {
+                try {
+                    $accepted = $this->publisher instanceof RealtimeDeliveryLookup
+                        && $this->publisher->acknowledged(
+                            $intent->account, $intent->company, $intent->recipient, $intent->sourceEvent, $intent->event,
+                        );
+                } catch (Throwable) {
+                    $accepted = false;
+                }
+
+                return $this->intents->finish($scope, $intent, $accepted ? 'sent' : 'uncertain');
+            }
+            if ($decision['state'] === 'revoked') {
+                return $this->intents->finish($scope, $intent, 'revoked');
+            }
+            if ($decision['state'] !== 'ready') {
+                return $this->intents->finish($scope, $intent, 'expired_stale');
+            }
+        } elseif (!$this->intents->canPublish($scope, $intent)) {
             return $this->intents->finish($scope, $intent, 'expired_stale');
         }
 

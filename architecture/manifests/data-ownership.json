@@ -689,6 +689,7 @@
                         "access.verify_messenger_admission_v1(uuid, uuid, uuid, uuid, uuid, uuid, bigint, bigint, bigint, bigint, bigint, bigint, text, text, text)",
                         "access.verify_feed_surface_read_v1(uuid, uuid, uuid, uuid, uuid, uuid, uuid, bigint, bigint, bigint, bigint, bigint, bigint)",
                         "access.verify_notification_dispatch_v1(uuid, uuid, uuid, uuid, text, text, uuid, bigint, bigint, bigint, bigint, bigint)",
+                        "access.verify_notification_recipient_v1(uuid, uuid, uuid, uuid, uuid, uuid, bigint, bigint, bigint, bigint, bigint, bigint, text, text, text)",
                         "access.consume_entity_quota_v1(p_company_id uuid, p_metric_key text, p_limit_minor bigint, p_delta bigint)"
                     ],
                     "key_tables": [
@@ -1009,10 +1010,15 @@
                     "key_tables": [
                         "ntf_notifications",
                         "ntf_preferences",
+                        "preferences",
                         "ntf_realtime_delivery_intents",
                         "ntf_group_members_ref",
                         "ntf_digest_buckets",
-                        "ntf_email_intents"
+                        "ntf_digest_scan_cursor",
+                        "ntf_email_intents",
+                        "ntf_preference_commands",
+                        "ntf_recipient_authorities",
+                        "ntf_test_intents"
                     ]
                 },
                 {

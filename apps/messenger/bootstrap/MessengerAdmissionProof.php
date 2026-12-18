@@ -74,6 +74,22 @@ final readonly class MessengerAdmissionProof
         return $request->query->all() === $query;
     }
 
+    /** Export only verified recipient context for a later owner recheck, never the bearer. */
+    public function recipientReference(Connection $db, ScopeContext $scope): ?array
+    {
+        if ($this->permission !== 'notifications.inbox.view') {
+            return null;
+        }
+        $this->assertCurrent($db, $scope);
+
+        return $this->versions + [
+            'role_id' => $scope->activeRoleId,
+            'role_slug' => $scope->activeRoleSlug,
+            'incarnation' => $scope->incarnation,
+            'recovery_generation' => $scope->binding->recoveryGeneration,
+        ];
+    }
+
     public function assertCurrent(Connection $db, ScopeContext $scope): void
     {
         $pdo = $db->getRawPdo();

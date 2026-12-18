@@ -66,6 +66,19 @@ final class MessengerAdmissionTest extends TestCase
         }
     }
 
+    public function testPreferencesAdmissionAcceptsOnlyPublishedMethodsAndPaths(): void
+    {
+        $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');
+        $base = '/api/v1/notifications/preferences';
+        $id = UuidV7::generate();
+        foreach ([['GET', $base], ['PUT', $base], ['POST', "$base/preview"], ['POST', "$base/test"], ['GET', "$base/tests/$id"]] as [$method, $path]) {
+            self::assertSame('notifications.preferences.manage', $permission->invoke(null, $method, $path));
+        }
+        foreach ([['POST', $base], ['DELETE', $base], ['GET', "$base/test"], ['POST', "$base/tests/$id"], ['GET', "$base/tests/invalid"]] as [$method, $path]) {
+            self::assertNull($permission->invoke(null, $method, $path));
+        }
+    }
+
     public function testTwoKernelsAndLocalFenceBeforeCollectionRead(): void
     {
         $previous = Container::getInstance();

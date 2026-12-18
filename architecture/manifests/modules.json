@@ -660,7 +660,8 @@
                 "notifications"
             ],
             "owns_prefixes": [
-                "ntf_"
+                "ntf_",
+                "preferences"
             ]
         },
         {

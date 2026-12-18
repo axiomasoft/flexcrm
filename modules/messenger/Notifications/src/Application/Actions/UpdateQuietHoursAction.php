@@ -11,6 +11,7 @@ use FlexCrm\Modules\Notifications\Application\Support\NotificationsOperationScop
 use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
 use FlexCrm\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
+use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 
 #[Operation(
     id: 'notifications.preferences.update_quiet_hours',
@@ -26,8 +27,6 @@ use InvalidArgumentException;
 #[RequiresEntitlement(featureKey: 'notifications.core.enabled', appSlot: 'plan:base')]
 final readonly class UpdateQuietHoursAction
 {
-    private const array MANDATORY_CATEGORIES = ['requires_ack', 'security', 'role_revoke', 'hitl', 'webhook_subscription_paused'];
-
     public function __construct(
         private ?Notifications $notifications = null,
         private ?UpdateNotificationPreferenceAction $updater = null,
@@ -40,7 +39,7 @@ final readonly class UpdateQuietHoursAction
             throw new DomainProblem(ProblemCategory::Validation, 'notifications.invalid_digest_mode', 'Digest mode is invalid.');
         }
         $hasQuiet = $input->startMinute !== null || $input->endMinute !== null;
-        if (in_array($input->category, self::MANDATORY_CATEGORIES, true)
+        if (NotificationInput::mandatory($input->category)
             && ($input->digestMode !== 'instant' || $hasQuiet)) {
             throw new DomainProblem(ProblemCategory::Validation, 'notifications.mandatory_category_immutable', 'Mandatory notification categories require instant delivery without quiet hours.');
         }
@@ -59,6 +58,7 @@ final readonly class UpdateQuietHoursAction
         ] : null;
 
         try {
+            UpdateNotificationPreferenceAction::publicCategory($input->category);
             if ($this->updater !== null) {
                 $this->updater->handle($scope, $input->category, $input->digestMode, $quiet);
             } else {

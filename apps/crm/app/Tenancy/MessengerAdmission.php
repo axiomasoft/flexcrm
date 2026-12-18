@@ -37,6 +37,7 @@ final readonly class MessengerAdmission
     private const array RESOLVE_GRANTS = [self::SEND, self::REACT, self::SEARCH, self::EDIT, self::DELETE, self::MEMBERSHIP];
     private const string INBOX_VIEW = 'notifications.inbox.view';
     private const string INBOX_MANAGE = 'notifications.inbox.manage';
+    private const string PREFERENCES_MANAGE = 'notifications.preferences.manage';
 
     private MountedProfileWireKeys $keys;
 
@@ -282,6 +283,12 @@ final readonly class MessengerAdmission
         if ($method === 'POST' && ($path === $inbox.'/read-all' || preg_match('#\A'.$inbox.'/'.$uuid.'/read\z#D', $path))) {
             return self::INBOX_MANAGE;
         }
+        $preferences = $inbox.'/preferences';
+        if (($method === 'GET' && ($path === $preferences || preg_match('#\A'.$preferences.'/tests/'.$uuid.'\z#D', $path)))
+            || ($method === 'PUT' && $path === $preferences)
+            || ($method === 'POST' && in_array($path, [$preferences.'/preview', $preferences.'/test'], true))) {
+            return self::PREFERENCES_MANAGE;
+        }
 
         if ($method === 'POST' && in_array($path, [
             '/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve', '/broadcasting/user-auth', '/broadcasting/auth',
@@ -329,7 +336,7 @@ final readonly class MessengerAdmission
 
     private static function isInbox(string $permission): bool
     {
-        return in_array($permission, [self::INBOX_VIEW, self::INBOX_MANAGE], true);
+        return in_array($permission, [self::INBOX_VIEW, self::INBOX_MANAGE, self::PREFERENCES_MANAGE], true);
     }
 
     private static function isResolve(string $path): bool

@@ -39,16 +39,8 @@ final readonly class GetEntitySubscriptionQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'notifications.store_unavailable', 'Notifications store is unavailable.');
         }
 
-        $key = 'sub_'.substr(hash('sha256', $input->entityType.':'.$input->entityId), 0, 32);
-        $state = 'unsubscribed_revoked';
-        foreach ($this->notifications->preferences(NotificationsOperationScope::fromContext($ctx)) as $pref) {
-            $p = (array) $pref;
-            if (($p['category'] ?? null) === $key) {
-                $quiet = is_array($p['quiet_hours_json'] ?? null) ? $p['quiet_hours_json'] : [];
-                $state = is_string($quiet['state'] ?? null) ? $quiet['state'] : (($p['digest_mode'] ?? 'off') === 'off' ? 'subscribed_muted' : 'subscribed_manual');
-                break;
-            }
-        }
+        $pref = $this->notifications->entitySubscription(NotificationsOperationScope::fromContext($ctx), $input->entityType, $input->entityId);
+        $state = $pref === null ? 'unsubscribed_revoked' : ($pref->state ?? ($pref->digest_mode === 'off' ? 'subscribed_muted' : 'subscribed_manual'));
 
         return new GetEntitySubscriptionOutput($input->entityType, $input->entityId, $state);
     }

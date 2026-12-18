@@ -12,6 +12,7 @@ use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Application\Services\RealtimeIntentWorker;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
+use FlexCrm\Modules\Notifications\Contracts\RealtimeDeliveryLookup;
 use FlexCrm\Modules\Notifications\Domain\RealtimeIntent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -126,27 +127,72 @@ final class RealtimeIntentWorkerTest extends TestCase
         self::assertSame([['deliver', 'dead_letter'], ['clear', 'uncertain']], $settled);
     }
 
-    public function testChannelBroadcastPublishesToAccountCompanyChannel(): void
+    public function testNotificationDecisionDefersWithoutTransportAndRetainsUncertainQueue(): void
     {
         $scope = $this->scope();
-        $company = '018f1500-1234-7000-8000-000000000009';
-        $intent = new RealtimeIntent(self::CHANNEL, self::CHANNEL, true, self::ACCOUNT, $company,
-            self::EVENT, $company, 'ntf.created', 'channel_broadcast');
+        $intent = new RealtimeIntent(self::CHANNEL, self::CHANNEL, true, self::ACCOUNT, self::ACTOR,
+            self::EVENT, self::CHANNEL, 'ntf.created', 'user_private');
         $repo = $this->createMock(RealtimeIntents::class);
-        $repo->method('claim')->with($scope, true, false)->willReturn($intent);
-        $repo->method('canPublish')->willReturn(true);
-        $repo->expects(self::once())->method('finish')->with($scope, $intent, 'sent')->willReturn(true);
-        $names = $this->createMock(RealtimeChannelNames::class);
-        $names->expects(self::once())->method('accountChannel')->with(self::ACCOUNT, 'company', $company)
-            ->willReturn('acc.018f1500123470008000000000000001.company.'.$company);
+        $repo->method('claim')->willReturn($intent);
+        $repo->expects(self::never())->method('canPublish');
+        $repo->method('notificationDecision')->willReturn(['state' => 'deferred', 'nextAt' => '2026-12-18T07:00:00+04:00']);
+        $repo->expects(self::once())->method('deferNotification')->with($scope, $intent, new \DateTimeImmutable('2026-12-18T07:00:00+04:00'), true)->willReturn(true);
+        $repo->expects(self::never())->method('finish');
         $publisher = $this->createMock(RealtimeBroker::class);
-        $publisher->expects(self::once())->method('publish')->with(
-            ['private-acc.018f1500123470008000000000000001.company.'.$company],
-            'ntf.created',
-            ['source_event_id' => self::EVENT],
-        );
+        $publisher->expects(self::never())->method('publish');
+        self::assertTrue((new RealtimeIntentWorker($repo, $this->createStub(RealtimeSessions::class), $this->createStub(RealtimeChannelNames::class), $publisher))->process($scope, notifications: true, reconcile: true));
+    }
 
-        self::assertTrue((new RealtimeIntentWorker($repo, $this->createStub(RealtimeSessions::class), $names, $publisher))->process($scope, notifications: true));
+    public function testRevokedNotificationNeverPublishesAndUnknownOutcomeIsRetained(): void
+    {
+        $scope = $this->scope();
+        $intent = new RealtimeIntent(self::CHANNEL, self::CHANNEL, true, self::ACCOUNT, self::ACTOR,
+            self::EVENT, self::CHANNEL, 'ntf.created', 'user_private');
+        $repo = $this->createMock(RealtimeIntents::class);
+        $repo->method('claim')->willReturn($intent);
+        $repo->method('notificationDecision')->willReturn(['state' => 'revoked', 'nextAt' => null]);
+        $settled = [];
+        $repo->expects(self::exactly(2))->method('finish')->willReturnCallback(static function ($s, $i, $state) use (&$settled): bool {
+            $settled[] = $state;
+
+            return true;
+        });
+        $publisher = $this->createMock(RealtimeBroker::class);
+        $publisher->expects(self::never())->method('publish');
+        $worker = new RealtimeIntentWorker($repo, $this->createStub(RealtimeSessions::class), $this->createStub(RealtimeChannelNames::class), $publisher);
+        self::assertTrue($worker->process($scope, notifications: true));
+        self::assertTrue($worker->process($scope, notifications: true, reconcile: true));
+        self::assertSame(['revoked', 'uncertain'], $settled);
+    }
+
+    public function testLostNotificationResponseUsesReceiptWithoutPublishingAgain(): void
+    {
+        $scope = $this->scope();
+        $intent = new RealtimeIntent(self::CHANNEL, self::CHANNEL, true, self::ACCOUNT, self::ACTOR,
+            self::EVENT, self::CHANNEL, 'ntf.created', 'user_private');
+        $repo = $this->createMock(RealtimeIntents::class);
+        $repo->method('claim')->willReturn($intent);
+        $repo->method('notificationDecision')->willReturn(['state' => 'ready', 'nextAt' => null]);
+        $settled = [];
+        $repo->expects(self::exactly(4))->method('finish')->willReturnCallback(static function ($s, $i, $state) use (&$settled): bool {
+            $settled[] = $state;
+
+            return true;
+        });
+        $publisher = $this->createMockForIntersectionOfInterfaces([RealtimeBroker::class, RealtimeDeliveryLookup::class]);
+        $publisher->expects(self::once())->method('publish')->willThrowException(new \RuntimeException('Lost reply'));
+        $publisher->expects(self::exactly(2))->method('acknowledged')
+            ->with(self::ACCOUNT, self::CHANNEL, self::ACTOR, self::EVENT, 'ntf.created')->willReturn(false, true);
+        $sessions = $this->createStub(RealtimeSessions::class);
+        $names = $this->createStub(RealtimeChannelNames::class);
+        $worker = new RealtimeIntentWorker($repo, $sessions, $names, $publisher);
+        self::assertTrue($worker->process($scope, notifications: true));
+        $plain = $this->createMock(RealtimeBroker::class);
+        $plain->expects(self::never())->method('publish');
+        self::assertTrue((new RealtimeIntentWorker($repo, $sessions, $names, $plain))->process($scope, true, true));
+        self::assertTrue($worker->process($scope, true, true));
+        self::assertTrue($worker->process($scope, true, true));
+        self::assertSame(['uncertain', 'uncertain', 'uncertain', 'sent'], $settled);
     }
 
     private function scope(): ScopeContext

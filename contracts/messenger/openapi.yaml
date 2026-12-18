@@ -1217,7 +1217,12 @@ paths:
       operationId: getNotificationPreferences
       responses:
         '200':
-          description: OK
+          description: Account-wide preference matrix for the authenticated actor
+          headers:
+            ETag: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPreferences'}
         '403':
           description: Denied
           content:
@@ -1244,15 +1249,50 @@ paths:
                 $ref: '#/components/schemas/Problem'
     put:
       operationId: updateNotificationPreferences
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: {type: string, format: uuid}
+        - name: If-Match
+          in: header
+          required: false
+          description: When supplied for a matrix update, must exactly match the strong quoted expectedVersion. Weak validators are rejected.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [category, digest_mode]
+                  properties:
+                    category: {type: string}
+                    digest_mode: {$ref: '#/components/schemas/NotificationMode'}
+                    quiet_hours_json: {$ref: '#/components/schemas/NotificationQuietHours'}
+                - type: object
+                  required: [changes, expectedVersion]
+                  properties:
+                    changes: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/NotificationChannelChange'}}
+                    expectedVersion:
+                      type: string
+                      description: Exact strong quoted matrixVersion from the last read or write. Older responses require a strong ETag. Weak validators are rejected.
       responses:
         '200':
-          description: OK
+          description: Updated matrix
+          headers:
+            ETag: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPreferences'}
         '403':
           description: Denied
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '409': {description: Version or idempotency conflict}
         '404':
           description: Resource or binding not found
           content:
@@ -1271,6 +1311,100 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/notifications/preferences/preview:
+    post:
+      operationId: notifications.preferences.preview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, channel, tzid, at]
+              properties:
+                category: {type: string}
+                channel: {type: string}
+                tzid: {type: string}
+                at: {type: string, format: date-time}
+                objectRef:
+                  type: object
+                  required: [kind, id]
+                  properties:
+                    kind: {type: string}
+                    id: {type: string, format: uuid}
+                preset: {type: array, items: {$ref: '#/components/schemas/NotificationChannelChange'}}
+      responses:
+        '200':
+          description: Delivery decision without a write
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, reason, nextAt, source]
+                properties:
+                  mode: {type: string}
+                  reason: {type: string}
+                  nextAt: {type: string, format: date-time, nullable: true}
+                  source: {type: string}
+        '403': {description: Denied}
+        '422': {description: Invalid input}
+        '503': {description: Owner unavailable}
+  /api/v1/notifications/preferences/test:
+    post:
+      operationId: notifications.preferences.test
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, channel, fixtureId]
+              properties:
+                category: {type: string}
+                channel: {type: string}
+                fixtureId: {type: string, enum: [test-notice]}
+      responses:
+        '202':
+          description: Synthetic test operation
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [operationId, state]
+                properties:
+                  operationId: {type: string, format: uuid}
+                  state: {type: string, enum: [queued]}
+        '403': {description: Denied}
+        '409': {description: Idempotency conflict}
+        '422': {description: Invalid input or unavailable test channel}
+  /api/v1/notifications/preferences/tests/{operationId}:
+    get:
+      operationId: notifications.preferences.test_status
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Operation status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state: {type: string, enum: [queued, deferred, transferred, delivered, uncertain, read]}
+                  nextCheckAt: {type: string, format: date-time}
+        '403': {description: Denied}
+        '404': {description: Operation unavailable in this scope}
   /api/v1/realtime/auth:
     post:
       operationId: authorizeRealtimeChannel
@@ -1897,6 +2031,43 @@ components:
         history_visible:
           type: boolean
           description: Whether an added participant sees history preceding admission.
+    NotificationMode:
+      type: string
+      enum: [instant, hourly, daily, off]
+    NotificationQuietHours:
+      type: object
+      nullable: true
+      required: [timezone, start_minute, end_minute]
+      properties:
+        timezone: {type: string}
+        start_minute: {type: integer, minimum: 0, maximum: 1439}
+        end_minute: {type: integer, minimum: 0, maximum: 1439}
+    NotificationChannelChange:
+      type: object
+      required: [category, channel, mode]
+      properties:
+        category: {type: string}
+        channel: {type: string}
+        mode: {$ref: '#/components/schemas/NotificationMode'}
+        quiet_hours_json: {$ref: '#/components/schemas/NotificationQuietHours'}
+    NotificationPreferences:
+      type: object
+      required: [items]
+      properties:
+        matrixVersion:
+          type: string
+          pattern: '^"notification-policy-v3-[0-9a-f]{64}"$'
+          description: Strong version returned with the matrix on reads, writes and replay. Use this value even when an intermediary weakens the response ETag.
+        items:
+          type: array
+          items:
+            type: object
+            required: [category, digest_mode, quiet_hours_json, channel_modes]
+            properties:
+              category: {type: string}
+              digest_mode: {$ref: '#/components/schemas/NotificationMode'}
+              quiet_hours_json: {$ref: '#/components/schemas/NotificationQuietHours'}
+              channel_modes: {type: object, additionalProperties: {$ref: '#/components/schemas/NotificationMode'}}
     ResolveDiscussionInput:
       type: object
       additionalProperties: false

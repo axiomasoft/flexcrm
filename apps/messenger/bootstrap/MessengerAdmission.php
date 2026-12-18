@@ -46,6 +46,7 @@ final readonly class MessengerAdmission
     private const array RESOLVE_GRANTS = [self::SEND, self::REACT, self::SEARCH, self::EDIT, self::DELETE, self::MEMBERSHIP];
     private const string INBOX_VIEW = 'notifications.inbox.view';
     private const string INBOX_MANAGE = 'notifications.inbox.manage';
+    private const string PREFERENCES_MANAGE = 'notifications.preferences.manage';
 
     public function __construct(private Application $app, private JcsCanonicalizer $jcs) {}
 
@@ -183,7 +184,7 @@ final readonly class MessengerAdmission
             'issuer_cell' => 'messenger', 'audience_cell' => 'crm', 'issued_at_unix_ms' => (int) (microtime(true) * 1000),
             'nonce' => bin2hex(random_bytes(16)), 'hop_count' => 0,
         ];
-        $capabilities = in_array($permission, [self::INBOX_VIEW, self::INBOX_MANAGE], true)
+        $capabilities = in_array($permission, [self::INBOX_VIEW, self::INBOX_MANAGE, self::PREFERENCES_MANAGE], true)
             ? [$permission]
             : array_values(array_unique(['comms.messenger.enabled', self::READ, $permission, ...$additional]));
         if ($permission === self::CREATE) {
@@ -243,6 +244,12 @@ final readonly class MessengerAdmission
         }
         if ($method === 'POST' && ($path === $inbox.'/read-all' || preg_match('#\A'.$inbox.'/'.$uuid.'/read\z#D', $path))) {
             return self::INBOX_MANAGE;
+        }
+        $preferences = $inbox.'/preferences';
+        if (($method === 'GET' && ($path === $preferences || preg_match('#\A'.$preferences.'/tests/'.$uuid.'\z#D', $path)))
+            || ($method === 'PUT' && $path === $preferences)
+            || ($method === 'POST' && in_array($path, [$preferences.'/preview', $preferences.'/test'], true))) {
+            return self::PREFERENCES_MANAGE;
         }
 
         if ($method === 'POST' && in_array($path, [
