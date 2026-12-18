@@ -6,7 +6,7 @@
 - FlexCRM uses [Axioma Soft packages](README.md#пакеты-axioma-soft). Locate the owning repository in ~/projects/packages/ first, cloning it there if absent. Make reusable changes in that checkout, test, commit and push them upstream. Verify the published SHA and sync the workstation checkout before pinning it in FlexCRM. Keep product-specific adapters here. Never commit vendor copies or generated package archives.
 - Run tools/bin/ctx locate <symbol|route|table|module> and tools/bin/ctx slice <Module> --compact.
 - Read the task card §1 for targeted sources, and edit only its §2 write set.
-- Follow `plan/EXECUTION.md` resource cleanup rules. Save evidence and committed work or patches, then tear down the task-owned temporary Docker resources and generated copies on every exit. Remove completed worktrees, report disk usage and any explicitly handed-off resources. Preserve active, shared, and other-project resources.
+- Each executor must personally clean up its task-owned temporary resources before finishing or returning a handoff, including failed runs. Follow `plan/EXECUTION.md`: save evidence and committed work or patches, then tear down temporary Docker resources, generated copies and completed worktrees. Report cleanup, disk usage and explicitly handed-off resources. Cleanup confirmation is required to close the task. Preserve active, shared, and other-project resources.
 - Run FLEXCRM_PROFILE=m1-mvp tools/bin/gate --mode=full --receipt-out=/tmp/gate.json when acceptance infrastructure is available.
 
 S00 Lock task scope and require nonempty evidence.
