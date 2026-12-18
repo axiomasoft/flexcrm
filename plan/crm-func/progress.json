@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Все 4 lane заморожены: CRM 8/3416, Files 5/209, Feed 4/356, Messenger 8/1169. Собран кандидат e47b24c7 с миграциями 112–113, rollback creation-only флагом и проверкой реальных повторов. Все 4 SDK manifest компиляции зелёные. Один раунд ревью зарезервирован, браузерный стенд готовится. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/.",
+    "note": "Кандидат 62b7034db08aeb4192728bcf1c422780f80526a3: адресный PG19 suite.exit=0, discovery и suite всех четырёх ячеек прошли (exact-pg-62b7034d/suite/status.json). Браузер candidate остановился на getByLabel Цель; рецепт также фиксирует расхождение Files Redis prefix. Стенд завершён, проект не создан. Возобновлена адресная коррекция без повторного ревью. Артефакты: phase01-next.QdZDULzB/F2.2/.",
     "review_group": [
       "F2.2"
     ]
