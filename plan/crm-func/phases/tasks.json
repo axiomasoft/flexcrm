@@ -6003,6 +6003,14 @@
       {
         "mode": "EDIT",
         "path": "plan/crm-func/specs/packages/AUDIT.md"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Spreadsheets/src/Infrastructure/Persistence/Repositories/SheetProjectionBuildConnection.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Spreadsheets/src/Infrastructure/Persistence/Repositories/VaulterSheetProjectionPublisher.php"
       }
     ],
     "repo": "flexcrm",
