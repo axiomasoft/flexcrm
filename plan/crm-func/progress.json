@@ -470,7 +470,7 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.3",
-    "note": "Кандидат 22624c086addaf55baad5876e50b44ada17a68a9 на df462895, восемь CREATE, чистый. plan-check, diff, PHP 8.6 lint 5, Node syntax, Vue SFC 2, standalone PHPUnit 1/7 прошли. Узкий tsc показал две прежние ошибки driveAdapter.ts:166 в базе. Патч SHA256 94757feb4e3bcdce63d09f839890593053920d3e9f3ab5c3a9cb840cf0c1d931. Артефакты F3.3/. Pin vaulter-sheets d0497e7 требует квалификации upstream recovery API; регистрации, worker context, live S06/E2E после F3.1/F3.2."
+    "note": "Кандидат 22624c086addaf55baad5876e50b44ada17a68a9, 8 CREATE. plan-check, diff, PHP lint 5, Node syntax, Vue SFC 2, PHPUnit 1/7 прошли; tsc две прежние ошибки driveAdapter.ts:166. Патч SHA256 94757feb4e3bcdce63d09f839890593053920d3e9f3ab5c3a9cb840cf0c1d931. Vaulter Sheets upstream/local e6403d2d458d95404c99054216c3c066b995fd23, recovery UUID suite 7/60 passed. Выявлены fresh provision duplicate columns в SheetTables и необходимость host recovery adapter; архитектурная сверка и дальнейшая квалификация пакета. Артефакты F3.3/package-qualification/."
   },
   "F3.4": {
     "state": "active",
