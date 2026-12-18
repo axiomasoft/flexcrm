@@ -369,7 +369,7 @@
     "state": "active",
     "base": "d1384e34a89989c170dd72426a46b9722b71d31b",
     "branch": "crm-func/F2.1",
-    "note": "Точный c02 подтвердил 56/56 published и обе подписки. Live диагностика установила несовпадение SDK space; Astra одобрил передачу пространства SDK и channelName без изменения Wire доступа. Финальный кандидат 4419c85279d0, адресные PG и браузерные проверки запущены. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/.",
+    "note": "f4784a8d адресные PG19 проверки полностью зелёные: ResolveDiscussionTest 1/85, RealtimeIntentPostgresTest 1/28. Точный браузер прошёл якорь, typing, первое подтверждение и сохранение следующего черновика. Следующее отправление не записалось. Единичный локальный diagnostic изолирует повторную отправку и 503, без полного повторного прогона. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.1/.",
     "review_group": [
       "F2.1",
       "F5.8"
