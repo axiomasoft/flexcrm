@@ -5902,6 +5902,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "frontend/app/features/drive/useDocumentComments.ts"
+      },
+      {
+        "mode": "EDIT",
         "path": "architecture/manifests/private-packages.json"
       },
       {
