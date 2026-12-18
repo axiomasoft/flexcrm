@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Кандидат e47e7cae: точечное исправление initial owner preset после 7d2918b5. Central PG19 Provisioning 1/236 passed; live browser прошёл реальное создание и повтор через штатную роль. Дальнейший шаг worker остановился из-за отсутствия отдельного vertical registry AOT cache в рецепте. Рецепт исправлен, адресный CRM тест повторяется после потери Redis при teardown. Артефакты F2.2/browser/e47e7cae-candidate/.",
+    "note": "Кандидат e47e7cae: повторный браузерный запуск подтвердил создание проекта владельцем, replay с тем же ключом, degraded при недоступности Files и подтверждение PATCH retry. После восстановления Files signed ensure вернул HTTP 403, worker dead_letter projects.drive_provisioning_failed. Приёмка не завершена. Артефакты F2.2/browser/e47e7cae-candidate-retry/{files-ensure-status.jsonl,worker-failed-state.txt,db-failed.json}. Адресная CRM квалификация ещё не прошла setup Redis; исполнитель изолирует конфигурацию.",
     "review_group": [
       "F2.2"
     ]
