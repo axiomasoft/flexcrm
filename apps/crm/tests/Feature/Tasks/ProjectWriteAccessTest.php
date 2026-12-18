@@ -14,6 +14,22 @@ require_once dirname(__DIR__).'/Projects/ProjectWireAdmissionTest.php';
 #[Group('pg-integration')]
 final class ProjectWriteAccessTest extends ProjectScopeTestCase
 {
+    public function test_channel_send_does_not_authorize_other_message_actions(): void
+    {
+        $id = $this->createProject()['id'];
+        self::assertSame(1, $this->work()['published']);
+        $base = ['projectId' => $id, 'resourceId' => $this->spaces['chat']];
+        self::assertTrue($this->decision(['action' => 'project.channel.send'] + $base, 'messenger')['writable']);
+        foreach (['edit', 'delete', 'react'] as $action) {
+            $input = ['action' => 'project.channel.'.$action] + $base;
+            self::assertFalse($this->decision($input, 'messenger')['writable']);
+            self::assertSame(409, $this->send($this->signed($input + ['expectedEpoch' => 999], 'messenger'))->status);
+        }
+        $input = ['action' => 'project.channel.membership', 'targetActorId' => \FlexChassis\Kernel\Identifiers\UuidV7::generate(), 'targetRole' => 'participant'] + $base;
+        self::assertFalse($this->decision($input, 'messenger')['writable']);
+        self::assertSame(403, $this->send($this->signed($input, 'files'))->status);
+    }
+
     public function test_incomplete_archive_blocks_mutations_until_all_three_owners_confirm_then_replays(): void
     {
         $id = $this->createProject()['id'];

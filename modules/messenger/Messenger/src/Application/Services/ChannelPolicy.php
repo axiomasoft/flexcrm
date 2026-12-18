@@ -27,15 +27,24 @@ final readonly class ChannelPolicy
      * @param Closure(array<string, mixed>):T $work
      * @return T
      */
-    public function withChannel(MessengerAccess $access, string $channel, Closure $work, bool $write = false, bool $resolve = false): mixed
+    public function withChannel(MessengerAccess $access, string $channel, Closure $work, bool $write = false, bool $resolve = false, ?string $action = null, ?array $member = null): mixed
     {
         $access->require('comms.messenger.enabled');
+        if ($action !== null) {
+            $access->require('messenger.channel.read');
+            $access->require(self::actionPermission($action));
+            $write = true;
+        }
         $tx = $this->transactions ?? throw self::denied();
         $deadline = $this->budget($access);
         [$candidate, $ordinary] = $tx->run($access->scope, function () use ($access, $channel, $work, $write): array {
             $row = $this->channels->candidate($channel, $access->actorId) ?? throw self::denied();
             if ($row['project_id'] === null) {
-                return [null, $work($write ? $this->authorize($access, $channel, true) : $row)];
+                $current = $this->channels->candidate($channel, $access->actorId, lock: true) ?? throw self::denied();
+                if ($write) {
+                    $this->assertWritable($access, $current);
+                }
+                return [null, $work($current)];
             }
 
             return [$row, null];
@@ -44,7 +53,7 @@ final readonly class ChannelPolicy
             return $ordinary;
         }
 
-        $grant = $this->projectDecision($access, $candidate, $deadline, $write, $resolve);
+        $grant = $this->projectDecision($access, $candidate, $deadline, $write, $resolve, $action, $member);
 
         return $tx->run($access->scope, function () use ($access, $candidate, $grant, $deadline, $work, $write) {
             $row = $this->recheck($access, $candidate, $grant, $deadline, $write);
@@ -110,13 +119,25 @@ final readonly class ChannelPolicy
         return WireDeadlineBudget::start(max(0, $ttl));
     }
 
-    private function projectDecision(MessengerAccess $access, array $candidate, WireDeadlineBudget $deadline, bool $write, bool $resolve): array
+    private function projectDecision(MessengerAccess $access, array $candidate, WireDeadlineBudget $deadline, bool $write, bool $resolve, ?string $action = null, ?array $member = null): array
     {
-        $access->require($write ? 'messenger.message.post_internal' : 'messenger.channel.read');
+        $access->require($action !== null ? self::actionPermission($action) : ($write ? 'messenger.message.post_internal' : 'messenger.channel.read'));
         if ($this->projects === null || $access->companyId !== $candidate['company_id'] || ($write && self::frozen($candidate))) {
             throw self::denied();
         }
-        $grant = $this->projects->decision($access, $candidate['project_id'], $candidate['id'], $write, $deadline);
+        if ($action !== null) {
+            $read = $this->projects->decision($access, $candidate['project_id'], $candidate['id'], false, $deadline);
+            if (!$read['allowed']) {
+                throw self::denied();
+            }
+            $grant = $this->projects->decision($access, $candidate['project_id'], $candidate['id'], true, $deadline,
+                $read['epoch'], 'project.channel.'.$action, $member);
+            if ($grant['version'] !== $read['version']) {
+                throw self::denied();
+            }
+        } else {
+            $grant = $this->projects->decision($access, $candidate['project_id'], $candidate['id'], $write, $deadline);
+        }
         if (!$grant['allowed']) {
             throw self::denied();
         }
@@ -129,6 +150,22 @@ final readonly class ChannelPolicy
             $grant['writable'] = $send['allowed'];
         }
 
+        $grant['actions'] = [];
+        if ($resolve && !self::frozen($candidate)) {
+            foreach (['edit', 'delete', 'react'] as $name) {
+                if (!in_array(self::actionPermission($name), $access->capabilities, true)) {
+                    continue;
+                }
+                $decision = $this->projects->decision($access, $candidate['project_id'], $candidate['id'], true, $deadline,
+                    $grant['epoch'], 'project.channel.'.$name);
+                if ($decision['version'] !== $grant['version']) {
+                    throw self::denied();
+                }
+                if ($decision['allowed']) {
+                    $grant['actions'][] = $name;
+                }
+            }
+        }
         return $grant;
     }
 
@@ -146,7 +183,27 @@ final readonly class ChannelPolicy
             throw self::denied();
         }
 
-        return $row + ['project_writable' => $grant['writable'] && !self::frozen($row)];
+        return $row + ['project_writable' => $grant['writable'] && !self::frozen($row), 'project_actions' => self::frozen($row) ? [] : $grant['actions']];
+    }
+
+    private static function actionPermission(string $action): string
+    {
+        return match ($action) {
+            'edit' => 'messenger.message.edit',
+            'delete' => 'messenger.message.delete',
+            'react' => 'messenger.message.react',
+            'membership' => 'messenger.channel.membership',
+            default => throw self::denied(),
+        };
+    }
+
+    private function assertWritable(MessengerAccess $access, array $row): void
+    {
+        if (($row['company_id'] !== null && $row['company_id'] !== $access->companyId)
+            || ($row['visibility_scope'] === 'holding_dm' && !$access->crossCompanyDirectEnabled)
+            || self::frozen($row)) {
+            throw self::denied();
+        }
     }
 
     private static function frozen(array $row): bool

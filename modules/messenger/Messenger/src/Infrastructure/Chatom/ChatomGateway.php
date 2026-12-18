@@ -6,6 +6,16 @@ namespace FlexCrm\Modules\Messenger\Infrastructure\Chatom;
 
 use Chatom\Actors\Data\ActorRef;
 use Chatom\Channels\Contracts\Channels;
+use Chatom\Channels\ChannelTypeRegistry;
+use Chatom\Channels\Enums\ChannelAction;
+use Chatom\Members\Contracts\Members;
+use Chatom\Members\Data\{AddMember, ChangeMemberRole, FindMember, ListMembers, RemoveMember};
+use Chatom\Members\Enums\MemberRole;
+use Chatom\Messages\Data\{DeleteMessage, EditMessage, FindMessages};
+use Chatom\Messages\Enums\{DeleteScope, MessageType};
+use Chatom\Reactions\Data\RemoveReaction;
+use Chatom\Spaces\Contracts\SpaceDefinitions;
+use Chatom\Spaces\Data\SpaceId;
 use Chatom\Channels\Data\ChannelId;
 use Chatom\Channels\Data\CreateChannel;
 use Chatom\Channels\Data\OpenDirectChannel;
@@ -29,6 +39,9 @@ final readonly class ChatomGateway implements ChatGateway
         private Channels $channels,
         private Messages $messagesApi,
         private Reactions $reactions,
+        private Members $memberApi,
+        private ChannelTypeRegistry $types,
+        private SpaceDefinitions $spaces,
         private ?StateMachineSqlGuard $stateGuard = null,
         private ?DatabaseManager $database = null,
     ) {}
@@ -56,13 +69,17 @@ final readonly class ChatomGateway implements ChatGateway
         $this->assertBinding($actorId, $channelId, $projectId);
         $page = $this->messagesApi->history(new MessageHistory(ChannelId::from($channelId), cursor: $cursor));
 
-        return ['items' => array_map($this->project(...), $page->items), 'next_cursor' => $page->nextCursor];
+        $floor = $this->historyFloor($actorId, $channelId);
+        $visible = array_values(array_filter($page->items, static fn (MessageView $item): bool => $item->position > $floor));
+        return ['items' => array_map(fn (MessageView $item) => $this->actorProjection($item, $actorId, [$channelId => $floor]), $visible),
+            'next_cursor' => count($visible) < count($page->items) ? null : $page->nextCursor];
     }
 
     public function send(string $actorId, string $channelId, string $body, string $clientMessageId, ?string $replyTo = null, ?string $projectId = null): array
     {
         $this->assertBinding($actorId, $channelId, $projectId);
         if ($replyTo !== null) {
+            $this->target($actorId, $channelId, $replyTo);
             $target = $this->database?->connection('pgsql')->table('messenger.chatom_msg_messages')
                 ->where('id', $replyTo)->where('channel_id', $channelId)->whereNull('deleted_at')
                 ->whereIn('status', ['sent', 'delivered', 'read'])->lock('FOR SHARE')->first(['id']);
@@ -71,6 +88,11 @@ final readonly class ChatomGateway implements ChatGateway
             }
         }
 
+        $existing = $this->database->connection('pgsql')->table('messenger.chatom_msg_messages')->where(['channel_id' => $channelId,
+            'sender_type' => 'user', 'sender_id' => $actorId, 'client_message_id' => $clientMessageId])->value('position');
+        if ($existing !== null && $existing <= $this->historyFloor($actorId, $channelId)) {
+            throw self::missing();
+        }
         return $this->sendDocument($actorId, $channelId, MessageDocument::fromPlainText($body), $clientMessageId, $replyTo);
     }
 
@@ -79,7 +101,229 @@ final readonly class ChatomGateway implements ChatGateway
         $channel = $this->database?->connection('pgsql')->table('messenger.chatom_msg_messages')
             ->where('id', $messageId)->value('channel_id');
         $this->assertBinding($actorId, $channel, null);
+        $this->target($actorId, $channel, $messageId);
         $this->vendorMutation(fn () => $this->reactions->add(new AddReaction(MessageId::from($messageId), $this->actor($actorId), $emoji)), message: true);
+    }
+
+    public function allowedActions(string $kind, string $role): array
+    {
+        $member = MemberRole::tryFrom($role);
+        if ($member === null || !$this->types->has($kind)) {
+            return [];
+        }
+        $type = $this->types->get($kind);
+        $actions = [];
+        foreach ([
+            'send' => ChannelAction::SendMessage, 'edit' => ChannelAction::EditOwnMessage,
+            'delete' => ChannelAction::DeleteOwnMessage, 'moderate' => ChannelAction::DeleteAnyMessage,
+            'react' => ChannelAction::AddReaction, 'add' => ChannelAction::AddMembers,
+            'remove' => ChannelAction::RemoveMembers, 'role' => ChannelAction::UpdateChannel,
+        ] as $name => $action) {
+            if ($type->allows($member, $action)) {
+                $actions[] = $name;
+            }
+        }
+        return $actions;
+    }
+
+    public function search(string $actorId, string $channel, string $query, ?string $cursor, ?string $projectId = null): array
+    {
+        $this->assertBinding($actorId, $channel, $projectId);
+        $floor = $this->historyFloor($actorId, $channel);
+        $rows = $this->database->connection('pgsql')->table('messenger.chatom_msg_messages')
+            ->where('channel_id', $channel)->where('position', '>', $floor)
+            ->whereNull('deleted_at')->whereIn('status', ['sent', 'delivered', 'read'])
+            ->whereRaw('pg_catalog.strpos(pg_catalog.lower(body), pg_catalog.lower(?)) > 0', [$query]);
+        if ($cursor !== null) {
+            $position = filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($position === false) {
+                throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Invalid search cursor.');
+            }
+            $rows->where('position', '<', $position);
+        }
+        $page = $rows->orderByDesc('position')->limit(51)->get(['id', 'position'])->all();
+        $items = array_slice($page, 0, 50);
+        $views = $this->messagesApi->findMany(new FindMessages(array_map(static fn ($row) => MessageId::from($row->id), $items), includeContributions: false));
+        return ['items' => array_map(fn (MessageView $view) => $this->actorProjection($view, $actorId, [$channel => $floor]), $views),
+            'next_cursor' => count($page) > 50 ? (string) $items[49]->position : null];
+    }
+
+    public function message(string $actorId, string $channel, string $message, ?string $projectId = null): array
+    {
+        $this->assertBinding($actorId, $channel, $projectId);
+        $this->target($actorId, $channel, $message);
+        return $this->actorProjection($this->messagesApi->find(new FindMessage(MessageId::from($message), includeContributions: false)), $actorId);
+    }
+
+    public function edit(string $actorId, string $channel, string $message, string $body, int $revision, ?string $projectId = null): array
+    {
+        $this->assertBinding($actorId, $channel, $projectId);
+        $target = $this->target($actorId, $channel, $message, lock: true, allowDeleted: true);
+        if ($target->sender_id !== $actorId || $target->sender_type !== 'user' || $target->type !== 'regular') {
+            throw self::denied();
+        }
+        $this->assertRevision($target, $revision);
+        $view = $this->vendorMutation(fn () => $this->messagesApi->edit(new EditMessage(MessageId::from($message),
+            $this->actor($actorId), MessageDocument::fromPlainText($body), $revision)), message: true);
+        return $this->actorProjection($view, $actorId);
+    }
+
+    public function remove(string $actorId, string $channel, string $message, int $revision, ?string $projectId = null): void
+    {
+        $this->assertBinding($actorId, $channel, $projectId);
+        $target = $this->target($actorId, $channel, $message, lock: true);
+        if ($target->type !== 'regular') {
+            throw self::denied();
+        }
+        $this->assertRevision($target, $revision);
+        $this->vendorMutation(fn () => $this->messagesApi->delete(new DeleteMessage(MessageId::from($message), $this->actor($actorId),
+            DeleteScope::Everyone, $revision)), message: true);
+    }
+
+    public function setReaction(string $actorId, string $channel, string $message, string $emoji, bool $present, ?string $projectId = null): array
+    {
+        $this->assertBinding($actorId, $channel, $projectId);
+        $this->target($actorId, $channel, $message, lock: true);
+        $this->vendorMutation(function () use ($actorId, $message, $emoji, $present): void {
+            if ($present) {
+                $this->reactions->add(new AddReaction(MessageId::from($message), $this->actor($actorId), $emoji));
+            } else {
+                $this->reactions->remove(new RemoveReaction(MessageId::from($message), $this->actor($actorId), $emoji));
+            }
+        }, message: true);
+        return $this->message($actorId, $channel, $message, $projectId);
+    }
+
+    public function members(string $actorId, string $channel, ?string $projectId = null): array
+    {
+        $this->assertBinding($actorId, $channel, $projectId);
+        $cursor = null;
+        $items = [];
+        do {
+            $page = $this->memberApi->list(new ListMembers(ChannelId::from($channel), cursor: $cursor));
+            $users = [];
+            foreach ($page->items as $member) {
+                if ($member->actor->type === 'user') {
+                    $users[$member->actor->id] = $member->role === MemberRole::Member ? 'participant' : $member->role->value;
+                }
+            }
+            if ($users !== []) {
+                $visibility = $this->database->connection('pgsql')->table('messenger.msg_channel_history_floors')
+                    ->where('channel_id', $channel)->whereIn('user_id', array_keys($users))->pluck('history_visible', 'user_id');
+                foreach ($users as $user => $role) {
+                    $items[] = ['user_id' => $user, 'role' => $role, 'history_visible' => $visibility[$user] ?? true];
+                }
+            }
+            $cursor = $page->nextCursor;
+        } while ($cursor !== null);
+        return $items;
+    }
+
+    public function membership(string $actorId, string $channel, string $target, ?string $role, bool $historyVisible, ?string $projectId = null): void
+    {
+        $this->assertBinding($actorId, $channel, $projectId);
+        $db = $this->database->connection('pgsql');
+        $scope = $db->table('messenger.channel_scopes as scope')->join('messenger.chatom_msg_channels as channel', 'channel.id', '=', 'scope.chatom_channel_id')
+            ->where('scope.chatom_channel_id', $channel)->lockForUpdate()->first(['scope.company_id', 'scope.channel_kind', 'scope.acl_version', 'channel.next_message_position']);
+        if ($scope === null || $scope->company_id === null || !in_array($scope->channel_kind, ['group_dm', 'team_public', 'team_private', 'announcement'], true)) {
+            throw self::denied();
+        }
+        $id = ChannelId::from($channel);
+        $caller = $this->memberApi->find(new FindMember($id, $this->actor($actorId)));
+        $member = $this->memberApi->find(new FindMember($id, $this->actor($target)));
+        if ($caller === null || $member?->role === MemberRole::Owner || $member?->role === MemberRole::Guest || $actorId === $target
+            || ($scope->channel_kind === 'announcement' && $caller->role !== MemberRole::Owner)
+            || ($caller->role !== MemberRole::Owner && ($role === 'moderator' || $member?->role === MemberRole::Moderator))) {
+            throw self::denied();
+        }
+        $actions = $this->allowedActions($scope->channel_kind, $caller->role->value);
+        if ($role === null) {
+            if (!in_array('remove', $actions, true)) {
+                throw self::denied();
+            }
+            if ($member === null) { return; }
+            $this->vendorMutation(fn () => $this->memberApi->remove(new RemoveMember($id, $this->actor($target), $this->actor($actorId))));
+        } else {
+            $desired = $role === 'moderator' ? MemberRole::Moderator : MemberRole::Member;
+            if ($member === null) {
+                if (!in_array('add', $actions, true)) { throw self::denied(); }
+                $rejoining = $db->table('messenger.chatom_msg_members')->where('channel_id', $channel)
+                    ->where('actor_type', 'user')->where('actor_id', $target)->whereNotNull('left_at')->exists();
+                // A rejoin closes all pre-admission history, including messages by that former member.
+                $historyVisible = $historyVisible && !$rejoining;
+                if (!$historyVisible && $this->spaces->get(SpaceId::from('default'))->driverOverride('broadcast') !== 'null') {
+                    throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.history_admission_unavailable', 'History admission is unavailable.');
+                }
+                $this->vendorMutation(fn () => $this->memberApi->add(new AddMember($id, $this->actor($target), $desired, $this->actor($actorId))));
+                $floor = $historyVisible ? 0 : (int) $scope->next_message_position;
+                $db->table('messenger.msg_channel_history_floors')->upsert([[
+                    'company_id' => $scope->company_id, 'channel_id' => $channel, 'user_id' => $target,
+                    'history_floor' => $floor, 'history_visible' => $historyVisible,
+                ]], ['channel_id', 'user_id'], ['history_floor', 'history_visible']);
+            } elseif ($member->role !== $desired) {
+                if (!in_array('role', $actions, true)) { throw self::denied(); }
+                $this->vendorMutation(fn () => $this->memberApi->changeRole(new ChangeMemberRole($id, $this->actor($target), $desired,
+                    $member->revision, $this->actor($actorId))));
+            } else {
+                return;
+            }
+        }
+        $db->table('messenger.channel_scopes')->where('chatom_channel_id', $channel)->update(['acl_version' => $scope->acl_version + 1]);
+    }
+
+    private function historyFloor(string $actorId, string $channel): int
+    {
+        return (int) $this->database->connection('pgsql')->table('messenger.msg_channel_history_floors')
+            ->where(['channel_id' => $channel, 'user_id' => $actorId])->value('history_floor');
+    }
+
+    private function target(string $actorId, string $channel, string $message, bool $lock = false, bool $allowDeleted = false): object
+    {
+        $query = $this->database->connection('pgsql')->table('messenger.chatom_msg_messages')
+            ->where(['id' => $message, 'channel_id' => $channel])->where('position', '>', $this->historyFloor($actorId, $channel))
+            ->whereIn('status', ['sent', 'delivered', 'read']);
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+        if (!$allowDeleted) {
+            $query->whereNull('deleted_at');
+        }
+        return $query->first(['sender_id', 'sender_type', 'type', 'revision', 'deleted_at']) ?? throw self::missing();
+    }
+
+    private function assertRevision(object $target, int $expected): void
+    {
+        if ((int) $target->revision !== $expected || $target->deleted_at !== null) {
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.message_revision_conflict', 'Message revision conflict.');
+        }
+    }
+
+    /** @param array<string, int> $floors Visibility floors from the current actor's page. */
+    private function actorProjection(MessageView $message, string $actor, array $floors = []): array
+    {
+        $row = $this->project($message);
+        if ($row['reply_to_id'] !== null && !$this->database->connection('pgsql')->table('messenger.chatom_msg_messages')
+            ->where(['id' => $row['reply_to_id'], 'channel_id' => $row['channel_id']])
+            ->where('position', '>', $floors[$row['channel_id']] ?? $this->historyFloor($actor, $row['channel_id']))
+            ->whereIn('status', ['sent', 'delivered', 'read'])->exists()) {
+            $row['reply_to_id'] = null;
+        }
+        $row['own_reactions'] = ($row['deleted'] ?? false) ? [] : $this->database->connection('pgsql')->table('messenger.chatom_msg_reactions')
+            ->where(['message_id' => $message->id->value, 'actor_type' => 'user', 'actor_id' => $actor])->pluck('emoji')->all();
+        if ($row['sender_type'] !== 'user' || $row['sender_id'] !== $actor) {
+            unset($row['client_message_id']);
+        }
+        return $row;
+    }
+
+    private static function denied(): DomainProblem
+    {
+        return new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Channel access denied.');
+    }
+
+    private static function missing(): DomainProblem
+    {
+        return new DomainProblem(ProblemCategory::NotFound, 'messenger.message_not_found', 'Message not found.');
     }
 
     public function createPoll(string $actorId, string $channelId, string $question, array $options, string $clientMessageId): array
@@ -200,9 +444,12 @@ final readonly class ChatomGateway implements ChatGateway
             'sender_id' => $message->sender->id,
             'sender_type' => $message->sender->type,
             'reply_to_id' => $message->replyTo?->value,
-            'client_message_id' => $message->clientMessageId,
-            'reaction_summary' => $message->reactionSummary,
-            'body' => $message->body,
+            'client_message_id' => $message->type === MessageType::Deleted ? null : $message->clientMessageId,
+            'reaction_summary' => $message->type === MessageType::Deleted ? null : $message->reactionSummary,
+            'body' => $message->type === MessageType::Deleted ? '' : $message->body,
+            'revision' => $message->revision,
+            'edited_at' => $message->editedAt?->format(DATE_ATOM),
+            'deleted' => $message->type === MessageType::Deleted,
             'position' => $message->position,
             'poll' => $poll,
             'created_at' => $message->createdAt->format(DATE_ATOM),

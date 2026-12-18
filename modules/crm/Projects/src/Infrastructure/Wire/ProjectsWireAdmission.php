@@ -38,7 +38,7 @@ final readonly class ProjectsWireAdmission
 
     private const array ACTIONS = [
         'files' => ['project.drive.write', 'project.drive.read'],
-        'messenger' => ['project.channel.send', 'project.channel.read'],
+        'messenger' => ['project.channel.send', 'project.channel.read', 'project.channel.edit', 'project.channel.delete', 'project.channel.react', 'project.channel.membership'],
         'feed' => ['project.feed.publish', 'project.feed.vote', 'project.feed.ack'],
     ];
 

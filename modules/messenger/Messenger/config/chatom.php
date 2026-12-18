@@ -171,7 +171,7 @@ return [
             'threads' => false,
             'slow_mode_seconds' => 0,
             'grants' => [
-                'owner' => ['send_message', 'edit_own_message', 'delete_any_message', 'update_channel', 'pin_message', 'add_reaction'],
+                'owner' => ['send_message', 'edit_own_message', 'delete_any_message', 'add_members', 'remove_members', 'update_channel', 'pin_message', 'add_reaction'],
                 'moderator' => ['send_message', 'delete_any_message', 'pin_message', 'add_reaction'],
                 'member' => ['add_reaction'],
             ],

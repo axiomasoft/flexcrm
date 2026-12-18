@@ -36,10 +36,15 @@ final readonly class PgRealtimeChannelResources implements RealtimeChannelResour
             'ent' => 'messenger.chatom_ent_messages',
             'omni' => 'messenger.chatom_omni_messages',
         };
+        $visible = $space === 'msg' ? <<<'SQL'
+            AND position > COALESCE((SELECT history_floor FROM messenger.msg_channel_history_floors
+                WHERE channel_id = messages.channel_id
+                  AND user_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid)), 0)
+            SQL : '';
         if ($after !== null) {
             $cursor = $db->selectOne(
-                "SELECT position FROM {$table}
-                 WHERE channel_id = ? AND deleted_at IS NULL AND status IN ('sent', 'delivered', 'read') AND id = ? LIMIT 1",
+                "SELECT position FROM {$table} AS messages
+                 WHERE channel_id = ? AND deleted_at IS NULL AND status IN ('sent', 'delivered', 'read') {$visible} AND id = ? LIMIT 1",
                 [$channel, $after],
                 false,
             );
@@ -47,16 +52,16 @@ final readonly class PgRealtimeChannelResources implements RealtimeChannelResour
                 return null;
             }
             $rows = $db->select(
-                "SELECT id, channel_id, sender_id, body, position, created_at FROM {$table}
-                 WHERE channel_id = ? AND deleted_at IS NULL AND status IN ('sent', 'delivered', 'read') AND position > ?
+                "SELECT id, channel_id, sender_id, body, position, created_at FROM {$table} AS messages
+                 WHERE channel_id = ? AND deleted_at IS NULL AND status IN ('sent', 'delivered', 'read') {$visible} AND position > ?
                  ORDER BY position LIMIT 201",
                 [$channel, $cursor->position],
                 false,
             );
         } else {
             $rows = $db->select(
-                "SELECT id, channel_id, sender_id, body, position, created_at FROM {$table}
-                 WHERE channel_id = ? AND deleted_at IS NULL AND status IN ('sent', 'delivered', 'read')
+                "SELECT id, channel_id, sender_id, body, position, created_at FROM {$table} AS messages
+                 WHERE channel_id = ? AND deleted_at IS NULL AND status IN ('sent', 'delivered', 'read') {$visible}
                  ORDER BY position LIMIT 201",
                 [$channel],
                 false,

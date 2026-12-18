@@ -14,6 +14,12 @@ use Illuminate\Support\Str;
 
 final readonly class PgAttachmentRepository implements AttachmentRepository
 {
+    private const string HISTORY_VISIBLE = <<<'SQL'
+        message.position > COALESCE((SELECT history_floor FROM messenger.msg_channel_history_floors
+            WHERE channel_id = message.channel_id
+              AND user_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.actor_id', true), '')::uuid)), 0)
+        SQL;
+
     private const string INTENTS = 'messenger.msg_attachment_intents';
 
     public function __construct(private DatabaseManager $database) {}
@@ -30,7 +36,8 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             ->join('messenger.msg_channel_scopes as scope', 'scope.chatom_channel_id', '=', 'message.channel_id')
             ->where('message.id', $upload->messageId)->where('message.channel_id', $upload->channelId)
             ->where('message.sender_type', 'user')->where('message.sender_id', $actor)
-            ->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden');
+            ->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden')
+            ->whereRaw(self::HISTORY_VISIBLE);
         if (!$message->exists()) {
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
         }
@@ -114,8 +121,9 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             return;
         }
 
-        $messageIsActive = $database->table('messenger.chatom_msg_messages')->where('id', $intent->message_id)
-            ->where('channel_id', $intent->channel_id)->whereNull('deleted_at')->where('status', '<>', 'hidden')->exists();
+        $messageIsActive = $database->table('messenger.chatom_msg_messages as message')->where('message.id', $intent->message_id)
+            ->where('message.channel_id', $intent->channel_id)->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden')
+            ->whereRaw(self::HISTORY_VISIBLE)->exists();
         if (!$messageIsActive) {
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
         }
@@ -185,7 +193,8 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             ->whereColumn('attachment.url', 'intent.pointer')
             ->whereColumn('attachment.channel_id', 'intent.channel_id')
             ->whereColumn('attachment.message_id', 'intent.message_id')
-            ->whereColumn('message.channel_id', 'intent.channel_id')->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden');
+            ->whereColumn('message.channel_id', 'intent.channel_id')->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden')
+            ->whereRaw(self::HISTORY_VISIBLE);
     }
 
     public function pendingVoice(string $id): ?string

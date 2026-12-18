@@ -45,6 +45,7 @@ final readonly class ReadProjectWriteScopeClient
     /** @return array{allowed: bool, epoch: int, version: int} */
     public function decision(
         MessengerAccess $access, string $project, string $channel, bool $write, WireDeadlineBudget $budget, ?int $expectedEpoch = null,
+        ?string $action = null, ?array $member = null,
     ): array {
         $claims = $access->wireClaims;
         if ($access->scope->scopeMode !== ScopeMode::Scoped || ($claims['issuer_cell'] ?? null) !== 'messenger'
@@ -55,7 +56,16 @@ final readonly class ReadProjectWriteScopeClient
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.project_identity_required', 'Verified project authority required.');
         }
 
-        $payload = ['projectId' => $project, 'resourceId' => $channel, 'action' => $write ? 'project.channel.send' : 'project.channel.read'];
+        $action ??= $write ? 'project.channel.send' : 'project.channel.read';
+        if (!in_array($action, ['project.channel.read', 'project.channel.send', 'project.channel.edit', 'project.channel.delete',
+            'project.channel.react', 'project.channel.membership'], true) || $write !== ($action !== 'project.channel.read')
+            || (($action === 'project.channel.membership') !== ($member !== null))) {
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.project_scope_denied', 'Project access denied.');
+        }
+        $payload = ['projectId' => $project, 'resourceId' => $channel, 'action' => $action];
+        if ($member !== null) {
+            $payload += $member;
+        }
         if ($expectedEpoch !== null) {
             $payload['expectedEpoch'] = $expectedEpoch;
         }

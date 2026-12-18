@@ -5,7 +5,9 @@ import {
 } from '@axiomasoft/chatom'
 import type { ComposerBeforeSend } from '@axiomasoft/chatom/vue'
 import * as v from 'valibot'
-import { getRuntimeConfigSnapshot } from '~/core/api/clientSingleton'
+import { ref, shallowRef, watch } from 'vue'
+import { getApiClient, getRuntimeConfigSnapshot } from '~/core/api/clientSingleton'
+import { unavailable } from '~/core/api/cellTransport'
 import type { DiscussionSubject } from '~/core/contracts/extensions'
 import { draftKey, readRecord } from '~/core/drafts/storage'
 import { useSessionStore } from '~/stores/session.store'
@@ -37,6 +39,10 @@ const rowSchema = v.object({
   body: v.string(),
   created_at: v.string(),
   position: epoch,
+  revision: v.optional(epoch, 1),
+  edited_at: v.optional(v.nullable(v.string()), null),
+  deleted: v.optional(v.boolean(), false),
+  own_reactions: v.optional(v.array(v.string()), []),
   reply_to_id: v.optional(v.nullable(uuid), null),
   reaction_summary: v.optional(v.nullable(v.record(v.string(), v.union([
     v.number(), v.object({ count: v.optional(v.number()), me: v.optional(v.boolean()) }),
@@ -46,8 +52,18 @@ const rowSchema = v.object({
   })), []),
 })
 const directory = v.object({
-  data: v.array(v.object({ id: uuid, title: v.nullable(v.string()), channel_kind: v.optional(v.string()) })),
+  data: v.array(v.object({ id: uuid, title: v.nullable(v.string()), channel_kind: v.optional(v.string()),
+    is_frozen: v.optional(v.boolean(), false), acl_version: v.optional(epoch, 1),
+    last_message_at: v.optional(v.nullable(v.string()), null),
+  })),
 })
+const memberSchema = v.object({
+  user_id: uuid,
+  role: v.picklist(['owner', 'moderator', 'participant', 'guest']),
+  history_visible: v.boolean(),
+})
+export type DiscussionMember = v.InferOutput<typeof memberSchema>
+
 const pageSchema = v.object({
   data: v.optional(v.array(rowSchema)),
   items: v.optional(v.array(rowSchema)),
@@ -98,6 +114,50 @@ function sessionJournal(session: Session, key: string, channel: string) {
   const entry = { authorization, journal }
   channels.set(key, entry)
   return entry
+}
+
+// Keep directory results local to an open picker and its authenticated context.
+export function useRecipientDirectory(open: () => boolean) {
+  const session = useSessionStore()
+  const names = shallowRef(new Map<string, string>())
+  const loading = ref(false)
+  const error = ref('')
+  watch([open, () => session.queryScope], async ([show], _, cleanup) => {
+    names.value = new Map()
+    loading.value = false
+    error.value = ''
+    if (!show || !session.isAuthenticated) return
+
+    const controller = new AbortController()
+    cleanup(() => controller.abort())
+    const context = session.contextHeaders
+    loading.value = true
+    try {
+      const call = getApiClient().call
+      if (!call) throw unavailable()
+      const visible = new Map<string, string>()
+      const cursors = new Set<string>()
+      let cursor: string | undefined
+      do {
+        const { data, meta } = await call('org.users.index', { q: '', limit: 100, cursor }, context, controller.signal)
+        controller.signal.throwIfAborted()
+        context.signal.throwIfAborted()
+        for (const { id, full_name, status } of data) {
+          if (id && full_name?.trim() && (status === undefined || status === 'active')) visible.set(id, full_name.trim())
+        }
+        if (!meta.has_more) break
+        if (!meta.next_cursor || cursors.has(meta.next_cursor)) throw unavailable()
+        cursors.add(meta.next_cursor)
+        cursor = meta.next_cursor
+      } while (cursor)
+      names.value = visible
+    } catch {
+      if (!controller.signal.aborted) error.value = 'Не удалось загрузить список сотрудников'
+    } finally {
+      if (!controller.signal.aborted) loading.value = false
+    }
+  }, { immediate: true, flush: 'sync' })
+  return { names, loading, error }
 }
 
 export function discussionOwner(signal: AbortSignal, session = useSessionStore()) {
@@ -163,14 +223,23 @@ export function discussionOwner(signal: AbortSignal, session = useSessionStore()
     return v.parse(directory, await result.json()).data
   }
 
-  return { request, resolve, channels, assertCurrent, active, account: activeAccount, company: activeCompany, role: activeRole, sessionEpoch, contextEpoch }
+  async function createChannel(input: { type: 'direct'; recipientId: string } | { type: 'group_dm' | 'team_public' | 'team_private' | 'announcement'; title: string }) {
+    const direct = input.type === 'direct'
+    const response = await request(direct ? '/api/v1/comms/direct' : '/api/v1/comms/channels', 'POST', JSON.stringify(
+      direct ? { recipient_id: v.parse(uuid, input.recipientId) } : { type: input.type, title: input.title },
+    ))
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    return v.parse(v.object({ data: v.object({ id: uuid }) }), await response.json()).data.id
+  }
+
+  return { request, resolve, channels, createChannel, assertCurrent, active, account: activeAccount, company: activeCompany, role: activeRole, sessionEpoch, contextEpoch }
 }
 
 export async function connectDiscussion(
   subject: DiscussionSubject,
   title: string | undefined,
   controller: AbortController,
-  unavailable: () => void,
+  unavailable: (reason?: 'changed') => void,
 ) {
   const signal = controller.signal
   const session = useSessionStore()
@@ -194,9 +263,10 @@ export async function connectDiscussion(
   // An operation already handed to the SDK may finish after normal navigation.
   const sender = discussionOwner(authorization.signal, session)
 
+  let changed = false
   authorization.signal.addEventListener('abort', () => {
     controller.abort()
-    unavailable()
+    unavailable(changed ? 'changed' : undefined)
   }, { once: true, signal })
 
   function deny() {
@@ -207,9 +277,16 @@ export async function connectDiscussion(
     try {
       const current = await client.resolve(subject)
       if (current.mode === 'disabled' || current.space !== space || current.channelId !== channelId
-        || current.accessEpoch !== accessEpoch || current.principalAccessEpoch !== principalAccessEpoch
-        || current.roleRevision !== roleRevision || current.mode !== access.mode
-        || (write && (current.mode !== 'write' || !current.capabilities.includes('send')))) {
+        || current.principalAccessEpoch !== principalAccessEpoch || current.roleRevision !== roleRevision) {
+        deny()
+        throw new DiscussionHttpError(403)
+      }
+      if (current.accessEpoch !== accessEpoch || current.mode !== access.mode) {
+        changed = true
+        deny()
+        throw new DiscussionHttpError(403)
+      }
+      if (write && (current.mode !== 'write' || !current.capabilities.includes('send'))) {
         deny()
         throw new DiscussionHttpError(403)
       }
@@ -232,16 +309,17 @@ export async function connectDiscussion(
     if (row.channel_id !== channelId) throw new Error('Ответ относится к другому каналу')
     const created = timestamp(row.created_at)
     return {
-      id: row.id, channel_id: channelId, position: row.position, body: row.body, content: null,
-      sender: { type: row.sender_type, id: row.sender_id }, revision: 1, nodes: [],
+      id: row.id, channel_id: channelId, position: row.position, body: row.deleted ? 'Сообщение удалено' : row.body, content: null,
+      sender: { type: row.sender_type, id: row.sender_id }, revision: row.revision, nodes: [],
       client_message_id: row.sender_type === 'user' && row.sender_id === owner.active ? row.client_message_id : null,
       reaction_summary: row.reaction_summary
         ? Object.fromEntries(Object.entries(row.reaction_summary).map(([emoji, count]) => [emoji, typeof count === 'number' ? count : count.count ?? 0]))
         : null,
-      reply_to_id: row.reply_to_id, extra: null, extra_data: null, viewer_state: null, parent_id: null,
-      created_at: created, updated_at: created, edited_at: null, silent: false, status: 'sent',
-      type: row.sender_type === 'system' ? 'system' : 'regular',
-      attachments: space === 'messenger' ? row.attachments.map(({ id, type, size_bytes }) => ({
+      reply_to_id: row.reply_to_id, extra: null, extra_data: null, viewer_state: { own_reactions: row.own_reactions }, parent_id: null,
+      created_at: created, updated_at: row.edited_at ? timestamp(row.edited_at) : created,
+      edited_at: row.edited_at ? timestamp(row.edited_at) : null, silent: false, status: 'sent',
+      type: row.deleted ? 'deleted' : row.sender_type === 'system' ? 'system' : 'regular',
+      attachments: space === 'messenger' && !row.deleted ? row.attachments.map(({ id, type, size_bytes }) => ({
         url: new URL('/api/v1/comms/attachments/' + id, location.origin).href, meta: null, name: null, type, size_bytes,
       })) : [],
     }
@@ -262,6 +340,65 @@ export async function connectDiscussion(
     const rows = space === 'messenger' ? page.data : page.items
     if (!rows) throw new Error('Некорректная страница сообщений')
     return { messages: rows.map(project), cursor: page.next_cursor }
+  }
+
+  async function requireCapability(capability: string) {
+    const current = await currentAccess()
+    if (!current.capabilities.includes(capability)) throw new DiscussionHttpError(403)
+  }
+
+  async function readPage(suffix: string) {
+    const response = await channelRequest(suffix)
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    const page = v.parse(pageSchema, await response.json())
+    const rows = page.items ?? page.data
+    if (!rows) throw new Error('Некорректная страница сообщений')
+    return { messages: rows.map(project), cursor: page.next_cursor }
+  }
+
+  async function search(query: string, cursor: string | null = null) {
+    await requireCapability('search')
+    const params = new URLSearchParams({ q: query })
+    if (cursor) params.set('cursor', cursor)
+    return readPage('/messages/search?' + params)
+  }
+
+  async function edit(message: string, revision: number, body: string) {
+    await requireCapability('edit')
+    const response = await channelRequest('/messages/' + v.parse(uuid, message), 'PATCH', JSON.stringify({ revision, body }))
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    const raw = await response.json()
+    chat.store.upsertMessage(project(space === 'messenger' ? v.parse(v.object({ data: v.unknown() }), raw).data : raw))
+  }
+
+  async function remove(message: string, revision: number) {
+    await requireCapability('delete')
+    const response = await channelRequest('/messages/' + v.parse(uuid, message), 'DELETE', JSON.stringify({ revision }))
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    chat.store.removeMessage(channelId, message, revision + 1)
+  }
+
+  async function setReaction(message: string, emoji: string, present: boolean, operationId: string) {
+    await requireCapability('reaction_state')
+    const response = await channelRequest('/messages/' + v.parse(uuid, message) + '/reactions', 'PUT', JSON.stringify({
+      emoji, present, operation_id: v.parse(uuid, operationId),
+    }))
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    const raw = await response.json()
+    chat.store.upsertMessage(project(space === 'messenger' ? v.parse(v.object({ data: v.unknown() }), raw).data : raw))
+  }
+
+  async function members() {
+    await requireCapability('members')
+    const response = await channelRequest('/members')
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    return v.parse(v.object({ items: v.array(memberSchema) }), await response.json()).items
+  }
+
+  async function changeMember(member: string, role: 'participant' | 'moderator' | null, historyVisible: boolean) {
+    await requireCapability('membership')
+    const response = await channelRequest('/members/' + v.parse(uuid, member), 'PUT', JSON.stringify({ role, history_visible: historyVisible }))
+    if (!response.ok) throw new DiscussionHttpError(response.status)
   }
 
   async function outcome(clientId: string, client = owner): Promise<Message | null> {
@@ -304,6 +441,17 @@ export async function connectDiscussion(
     await journal.prepare(attempt)
   }
 
+  const preparedReplies = new Set<string>()
+  async function sendReply(input: { client_message_id: string; body: string; reply_to_id: string }) {
+    if (!input.reply_to_id) throw new Error('Исходное сообщение недоступно')
+    if (!preparedReplies.has(input.client_message_id)) {
+      await beforeSend({ channelId, input, snapshot: null, signal })
+      preparedReplies.add(input.client_message_id)
+    }
+    await chat.channel(channelId).send(input).result
+    preparedReplies.delete(input.client_message_id)
+  }
+
   async function send(input: SendMessageInput): Promise<Response> {
     const { key, body } = validatedSend(input)
     await currentAccess(true, sender)
@@ -324,6 +472,31 @@ export async function connectDiscussion(
     const message = project(space === 'messenger' ? v.parse(v.object({ data: v.unknown() }), raw).data : raw)
     if (message.client_message_id !== key) throw new Error('Ответ относится к другой отправке')
     return json({ data: await settle(message) }, 201)
+  }
+
+  let refreshing = false
+  async function refreshHistory() {
+    if (refreshing || signal.aborted) return
+    refreshing = true
+    try {
+      await currentAccess()
+      const handle = chat.channel(channelId)
+      const count = handle.messages.get().filter((message) => !message._local).length
+      const rows: Message[] = []
+      let cursor: string | null = null
+      do {
+        const page = await history(cursor)
+        rows.push(...page.messages)
+        cursor = page.cursor
+      } while (cursor !== null && rows.length < Math.min(count, 250))
+      signal.throwIfAborted()
+      const optimistic = handle.messages.get().filter((message) => message._local && !rows.some((row) => row.client_message_id && row.client_message_id === message.client_message_id))
+      chat.store.replaceChannelMessages(channelId, rows)
+      for (const local of optimistic) chat.store.insertOptimistic(local)
+      chat.store.setCursor(channelId, { nextCursor: cursor, hasMore: cursor !== null, loaded: true })
+    } finally {
+      refreshing = false
+    }
   }
 
   const chat: ChatomChat = createChatomChat({
@@ -351,7 +524,7 @@ export async function connectDiscussion(
           const snapshot: RecoverySnapshot = {
             channel: { ...channel }, checkpoint: '', checkpoint_verdict: 'unavailable', core_only: true, disposition: 'replace',
             high_position: page.messages[0]?.position ?? 0, history_continuation: page.cursor, history_cursor: page.cursor,
-            members: [], messages: page.messages.map((message) => ({ ...message, visible: true, deleted: false })),
+            members: [], messages: page.messages.map((message) => ({ ...message, visible: true, deleted: message.type === 'deleted' })),
             nodes: [], pins: [], reactions: [], reason: null, removed_members: [], replacement: [],
             schema: 1, viewer: { last_read_position: watermark?.position ?? null },
           }
@@ -381,11 +554,7 @@ export async function connectDiscussion(
     }),
     userId: owner.active,
     space,
-    transport: versionedTransport(owner, channelId, space, accessEpoch, signal, currentAccess, async () => {
-      const page = await history(null)
-      signal.throwIfAborted()
-      chat.store.upsertMessages(channelId, page.messages)
-    }),
+    transport: versionedTransport(owner, channelId, space, accessEpoch, signal, currentAccess, refreshHistory),
   })
   chat.store.upsertChannel(channel)
 
@@ -450,9 +619,7 @@ export async function connectDiscussion(
   }
 
   const check = () => {
-    void currentAccess().then(async () => {
-      if (chat.transport.state() !== 'open') await chat.channel(channelId).loadFirstPage()
-    }).catch(() => undefined)
+    void refreshHistory().catch(() => undefined)
   }
   const timer = window.setInterval(check, 5000)
   window.addEventListener('focus', check)
@@ -461,7 +628,7 @@ export async function connectDiscussion(
     window.clearInterval(timer)
     window.removeEventListener('focus', check)
   }, { once: true })
-  return { chat, channelId, access, draftAdapter: journal.drafts, beforeSend, reconcile, download }
+  return { chat, channelId, access, actorId: owner.active, draftAdapter: journal.drafts, beforeSend, reconcile, download, search, edit, remove, setReaction, members, changeMember, sendReply }
 }
 
 function versionedTransport(
@@ -537,7 +704,7 @@ function versionedTransport(
     }
     await currentAccess()
     if (signal.aborted || socket !== current) return
-    if (data.event === 'comms.message.posted') {
+    if (['comms.message.posted', 'comms.message.updated', 'comms.message.deleted', 'comms.reaction.changed'].includes(data.event)) {
       await refreshHistory()
       return
     }

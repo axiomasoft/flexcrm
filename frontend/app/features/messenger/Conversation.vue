@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import type { ActorRef, Attachment, SendMessageInput, StoredMessage } from '@axiomasoft/chatom'
-import { computed, inject, ref, shallowRef, watch } from 'vue'
+import type { ActorRef, Attachment, Message, SendMessageInput, StoredMessage } from '@axiomasoft/chatom'
+import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
+import FxSheet from '~/components/ui/FxSheet.vue'
+import ChannelDetails from './ChannelDetails.vue'
+import { useRoute, useRouter } from 'vue-router'
 import FxChatomChannel from '~/components/ui/FxChatomChannel.vue'
 import { workspaceExtensions, type ConversationProps, type DiscussionSubject } from '~/core/contracts/extensions'
 import { useWorkspace } from '~/composables/useWorkspace'
@@ -13,6 +16,8 @@ const props = withDefaults(defineProps<ConversationProps>(), { embedded: true })
 const enabled = import.meta.env.VITE_FLEXCRM_DISCUSSIONS !== 'off'
 const extensions = inject(workspaceExtensions)
 const session = useSessionStore()
+const route = useRoute()
+const router = useRouter()
 const { name, state } = useWorkspace({ view: 'people' })
 const subject = computed<DiscussionSubject>(() => ({
   type: props.kind === 'company' ? 'tenant_company' : props.kind,
@@ -26,6 +31,141 @@ const resolutionAttempt = ref(0)
 const unconfirmed = shallowRef<SendMessageInput[]>([])
 const lastRead = ref<string | null>(null)
 let watermarkTask = 0
+const details = ref(false)
+const searchOpen = ref(false)
+const query = ref('')
+const searchRows = shallowRef<Message[]>([])
+const searchCursor = ref<string | null>(null)
+const busySearch = ref(false)
+const loaded = shallowRef<readonly StoredMessage[]>([])
+const files = computed(() => [...new Map(loaded.value.flatMap((message) => message.type === 'deleted' ? [] : message.attachments ?? [])
+  .map((file) => [file.url, file])).values()])
+const editor = shallowRef<{ kind: 'edit' | 'reply' | 'delete'; message: StoredMessage }>()
+const draft = ref('')
+const busyEditor = ref(false)
+const replyAttempt = shallowRef<{ client_message_id: string; body: string; reply_to_id: string }>()
+const reactionAttempts = new Map<string, { present: boolean; operationId: string }>()
+const activeReactions = new Set<string>()
+const capabilities = computed(() => new Set(discussion.value?.access.capabilities ?? []))
+
+watch(discussion, (value, _, cleanup) => {
+  details.value = false
+  searchOpen.value = false
+  searchRows.value = []
+  searchCursor.value = null
+  busySearch.value = false
+  query.value = ''
+  editor.value = undefined
+  replyAttempt.value = undefined
+  draft.value = ''
+  busyEditor.value = false
+  reactionAttempts.clear()
+  activeReactions.clear()
+  loaded.value = []
+  if (!value) return
+  const messages = value.chat.channel(value.channelId).messages
+  loaded.value = messages.get()
+  cleanup(messages.subscribe((rows) => { loaded.value = rows }))
+})
+
+async function jump(message: string, value = discussion.value) {
+  if (!value || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(message)) return
+  const handle = value.chat.channel(value.channelId)
+  while (discussion.value === value && !handle.messages.get().some((row) => row.id === message)) {
+    if (!await handle.loadMore()) break
+  }
+  if (discussion.value !== value) return
+  await nextTick()
+  const row = document.querySelector<HTMLElement>(`[data-channel-id="${value.channelId}"] [data-message-id="${message}"]`)
+  if (!row) {
+    error.value = 'Сообщение недоступно'
+    return
+  }
+  row.scrollIntoView({ block: 'center' })
+  row.tabIndex = -1
+  row.focus({ preventScroll: true })
+  if (route.path.startsWith('/messenger') && route.query.chat === props.id) {
+    restoredAnchor = message
+    void router.replace({ query: { ...route.query, message } })
+  }
+}
+
+let restoredAnchor: string | null = null
+watch(discussion, () => { restoredAnchor = null })
+watch([loaded, () => route.query.message], ([rows, anchor]) => {
+  if (route.query.chat === props.id && typeof anchor === 'string' && anchor !== restoredAnchor && rows.length) {
+    restoredAnchor = anchor
+    void jump(anchor).catch(() => { error.value = 'Не удалось открыть сообщение' })
+  }
+}, { flush: 'post' })
+
+async function searchHistory(more = false) {
+  const value = discussion.value
+  const text = query.value.trim()
+  if (!value || !text || busySearch.value) return
+  busySearch.value = true
+  try {
+    const result = await value.search(text, more ? searchCursor.value : null)
+    if (discussion.value === value && query.value.trim() === text && searchOpen.value) {
+      searchRows.value = more ? [...searchRows.value, ...result.messages] : result.messages
+      searchCursor.value = result.cursor
+    }
+  } catch {
+    if (discussion.value === value) error.value = 'Не удалось найти сообщения'
+  } finally {
+    if (discussion.value === value) busySearch.value = false
+  }
+}
+
+function openEditor(kind: 'edit' | 'reply' | 'delete', message: StoredMessage) {
+  editor.value = { kind, message }
+  draft.value = kind === 'edit' ? message.body ?? '' : ''
+  replyAttempt.value = undefined
+}
+
+async function submitEditor() {
+  const value = discussion.value
+  const command = editor.value
+  const body = draft.value.trim()
+  if (!value || !command || busyEditor.value || (command.kind !== 'delete' && !body)) return
+  busyEditor.value = true
+  error.value = ''
+  try {
+    if (command.kind === 'edit') await value.edit(command.message.id, command.message.revision, body)
+    if (command.kind === 'delete') await value.remove(command.message.id, command.message.revision)
+    if (command.kind === 'reply') {
+      const input = replyAttempt.value ?? { body, reply_to_id: command.message.id, client_message_id: crypto.randomUUID() }
+      replyAttempt.value = input
+      await value.sendReply(input)
+    }
+    if (discussion.value === value) editor.value = undefined
+  } catch {
+    if (discussion.value === value) error.value = command.kind === 'reply'
+      ? 'Не удалось подтвердить ответ' : 'Изменение не сохранено. Проверьте актуальную версию сообщения.'
+  } finally {
+    if (discussion.value === value) busyEditor.value = false
+  }
+}
+
+async function toggleReaction(message: StoredMessage) {
+  const value = discussion.value
+  if (!value || activeReactions.has(message.id)) return
+  const own = message.viewer_state?.own_reactions
+  const attempt = reactionAttempts.get(message.id) ?? {
+    present: !(Array.isArray(own) && own.includes('👍')), operationId: crypto.randomUUID(),
+  }
+  reactionAttempts.set(message.id, attempt)
+  activeReactions.add(message.id)
+  try {
+    await value.setReaction(message.id, '👍', attempt.present, attempt.operationId)
+    if (discussion.value === value) reactionAttempts.delete(message.id)
+  } catch {
+    if (discussion.value === value) error.value = 'Не удалось подтвердить реакцию'
+  } finally {
+    if (discussion.value === value) activeReactions.delete(message.id)
+  }
+}
+
 
 watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cleanup) => {
   const controller = new AbortController()
@@ -45,7 +185,11 @@ watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cl
     return
   }
 
-  void connectDiscussion(selected, props.title, controller, () => {
+  void connectDiscussion(selected, props.title, controller, (reason) => {
+    if (reason === 'changed') {
+      resolutionAttempt.value += 1
+      return
+    }
     pending.value = false
     discussion.value = undefined
     unconfirmed.value = []
@@ -102,11 +246,11 @@ async function recover(index: number) {
 
 function markRead(message: StoredMessage) {
   const value = discussion.value
-  if (!value || message._local || message.id === lastRead.value || document.visibilityState !== 'visible') return
+  if (!value || message._local || message.type === 'deleted' || message.id === lastRead.value || document.visibilityState !== 'visible') return
   window.clearTimeout(watermarkTask)
   watermarkTask = window.setTimeout(() => {
     const handle = value.chat.channel(value.channelId)
-    const newest = handle.messages.get().find((row) => !row._local)
+    const newest = handle.messages.get().find((row) => !row._local && row.type !== 'deleted')
     if (discussion.value !== value || !newest || newest.id === lastRead.value) return
     void handle.markRead(newest.id).then(() => {
       if (discussion.value === value) lastRead.value = newest.id
@@ -116,9 +260,9 @@ function markRead(message: StoredMessage) {
 
 function actions(message: StoredMessage) {
   const value = discussion.value
-  if (!value || message._local || value.access.mode !== 'write') return []
+  if (!value || message._local || message.type === 'deleted') return []
   const source = { subject: subject.value, space: value.access.space, channelId: value.channelId, messageId: message.id }
-  const actionList = extensions?.discussions.messageActions
+  const actionList = value.access.mode === 'write' ? (extensions?.discussions.messageActions
     .filter((action) => action.allows(source))
     .map((action) => ({
       id: action.id, label: action.label,
@@ -127,8 +271,15 @@ function actions(message: StoredMessage) {
           void action.run(source).catch(() => { error.value = 'Не удалось выполнить действие' })
         }
       },
-    })) ?? []
-  if (value.access.capabilities.includes('react')) {
+    })) ?? []) : []
+  if (capabilities.value.has('send')) actionList.unshift({ id: 'reply', label: 'Ответить', run: () => openEditor('reply', message) })
+  const own = message.sender.type === 'user' && message.sender.id === value.actorId
+  if (capabilities.value.has('edit') && own) actionList.push({ id: 'edit', label: 'Редактировать', run: () => openEditor('edit', message) })
+  if (capabilities.value.has('delete') && (own || capabilities.value.has('moderate'))) actionList.push({ id: 'delete', label: 'Удалить', run: () => openEditor('delete', message) })
+  if (capabilities.value.has('reaction_state')) {
+    const ownReactions = message.viewer_state?.own_reactions
+    actionList.unshift({ id: 'reaction-state', label: Array.isArray(ownReactions) && ownReactions.includes('👍') ? 'Убрать 👍' : '👍', run: () => { void toggleReaction(message) } })
+  } else if (value.access.capabilities.includes('react')) {
     actionList.unshift({ id: 'react', label: '👍', run: () => {
       if (discussion.value !== value) return
       void value.chat.channel(value.channelId).react(message.id, '👍')
@@ -160,6 +311,37 @@ async function readAttachment(file: Attachment) {
       :subject="subject"
       :channel-id="discussion.channelId"
     />
+    <div class="row pad">
+      <FxButton v-if="capabilities.has('search')" text @click="searchOpen = true">Поиск в чате</FxButton>
+      <FxButton v-if="capabilities.has('members') || files.length" text @click="details = true">Сведения о чате</FxButton>
+    </div>
+    <ChannelDetails
+      :show="details" :title="title || 'Обсуждение'" :files="files"
+      :can-manage="capabilities.has('membership')" :can-list="capabilities.has('members')"
+      :can-add="capabilities.has('add_member')" :can-remove="capabilities.has('remove_member')" :can-change-role="capabilities.has('change_member_role')"
+      :list-members="discussion.members" :change-member="discussion.changeMember" :download="readAttachment"
+      @close="details = false"
+    />
+    <FxSheet :show="searchOpen" title="Поиск в чате" @close="searchOpen = false; searchRows = []; searchCursor = null">
+      <form class="row" @submit.prevent="searchHistory()">
+        <input v-model="query" class="wide" aria-label="Поиск сообщений" maxlength="256" required />
+        <FxButton attr-type="submit" :loading="busySearch" :disabled="!query.trim()">Найти</FxButton>
+      </form>
+      <FxButton v-for="row in searchRows" :key="row.id" text @click="searchOpen = false; jump(row.id).catch(() => { error = 'Не удалось открыть сообщение' })">{{ row.body }}</FxButton>
+      <FxButton v-if="searchCursor" :loading="busySearch" @click="searchHistory(true)">Ещё результаты</FxButton>
+    </FxSheet>
+    <FxSheet :show="!!editor" :title="editor?.kind === 'edit' ? 'Редактировать сообщение' : editor?.kind === 'reply' ? 'Ответить на сообщение' : 'Удалить сообщение'"
+      :busy="busyEditor" @close="editor = undefined">
+      <FxAlert v-if="error" type="error" role="alert">{{ error }}</FxAlert>
+      <form v-if="editor" class="stack" @submit.prevent="submitEditor">
+        <p v-if="editor.kind === 'delete'">Удалить выбранное сообщение?</p>
+        <template v-else>
+          <blockquote v-if="editor.kind === 'reply'">{{ editor.message.body }}</blockquote>
+          <textarea v-model="draft" aria-label="Текст сообщения" maxlength="4000" required :disabled="busyEditor || !!replyAttempt" />
+        </template>
+        <FxButton attr-type="submit" type="primary" :loading="busyEditor" :disabled="editor.kind !== 'delete' && !draft.trim()">Подтвердить</FxButton>
+      </form>
+    </FxSheet>
     <FxChatomChannel
       :key="discussion.channelId"
       :chat="discussion.chat"

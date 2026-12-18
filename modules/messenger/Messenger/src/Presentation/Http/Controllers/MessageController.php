@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\Controllers;
 
-use FlexCrm\Modules\Messenger\Application\Queries\ReadChannelSendOutcomeQuery;
+use FlexCrm\Modules\Messenger\Application\Queries\{ReadChannelSendOutcomeQuery, SearchChannelMessagesQuery};
+use FlexCrm\Modules\Messenger\Application\Actions\{EditChannelMessageAction, RemoveChannelMessageAction, SetChannelMessageReactionAction};
 use FlexCrm\Modules\Messenger\Application\Services\MessengerMessages;
 use FlexCrm\Modules\Messenger\Presentation\Http\Requests\MessengerRequest;
 use FlexCrm\Modules\Messenger\Presentation\Http\Resources\MessageResource;
@@ -42,6 +43,31 @@ final readonly class MessageController
         $result = $query->execute($request->attributes->get(MessengerAccess::class), strtolower($channel), $data['client_message_id']);
 
         return (new MessageResource($result))->response()->header('Cache-Control', 'no-store');
+    }
+
+    public function search(MessengerRequest $request, string $channel, SearchChannelMessagesQuery $query): AnonymousResourceCollection
+    {
+        $result = $query->execute($request->access(), strtolower($channel), $request->validated('q'), $request->validated('cursor'));
+        return MessageResource::collection($result['items'])->additional(['next_cursor' => $result['next_cursor']]);
+    }
+
+    public function edit(MessengerRequest $request, string $channel, string $message, EditChannelMessageAction $action): JsonResponse
+    {
+        return (new MessageResource($action->execute($request->access(), strtolower($channel), strtolower($message),
+            $request->validated('body'), (int) $request->validated('revision'))))->response()->header('Cache-Control', 'no-store');
+    }
+
+    public function remove(MessengerRequest $request, string $channel, string $message, RemoveChannelMessageAction $action): Response
+    {
+        $action->execute($request->access(), strtolower($channel), strtolower($message), (int) $request->validated('revision'));
+        return response()->noContent();
+    }
+
+    public function setReaction(MessengerRequest $request, string $channel, string $message, SetChannelMessageReactionAction $action): JsonResponse
+    {
+        return (new MessageResource($action->execute($request->access(), strtolower($channel), strtolower($message),
+            $request->validated('emoji'), (bool) $request->validated('present'), strtolower($request->validated('operation_id')))))
+            ->response()->header('Cache-Control', 'no-store');
     }
 
     public function reaction(MessengerRequest $request, string $message): Response

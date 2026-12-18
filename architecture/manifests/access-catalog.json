@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "48a0a3fa7de80047ab7ce6cb19a0be58cafb2e97cc468892c12336db7c4fccb0",
-    "epoch_tag": "48a0a3fa7de80047",
+    "catalog_sha256": "951a824c56000a0236324a486af1217c3dfab445d7d060c2bc0e7a9ab0491461",
+    "epoch_tag": "951a824c56000a02",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1385,6 +1385,48 @@
             "tariff_slot": "plan:base",
             "title": "View personal access token metadata"
         },
+        "messenger.channel.create": {
+            "description": "Create ordinary channels and open direct conversations.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.channel.create",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create messenger channels"
+        },
+        "messenger.channel.membership": {
+            "description": "Manage channel members within the channel role and project boundary.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.channel.membership",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage channel membership"
+        },
         "messenger.channel.read": {
             "description": "Read channels, threads, unread counts and mark channels as read.",
             "domain": "messenger",
@@ -1447,6 +1489,48 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Attach files to messages"
+        },
+        "messenger.message.delete": {
+            "description": "Delete permitted messages with the current message revision.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.message.delete",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Delete messenger messages"
+        },
+        "messenger.message.edit": {
+            "description": "Edit permitted messages with the current message revision.",
+            "domain": "messenger",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "messenger.message.edit",
+            "legacy_aliases": [],
+            "owner_module": "Messenger",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit messenger messages"
         },
         "messenger.message.post_internal": {
             "description": "Send internal team messages and polls in accessible channels.",
@@ -4810,6 +4894,14 @@
                     "data_scope": "department",
                     "field_policy": []
                 },
+                "messenger.channel.create": {
+                    "data_scope": "department",
+                    "field_policy": []
+                },
+                "messenger.channel.membership": {
+                    "data_scope": "department",
+                    "field_policy": []
+                },
                 "messenger.channel.read": {
                     "data_scope": "department",
                     "field_policy": []
@@ -4819,6 +4911,14 @@
                     "field_policy": []
                 },
                 "messenger.message.attach": {
+                    "data_scope": "department",
+                    "field_policy": []
+                },
+                "messenger.message.delete": {
+                    "data_scope": "department",
+                    "field_policy": []
+                },
+                "messenger.message.edit": {
                     "data_scope": "department",
                     "field_policy": []
                 },
@@ -4929,9 +5029,13 @@
                 "feed.post.publish_company",
                 "feed.post.view",
                 "feed.post.vote",
+                "messenger.channel.create",
+                "messenger.channel.membership",
                 "messenger.channel.read",
                 "messenger.channel.search",
                 "messenger.message.attach",
+                "messenger.message.delete",
+                "messenger.message.edit",
                 "messenger.message.post_internal",
                 "messenger.message.react",
                 "messenger.message.whisper",
@@ -4940,7 +5044,7 @@
                 "org.member.view",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "2a7732e5ca297ece81eb1660c9b22888b55a04ad2abaacbdfa8aaf055dd21952",
+            "preset_hash": "d5c175aae3133e92702ef863ae71bf5abbd99f31f0fab25e750aa05353abf4a6",
             "preset_key": "system.department_head",
             "required_app_slot": null,
             "requires_app_seat": false,
@@ -4995,6 +5099,14 @@
                     "data_scope": "own",
                     "field_policy": []
                 },
+                "messenger.channel.create": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.channel.membership": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
                 "messenger.channel.read": {
                     "data_scope": "coassignee",
                     "field_policy": []
@@ -5004,6 +5116,14 @@
                     "field_policy": []
                 },
                 "messenger.message.attach": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.message.delete": {
+                    "data_scope": "coassignee",
+                    "field_policy": []
+                },
+                "messenger.message.edit": {
                     "data_scope": "coassignee",
                     "field_policy": []
                 },
@@ -5058,9 +5178,13 @@
                 "feed.post.vote",
                 "identity.profile.view",
                 "identity.token.view",
+                "messenger.channel.create",
+                "messenger.channel.membership",
                 "messenger.channel.read",
                 "messenger.channel.search",
                 "messenger.message.attach",
+                "messenger.message.delete",
+                "messenger.message.edit",
                 "messenger.message.post_internal",
                 "messenger.message.react",
                 "messenger.message.whisper",
@@ -5071,7 +5195,7 @@
                 "notifications.subscription.view",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "e17638fc5b43a85148d615ece747c0adb155709ca5a8e39f4d27b7e29a7251b7",
+            "preset_hash": "9619a9383d5ed652527507935eb495586b2e647a8d1cc8d11409982b69d9e857",
             "preset_key": "system.employee",
             "required_app_slot": null,
             "requires_app_seat": false,

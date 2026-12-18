@@ -1214,12 +1214,524 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/comms/channels/{channel}/messages/search:
+    get:
+      operationId: searchChannelMessages
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 256
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Authorized page of matching current visible messages.
+        '403': &actionDenied
+          description: Denied by the space owner or local channel fence.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404': &actionMissing
+          description: Unavailable message or channel.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409': &actionConflict
+          description: Revision or operation replay conflict.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422': &actionInvalid
+          description: Invalid input.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503': &actionUnavailable
+          description: Authority unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/comms/channels/{channel}/messages/{message}:
+    patch:
+      operationId: editChannelMessage
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageEditInput'
+      responses:
+        '200':
+          description: Updated message and current revision.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+    delete:
+      operationId: removeChannelMessage
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageRevisionInput'
+      responses:
+        '204':
+          description: Message removed from active history. The reference is neutral.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/comms/channels/{channel}/messages/{message}/reactions:
+    put:
+      operationId: setChannelReaction
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReactionStateInput'
+      responses:
+        '200':
+          description: Current message with the desired reaction state or prior operation outcome.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/comms/channels/{channel}/members:
+    get:
+      operationId: listChannelMembers
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Visible channel roster.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/comms/channels/{channel}/members/{member}:
+    put:
+      operationId: changeChannelMembership
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: member
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipChangeInput'
+      responses:
+        '204':
+          description: Membership changed under the channel policy.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/discussions/{entityType}/{entityId}/messages/search:
+    get:
+      operationId: searchDiscussionMessages
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 256
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Authorized page of matching current visible messages.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/discussions/{entityType}/{entityId}/messages/{message}:
+    patch:
+      operationId: editDiscussionMessage
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageEditInput'
+      responses:
+        '200':
+          description: Updated message and current revision.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+    delete:
+      operationId: removeDiscussionMessage
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageRevisionInput'
+      responses:
+        '204':
+          description: Message removed from active history. The reference is neutral.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/discussions/{entityType}/{entityId}/messages/{message}/reactions:
+    put:
+      operationId: setDiscussionReaction
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReactionStateInput'
+      responses:
+        '200':
+          description: Current message with the desired reaction state or prior operation outcome.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/comms/discussions/{entityType}/{entityId}/messages/search:
+    get:
+      operationId: searchDiscussionBrowserMessages
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 256
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Authorized page of matching current visible messages.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/comms/discussions/{entityType}/{entityId}/messages/{message}:
+    patch:
+      operationId: editDiscussionBrowserMessage
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageEditInput'
+      responses:
+        '200':
+          description: Updated message and current revision.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+    delete:
+      operationId: removeDiscussionBrowserMessage
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageRevisionInput'
+      responses:
+        '204':
+          description: Message removed from active history. The reference is neutral.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
+  /api/v1/comms/discussions/{entityType}/{entityId}/messages/{message}/reactions:
+    put:
+      operationId: setDiscussionBrowserReaction
+      parameters:
+      - name: entityType
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReactionStateInput'
+      responses:
+        '200':
+          description: Current message with the desired reaction state or prior operation outcome.
+        '403': *actionDenied
+        '404': *actionMissing
+        '409': *actionConflict
+        '422': *actionInvalid
+        '503': *actionUnavailable
 components:
   securitySchemes:
     activePrincipal:
       type: http
       scheme: bearer
   schemas:
+    MessageRevisionInput:
+      type: object
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+    MessageEditInput:
+      type: object
+      required: [revision, body]
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    ReactionStateInput:
+      type: object
+      required: [emoji, present, operation_id]
+      properties:
+        emoji:
+          type: string
+          minLength: 1
+          maxLength: 16
+        present:
+          type: boolean
+        operation_id:
+          type: string
+          format: uuid
+          description: Stable key of this desired-state command, reused for retries.
+    MembershipChangeInput:
+      type: object
+      required: [role, history_visible]
+      properties:
+        role:
+          enum: [participant, moderator, null]
+          description: Null excludes the member. Subject-bound discussions remain managed by their subject owner.
+        history_visible:
+          type: boolean
+          description: Whether an added participant sees history preceding admission.
     ResolveDiscussionInput:
       type: object
       additionalProperties: false

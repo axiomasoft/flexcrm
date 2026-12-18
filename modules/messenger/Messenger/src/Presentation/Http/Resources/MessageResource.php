@@ -13,7 +13,7 @@ final class MessageResource extends JsonResource
     {
         $message = array_intersect_key($this->resource, array_flip([
             'id', 'channel_id', 'sender_id', 'sender_type', 'body', 'position', 'created_at',
-            'client_message_id', 'reply_to_id', 'reaction_summary',
+            'client_message_id', 'reply_to_id', 'reaction_summary', 'own_reactions', 'revision', 'edited_at', 'deleted',
         ]));
 
         if (is_array($this->resource['poll'] ?? null)) {

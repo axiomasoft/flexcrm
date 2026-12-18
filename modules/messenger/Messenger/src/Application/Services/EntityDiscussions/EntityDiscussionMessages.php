@@ -15,7 +15,7 @@ use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgMemberlessChat;
+use FlexCrm\Modules\Messenger\Application\Ports\MessageIndex;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\ResolveDiscussionRepository;
 
 final readonly class EntityDiscussionMessages
@@ -29,6 +29,7 @@ final readonly class EntityDiscussionMessages
         private EntityDiscussionEvents $events,
         private EntityDiscussionSyncService $sync,
         private ResolveDiscussionRepository $discussions,
+        private ?MessageIndex $index = null,
     ) {}
 
     public function list(MessengerAccess $access, EntityReference $entity, ?string $cursor, ?string $cap, ?string $expectedChannel = null, bool $workspaceCompany = false): array
@@ -45,7 +46,81 @@ final readonly class EntityDiscussionMessages
             $current = $this->ensure->authorizedChannel($access, $entity, $channel->aclVersion);
             $this->assertChannel($current, $expectedChannel);
 
-            return $this->chat->history('entity_discussions', $channel->channelId, $cursor);
+            return $this->chat->history('entity_discussions', $channel->channelId, $cursor, $access->actorId);
+        });
+    }
+
+    public function search(MessengerAccess $access, EntityReference $entity, string $query, ?string $cursor, ?string $cap, ?string $expectedChannel, bool $workspaceCompany = false): array
+    {
+        $access->require('comms.messenger.enabled');
+        $access->require('messenger.channel.read');
+        $access->require('messenger.channel.search');
+        $binding = $this->binding($access, $entity) ?? throw $this->denied();
+        $merged = !$workspaceCompany && $binding->isReadOnlyMerged() ? $this->authorizeMerged($access, $binding) : null;
+        if ($merged === null) {
+            $this->ensure->authorizeSubject($access, $entity, $binding, $cap, $workspaceCompany);
+        }
+
+        return $this->transactions->run($access->scope, function () use ($access, $entity, $binding, $merged, $query, $cursor, $expectedChannel): array {
+            $current = $merged === null
+                ? $this->ensure->authorizedChannel($access, $entity, $binding->aclVersion)
+                : $this->currentMerged($access, $entity, $merged);
+            $this->assertChannel($current, $expectedChannel);
+
+            return $this->chat->search('entity_discussions', $current->channelId, $access->actorId, $query, $cursor);
+        });
+    }
+
+    public function edit(MessengerAccess $access, EntityReference $entity, string $message, string $body, int $revision, ?string $cap, ?string $expectedChannel, bool $workspaceCompany = false): array
+    {
+        $access->require('messenger.message.edit');
+
+        return $this->mutateMessage($access, $entity, $cap, $expectedChannel, $workspaceCompany,
+            fn (EntityChannel $binding): array => $this->chat->edit('entity_discussions', $binding->channelId, $access->actorId, $message, $body, $revision));
+    }
+
+    public function remove(MessengerAccess $access, EntityReference $entity, string $message, int $revision, ?string $cap, ?string $expectedChannel, bool $workspaceCompany = false): void
+    {
+        $access->require('messenger.message.delete');
+        $this->mutateMessage($access, $entity, $cap, $expectedChannel, $workspaceCompany,
+            function (EntityChannel $binding) use ($access, $message, $revision): void {
+                $this->chat->remove('entity_discussions', $binding->channelId, $access->actorId, $message, $revision);
+            });
+    }
+
+    public function setReaction(MessengerAccess $access, EntityReference $entity, string $message, string $emoji, bool $present, string $operationId,
+        ?string $cap, ?string $expectedChannel, bool $workspaceCompany = false): array
+    {
+        $access->require('messenger.message.react');
+        return $this->mutateMessage($access, $entity, $cap, $expectedChannel, $workspaceCompany,
+            function (EntityChannel $binding) use ($access, $message, $emoji, $present, $operationId): array {
+                $current = $this->chat->message('entity_discussions', $binding->channelId, $access->actorId, $message);
+                $index = $this->index ?? throw $this->denied();
+                return $index->reserveReaction($access, 'entity_discussions', $binding->channelId, $message, $emoji, $present, $operationId)
+                    ? $this->chat->setReaction('entity_discussions', $binding->channelId, $access->actorId, $message, $emoji, $present) : $current;
+            });
+    }
+
+    /** The owner authorizes outside the transaction; the current local ACL fence guards the mutation. */
+    private function mutateMessage(MessengerAccess $access, EntityReference $entity, ?string $cap, ?string $expectedChannel, bool $workspaceCompany, \Closure $mutation): mixed
+    {
+        $access->require('comms.messenger.enabled');
+        $access->require('messenger.channel.read');
+        $binding = $this->binding($access, $entity) ?? throw $this->denied();
+        $this->ensure->authorizeSubject($access, $entity, $binding, $cap, $workspaceCompany);
+
+        return $this->transactions->run($access->scope, function () use ($access, $entity, $binding, $expectedChannel, $mutation): mixed {
+            $this->channels->lockProvisioning($access->companyId, $entity);
+            $current = $this->ensure->authorizedChannel($access, $entity, $binding->aclVersion);
+            if ($current->isReadOnlyMerged()) {
+                throw $this->denied();
+            }
+            $this->assertChannel($current, $expectedChannel);
+            $state = $this->discussions->entityState($current->channelId, $access->companyId, $access->actorId);
+            if ($state === null || $state->frozen || $state->archived_at !== null || $state->locked_at !== null) {
+                throw $this->denied();
+            }
+            return $mutation($current);
         });
     }
 
@@ -61,9 +136,6 @@ final readonly class EntityDiscussionMessages
             $this->channels->lockProvisioning($access->companyId, $entity);
             $current = $this->ensure->authorizedChannel($access, $entity, $channel->aclVersion);
             $this->assertChannel($current, $expectedChannel);
-            if ($replyTo !== null && !$this->chat instanceof PgMemberlessChat) {
-                throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.reply_unavailable', 'Message reply unavailable.');
-            }
             $message = $replyTo === null
                 ? $this->chat->sendToSpace('entity_discussions', $access->actorId, $channel->channelId, $body, $clientId)
                 : $this->chat->sendToSpace('entity_discussions', $access->actorId, $channel->channelId, $body, $clientId, replyTo: $replyTo);
@@ -96,9 +168,20 @@ final readonly class EntityDiscussionMessages
             $write = $authorized === null && !$state->frozen && $state->archived_at === null && $state->locked_at === null
                 && in_array('messenger.message.post_internal', $access->capabilities, true);
 
+            $capabilities = $write ? ['read', 'send'] : ['read'];
+            if (in_array('messenger.channel.search', $access->capabilities, true)) {
+                $capabilities[] = 'search';
+            }
+            if ($authorized === null && !$state->frozen && $state->archived_at === null && $state->locked_at === null) {
+                foreach (['edit' => 'messenger.message.edit', 'delete' => 'messenger.message.delete', 'reaction_state' => 'messenger.message.react'] as $action => $permission) {
+                    if (in_array($permission, $access->capabilities, true)) {
+                        $capabilities[] = $action;
+                    }
+                }
+            }
             return [
                 'space' => 'entity_discussions', 'channelId' => $current->channelId, 'mode' => $write ? 'write' : 'readonly',
-                'capabilities' => $write ? ['read', 'send'] : ['read'], 'accessEpoch' => $current->aclVersion,
+                'capabilities' => $capabilities, 'accessEpoch' => $current->aclVersion,
                 'lastReadMessageId' => $state->last_read_message_id,
             ];
         });
@@ -171,7 +254,7 @@ final readonly class EntityDiscussionMessages
         return $this->transactions->run($access->scope, function () use ($access, $entity, $authorized, $cursor): array {
             $current = $this->currentMerged($access, $entity, $authorized);
 
-            return $this->chat->history('entity_discussions', $current->channelId, $cursor);
+            return $this->chat->history('entity_discussions', $current->channelId, $cursor, $access->actorId);
         });
     }
 

@@ -19,6 +19,15 @@ interface ChatGateway
 
     public function react(string $actorId, string $messageId, string $emoji): void;
 
+    public function allowedActions(string $kind, string $role): array;
+    public function search(string $actorId, string $channel, string $query, ?string $cursor, ?string $projectId = null): array;
+    public function message(string $actorId, string $channel, string $message, ?string $projectId = null): array;
+    public function edit(string $actorId, string $channel, string $message, string $body, int $revision, ?string $projectId = null): array;
+    public function remove(string $actorId, string $channel, string $message, int $revision, ?string $projectId = null): void;
+    public function setReaction(string $actorId, string $channel, string $message, string $emoji, bool $present, ?string $projectId = null): array;
+    public function members(string $actorId, string $channel, ?string $projectId = null): array;
+    public function membership(string $actorId, string $channel, string $target, ?string $role, bool $historyVisible, ?string $projectId = null): void;
+
     /** @param list<string> $options @return array<string, mixed> */
     public function createPoll(string $actorId, string $channelId, string $question, array $options, string $clientMessageId): array;
 

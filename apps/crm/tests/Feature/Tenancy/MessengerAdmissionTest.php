@@ -268,6 +268,62 @@ final class MessengerAdmissionTest extends OrgHttpPostgresTestCase
         self::assertSame(403, $this->sendChallenge($this->challenge())->getStatusCode());
     }
 
+    public function testChannelActionAdmissionRequiresReadAndExactGrantedAction(): void
+    {
+        $channel = UuidV7::generate();
+        $message = UuidV7::generate();
+        $base = '/api/v1/comms/channels/'.$channel;
+        $routes = [
+            ['POST', '/api/v1/comms/channels', 'messenger.channel.create'],
+            ['POST', '/api/v1/comms/direct', 'messenger.channel.create'],
+            ['GET', $base.'/messages/search', 'messenger.channel.search'],
+            ['PATCH', $base.'/messages/'.$message, 'messenger.message.edit'],
+            ['DELETE', $base.'/messages/'.$message, 'messenger.message.delete'],
+            ['PUT', $base.'/members/'.$message, 'messenger.channel.membership'],
+            ['PUT', '/api/v1/discussions/task/'.$channel.'/messages/'.$message.'/reactions', 'messenger.message.react'],
+        ];
+        $challenge = function (string $method, string $path): string {
+            $parts = [
+                'method' => $method, 'path' => $path,
+                'query_sha256' => hash('sha256', ''), 'body_sha256' => hash('sha256', $method === 'GET' ? '' : '{}'),
+                'if_match_sha256' => hash('sha256', '[]'), 'idempotency_key_sha256' => hash('sha256', '[]'),
+            ];
+            return $this->challenge($parts + ['request_sha256' => hash('sha256', implode("\n", $parts))]);
+        };
+        foreach ($routes as [$method, $path, $permission]) {
+            self::assertSame(403, $this->sendChallenge($challenge($method, $path))->getStatusCode(), $permission);
+        }
+        foreach (array_unique(array_column($routes, 2)) as $permission) {
+            [$module, $entity, $action] = explode('.', $permission);
+            $this->admin->table('access.role_permissions')->insert([
+                'account_id' => self::ACCOUNT, 'role_id' => self::ROLE, 'module_key' => $module,
+                'entity_key' => $entity, 'action' => $action, 'permission_key' => $permission,
+                'data_scope' => 'company', 'effect' => 'allow',
+            ]);
+        }
+        // Test fixture role changes require a newly bound active-role revision before issuing another proof.
+        $this->admin->table('access.active_role_sessions')->where('principal_id', $this->member)->where('active_role_id', self::ROLE)->update([
+            'bound_role_revision' => $this->admin->table('access.roles')->where('id', self::ROLE)->value('role_revision'),
+        ]);
+        foreach ($routes as [$method, $path, $permission]) {
+            $response = $this->sendChallenge($challenge($method, $path));
+            self::assertSame(200, $response->getStatusCode(), $permission);
+            self::assertSame($permission, json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR)['permission']);
+        }
+        $resolved = $this->sendChallenge($challenge('POST', '/api/v1/comms/discussions/resolve'));
+        self::assertSame(200, $resolved->getStatusCode());
+        self::assertEqualsCanonicalizing([
+            'messenger.message.react', 'messenger.channel.search', 'messenger.message.edit',
+            'messenger.message.delete', 'messenger.channel.membership',
+        ], json_decode($resolved->getContent(), true, flags: JSON_THROW_ON_ERROR)['additional_permissions']);
+        self::assertSame(403, $this->sendChallenge($challenge('POST', $base.'/messages/'.$message))->getStatusCode());
+        self::assertSame(403, $this->sendChallenge($challenge('PATCH', $base.'/messages/'.$message.'/reactions'))->getStatusCode());
+        $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)->where('permission_key', 'messenger.channel.read')->update(['effect' => 'deny']);
+        foreach ($routes as [$method, $path]) {
+            self::assertSame(403, $this->sendChallenge($challenge($method, $path))->getStatusCode());
+        }
+    }
+
     /** Separate process for the Messenger feature test. Only this process loads the CRM application. */
     public static function serve(): void
     {
@@ -282,6 +338,10 @@ final class MessengerAdmissionTest extends OrgHttpPostgresTestCase
 
     private function serveRequests(): void
     {
+        $this->admin->table('access.role_permissions')->insert([
+            'account_id' => self::ACCOUNT, 'role_id' => self::ROLE, 'module_key' => 'messenger', 'entity_key' => 'channel',
+            'action' => 'create', 'permission_key' => 'messenger.channel.create', 'data_scope' => 'company', 'effect' => 'allow',
+        ]);
         $private = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         $csr = openssl_csr_new(['commonName' => 'localhost'], $private);
         $certificate = openssl_csr_sign($csr, null, $private, 1, ['digest_alg' => 'sha256']);
@@ -335,6 +395,15 @@ final class MessengerAdmissionTest extends OrgHttpPostgresTestCase
                     $content = str_replace('messenger.channel.read', 'notifications.inbox.view', $response->getContent());
                     $keys = new MountedWireKeys(new FileSecrets($this->keys));
                     $response->setContent($content);
+                    $response->headers->set('FlexCrm-Admission-Sig', (new WireSigner($keys))->sign('crm', "flexcrm:messenger:proof:v1\n".$content));
+                } elseif (in_array($mode, ['duplicate-grants', 'unknown-grant'], true)) {
+                    self::assertSame(200, $response->getStatusCode());
+                    $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+                    $proof['additional_permissions'] = $mode === 'duplicate-grants'
+                        ? ['messenger.message.react', 'messenger.message.react'] : ['messenger.message.whisper'];
+                    $content = (new JcsCanonicalizer())->canonicalizeValue($proof, zeroFloat: true);
+                    $response->setContent($content);
+                    $keys = new MountedWireKeys(new FileSecrets($this->keys));
                     $response->headers->set('FlexCrm-Admission-Sig', (new WireSigner($keys))->sign('crm', "flexcrm:messenger:proof:v1\n".$content));
                 } elseif ($mode === 'throw') {
                     $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);

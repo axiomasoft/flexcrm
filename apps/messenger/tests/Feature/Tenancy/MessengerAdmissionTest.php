@@ -29,6 +29,29 @@ use Tenant\Enums\ContextKind;
 
 final class MessengerAdmissionTest extends TestCase
 {
+    public function testChannelActionRoutesRequireTheirOwnPermission(): void
+    {
+        $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');
+        $channel = UuidV7::generate();
+        $message = UuidV7::generate();
+        $base = '/api/v1/comms/channels/'.$channel;
+        foreach ([
+            ['POST', '/api/v1/comms/channels', 'messenger.channel.create'],
+            ['POST', '/api/v1/comms/direct', 'messenger.channel.create'],
+            ['GET', $base.'/members', 'messenger.channel.read'],
+            ['GET', $base.'/messages/search', 'messenger.channel.search'],
+            ['PATCH', $base.'/messages/'.$message, 'messenger.message.edit'],
+            ['DELETE', $base.'/messages/'.$message, 'messenger.message.delete'],
+            ['PUT', $base.'/members/'.$message, 'messenger.channel.membership'],
+            ['PUT', $base.'/messages/'.$message.'/reactions', 'messenger.message.react'],
+            ['PUT', '/api/v1/discussions/task/'.$channel.'/messages/'.$message.'/reactions', 'messenger.message.react'],
+            ['POST', $base.'/messages/'.$message, null],
+            ['PATCH', $base.'/messages/'.$message.'/reactions', null],
+        ] as [$method, $path, $expected]) {
+            self::assertSame($expected, $permission->invoke(null, $method, $path), $method.' '.$path);
+        }
+    }
+
     public function testTwoKernelsAndLocalFenceBeforeCollectionRead(): void
     {
         $previous = Container::getInstance();
@@ -164,6 +187,33 @@ final class MessengerAdmissionTest extends TestCase
                 } elseif ($mode === 'wrong-role') {
                     $request->headers->set('FlexCrm-Active-Role', UuidV7::generate());
                 }
+                fwrite($pipes[0], $mode."\n");
+                self::assertSame(403, $kernel->handle($request)->getStatusCode(), $mode);
+                $clean($request);
+                self::assertCount(1, $observed);
+            }
+
+            $create = Request::create('/api/v1/comms/channels', 'POST', content: '{}');
+            $create->headers->replace($make()->headers->all());
+            $create->headers->set('Content-Type', 'application/json');
+            fwrite($pipes[0], "create-granted\n");
+            $response = $app->make(MessengerAdmission::class)->handle($create, static function (Request $request) use ($app) {
+                $access = $request->attributes->get(MessengerAccess::class);
+                self::assertContains('messenger.channel.create', $access->capabilities);
+                self::assertContains('comms.channel.create', $access->capabilities);
+                self::assertContains('messenger.channel.read', $access->capabilities);
+                $app->make(MessengerTransaction::class)->run($access->scope, static function (Connection $db): void {
+                    self::assertSame('messenger.channel.create', $db->scalar("SELECT current_setting('messenger.admission_permission')", [], false));
+                });
+                return new \Symfony\Component\HttpFoundation\Response('', 204);
+            });
+            self::assertSame(204, $response->getStatusCode());
+            $clean($create);
+
+            foreach (['duplicate-grants', 'unknown-grant'] as $mode) {
+                $request = Request::create('/api/v1/comms/discussions/resolve', 'POST', content: '{}');
+                $request->headers->replace($make()->headers->all());
+                $request->headers->set('Content-Type', 'application/json');
                 fwrite($pipes[0], $mode."\n");
                 self::assertSame(403, $kernel->handle($request)->getStatusCode(), $mode);
                 $clean($request);

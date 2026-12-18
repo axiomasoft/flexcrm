@@ -38,6 +38,12 @@ final readonly class MessengerAdmission
     private const string READ = 'messenger.channel.read';
     private const string SEND = 'messenger.message.post_internal';
     private const string REACT = 'messenger.message.react';
+    private const string SEARCH = 'messenger.channel.search';
+    private const string EDIT = 'messenger.message.edit';
+    private const string DELETE = 'messenger.message.delete';
+    private const string MEMBERSHIP = 'messenger.channel.membership';
+    private const string CREATE = 'messenger.channel.create';
+    private const array RESOLVE_GRANTS = [self::SEND, self::REACT, self::SEARCH, self::EDIT, self::DELETE, self::MEMBERSHIP];
 
     public function __construct(private Application $app, private JcsCanonicalizer $jcs) {}
 
@@ -145,8 +151,7 @@ final readonly class MessengerAdmission
             throw new ContextDenied();
         }
         $additional = $resolve ? ($proof['additional_permissions'] ?? null) : [];
-        if (!is_array($additional) || !array_is_list($additional) || count($additional) > 2
-            || array_filter($additional, static fn ($value): bool => in_array($value, [self::SEND, self::REACT], true)) !== $additional
+        if (!self::validAdditionalPermissions($additional)
             || !is_array($proof['versions'] ?? null)) {
             throw new ContextDenied();
         }
@@ -174,6 +179,9 @@ final readonly class MessengerAdmission
             'nonce' => bin2hex(random_bytes(16)), 'hop_count' => 0,
         ];
         $capabilities = array_values(array_unique(['comms.messenger.enabled', self::READ, $permission, ...$additional]));
+        if ($permission === self::CREATE) {
+            $capabilities[] = 'comms.channel.create';
+        }
         $access = new MessengerAccess($scope, false, $capabilities, $wireClaims);
         $admitted = new MessengerAdmissionProof($access, $permission, $versions, $this->app->make(TenantSqlGuard::class),
             WeakReference::create($request), $fingerprint, hash('sha256', $auth[0]), $proof['expires_ms'], $budget);
@@ -227,6 +235,24 @@ final readonly class MessengerAdmission
         ], true)) {
             return self::READ;
         }
+        if ($method === 'POST' && in_array($path, [$comms.'/channels', $comms.'/direct'], true)) {
+            return self::CREATE;
+        }
+        if ($method === 'GET' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/search\z#D', $path)) {
+            return self::SEARCH;
+        }
+        if ($method === 'GET' && preg_match('#\A'.$channel.'/members\z#D', $path)) {
+            return self::READ;
+        }
+        if ($method === 'PUT' && preg_match('#\A'.$channel.'/members/'.$uuid.'\z#D', $path)) {
+            return self::MEMBERSHIP;
+        }
+        if (in_array($method, ['PATCH', 'DELETE'], true) && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/'.$uuid.'\z#D', $path)) {
+            return $method === 'PATCH' ? self::EDIT : self::DELETE;
+        }
+        if ($method === 'PUT' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/'.$uuid.'/reactions\z#D', $path)) {
+            return self::REACT;
+        }
         if ($method === 'GET' && ($path === $comms.'/channels'
             || preg_match('#\A(?:'.$channel.'|'.$subject.')/messages(?:/by-client-id)?\z#D', $path)
             || preg_match('#\A(?:'.$discussion.'/resolve-status/'.$uuid.'|'.$comms.'/attachments/'.$uuid.')\z#D', $path))) {
@@ -243,6 +269,13 @@ final readonly class MessengerAdmission
         }
 
         return null;
+    }
+
+    private static function validAdditionalPermissions(mixed $additional): bool
+    {
+        return is_array($additional) && array_is_list($additional) && count($additional) <= count(self::RESOLVE_GRANTS)
+            && array_filter($additional, static fn ($value): bool => in_array($value, self::RESOLVE_GRANTS, true)) === $additional
+            && count(array_unique($additional)) === count($additional);
     }
 
     private static function isResolve(string $path): bool

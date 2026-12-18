@@ -308,12 +308,33 @@ final class MessengerEntityBindingIntegrationTest extends TestCase
                 throw new RuntimeException('No channel is provisioned in this scenario.');
             }
 
-            public function history(string $space, string $channelId, ?string $cursor): array
+            public function history(string $space, string $channelId, ?string $cursor, ?string $actorId = null): array
             {
                 return $this->messages[$channelId] ?? [];
             }
 
-            public function sendToSpace(string $space, string $actorId, string $channelId, string $body, string $clientId, array $metadata = []): array
+            public function search(string $space, string $channelId, string $actorId, string $text, ?string $cursor): array
+            {
+                throw new RuntimeException('Search must not run in this scenario.');
+            }
+            public function message(string $space, string $channelId, string $actorId, string $messageId): array
+            {
+                throw new RuntimeException('Lookup must not run in this scenario.');
+            }
+            public function edit(string $space, string $channelId, string $actorId, string $messageId, string $body, int $revision): array
+            {
+                throw new RuntimeException('Edit must not run in this scenario.');
+            }
+            public function remove(string $space, string $channelId, string $actorId, string $messageId, int $revision): void
+            {
+                throw new RuntimeException('Delete must not run in this scenario.');
+            }
+            public function setReaction(string $space, string $channelId, string $actorId, string $messageId, string $emoji, bool $present): array
+            {
+                throw new RuntimeException('Reaction must not run in this scenario.');
+            }
+
+            public function sendToSpace(string $space, string $actorId, string $channelId, string $body, string $clientId, array $metadata = [], ?string $replyTo = null): array
             {
                 if (! $this->expectSends) {
                     throw new RuntimeException('The chat gateway must not receive messages for a read_only_merged channel.');

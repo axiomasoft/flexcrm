@@ -428,18 +428,66 @@
             "type": "string",
             "enum": [
               "project.channel.read",
-              "project.channel.send"
+              "project.channel.send",
+              "project.channel.edit",
+              "project.channel.delete",
+              "project.channel.react",
+              "project.channel.membership"
             ]
           },
           "expectedEpoch": {
             "type": "integer",
             "minimum": 1
+          },
+          "targetActorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetRole": {
+            "enum": [
+              "participant",
+              "moderator",
+              null
+            ]
           }
         },
         "required": [
           "projectId",
           "resourceId",
           "action"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "action": {
+                  "const": "project.channel.membership"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "targetActorId",
+                "targetRole"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "targetActorId"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "targetRole"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         ]
       },
       "responses": {

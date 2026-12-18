@@ -23,6 +23,12 @@ final class MessengerRoutes
             $router->get('channels/{channel}/messages', [MessageController::class, 'index'])->whereUuid('channel')->name('comms.messages.index');
             $router->get('channels/{channel}/messages/by-client-id', [MessageController::class, 'sendOutcome'])->whereUuid('channel')->name(MessengerModuleManifest::CHANNEL_SEND_OUTCOME_OPERATION);
             $router->post('channels/{channel}/messages', [MessageController::class, 'store'])->whereUuid('channel')->name('comms.messages.store');
+            $router->get('channels/{channel}/messages/search', [MessageController::class, 'search'])->whereUuid('channel')->name('comms.messages.search');
+            $router->patch('channels/{channel}/messages/{message}', [MessageController::class, 'edit'])->whereUuid(['channel', 'message'])->name('comms.messages.edit');
+            $router->delete('channels/{channel}/messages/{message}', [MessageController::class, 'remove'])->whereUuid(['channel', 'message'])->name('comms.messages.remove');
+            $router->put('channels/{channel}/messages/{message}/reactions', [MessageController::class, 'setReaction'])->whereUuid(['channel', 'message'])->name('comms.reactions.set');
+            $router->get('channels/{channel}/members', [ChannelController::class, 'members'])->whereUuid('channel')->name('comms.members.index');
+            $router->put('channels/{channel}/members/{member}', [ChannelController::class, 'changeMember'])->whereUuid(['channel', 'member'])->name('comms.members.change');
             $router->post('messages/{message}/reactions', [MessageController::class, 'reaction'])->whereUuid('message')->name('comms.reactions.store');
             $router->post('channels/{channel}/polls', [MessageController::class, 'poll'])->whereUuid('channel')->name('comms.polls.store');
             $router->post('channels/{channel}/typing/{state}', [EntityDiscussionController::class, 'typing'])

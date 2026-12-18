@@ -2344,6 +2344,44 @@
       "depends_on": [
         "messenger:2026_12_18_001099_restrict_realtime_version_lookup"
       ]
+    },
+    {
+      "seq": 117,
+      "wave": 6,
+      "migration_id": "messenger:2026_12_18_001025_extend_channel_actions",
+      "cell": "messenger",
+      "phase": "core_cells",
+      "path": "apps/messenger/database/migrations/2026_12_18_001025_extend_channel_actions.php",
+      "checksum_sha256": "b24594c48cf01ccd834636e45f79008368f2624d1fb56b12906808f46cb0bec1",
+      "target_schemas": [
+        "messenger"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_18_001100_fence_initial_directory_projection"
+      ]
+    },
+    {
+      "seq": 118,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001097_extend_messenger_admission_v1",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001097_extend_messenger_admission_v1.php",
+      "checksum_sha256": "21cc0b363ec400e9bd5bab3413b7666e6a8a2fde0c4911856f15cc9b125a68af",
+      "target_schemas": [
+        "access"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_12_18_001025_extend_channel_actions"
+      ]
     }
   ]
 }

@@ -35,6 +35,7 @@ final class ProjectSpaceScopeTest extends ServiceComponentTestCase
     private array $requests = [];
     private bool $readable = true;
     private bool $writable = true;
+    private array $actionDecisions = [];
     private bool $unavailable = false;
     private int $epoch = 7;
     private ?Closure $afterDecision = null;
@@ -102,7 +103,7 @@ final class ProjectSpaceScopeTest extends ServiceComponentTestCase
         $this->http($url)->assertOk()->assertJsonPath('data.0.body', $send['body']);
         $this->http(self::CHANNELS)->assertOk()->assertJsonPath('data.0.id', $this->channel);
         $this->http('/api/v1/discussions/resolve', ['subject' => ['type' => 'channel', 'id' => $this->channel]])
-            ->assertOk()->assertJsonPath('capabilities', ['read', 'send']);
+            ->assertOk()->assertJsonPath('capabilities', ['read', 'send', 'members']);
         self::assertSame(['project.channel.send', 'project.channel.read', 'project.channel.read', 'project.channel.read', 'project.channel.send'],
             array_column($this->requests, 'action'));
         self::assertSame(7, $this->requests[4]['expectedEpoch']);
@@ -205,6 +206,48 @@ final class ProjectSpaceScopeTest extends ServiceComponentTestCase
             static fn ($value) => $value === 'project.channel.send')));
     }
 
+    public function testActionSpecificOwnerGrantsCannotBeReplacedBySendOrAStaleRead(): void
+    {
+        $this->provision();
+        $path = self::CHANNELS.'/'.$this->channel;
+        $message = $this->http($path.'/messages', ['body' => 'Original', 'client_message_id' => UuidV7::generate()])
+            ->assertCreated()->json('data');
+        $target = $path.'/messages/'.$message['id'];
+        $member = $this->body['memberUserIds'][1];
+        $access = new MessengerAccess($this->owner->scope, false, [...$this->owner->capabilities,
+            'messenger.message.edit', 'messenger.message.delete', 'messenger.message.react', 'messenger.channel.membership'],
+            $this->owner->wireClaims, [$member => [$this->owner->companyId]]);
+        $commands = [
+            ['edit', $target, 'PATCH', ['body' => 'Edited', 'revision' => $message['revision']]],
+            ['delete', $target, 'DELETE', ['revision' => $message['revision']]],
+            ['react', $target.'/reactions', 'PUT', ['emoji' => '👍', 'present' => true, 'operation_id' => UuidV7::generate()]],
+            ['membership', $path.'/members/'.$member, 'PUT', ['role' => null, 'history_visible' => false]],
+        ];
+        foreach ($commands as [$action, $url, $method, $body]) {
+            $before = count($this->requests);
+            $this->http($url, $body, $access, $method)->assertForbidden();
+            $grants = array_slice($this->requests, $before);
+            self::assertSame(['project.channel.read', 'project.channel.'.$action], array_column($grants, 'action'));
+            self::assertSame(7, $grants[1]['expectedEpoch']);
+            if ($action === 'membership') {
+                self::assertSame($member, $grants[1]['targetActorId']);
+                self::assertNull($grants[1]['targetRole']);
+            }
+        }
+        $this->actionDecisions = array_fill_keys(array_map(static fn ($c) => 'project.channel.'.$c[0], $commands), true);
+        $fence = $this->fence('revoke');
+        $this->afterDecision = function () use ($fence): void {
+            $this->afterDecision = null;
+            self::assertSame('200', $this->compete($fence['operationId'], $fence, ApplyProjectFenceHandler::PATH));
+        };
+        foreach ($commands as [$_, $url, $method, $body]) {
+            $this->http($url, $body, $access, $method)->assertForbidden();
+        }
+        self::assertSame(1, $this->messageCount());
+        $this->epoch = 8;
+        $this->http($path.'/messages', null, $access)->assertOk()->assertJsonPath('data.0.body', 'Original');
+    }
+
     private function provision(): void
     {
         $this->channel = $this->command(UuidV7::generate(), $this->body)->data->channelId;
@@ -235,12 +278,12 @@ final class ProjectSpaceScopeTest extends ServiceComponentTestCase
             $body = $call->payload();
             self::assertSame($this->body['projectId'], $body->projectId);
             self::assertSame($this->channel, $body->resourceId);
-            self::assertContains($body->action, ['project.channel.read', 'project.channel.send']);
+            self::assertContains($body->action, ['project.channel.read', 'project.channel.send', 'project.channel.edit', 'project.channel.delete', 'project.channel.react', 'project.channel.membership']);
             $this->requests[] = (array) $body;
             if ($this->unavailable) {
                 throw WireTransportException::unavailable();
             }
-            $decision = $body->action === 'project.channel.read' ? ['readable' => $this->readable] : ['writable' => $this->writable];
+            $decision = $body->action === 'project.channel.read' ? ['readable' => $this->readable] : ['writable' => $this->actionDecisions[$body->action] ?? ($body->action === 'project.channel.send' && $this->writable)];
             $response = $wire->response($call, WireResult::applied((object) ($decision + ['aclEpoch' => $this->epoch, 'projectVersion' => 12])));
             if ($this->afterDecision !== null) {
                 ($this->afterDecision)();
@@ -286,9 +329,9 @@ final class ProjectSpaceScopeTest extends ServiceComponentTestCase
         self::assertSame($expected, $allowed);
     }
 
-    private function http(string $path, ?array $payload = null, ?MessengerAccess $access = null): TestResponse
+    private function http(string $path, ?array $payload = null, ?MessengerAccess $access = null, ?string $method = null): TestResponse
     {
-        $request = Request::create($path, $payload === null ? 'GET' : 'POST',
+        $request = Request::create($path, $method ?? ($payload === null ? 'GET' : 'POST'),
             server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
             content: $payload === null ? null : json_encode($payload, JSON_THROW_ON_ERROR));
         $request->attributes->set(MessengerAccess::class, $access ?? $this->owner);

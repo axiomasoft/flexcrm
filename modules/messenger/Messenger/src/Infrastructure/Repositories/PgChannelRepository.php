@@ -231,12 +231,15 @@ final readonly class PgChannelRepository implements ChannelRepository
             ->leftJoin('messenger.msg_member_watermarks as watermark', static function ($join) use ($actorId): void {
                 $join->on('watermark.chatom_channel_id', '=', 'scope.chatom_channel_id')->where('watermark.user_id', $actorId);
             })
+            ->leftJoin('messenger.msg_channel_history_floors as floor', static function ($join) use ($actorId): void {
+                $join->on('floor.channel_id', '=', 'scope.chatom_channel_id')->where('floor.user_id', $actorId);
+            })
             ->whereNull('channel.deleted_at')
             ->select([
                 'scope.chatom_channel_id as id', 'scope.company_id', 'scope.visibility_scope', 'scope.channel_kind',
                 'scope.is_cross_company', 'scope.is_frozen', 'scope.acl_version', 'channel.title', 'scope.project_id',
-                'member.id as membership_id', 'member.revision as membership_revision', 'channel.frozen as chatom_frozen',
+                'member.id as membership_id', 'member.revision as membership_revision', 'member.channel_role', 'channel.frozen as chatom_frozen',
                 'scope.last_message_seq', 'scope.last_message_at', 'channel.archived_at', 'channel.locked_at',
-            ])->selectRaw('GREATEST(0, scope.last_message_seq - COALESCE(watermark.last_read_seq, 0)) AS unread_count');
+            ])->selectRaw('COALESCE(floor.history_floor, 0) AS history_floor, CASE WHEN COALESCE(watermark.last_read_seq, 0) > COALESCE(floor.history_floor, 0) THEN watermark.last_read_message_id END AS visible_watermark, GREATEST(0, scope.last_message_seq - GREATEST(COALESCE(watermark.last_read_seq, 0), COALESCE(floor.history_floor, 0))) AS unread_count');
     }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Presentation\Wire;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Server\WireCall;
@@ -17,6 +19,7 @@ use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Organization\Application\InvitationService;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
+use FlexCrm\Modules\Organization\Contracts\OrgMutationPolicy;
 use FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgRequest;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
@@ -34,6 +37,7 @@ use Throwable;
 final readonly class OrgInternalWireController
 {
     private const string ACCEPT_PATH = '/internal/v1/org/accept-invitation';
+    private const string RECIPIENT_PATH = '/internal/v1/org/get-user-context';
 
     public const array ROUTES = [
         'get-company-tree' => ['get_company_tree', false],
@@ -48,6 +52,8 @@ final readonly class OrgInternalWireController
         private OrgDirectoryRepository $directory,
         private CacheFactory $cache,
         private InvitationService $invitations,
+        private ScopedDatabasePort $database,
+        private OrgMutationPolicy $authority,
     ) {}
 
     public static function acceptsInvitation(Request $request): bool
@@ -56,16 +62,28 @@ final readonly class OrgInternalWireController
             && $request->getPathInfo() === self::ACCEPT_PATH && $request->getRequestUri() === self::ACCEPT_PATH;
     }
 
+    public static function acceptsRecipient(Request $request): bool
+    {
+        return $request->getRealMethod() === 'POST' && $request->isMethod('POST')
+            && $request->getPathInfo() === self::RECIPIENT_PATH && $request->getRequestUri() === self::RECIPIENT_PATH;
+    }
+
     public function admit(Request $request): Selection
     {
         $call = null;
         try {
-            if (!self::acceptsInvitation($request)) {
-                throw new WireError('invalid_route', 404, 'Unknown invitation operation.');
+            $recipient = self::acceptsRecipient($request);
+            if (!$recipient && !self::acceptsInvitation($request)) {
+                throw new WireError('invalid_route', 404, 'Unknown Org operation.');
             }
-            $call = $this->verify($request, 'accept-invitation');
+            $call = $this->verify($request, $recipient ? 'get-user-context' : 'accept-invitation');
             $context = $call->context;
-            if ($context->issuerCell !== 'central' || $context->audienceCell !== 'crm' || $context->scopeMode->isSystem()
+            if ($recipient) {
+                if ($context->issuerCell !== 'messenger' || $context->audienceCell !== 'crm'
+                    || $context->scopeMode !== ScopeMode::Scoped || $context->roleRevision < 1 || $context->accessEpoch < 1) {
+                    throw new WireError('identity_scope_mismatch', 403, 'Recipient lookup requires scoped Messenger authority.');
+                }
+            } elseif ($context->issuerCell !== 'central' || $context->audienceCell !== 'crm' || $context->scopeMode->isSystem()
                 || $context->roleRevision < 1 || $context->accessEpoch < 1) {
                 throw new WireError('identity_scope_mismatch', 403, 'Invitation acceptance requires Control Plane authority.');
             }
@@ -94,8 +112,9 @@ final readonly class OrgInternalWireController
         } catch (Throwable $failure) {
             $error = $failure instanceof WireError ? $failure : self::unavailable();
             try {
-                $response = $call === null ? $this->wire->badRequest($error)
-                    : $this->wire->response($call, $this->wire->failure($error, $call->traceparent));
+                $response = $call !== null ? $this->wire->response($call, $this->wire->failure($error, $call->traceparent))
+                    : (self::acceptsRecipient($request) ? $this->wire->rejectRequest($this->wireRequest($request), $error)
+                        : $this->wire->badRequest($error));
             } catch (Throwable) {
                 $response = $this->wire->badRequest(self::unavailable());
             }
@@ -112,21 +131,35 @@ final readonly class OrgInternalWireController
         }
 
         return $this->wire->verifyRequest(
-            new WireRequest($request->method(), $request->getPathInfo(), $request->headers->all(), $request->getContent()),
+            $this->wireRequest($request),
             new WireOperation('crm.org.'.$name, 'POST', '/internal/v1/org/'.$slug, $mutation),
         );
+    }
+
+    private function wireRequest(Request $request): WireRequest
+    {
+        return new WireRequest($request->method(), $request->getPathInfo(), $request->headers->all(), $request->getContent());
     }
 
     public function __invoke(Request $request): Response
     {
         $slug = basename($request->getPathInfo());
         $mutation = self::ROUTES[$slug][1];
+        $recipient = $slug === 'get-user-context';
         try {
             if ($mutation) {
                 $this->client->refuseInsideTransaction();
                 $call = $request->attributes->get(WireCall::class);
                 if (!self::acceptsInvitation($request) || !$call instanceof WireCall || $call->operation->name !== 'crm.org.accept_invitation') {
                     throw new WireError('identity_scope_mismatch', 403, 'Invitation admission is required.');
+                }
+            } elseif ($recipient) {
+                $this->client->refuseInsideTransaction();
+                $call = $request->attributes->get(WireCall::class);
+                if (!self::acceptsRecipient($request) || !$call instanceof WireCall
+                    || $call->operation->name !== 'crm.org.get_user_org_context' || $call->operation->mutation
+                    || $call->context->issuerCell !== 'messenger' || $call->context->audienceCell !== 'crm') {
+                    throw new WireError('identity_scope_mismatch', 403, 'Recipient admission is required.');
                 }
             } else {
                 $call = $this->verify($request, $slug);
@@ -139,7 +172,8 @@ final readonly class OrgInternalWireController
 
         try {
             $key = 'org:wire:'.$call->context->issuerCell.':'.$call->context->nonce;
-            if (!$this->cache->store('central')->add($key, true, 65)) {
+            // Recipient read admission already claimed the nonce in WireProtocol.
+            if (!$recipient && !$this->cache->store('central')->add($key, true, 65)) {
                 throw new WireError('wire_replay_detected', 409, 'The Wire nonce was already used.');
             }
             $payload = get_object_vars($call->payload());
@@ -155,6 +189,8 @@ final readonly class OrgInternalWireController
                     ]);
                 });
                 $data = $this->invitations->accept($claims, $acceptance, $call->deadline->remainingMs(...));
+            } elseif ($recipient) {
+                $data = $this->transactions->run(fn (): array => $this->recipient($call, $payload));
             } else {
                 $data = $this->transactions->run(fn (): array => $this->read($call, $slug, $payload));
             }
@@ -182,6 +218,65 @@ final readonly class OrgInternalWireController
         } catch (\RuntimeException|\JsonException) {
             return $this->response($this->wire->badRequest(self::unavailable()));
         }
+    }
+
+    private function recipient(WireCall $call, array $input): array
+    {
+        self::exactFields($input, ['user_id']);
+        $recipient = OrgRequest::id($input['user_id']);
+        $scope = $this->transactions->scope();
+        $claims = $call->context;
+        if ($scope->binding === null || $scope->scopeMode !== ScopeMode::Scoped || $claims->scopeMode !== ScopeMode::Scoped
+            || $scope->accountId !== $claims->accountId || $scope->scopeId !== $claims->scopeId
+            || $scope->incarnation !== $claims->incarnation || $scope->actorId !== $claims->actorId
+            || $scope->activeRoleId !== $claims->activeRoleId || $scope->activeRoleSlug !== $claims->activeRoleSlug) {
+            throw new WireError('tenant_scope_mismatch', 403, 'Recipient authority does not match the verified tenant binding.');
+        }
+        $db = $this->database->connection();
+        $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)",
+            [(string) $call->deadline->statementTimeoutMs()], false);
+        // The Messenger admission has already checked the browser session. Reuse the local
+        // role/assignment and access-epoch fence without any invitation mutation.
+        $this->authority->assertMutationAllowed($claims->accountId, $claims->scopeId, $claims->actorId,
+            $claims->activeRoleId, $claims->accessEpoch, $claims->roleRevision, sessionEpoch: 0);
+        $actor = $db->selectOne(<<<'SQL'
+            SELECT greatest(f.org_scope_epoch, h.hierarchy_epoch) AS org_epoch, e.policy_epoch
+              FROM org.org_company_members m
+              JOIN org.org_companies c ON c.id = m.company_id
+              JOIN org.org_users u ON u.id = m.user_id
+              JOIN access.acc_epoch_fence f ON f.company_id = m.company_id AND f.principal_id = m.user_id
+                AND f.principal_type = 'user'
+              JOIN org.org_tree_meta h ON h.id = 1
+              JOIN org.org_entitlement_cache e ON e.id = 1 AND e.account_id = ?
+             WHERE m.company_id = ? AND m.user_id = ? AND m.deleted_at IS NULL AND c.deleted_at IS NULL
+               AND u.status = 'active' AND u.deleted_at IS NULL AND u.seat_state <> 'deactivated'
+               AND e.expires_at > pg_catalog.statement_timestamp()
+            FOR SHARE OF m, c, u NOWAIT
+            SQL, [$claims->accountId, $claims->scopeId, $claims->actorId], false);
+        if ($actor === null) {
+            throw new WireError('membership_revoked', 403, 'The Wire actor has no active company authority.');
+        }
+        if ((int) $actor->org_epoch !== $claims->orgEpoch || (int) $actor->policy_epoch !== $claims->policyEpoch) {
+            throw new WireError('authorization_changed', 409, 'Tenant policy or organization changed before the lookup.', true);
+        }
+        // A recipient's user row is read-only under the runtime's self-update RLS policy.
+        // Lock its company membership without needing permission to update another user.
+        $target = $db->selectOne(<<<'SQL'
+            SELECT 1 FROM org.org_company_members m JOIN org.org_users u ON u.id = m.user_id
+             WHERE m.company_id = ? AND m.user_id = ? AND m.deleted_at IS NULL
+               AND u.status = 'active' AND u.deleted_at IS NULL AND u.seat_state <> 'deactivated'
+            FOR SHARE OF m NOWAIT
+            SQL, [$claims->scopeId, $recipient], false);
+        if ($target === null) {
+            throw new WireError('resource_not_found', 404, 'The user is unavailable.');
+        }
+        $result = $this->context($input);
+        if (!in_array($claims->scopeId, $result['company_ids'], true) || $result['status'] !== 'active') {
+            throw new WireError('resource_not_found', 404, 'The user is unavailable.');
+        }
+        $call->deadline->statementTimeoutMs();
+
+        return ['org_epoch' => $claims->orgEpoch] + $result;
     }
 
     private function fence(WireCall $call): int

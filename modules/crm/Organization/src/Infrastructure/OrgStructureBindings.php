@@ -177,7 +177,8 @@ final class OrgStructureBindings
         $app->bindIf('crm.tenancy.http_admission', static fn () =>
             static fn (Request $request) => $request->attributes->get(Selection::class));
         $app->extend('crm.tenancy.http_admission', static fn (callable $next, Application $c): callable =>
-            static fn (Request $request) => OrgInternalWireController::acceptsInvitation($request)
+            static fn (Request $request) => (OrgInternalWireController::acceptsInvitation($request)
+                || OrgInternalWireController::acceptsRecipient($request))
                 ? $c->make(OrgInternalWireController::class)->admit($request)
                 : $next($request));
         $app->singleton(WireProtocol::class, static fn (Application $c): WireProtocol => new WireProtocol(

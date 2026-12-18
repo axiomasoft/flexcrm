@@ -33,6 +33,36 @@ final readonly class ReadProjectWriteScopeHandler
         private AclEpochDeltaPublisher $versions,
     ) {}
 
+    private function targetAllowed(Connection $db, string $company, string $project, string $target, ?string $role, string $actorRole): bool
+    {
+        $targetRole = $db->table('projects.project_members')->where(['company_id' => $company, 'project_id' => $project, 'user_id' => $target])
+            ->lock('FOR SHARE NOWAIT')->value('project_role');
+        if (!in_array($targetRole, ['project_member', 'project_moderator'], true)
+            || ($actorRole === 'project_moderator' && $targetRole === 'project_moderator')) {
+            return false;
+        }
+        ProjectWorkspaceRepository::assertRoster($db, $company, [$target]);
+        return $role === null || ($role === 'moderator' ? $targetRole === 'project_moderator' : $targetRole === 'project_member');
+    }
+
+    private function channelGrant(Connection $db, AccessProof $proof, string $permission): bool
+    {
+        if (!$proof->allows('messenger.channel.read') || !$proof->allows($permission)) {
+            return false;
+        }
+        foreach (['messenger.channel.read', $permission] as $key) {
+            if (!$db->table('access.role_permissions')->where(['account_id' => $proof->accountId(), 'role_id' => $proof->roleId(),
+                'permission_key' => $key, 'effect' => 'allow', 'data_scope' => 'company'])
+                ->where(fn ($query) => $query->whereNull('company_id')->orWhere('company_id', $proof->companyId()))
+                ->whereNull('abac_caveat')->whereNull('allowed_stage_ids')
+                ->whereRaw("COALESCE(condition_json, '{}') = '{}' AND COALESCE(stage_scope_json, '{}') = '{}' AND field_policy_json IN ('{}', '{\"default_mode\":\"read_write\"}') AND fls_overrides IN ('{}', '{\"default_mode\":\"read_write\"}')")
+                ->exists()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public function __invoke(Request $request): Response
     {
         $call = $request->attributes->get(WireCall::class);
@@ -41,11 +71,17 @@ final readonly class ReadProjectWriteScopeHandler
         }
         try {
             $input = (array) $call->payload();
-            if (array_diff(array_keys($input), ['projectId', 'action', 'resourceId', 'expectedEpoch'])
+            if (array_diff(array_keys($input), ['projectId', 'action', 'resourceId', 'expectedEpoch', 'targetActorId', 'targetRole'])
                 || !is_string($input['projectId'] ?? null) || !UuidV7::isValid($input['projectId'])
                 || !is_string($input['resourceId'] ?? null)
                 || !preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[457][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $input['resourceId'])
                 || (array_key_exists('expectedEpoch', $input) && (!is_int($input['expectedEpoch']) || $input['expectedEpoch'] < 1))) {
+                throw new WireError('invalid_project_scope', 422, 'Invalid project scope.');
+            }
+            $membership = ($input['action'] ?? null) === 'project.channel.membership';
+            if ($membership ? (!is_string($input['targetActorId'] ?? null) || !preg_match('/\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/', $input['targetActorId'])
+                || !array_key_exists('targetRole', $input) || !in_array($input['targetRole'], [null, 'participant', 'moderator'], true))
+                : (array_key_exists('targetActorId', $input) || array_key_exists('targetRole', $input))) {
                 throw new WireError('invalid_project_scope', 422, 'Invalid project scope.');
             }
             $proof = $this->db->run(fn () => CrmWireRoleProof::resolve($this->db->connection(), $this->authority, $call));
@@ -68,7 +104,7 @@ final readonly class ReadProjectWriteScopeHandler
                     ->where(['p.company_id' => $proof->companyId(), 'm.company_id' => $proof->companyId(), 'm.user_id' => $proof->actorId(),
                         'p.id' => $input['projectId'], 'p.provisioning_state' => 'ready', 'p.'.$resource => $input['resourceId']])
                     ->where('m.project_role', '<>', 'external_guest')->lock('FOR SHARE OF p NOWAIT')
-                    ->first(['m.id as membership_id', 'p.id', 'p.status', 'p.acl_epoch', 'p.version', 'p.features', 'p.provisioning_state',
+                    ->first(['m.id as membership_id', 'm.project_role', 'p.id', 'p.status', 'p.acl_epoch', 'p.version', 'p.features', 'p.provisioning_state',
                         'p.drive_id', 'p.chat_space_id', 'p.feed_group_id']);
                 if (!$row || !ProjectWorkspaceRepository::provisioned($db, $proof->companyId(), $row,
                     $call->context->issuerCell === 'files' ? null : $proof->actorId())) {
@@ -93,7 +129,16 @@ final readonly class ReadProjectWriteScopeHandler
                     return WireResult::applied((object) (['readable' => $readable] + $versions));
                 }
 
-                return WireResult::applied((object) (['writable' => $enabled && $row->status === 'active'] + $versions));
+                $allowed = match ($input['action']) {
+                    'project.channel.edit' => $this->channelGrant($db, $proof, 'messenger.message.edit'),
+                    'project.channel.delete' => $this->channelGrant($db, $proof, 'messenger.message.delete'),
+                    'project.channel.react' => $this->channelGrant($db, $proof, 'messenger.message.react'),
+                    'project.channel.membership' => $this->channelGrant($db, $proof, 'messenger.channel.membership')
+                        && in_array($row->project_role, ['project_owner', 'project_moderator'], true)
+                        && $this->targetAllowed($db, $proof->companyId(), $row->id, $input['targetActorId'], $input['targetRole'], $row->project_role),
+                    default => true,
+                };
+                return WireResult::applied((object) (['writable' => $enabled && $row->status === 'active' && $allowed] + $versions));
             });
             if (!$this->versions->currentVersions($proof->accountId(), $proof->companyId(), $input['projectId'],
                 $result->data->aclEpoch, $result->data->projectVersion)) {

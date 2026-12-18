@@ -30,6 +30,10 @@ final class EntityDiscussionRoutes
                         $router->get('badges', [EntityDiscussionController::class, 'badges']);
                         $router->post('{entityType}/{entityId}/subscribe', [EntityDiscussionController::class, 'subscribe']);
                     }
+                    $router->get('{entityType}/{entityId}/messages/search', [EntityDiscussionController::class, 'searchChannel'])->whereUuid('entityId');
+                    $router->patch('{entityType}/{entityId}/messages/{message}', [EntityDiscussionController::class, 'edit'])->whereUuid(['entityId', 'message']);
+                    $router->delete('{entityType}/{entityId}/messages/{message}', [EntityDiscussionController::class, 'remove'])->whereUuid(['entityId', 'message']);
+                    $router->put('{entityType}/{entityId}/messages/{message}/reactions', [EntityDiscussionController::class, 'setReaction'])->whereUuid(['entityId', 'message']);
                     $router->get('{entityType}/{entityId}/messages', [EntityDiscussionController::class, 'index']);
                     $router->post('{entityType}/{entityId}/messages', [EntityDiscussionController::class, 'store']);
                     $router->put('{entityType}/{entityId}/watermark', [EntityDiscussionController::class, 'markRead']);

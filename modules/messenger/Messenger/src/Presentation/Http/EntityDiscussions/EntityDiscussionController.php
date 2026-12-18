@@ -56,6 +56,41 @@ final readonly class EntityDiscussionController
         return new JsonResponse($page, headers: ['Cache-Control' => 'no-store']);
     }
 
+    public function searchChannel(Request $request, string $entityType, string $entityId, EntityDiscussionMessages $messages): JsonResponse
+    {
+        $data = $request->validate(['q' => 'required|string|max:256', 'cursor' => 'sometimes|string|max:512']);
+        $result = $messages->search($this->access($request), $this->entity($entityType, $entityId), $data['q'], $data['cursor'] ?? null,
+            $request->header('X-Entity-Cap'), $request->header('X-Discussion-Channel'), $entityType === 'tenant_company');
+
+        return new JsonResponse($result, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function edit(Request $request, string $entityType, string $entityId, string $message, EntityDiscussionMessages $messages): JsonResponse
+    {
+        $data = $request->validate(['body' => 'required|string|max:4000', 'revision' => 'required|integer|min:1']);
+
+        return new JsonResponse($messages->edit($this->access($request), $this->entity($entityType, $entityId), strtolower($message),
+            $data['body'], (int) $data['revision'], $request->header('X-Entity-Cap'), $request->header('X-Discussion-Channel'),
+            $entityType === 'tenant_company'), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function remove(Request $request, string $entityType, string $entityId, string $message, EntityDiscussionMessages $messages): Response
+    {
+        $data = $request->validate(['revision' => 'required|integer|min:1']);
+        $messages->remove($this->access($request), $this->entity($entityType, $entityId), strtolower($message), (int) $data['revision'],
+            $request->header('X-Entity-Cap'), $request->header('X-Discussion-Channel'), $entityType === 'tenant_company');
+
+        return new Response(status: 204);
+    }
+
+    public function setReaction(Request $request, string $entityType, string $entityId, string $message, EntityDiscussionMessages $messages): JsonResponse
+    {
+        $data = $request->validate(['emoji' => 'required|string|max:16', 'present' => 'required|boolean', 'operation_id' => 'required|uuid']);
+        return new JsonResponse($messages->setReaction($this->access($request), $this->entity($entityType, $entityId), strtolower($message),
+            $data['emoji'], (bool) $data['present'], strtolower($data['operation_id']), $request->header('X-Entity-Cap'),
+            $request->header('X-Discussion-Channel'), $entityType === 'tenant_company'), headers: ['Cache-Control' => 'no-store']);
+    }
+
     public function store(Request $request, string $entityType, string $entityId, EntityDiscussionMessages $messages): JsonResponse
     {
         $data = $request->validate([

@@ -15,6 +15,8 @@ final class MessengerSpaceProvider extends ChatSpaceProvider
         return $space->id('default')
             ->tablePrefix('chatom_msg')
             ->feature('threads')
+            // Host metadata-only notifications reauthorize history; raw shared messages cannot.
+            ->driver('broadcast', 'null')
             ->channelTypes(['direct', 'company_direct', 'group_dm', 'team_public', 'team_private', 'announcement']);
     }
 }

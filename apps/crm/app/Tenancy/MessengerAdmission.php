@@ -29,6 +29,12 @@ final readonly class MessengerAdmission
     private const string READ = 'messenger.channel.read';
     private const string SEND = 'messenger.message.post_internal';
     private const string REACT = 'messenger.message.react';
+    private const string SEARCH = 'messenger.channel.search';
+    private const string EDIT = 'messenger.message.edit';
+    private const string DELETE = 'messenger.message.delete';
+    private const string MEMBERSHIP = 'messenger.channel.membership';
+    private const string CREATE = 'messenger.channel.create';
+    private const array RESOLVE_GRANTS = [self::SEND, self::REACT, self::SEARCH, self::EDIT, self::DELETE, self::MEMBERSHIP];
 
     private MountedProfileWireKeys $keys;
 
@@ -177,7 +183,8 @@ final readonly class MessengerAdmission
     {
         $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) $budget->statementTimeoutMs()], false);
         $access = new WorkspaceAccess($db, $actor);
-        if (!$access->companyScope(self::READ) || ($permission !== self::READ && !$access->companyScope($permission))) {
+        if (!$access->companyScope(self::READ) || !$this->hasUnrestrictedGrant($db, $actor, self::READ)
+            || ($permission !== self::READ && !$access->companyScope($permission))) {
             throw new ContextDenied();
         }
         $row = $db->selectOne(<<<'SQL'
@@ -223,7 +230,7 @@ final readonly class MessengerAdmission
 
         $additional = [];
         if ($resolve) {
-            foreach ([self::SEND, self::REACT] as $grant) {
+            foreach (self::RESOLVE_GRANTS as $grant) {
                 if ($access->companyScope($grant) && $this->hasUnrestrictedGrant($db, $actor, $grant)) {
                     $additional[] = $grant;
                 }
@@ -266,6 +273,24 @@ final readonly class MessengerAdmission
             '/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve', '/broadcasting/user-auth', '/broadcasting/auth',
         ], true)) {
             return self::READ;
+        }
+        if ($method === 'POST' && in_array($path, [$comms.'/channels', $comms.'/direct'], true)) {
+            return self::CREATE;
+        }
+        if ($method === 'GET' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/search\z#D', $path)) {
+            return self::SEARCH;
+        }
+        if ($method === 'GET' && preg_match('#\A'.$channel.'/members\z#D', $path)) {
+            return self::READ;
+        }
+        if ($method === 'PUT' && preg_match('#\A'.$channel.'/members/'.$uuid.'\z#D', $path)) {
+            return self::MEMBERSHIP;
+        }
+        if (in_array($method, ['PATCH', 'DELETE'], true) && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/'.$uuid.'\z#D', $path)) {
+            return $method === 'PATCH' ? self::EDIT : self::DELETE;
+        }
+        if ($method === 'PUT' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/'.$uuid.'/reactions\z#D', $path)) {
+            return self::REACT;
         }
         if ($method === 'GET' && ($path === $comms.'/channels'
             || preg_match('#\A(?:'.$channel.'|'.$subject.')/messages(?:/by-client-id)?\z#D', $path)

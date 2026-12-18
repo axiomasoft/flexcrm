@@ -39,6 +39,24 @@ final class MessengerRequest extends FormRequest
                 'body' => ['required', 'string', 'max:4000'],
                 'client_message_id' => ['required', 'string', 'max:128'],
             ],
+            'comms.messages.search' => [
+                'q' => ['required', 'string', 'max:256'],
+                'cursor' => ['sometimes', 'string', 'max:512'],
+            ],
+            'comms.messages.edit' => [
+                'body' => ['required', 'string', 'max:4000'],
+                'revision' => ['required', 'integer', 'min:1'],
+            ],
+            'comms.messages.remove' => ['revision' => ['required', 'integer', 'min:1']],
+            'comms.reactions.set' => [
+                'emoji' => ['required', 'string', 'max:16'],
+                'present' => ['required', 'boolean'],
+                'operation_id' => ['required', 'uuid'],
+            ],
+            'comms.members.change' => [
+                'role' => ['present', 'nullable', 'in:participant,moderator'],
+                'history_visible' => ['required', 'boolean'],
+            ],
             'comms.messages.read' => ['message_id' => ['required', 'uuid']],
             'comms.reactions.store' => ['emoji' => ['required', 'string', 'max:16']],
             'comms.polls.store' => [
