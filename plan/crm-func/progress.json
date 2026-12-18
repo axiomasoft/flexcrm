@@ -473,7 +473,7 @@
     "state": "active",
     "base": "d504b162e3780d161e8c5f48d0ddedf9aa038a14",
     "branch": "crm-func/F2.4",
-    "note": "Кандидат 6e51f4168161db556889226148e8bf8168087939 на 04eab440, восемь CREATE. PHPStan, 35 DTO cases, PHPUnit discovery 6 HTTP scenarios, focused vue-tsc с Nuxt и Chatom 586eeef89d96, scoped source/depcruise/lint прошли. Артефакты f24-early-checks/HANDOFF.md, sha256sums. Live интеграция после F2.3 по уточнённым путям c0d218c8."
+    "note": "Кандидат 6e51f4168161db556889226148e8bf8168087939 на 04eab440, восемь CREATE. PHPStan, 35 DTO cases, PHPUnit discovery 6 HTTP scenarios, focused vue-tsc с Nuxt и Chatom 586eeef89d96, scoped source/depcruise/lint прошли. Артефакты f24-early-checks/HANDOFF.md, sha256sums. Live интеграция после F2.3 по уточнённым путям c0d218c8. Parallel integration rehearsal ab60e8288edcfe7f097d5c9c9389f6e0ed4f5b2a from c7cb3ef2, 8 CREATE preserved, patch apply on c1b22b7b and scoped plan-check passed. 13 shared paths postponed until F2.3 accepted, migration seq provisional 120. Evidence F2.4/c7cb3ef2-rehearsal/{inventory.md,paths,shared,F2.4.patch,receipt.txt}; worktree removed."
   },
   "F3.3": {
     "state": "active",
