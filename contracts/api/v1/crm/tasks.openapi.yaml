@@ -8,7 +8,7 @@ paths:
       operationId: listProjectRecords
       x-operation-id: projects.project.list
       summary: List project records
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [tasks.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: projects}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
@@ -37,7 +37,7 @@ paths:
       operationId: createProject
       x-operation-id: projects.project.create
       summary: Create project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [tasks.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: projects}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -115,7 +115,7 @@ paths:
       operationId: getProject
       x-operation-id: projects.project.get
       summary: Get project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [tasks.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: projects}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -141,7 +141,7 @@ paths:
       operationId: updateProject
       x-operation-id: projects.project.update
       summary: Update project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [tasks.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: projects}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -192,7 +192,7 @@ paths:
       operationId: deleteProject
       x-operation-id: projects.project.delete
       summary: Delete project
-      x-azguard: {permissions: [tsk.project.manage], transaction_level: 0}
+      x-azguard: {permissions: [tasks.project.manage], transaction_level: 0}
       x-rls: {required: true, schema: projects}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -742,7 +742,7 @@ paths:
       x-rls: {required: true, schema: tasks}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
       parameters:
-      - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:

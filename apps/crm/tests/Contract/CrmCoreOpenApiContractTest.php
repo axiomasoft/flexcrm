@@ -106,7 +106,7 @@ final class CrmCoreOpenApiContractTest extends TestCase
                       {"const": {"admission": "opaque_unsubscribe_token"}}
                     ]},
                     "x-rls": {"type": "object", "required": ["required", "schema"],
-                      "properties": {"required": {"const": true}, "schema": {"enum": ["crm", "tasks"]}}
+                      "properties": {"required": {"const": true}, "schema": {"enum": ["crm", "tasks", "projects"]}}
                     }
                   }
                 }
@@ -189,9 +189,16 @@ final class CrmCoreOpenApiContractTest extends TestCase
         self::assertSame(array_keys($async['channels']), array_keys($async['components']['messages']));
         self::assertReferencesResolve($async, $async);
         foreach ($async['channels'] as $name => $channel) {
-            self::assertMatchesRegularExpression('/\A(?:crm|tsk|proc|sp|core)\./', $name);
-            self::assertSame(str_replace('.by_slug.', '.{slug}.', $name), $channel['address']);
             $message = $async['components']['messages'][$name];
+            if ($name === 'org.files_directory.initialized.v1') {
+                self::assertSame('files-directory:{assignment_id}', $message['x-ordering-key']);
+                self::assertSame(['files'], $message['x-consumer-cells']);
+            } elseif (in_array($name, ['task.result.submitted', 'task.result.accepted', 'task.result.returned', 'task.result.cancelled'], true)) {
+                self::assertSame('tsk:task:{task_id}', $message['x-ordering-key']);
+            } else {
+                self::assertMatchesRegularExpression('/\A(?:crm|tsk|proc|sp|core)\./', $name);
+            }
+            self::assertSame(str_replace('.by_slug.', '.{slug}.', $name), $channel['address']);
             self::assertSame($channel['address'], $message['name']);
             self::assertSame(1, $message['x-schema-version']);
             self::assertNotEmpty($message['x-ordering-key']);

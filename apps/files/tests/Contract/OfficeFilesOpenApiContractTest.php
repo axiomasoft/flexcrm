@@ -183,6 +183,7 @@ final class OfficeFilesOpenApiContractTest extends TestCase
             'files.nodes.request_erasure',
             'files.nodes.search',
             'files.nodes.update_grant',
+            'files.projects.fence',
             'files.revisions.commit_rendered',
             'files.templates.render_from_snapshot',
             'files.templates.render_to_folder',
@@ -191,6 +192,14 @@ final class OfficeFilesOpenApiContractTest extends TestCase
             'templates.templates.list',
             'templates.templates.render_from_entity',
         ], $postOperations);
+        $projectFence = $operations['files.projects.fence'];
+        self::assertSame('/internal/v1/files/projects/fence', $projectFence['path']);
+        self::assertSame(['crm'], $projectFence['callers']);
+        self::assertSame('wire-schemas/apply-project-fence.json', $projectFence['request']['$ref']);
+        self::assertSame('wire-schemas/apply-project-fence.json#/$defs/receipt', $projectFence['responses'][200]['$ref']);
+        $fenceSchema = json_decode(file_get_contents(self::ROOT.'/contracts/files/wire-schemas/apply-project-fence.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['projectId', 'resourceId', 'nextEpoch', 'decision', 'operationId'], $fenceSchema['required']);
+        self::assertSame(['projectId', 'resourceId', 'appliedEpoch', 'operationId'], $fenceSchema['$defs']['receipt']['required']);
         self::assertSame('GET', $operations['files.nodes.get_erasure_status']['method']);
         self::assertSame(200, $operations['files.acl.evaluate_batch']['request']['properties']['node_ids']['maxItems']);
         self::assertSame(500, $operations['files.entities.exists_batch']['request']['properties']['node_ids']['maxItems']);
@@ -288,12 +297,18 @@ final class OfficeFilesOpenApiContractTest extends TestCase
             'vaulter.revision.committed', 'vaulter.acl.effective_permissions_changed', 'vaulter.inheritance.changed',
             'vaulter.sheets.projection_ready', 'vaulter.erasure.completed',
             'files.legal_hold.placed', 'files.legal_hold.released', 'files.render.completed', 'files.render.failed',
+            'org.files_directory.initialized.v1',
         ], array_keys($messages));
         self::assertSame(array_keys($messages), array_keys($async['channels']));
         foreach ($messages as $name => $message) {
             self::assertSame($name, $async['channels'][$name]['address']);
             self::assertSame(1, $message['x-schema-version']);
-            self::assertSame(explode('.', $name)[0].':node:{node_id}', $message['x-ordering-key']);
+            if ($name === 'org.files_directory.initialized.v1') {
+                self::assertSame('files-directory:{assignment_id}', $message['x-ordering-key']);
+                self::assertSame(['files'], $message['x-consumer-cells']);
+            } else {
+                self::assertSame(explode('.', $name)[0].':node:{node_id}', $message['x-ordering-key']);
+            }
             self::assertNotEmpty($message['payload']['required']);
             self::assertNotEmpty($message['x-consumer-cells']);
         }

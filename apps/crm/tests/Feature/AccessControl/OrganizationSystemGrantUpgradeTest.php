@@ -128,6 +128,45 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         $this->assertUpgrade(self::ROLE_VIEW, ['company_owner' => 2, 'company_admin' => 2]);
     }
 
+    public function test_already_upgraded_release_catalogs_advance_only_the_policy_epoch(): void
+    {
+        $this->seedAccount();
+        self::assertSame('4fc403b0d53c981127a6b42dde09b6dd94ed09a489aa0cdd154771b4247114a5', $this->catalog->catalogSha256);
+        $owner = $this->roleId('company_owner');
+        $admin = $this->roleId('company_admin');
+        // Construct a historical fixture through the existing guarded seed context.
+        $this->withSeedContext(function () use ($owner, $admin): void {
+            $grants = $this->maintenance->table('access.acc_role_permissions');
+            self::assertSame(1, (clone $grants)->where('role_id', $owner)
+                ->where('permission_key', 'org.member.invite')->delete());
+            self::assertSame(1, (clone $grants)->where('role_id', $admin)
+                ->where('permission_key', 'org.department.view')->update(['effect' => 'deny']));
+        });
+        $epoch = $this->admin->table('access.acc_account_epochs')->where('account_id', self::ACCOUNT);
+        $policy = 1;
+        foreach ([
+            '86b034049644c3e8', // Last Organization member grant release.
+            '48a0a3fa7de80047', // F2.2.
+            '951a824c56000a02', // F2.5.
+            'c883641fd155ead7', // F2.3.
+        ] as $source) {
+            $epoch->update(['catalog_hash' => $source]);
+            $before = $this->snapshot();
+            $this->upgrade();
+            $this->assertEpoch(++$policy, $this->catalog->epochTag);
+            $after = $this->snapshot();
+            self::assertNotSame($before['acc_account_epochs'], $after['acc_account_epochs']);
+            unset($before['acc_account_epochs'], $after['acc_account_epochs']);
+            self::assertSame($before, $after);
+            $again = $this->snapshot();
+            $this->upgrade();
+            self::assertSame($again, $this->snapshot());
+        }
+        $epoch->update(['catalog_hash' => 'c883641fd155ead8']);
+        $this->rejectUpgrade('Unapproved Department upgrade source catalog');
+        $this->assertEpoch($policy, 'c883641fd155ead8');
+    }
+
     /** @param array<string, int> $increments */
     private function assertUpgrade(string $source, array $increments): void
     {

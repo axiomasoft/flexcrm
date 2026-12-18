@@ -160,47 +160,6 @@ operations:
     - $ref: '#/channels/files.render.failed/messages/files.render.failed'
 components:
   messages:
-    org.files_directory.initialized.v1:
-      name: org.files_directory.initialized.v1
-      contentType: application/json
-      x-ordering-key: files-directory:{assignment_id}
-      payload:
-        type: object
-        additionalProperties: false
-        required:
-        - company_id
-        - user_id
-        - role_id
-        - role_slug
-        - assignment_id
-        - role_revision
-        - incarnation
-        - recovery_generation
-        properties:
-          company_id:
-            type: string
-            format: uuid
-          user_id:
-            type: string
-            format: uuid
-          role_id:
-            type: string
-            format: uuid
-          assignment_id:
-            type: string
-            format: uuid
-          incarnation:
-            type: string
-            format: uuid
-          role_slug:
-            type: string
-            pattern: ^[a-z][a-z0-9_]{1,63}$
-          role_revision:
-            type: integer
-            minimum: 1
-          recovery_generation:
-            type: string
-            pattern: ^[a-f0-9]{32}$
     vaulter.node.created:
       name: vaulter.node.created
       contentType: application/json
@@ -495,3 +454,47 @@ components:
       - messenger
       - feed
       x-schema-version: 1
+    org.files_directory.initialized.v1:
+      name: org.files_directory.initialized.v1
+      contentType: application/json
+      x-schema-version: 1
+      x-consumer-cells:
+      - files
+      x-ordering-key: files-directory:{assignment_id}
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+        - company_id
+        - user_id
+        - role_id
+        - role_slug
+        - assignment_id
+        - role_revision
+        - incarnation
+        - recovery_generation
+        properties:
+          company_id:
+            type: string
+            format: uuid
+          user_id:
+            type: string
+            format: uuid
+          role_id:
+            type: string
+            format: uuid
+          assignment_id:
+            type: string
+            format: uuid
+          incarnation:
+            type: string
+            format: uuid
+          role_slug:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,63}$
+          role_revision:
+            type: integer
+            minimum: 1
+          recovery_generation:
+            type: string
+            pattern: ^[a-f0-9]{32}$
