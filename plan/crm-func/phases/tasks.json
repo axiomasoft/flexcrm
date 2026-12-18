@@ -3272,6 +3272,10 @@
       {
         "mode": "EDIT",
         "path": "modules/messenger/Notifications/tests/Integration/RealtimeIntentPostgresTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/tasks/TaskPanel.vue"
       }
     ],
     "repo": "flexcrm",
