@@ -43,7 +43,7 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 131 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 132 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
@@ -149,6 +149,7 @@
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Persistence/Repositories/PgSubjectDirectory.php` | [F1.12](../phases/phase-01-foundation/F1.12.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Providers/DocumentVaultEndpointCatalog.php` | [F1.12](../phases/phase-01-foundation/F1.12.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.5](../phases/phase-05-views/F5.5.md), [F8.5](../phases/phase-08-sites/F8.5.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Providers/DocumentVaultServiceProvider.php` | [F3.1](../phases/phase-03-office/F3.1.md), [F5.5](../phases/phase-05-views/F5.5.md) |
+| `flexcrm/modules/files/DocumentVault/src/Infrastructure/Repositories/ReadDrivePageRepository.php` | [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/FilesAclBindings.php` | [F1.12](../phases/phase-01-foundation/F1.12.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php` | [F1.12](../phases/phase-01-foundation/F1.12.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmVaulterTenantResolver.php` | [F1.12](../phases/phase-01-foundation/F1.12.md), [F1.7](../phases/phase-01-foundation/F1.7.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md) |
