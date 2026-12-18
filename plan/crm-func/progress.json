@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Кандидат ec44f943, Central 1/236 pass, браузер 3a73d953 fixture-backed прошёл пользовательский сценарий, DB crosscheck true, relay SQLSTATE 42501. Независимая fixture correction: оба 403 объяснены отсутствующим access_catalog.php после recreate/dev-bootstrap; штатный access:catalog:compile и сравнение с манифестом дали list 200 и CRM scoped 2/205 на неизменном ec44f943. Дальше 422 вместо ожидаемого 503 новой команды. Production bootstrap в f22-exact по 9ba0aad2+c0d218c8+c0888cc0. Синхронизация рецепта у двух исполнителей.",
+    "note": "Кандидат ec44f943, Central 1/236 pass, браузер 3a73d953 fixture-backed прошёл пользовательский сценарий, DB crosscheck true, relay SQLSTATE 42501. Независимая fixture correction: оба 403 объяснены отсутствующим access_catalog.php после recreate/dev-bootstrap; штатный access:catalog:compile и сравнение с манифестом дали list 200 и CRM scoped 2/205 на неизменном ec44f943. Дальше 422 вместо ожидаемого 503 новой команды. Production bootstrap в f22-exact по 9ba0aad2+c0d218c8+c0888cc0. Синхронизация рецепта у двух исполнителей. Fixture correction 73272f6f33098928543435b88bef44c977cc8f63 (2 пути), negative 2/304 и workspace 14/4949 прошли PHP 8.6; baseline rollback list 200, 201 replay, 409/503/204. Артефакты F2.2/fixture-correction/{correction.patch,negative.junit.xml,workspace.junit.xml,baseline-rollback/browser/f2-2-rollback.json}. Повтор на точном SHA и production bootstrap продолжаются.",
     "review_group": [
       "F2.2"
     ]
