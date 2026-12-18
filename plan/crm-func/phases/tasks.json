@@ -5447,6 +5447,18 @@
         "path": "modules/messenger/Notifications/tests/Unit/RealtimeIntentWorkerTest.php"
       },
       {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Contracts/RealtimeDeliveryLookup.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/messenger/Notifications/src/Infrastructure/IsolatedNotificationTestTransport.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/tests/Feature/Notifications/NotificationTestTransportTest.php"
+      },
+      {
         "mode": "EDIT",
         "path": "modules/messenger/Notifications/tests/Integration/NotificationHttpTest.php"
       }
