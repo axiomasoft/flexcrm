@@ -4513,6 +4513,82 @@
       {
         "mode": "EDIT",
         "path": "modules/messenger/Messenger/src/Application/Services/ChannelPolicy.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/tests/Integration/MessengerEntityBindingIntegrationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Presentation/Http/Resources/MessageResource.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/messenger/database/migrations/2026_12_18_001025_extend_channel_actions.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Ports/MessageIndex.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgMessageIndex.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/PgChannelRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Infrastructure/Wire/ProjectsWireAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Projects/src/Presentation/Wire/ReadProjectWriteScopeHandler.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/wire-operations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/crm/wire-schemas/read-project-write-scope.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "contracts/messenger/wire.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tasks/ProjectWriteAccessTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/tests/Feature/Messenger/ProjectSpaceScopeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Application/Ports/EntityDiscussions/EntityDiscussionEvents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/src/Infrastructure/Repositories/EntityDiscussions/PgEntityDiscussionEvents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
       }
     ],
     "repo": "flexcrm",
