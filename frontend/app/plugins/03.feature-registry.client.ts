@@ -1,9 +1,13 @@
 import { defineNuxtPlugin } from '#app'
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, defineComponent, h, onMounted, onScopeDispose, ref, shallowReactive, shallowRef, type PropType } from 'vue'
+import FxSheet from '~/components/ui/FxSheet.vue'
+import { useWorkspace } from '~/composables/useWorkspace'
+import { useSessionStore } from '~/stores/session.store'
+import { loadTaskForm, messageTaskAction, taskFromMessage } from '~/features/tasks'
 import * as v from 'valibot'
 import { ProjectSchema, unavailable } from '~/core/api/cellTransport'
 import { getApiClient } from '~/core/api/clientSingleton'
-import { workspaceExtensions, type PanelAccess } from '~/core/contracts/extensions'
+import { workspaceExtensions, type DiscussionExtension, type DiscussionMessageRef, type DiscussionSubject, type PanelAccess } from '~/core/contracts/extensions'
 import { WorkspaceSchema } from '~/core/contracts/workspace'
 
 const drive = () => import('~/features/drive')
@@ -60,6 +64,56 @@ function workspaceAccess(view: 'task'): PanelAccess {
   }
 }
 
+// Mount a form only in the conversation whose action opened it, including nested task panels.
+function taskDiscussions(): DiscussionExtension {
+  const messageActions = shallowReactive<DiscussionExtension['messageActions'][number][]>([])
+  const TaskForm = defineAsyncComponent(loadTaskForm)
+  const passport = defineComponent({
+    props: {
+      subject: { type: Object as PropType<DiscussionSubject>, required: true },
+      channelId: { type: String, required: true },
+    },
+    setup(props) {
+      const session = useSessionStore()
+      const { can } = useWorkspace({ view: 'people' })
+      const command = shallowRef<ReturnType<typeof taskFromMessage>>()
+      const form = shallowRef<InstanceType<typeof TaskForm>>()
+      const show = ref(false)
+      let trigger: HTMLElement | null = null
+      const action = messageTaskAction(() => can('tasks.task.create'), async (source) => {
+        if (command.value || source.channelId !== props.channelId) return
+        trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        command.value = taskFromMessage(source, session.contextHeaders)
+        show.value = true
+      })
+      const entry = {
+        ...action,
+        allows: (source: DiscussionMessageRef) => source.subject === props.subject &&
+          source.channelId === props.channelId && action.allows(source),
+      }
+      onMounted(() => messageActions.push(entry))
+      onScopeDispose(() => {
+        const index = messageActions.indexOf(entry)
+        if (index >= 0) messageActions.splice(index, 1)
+      })
+      const close = () => { show.value = false }
+      return () => command.value && h(FxSheet, {
+        show: show.value, title: 'Создать задачу', width: 660, busy: form.value?.busy,
+        onClose: close,
+        onAfterLeave: () => {
+          command.value = undefined
+          if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+          trigger = null
+        },
+      }, () => h(TaskForm, {
+        ref: form, projectId: command.value?.projectId ?? '', fromMessage: command.value,
+        onClose: close, onCreated: close,
+      }))
+    },
+  })
+  return { messageActions, passport }
+}
+
 export default defineNuxtPlugin({
   name: 'workspace-extensions',
   setup({ vueApp }) {
@@ -86,7 +140,7 @@ export default defineNuxtPlugin({
           },
         } : {}),
       },
-      discussions: { messageActions: [] },
+      discussions: taskDiscussions(),
       EmbeddedRail: defineAsyncComponent(() =>
         messenger().then((m) => m.MessengerScreen),
       ),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Presentation\Http;
 
 use FlexCrm\Modules\Messenger\MessengerModuleManifest;
+use FlexCrm\Modules\Messenger\Application\Queries\ListMessageTaskLinksQuery;
 use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\AttachmentController;
 use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\ChannelController;
 use FlexCrm\Modules\Messenger\Presentation\Http\Controllers\MessageController;
@@ -23,6 +24,7 @@ final class MessengerRoutes
             $router->get('channels/{channel}/messages', [MessageController::class, 'index'])->whereUuid('channel')->name('comms.messages.index');
             $router->get('channels/{channel}/messages/by-client-id', [MessageController::class, 'sendOutcome'])->whereUuid('channel')->name(MessengerModuleManifest::CHANNEL_SEND_OUTCOME_OPERATION);
             $router->post('channels/{channel}/messages', [MessageController::class, 'store'])->whereUuid('channel')->name('comms.messages.store');
+            $router->get('channels/{channel}/messages/{message}/task-links', [ListMessageTaskLinksQuery::class, 'channel'])->whereUuid(['channel', 'message'])->name('comms.messages.task_links');
             $router->get('channels/{channel}/messages/search', [MessageController::class, 'search'])->whereUuid('channel')->name('comms.messages.search');
             $router->patch('channels/{channel}/messages/{message}', [MessageController::class, 'edit'])->whereUuid(['channel', 'message'])->name('comms.messages.edit');
             $router->delete('channels/{channel}/messages/{message}', [MessageController::class, 'remove'])->whereUuid(['channel', 'message'])->name('comms.messages.remove');

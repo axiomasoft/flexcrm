@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions;
 
 use FlexCrm\Modules\Messenger\MessengerModuleManifest;
+use FlexCrm\Modules\Messenger\Application\Queries\ListMessageTaskLinksQuery;
 use FlexCrm\Modules\Messenger\Presentation\Http\Omnichannel\OmnichannelController;
 use FlexCrm\Modules\Messenger\Presentation\Http\Omnichannel\OmnichannelWebhookController;
 use FlexCrm\Modules\Messenger\Presentation\Http\RequireMessengerAccess;
@@ -30,6 +31,10 @@ final class EntityDiscussionRoutes
                         $router->get('badges', [EntityDiscussionController::class, 'badges']);
                         $router->post('{entityType}/{entityId}/subscribe', [EntityDiscussionController::class, 'subscribe']);
                     }
+                    $links = $router->get('{entityType}/{entityId}/messages/{message}/task-links', [ListMessageTaskLinksQuery::class, 'discussion'])->whereUuid(['entityId', 'message'])->whereIn('entityType', ['task', 'deal', 'tenant_company']);
+                    if ($prefix === 'api/v1/discussions') {
+                        $links->name('discussions.messages.task_links');
+                    }
                     $router->get('{entityType}/{entityId}/messages/search', [EntityDiscussionController::class, 'searchChannel'])->whereUuid('entityId');
                     $router->patch('{entityType}/{entityId}/messages/{message}', [EntityDiscussionController::class, 'edit'])->whereUuid(['entityId', 'message']);
                     $router->delete('{entityType}/{entityId}/messages/{message}', [EntityDiscussionController::class, 'remove'])->whereUuid(['entityId', 'message']);
@@ -41,6 +46,8 @@ final class EntityDiscussionRoutes
                         ->whereUuid('entityId')->whereIn('state', ['start', 'stop']);
                 });
         }
+
+        $router->post(MessengerModuleManifest::READ_MESSAGE_REFERENCE_PATH, EntityDiscussionWireController::class)->middleware('api')->name(MessengerModuleManifest::READ_MESSAGE_REFERENCE_OPERATION);
 
         $router->group(['prefix' => 'internal/v1/comms', 'middleware' => ['api']], static function (Router $router): void {
             foreach (array_keys(EntityDiscussionWireController::OPERATIONS) as $path) {

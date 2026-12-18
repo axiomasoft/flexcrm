@@ -277,6 +277,9 @@ final readonly class MessengerAdmission
         if ($method === 'POST' && in_array($path, [$comms.'/channels', $comms.'/direct'], true)) {
             return self::CREATE;
         }
+        if ($method === 'GET' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/'.$uuid.'/task-links\z#D', $path)) {
+            return self::READ;
+        }
         if ($method === 'GET' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/search\z#D', $path)) {
             return self::SEARCH;
         }

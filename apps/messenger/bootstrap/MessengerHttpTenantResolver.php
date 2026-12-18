@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Messenger;
 
 use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Kernel\Scope\{ScopeContext, ScopeMode, SchemaSearchPath, TenantBindingExpectation};
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\EntityDiscussionNonceStore;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Tenancy\CellTenantBinding;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
@@ -67,6 +69,46 @@ final class MessengerHttpTenantResolver
     {
         $path = $request->getPathInfo();
         $method = $request->method();
+
+        if ($path === MessengerModuleManifest::READ_MESSAGE_REFERENCE_PATH) {
+            // Admit this signed read using the shared nonce store. Principal selection then uses
+            // the verified binding and never asks the generic Wire resolver to claim it again.
+            $protocol = self::wireProtocol($app, true, true);
+            $operation = new WireOperation(MessengerModuleManifest::READ_MESSAGE_REFERENCE_OPERATION, 'POST', $path, mutation: false);
+            $raw = new WireRequest($request->getRealMethod(), $request->getRequestUri(), $request->headers->all(), $request->getContent());
+            try {
+                if (!$request->isSecure() || $method !== 'POST' || $raw->path !== $path || $request->headers->has('X-HTTP-Method-Override')
+                    || strlen($raw->body) > 4096) {
+                    throw new WireError('invalid_reference_route', 403, 'Secure message reference route required.');
+                }
+                $call = $protocol->verifyRequest($raw, $operation);
+                $identity = $call->context;
+                $deployed = self::deployedBinding($app);
+                if ($identity->issuerCell !== 'crm' || $identity->audienceCell !== 'messenger' || $identity->scopeMode !== ScopeMode::Scoped
+                    || !$identity->scopeId || !$identity->activeRoleId || !$identity->activeRoleSlug
+                    || min($identity->roleRevision, $identity->policyEpoch, $identity->orgEpoch, $identity->accessEpoch) < 1
+                    || $deployed === null || $identity->accountId !== $deployed->accountId || $identity->incarnation !== $deployed->incarnation) {
+                    throw new WireError('reference_authority_denied', 403, 'Scoped CRM read authority required.');
+                }
+                $scope = new ScopeContext('flexcrm', $identity->accountId, $identity->incarnation, $identity->scopeId,
+                    ScopeMode::Scoped, [$identity->scopeId], $identity->actorId, $identity->activeRoleId,
+                    SchemaSearchPath::from(['messenger', 'notifications', 'integration', 'ext', 'pg_temp']),
+                    activeRoleSlug: $identity->activeRoleSlug, scopeGucNoun: 'company',
+                    binding: new TenantBindingExpectation($deployed->resourceRef, $deployed->incarnation, $deployed->recoveryGeneration),
+                    statementTimeoutMs: $call->deadline->statementTimeoutMs());
+                $request->attributes->set(MessengerAccess::class, new MessengerAccess($scope, false,
+                    ['comms.messenger.enabled', 'messenger.channel.read'], array_replace($identity->claims(), [
+                        'issuer_cell' => 'messenger', 'audience_cell' => 'crm',
+                    ])));
+                $request->attributes->set(WireCall::class, $call);
+                $request->attributes->set(WireProtocol::class, $protocol);
+            } catch (WireError $error) {
+                $rejected = $protocol->rejectRequest($raw, $error);
+                throw new HttpResponseException(new Response($rejected->body, $rejected->status, $rejected->headers));
+            }
+
+            return null;
+        }
 
         if (isset(MessengerModuleManifest::PROJECT_WIRE_ROUTES[$path])) {
             $protocol = self::wireProtocol($app, true);
@@ -144,7 +186,7 @@ final class MessengerHttpTenantResolver
         );
     }
 
-    private static function wireProtocol(Application $app, bool $requireReadReplayProtection): WireProtocol
+    private static function wireProtocol(Application $app, bool $requireReadReplayProtection, bool $sharedNonce = false): WireProtocol
     {
         $dir = $app->make('config')->get('messenger.wire_key_directory');
         if (!is_string($dir) || $dir === '') {
@@ -154,6 +196,7 @@ final class MessengerHttpTenantResolver
         return new WireProtocol(
             new WireHeaderConfig('FlexCrm', 'messenger', self::CELLS, 'central', 'Context-Sig', 'company_id', 'company_mode'),
             new MountedWireKeys(new FileSecrets($dir)),
+            nonceStore: $sharedNonce ? $app->make(EntityDiscussionNonceStore::class) : null,
             requireReadReplayProtection: $requireReadReplayProtection,
         );
     }

@@ -152,8 +152,46 @@ const projectCreate = v.strictObject({
 })
 export type ProjectCreate = v.InferInput<typeof projectCreate>
 
+const messageId = v.pipe(v.string(), v.uuid(), v.regex(/^[0-9a-f-]+$/))
+const messageOrigin = {
+  kind: v.literal('message'), space: v.picklist(['messenger', 'entity_discussions']),
+  channelId: messageId, messageId,
+}
+// Messenger EntityReference::TYPES plus the tenant's general discussion.
+const discussionSubjectType = v.picklist([
+  'task', 'deal', 'request', 'lead', 'company', 'contact', 'document', 'post', 'ticket', 'vertical_record',
+  'tenant_company',
+])
+const taskSource = v.variant('state', [
+  v.strictObject({ state: v.literal('unavailable') }),
+  v.strictObject({
+    state: v.literal('available'),
+    source: v.variant('space', [
+      v.strictObject({ ...messageOrigin, space: v.literal('messenger') }),
+      v.strictObject({
+        ...messageOrigin, space: v.literal('entity_discussions'),
+        subject: v.strictObject({ type: discussionSubjectType, id: messageId }),
+      }),
+    ]),
+  }),
+])
+const taskFromSource = v.strictObject({
+  source: v.strictObject(messageOrigin),
+  title: v.pipe(v.string(), v.maxLength(255), v.regex(/\S/), v.regex(/^[^\x00-\x1f\x7f]+$/)),
+  assigneeId: messageId, requiresAcceptance: v.boolean(),
+  projectId: v.optional(v.nullable(messageId)), dueAt: v.optional(v.nullable(v.pipe(v.string(), v.isoTimestamp()))),
+})
+const createdFromSource = v.strictObject({
+  id: messageId, version: epoch,
+  origin: v.strictObject({ kind: messageOrigin.kind, space: messageOrigin.space }),
+})
+
 // Only registered CRM owner operations can select a browser path or a request shape.
 const operations = {
+  'tasks.task.create_from_source': operation('POST', taskFromSource, createdFromSource,
+    (body) => ({ path: '/api/v1/tasks/tasks/from-source', body })),
+  'tasks.task.read_source': operation('GET', v.strictObject({ id: messageId }), taskSource,
+    ({ id }) => ({ path: `/api/v1/tasks/tasks/${id}/source` })),
   'projects.project.list': operation('GET', v.strictObject({ after: v.optional(uuid) }),
     v.strictObject({ data: v.array(ProjectSchema) }), (params) => ({ path: query(projectsPath, params) })),
   'projects.project.get': operation('GET', v.strictObject({ id: uuid }), v.strictObject({ data: ProjectSchema }),
@@ -381,6 +419,8 @@ export function createCellCall(request: CellRequest): CellCall {
         result.departmentId !== v.parse(operations['org.departments.transfer_member'].input, parsed).targetDepartmentId) {
       throw contextChanged()
     }
+    if (operation === 'tasks.task.create_from_source' &&
+        v.parse(createdFromSource, result).origin.space !== v.parse(taskFromSource, parsed).source.space) throw contextChanged()
     if (operation === 'projects.project.get') {
       const row = v.parse(operations['projects.project.get'].response, result).data
       if (row.id !== v.parse(operations['projects.project.get'].input, parsed).id || row.company_id !== context.companyId) throw contextChanged()

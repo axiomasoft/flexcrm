@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { getApiClient } from '~/core/api/clientSingleton'
+import { unavailable } from '~/core/api/cellTransport'
+import { useSessionStore } from '~/stores/session.store'
 import { useIntervalFn } from '@vueuse/core'
 import { FxSpin, FxTag, FxTextField } from '~/components/ui/controls'
 import { useWorkspace } from '~/composables/useWorkspace'
@@ -23,6 +27,52 @@ const buttons = computed(() =>
 )
 const panels = usePanelStackStore()
 const selected = computed(() => state.value?.tasks.find((t) => t.id === props.id))
+const router = useRouter()
+const session = useSessionStore()
+const origin = ref<'loading' | 'available' | 'discussion' | 'unavailable'>('loading')
+let sourceRequest: AbortController | undefined
+
+async function readOrigin(navigate = false) {
+  sourceRequest?.abort()
+  const id = selected.value?.id
+  origin.value = 'loading'
+  if (!props.show || !id) return
+  const controller = sourceRequest = new AbortController()
+  const context = session.contextHeaders
+  try {
+    const call = getApiClient().call
+    if (!call) throw unavailable()
+    const result = await call('tasks.task.read_source', { id }, context, controller.signal)
+    if (controller.signal.aborted || context.signal.aborted) return
+    if (result.state === 'unavailable') {
+      origin.value = 'unavailable'
+      return
+    }
+    const source = result.source
+    const channel = source.space === 'messenger'
+    if (!channel && source.subject.type !== 'task' && source.subject.type !== 'tenant_company') {
+      origin.value = 'discussion'
+      return
+    }
+    origin.value = 'available'
+    if (!navigate) return
+    await router.push({
+      path: !channel && source.subject.type === 'task' ? '/messenger/tasks' : '/messenger',
+      query: {
+        workspace: session.activeAccountId, company: context.companyId,
+        chat: channel ? source.channelId : source.subject.id,
+        kind: channel ? 'channel' : undefined,
+        message: source.messageId,
+      },
+    })
+  } catch {
+    if (!controller.signal.aborted && !context.signal.aborted) origin.value = 'unavailable'
+  }
+}
+watch([() => props.show, () => selected.value?.id, () => session.queryScope],
+  () => { void readOrigin() }, { immediate: true, flush: 'sync' })
+onScopeDispose(() => sourceRequest?.abort())
+
 const reason = ref('')
 const rejecting = ref(false)
 const now = ref(Date.now())
@@ -79,6 +129,9 @@ function change(t: Task, action: string) {
           ><small>{{ ['', 'Низкий', 'Обычный', 'Высокий'][selected.priority] }} приоритет</small>
         </div>
         <h2>{{ selected.title }}</h2>
+        <FxButton v-if="origin === 'available'" text @click="readOrigin(true)">Исходное сообщение</FxButton>
+        <small v-else-if="origin === 'discussion'">Сообщение в обсуждении</small>
+        <small v-else-if="origin === 'unavailable'">Исходное сообщение недоступно</small>
         <p v-if="selected.description" class="body">{{ selected.description }}</p>
         <div>
           <small>Постановщик</small>

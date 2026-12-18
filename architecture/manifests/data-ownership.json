@@ -794,7 +794,8 @@
                         "sys_saved_views",
                         "sys_saved_view_commands",
                         "sys_wakeups",
-                        "tasks_wire_commands"
+                        "tasks_wire_commands",
+                        "task_origins"
                     ]
                 },
                 {

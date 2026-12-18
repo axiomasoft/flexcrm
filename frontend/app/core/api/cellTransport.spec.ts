@@ -47,6 +47,97 @@ function client() {
 }
 
 describe('registered cell transport', () => {
+  const sourceScope = {
+    companyId: '01973180-4600-7000-8000-000000000001',
+    activeRoleId: '01973180-4600-7000-8000-000000000002',
+    idempotencyKey: '01973180-4600-7000-8000-000000000003',
+  }
+  const taskId = '01973180-4600-7000-8000-000000000004'
+  const message = {
+    kind: 'message', space: 'messenger',
+    channelId: '16a12e64-0b0c-47b6-9add-75708082438a', messageId: '01973180-4600-7000-8000-000000000005',
+  } as const
+  const fields = {
+    title: 'Review', assigneeId: '01973180-4600-7000-8000-000000000006', requiresAcceptance: false,
+    dueAt: '2027-01-02T10:00:00.000Z', projectId: null,
+  }
+
+  it.each(['messenger', 'entity_discussions'] as const)('creates a task and reads the authorized %s source', async (space) => {
+    const { api } = client()
+    const source = { ...message, space }
+    const created = { id: taskId, version: 1, origin: { kind: 'message', space } }
+    const available = { state: 'available', source: space === 'messenger' ? source :
+      { ...source, subject: { type: 'task', id: taskId } } }
+    fetch.mockResolvedValueOnce(Response.json(created, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(available))
+      .mockResolvedValueOnce(Response.json({ state: 'unavailable' }))
+    const command = { source, ...fields }
+    await expect(api.call('tasks.task.create_from_source', command, sourceScope)).resolves.toEqual(created)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe('/api/v1/tasks/tasks/from-source')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual(command)
+    const headers = new Headers(init?.headers)
+    expect(headers.get('Idempotency-Key')).toBe(sourceScope.idempotencyKey)
+    expect(headers.get('FlexCrm-Active-Role')).toBe(sourceScope.activeRoleId)
+    expect(headers.get('FlexCrm-Company-Id')).toBe(sourceScope.companyId)
+    const { companyId, activeRoleId } = sourceScope
+    await expect(api.call('tasks.task.read_source', { id: taskId }, { companyId, activeRoleId })).resolves.toEqual(available)
+    expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/tasks/tasks/' + taskId + '/source')
+    expect(fetch.mock.calls[1]?.[1]?.method).toBe('GET')
+    await expect(api.call('tasks.task.read_source', { id: taskId }, { companyId, activeRoleId })).resolves.toEqual({ state: 'unavailable' })
+  })
+
+  it.each([
+    'task', 'tenant_company', 'deal', 'request', 'lead', 'company', 'contact', 'document', 'post', 'ticket', 'vertical_record',
+  ])('accepts an authorized %s discussion as a message source', async (type) => {
+    const { api } = client()
+    const source = { ...message, space: 'entity_discussions', subject: { type, id: taskId } }
+    const result = { state: 'available', source }
+    fetch.mockResolvedValueOnce(Response.json(result))
+    await expect(api.call('tasks.task.read_source', { id: taskId }, sourceScope)).resolves.toEqual(result)
+  })
+
+  it.each([
+    { type: 'unknown', id: taskId },
+    { type: 'deal', id: 'invalid' },
+    { type: 'deal', id: taskId, title: 'private' },
+  ])('rejects an untrusted discussion subject %j', async (subject) => {
+    const { api } = client()
+    const source = { ...message, space: 'entity_discussions', subject }
+    fetch.mockResolvedValueOnce(Response.json({ state: 'available', source }))
+    await expect(api.call('tasks.task.read_source', { id: taskId }, sourceScope)).rejects.toThrow()
+  })
+
+  it('rejects copied message contents, unknown keys and untrusted task sources', async () => {
+    const { api } = client()
+    const command = { ...fields, source: { ...message, body: 'private' } }
+    const probe = { id: taskId, companyId: sourceScope.companyId }
+    await expect(api.call('tasks.task.create_from_source', command, sourceScope)).rejects.toThrow()
+    await expect(api.call('tasks.task.read_source', probe, sourceScope)).rejects.toThrow()
+    await expect(api.call('tasks.task.create_from_source', { ...fields, source: message }, { ...sourceScope, idempotencyKey: '' })).rejects.toThrow()
+    expect(fetch).not.toHaveBeenCalled()
+    fetch.mockResolvedValueOnce(Response.json({ state: 'unavailable', source: message }))
+      .mockResolvedValueOnce(Response.json({ state: 'available', source: { ...message, space: 'entity_discussions' } }))
+      .mockResolvedValueOnce(Response.json({ id: taskId, version: 1, origin: { kind: 'message', space: 'entity_discussions' } }))
+    await expect(api.call('tasks.task.read_source', { id: taskId }, sourceScope)).rejects.toThrow()
+    await expect(api.call('tasks.task.read_source', { id: taskId }, sourceScope)).rejects.toThrow()
+    await expect(api.call('tasks.task.create_from_source', { ...fields, source: message }, sourceScope)).rejects.toThrow()
+  })
+
+  it('drops the original task source when the active context changes during the read', async () => {
+    const { api, session } = client()
+    session.activeCompanyId = sourceScope.companyId
+    session.activeRoleId = sourceScope.activeRoleId
+    const response = Promise.withResolvers<Response>()
+    fetch.mockReturnValueOnce(response.promise)
+    const pending = api.call('tasks.task.read_source', { id: taskId }, session.contextHeaders)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    session.invalidateContext()
+    response.resolve(Response.json({ state: 'available', source: message }))
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
   it.each([DEFAULT_RUNTIME_CONFIG, config, { ...DEFAULT_RUNTIME_CONFIG, localWorkspace: true }])(
     'does not install a local adapter for %j', async (runtime) => {
       const api = createHttpTransport({ config: runtime, getAccessAssertion: assertion })

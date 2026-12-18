@@ -734,6 +734,109 @@ paths:
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
+  /api/v1/tasks/tasks/from-source:
+    post:
+      operationId: tasks.task.create_from_source
+      summary: Create a task from a visible message
+      x-azguard: {permissions: [tasks.task.create], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
+      parameters:
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [source, title, assigneeId, requiresAcceptance]
+              properties:
+                source:
+                  type: object
+                  additionalProperties: false
+                  required: [kind, space, channelId, messageId]
+                  properties:
+                    kind: {const: message}
+                    space: {enum: [messenger, entity_discussions]}
+                    channelId: {type: string, format: uuid}
+                    messageId: {type: string, format: uuid}
+                title: {type: string, minLength: 1, maxLength: 255}
+                assigneeId: {type: string, format: uuid}
+                requiresAcceptance: {type: boolean}
+                projectId: {type: [string, 'null'], format: uuid}
+                dueAt: {type: [string, 'null'], format: date-time}
+      responses:
+        '201':
+          description: The original task and origin receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, version, origin]
+                additionalProperties: false
+                properties:
+                  id: {type: string, format: uuid}
+                  version: {type: integer, minimum: 1}
+                  origin:
+                    type: object
+                    required: [kind, space]
+                    additionalProperties: false
+                    properties:
+                      kind: {const: message}
+                      space: {enum: [messenger, entity_discussions]}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/tasks/tasks/{id}/source:
+    get:
+      operationId: tasks.task.read_source
+      summary: Read an authorized task origin
+      x-azguard: {permissions: [tasks.task.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Source reference or neutral unavailable state
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [state]
+                  properties:
+                    state: {const: unavailable}
+                - type: object
+                  additionalProperties: false
+                  required: [state, source]
+                  properties:
+                    state: {const: available}
+                    source:
+                      type: object
+                      additionalProperties: false
+                      required: [kind, space, channelId, messageId]
+                      properties:
+                        kind: {const: message}
+                        space: {enum: [messenger, entity_discussions]}
+                        channelId: {type: string, format: uuid}
+                        messageId: {type: string, format: uuid}
+                        subject:
+                          type: object
+                          required: [type, id]
+                          additionalProperties: false
+                          properties:
+                            type: {type: string}
+                            id: {type: string, format: uuid}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
   /api/v1/tasks/tasks:
     get:
       operationId: listTaskRecords

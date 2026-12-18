@@ -5,6 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure;
 
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Wire\Client\CurlWireTransport;
+use FlexChassis\Wire\Client\WireClient;
+use FlexChassis\Wire\WireProtocol;
+use FlexCrm\Modules\Projects\Infrastructure\Repositories\ProjectWorkspaceRepository;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskFromSourceAction;
+use FlexCrm\Modules\Tasks\Infrastructure\Repositories\CreateTaskFromSourceRepository;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseManager;
 use FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\ProjectProjectionRepository;
 use FlexCrm\Modules\Tasks\Application\Actions\{ConfigureTaskRecurrenceAction, CreateTaskAction, CreateTaskTemplateAction, DeleteTaskAction, InstantiateTaskTemplateAction, LinkTaskDependencyAction, LogTaskTimeEntryAction, ScheduleWakeupAction, SpawnTasksFromEventAction, TransitionTaskStatusAction, UpdateTaskAction, UpdateTaskChecklistAction};
@@ -25,6 +33,21 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
         PgTaskRepository::registerModule($this->app, $this->operationClasses());
         $this->app->extend(CreateTaskAction::class, static fn (CreateTaskAction $action, Application $app) =>
             $action->withProjection($app->make(ProjectProjectionAction::class)));
+        $this->app->when(CreateTaskFromSourceAction::class)->needs(\Closure::class)->give(
+            static fn () => static function (Connection $db, string $company, string $actor, string $assignee, ?string $project): void {
+                ProjectWorkspaceRepository::assertRoster($db, $company, [$actor, $assignee]);
+                if ($project !== null) {
+                    ProjectWorkspaceRepository::assertTaskWrite($db, $company, $assignee, $project);
+                }
+            },
+        );
+        $this->app->when(CreateTaskFromSourceRepository::class)->needs(WireClient::class)->give(static function (Application $app): WireClient {
+            $origin = getenv('FLEXCRM_MESSENGER_WIRE_ORIGIN') ?: $app['config']->get('verticals.messenger_wire_origin', '');
+            $origins = is_string($origin) && str_starts_with($origin, 'https://') ? ['messenger' => $origin] : [];
+
+            return new WireClient($app->make(WireProtocol::class), new CurlWireTransport($origins, curl_init(...), curl_exec(...)),
+                $app->make(DatabaseManager::class)->getConnections(...));
+        });
         $this->app->bind(ProjectProjectionAction::class, static fn (Application $app) => new ProjectProjectionAction(
             $app->make(ScopedDatabasePort::class),
             $app->make(ProjectProjectionRepository::class),
@@ -86,7 +109,7 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
     public function permissionMetadata(): array
     {
         $metadata = ['tasks.project.manage' => ['legacy_aliases' => ['tsk.project.manage'], 'fls_fields' => array_keys(self::projectFields())]];
-        foreach (['create', 'edit', 'submit', 'complete', 'accept'] as $action) {
+        foreach (['create', 'view', 'edit', 'submit', 'complete', 'accept'] as $action) {
             $metadata['tasks.task.'.$action] = ['legacy_aliases' => ['tsk.task.'.$action]];
         }
 

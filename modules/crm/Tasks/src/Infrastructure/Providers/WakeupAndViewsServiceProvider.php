@@ -21,6 +21,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories\WakeupClaimer;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories\WakeupWireCommandRepository;
 use FlexCrm\Modules\Tasks\Presentation\Console\DispatchWakeupsCommand;
 use FlexCrm\Modules\Tasks\Presentation\Wire\WakeupScheduleWireController;
+use FlexCrm\Modules\Tasks\Presentation\Wire\MessageTaskLinksWireController;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -64,6 +65,10 @@ final class WakeupAndViewsServiceProvider extends ServiceProvider
 
     private static function admitRequest(Request $request, callable $admit, Application $app): mixed
     {
+        if ($request->getRealMethod() === 'POST' && $request->getRequestUri() === MessageTaskLinksWireController::PATH) {
+            return $app->make(MessageTaskLinksWireController::class)->admit($request);
+        }
+
         return WakeupScheduleWireController::matches($request)
             ? $app->make(WakeupScheduleWireController::class)->admit($request)
             : $admit($request);
@@ -72,8 +77,10 @@ final class WakeupAndViewsServiceProvider extends ServiceProvider
     public function boot(TenantSqlGuard $sql): void
     {
         $sql->register('tenant', 'tasks', 'sys_wakeups', 'company_id');
+        $sql->register('tenant', 'tasks', 'task_origins', 'company_id');
         $this->commands([DispatchWakeupsCommand::class]);
         if ($this->app instanceof Application && !$this->app->routesAreCached()) {
+            Route::post(MessageTaskLinksWireController::PATH, MessageTaskLinksWireController::class)->name(MessageTaskLinksWireController::OPERATION);
             Route::post(WakeupScheduleWireController::PATH, WakeupScheduleWireController::class)->name(WakeupScheduleWireController::OPERATION);
         }
     }

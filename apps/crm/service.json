@@ -215,7 +215,8 @@
             "crm.tasks.create_from_template",
             "crm.tasks.trigger_approval_chain",
             "crm.processes.signal_instance",
-            "crm.entities.exists_batch"
+            "crm.entities.exists_batch",
+            "tasks.messages.task_links"
         ],
         "events": [
             "projects.workspace.changed.v1",
@@ -397,7 +398,8 @@
             "ai.construction_ai.analyze_smeta_421pr",
             "ai.construction_ai.propose_smeta_repair",
             "ai.proxyma.execute_submission",
-            "ai.proxyma.reconcile_submission"
+            "ai.proxyma.reconcile_submission",
+            "messenger.channels.read_message_reference"
         ],
         "events": [
             "tenancy.account.suspended",

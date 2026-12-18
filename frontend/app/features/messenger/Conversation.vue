@@ -1,24 +1,29 @@
 <script setup lang="ts">
 import type { ActorRef, Attachment, Message, SendMessageInput, StoredMessage } from '@axiomasoft/chatom'
-import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxSheet from '~/components/ui/FxSheet.vue'
 import ChannelDetails from './ChannelDetails.vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import FxChatomChannel from '~/components/ui/FxChatomChannel.vue'
 import { workspaceExtensions, type ConversationProps, type DiscussionSubject } from '~/core/contracts/extensions'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { useSessionStore } from '~/stores/session.store'
-import { connectDiscussion, DiscussionResolutionUnavailable } from './chatomClient'
+import * as v from 'valibot'
+import { usePanelStackStore } from '~/stores/panelStack.store'
+import { connectDiscussion, discussionOwner, DiscussionResolutionUnavailable } from './chatomClient'
 
 const props = withDefaults(defineProps<ConversationProps>(), { embedded: true })
 const enabled = import.meta.env.VITE_FLEXCRM_DISCUSSIONS !== 'off'
 const extensions = inject(workspaceExtensions)
 const session = useSessionStore()
+const panels = usePanelStackStore()
 const route = useRoute()
 const router = useRouter()
-const { name, state } = useWorkspace({ view: 'people' })
+const queryClient = useQueryClient()
+const { name, state, scope } = useWorkspace({ view: 'people' })
 const subject = computed<DiscussionSubject>(() => ({
   type: props.kind === 'company' ? 'tenant_company' : props.kind,
   id: props.id,
@@ -68,14 +73,18 @@ watch(discussion, (value, _, cleanup) => {
   cleanup(messages.subscribe((rows) => { loaded.value = rows }))
 })
 
-async function jump(message: string, value = discussion.value) {
+async function jump(message: string, reason: 'restore' | 'search') {
+  const value = discussion.value
+  const current = router.currentRoute.value
+  const { signal } = session.contextHeaders
+  const active = () => !signal.aborted && discussion.value === value && router.currentRoute.value === current
   if (!value || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(message)) return
   const handle = value.chat.channel(value.channelId)
-  while (discussion.value === value && !handle.messages.get().some((row) => row.id === message)) {
+  while (active() && !handle.messages.get().some((row) => row.id === message)) {
     if (!await handle.loadMore()) break
   }
-  if (discussion.value !== value) return
   await nextTick()
+  if (!active()) return
   const row = document.querySelector<HTMLElement>(`[data-channel-id="${value.channelId}"] [data-message-id="${message}"]`)
   if (!row) {
     error.value = 'Сообщение недоступно'
@@ -84,9 +93,10 @@ async function jump(message: string, value = discussion.value) {
   row.scrollIntoView({ block: 'center' })
   row.tabIndex = -1
   row.focus({ preventScroll: true })
-  if (route.path.startsWith('/messenger') && route.query.chat === props.id) {
+  if (reason === 'search' && current.path.startsWith('/messenger') &&
+      current.query.chat === props.id && current.query.message !== message) {
     restoredAnchor = message
-    void router.replace({ query: { ...route.query, message } })
+    await router.replace({ query: { ...current.query, message }, hash: current.hash })
   }
 }
 
@@ -95,7 +105,7 @@ watch(discussion, () => { restoredAnchor = null })
 watch([loaded, () => route.query.message], ([rows, anchor]) => {
   if (route.query.chat === props.id && typeof anchor === 'string' && anchor !== restoredAnchor && rows.length) {
     restoredAnchor = anchor
-    void jump(anchor).catch(() => { error.value = 'Не удалось открыть сообщение' })
+    void jump(anchor, 'restore').catch(() => { error.value = 'Не удалось открыть сообщение' })
   }
 }, { flush: 'post' })
 
@@ -169,7 +179,11 @@ async function toggleReaction(message: StoredMessage) {
 
 watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cleanup) => {
   const controller = new AbortController()
+  const workspace = scope.value
+  const { signal } = session.contextHeaders
+  let disposed = false
   cleanup(() => {
+    disposed = true
     window.clearTimeout(watermarkTask)
     controller.abort()
   })
@@ -186,6 +200,8 @@ watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cl
   }
 
   void connectDiscussion(selected, props.title, controller, (reason) => {
+    // The discussion controller is already aborted when access is revoked.
+    if (disposed || signal.aborted || scope.value !== workspace) return
     if (reason === 'changed') {
       resolutionAttempt.value += 1
       return
@@ -195,6 +211,7 @@ watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cl
     unconfirmed.value = []
     retryable.value = false
     error.value = 'Доступ к обсуждению отозван'
+    void queryClient.resetQueries({ queryKey: [...workspace, 'discussion-subjects'], exact: true })
   }).then(async (value) => {
     if (controller.signal.aborted) return
     lastRead.value = value.access.lastReadMessageId ?? null
@@ -258,6 +275,86 @@ function markRead(message: StoredMessage) {
   }, 50)
 }
 
+const taskLinkPage = v.strictObject({
+  data: v.pipe(v.array(v.strictObject({ taskId: v.pipe(v.string(), v.uuid()) })), v.maxLength(10)),
+  next_cursor: v.nullable(v.pipe(v.string(), v.nonEmpty(), v.maxLength(2048))),
+})
+const linkMessage = ref('')
+const taskLinks = shallowRef<v.InferOutput<typeof taskLinkPage>>()
+const loadingLinks = ref(false)
+const linkError = ref(false)
+let linkRequest: AbortController | undefined
+let linkTrigger: HTMLElement | null = null
+
+function closeLinks() {
+  linkRequest?.abort()
+  linkRequest = undefined
+  linkMessage.value = ''
+  taskLinks.value = undefined
+  loadingLinks.value = false
+  linkError.value = false
+}
+watch([discussion, () => session.queryScope], closeLinks, { flush: 'sync' })
+watch(loaded, (rows) => {
+  if (linkMessage.value && !rows.some((row) =>
+    row.id === linkMessage.value && !row._local && row.type !== 'deleted')) closeLinks()
+})
+onScopeDispose(() => {
+  discussion.value = undefined
+  closeLinks()
+})
+
+async function readLinks(message: string, cursor?: string) {
+  const value = discussion.value
+  if (!value || !capabilities.value.has('read')) return
+  if (!linkMessage.value) linkTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  linkRequest?.abort()
+  const controller = linkRequest = new AbortController()
+  linkMessage.value = message
+  taskLinks.value = undefined
+  linkError.value = false
+  loadingLinks.value = true
+  try {
+    const owner = discussionOwner(controller.signal)
+    const base = value.access.space === 'messenger'
+      ? '/api/v1/comms/channels/' + value.channelId
+      : '/api/v1/comms/discussions/' + subject.value.type + '/' + subject.value.id
+    const path = base + '/messages/' + v.parse(v.pipe(v.string(), v.uuid()), message) + '/task-links'
+    const response = await owner.request(path + (cursor ? '?' + new URLSearchParams({ cursor }) : ''),
+      'GET', undefined, value.channelId)
+    if (!response.ok) throw new Error('Ссылки недоступны')
+    const result = v.parse(taskLinkPage, await response.json())
+    owner.assertCurrent()
+    if (discussion.value === value) taskLinks.value = result
+  } catch {
+    if (!controller.signal.aborted) linkError.value = true
+  } finally {
+    if (linkRequest === controller) loadingLinks.value = false
+  }
+}
+
+async function openLinkedTask(id: string) {
+  const value = discussion.value
+  if (!value || !taskLinks.value?.data.some((item) => item.taskId === id)) return
+  const message = linkMessage.value
+  const trigger = linkTrigger ?? undefined
+  const scope = session.queryScope
+  const { signal } = session.contextHeaders
+  const current = router.currentRoute.value
+  closeLinks()
+  if (current.path.startsWith('/messenger') && current.query.chat === props.id && current.query.message !== message) {
+    const target = { query: { ...current.query, message }, hash: current.hash }
+    const expected = router.resolve(target).fullPath
+    // Opening a panel records the current URL as its parent. Do not start a second
+    // navigation from the anchor watcher while the panel is being pushed.
+    restoredAnchor = message
+    const failure = await router.replace(target)
+    if (failure || router.currentRoute.value.fullPath !== expected) return
+  }
+  if (signal.aborted || session.queryScope !== scope || discussion.value !== value) return
+  await panels.open({ kind: 'task', id }, trigger)
+}
+
 function actions(message: StoredMessage) {
   const value = discussion.value
   if (!value || message._local || message.type === 'deleted') return []
@@ -272,6 +369,10 @@ function actions(message: StoredMessage) {
         }
       },
     })) ?? []) : []
+  if (capabilities.value.has('read')) actionList.push({
+    id: 'tasks.messages.task_links', label: 'Связанные задачи',
+    run: () => { if (discussion.value === value) void readLinks(message.id) },
+  })
   if (capabilities.value.has('send')) actionList.unshift({ id: 'reply', label: 'Ответить', run: () => openEditor('reply', message) })
   const own = message.sender.type === 'user' && message.sender.id === value.actorId
   if (capabilities.value.has('edit') && own) actionList.push({ id: 'edit', label: 'Редактировать', run: () => openEditor('edit', message) })
@@ -308,6 +409,7 @@ async function readAttachment(file: Attachment) {
     <component
       :is="extensions?.discussions.passport"
       v-if="extensions?.discussions.passport"
+      :key="discussion.channelId"
       :subject="subject"
       :channel-id="discussion.channelId"
     />
@@ -322,12 +424,23 @@ async function readAttachment(file: Attachment) {
       :list-members="discussion.members" :change-member="discussion.changeMember" :download="readAttachment"
       @close="details = false"
     />
+    <FxSheet :show="!!linkMessage" title="Связанные задачи" @close="closeLinks" @after-leave="linkTrigger?.focus({ preventScroll: true })">
+      <p v-if="loadingLinks" role="status">Загрузка…</p>
+      <p v-else-if="linkError" role="alert">Ссылки недоступны</p>
+      <template v-else-if="taskLinks">
+        <p v-if="!taskLinks.data.length">Нет доступных задач</p>
+        <FxButton v-for="({ taskId }, index) in taskLinks.data" :key="taskId" @click="openLinkedTask(taskId)">
+          Открыть задачу {{ index + 1 }}
+        </FxButton>
+        <FxButton v-if="taskLinks.next_cursor" text @click="readLinks(linkMessage, taskLinks.next_cursor)">Следующие задачи</FxButton>
+      </template>
+    </FxSheet>
     <FxSheet :show="searchOpen" title="Поиск в чате" @close="searchOpen = false; searchRows = []; searchCursor = null">
       <form class="row" @submit.prevent="searchHistory()">
         <input v-model="query" class="wide" aria-label="Поиск сообщений" maxlength="256" required />
         <FxButton attr-type="submit" :loading="busySearch" :disabled="!query.trim()">Найти</FxButton>
       </form>
-      <FxButton v-for="row in searchRows" :key="row.id" text @click="searchOpen = false; jump(row.id).catch(() => { error = 'Не удалось открыть сообщение' })">{{ row.body }}</FxButton>
+      <FxButton v-for="row in searchRows" :key="row.id" text @click="searchOpen = false; jump(row.id, 'search').catch(() => { error = 'Не удалось открыть сообщение' })">{{ row.body }}</FxButton>
       <FxButton v-if="searchCursor" :loading="busySearch" @click="searchHistory(true)">Ещё результаты</FxButton>
     </FxSheet>
     <FxSheet :show="!!editor" :title="editor?.kind === 'edit' ? 'Редактировать сообщение' : editor?.kind === 'reply' ? 'Ответить на сообщение' : 'Удалить сообщение'"

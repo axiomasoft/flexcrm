@@ -5,6 +5,101 @@ info:
 security:
 - activePrincipal: []
 paths:
+  /api/v1/comms/channels/{channel}/messages/{message}/task-links:
+    get:
+      operationId: comms.messages.task_links
+      summary: Read authorized task references for a visible message
+      parameters:
+      - {name: channel, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: message, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, required: false, schema: {type: string, maxLength: 2048}}
+      responses:
+        '200':
+          description: Bounded authorized task references
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [taskId]
+                      properties:
+                        taskId: {type: string, format: uuid}
+                  next_cursor: {type: [string, 'null'], maxLength: 2048}
+        '403': {description: Denied}
+        '404': {description: Message unavailable}
+        '503': {description: Task links unavailable}
+  /api/v1/discussions/{entityType}/{entityId}/messages/{message}/task-links:
+    get:
+      operationId: discussions.messages.task_links
+      summary: Read authorized task references for a visible message
+      parameters:
+      - {name: entityType, in: path, required: true, schema: {enum: [task, deal, tenant_company]}}
+      - {name: entityId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: message, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, required: false, schema: {type: string, maxLength: 2048}}
+      responses:
+        '200':
+          description: Bounded authorized task references
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [taskId]
+                      properties:
+                        taskId: {type: string, format: uuid}
+                  next_cursor: {type: [string, 'null'], maxLength: 2048}
+        '403': {description: Denied}
+        '404': {description: Message unavailable}
+        '503': {description: Task links unavailable}
+  /api/v1/comms/discussions/{entityType}/{entityId}/messages/{message}/task-links:
+    get:
+      operationId: discussions.messages.task_links.alias
+      summary: Read authorized task references for a visible message
+      parameters:
+      - {name: entityType, in: path, required: true, schema: {enum: [task, deal, tenant_company]}}
+      - {name: entityId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: message, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, required: false, schema: {type: string, maxLength: 2048}}
+      responses:
+        '200':
+          description: Bounded authorized task references
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [taskId]
+                      properties:
+                        taskId: {type: string, format: uuid}
+                  next_cursor: {type: [string, 'null'], maxLength: 2048}
+        '403': {description: Denied}
+        '404': {description: Message unavailable}
+        '503': {description: Task links unavailable}
   /webhooks/omni/{provider}/{binding_key}:
     post:
       operationId: receiveOmnichannelWebhook

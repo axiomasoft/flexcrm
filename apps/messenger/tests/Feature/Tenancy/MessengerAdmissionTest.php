@@ -29,6 +29,20 @@ use Tenant\Enums\ContextKind;
 
 final class MessengerAdmissionTest extends TestCase
 {
+    public function testTaskLinkReadsRequireExactMessageReadPermission(): void
+    {
+        $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');
+        $channel = UuidV7::generate();
+        $message = UuidV7::generate();
+        foreach (['/api/v1/comms/channels/'.$channel, '/api/v1/discussions/task/'.$channel,
+            '/api/v1/comms/discussions/task/'.$channel] as $base) {
+            $path = $base.'/messages/'.$message.'/task-links';
+            self::assertSame('messenger.channel.read', $permission->invoke(null, 'GET', $path));
+            self::assertNull($permission->invoke(null, 'POST', $path));
+            self::assertNull($permission->invoke(null, 'GET', $path.'/extra'));
+        }
+    }
+
     public function testChannelActionRoutesRequireTheirOwnPermission(): void
     {
         $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');

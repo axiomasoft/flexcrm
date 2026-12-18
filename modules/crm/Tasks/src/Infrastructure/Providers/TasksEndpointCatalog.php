@@ -16,6 +16,10 @@ use FlexCrm\Modules\Tasks\Application\Actions\AddTaskWatcherAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CancelTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CompleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateSprintAction;
+use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskFromSourceAction;
+use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskFromSourceInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\ReadTaskSourceInput;
+use FlexCrm\Modules\Tasks\Application\Queries\ReadTaskSourceQuery;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateStageAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskRecurrenceAction;
@@ -105,6 +109,7 @@ final class TasksEndpointCatalog
     public static function registerCore(Router $router, Application $app): void
     {
         $readSpecs = [
+            ['method' => 'GET', 'path' => 'tasks/{id}/source', 'handler' => ReadTaskSourceQuery::class, 'input' => ReadTaskSourceInput::class, 'operation_id' => 'tasks.task.read_source', 'where_uuid' => ['id'], 'from_route' => ['id' => 'id']],
             ['method' => 'GET', 'path' => 'tasks', 'handler' => ListTasksQuery::class, 'input' => ListTasksInput::class, 'operation_id' => 'tasks.task.list', 'envelope_key' => 'data'],
             ['method' => 'GET', 'path' => 'tasks/{id}', 'handler' => GetTaskQuery::class, 'input' => GetTaskInput::class, 'operation_id' => 'tasks.task.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'GET', 'path' => 'kpi/performance', 'handler' => GetTaskKpiPerformanceQuery::class, 'input' => GetTaskKpiPerformanceInput::class, 'operation_id' => 'tasks.kpi.performance', 'envelope_key' => 'data'],
@@ -117,6 +122,7 @@ final class TasksEndpointCatalog
         ];
 
         $writeSpecs = [
+            ['method' => 'POST', 'path' => 'tasks/from-source', 'handler' => CreateTaskFromSourceAction::class, 'input' => CreateTaskFromSourceInput::class, 'operation_id' => 'tasks.task.create_from_source', 'success_status' => 201],
             ['method' => 'POST', 'path' => 'tasks', 'handler' => CreateTaskController::class, 'input' => CreateTaskInput::class, 'operation_id' => 'tasks.task.create', 'success_status' => 201, 'envelope_key' => 'data'],
             ['method' => 'PATCH', 'path' => 'tasks/{id}', 'handler' => UpdateTaskController::class, 'input' => UpdateTaskInput::class, 'operation_id' => 'tasks.task.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => 'tasks/{id}', 'handler' => DeleteTaskController::class, 'input' => DeleteTaskInput::class, 'operation_id' => 'tasks.task.delete', 'success_status' => 204, 'where_uuid' => ['id']],
@@ -204,7 +210,15 @@ final class TasksEndpointCatalog
     {
         return static function (Request $request, array $spec): OperationContext {
             $key = $request->header('Idempotency-Key');
-            if ($spec['operation_id'] === 'tasks.task.create' && ($request->json()->has('project_id') || $request->json()->has('projectId'))) {
+            $source = in_array($spec['operation_id'], ['tasks.task.create_from_source', 'tasks.task.read_source'], true);
+            if ($source) {
+                $keys = $request->headers->all('Idempotency-Key');
+                if ($request->query->count() !== 0 || ($request->isMethod('GET') && $request->getContent() !== '')
+                    || ($request->isMethod('POST') && (count($keys) !== 1 || !OperationContext::isValidIdempotencyKey($keys[0])))) {
+                    throw new DomainProblem(ProblemCategory::Validation, 'protocol.invalid_input', 'Invalid source request.');
+                }
+            }
+            if ($source || ($spec['operation_id'] === 'tasks.task.create' && ($request->json()->has('project_id') || $request->json()->has('projectId')))) {
                 $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
                 if (!$proof instanceof AccessProof) {
                     throw new DomainProblem(ProblemCategory::Authorization, 'tasks.project_unavailable', 'Missing project authority.');

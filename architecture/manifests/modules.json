@@ -312,7 +312,8 @@
             "owns_prefixes": [
                 "tsk_",
                 "sys_saved_view",
-                "sys_wakeups"
+                "sys_wakeups",
+                "task_origins"
             ]
         },
         {

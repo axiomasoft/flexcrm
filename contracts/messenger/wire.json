@@ -540,6 +540,223 @@
           ]
         }
       }
+    },
+    {
+      "name": "messenger.channels.read_message_reference",
+      "method": "POST",
+      "path": "/internal/v1/messenger/read-message-reference",
+      "direction": "inbound",
+      "owner_cell": "messenger",
+      "callers": [
+        "crm"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "message"
+          },
+          "space": {
+            "enum": [
+              "messenger",
+              "entity_discussions"
+            ]
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "messageId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "kind",
+          "space",
+          "channelId",
+          "messageId"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "message"
+                },
+                "space": {
+                  "enum": [
+                    "messenger",
+                    "entity_discussions"
+                  ]
+                },
+                "channelId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "messageId": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "required": [
+                "kind",
+                "space",
+                "channelId",
+                "messageId"
+              ]
+            },
+            "accessEpoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "principalAccessEpoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "roleRevision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "projectId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            },
+            "subject": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            }
+          },
+          "required": [
+            "source",
+            "accessEpoch",
+            "principalAccessEpoch",
+            "roleRevision",
+            "projectId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "tasks.messages.task_links",
+      "method": "POST",
+      "path": "/internal/v1/tasks/message-links",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ],
+      "owner_cell": "crm",
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "message"
+              },
+              "space": {
+                "enum": [
+                  "messenger",
+                  "entity_discussions"
+                ]
+              },
+              "channelId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "messageId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "kind",
+              "space",
+              "channelId",
+              "messageId"
+            ]
+          },
+          "accessEpoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "source",
+          "accessEpoch"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "data": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "taskId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "taskId"
+                ]
+              }
+            },
+            "next_cursor": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 2048
+            }
+          },
+          "required": [
+            "data",
+            "next_cursor"
+          ]
+        }
+      }
     }
   ]
 }

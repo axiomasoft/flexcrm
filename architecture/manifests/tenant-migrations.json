@@ -2382,6 +2382,25 @@
       "depends_on": [
         "messenger:2026_12_18_001025_extend_channel_actions"
       ]
+    },
+    {
+      "seq": 119,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001023_expand_task_origins",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001023_expand_task_origins.php",
+      "checksum_sha256": "1614dde111fa86b88c0c076ea2ca918c048f2ca1a0c6ddfe9a4e20a9b46b79d5",
+      "target_schemas": [
+        "tasks"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001097_extend_messenger_admission_v1"
+      ]
     }
   ]
 }

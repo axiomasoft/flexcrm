@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexCrm\Modules\Messenger\Application\Actions\ReadMessageReferenceAction;
+use FlexCrm\Modules\Messenger\MessengerModuleManifest;
 use FlexChassis\Runtime\ConnectionHygiene;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
@@ -43,10 +46,16 @@ final readonly class EntityDiscussionWireController
         private EnsureEntityChannelHandler $ensure,
         private RevokeEntityChannelAccessAction $revoke,
         private CheckEntityChannelsExistAction $exists,
+        private ReadMessageReferenceAction $references,
+        private TariffGatePort $tariff,
     ) {}
 
     public function __invoke(Request $request): Response
     {
+        if ($request->getPathInfo() === MessengerModuleManifest::READ_MESSAGE_REFERENCE_PATH) {
+            return $this->readReference($request);
+        }
+
         $protocol = new WireProtocol(
             MessengerWire::headers(),
             new MountedWireKeys(new FileSecrets((string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire'))),
@@ -101,6 +110,42 @@ final readonly class EntityDiscussionWireController
         )) : $protocol->response($call, $result);
 
         return new Response($response->body, $response->status, $response->headers);
+    }
+
+    private function readReference(Request $request): Response
+    {
+        $protocol = $request->attributes->get(WireProtocol::class);
+        $call = $request->attributes->get(WireCall::class);
+        $access = $request->attributes->get(MessengerAccess::class);
+        if (!$protocol instanceof WireProtocol || !$call instanceof WireCall || !$access instanceof MessengerAccess
+            || $call->operation->name !== MessengerModuleManifest::READ_MESSAGE_REFERENCE_OPERATION || $call->operation->mutation) {
+            return new Response('', 403, ['Cache-Control' => 'no-store']);
+        }
+        try {
+            $this->hygiene->assertIdle();
+            $grant = $this->tariff->requireFeature($call->context->accountId, 'comms.messenger.enabled', false, $call->context->policyEpoch);
+            if (!$grant->allowed || $grant->stale || $grant->policyEpoch !== $call->context->policyEpoch) {
+                throw new WireError('reference_authority_denied', 403, 'Message read permission unavailable.');
+            }
+            $result = WireResult::applied((object) $this->references->wire($access, $call));
+        } catch (Throwable $error) {
+            if (!$error instanceof WireError && !$error instanceof DomainProblem) {
+                report($error);
+            }
+            $failure = match (true) {
+                $error instanceof WireError => $error,
+                $error instanceof DomainProblem && $error->httpStatus() < 500 => new WireError($error->errorCode, $error->httpStatus(), 'Message reference denied.'),
+                default => new WireError('reference_unavailable', 503, 'Message reference unavailable.', true),
+            };
+            $result = $protocol->failure($failure, $call->traceparent);
+        } finally {
+            $request->attributes->remove(MessengerAccess::class);
+            $request->attributes->remove(WireCall::class);
+            $request->attributes->remove(WireProtocol::class);
+        }
+        $response = $protocol->response($call, $result);
+
+        return new Response($response->body, $response->status, $response->headers + ['Cache-Control' => 'no-store']);
     }
 
     private function assertAdmitted(WireCall $call, mixed $access, string $slug): void
