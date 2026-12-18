@@ -5790,6 +5790,26 @@
       {
         "mode": "EDIT",
         "path": "apps/messenger/bootstrap/MessengerAdmissionProof.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Ports/RealtimeIntents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Services/RealtimeIntentWorker.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Unit/RealtimeIntentWorkerTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Integration/NotificationHttpTest.php"
       }
     ],
     "repo": "flexcrm",

@@ -46,7 +46,7 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 67 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 68 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
@@ -115,6 +115,7 @@
 | `flexcrm/modules/messenger/Notifications/src/Application/Ports/Notifications.php` | [F3.5](../phases/phase-03-office/F3.5.md), [F3.6](../phases/phase-03-office/F3.6.md) |
 | `flexcrm/modules/messenger/Notifications/src/Infrastructure/NotificationsServiceProvider.php` | [F3.5](../phases/phase-03-office/F3.5.md), [F3.6](../phases/phase-03-office/F3.6.md) |
 | `flexcrm/modules/messenger/Notifications/src/Infrastructure/Repositories/PgNotifications.php` | [F3.5](../phases/phase-03-office/F3.5.md), [F3.6](../phases/phase-03-office/F3.6.md) |
+| `flexcrm/modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeIntents.php` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F3.6](../phases/phase-03-office/F3.6.md) |
 | `flexcrm/modules/messenger/Notifications/src/NotificationsModuleManifest.php` | [F3.5](../phases/phase-03-office/F3.5.md), [F3.6](../phases/phase-03-office/F3.6.md) |
 | `flexcrm/modules/messenger/Notifications/src/Presentation/Http/NotificationController.php` | [F3.5](../phases/phase-03-office/F3.5.md), [F3.6](../phases/phase-03-office/F3.6.md) |
 
