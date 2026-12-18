@@ -117,15 +117,30 @@ def check_cross_cell(documents, errors):
     by_id = {case["operationId"]: case for case in cases if case.get("operationId")}
     if len(by_id) != sum(bool(case.get("operationId")) for case in cases):
         errors.append("interapp: duplicate operation ID")
-    message = by_id["messenger.messages.read_reference"]["payload"]
-    links = by_id["crm.tasks.message_task_links"]["payload"]
-    fields = ("space", "channelId", "messageId", "accessEpoch")
-    if any(message[field] != links[field] for field in fields):
+    reference = by_id["messenger.channels.read_message_reference"]
+    reverse = by_id["tasks.messages.task_links"]
+    if (reference["method"], reference["path"], reverse["method"], reverse["path"]) != (
+        "POST", "/internal/v1/messenger/read-message-reference", "POST", "/internal/v1/tasks/message-links"
+    ):
+        errors.append("interapp: inconsistent task origin Wire routes")
+    message = reference["payload"]
+    grant = reference["expected"]["body"]
+    links = reverse["payload"]
+    if message != grant["source"] or message != links["source"] or grant["accessEpoch"] != links["accessEpoch"]:
         errors.append("interapp: forward and reverse message references differ")
     for field in ("channelId", "messageId"):
         UUID(message[field])
-    if message["space"] not in ("messenger", "entity_discussions") or message["accessEpoch"] < 1:
-        errors.append("interapp: invalid message space or access epoch")
+    if (set(message) != {"kind", "space", "channelId", "messageId"} or message["kind"] != "message"
+            or message["space"] not in ("messenger", "entity_discussions")
+            or any(type(grant[k]) is not int or grant[k] < 1 for k in ("accessEpoch", "principalAccessEpoch", "roleRevision"))):
+        errors.append("interapp: invalid message reference or access version")
+    page = reverse["expected"]["body"]
+    if (set(page) != {"data", "next_cursor"} or not 1 <= len(page["data"]) <= 10
+            or any(set(row) != {"taskId"} for row in page["data"])
+            or reverse["expected"]["afterRevokeProjection"] != {"data": [], "next_cursor": None}):
+        errors.append("interapp: invalid visible task projection")
+    for row in page["data"]:
+        UUID(row["taskId"])
     evidence = by_id["files.signing.evidence.record"]
     if evidence["expected"]["status"] != 200 or evidence["expected"]["unconfirmed"]["status"] != 503 or evidence["expected"]["unconfirmed"]["advanceParty"]:
         errors.append("interapp: Files requires a durable receipt before success")

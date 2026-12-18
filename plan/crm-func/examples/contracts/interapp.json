@@ -2,21 +2,28 @@
   "kind": "synthetic-cross-cell-fixtures",
   "examples": [
     {
-      "operationId": "messenger.messages.read_reference",
+      "operationId": "messenger.channels.read_message_reference",
       "method": "POST",
-      "path": "/internal/v1/comms/read-message-reference",
+      "path": "/internal/v1/messenger/read-message-reference",
       "payload": {
+        "kind": "message",
         "space": "messenger",
         "channelId": "00000000-0000-7000-8000-000000000010",
-        "messageId": "00000000-0000-7000-8000-000000000011",
-        "accessEpoch": 12
+        "messageId": "00000000-0000-7000-8000-000000000011"
       },
       "expected": {
         "status": 200,
         "body": {
-          "space": "messenger",
-          "channelId": "00000000-0000-7000-8000-000000000010",
-          "messageId": "00000000-0000-7000-8000-000000000011"
+          "source": {
+            "kind": "message",
+            "space": "messenger",
+            "channelId": "00000000-0000-7000-8000-000000000010",
+            "messageId": "00000000-0000-7000-8000-000000000011"
+          },
+          "accessEpoch": 12,
+          "principalAccessEpoch": 7,
+          "roleRevision": 4,
+          "projectId": null
         },
         "afterRevokeStatus": 404
       }
@@ -200,28 +207,32 @@
       }
     },
     {
-      "operationId": "crm.tasks.message_task_links",
+      "operationId": "tasks.messages.task_links",
       "method": "POST",
-      "path": "/internal/v1/tasks/message-task-links",
+      "path": "/internal/v1/tasks/message-links",
       "payload": {
-        "space": "messenger",
-        "channelId": "00000000-0000-7000-8000-000000000010",
-        "messageId": "00000000-0000-7000-8000-000000000011",
+        "source": {
+          "kind": "message",
+          "space": "messenger",
+          "channelId": "00000000-0000-7000-8000-000000000010",
+          "messageId": "00000000-0000-7000-8000-000000000011"
+        },
         "accessEpoch": 12,
-        "limit": 25
+        "cursor": null
       },
       "expected": {
         "status": 200,
         "body": {
-          "items": [
+          "data": [
             {
               "taskId": "00000000-0000-7000-8000-000000000012"
             }
           ],
-          "nextCursor": null
+          "next_cursor": null
         },
         "afterRevokeProjection": {
-          "availability": "hidden"
+          "data": [],
+          "next_cursor": null
         }
       }
     },
