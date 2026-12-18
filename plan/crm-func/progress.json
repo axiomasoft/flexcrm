@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Кандидат e47e7cae: повторный браузерный запуск подтвердил создание проекта владельцем, replay с тем же ключом, degraded при недоступности Files и подтверждение PATCH retry. После восстановления Files signed ensure вернул HTTP 403, worker dead_letter projects.drive_provisioning_failed. Приёмка не завершена. Артефакты F2.2/browser/e47e7cae-candidate-retry/{files-ensure-status.jsonl,worker-failed-state.txt,db-failed.json}. Адресная CRM квалификация ещё не прошла setup Redis; исполнитель изолирует конфигурацию.",
+    "note": "Кандидат 2682f846: canonical role key для теста, диагностический санитаризированный код peer. Создание owner, replay, degraded и retry подтверждены в e47e7cae. Новый exact-run подтвердил files_role_denied; три локальные Files directory projections по 0 строк. Артефакты F2.2/browser/2682f846-candidate/{worker-failed-state.txt,files-directory-counts.txt}. Начальная проекция нового аккаунта требует отдельной архитектурной сверки. Синтетическая подготовка через штатный репозиторий проекции может подтвердить остальную цепочку, не закрывает продуктовый дефект.",
     "review_group": [
       "F2.2"
     ]
@@ -470,7 +470,7 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.3",
-    "note": "Ранняя реализация восьми CREATE на df462895, f33-early; интеграция после F3.1/F3.2."
+    "note": "Ранняя реализация восьми CREATE на df462895, f33-early. Pin vaulter-sheets d0497e7 не содержит recovery API, upstream e6403d2 содержит; квалификация и новый pin после проверки пакета. Интеграция revision-state требует архитектурной сверки с admission."
   },
   "F3.4": {
     "state": "active",
