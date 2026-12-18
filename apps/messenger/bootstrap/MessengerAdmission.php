@@ -44,6 +44,8 @@ final readonly class MessengerAdmission
     private const string MEMBERSHIP = 'messenger.channel.membership';
     private const string CREATE = 'messenger.channel.create';
     private const array RESOLVE_GRANTS = [self::SEND, self::REACT, self::SEARCH, self::EDIT, self::DELETE, self::MEMBERSHIP];
+    private const string INBOX_VIEW = 'notifications.inbox.view';
+    private const string INBOX_MANAGE = 'notifications.inbox.manage';
 
     public function __construct(private Application $app, private JcsCanonicalizer $jcs) {}
 
@@ -110,6 +112,9 @@ final readonly class MessengerAdmission
             throw new ContextDenied();
         }
 
+        if ($permission === self::INBOX_MANAGE && ($body !== '{}' || str_contains($request->getRequestUri(), '?'))) {
+            throw new ContextDenied();
+        }
         if ($reverb) {
             $this->assertRealtimeCommand($request, $tenant->accountId);
         }
@@ -178,7 +183,9 @@ final readonly class MessengerAdmission
             'issuer_cell' => 'messenger', 'audience_cell' => 'crm', 'issued_at_unix_ms' => (int) (microtime(true) * 1000),
             'nonce' => bin2hex(random_bytes(16)), 'hop_count' => 0,
         ];
-        $capabilities = array_values(array_unique(['comms.messenger.enabled', self::READ, $permission, ...$additional]));
+        $capabilities = in_array($permission, [self::INBOX_VIEW, self::INBOX_MANAGE], true)
+            ? [$permission]
+            : array_values(array_unique(['comms.messenger.enabled', self::READ, $permission, ...$additional]));
         if ($permission === self::CREATE) {
             $capabilities[] = 'comms.channel.create';
         }
@@ -229,6 +236,14 @@ final readonly class MessengerAdmission
         $discussion = '/api/v1/(?:comms/)?discussions';
         $subject = $discussion.'/(?:task|deal|tenant_company)/'.$uuid;
         $channel = $comms.'/channels/'.$uuid;
+
+        $inbox = '/api/v1/notifications';
+        if ($method === 'GET' && ($path === $inbox || preg_match('#\A'.$inbox.'/'.$uuid.'/open\z#D', $path))) {
+            return self::INBOX_VIEW;
+        }
+        if ($method === 'POST' && ($path === $inbox.'/read-all' || preg_match('#\A'.$inbox.'/'.$uuid.'/read\z#D', $path))) {
+            return self::INBOX_MANAGE;
+        }
 
         if ($method === 'POST' && in_array($path, [
             '/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve', '/broadcasting/user-auth', '/broadcasting/auth',

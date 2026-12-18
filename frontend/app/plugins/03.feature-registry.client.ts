@@ -117,6 +117,9 @@ function taskDiscussions(): DiscussionExtension {
 export default defineNuxtPlugin({
   name: 'workspace-extensions',
   setup({ vueApp }) {
+    vueApp.provide('flexcrm:notification-center', defineAsyncComponent(() =>
+      import('~/features/notifications').then((module) => module.loadNotificationCenter()),
+    ))
     vueApp.provide(workspaceExtensions, {
       taskExtensions: documentPanels ? [{
         id: 'project-documents',

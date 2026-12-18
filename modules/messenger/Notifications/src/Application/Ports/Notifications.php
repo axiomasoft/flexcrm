@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Application\Ports;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCrm\Modules\Notifications\Application\Dtos\ReadActionInboxInput;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
+use stdClass;
 
 interface Notifications
 {
@@ -20,6 +22,13 @@ interface Notifications
     public function stageBatch(?string $company, array $items, bool $publishRealtime = true): int;
 
     public function inbox(ScopeContext $scope, ?string $before, bool $unreadOnly): array;
+
+    public function inboxPage(ScopeContext $scope, ReadActionInboxInput $input): array;
+
+    public function inboxEntry(ScopeContext $scope, string $id): ?stdClass;
+
+    /** Return null for an ID outside the recipient's active company. */
+    public function markInboxRead(ScopeContext $scope, ?string $id): ?int;
 
     public function markRead(ScopeContext $scope, ?string $id): int;
 

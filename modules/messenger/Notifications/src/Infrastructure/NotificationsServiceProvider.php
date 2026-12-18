@@ -50,6 +50,7 @@ final class NotificationsServiceProvider extends ServiceProvider
             $router->post(NotificationDispatchWireController::PATH, NotificationDispatchWireController::class);
             $router->prefix('api/v1/notifications')->middleware('api')->group(static function (Router $router): void {
                 $router->get('/', [NotificationController::class, 'index']);
+                $router->get('/{id}/open', [NotificationController::class, 'open'])->whereUuid('id');
                 $router->post('/{id}/read', [NotificationController::class, 'read'])->whereUuid('id');
                 $router->post('/read-all', [NotificationController::class, 'readAll']);
                 $router->get('/preferences', [NotificationController::class, 'preferences']);

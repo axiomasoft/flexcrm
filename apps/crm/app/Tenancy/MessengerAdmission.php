@@ -35,6 +35,8 @@ final readonly class MessengerAdmission
     private const string MEMBERSHIP = 'messenger.channel.membership';
     private const string CREATE = 'messenger.channel.create';
     private const array RESOLVE_GRANTS = [self::SEND, self::REACT, self::SEARCH, self::EDIT, self::DELETE, self::MEMBERSHIP];
+    private const string INBOX_VIEW = 'notifications.inbox.view';
+    private const string INBOX_MANAGE = 'notifications.inbox.manage';
 
     private MountedProfileWireKeys $keys;
 
@@ -85,6 +87,8 @@ final readonly class MessengerAdmission
             }
             if (($challenge['request_sha256'] ?? null) !== hash('sha256', implode("\n", $parts))
                 || ($challenge['method'] === 'GET' && $challenge['body_sha256'] !== hash('sha256', ''))
+                || ($permission === self::INBOX_MANAGE && ($challenge['body_sha256'] !== hash('sha256', '{}')
+                    || $challenge['query_sha256'] !== hash('sha256', '')))
                 || (str_starts_with($challenge['path'], '/broadcasting/') && $challenge['query_sha256'] !== hash('sha256', ''))) {
                 throw new ContextDenied();
             }
@@ -146,7 +150,7 @@ final readonly class MessengerAdmission
             $slot = $policy->slots->{'base:plan'};
             $now = time();
             if ($policy->policy_epoch !== $actor->policyEpoch() || strtotime($policy->issued_at) > $now
-                || ($policy->features->{'comms.messenger.enabled'} ?? null) !== true
+                || (!self::isInbox($permission) && ($policy->features->{'comms.messenger.enabled'} ?? null) !== true)
                 || !in_array($policy->account_billing_state, ['active', 'trial', 'grace_over_quota'], true)
                 || !in_array($slot->state, ['active', 'grace'], true)
                 || (isset($slot->effective_from) && strtotime($slot->effective_from) > $now)) {
@@ -183,8 +187,9 @@ final readonly class MessengerAdmission
     {
         $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) $budget->statementTimeoutMs()], false);
         $access = new WorkspaceAccess($db, $actor);
-        if (!$access->companyScope(self::READ) || !$this->hasUnrestrictedGrant($db, $actor, self::READ)
-            || ($permission !== self::READ && !$access->companyScope($permission))) {
+        $inbox = self::isInbox($permission);
+        if (!$inbox && (!$access->companyScope(self::READ) || !$this->hasUnrestrictedGrant($db, $actor, self::READ)
+            || ($permission !== self::READ && !$access->companyScope($permission)))) {
             throw new ContextDenied();
         }
         $row = $db->selectOne(<<<'SQL'
@@ -212,7 +217,8 @@ final readonly class MessengerAdmission
                AND EXISTS (
                    SELECT FROM access.role_permissions g
                     WHERE g.account_id = s.account_id AND g.role_id = r.id AND g.permission_key = ?
-                      AND g.effect = 'allow' AND g.data_scope = 'company'
+                      AND g.effect = 'allow'
+                      AND (g.data_scope = 'company' OR (?::boolean AND g.data_scope = 'coassignee'))
                       AND (g.company_id IS NULL OR g.company_id = s.company_id)
                       AND g.abac_caveat IS NULL AND g.allowed_stage_ids IS NULL
                       AND COALESCE(g.condition_json, '{}') = '{}' AND COALESCE(g.stage_scope_json, '{}') = '{}'
@@ -222,7 +228,7 @@ final readonly class MessengerAdmission
             SQL, [
                 $actor->accountId(), $actor->companyId(), $actor->actorId(), $actor->sessionKey(), $actor->roleId(),
                 $actor->roleRevision(), $actor->sessionEpoch(), $actor->accessEpoch(), $actor->orgEpoch(),
-                $actor->policyEpoch(), $permission,
+                $actor->policyEpoch(), $permission, $inbox,
             ], false);
         if ($row === null || !preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $row->active_role_slug)) {
             throw new ContextDenied();
@@ -269,6 +275,14 @@ final readonly class MessengerAdmission
         $subject = $discussion.'/(?:task|deal|tenant_company)/'.$uuid;
         $channel = $comms.'/channels/'.$uuid;
 
+        $inbox = '/api/v1/notifications';
+        if ($method === 'GET' && ($path === $inbox || preg_match('#\A'.$inbox.'/'.$uuid.'/open\z#D', $path))) {
+            return self::INBOX_VIEW;
+        }
+        if ($method === 'POST' && ($path === $inbox.'/read-all' || preg_match('#\A'.$inbox.'/'.$uuid.'/read\z#D', $path))) {
+            return self::INBOX_MANAGE;
+        }
+
         if ($method === 'POST' && in_array($path, [
             '/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve', '/broadcasting/user-auth', '/broadcasting/auth',
         ], true)) {
@@ -311,6 +325,11 @@ final readonly class MessengerAdmission
         }
 
         return null;
+    }
+
+    private static function isInbox(string $permission): bool
+    {
+        return in_array($permission, [self::INBOX_VIEW, self::INBOX_MANAGE], true);
     }
 
     private static function isResolve(string $path): bool

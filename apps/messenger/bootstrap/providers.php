@@ -10,6 +10,7 @@ use Chatom\Spaces\Contracts\TenantContext;
 use Chatom\VoiceMessage\VoiceMessageServiceProvider;
 use Chatom\Webhooks\WebhooksServiceProvider;
 use FlexChassis\Kernel\Database\TenantSqlTransaction;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Wire\Server\AuthzSnapshot;
 use FlexChassis\Wire\Server\PolicyEpochDriftException;
@@ -17,7 +18,7 @@ use FlexChassis\Wire\Server\WireCall;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Messenger\MessengerFeaturesServiceProvider;
 use FlexCrm\Messenger\MessengerTenantBoundaryServiceProvider;
-use FlexChassis\Wire\Server\{PgAccessEpochFence, WireActiveSession};
+use FlexChassis\Wire\Server\WireActiveSession;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\EntityDiscussionsServiceProvider;
@@ -55,9 +56,9 @@ app()->booted(static function (Application $app): void {
 });
 
 app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => new class(
-    $app->make('db')->connection('pgsql'), $app->make(PgAccessEpochFence::class),
+    $app->make('db')->connection('pgsql'),
 ) implements NotificationWireAdmission {
-    public function __construct(private readonly ConnectionInterface $db, private readonly PgAccessEpochFence $fence) {}
+    public function __construct(private readonly ConnectionInterface $db) {}
 
     public function authorize(WireCall $call, ScopeContext $scope): AuthzSnapshot
     {
@@ -75,8 +76,26 @@ app()->bindIf(NotificationWireAdmission::class, static fn (Application $app) => 
     public function assertCurrent(ConnectionInterface $transaction, WireCall $call, AuthzSnapshot $snapshot): void
     {
         $input = $call->payload();
-        $session = WireActiveSession::from($input->session_key ?? null, $input->channel ?? null, deniedErrorCode: 'audit_session_denied');
-        $this->fence->assertCurrent($transaction, $call->context, $session, $snapshot);
+        $session = WireActiveSession::from($input->session_key ?? null, $input->channel ?? null, deniedErrorCode: 'notification_session_denied');
+        if (!is_string($input->assignment_id ?? null) || !UuidV7::isValid($input->assignment_id)
+            || !is_int($input->session_epoch ?? null) || $input->session_epoch < 1) {
+            throw new WireError('notification_session_denied', 403, 'A current producer session is required.');
+        }
+
+        $pdo = $transaction->getRawPdo();
+        $identity = $call->context;
+        if ($transaction !== $this->db || $transaction->transactionLevel() !== 1 || !$pdo instanceof PDO
+            || !$pdo->inTransaction() || $identity->roleRevision < 1 || $identity->roleRevision !== $snapshot->activeRoleVersion) {
+            throw new PolicyEpochDriftException();
+        }
+        $query = $pdo->prepare('SELECT access.verify_notification_dispatch_v1(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        if (!$query || !$query->execute([
+            $identity->accountId, $identity->scopeId, $identity->actorId, $identity->activeRoleId,
+            $session->key, $session->channel, $input->assignment_id, $identity->roleRevision,
+            $input->session_epoch, $snapshot->accessEpoch, $snapshot->orgEpoch, $snapshot->policyEpoch,
+        ]) || $query->fetchColumn() !== true) {
+            throw new PolicyEpochDriftException();
+        }
     }
 });
 

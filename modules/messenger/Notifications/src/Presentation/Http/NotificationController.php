@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Presentation\Http;
 
 use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexCrm\Modules\Notifications\Application\Actions\UpdateNotificationPreferenceAction;
+use FlexCrm\Messenger\MessengerAdmissionProof;
+use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Notifications\Application\Actions\{ReadActionInboxAction, UpdateNotificationPreferenceAction};
+use FlexCrm\Modules\Notifications\Application\Dtos\ReadActionInboxInput;
 use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -18,39 +22,77 @@ final readonly class NotificationController
         private RealtimePrincipalResolver $principals,
         private Notifications $notifications,
         private UpdateNotificationPreferenceAction $update,
+        private ReadActionInboxAction $inbox,
+        private Application $app,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $before = $request->query('after_id');
+        $access = $this->inboxAccess($request, 'notifications.inbox.view');
         try {
-            $cursor = $before === null ? null : NotificationInput::uuid($before);
+            $input = new ReadActionInboxInput(
+                $request->query('after_id'), $request->query('unread_only', 'false'),
+                $request->query('source'), $request->query('category'),
+            );
         } catch (InvalidArgumentException) {
             return $this->invalid();
         }
 
-        $unread = filter_var($request->query('unread_only', 'false'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-        if ($unread === null) {
-            return $this->invalid();
-        }
-
-        return $this->json($this->notifications->inbox($this->scope($request), $cursor, $unread));
+        return $this->json($this->inbox->execute($access, $input));
     }
 
-    public function read(Request $request, string $id): JsonResponse
+    public function open(Request $request, string $id): JsonResponse
     {
+        $access = $this->inboxAccess($request, 'notifications.inbox.view');
         try {
             $id = NotificationInput::uuid($id);
         } catch (InvalidArgumentException) {
             return $this->invalid();
         }
+        $item = $this->inbox->open($access, $id);
 
-        return $this->json(['updated' => $this->notifications->markRead($this->scope($request), $id)]);
+        return $item === null ? $this->notFound() : $this->json($item);
+    }
+
+    public function read(Request $request, string $id): JsonResponse
+    {
+        $access = $this->inboxAccess($request, 'notifications.inbox.manage');
+        try {
+            $id = NotificationInput::uuid($id);
+        } catch (InvalidArgumentException) {
+            return $this->invalid();
+        }
+        $count = $this->notifications->markInboxRead($access->scope, $id);
+
+        return $count === null ? $this->notFound() : $this->json(['updated' => $count]);
     }
 
     public function readAll(Request $request): JsonResponse
     {
-        return $this->json(['updated' => $this->notifications->markRead($this->scope($request), null)]);
+        $access = $this->inboxAccess($request, 'notifications.inbox.manage');
+
+        return $this->json(['updated' => $this->notifications->markInboxRead($access->scope, null)]);
+    }
+
+    private function inboxAccess(Request $request, string $permission): MessengerAccess
+    {
+        $access = $request->attributes->get(MessengerAccess::class);
+        abort_unless($access instanceof MessengerAccess, 403);
+        if ($this->app->bound(MessengerAdmissionProof::class)) {
+            abort_unless($this->app->make(MessengerAdmissionProof::class)->access === $access, 403);
+        } else {
+            // Existing realtime and authenticated session admission are independent from SPA proof.
+            abort_unless($this->principals->resolve($request)?->scope === $access->scope, 403);
+        }
+
+        $access->require($permission);
+
+        return $access;
+    }
+
+    private function notFound(): JsonResponse
+    {
+        return $this->json(['code' => 'notification_not_found'], 404);
     }
 
     public function preferences(Request $request): JsonResponse

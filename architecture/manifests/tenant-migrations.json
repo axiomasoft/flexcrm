@@ -2420,6 +2420,26 @@
       "depends_on": [
         "crm:2026_12_18_001023_expand_task_origins"
       ]
+    },
+    {
+      "seq": 121,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001062_verify_notification_dispatch_v1",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001062_verify_notification_dispatch_v1.php",
+      "checksum_sha256": "75450abc5f85c6adb1009c35040a2602ba7bc0351bd28fcfb71eb882e09bc894",
+      "target_schemas": [
+        "access",
+        "org"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001024_expand_result_attempts"
+      ]
     }
   ]
 }

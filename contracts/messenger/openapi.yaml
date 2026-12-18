@@ -1048,9 +1048,35 @@ paths:
   /api/v1/notifications:
     get:
       operationId: listNotifications
+      summary: Read the active company's notification inbox and unread count.
+      parameters:
+      - name: after_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: unread_only
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - name: source
+        in: query
+        schema:
+          type: string
+          pattern: '^[a-z][a-z0-9_.-]{0,62}$'
+      - name: category
+        in: query
+        schema:
+          type: string
+          pattern: '^[a-z][a-z0-9_.-]{0,62}$'
       responses:
         '200':
-          description: OK
+          description: The cursor advances by stored notification IDs, including neutral items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationInboxPage'
         '403':
           description: Denied
           content:
@@ -1075,12 +1101,47 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/notifications/{id}/open:
+    get:
+      operationId: openNotification
+      summary: Recheck the target with its owner before opening a notification.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Current visible reference or a neutral inbox item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationInboxItem'
+        '403':
+          description: Denied
+        '404':
+          description: Notification outside the current recipient scope.
+        '422':
+          description: Invalid notification ID.
+        '503':
+          description: Dependency unavailable.
   /api/v1/notifications/{id}/read:
     post:
       operationId: markNotificationRead
       responses:
         '200':
-          description: OK
+          description: The number of rows newly marked read in the active company.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated:
+                    type: integer
+                    minimum: 0
         '403':
           description: Denied
           content:
@@ -1117,7 +1178,16 @@ paths:
       operationId: markNotificationsRead
       responses:
         '200':
-          description: OK
+          description: The number of rows newly marked read in the active company.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated:
+                    type: integer
+                    minimum: 0
         '403':
           description: Denied
           content:
@@ -1915,6 +1985,105 @@ components:
           type: string
         created_at:
           type: string
+    NotificationInboxPage:
+      type: object
+      required: [items, next_cursor, unread_count, partial]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/NotificationInboxItem'
+        next_cursor:
+          type: string
+          format: uuid
+          nullable: true
+        unread_count:
+          description: The unread count for the active company, source and category before pagination.
+          type: integer
+          minimum: 0
+        partial:
+          description: The owner could not check some targets.
+          type: boolean
+    NotificationInboxItem:
+      oneOf:
+      - $ref: '#/components/schemas/NeutralNotification'
+      - $ref: '#/components/schemas/AvailableNotification'
+      discriminator:
+        propertyName: status
+        mapping:
+          neutral: '#/components/schemas/NeutralNotification'
+          available: '#/components/schemas/AvailableNotification'
+    NeutralNotification:
+      type: object
+      additionalProperties: false
+      required: [status, id, read_at, created_at]
+      properties:
+        status:
+          type: string
+          enum: [neutral]
+        id:
+          type: string
+          format: uuid
+        read_at:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+    AvailableNotification:
+      type: object
+      additionalProperties: false
+      required: [status, id, read_at, created_at, source, category, urgency, is_mandatory_immediate, item_count, ref]
+      properties:
+        status:
+          type: string
+          enum: [available]
+        id:
+          type: string
+          format: uuid
+        read_at:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+        source:
+          type: string
+          enum: [tasks]
+        category:
+          type: string
+        urgency:
+          type: string
+          enum: [mandatory_immediate, direct_action, ambient_digest]
+        is_mandatory_immediate:
+          type: boolean
+        item_count:
+          type: integer
+          minimum: 1
+        ref:
+          type: object
+          additionalProperties: false
+          required: [kind, id]
+          properties:
+            kind:
+              type: string
+              enum: [task]
+            id:
+              type: string
+              format: uuid
+        review:
+          description: A single submitted task attempt reference. Resolve current task and attempt state before presenting a review action.
+          type: object
+          additionalProperties: false
+          required: [version, attemptNo]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            attemptNo:
+              type: integer
+              minimum: 1
+              maximum: 2147483647
     Problem:
       type: object
       properties:

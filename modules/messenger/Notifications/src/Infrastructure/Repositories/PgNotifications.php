@@ -7,15 +7,23 @@ namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 use Closure;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\SafeTenantRuntime;
+use FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgMessengerTransaction;
+use FlexCrm\Modules\Notifications\Application\Dtos\ReadActionInboxInput;
 use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
+use stdClass;
 
 final readonly class PgNotifications implements Notifications
 {
-    public function __construct(private DatabaseManager $database, private SafeTenantRuntime $runtime) {}
+    public function __construct(
+        private DatabaseManager $database,
+        private SafeTenantRuntime $runtime,
+        private PgMessengerTransaction $transaction,
+        private ReadActionInboxRepository $inbox,
+    ) {}
 
     public function stage(?string $company, NotificationInput $input, bool $publishRealtime = true): bool
     {
@@ -42,13 +50,16 @@ final readonly class PgNotifications implements Notifications
             if (!$item instanceof NotificationInput) {
                 throw new LogicException('Notification batch items must be normalized inputs.');
             }
+            $body = json_decode($item->payloadJson, false, 512, JSON_THROW_ON_ERROR);
             $payload[] = [
                 'source' => $item->source,
                 'recipient' => $item->recipient,
                 'category' => $item->category,
                 'urgency' => $item->urgency,
-                'key' => $item->coalescingKey,
-                'payload' => json_decode($item->payloadJson, false, 512, JSON_THROW_ON_ERROR),
+                'key' => $item->coalescingKey === null ? null : 'scope:v1:'.hash('sha256', json_encode([
+                    $company, $item->category, $body->source ?? null, $body->task_id ?? null, $item->coalescingKey,
+                ], JSON_THROW_ON_ERROR)),
+                'payload' => $body,
             ];
         }
 
@@ -62,7 +73,11 @@ final readonly class PgNotifications implements Notifications
     public function inbox(ScopeContext $scope, ?string $before, bool $unreadOnly): array
     {
         return $this->run($scope, static function (Connection $db) use ($scope, $before, $unreadOnly): array {
-            $query = $db->table('notifications.ntf_notifications')->useWritePdo()->where('recipient_id', $scope->actorId);
+            $query = $db->table('notifications.ntf_notifications')->useWritePdo()->where([
+                'account_id' => $scope->accountId,
+                'company_id' => $scope->scopeId,
+                'recipient_id' => $scope->actorId,
+            ]);
             if ($unreadOnly) {
                 $query->whereNull('read_at');
             }
@@ -84,16 +99,24 @@ final readonly class PgNotifications implements Notifications
         });
     }
 
+    public function inboxPage(ScopeContext $scope, ReadActionInboxInput $input): array
+    {
+        return $this->run($scope, fn (Connection $db): array => $this->inbox->page($db, $scope, $input));
+    }
+
+    public function inboxEntry(ScopeContext $scope, string $id): ?stdClass
+    {
+        return $this->run($scope, fn (Connection $db): ?stdClass => $this->inbox->entry($db, $scope, $id));
+    }
+
+    public function markInboxRead(ScopeContext $scope, ?string $id): ?int
+    {
+        return $this->run($scope, fn (Connection $db): ?int => $this->inbox->markRead($db, $scope, $id));
+    }
+
     public function markRead(ScopeContext $scope, ?string $id): int
     {
-        return $this->run($scope, static function (Connection $db) use ($scope, $id): int {
-            $query = $db->table('notifications.ntf_notifications')->where('recipient_id', $scope->actorId)->whereNull('read_at');
-            if ($id !== null) {
-                $query->where('id', $id);
-            }
-
-            return $query->update(['read_at' => $db->raw('pg_catalog.clock_timestamp()')]);
-        });
+        return $this->markInboxRead($scope, $id) ?? 0;
     }
 
     public function preferences(ScopeContext $scope): array
@@ -165,6 +188,8 @@ final readonly class PgNotifications implements Notifications
             throw new LogicException('A verified Comms notification transaction is required.');
         }
 
-        return $this->runtime->run($db, $scope, fn () => $work($db));
+        return $worker
+            ? $this->runtime->run($db, $scope, $work)
+            : $this->transaction->run($scope, $work);
     }
 }

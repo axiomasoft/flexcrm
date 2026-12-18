@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Presentation\Wire;
 
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexChassis\Runtime\Wire\MountedWireKeys;
@@ -12,12 +13,14 @@ use FlexChassis\Wire\Server\{WireCall, WireCommandStore, WireKernel};
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
-use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\NotificationWireAdmission;
+use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
+use LogicException;
+use PDO;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -38,7 +41,6 @@ final readonly class NotificationDispatchWireController
         private DatabaseManager $database,
         private NotificationProcessScope $scope,
         private NotificationWireAdmission $admission,
-        private NotificationEventStore $store,
         private DispatchNotificationBatchHandler $dispatch,
         private ?WireProtocol $protocol = null,
     ) {}
@@ -98,6 +100,9 @@ final readonly class NotificationDispatchWireController
             $this->admission,
             $this->admission,
             function (WireCall $call) {
+                if ($call->context->scopeMode !== ScopeMode::Scoped) {
+                    throw new WireError('notification_scope_denied', 403, 'An exact company scope is required.');
+                }
                 if (!in_array($call->context->issuerCell, self::ALLOWED_CALLERS, true)) {
                     throw new WireError('notification_caller_denied', 403, 'Caller cell is not authorized.');
                 }
@@ -109,18 +114,19 @@ final readonly class NotificationDispatchWireController
         $response = $kernel->handle(
             new WireRequest($method, $path, $headers, $body),
             new WireOperation(self::OPERATION, 'POST', $path),
-            function (WireCall $call): WireResult {
+            function (WireCall $call, Connection $db): WireResult {
                 $items = $call->payload()->items ?? null;
-                if (!is_array($items) || count($items) > 50) {
+                if (!is_array($items) || $items === [] || count($items) > 50) {
                     throw new WireError('invalid_notification_batch', 422, 'Invalid notification batch.');
                 }
 
+                $pdo = $db->getRawPdo();
+                if ($db !== $this->database->connection('pgsql') || $db->transactionLevel() !== 1
+                    || !$pdo instanceof PDO || !$pdo->inTransaction()) {
+                    throw new LogicException('Notification staging requires the Wire command transaction.');
+                }
                 try {
-                    $workerScope = $this->scope->worker();
-                    $accepted = 0;
-                    $this->store->batch($workerScope, function () use ($call, $items, &$accepted): void {
-                        $accepted = $this->dispatch->handle($call->context->scopeId, $items);
-                    });
+                    $accepted = $this->dispatch->handle($call->context->scopeId, $items);
                 } catch (InvalidArgumentException) {
                     throw new WireError('invalid_notification_batch', 422, 'Invalid notification batch.');
                 }

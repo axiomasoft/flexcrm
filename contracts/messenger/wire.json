@@ -28,7 +28,106 @@
       "method": "POST",
       "path": "/internal/v1/notifications/dispatch-batch",
       "direction": "inbound",
-      "owner_cell": "messenger"
+      "owner_cell": "messenger",
+      "request": {
+        "type": "object",
+        "description": "Use the signed operation ID as the idempotency key and keep it stable on retry.",
+        "properties": {
+          "session_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "web_session",
+              "oauth_token",
+              "ws_reverb",
+              "mcp_session",
+              "queue_job"
+            ]
+          },
+          "session_epoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_event_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "recipient_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "category": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,62}$"
+                },
+                "urgency": {
+                  "type": "string",
+                  "enum": [
+                    "mandatory_immediate",
+                    "direct_action",
+                    "ambient_digest"
+                  ]
+                },
+                "is_mandatory_immediate": {
+                  "type": "boolean"
+                },
+                "coalescing_key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 160
+                },
+                "payload": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "source_event_id",
+                "recipient_id",
+                "category"
+              ]
+            }
+          }
+        },
+        "required": [
+          "session_key",
+          "channel",
+          "session_epoch",
+          "assignment_id",
+          "items"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50
+            }
+          },
+          "required": [
+            "accepted"
+          ]
+        }
+      }
     },
     {
       "name": "messenger.erasure.purge_subject",

@@ -1,22 +1,65 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { FxPopover, FxTooltip, FxEmpty } from '~/components/ui/controls'
+import { computed, inject, ref, watch, type Component } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { FxTooltip } from '~/components/ui/controls'
 import NavHorizontalBar from '~/components/navigation/NavHorizontalBar.vue'
 import FxCounterBadge from '~/components/ui/FxCounterBadge.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import FxThemeSwitch from '~/components/ui/FxThemeSwitch.vue'
+import { useSessionStore } from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
 import ShellUserMenu from './ShellUserMenu.vue'
 
 defineProps<{ ready: boolean }>()
 const router = useRouter()
+const route = useRoute()
+const session = useSessionStore()
 const shell = useShellStore()
+const NotificationCenter = inject<Component<{ show: boolean }>>('flexcrm:notification-center')
+const notificationShown = computed(() => route.query.notifications === '1')
+const mountedCenter = ref(false)
+const scope = computed(() => JSON.stringify(session.queryScope))
+const scopedUnread = ref<number>()
 
-const unreadNotifications = computed(
-  () => shell.bootstrap?.topbar_actions.notifications_unread ?? 0,
-)
+function updateUnread(count: number, origin: string) {
+  if (origin === scope.value) scopedUnread.value = count
+}
+let bell: HTMLElement | undefined
+
+watch(notificationShown, (shown) => {
+  if (shown) mountedCenter.value = true
+}, { immediate: true })
+watch(() => session.queryScope, () => {
+  scopedUnread.value = undefined
+  bell = undefined
+}, { flush: 'sync' })
+
+function showNotifications(event: MouseEvent) {
+  bell = event.currentTarget as HTMLElement
+  void router.push({ query: { ...route.query, notifications: '1' }, hash: route.hash })
+}
+
+function hideNotifications() {
+  const query = { ...route.query }
+  delete query.notifications
+  void router.replace({ query, hash: route.hash })
+}
+
+function restoreBell() {
+  if (!notificationShown.value) {
+    const trigger = bell?.isConnected ? bell : document.querySelector<HTMLElement>('[data-notification-bell]')
+    trigger?.focus()
+  }
+}
+
+const unreadNotifications = computed(() => {
+  if (scopedUnread.value !== undefined) return scopedUnread.value
+  const bootstrap = shell.bootstrap
+  return bootstrap && bootstrap.tenant.account_id === session.activeAccountId &&
+    bootstrap.context.company_id === session.activeCompanyId && bootstrap.context.active_role_id === session.activeRoleId
+    ? bootstrap.topbar_actions.notifications_unread : 0
+})
 const searchEnabled = computed(
   () => shell.bootstrap?.topbar_actions.global_search_enabled !== false,
 )
@@ -64,26 +107,14 @@ async function handleTopNav(route: string): Promise<void> {
         Глобальный поиск (Ctrl/Cmd + K)
       </FxTooltip>
 
-      <FxPopover v-if="ready" trigger="click" placement="bottom-end" :show-arrow="false">
-        <template #trigger>
-          <FxButton text class="fx-header__icon-btn" aria-label="Уведомления">
-            <FxIcon name="bell" :size="18" />
-            <FxCounterBadge
-              v-if="unreadNotifications > 0"
-              :count="unreadNotifications"
-              tone="alert"
-              class="fx-header__bell-badge"
-            />
-          </FxButton>
-        </template>
-        <div class="fx-header__inbox">
-          <div class="fx-header__inbox-title">Входящие уведомления</div>
-          <FxEmpty v-if="!unreadNotifications" description="Новых уведомлений нет" />
-          <FxButton v-else text type="primary" @click="router.push('/my-day/inbox')"
-            >Открыть входящие · {{ unreadNotifications }}</FxButton
-          >
-        </div>
-      </FxPopover>
+      <FxButton v-if="ready" text class="fx-header__icon-btn" aria-label="Уведомления"
+        data-notification-bell aria-haspopup="dialog" :aria-expanded="notificationShown" @click="showNotifications">
+        <FxIcon name="bell" :size="18" />
+        <FxCounterBadge v-if="unreadNotifications > 0" :count="unreadNotifications" tone="alert" class="fx-header__bell-badge" />
+      </FxButton>
+
+      <NotificationCenter v-if="ready && mountedCenter && NotificationCenter" :key="scope"
+        :show="notificationShown" @close="hideNotifications" @unread="updateUnread" @after-leave="restoreBell" />
 
       <FxThemeSwitch />
 
@@ -217,19 +248,5 @@ async function handleTopNav(route: string): Promise<void> {
     transform: scale(0.86);
   }
 
-  &__inbox {
-    width: 280px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  &__inbox-title {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--color-text);
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--color-border);
-  }
 }
 </style>
