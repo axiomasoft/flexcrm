@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Кандидат ec44f943966b8798f87c8468d3b48e32a2f6fbea, дерево чистое. Exact Central 1/236 pass, CRM 2/171 с одним отказом nested field (authorization_denied до field enforcer), employee denial pass. Rollback создал и сохранил degraded uncertain wire_unavailable, после отключения расширения list GET 403 до replay/refusal/retry. Браузер 3a73d953 fixture-backed полностью прошёл, DB ready и повтор совпали, но Messenger relay SQLSTATE 42501. Продуктовый initial Files directory bootstrap отсутствует. Все стенды закрыты, evidence F2.2/browser/{recipe,ec44f943-rollback,3a73d953-candidate}. Архитектор определяет минимальный scope исправлений.",
+    "note": "Кандидат ec44f943966b8798f87c8468d3b48e32a2f6fbea, Central 1/236 pass, CRM 2/171 один отказ nested field. Браузер 3a73d953 fixture-backed прошёл пользовательский сценарий, DB crosscheck true, relay SQLSTATE 42501. Rollback list GET 403. Evidence F2.2/browser/{recipe,ec44f943-rollback,3a73d953-candidate}. Архитектор утвердил bootstrap/ledger scope 9ba0aad2+c0d218c8+c0888cc0. Новый worker реализует production bootstrap/relay в f22-exact; независимо f22-fixture-correction на ec44f943 диагностирует CRM negative/rollback fixture, без изменения продуктовых прав.",
     "review_group": [
       "F2.2"
     ]
