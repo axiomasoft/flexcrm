@@ -515,12 +515,12 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.3",
-    "note": "Интеграция четырёх групп: 50 путей, кандидат 8e9ab78230a9fef72d91a61222831d734ca934d3; миграция command-specific RLS 7fffa0762069ad874e06efe0f8e97b95227ff241. В составе фазового кандидата b7f7de51b07f2ce0be04423b56fcd927d19f916f чистый PG19 template 127 migrations READY, catalog compile, manifest files/crm/messenger и frontend architecture/typecheck/build exit 0. Принятие ожидает живых проверок; integration modules обнаружили два отказа (state ctid fixture, guard projection builds), зафиксированы в phase-acceptance/phase-03-b7f7de51/run/office-integration. Полная выборка выполняется."
+    "note": "Интеграция четырёх групп, код сохранён в crm-func/phase03-candidate; итог b7f7de51b07f2ce0be04423b56fcd927d19f916f прошёл PG19 clean template (127 migrations), каталоги и frontend. Полный phase feature-apps завершён, 6/6 групп discovery, 824 tests, 13 новых/регрессировавших отказов совместно с F3.4, 117 ранее известных; отчёты phase-acceptance/phase-03-b7f7de51/{summary.json,comparison.json}. 2 integration refusals адресно исправлены 094b09808f766b034db77143833f5a9e6d574f0a, не подтверждены повторным live. Не принято: требуются адресные исправления и обязательная browser acceptance. Результаты и cleanup сохранены."
   },
   "F3.4": {
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.4",
-    "note": "Интеграция всех владельцев, 82 scoped paths, b7f7de51b07f2ce0be04423b56fcd927d19f916f, CRM Files/Messenger and UI product assembled, каталог c91884292802faa536b4563428b34f841bd343b12e278d81d5b1cd504c5311bc, PG19 127 migration READY, manifests and frontend build passed. Full phase feature-apps запущен phase-acceptance/phase-03-b7f7de51; фактическая приёмка и браузерные сценарии ожидают результатов. Исполнители свои worktree и копии удалили, сохранены owner patches."
+    "note": "Весь интегрированный кандидат b7f7de51b07f2ce0be04423b56fcd927d19f916f сохранён в crm-func/phase03-candidate, 82 scoped paths, чистый PG19 127 migrations READY, manifest CRM/Files/Messenger, frontend build/typecheck/architecture passed. Полный phase feature-apps 824 tests, 6/6 групп, 13 новых/регрессировавших отказов совместно с F3.3; результаты phase-acceptance/phase-03-b7f7de51/{summary.json,comparison.json}. CRM Tasks и Messenger targeted classes в общем прогоне выполнены. Не принято: адресные исправления отказов и обязательное browser acceptance; исходный layout и контрольные суммы owner patches сохранены, owned stands and worktrees cleaned."
   }
 }
