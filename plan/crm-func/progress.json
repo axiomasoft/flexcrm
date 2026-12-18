@@ -459,5 +459,11 @@
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.2",
     "note": "Кандидат df462895c3f898662e15f46260f724634c1db03c на bdc484f6, 10 согласованных CREATE. plan-check, diff, PHP lint 8 файлов, node, check-sources, depcruise прошли. PHPUnit discovery 3, DTO тест 1/10 прошёл. vue-tsc с Vaulter cd940055 и cellTransport из e47e7cae прошёл. Два live теста и E2E ждут интеграции F3.1/F3.6 и общих регистраций. Артефакты phase01-next.QdZDULzB/f32-early-checks."
+  },
+  "F2.4": {
+    "state": "active",
+    "base": "d504b162e3780d161e8c5f48d0ddedf9aa038a14",
+    "branch": "crm-func/F2.4",
+    "note": "Ранняя реализация восьми CREATE на 04eab440, отдельный f24-early. Остальные пути после F2.3."
   }
 }
