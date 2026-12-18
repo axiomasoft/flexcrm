@@ -5998,6 +5998,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/files/Collab/src/Infrastructure/EditorPro/Repositories/EditorDocumentSession.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "plan/crm-func/specs/packages/AUDIT.md"
       }
     ],
