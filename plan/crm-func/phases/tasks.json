@@ -3988,6 +3988,10 @@
       {
         "mode": "EDIT",
         "path": "architecture/manifests/crm.json"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/files/database/migrations/2026_12_18_001100_fence_initial_directory_projection.php"
       }
     ],
     "repo": "flexcrm",
