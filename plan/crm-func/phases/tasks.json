@@ -4752,6 +4752,14 @@
       {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Application/StorageGauge/Actions/ResolveStorageLimitAction.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Application/Dtos/RecentNodesInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Application/Dtos/RecordNodeViewInput.php"
       }
     ],
     "repo": "flexcrm",
