@@ -4668,6 +4668,42 @@
       {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/WorkspacePageCursor.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDrivePrincipal.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/Tenancy/FilesDriveAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/DocumentVault/WorkspaceDriveIsolationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/DocumentVault/ProjectDriveScopeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Persistence/Queries/AccessibleNodes.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php"
       }
     ],
     "repo": "flexcrm",
@@ -5678,6 +5714,50 @@
       {
         "mode": "CREATE",
         "path": "apps/messenger/tests/Feature/Notifications/ChannelModeDispatchTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Application/Services/DigestFlushWorker.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Contracts/DigestMailer.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Unit/NotificationWorkerAndDigestS05Test.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/tests/Unit/NotificationDispatchTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/database/migrations/2026_12_18_001063_expand_messenger_preferences_admission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Notifications/src/Infrastructure/NotificationProcessScope.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmissionProof.php"
       }
     ],
     "repo": "flexcrm",
