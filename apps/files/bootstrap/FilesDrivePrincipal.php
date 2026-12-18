@@ -113,6 +113,7 @@ final readonly class FilesDrivePrincipal implements Authenticatable, Authorizabl
     public function mayProjectCreate(): bool
     {
         return $this->mayAdvertiseCreate()
+            || (FilesDriveAdmission::isUpload($this->method, $this->path) && $this->can(self::WRITE))
             || ($this->canCreateProjection && FilesDriveAdmission::isCreateProjection($this->method, $this->path)
                 && $this->can($this->capability));
     }

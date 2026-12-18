@@ -73,10 +73,10 @@ final class ReadNodeInspectorTest extends WorkspaceDriveCase
             self::assertSame(['inherited'], array_column($details['sections']['access'], 'kind'));
             self::assertArrayHasKey('items', $details['sections']['activity']);
             self::assertContains('move', $details['capabilities']);
-            $ordinary = $this->json($this->surface('/api/vaulter/v1/nodes/'.$source))['data'];
+            $ordinary = $this->nodeJson($this->surface('/api/vaulter/v1/nodes/'.$source))['data'];
             self::assertSame($details['node']['etag'], $ordinary['etag']);
             $targetInspector = $this->json($this->surface('/api/v1/files/nodes/'.$target.'/inspector'))['node'];
-            $ordinaryTarget = $this->json($this->surface('/api/vaulter/v1/nodes/'.$target))['data'];
+            $ordinaryTarget = $this->nodeJson($this->surface('/api/vaulter/v1/nodes/'.$target))['data'];
             self::assertSame($targetInspector['etag'], $ordinaryTarget['etag']);
             $abilitiesPath = '/api/vaulter/v1/nodes/'.$source.'/abilities';
             $abilities = $this->json($this->surface($abilitiesPath));
@@ -98,7 +98,7 @@ final class ReadNodeInspectorTest extends WorkspaceDriveCase
             $base = $this->json($this->surface($path.'/inspector', role: $this->secondRole));
             self::assertContains('properties', $base['capabilities']);
             self::assertContains('access', $base['capabilities']);
-            $ordinaryReader = $this->json($this->surface('/api/vaulter/v1/nodes/'.$source, role: $this->secondRole))['data'];
+            $ordinaryReader = $this->nodeJson($this->surface('/api/vaulter/v1/nodes/'.$source, role: $this->secondRole))['data'];
             self::assertSame($base['node']['etag'], $ordinaryReader['etag']);
             foreach (['activity', 'revisions', 'move', 'copy', 'trash', 'revision_add', 'grant_add'] as $hidden) {
                 self::assertNotContains($hidden, $base['capabilities']);
@@ -196,6 +196,18 @@ final class ReadNodeInspectorTest extends WorkspaceDriveCase
         $etag = fn (string $node) => $this->json($this->surface('/api/v1/files/nodes/'.$node.'/inspector'))['node']['etag'];
 
         return ['targetId' => $target, 'sourceEtag' => $etag($source), 'targetEtag' => $etag($target)];
+    }
+
+    private function nodeJson(Response $response): array
+    {
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        foreach (['private', 'no-cache', 'no-transform'] as $directive) {
+            self::assertTrue($response->headers->hasCacheControlDirective($directive));
+        }
+        $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($body['data']['etag'], $response->headers->get('X-Vaulter-ETag'));
+
+        return $body;
     }
 
     private function json(Response $response): array
