@@ -425,7 +425,10 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Files frozen 99c6aad6, 5/209; Feed frozen 576d62b3, 4/356 на PG19. CRM developer 3/1066, дополнительно архив с 721 утверждением, signed project.drive.read contract. Astra согласовал существующий scheduler и реестр canonical project panel. Messenger lane ожидает координации. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/."
+    "note": "Files frozen 99c6aad6, 5/209; Feed frozen 576d62b3, 4/356 на PG19. CRM developer 3/1066, дополнительно архив с 721 утверждением, signed project.drive.read contract. Astra согласовал существующий scheduler и реестр canonical project panel. Messenger lane ожидает координации. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.2/.",
+    "review_group": [
+      "F2.2"
+    ]
   },
   "F3.6": {
     "state": "active",
