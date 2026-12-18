@@ -461,7 +461,10 @@
     "state": "active",
     "base": "d504b162e3780d161e8c5f48d0ddedf9aa038a14",
     "branch": "crm-func/F2.3",
-    "note": "Независимый кандидат 04eab440fc6c016c3e87c62ee04c42b2a1655c91 на 24dea67a, 15 согласованных путей. Изолированный PG19 DDL smoke, PHP DTO и Node UI action replay, plan/lint/e2e syntax прошли. Патч SHA256 87e83e24976094dce239238bc16d8e6d5a3be0bc79cd016fcc6c9ec85163d5ee; артефакты F2.3/{plan,lint,boundary,pg,ui,e2e-check}.log. Итоговое подключение и live проверки после F2.2/F2.5."
+    "note": "Независимый кандидат 04eab440fc6c016c3e87c62ee04c42b2a1655c91 на 24dea67a, 15 согласованных путей. Изолированный PG19 DDL smoke, PHP DTO и Node UI action replay, plan/lint/e2e syntax прошли. Патч SHA256 87e83e24976094dce239238bc16d8e6d5a3be0bc79cd016fcc6c9ec85163d5ee; артефакты F2.3/{plan,lint,boundary,pg,ui,e2e-check}.log. Итоговое подключение и live проверки после F2.2/F2.5.",
+    "review_group": [
+      "F2.3"
+    ]
   },
   "F3.2": {
     "state": "active",
