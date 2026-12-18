@@ -476,6 +476,6 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.4",
-    "note": "Ранняя реализация девяти CREATE Files на df462895, f34-early. Интеграционные вопросы: REST/signed Wire используют существующий доверенный FilesDrivePrincipal и FilesAclBindings. Нужна архитектурная сверка admission matrix с F3.2; сохранение fail-closed ACL. Общие регистрации и lifecycle regression после предшественников."
+    "note": "Кандидат f5ba5bc520a3c1007cff0c06c1f99154e262982b на df462895, 9 разрешённых CREATE, чистый. plan-check, diff, PHP 8.6 lint 7, PHPStan level 8, schema validation; изолированный PHPUnit 3/40 и PG19 replay/locks/RLS/eligibility прошли. Discovery 7, 4 HTTP после shared registration и guard. Artifacts f34-early-checks/{candidate.sha,source.sha256,junit.xml,pg.log,integration.md}. Интеграционные пути уточнены c0d218c8."
   }
 }
