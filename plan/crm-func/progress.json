@@ -438,5 +438,11 @@
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.1",
     "note": "Astra согласовал раннюю разработку на проверенном патче Files F2.2 99c6aad6 и pin Vaulter. Живой CRM producer и четыре подтверждённые версии Access обязательны для TUS/Hub; приёмка и слияние после F2.2 и общих предшественников. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F3.1/."
+  },
+  "F2.5": {
+    "state": "active",
+    "base": "c93f9896f175ceb3cca1244012aac881073254d2",
+    "branch": "crm-func/F2.5",
+    "note": "Astra согласовал раннюю разработку 19 непересекающихся путей на принятой F2.1 ccc3474a. Общие сервисы и ordinary wiring ждут замороженный Messenger F2.2, интеграция после F2.2. Отдельные project action grants и scope будут согласованы до включения. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.5/."
   }
 }
