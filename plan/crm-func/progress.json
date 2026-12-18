@@ -471,5 +471,11 @@
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.3",
     "note": "Ранняя реализация восьми CREATE на df462895, f33-early; интеграция после F3.1/F3.2."
+  },
+  "F3.4": {
+    "state": "active",
+    "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
+    "branch": "crm-func/F3.4",
+    "note": "Ранняя реализация девяти CREATE Files на df462895, f34-early; общие регистрации и lifecycle regression после интеграционных предшественников."
   }
 }
