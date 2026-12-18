@@ -5926,6 +5926,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/files/Spreadsheets/src/Infrastructure/Vaulter/FilesSheetScope.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/files/Spreadsheets/tests/Integration/SheetProjectionPublicationIntegrationTest.php"
       },
       {
