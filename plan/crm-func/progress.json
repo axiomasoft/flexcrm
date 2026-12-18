@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Кандидат 7d2918b5: UI и Redis исправления прошли браузерные шаги, frontend architecture/typecheck/generation/build зелёные. Реальный POST проекта отклонён field_write_forbidden. Причина отсутствия явной полевой политики в штатной роли подтверждена; архитектору передан вопрос о корректной настройке минимальных прав без ослабления default deny. Evidence F2.2/browser/7d2918b5-candidate/browser/f2-2-create-failed.json. Стенд закрыт.",
+    "note": "Кандидат e47e7cae: точечное исправление initial owner preset после 7d2918b5. Central PG19 Provisioning 1/236 passed; live browser прошёл реальное создание и повтор через штатную роль. Дальнейший шаг worker остановился из-за отсутствия отдельного vertical registry AOT cache в рецепте. Рецепт исправлен, адресный CRM тест повторяется после потери Redis при teardown. Артефакты F2.2/browser/e47e7cae-candidate/.",
     "review_group": [
       "F2.2"
     ]
