@@ -5715,6 +5715,46 @@
       {
         "mode": "EDIT",
         "path": "frontend/app/features/drive/driveAdapter.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/private-packages.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/composer.lock"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Spreadsheets/src/Infrastructure/Persistence/Schema/SheetTables.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/Spreadsheets/src/Infrastructure/Vaulter/FilesWorkbookRecoveryContext.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Spreadsheets/src/Infrastructure/Vaulter/SpreadsheetsBindings.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Spreadsheets/tests/Integration/SheetProjectionPublicationIntegrationTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/config/vaulter-sheets.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/files/database/migrations/2026_12_18_001101_expand_sheets_recovery.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/tenant-migrations.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "architecture/manifests/data-ownership.json"
       }
     ],
     "repo": "flexcrm",
