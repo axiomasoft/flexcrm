@@ -34,3 +34,35 @@ F2.2 открывается после F5.8, слияние после F2.1. С�
 Минимум для разработки указан в §6 каждой карточки. Обязательные проверки кандидата выполняются один раз на точном SHA, полный `feature-apps` запускается один раз на итоговой ревизии фазы по [EXECUTION](../../../EXECUTION.md#когда-запускать-проверки-во-всех-фазах) и [S06](../../specs/S06-acceptance.md#feature-apps-card).
 
 [Все фазы](../README.md) · [Проверки](../../specs/S06-acceptance.md)
+
+## Адресное исправление после проверки фазы
+
+### §1. Исходная проверка
+
+Единственный полный прогон `feature-apps` на `9f90ef0deea6360c9a00048909bd888ff815f210` завершился с кодом 1. Во всех шести группах discovery совпал с JUnit, 780 из 780 тестов выполнены без пропусков, 70 577 утверждений. Зарегистрировано 65 ошибок и 76 несоответствий ожиданиям. В Central 2 отказа, в CRM 124, в Files 15. В Central зафиксировано предупреждение, в CRM один тест отмечен как рискованный. Оба шаблона и БД аккаунта подтвердили 120 миграций, центральная БД подтвердила 22.
+
+Относительно `c87ce018` совпадают 113 отказов. В четырёх ранее падавших тестах ответ 503 `snapshot_unavailable` сменился на 403 `invalid_snapshot_signature` у ClassBSeatCustodyRaceTest (два случая), MemberRemovalRevocationTest и OrgRestApiTest. Ещё 16 ранее падавших тестов и все 66 новых прошли. Из ранее проходивших упали 24 теста, из них 20 проверяют обновление системных прав, четыре проверяют контракты.
+
+Квитанции сохранены в `phase-acceptance/phase-02-9f90ef0d` рабочего журнала. SHA-256 файла `artifacts.sha256` равен `5438fb637948b968b03882fd2f71fc31df995a857264e16cd744b3709bc851d3`. В `comparison.json` сопоставлены ячейка, класс, полный тест с набором данных и нормализованный текст отказа. Исправления и адресные квитанции регистрировать отдельно, сохраняя исходный результат и принятые SHA карточек.
+
+### §2. Границы изменений
+
+Использовать существующие пути владельцев [F1.10](../phase-01-foundation/F1.10.md), [F1.13](../phase-01-foundation/F1.13.md) и [F2.2](F2.2.md). Отдельно исправить обновление прав и согласование контрактов.
+
+- EDIT `modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php`
+- EDIT `apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php`
+- EDIT `contracts/api/v1/crm/tasks.openapi.yaml`
+- EDIT `contracts/crm/events.asyncapi.yaml`
+- EDIT `contracts/files/events.asyncapi.yaml`
+- EDIT `apps/crm/tests/Contract/CrmCoreOpenApiContractTest.php`
+- EDIT `apps/files/tests/Contract/OfficeFilesOpenApiContractTest.php`
+
+### §3. Условия исправления
+
+Устранить отказ обновления Department до проверки привязки арендатора. Для опубликованного каталога `4fc403b0d53c981127a6b42dde09b6dd94ed09a489aa0cdd154771b4247114a5` сохранить проверку полного SHA-256 по JCS и соответствия метки эпохи. У каталогов `c87ce018`, `a8b3ef56`, `64d82ebd`, `975bfea4` и `d2c4a149` совпадают определения и назначения `org.*` в пресетах. Переход на итоговый каталог с любой из этих уже обновлённых стадий не добавляет разрешений. Для более ранних согласованных стадий сохранить прежние узкие наборы ключей. Не восстанавливать удалённые разрешения, не менять пользовательские запреты, настройки полей, происхождение ролей и права иных модулей. Неизвестные исходные и целевые каталоги отклонять.
+
+Указать каноническое право `tasks.project.manage` в документации проектов. Согласовать порядок сообщений и каналов AsyncAPI. Сохранить строгий перечень семейств, явно учесть `org.files_directory.initialized.v1` с ключом `files-directory:{assignment_id}` и четыре события `task.result` с ключом `tsk:task:{task_id}`. Сверить отдельную регистрацию `files.projects.fence` для CRM и её схему. Все прежние ограничения и проверки ссылок сохранить.
+
+### §6. Адресные проверки
+
+На точном исправленном SHA по S06 запустить в CRM весь `OrganizationSystemGrantUpgradeTest`. Добавить проверку перехода с прежней завершённой стадии без выдачи прав, повтор без смены эпохи и отказ для неизвестного хеша. В `CrmCoreOpenApiContractTest` проверить `testOpenApiDocumentsConformToTheRestContractProfile` и `testWireInventoryAndEventFamiliesAreNonemptyAndCanonical`. В `OfficeFilesOpenApiContractTest` проверить `testEveryFilesEventHasItsOwnVersionedMessageAndOrderingKey` и `testWireCatalogPreservesAdmissionAndBatchCeilings`. Сохранить discovery, JUnit, команду, SHA, результаты и подтверждение удаления стенда. Адресная квитанция не меняет статус полного прогона и допуска выпуска.
