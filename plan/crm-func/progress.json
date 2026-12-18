@@ -446,7 +446,7 @@
     "state": "active",
     "base": "c93f9896f175ceb3cca1244012aac881073254d2",
     "branch": "crm-func/F2.5",
-    "note": "Кандидат f7d37431, PG19 developer v1/v3 115 миграций READY. ChannelActions 1/111, CRM MessengerAdmission 4/474, MessengerAdmission 2/406, ProjectSpaceScope 5/905, MessengerEntityBinding 2/41 прошли. ProjectWriteAccessTest на provisional F2.2 не дошёл до проверок F2.5 (POST projects 500), отдельный исходный сбой lifecycle вложения сохранён. Итоговый прогон после F2.2. Артефакты F2.5/targeted-pg.8seAnJ0R."
+    "note": "Кандидат 90968b5e53889a95cdbc4c92f80145703e9da126, 52 согласованных пути, checkout чистый. PG19 пять адресных классов: 14 тестов/1956 утверждений, zero skips среди прошедших классов. Дополнена проверка выдачи вложения с history floor. ProjectWriteAccessTest ждёт принятой F2.2, исходный lifecycle finish/lease сбой закреплён за F3.4 архитектором. Стенды закрыты. Артефакты F2.5/integration-dev/defensive-targeted.json и defensive-candidate.sha. Итоговая приёмка после F2.2."
   },
   "F2.3": {
     "state": "active",
