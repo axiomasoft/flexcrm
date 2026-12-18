@@ -53,7 +53,7 @@ final readonly class OutboxTaskEventPublisher implements TaskEventPublisher
             payload: ['company_id' => $company, 'task_id' => $taskId] + $payload,
         );
         $consumers = match ($event) {
-            'tsk.timelog.added' => ['crm', 'comms'],
+            'tsk.timelog.added', 'task.result.submitted', 'task.result.accepted', 'task.result.returned', 'task.result.cancelled' => ['crm', 'comms'],
             self::DUE_REMINDER => ['comms'],
             default => ['comms', 'ai'],
         };

@@ -23,6 +23,8 @@ use FlexCrm\Modules\Provisioning\Infrastructure\Workspace\LocalStaffIdentity;
 use FlexCrm\Modules\Tasks\Application\Workspace\WorkList;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
+use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Events\Dispatcher;
@@ -83,6 +85,19 @@ final readonly class WorkspaceController
                 return new JsonResponse($result, 201, ['Cache-Control' => 'no-store']);
             }
             $result = $this->db->run(fn () => $this->crm($proof, $action, $input));
+            if ($action === 'transition') {
+                $keys = $request->headers->all('Idempotency-Key');
+                abort_if(count($keys) > 1 || ($keys !== [] && !OperationContext::isValidIdempotencyKey($keys[0])), 422);
+                $context = new OperationContext(
+                    accountId: SdkUuidV7::fromString($proof->accountId()), activeCompanyId: SdkUuidV7::fromString($proof->companyId()),
+                    companyMode: 'scoped', visibleCompanyIds: [$proof->companyId()], actorUserId: SdkUuidV7::fromString($proof->actorId()),
+                    activeRoleId: SdkUuidV7::fromString($proof->roleId()), orgScopeLtree: null, licensedAppSlots: [],
+                    policyEpoch: $proof->policyEpoch(), operationId: SdkUuidV7::fromString(\FlexChassis\Kernel\Identifiers\UuidV7::generate()),
+                    idempotencyKey: $keys[0] ?? null, traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
+                    deadlineMonotonicNs: hrtime(true) + 5_000_000_000, channel: 'rest',
+                );
+                app(WorkList::class)->transition($proof, $input['id'], $input['version'], TaskTransition::from($input['action']), $input['reason'] ?? null, $context);
+            }
             // No cell connection or object storage I/O while the CRM transaction is open.
             if ($action === self::TASK) {
                 $this->prepareSpace($proof, $action, $result['id']);
@@ -383,7 +398,7 @@ final readonly class WorkspaceController
                 return ['id' => $work->create($actor, $input)];
             case 'transition':
                 abort_unless(isset($tasks[$input['id']]), 404);
-                $work->transition($actor, $input['id'], $input['version'], TaskTransition::from($input['action']), $input['reason'] ?? null, $rights['task_submit']);
+                $work->assertTransition($actor, TaskTransition::from($input['action']), $rights['task_submit']);
                 break;
             case 'threads':
             case 'thread':

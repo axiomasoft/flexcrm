@@ -20,6 +20,7 @@ use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskFromSourceAction;
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskFromSourceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\ReadTaskSourceInput;
 use FlexCrm\Modules\Tasks\Application\Queries\ReadTaskSourceQuery;
+use FlexCrm\Modules\Tasks\Application\Queries\ListTaskResultAttemptsQuery;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateStageAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskRecurrenceAction;
@@ -109,6 +110,7 @@ final class TasksEndpointCatalog
     public static function registerCore(Router $router, Application $app): void
     {
         $readSpecs = [
+            ['method' => 'GET', 'path' => '{id}/result-attempts', 'handler' => ListTaskResultAttemptsQuery::class, 'input' => GetTaskInput::class, 'operation_id' => 'tasks.task.result_attempts', 'where_uuid' => ['id'], 'from_route' => ['id' => 'id']],
             ['method' => 'GET', 'path' => 'tasks/{id}/source', 'handler' => ReadTaskSourceQuery::class, 'input' => ReadTaskSourceInput::class, 'operation_id' => 'tasks.task.read_source', 'where_uuid' => ['id'], 'from_route' => ['id' => 'id']],
             ['method' => 'GET', 'path' => 'tasks', 'handler' => ListTasksQuery::class, 'input' => ListTasksInput::class, 'operation_id' => 'tasks.task.list', 'envelope_key' => 'data'],
             ['method' => 'GET', 'path' => 'tasks/{id}', 'handler' => GetTaskQuery::class, 'input' => GetTaskInput::class, 'operation_id' => 'tasks.task.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
@@ -126,15 +128,15 @@ final class TasksEndpointCatalog
             ['method' => 'POST', 'path' => 'tasks', 'handler' => CreateTaskController::class, 'input' => CreateTaskInput::class, 'operation_id' => 'tasks.task.create', 'success_status' => 201, 'envelope_key' => 'data'],
             ['method' => 'PATCH', 'path' => 'tasks/{id}', 'handler' => UpdateTaskController::class, 'input' => UpdateTaskInput::class, 'operation_id' => 'tasks.task.update', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => 'tasks/{id}', 'handler' => DeleteTaskController::class, 'input' => DeleteTaskInput::class, 'operation_id' => 'tasks.task.delete', 'success_status' => 204, 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/start', 'handler' => StartTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/pause', 'handler' => PauseTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.pause', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/resume', 'handler' => ResumeTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.resume', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/submit', 'handler' => SubmitTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.submit', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/accept', 'handler' => AcceptTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.accept', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/reject', 'handler' => RejectTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.reject', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/complete', 'handler' => CompleteTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.complete', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/cancel', 'handler' => CancelTaskAction::class, 'input' => TransitionTaskInput::class, 'operation_id' => 'tasks.task.cancel', 'envelope_key' => 'data', 'where_uuid' => ['id']],
-            ['method' => 'POST', 'path' => '{id}/timers/start', 'handler' => StartTaskTimerAction::class, 'input' => StartTaskTimerInput::class, 'operation_id' => 'tasks.timer.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/start', 'handler' => StartTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.start', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/pause', 'handler' => PauseTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.pause', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/resume', 'handler' => ResumeTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.resume', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/submit', 'handler' => SubmitTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.submit', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/accept', 'handler' => AcceptTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.accept', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/reject', 'handler' => RejectTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.reject', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/complete', 'handler' => CompleteTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.complete', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/cancel', 'handler' => CancelTaskAction::class, 'input' => TransitionTaskInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.task.cancel', 'envelope_key' => 'data', 'where_uuid' => ['id']],
+            ['method' => 'POST', 'path' => '{id}/timers/start', 'handler' => StartTaskTimerAction::class, 'input' => StartTaskTimerInput::class, 'operation_id' => 'tasks.timer.start', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/timers/stop', 'handler' => StopTaskTimerAction::class, 'input' => StopTaskTimerInput::class, 'operation_id' => 'tasks.timer.stop', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => 'stages', 'handler' => CreateStageAction::class, 'input' => CreateStageInput::class, 'operation_id' => 'tasks.stage.create', 'success_status' => 201, 'envelope_key' => 'data'],
             ['method' => 'PATCH', 'path' => 'stages/{id}', 'handler' => UpdateStageAction::class, 'input' => UpdateStageInput::class, 'operation_id' => 'tasks.stage.update', 'success_status' => 204, 'where_uuid' => ['id']],
@@ -218,7 +220,19 @@ final class TasksEndpointCatalog
                     throw new DomainProblem(ProblemCategory::Validation, 'protocol.invalid_input', 'Invalid source request.');
                 }
             }
-            if ($source || ($spec['operation_id'] === 'tasks.task.create' && ($request->json()->has('project_id') || $request->json()->has('projectId')))) {
+            $result = in_array($spec['operation_id'], ['tasks.task.submit', 'tasks.task.accept', 'tasks.task.reject', 'tasks.task.cancel', 'tasks.task.result_attempts'], true);
+            if ($result || $spec['input'] === TransitionTaskInput::class) {
+                $keys = $request->headers->all('Idempotency-Key');
+                $fields = array_keys($request->json()->all());
+                $allowed = $result ? ['version', 'rejectReason', 'reject_reason', 'result', 'attemptNo', 'confirmCancelPending'] : ['version'];
+                if (($request->isMethod('POST') && ($request->query->count() !== 0 || array_diff($fields, $allowed)
+                    || (in_array('rejectReason', $fields, true) && in_array('reject_reason', $fields, true))
+                    || count($keys) > 1 || ($keys !== [] && !OperationContext::isValidIdempotencyKey($keys[0]))))
+                    || ($request->isMethod('GET') && $request->getContent() !== '')) {
+                    throw new DomainProblem(ProblemCategory::Validation, 'protocol.invalid_input', 'Invalid task command.');
+                }
+            }
+            if ($result || $source || $spec['input'] === TransitionTaskInput::class || ($spec['operation_id'] === 'tasks.task.create' && ($request->json()->has('project_id') || $request->json()->has('projectId')))) {
                 $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
                 if (!$proof instanceof AccessProof) {
                     throw new DomainProblem(ProblemCategory::Authorization, 'tasks.project_unavailable', 'Missing project authority.');

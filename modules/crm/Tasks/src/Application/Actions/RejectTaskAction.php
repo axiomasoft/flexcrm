@@ -6,8 +6,6 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TransitionTaskInput;
-use FlexCrm\Modules\Tasks\Application\Task\Actions\TransitionTaskAction;
-use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -27,17 +25,11 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'tasks.processes.enabled')]
 final readonly class RejectTaskAction
 {
-    public function __construct(private TransitionTaskAction $action) {}
+    public function __construct(private RecordTaskResultAction $action) {}
 
     #[\NoDiscard]
     public function execute(#[FromRoute] TransitionTaskInput $in, OperationContext $ctx): TasksPayloadOutput
     {
-        if ($in->rejectReason === null || trim($in->rejectReason) === '' || mb_strlen($in->rejectReason) > 2000) {
-            throw TaskRuleViolation::invalidInput('Invalid task input.', 'validation_failed');
-        }
-
-        return new TasksPayloadOutput(
-            $this->action->execute(strtolower($in->id), TaskTransition::Reject, $in->rejectReason, $in->version),
-        );
+        return $this->action->execute($in->resultInput(), TaskTransition::Reject, $ctx);
     }
 }

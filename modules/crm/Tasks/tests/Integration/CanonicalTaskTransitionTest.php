@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use App\Operations\CrmEventSubscriptions;
+use App\Operations\OperationReceiptStore;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Scope\{ScopeContext, TenantBindingExpectation};
+use FlexCrm\Modules\Tasks\Infrastructure\Repositories\RecordTaskResultRepository;
 use App\Operations\TaskCreationEvents;
 use App\Operations\TransitionTaskResource;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
@@ -35,6 +39,28 @@ require_once __DIR__.'/TasksCorePostgresTestCase.php';
 #[Group('pg-integration')]
 final class CanonicalTaskTransitionTest extends TasksCorePostgresTestCase
 {
+    private TenantBindingExpectation $binding;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $marker = $this->runtime->selectOne('SELECT * FROM public.tenant_binding WHERE singleton');
+        self::assertSame('tenant.binding/1', $marker->protocol);
+        self::assertSame('tenant-postgres', $marker->owner_id);
+        self::assertSame('account:'.$marker->account_id, $marker->resource_ref);
+        $this->account = $marker->account_id;
+        $this->incarnation = $marker->incarnation;
+        $this->binding = new TenantBindingExpectation($marker->resource_ref, $marker->incarnation, $marker->recovery_generation);
+    }
+
+    protected function scope(?string $actor = null): ScopeContext
+    {
+        $scope = parent::scope($actor);
+        return new ScopeContext($scope->gucPrefix, $scope->accountId, $scope->incarnation, $scope->scopeId, $scope->scopeMode,
+            $scope->visibleScopeIds, $scope->actorId, $scope->activeRoleId, $scope->searchPath, $scope->extensionGucs,
+            activeRoleSlug: $scope->activeRoleSlug, scopeGucNoun: $scope->scopeGucNoun, binding: $this->binding);
+    }
+
     public function testTypedSdkAndTaskOperationsUseIdenticalTransitionRulesAndCommitEvents(): void
     {
         $owned = $this->seedTask($this->actor, ['requires_acceptance' => true]);
@@ -120,7 +146,7 @@ final class CanonicalTaskTransitionTest extends TasksCorePostgresTestCase
             }
         }
         self::assertSame(2, $this->tenantTx($this->runtime, fn (PostgresConnection $db) => $db->table('tasks.tsk_tasks')->where('id', $task)->value('version')));
-        self::assertSame(1, $this->admin->table('integration.events')->where('event_type', 'core.entity.updated.v1')->where('account_id', $this->account)->count());
+        self::assertSame(1, $this->admin->table('integration.events')->where('event_type', 'core.entity.updated.v1')->where('account_id', $this->account)->where('actor_id', $this->actor)->count());
     }
 
     private function sdk(string $task, TaskStatus $target, int $version, ?string $reason = null): TransitionTaskStatusOutput
@@ -129,7 +155,8 @@ final class CanonicalTaskTransitionTest extends TasksCorePostgresTestCase
         $transitions = new TransitionTaskAction($taskAccess, new TaskStateMachine($scoped, new StateMachineSqlGuard(), $repository), $events);
         $resource = new TransitionTaskResource($scoped, $taskAccess, $transitions, $access, $this->createStub(EpochFenceRevalidator::class), new FieldPolicyEnforcer(new AntiOracleQueryAstGuard()));
         $action = new TransitionTaskStatusAction($resource, $transitions, PgTaskRepository::checklistRepository($scoped->connection(...)),
-            new TaskCreationEvents($scoped, new EntityLifecycleOutboxPublisher($this->runtime), new CrmEventSubscriptions([])));
+            new TaskCreationEvents($scoped, new EntityLifecycleOutboxPublisher($this->runtime), new CrmEventSubscriptions([])),
+            new RecordTaskResultRepository($scoped, new OperationReceiptStore(), new JcsCanonicalizer()));
         $ctx = new OperationContext(SdkUuid::fromString($this->account), SdkUuid::fromString($this->company), 'scoped', [$this->company],
             SdkUuid::fromString($this->actor), SdkUuid::fromString($this->roleId), null, ['plan:base'], 1, SdkUuid::fromString(UuidV7::generate()),
             UuidV7::generate(), '00-'.str_repeat('1', 32).'-'.str_repeat('2', 16).'-00', hrtime(true) + 1_000_000_000, 'in_process');

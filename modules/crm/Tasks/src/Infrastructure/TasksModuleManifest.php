@@ -18,6 +18,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Repositories\ProjectProjectionRepositor
 use FlexCrm\Modules\Tasks\Application\Actions\{ConfigureTaskRecurrenceAction, CreateTaskAction, CreateTaskTemplateAction, DeleteTaskAction, InstantiateTaskTemplateAction, LinkTaskDependencyAction, LogTaskTimeEntryAction, ScheduleWakeupAction, SpawnTasksFromEventAction, TransitionTaskStatusAction, UpdateTaskAction, UpdateTaskChecklistAction};
 use FlexCrm\Modules\Tasks\Application\Queries\{GetMemberKpiQuery, GetTaskCardQuery, GetTaskDependencyGraphQuery, SearchTasksQuery};
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition, RolePresetGrant};
 use FlexCrm\Sdk\Entity\{DiscussionProfile, DriveProfile, EntityTypeContributor, EntityTypeDescriptor, EntityTypeKey, RetentionProfile};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
@@ -54,7 +55,17 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
             $app->bound(ProjectProjectionAction::WRITE_GUARD) ? $app->make(ProjectProjectionAction::WRITE_GUARD) : null,
         ));
     }
-    public function boot(): void { PgTaskRepository::bootModule($this->app); }
+    public function boot(): void
+    {
+        PgTaskRepository::bootModule($this->app);
+        $guard = $this->app->make(\FlexChassis\Runtime\TenantSqlGuard::class);
+        $guard->register('tenant', 'tasks', 'result_attempts', 'company_id');
+        foreach ([TaskTable::TaskWatchers, TaskTable::Dependencies, TaskTable::Timers, TaskTable::TimeLogs] as $physical) {
+            foreach ($physical->names() as $name) {
+                $guard->register('tenant', 'tasks', $name, 'company_id');
+            }
+        }
+    }
     public function moduleSlug(): string { return 'tasks'; }
     public function cellId(): string { return 'crm'; }
     public function composerPackage(): string { return 'flexcrm/mod-tasks'; }
@@ -112,6 +123,11 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
         foreach (['create', 'view', 'edit', 'submit', 'complete', 'accept'] as $action) {
             $metadata['tasks.task.'.$action] = ['legacy_aliases' => ['tsk.task.'.$action]];
         }
+
+        $metadata['tasks.task.view']['fls_fields'] = ['id', 'project_id', 'stage_id', 'sprint_id', 'task_type_id', 'parent_task_id', 'title', 'description', 'assignee_id', 'author_id', 'department_id', 'due_at', 'requires_acceptance', 'custom_data', 'status', 'version', 'rework_count', 'started_at', 'submitted_at', 'completed_at', 'actions', 'resultFormats', 'attemptsSummary', 'attemptsSummary.count', 'activeTimer', 'activeTimer.task_id', 'activeTimer.started_at', 'checklistCount', 'coassigneeCount', 'watcherCount', 'dependencyCount', 'attemptNo', 'reviewState', 'submittedAt', 'decidedAt', 'result', 'result.text', 'result.url', 'reason'];
+        $metadata['tasks.task.submit']['fls_fields'] = ['result', 'result.text', 'result.url'];
+        $metadata['tasks.task.accept']['fls_fields'] = ['reason'];
+        $metadata['tasks.task.edit']['fls_fields'] = ['reason', 'title', 'description', 'assignee_id', 'project_id', 'stage_id', 'sprint_id', 'task_type_id', 'parent_task_id', 'department_id', 'due_at', 'requires_acceptance', 'custom_data'];
 
         return $metadata;
     }

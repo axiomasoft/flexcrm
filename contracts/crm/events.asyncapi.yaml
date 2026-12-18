@@ -163,6 +163,26 @@ channels:
     messages:
       tsk.task.status_changed:
         $ref: '#/components/messages/tsk.task.status_changed'
+  task.result.submitted:
+    address: task.result.submitted
+    messages:
+      task.result.submitted:
+        $ref: '#/components/messages/task.result.submitted'
+  task.result.accepted:
+    address: task.result.accepted
+    messages:
+      task.result.accepted:
+        $ref: '#/components/messages/task.result.accepted'
+  task.result.returned:
+    address: task.result.returned
+    messages:
+      task.result.returned:
+        $ref: '#/components/messages/task.result.returned'
+  task.result.cancelled:
+    address: task.result.cancelled
+    messages:
+      task.result.cancelled:
+        $ref: '#/components/messages/task.result.cancelled'
   tsk.task.submitted_for_review:
     address: tsk.task.submitted_for_review
     messages:
@@ -529,6 +549,30 @@ operations:
       $ref: '#/channels/tsk.task.status_changed'
     messages:
     - $ref: '#/channels/tsk.task.status_changed/messages/tsk.task.status_changed'
+  task.result.submitted:
+    action: send
+    channel:
+      $ref: '#/channels/task.result.submitted'
+    messages:
+    - $ref: '#/channels/task.result.submitted/messages/task.result.submitted'
+  task.result.accepted:
+    action: send
+    channel:
+      $ref: '#/channels/task.result.accepted'
+    messages:
+    - $ref: '#/channels/task.result.accepted/messages/task.result.accepted'
+  task.result.returned:
+    action: send
+    channel:
+      $ref: '#/channels/task.result.returned'
+    messages:
+    - $ref: '#/channels/task.result.returned/messages/task.result.returned'
+  task.result.cancelled:
+    action: send
+    channel:
+      $ref: '#/channels/task.result.cancelled'
+    messages:
+    - $ref: '#/channels/task.result.cancelled/messages/task.result.cancelled'
   tsk.task.submitted_for_review:
     action: send
     channel:
@@ -1744,6 +1788,78 @@ components:
           task_id:
             type: string
             format: uuid
+    task.result.submitted:
+      name: task.result.submitted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      payload:
+        type: object
+        additionalProperties: false
+        required: [company_id, task_id, attempt_no, review_state, version]
+        properties:
+          company_id: {type: string, format: uuid}
+          task_id: {type: string, format: uuid}
+          attempt_no: {type: integer, minimum: 1}
+          review_state: {const: pending}
+          version: {type: integer, minimum: 1}
+    task.result.accepted:
+      name: task.result.accepted
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      payload:
+        type: object
+        additionalProperties: false
+        required: [company_id, task_id, attempt_no, review_state, version]
+        properties:
+          company_id: {type: string, format: uuid}
+          task_id: {type: string, format: uuid}
+          attempt_no: {type: integer, minimum: 1}
+          review_state: {const: accepted}
+          version: {type: integer, minimum: 1}
+    task.result.returned:
+      name: task.result.returned
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      payload:
+        type: object
+        additionalProperties: false
+        required: [company_id, task_id, attempt_no, review_state, version]
+        properties:
+          company_id: {type: string, format: uuid}
+          task_id: {type: string, format: uuid}
+          attempt_no: {type: integer, minimum: 1}
+          review_state: {const: returned}
+          version: {type: integer, minimum: 1}
+    task.result.cancelled:
+      name: task.result.cancelled
+      contentType: application/json
+      x-schema-version: 1
+      x-ordering-key: tsk:task:{task_id}
+      x-consumer-cells:
+      - crm
+      - comms
+      payload:
+        type: object
+        additionalProperties: false
+        required: [company_id, task_id, attempt_no, review_state, version]
+        properties:
+          company_id: {type: string, format: uuid}
+          task_id: {type: string, format: uuid}
+          attempt_no: {type: integer, minimum: 1}
+          review_state: {const: cancelled}
+          version: {type: integer, minimum: 1}
     tsk.task.submitted_for_review:
       name: tsk.task.submitted_for_review
       contentType: application/json

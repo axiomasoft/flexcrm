@@ -9,10 +9,11 @@ use DateTimeZone;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\TransitionTaskAction;
+use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
+use FlexCrm\Modules\Tasks\Infrastructure\Repositories\RecordTaskResultRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusEvents;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusTransitionAdmission;
 use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
-use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -51,6 +52,7 @@ final readonly class TransitionTaskStatusAction
         private TransitionTaskAction $transitions,
         private ChecklistRepository $checklists,
         private TaskStatusEvents $events,
+        private RecordTaskResultRepository $results,
     ) {}
 
     #[\NoDiscard]
@@ -61,11 +63,13 @@ final readonly class TransitionTaskStatusAction
         if ($action === null) {
             throw new DomainProblem(ProblemCategory::Conflict, 'tasks.invalid_transition', 'The requested task transition is unavailable.');
         }
-        if ($in->targetStatus === TaskStatus::Done) {
-            $this->checklists->findByTask($task->companyId, $task->id)->assertAllMandatoryCompleted();
-        }
         try {
-            $version = $this->transitions->applyLocked($task, $action, $grant, $in->reason);
+            $input = new RecordTaskResultInput($task->id, $in->expectedVersion,
+                rejectReason: $action === TaskTransition::Reject ? $in->reason : null,
+                legacyReason: $action === TaskTransition::Reject ? null : $in->reason);
+            $input->validate($action, $ctx->idempotencyKey);
+            $result = $this->transitions->applyWithResultLocked($task, $grant, $input, $action, $ctx, $this->results, $this->checklists);
+            $version = $result['version'];
         } catch (TaskRuleViolation $error) {
             [$category, $code] = match ($error->status) {
                 403 => [ProblemCategory::Authorization, 'tasks.transition_denied'],
@@ -74,7 +78,7 @@ final readonly class TransitionTaskStatusAction
             };
             throw new DomainProblem($category, $code, $error->getMessage(), previous: $error);
         }
-        $this->events->statusChanged($task, $action->target(), $version, $in->reason, $ctx);
+        $this->events->statusChanged($task, $action->target(), $version, isset($result['attemptNo']) ? null : $in->reason, $ctx);
 
         return new TransitionTaskStatusOutput(
             taskId: $task->id, previousStatus: $task->status, currentStatus: $action->target(), newVersion: $version,

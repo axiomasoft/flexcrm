@@ -6,7 +6,6 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TransitionTaskInput;
-use FlexCrm\Modules\Tasks\Application\Task\Actions\TransitionTaskAction;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Attributes\FromRoute;
@@ -23,11 +22,11 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'tasks.processes.enabled')]
 final readonly class PauseTaskAction
 {
-    public function __construct(private TransitionTaskAction $action) {}
+    public function __construct(private RecordTaskResultAction $action) {}
 
     #[\NoDiscard]
     public function execute(#[FromRoute] TransitionTaskInput $in, OperationContext $ctx): TasksPayloadOutput
     {
-        return new TasksPayloadOutput($this->action->execute(strtolower($in->id), TaskTransition::Pause, null, $in->version));
+        return $this->action->execute($in->resultInput(), TaskTransition::Pause, $ctx);
     }
 }

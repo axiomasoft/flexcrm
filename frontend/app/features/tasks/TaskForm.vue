@@ -29,6 +29,10 @@ onScopeDispose(() => controller.abort())
 const awaitingConfirmation = ref(false)
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 const { api, state, project, refresh, busy, run, error, can } = useWorkspace({ view: 'options' })
+watch(() => session.queryScope, () => {
+  controller.abort()
+  emit('close')
+}, { flush: 'sync' })
 defineExpose({ busy })
 const formSchema = v.object({
   title: v.pipe(v.string(), v.maxLength(255)),
@@ -92,7 +96,7 @@ const projectOptions = computed(() =>
 )
 const userOptions = computed(() => users.value?.map((u) => ({ label: u.name, value: u.id })))
 function create() {
-  if (!can('tasks.task.create') || !form.value.title.trim() || !form.value.assignee_id) return
+  if (controller.signal.aborted || !can('tasks.task.create') || !form.value.title.trim() || !form.value.assignee_id) return
   void run(async () => {
     if (props.fromMessage) {
       const call = getApiClient().call
@@ -126,8 +130,10 @@ function create() {
         due_at: form.value.due_at ? new Date(form.value.due_at).toISOString() : null,
       }),
     )
+    controller.signal.throwIfAborted()
     if (JSON.stringify(form.value) === submitted) draft?.clear()
     await refresh('task')
+    controller.signal.throwIfAborted()
     emit('created', task.id)
   })
 }
@@ -200,6 +206,9 @@ function create() {
       <FxCheckbox v-if="can('tasks.task.accept')" v-model:checked="form.requires_acceptance" :disabled="awaitingConfirmation"
         >Проверить результат перед завершением</FxCheckbox
       >
+      <small v-if="form.requires_acceptance && can('tasks.task.accept')">
+        Исполнитель сдаст текст или ссылку. После проверки результат можно принять или вернуть на доработку.
+      </small>
       <FxDraftOptions
         v-if="draft"
         :shared="draft.shared.value"

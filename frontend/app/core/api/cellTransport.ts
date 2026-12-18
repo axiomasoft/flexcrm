@@ -186,8 +186,85 @@ const createdFromSource = v.strictObject({
   origin: v.strictObject({ kind: messageOrigin.kind, space: messageOrigin.space }),
 })
 
+const taskAction = v.picklist(['start', 'pause', 'resume', 'submit', 'accept', 'reject', 'complete', 'cancel'])
+type TaskAction = v.InferOutput<typeof taskAction>
+const taskVersion = { id: messageId, version: epoch }
+const attemptNo = v.pipe(epoch, v.maxValue(2147483647))
+const reviewState = v.picklist(['pending', 'accepted', 'returned', 'cancelled'])
+const nonBlank = (bytes: number) => v.pipe(v.string(), v.regex(/\S/u), v.check((s) =>
+  !s.includes('\0') && new TextEncoder().encode(s).length <= bytes))
+const resultUrl = v.pipe(nonBlank(2048), v.url(), v.check((value) => {
+  if (!value.startsWith('https://') || /[\s\\\p{Cc}]/u.test(value)) return false
+  const url = new URL(value)
+  return !!url.hostname && !url.username && !url.password && url.port !== '0'
+}))
+export function isTaskResultUrl(value: string) {
+  return v.is(resultUrl, value)
+}
+const submittedResult = v.union([
+  v.strictObject({ text: nonBlank(16384) }),
+  v.strictObject({ url: resultUrl }),
+])
+const resultCursor = v.pipe(v.string(), v.nonEmpty(), v.maxLength(2048))
+const historyPage = v.strictObject({
+  items: v.array(v.strictObject({
+    attemptNo, reviewState, version: epoch, submittedAt: v.optional(v.string()),
+    decidedAt: v.optional(v.nullable(v.string())), reason: v.optional(v.nullable(v.string())),
+    result: v.optional(v.union([submittedResult, v.strictObject({})])),
+  })),
+  nextCursor: v.nullable(resultCursor),
+})
+// Read only the fields used by this panel. The remaining task fields depend on the caller's grants.
+const taskDetail = v.object({
+  ...taskVersion,
+  actions: v.optional(v.array(v.union([taskAction, v.picklist(['timer_start', 'timer_stop'])])), []),
+  resultFormats: v.optional(v.array(v.picklist(['text', 'url']))),
+  attemptsSummary: v.optional(v.strictObject({ count: v.optional(natural) })),
+  checklistCount: v.optional(natural), coassigneeCount: v.optional(natural),
+  watcherCount: v.optional(natural), dependencyCount: v.optional(natural),
+  activeTimer: v.optional(v.nullable(v.strictObject({ task_id: messageId, started_at: v.string() }))),
+})
+const targetStatus = {
+  start: 'in_progress', pause: 'waiting', resume: 'in_progress', submit: 'review',
+  accept: 'done', reject: 'in_progress', complete: 'done', cancel: 'cancelled',
+} as const satisfies Record<TaskAction, string>
+const decisionState: Partial<Record<TaskAction, v.InferOutput<typeof reviewState>>> = {
+  submit: 'pending', accept: 'accepted', reject: 'returned', cancel: 'cancelled',
+}
+const transitionReceipt = v.strictObject({ data: v.strictObject({
+  ...taskVersion, status: v.picklist(['in_progress', 'waiting', 'review', 'done', 'cancelled']),
+  attemptNo: v.optional(attemptNo), reviewState: v.optional(reviewState),
+}) })
+const versionOnly = v.strictObject(taskVersion)
+function taskCommand<S extends v.GenericSchema<{ id: string }>>(action: TaskAction, schema: S) {
+  return operation('POST', schema, transitionReceipt, ({ id, ...body }) =>
+    ({ path: `/api/v1/tasks/${id}/${action}`, body }))
+}
+
 // Only registered CRM owner operations can select a browser path or a request shape.
 const operations = {
+  'tasks.task.get': operation('GET', v.strictObject({ id: messageId }), v.strictObject({ data: taskDetail }),
+    ({ id }) => ({ path: `/api/v1/tasks/tasks/${id}` })),
+  'tasks.task.result_attempts': operation('GET', v.strictObject({ id: messageId, cursor: v.optional(resultCursor) }),
+    historyPage, ({ id, cursor }) => ({ path: query(`/api/v1/tasks/${id}/result-attempts`, { cursor }) })),
+  'tasks.task.start': taskCommand('start', versionOnly),
+  'tasks.task.pause': taskCommand('pause', versionOnly),
+  'tasks.task.resume': taskCommand('resume', versionOnly),
+  'tasks.task.complete': taskCommand('complete', versionOnly),
+  'tasks.task.submit': taskCommand('submit', v.strictObject({ ...taskVersion, result: submittedResult })),
+  'tasks.task.accept': taskCommand('accept', v.strictObject({ ...taskVersion, attemptNo: v.optional(attemptNo) })),
+  'tasks.task.reject': taskCommand('reject', v.strictObject({
+    ...taskVersion, attemptNo: v.optional(attemptNo), rejectReason: v.pipe(nonBlank(4096), v.maxLength(2000)),
+  })),
+  'tasks.task.cancel': taskCommand('cancel', v.union([
+    versionOnly, v.strictObject({ ...taskVersion, attemptNo, confirmCancelPending: v.literal(true) }),
+  ])),
+  'tasks.timer.start': operation('POST', v.strictObject({ id: messageId }),
+    v.strictObject({ data: v.strictObject({ id: messageId, task_id: messageId, started_at: v.string() }) }),
+    ({ id }) => ({ path: `/api/v1/tasks/${id}/timers/start`, body: { autoStopPrevious: false } })),
+  'tasks.timer.stop': operation('POST', v.strictObject({ id: messageId }),
+    v.strictObject({ data: v.strictObject({ id: messageId, duration_seconds: natural, stopped_at: v.string() }) }),
+    ({ id }) => ({ path: `/api/v1/tasks/${id}/timers/stop`, body: {} })),
   'tasks.task.create_from_source': operation('POST', taskFromSource, createdFromSource,
     (body) => ({ path: '/api/v1/tasks/tasks/from-source', body })),
   'tasks.task.read_source': operation('GET', v.strictObject({ id: messageId }), taskSource,
@@ -418,6 +495,19 @@ export function createCellCall(request: CellRequest): CellCall {
     if (operation === 'org.departments.transfer_member' && 'departmentId' in result && result.departmentId !== undefined &&
         result.departmentId !== v.parse(operations['org.departments.transfer_member'].input, parsed).targetDepartmentId) {
       throw contextChanged()
+    }
+    if (operation === 'tasks.task.get' &&
+        v.parse(operations['tasks.task.get'].response, result).data.id !== v.parse(operations['tasks.task.get'].input, parsed).id) throw contextChanged()
+    if (operation === 'tasks.timer.start' &&
+        v.parse(operations['tasks.timer.start'].response, result).data.task_id !== v.parse(operations['tasks.timer.start'].input, parsed).id) throw contextChanged()
+    if (route.response === transitionReceipt) {
+      const expected = v.parse(v.object({ ...taskVersion, attemptNo: v.optional(attemptNo) }), parsed)
+      const { data } = v.parse(transitionReceipt, result)
+      const action = v.parse(taskAction, operation.slice('tasks.task.'.length))
+      const attempt = action === 'submit' ? data.attemptNo : expected.attemptNo
+      if (data.id !== expected.id || data.version !== expected.version + 1 || data.status !== targetStatus[action] ||
+          (action === 'submit' && !attempt) || data.attemptNo !== attempt ||
+          data.reviewState !== (attempt ? decisionState[action] : undefined)) throw contextChanged()
     }
     if (operation === 'tasks.task.create_from_source' &&
         v.parse(createdFromSource, result).origin.space !== v.parse(taskFromSource, parsed).source.space) throw contextChanged()

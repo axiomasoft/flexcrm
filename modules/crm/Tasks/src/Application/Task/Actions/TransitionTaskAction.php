@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
+use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
+use FlexCrm\Modules\Tasks\Infrastructure\Repositories\RecordTaskResultRepository;
+use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
@@ -38,17 +42,44 @@ final readonly class TransitionTaskAction
         });
     }
 
-    public function authorize(TaskSnapshot $task, string $actor, TaskTransition $action): PreparedAuthorization
+    public function authorize(TaskSnapshot $task, string $actor, TaskTransition $action, ?string $reason = null): PreparedAuthorization
     {
         TaskRules::assertAssignee($task, $actor, $action);
 
-        return $action->reviewDecision()
+        $grant = $action->reviewDecision()
             ? $this->access->authorizeReview($task, $actor)
             : $this->access->authorize($task, match ($action) {
                 TaskTransition::Submit => 'tsk.task.submit',
                 TaskTransition::Complete => 'tsk.task.complete',
                 default => 'tsk.task.edit',
             });
+        if ($action === TaskTransition::Reject && $reason !== null) {
+            return $this->access->authorize($task, $grant->permission, input: ['reason' => $reason], fields: ['reason'],
+                asAuthor: in_array($grant->permission, ['tasks.task.edit', 'tsk.task.edit'], true));
+        }
+        return $grant;
+    }
+
+    /** Apply a result-aware transition within the admitted transaction and locked task. */
+    public function applyWithResultLocked(
+        TaskSnapshot $task, PreparedAuthorization $grant, RecordTaskResultInput $input,
+        TaskTransition $action, OperationContext $ctx, RecordTaskResultRepository $results, ChecklistRepository $checklists,
+    ): array {
+        if ($input->version !== null && $task->version !== $input->version) {
+            throw TaskRuleViolation::conflict('stale_version', 'The task changed. Refresh and retry.');
+        }
+        if ($action->target() === 'done') {
+            $checklists->findByTask($task->companyId, $task->id)->assertAllMandatoryCompleted();
+        }
+        $attempt = $results->recordLocked($task, $input, $action, $grant, $ctx);
+        $version = $this->applyLocked($task, $action, $grant, $input->rejectReason ?? $input->legacyReason);
+        if ($attempt !== []) {
+            $event = $action === TaskTransition::Submit ? 'submitted' : $attempt['reviewState'];
+            $this->events->publish('task.result.'.$event, $task->id, $version, [
+                'attempt_no' => $attempt['attemptNo'], 'review_state' => $attempt['reviewState'], 'version' => $version,
+            ]);
+        }
+        return ['id' => $task->id, 'status' => $action->target(), 'version' => $version] + $attempt;
     }
 
     public function applyLocked(TaskSnapshot $task, TaskTransition $action, PreparedAuthorization $grant, ?string $reason): int

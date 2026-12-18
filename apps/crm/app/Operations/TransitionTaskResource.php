@@ -87,7 +87,7 @@ final class TransitionTaskResource implements OperationResource, TaskStatusTrans
         // A replay sees the new version. Only a cache miss needs a still-applicable action-specific grant.
         if ($snapshot->version === $input['expectedVersion'] && $action !== null) {
             try {
-                $this->actionGrant = $this->transitions->authorize($snapshot, $scope->actorId, $action);
+                $this->actionGrant = $this->transitions->authorize($snapshot, $scope->actorId, $action, $this->reason);
             } catch (TaskRuleViolation $error) {
                 throw new DomainProblem(ProblemCategory::Authorization, 'tasks.transition_denied', $error->getMessage(), previous: $error);
             }

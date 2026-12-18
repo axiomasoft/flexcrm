@@ -62,6 +62,132 @@ describe('registered cell transport', () => {
     dueAt: '2027-01-02T10:00:00.000Z', projectId: null,
   }
 
+  it('uses the owner task detail and opaque history cursor without inventing hidden fields', async () => {
+    const { api } = client()
+    const detail = { id: taskId, version: 4, actions: ['submit', 'timer_start'], activeTimer: null,
+      attemptsSummary: { count: 2 }, checklistCount: 0 }
+    const page = { items: [{ attemptNo: 1, version: 2, reviewState: 'returned' }], nextCursor: null }
+    fetch.mockResolvedValueOnce(Response.json({ data: { ...detail, title: 'Title' } }))
+      .mockResolvedValueOnce(Response.json(page))
+    await expect(api.call('tasks.task.get', { id: taskId }, sourceScope)).resolves.toEqual({ data: detail })
+    const history = { id: taskId, cursor: 'a+/=' }
+    await expect(api.call('tasks.task.result_attempts', history, sourceScope)).resolves.toEqual(page)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/tasks/tasks/' + taskId, '/api/v1/tasks/' + taskId + '/result-attempts?cursor=a%2B%2F%3D',
+    ])
+  })
+
+  it.each([['text'], ['url'], ['text', 'url'], [], undefined].map((formats) => ({ formats })))(
+    'preserves the submit format projection %j without defaults', async ({ formats }) => {
+      const { api } = client()
+      const data = { id: taskId, version: 2, actions: ['submit'], resultFormats: formats }
+      fetch.mockResolvedValueOnce(Response.json({ data }))
+      const detail = await api.call('tasks.task.get', { id: taskId }, sourceScope)
+      expect(detail.data.resultFormats).toEqual(formats)
+    },
+  )
+
+  it('rejects unknown task result formats', async () => {
+    const { api } = client()
+    const data = { id: taskId, version: 2, actions: ['submit'], resultFormats: ['file'] }
+    fetch.mockResolvedValueOnce(Response.json({ data }))
+    await expect(api.call('tasks.task.get', { id: taskId }, sourceScope)).rejects.toThrow()
+  })
+
+  it.each(['start', 'pause', 'resume', 'complete'] as const)(
+    'replays the original %s version and group row key when the reply is lost', async (action) => {
+      const { api } = client()
+      const receipt = { data: { id: taskId, version: 5,
+        status: action === 'complete' ? 'done' : action === 'pause' ? 'waiting' : 'in_progress' } }
+      const command = { id: taskId, version: 4 }
+      const idempotencyKey = [crypto.randomUUID(), taskId, command.version].join('.')
+      const headers = { ...sourceScope, idempotencyKey }
+      fetch.mockRejectedValueOnce(new TypeError('reply lost')).mockResolvedValueOnce(Response.json(receipt))
+      await expect(api.call(`tasks.task.${action}`, command, headers)).rejects.toThrow()
+      await expect(api.call(`tasks.task.${action}`, command, headers)).resolves.toEqual(receipt)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      for (const [url, init] of fetch.mock.calls) {
+        expect(url).toBe('/api/v1/tasks/' + taskId + '/' + action)
+        expect(init?.method).toBe('POST')
+        expect(JSON.parse(String(init?.body))).toEqual({ version: 4 })
+        expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(idempotencyKey)
+      }
+    },
+  )
+
+  it('discards late history after a role switch', async () => {
+    const { api, session } = client()
+    session.activeCompanyId = sourceScope.companyId
+    session.activeRoleId = sourceScope.activeRoleId
+    const response = Promise.withResolvers<Response>()
+    fetch.mockReturnValueOnce(response.promise)
+    const pending = api.call('tasks.task.result_attempts', { id: taskId }, session.contextHeaders)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    session.invalidateContext()
+    response.resolve(Response.json({ items: [{ attemptNo: 1, version: 1, reviewState: 'pending',
+      result: { text: 'private' } }], nextCursor: null }))
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it.each([{ text: 'Report' }, { url: 'https://example.test/totals' }])(
+    'repeats submission with its unchanged task version, result and key for %j', async (result) => {
+      const { api } = client()
+      const command = { id: taskId, version: 4, result }
+      const receipt = { data: { id: taskId, version: 5, status: 'review', attemptNo: 2, reviewState: 'pending' } }
+      fetch.mockRejectedValueOnce(new TypeError('reply lost')).mockResolvedValueOnce(Response.json(receipt))
+      await expect(api.call('tasks.task.submit', command, sourceScope)).rejects.toThrow()
+      await expect(api.call('tasks.task.submit', command, sourceScope)).resolves.toEqual(receipt)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      for (const [url, init] of fetch.mock.calls) {
+        expect(url).toBe('/api/v1/tasks/' + taskId + '/submit')
+        expect(init?.method).toBe('POST')
+        expect(JSON.parse(String(init?.body))).toEqual({ version: 4, result })
+        expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(sourceScope.idempotencyKey)
+      }
+    },
+  )
+
+  it('rejects invalid results, unconfirmed cancellation and blank review reasons before transport', async () => {
+    const { api } = client()
+    const task = { id: taskId, version: 2 }
+    for (const result of [{ text: '  ' }, { text: 'я'.repeat(8193) }, { url: 'http://example.test' },
+      { url: 'https://user@example.test' }, { url: 'https://example.test', text: 'two' }]) {
+      await expect(api.call('tasks.task.submit', { ...task, result }, sourceScope)).rejects.toThrow()
+    }
+    const review = { ...task, attemptNo: 1 }
+    await expect(api.call('tasks.task.cancel', review, sourceScope)).rejects.toThrow()
+    await expect(api.call('tasks.task.reject', { ...review, rejectReason: ' ' }, sourceScope)).rejects.toThrow()
+    await expect(api.call('tasks.task.accept', review, { ...sourceScope, idempotencyKey: '' })).rejects.toThrow()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('binds decisions to the correct task, version, attempt, status and review state', async () => {
+    const { api } = client()
+    const review = { id: taskId, version: 5, attemptNo: 2 }
+    const accepted = { ...review, version: 6, status: 'done', reviewState: 'accepted' }
+    for (const patch of [{ id: message.messageId }, { version: 5 }, { attemptNo: 1 }, { status: 'review' }, { reviewState: 'returned' }]) {
+      fetch.mockResolvedValueOnce(Response.json({ data: { ...accepted, ...patch } }))
+      await expect(api.call('tasks.task.accept', review, sourceScope)).rejects.toThrow()
+    }
+    fetch.mockResolvedValueOnce(Response.json({ data: { ...accepted, status: 'cancelled', reviewState: 'cancelled' } }))
+    await api.call('tasks.task.cancel', { ...review, confirmCancelPending: true }, sourceScope)
+    expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ version: 5, attemptNo: 2, confirmCancelPending: true })
+  })
+
+  it('never stops another task timer when starting a timer', async () => {
+    const { api } = client()
+    const id = message.messageId
+    const time = '2027-01-02T10:00:00Z'
+    fetch.mockResolvedValueOnce(Response.json({ data: { id, task_id: taskId, started_at: time } }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ data: { id, duration_seconds: 1, stopped_at: time } }, { status: 201 }))
+    await api.call('tasks.timer.start', { id: taskId }, sourceScope)
+    await api.call('tasks.timer.stop', { id: taskId }, { ...sourceScope, idempotencyKey: 'stop' })
+    expect(fetch.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+      ['/api/v1/tasks/' + taskId + '/timers/start', { autoStopPrevious: false }],
+      ['/api/v1/tasks/' + taskId + '/timers/stop', {}],
+    ])
+  })
+
   it.each(['messenger', 'entity_discussions'] as const)('creates a task and reads the authorized %s source', async (space) => {
     const { api } = client()
     const source = { ...message, space }

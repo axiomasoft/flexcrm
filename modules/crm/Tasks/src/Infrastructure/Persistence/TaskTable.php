@@ -13,10 +13,13 @@ enum TaskTable: string
     case Templates = 'templates';
     case TemplateChildren = 'template_children';
     case TaskCoassignees = 'task_coassignees';
+    case TaskWatchers = 'task_watchers';
+    case Dependencies = 'dependencies';
     case Projects = 'projects';
     case RecurrenceRules = 'recurrence_rules';
     case ChecklistItems = 'checklist_items';
     case Timers = 'timers';
+    case TimeLogs = 'time_logs';
     case UserPerformanceDaily = 'user_performance_daily';
 
     /** @return list<string> Canonical name followed by the pre-rename physical name. */

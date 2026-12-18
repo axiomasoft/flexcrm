@@ -1064,6 +1064,7 @@ paths:
     post:
       operationId: startTask
       summary: Start task
+      description: A retry with the original Idempotency-Key, task and version returns the committed transition receipt while current authorization allows it.
       x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
@@ -1100,6 +1101,7 @@ paths:
     post:
       operationId: pauseTask
       summary: Pause task
+      description: A retry with the original Idempotency-Key, task and version returns the committed transition receipt while current authorization allows it.
       x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
@@ -1136,6 +1138,7 @@ paths:
     post:
       operationId: resumeTask
       summary: Resume task
+      description: A retry with the original Idempotency-Key, task and version returns the committed transition receipt while current authorization allows it.
       x-azguard: {permissions: [tasks.task.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
@@ -1168,6 +1171,37 @@ paths:
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
       x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
+  /api/v1/tasks/{id}/result-attempts:
+    get:
+      operationId: taskResultAttempts
+      summary: Read task result attempt history with field policy
+      x-azguard: {permissions: [tasks.task.view], transaction_level: 0}
+      x-rls: {required: true, schema: tasks}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, maxLength: 2048}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: A version-fenced page of visible attempts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/TaskResultAttempt'}
+                  nextCursor: {type: [string, 'null'], maxLength: 2048}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.processes.enabled}
   /api/v1/tasks/{id}/submit:
     post:
       operationId: submitTask
@@ -1186,6 +1220,7 @@ paths:
               type: object
               properties:
                 version: {type: integer, minimum: 1, maximum: 2147483647}
+                result: {$ref: '#/components/schemas/TaskResultContent'}
               additionalProperties: false
       responses:
         '200':
@@ -1195,7 +1230,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: {type: object}
+                  data: {$ref: '#/components/schemas/TaskResultTransition'}
                 required: [data]
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -1222,6 +1257,7 @@ paths:
               type: object
               properties:
                 version: {type: integer, minimum: 1, maximum: 2147483647}
+                attemptNo: {type: integer, minimum: 1, maximum: 2147483647}
               additionalProperties: false
       responses:
         '200':
@@ -1231,7 +1267,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: {type: object}
+                  data: {$ref: '#/components/schemas/TaskResultTransition'}
                 required: [data]
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -1259,8 +1295,12 @@ paths:
               properties:
                 version: {type: integer, minimum: 1, maximum: 2147483647}
                 reject_reason: {type: string, minLength: 1, maxLength: 2000}
+                attemptNo: {type: integer, minimum: 1, maximum: 2147483647}
+                rejectReason: {type: string, minLength: 1, maxLength: 2000}
               additionalProperties: false
-              required: [reject_reason]
+              oneOf:
+              - required: [reject_reason]
+              - required: [rejectReason]
       responses:
         '200':
           description: Successful response
@@ -1269,7 +1309,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: {type: object}
+                  data: {$ref: '#/components/schemas/TaskResultTransition'}
                 required: [data]
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -1283,7 +1323,7 @@ paths:
     post:
       operationId: completeTask
       summary: Complete task
-      description: Only the assignee may perform this transition.
+      description: Only the assignee may perform this transition. A retry with the original Idempotency-Key, task and version returns the committed transition receipt while current authorization allows it.
       x-azguard: {permissions: [tasks.task.complete], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
       parameters:
@@ -1333,6 +1373,8 @@ paths:
               type: object
               properties:
                 version: {type: integer, minimum: 1, maximum: 2147483647}
+                attemptNo: {type: integer, minimum: 1, maximum: 2147483647}
+                confirmCancelPending: {const: true}
               additionalProperties: false
       responses:
         '200':
@@ -1342,7 +1384,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: {type: object}
+                  data: {$ref: '#/components/schemas/TaskResultTransition'}
                 required: [data]
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -2422,6 +2464,56 @@ components:
           - {type: string, format: date-time}
           - {type: 'null'}
         custom_data: {type: object}
+        actions:
+          type: array
+          items: {enum: [start, pause, resume, submit, accept, reject, complete, cancel, timer_start, timer_stop]}
+        resultFormats:
+          description: The formats permitted by the current submit field policy when submit is available.
+          type: array
+          items: {enum: [text, url]}
+        attemptsSummary:
+          type: object
+          properties:
+            count: {type: integer, minimum: 0}
+        checklistCount: {type: integer, minimum: 0}
+        coassigneeCount: {type: integer, minimum: 0}
+        watcherCount: {type: integer, minimum: 0}
+        dependencyCount: {type: integer, minimum: 0}
+        activeTimer:
+          anyOf:
+          - type: object
+            properties:
+              task_id: {type: string, format: uuid}
+              started_at: {type: string, format: date-time}
+          - {type: 'null'}
+    TaskResultContent:
+      type: object
+      oneOf:
+      - required: [text]
+      - required: [url]
+      additionalProperties: false
+      properties:
+        text: {type: string, minLength: 1, maxLength: 16384}
+        url: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+    TaskResultAttempt:
+      type: object
+      required: [attemptNo, reviewState, version]
+      properties:
+        attemptNo: {type: integer, minimum: 1}
+        reviewState: {enum: [pending, returned, accepted, cancelled]}
+        version: {type: integer, minimum: 1}
+        submittedAt: {type: string}
+        decidedAt: {type: [string, 'null']}
+        result: {$ref: '#/components/schemas/TaskResultContent'}
+        reason: {type: [string, 'null']}
+    TaskResultTransition:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string}
+        version: {type: integer, minimum: 1}
+        attemptNo: {type: integer, minimum: 1}
+        reviewState: {enum: [pending, returned, accepted, cancelled]}
     TaskTemplateRecord:
       type: object
       properties:

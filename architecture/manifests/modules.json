@@ -313,7 +313,8 @@
                 "tsk_",
                 "sys_saved_view",
                 "sys_wakeups",
-                "task_origins"
+                "task_origins",
+                "result_attempts"
             ]
         },
         {

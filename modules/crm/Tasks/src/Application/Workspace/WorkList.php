@@ -9,9 +9,10 @@ use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
-use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine;
-use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
-use FlexCrm\Modules\Tasks\Domain\Task\TaskRules;
+use FlexCrm\Modules\Tasks\Application\Actions\RecordTaskResultAction;
+use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
+use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
+use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use Illuminate\Database\Query\Builder;
 
@@ -25,9 +26,8 @@ final readonly class WorkList
     public function __construct(
         private ScopedDatabasePort $db,
         private TaskRepository $tasks,
-        private TaskStateMachine $machine,
+        private RecordTaskResultAction $transitions,
         private TaskEventPublisher $events,
-        private ChecklistRepository $checklists,
     ) {}
 
     private function query(AccessProof $actor, array $projectIds, bool $companyWide): Builder
@@ -127,7 +127,7 @@ final readonly class WorkList
         return $task->id;
     }
 
-    public function transition(AccessProof $actor, string $id, int $version, TaskTransition $action, ?string $reason, bool $maySubmit): void
+    public function assertTransition(AccessProof $actor, TaskTransition $action, bool $maySubmit): void
     {
         $permission = match ($action) {
             TaskTransition::Complete => 'tasks.task.complete',
@@ -136,20 +136,20 @@ final readonly class WorkList
             default => 'tasks.task.edit',
         };
         abort_unless($action === TaskTransition::Submit ? $maySubmit : $actor->allows($permission), 403);
-        $task = $this->tasks->find($actor->companyId(), $id, true);
-        abort_unless($task->version === $version, 409);
-        abort_unless($task->authorId === $actor->actorId() || $task->assigneeId === $actor->actorId()
-            || $actor->allows('tasks.task.transition'), 403);
-        TaskRules::assertTransition($task, $actor->actorId(), $action, $actor->allows('tasks.task.accept'), $reason);
-        if ($action->target() === 'done') {
-            $this->checklists->findByTask($task->companyId, $task->id)->assertAllMandatoryCompleted();
-        }
-        $next = $this->machine->fire($task, $action, $reason);
-        foreach ($action->events() as $event) {
-            $this->events->publish($event, $id, $next, [
-                'assignee_id' => $task->assigneeId, 'from_status' => $task->status,
-                'status' => $action->target(), 'action' => $action->value,
-            ]);
+    }
+
+    public function transition(AccessProof $actor, string $id, int $version, TaskTransition $action, ?string $reason, OperationContext $context): void
+    {
+        $result = $this->transitions->execute(new RecordTaskResultInput($id, $version,
+            rejectReason: $action === TaskTransition::Reject ? $reason : null,
+            legacyReason: $action === TaskTransition::Reject ? null : $reason), $action, $context,
+            static function (TaskSnapshot $task) use ($actor): void {
+                abort_unless($task->authorId === $actor->actorId() || $task->assigneeId === $actor->actorId()
+                    || $actor->allows('tasks.task.transition'), 403);
+            });
+        // The compatibility workspace response remains {ok:true}.
+        if (($result->items['id'] ?? null) !== strtolower($id)) {
+            throw new \LogicException('Invalid task transition receipt.');
         }
     }
 }
