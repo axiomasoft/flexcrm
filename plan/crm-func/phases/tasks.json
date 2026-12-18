@@ -4789,6 +4789,26 @@
       },
       {
         "mode": "EDIT",
+        "path": "apps/crm/app/Operations/TransitionTaskResource.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Actions/CompleteTaskAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Actions/StartTaskAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Actions/PauseTaskAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Application/Actions/ResumeTaskAction.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/crm/Tasks/tests/Integration/CanonicalTaskTransitionTest.php"
       },
       {
