@@ -5667,6 +5667,18 @@
         "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
       },
       {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Http/UploadVaultRevision.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Contracts/TusUploadOptions.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterTusPartRepository.php"
+      },
+      {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php"
       }
