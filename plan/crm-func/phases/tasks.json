@@ -4485,6 +4485,10 @@
       {
         "mode": "EDIT",
         "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerHttpTenantResolver.php"
       }
     ],
     "repo": "flexcrm",
@@ -4512,6 +4516,10 @@
     "title": "Довести задачу до принятого результата",
     "phase": 2,
     "after": [
+      "F2.1",
+      "F5.8"
+    ],
+    "integrationAfter": [
       "F2.3"
     ],
     "source": [
@@ -5445,8 +5453,16 @@
     "title": "Свести документы и совместное редактирование",
     "phase": 3,
     "after": [
-      "F3.2",
+      "F1.4",
+      "F1.7",
+      "F1.9",
+      "F1.12",
+      "F5.8",
       "F2.1"
+    ],
+    "integrationAfter": [
+      "F3.1",
+      "F3.2"
     ],
     "source": [
       "B2"
@@ -5611,8 +5627,17 @@
     "title": "Прикрепить файл к задаче и сообщению",
     "phase": 3,
     "after": [
+      "F1.4",
+      "F1.7",
+      "F1.9",
+      "F1.12",
+      "F5.8",
+      "F2.1"
+    ],
+    "integrationAfter": [
       "F2.4",
-      "F3.2"
+      "F3.2",
+      "F3.3"
     ],
     "source": [
       "B2",

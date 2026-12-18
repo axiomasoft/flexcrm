@@ -2,7 +2,7 @@
 
 [Карточки](README.md) · [Машиночитаемые границы](tasks.json) · [Готовность](../READINESS.md)
 
-Длина максимальной цепочки входов разработки при одинаковой единице труда — **29**. Фактическая приёмка дополнительно учитывает зависимости слияния и общие файлы. Время реализации и ожидание публикации пакетов не измерены. Один из маршрутов последовательной приёмки проходит через следующие работы.
+Длина максимальной цепочки входов разработки при одинаковой единице труда — **28**. Фактическая приёмка дополнительно учитывает зависимости слияния и общие файлы. Время реализации и ожидание публикации пакетов не измерены. Один из маршрутов последовательной приёмки проходит через следующие работы.
 
 [F0.1](../phases/phase-00-baseline/F0.1.md) → [F0.2](../phases/phase-00-baseline/F0.2.md) → [F1.13](../phases/phase-01-foundation/F1.13.md) → [F1.16](../phases/phase-01-foundation/F1.16.md) → [F1.17](../phases/phase-01-foundation/F1.17.md) → [F1.11](../phases/phase-01-foundation/F1.11.md) → [F1.20](../phases/phase-01-foundation/F1.20.md) → [F1.24](../phases/phase-01-foundation/F1.24.md) → [F1.23](../phases/phase-01-foundation/F1.23.md) → [F1.3](../phases/phase-01-foundation/F1.3.md) → [F1.4](../phases/phase-01-foundation/F1.4.md) → [F1.12](../phases/phase-01-foundation/F1.12.md) → [F1.7](../phases/phase-01-foundation/F1.7.md) → [F2.1](../phases/phase-02-collaboration/F2.1.md) → [F2.2](../phases/phase-02-collaboration/F2.2.md) → [F2.5](../phases/phase-02-collaboration/F2.5.md) → [F2.3](../phases/phase-02-collaboration/F2.3.md) → [F2.4](../phases/phase-02-collaboration/F2.4.md) → [F4.1](../phases/phase-04-calendar/F4.1.md) → [F4.2](../phases/phase-04-calendar/F4.2.md) → [F4.3](../phases/phase-04-calendar/F4.3.md) → [F5.3](../phases/phase-05-views/F5.3.md) → [F6.2](../phases/phase-06-sales/F6.2.md) → [F6.3](../phases/phase-06-sales/F6.3.md) → [F7.4](../phases/phase-07-commerce/F7.4.md) → [F8.2](../phases/phase-08-sites/F8.2.md) → [F8.3](../phases/phase-08-sites/F8.3.md) → [F8.4](../phases/phase-08-sites/F8.4.md) → [F10.1](../phases/phase-10-release/F10.1.md) → [F10.2](../phases/phase-10-release/F10.2.md) → [F10.3](../phases/phase-10-release/F10.3.md)
 
@@ -26,25 +26,24 @@
 | 12 | [F1.12](../phases/phase-01-foundation/F1.12.md), [F7.2](../phases/phase-07-commerce/F7.2.md) | F1.12, F7.2 |
 | 13 | [F1.7](../phases/phase-01-foundation/F1.7.md), [F1.10](../phases/phase-01-foundation/F1.10.md), [F2.6](../phases/phase-02-collaboration/F2.6.md), [F7.6](../phases/phase-07-commerce/F7.6.md) | F1.7, F1.10 / F2.6, F7.6 |
 | 14 | [F1.27](../phases/phase-01-foundation/F1.27.md), [F2.1](../phases/phase-02-collaboration/F2.1.md), [F5.8](../phases/phase-05-views/F5.8.md), [F3.5](../phases/phase-03-office/F3.5.md), [F7.9](../phases/phase-07-commerce/F7.9.md) | F1.27, F2.1, F5.8 / F3.5, F7.9 |
-| 15 | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.6](../phases/phase-03-office/F3.6.md), [F3.2](../phases/phase-03-office/F3.2.md) | F2.2 / F2.5 / F2.3 / F3.1 / F3.6 / F3.2 |
-| 16 | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.3](../phases/phase-03-office/F3.3.md), [F6.1](../phases/phase-06-sales/F6.1.md), [F8.1](../phases/phase-08-sites/F8.1.md) | F2.4 / F3.3 / F6.1 / F8.1 |
-| 17 | [F3.4](../phases/phase-03-office/F3.4.md), [F4.1](../phases/phase-04-calendar/F4.1.md), [F6.4](../phases/phase-06-sales/F6.4.md), [F8.5](../phases/phase-08-sites/F8.5.md), [F9.1](../phases/phase-09-signing/F9.1.md) | F3.4 / F4.1 / F6.4 / F8.5 / F9.1 |
-| 18 | [F4.2](../phases/phase-04-calendar/F4.2.md), [F9.3](../phases/phase-09-signing/F9.3.md), [F9.5](../phases/phase-09-signing/F9.5.md) | F4.2 / F9.3 / F9.5 |
-| 19 | [F4.3](../phases/phase-04-calendar/F4.3.md) | F4.3 |
-| 20 | [F5.1](../phases/phase-05-views/F5.1.md), [F5.3](../phases/phase-05-views/F5.3.md), [F5.5](../phases/phase-05-views/F5.5.md) | F5.1 / F5.3 / F5.5 |
-| 21 | [F5.2](../phases/phase-05-views/F5.2.md), [F5.4](../phases/phase-05-views/F5.4.md), [F5.6](../phases/phase-05-views/F5.6.md), [F6.2](../phases/phase-06-sales/F6.2.md) | F5.2 / F5.4 / F5.6 / F6.2 |
-| 22 | [F6.3](../phases/phase-06-sales/F6.3.md) | F6.3 |
-| 23 | [F7.1](../phases/phase-07-commerce/F7.1.md), [F7.4](../phases/phase-07-commerce/F7.4.md), [F9.2](../phases/phase-09-signing/F9.2.md) | F7.1 / F7.4 / F9.2 |
-| 24 | [F7.3](../phases/phase-07-commerce/F7.3.md), [F7.5](../phases/phase-07-commerce/F7.5.md), [F8.2](../phases/phase-08-sites/F8.2.md), [F9.4](../phases/phase-09-signing/F9.4.md), [F9.6](../phases/phase-09-signing/F9.6.md) | F7.3 / F7.5 / F8.2 / F9.4 / F9.6 |
-| 25 | [F7.7](../phases/phase-07-commerce/F7.7.md), [F8.3](../phases/phase-08-sites/F8.3.md) | F7.7 / F8.3 |
-| 26 | [F8.4](../phases/phase-08-sites/F8.4.md) | F8.4 |
-| 27 | [F10.1](../phases/phase-10-release/F10.1.md) | F10.1 |
-| 28 | [F10.2](../phases/phase-10-release/F10.2.md) | F10.2 |
-| 29 | [F10.3](../phases/phase-10-release/F10.3.md) | F10.3 |
+| 15 | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.6](../phases/phase-03-office/F3.6.md), [F3.2](../phases/phase-03-office/F3.2.md), [F3.3](../phases/phase-03-office/F3.3.md), [F3.4](../phases/phase-03-office/F3.4.md) | F2.2 / F2.5 / F2.3 / F2.4 / F3.1 / F3.6 / F3.2 / F3.3 / F3.4 |
+| 16 | [F4.1](../phases/phase-04-calendar/F4.1.md), [F6.1](../phases/phase-06-sales/F6.1.md), [F8.1](../phases/phase-08-sites/F8.1.md), [F9.1](../phases/phase-09-signing/F9.1.md) | F4.1 / F6.1 / F8.1 / F9.1 |
+| 17 | [F4.2](../phases/phase-04-calendar/F4.2.md), [F6.4](../phases/phase-06-sales/F6.4.md), [F8.5](../phases/phase-08-sites/F8.5.md), [F9.3](../phases/phase-09-signing/F9.3.md), [F9.5](../phases/phase-09-signing/F9.5.md) | F4.2 / F6.4 / F8.5 / F9.3 / F9.5 |
+| 18 | [F4.3](../phases/phase-04-calendar/F4.3.md) | F4.3 |
+| 19 | [F5.1](../phases/phase-05-views/F5.1.md), [F5.3](../phases/phase-05-views/F5.3.md), [F5.5](../phases/phase-05-views/F5.5.md) | F5.1 / F5.3 / F5.5 |
+| 20 | [F5.2](../phases/phase-05-views/F5.2.md), [F5.4](../phases/phase-05-views/F5.4.md), [F5.6](../phases/phase-05-views/F5.6.md), [F6.2](../phases/phase-06-sales/F6.2.md) | F5.2 / F5.4 / F5.6 / F6.2 |
+| 21 | [F6.3](../phases/phase-06-sales/F6.3.md) | F6.3 |
+| 22 | [F7.1](../phases/phase-07-commerce/F7.1.md), [F7.4](../phases/phase-07-commerce/F7.4.md), [F9.2](../phases/phase-09-signing/F9.2.md) | F7.1 / F7.4 / F9.2 |
+| 23 | [F7.3](../phases/phase-07-commerce/F7.3.md), [F7.5](../phases/phase-07-commerce/F7.5.md), [F8.2](../phases/phase-08-sites/F8.2.md), [F9.4](../phases/phase-09-signing/F9.4.md), [F9.6](../phases/phase-09-signing/F9.6.md) | F7.3 / F7.5 / F8.2 / F9.4 / F9.6 |
+| 24 | [F7.7](../phases/phase-07-commerce/F7.7.md), [F8.3](../phases/phase-08-sites/F8.3.md) | F7.7 / F8.3 |
+| 25 | [F8.4](../phases/phase-08-sites/F8.4.md) | F8.4 |
+| 26 | [F10.1](../phases/phase-10-release/F10.1.md) | F10.1 |
+| 27 | [F10.2](../phases/phase-10-release/F10.2.md) | F10.2 |
+| 28 | [F10.3](../phases/phase-10-release/F10.3.md) | F10.3 |
 
 ## Общие файлы без полного порядка в графе
 
-Для 107 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 115 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
@@ -60,6 +59,7 @@
 | `flexcrm/apps/crm/composer.lock` | [F7.9](../phases/phase-07-commerce/F7.9.md), [F8.1](../phases/phase-08-sites/F8.1.md) |
 | `flexcrm/apps/crm/service.json` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.1](../phases/phase-05-views/F5.1.md), [F5.6](../phases/phase-05-views/F5.6.md), [F8.1](../phases/phase-08-sites/F8.1.md), [F8.5](../phases/phase-08-sites/F8.5.md), [F9.1](../phases/phase-09-signing/F9.1.md), [F9.5](../phases/phase-09-signing/F9.5.md), [F9.4](../phases/phase-09-signing/F9.4.md) |
 | `flexcrm/apps/crm/tests/Feature/Tasks/ProjectWriteAccessTest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
+| `flexcrm/apps/crm/tests/Feature/Tasks/RecordTaskResultTest.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/apps/crm/tests/Feature/Tenancy/FilesDriveAdmissionTest.php` | [F1.26](../phases/phase-01-foundation/F1.26.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
 | `flexcrm/apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php` | [F2.6](../phases/phase-02-collaboration/F2.6.md), [F2.5](../phases/phase-02-collaboration/F2.5.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F3.6](../phases/phase-03-office/F3.6.md) |
 | `flexcrm/apps/files/bootstrap/FilesDriveAdmission.php` | [F1.26](../phases/phase-01-foundation/F1.26.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
@@ -69,6 +69,7 @@
 | `flexcrm/apps/files/tests/Feature/DocumentVault/ProjectDriveScopeTest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md) |
 | `flexcrm/apps/files/tests/Feature/Tenancy/FilesDriveAdmissionTest.php` | [F1.26](../phases/phase-01-foundation/F1.26.md), [F1.12](../phases/phase-01-foundation/F1.12.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
 | `flexcrm/apps/messenger/bootstrap/MessengerAdmission.php` | [F2.6](../phases/phase-02-collaboration/F2.6.md), [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F3.5](../phases/phase-03-office/F3.5.md), [F3.6](../phases/phase-03-office/F3.6.md) |
+| `flexcrm/apps/messenger/bootstrap/MessengerHttpTenantResolver.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md) |
 | `flexcrm/apps/messenger/routes/channels.php` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md) |
 | `flexcrm/apps/messenger/service.json` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.1](../phases/phase-05-views/F5.1.md) |
 | `flexcrm/apps/messenger/tests/Feature/Messenger/ProjectSpaceScopeTest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
@@ -106,6 +107,9 @@
 | `flexcrm/frontend/app/features/messenger/chatomClient.ts` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
 | `flexcrm/frontend/app/features/notifications/NotificationCenter.vue` | [F3.5](../phases/phase-03-office/F3.5.md), [F3.6](../phases/phase-03-office/F3.6.md) |
 | `flexcrm/frontend/app/features/projects/ProjectPanel.vue` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md) |
+| `flexcrm/frontend/app/features/tasks/TaskForm.vue` | [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md), [F5.4](../phases/phase-05-views/F5.4.md) |
+| `flexcrm/frontend/app/features/tasks/TaskPanel.vue` | [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md) |
+| `flexcrm/frontend/app/features/tasks/TaskResult.vue` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/frontend/app/plugins/03.feature-registry.client.ts` | [F1.2](../phases/phase-01-foundation/F1.2.md), [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F3.5](../phases/phase-03-office/F3.5.md), [F3.4](../phases/phase-03-office/F3.4.md), [F4.1](../phases/phase-04-calendar/F4.1.md), [F4.2](../phases/phase-04-calendar/F4.2.md), [F5.1](../phases/phase-05-views/F5.1.md), [F5.3](../phases/phase-05-views/F5.3.md), [F5.5](../phases/phase-05-views/F5.5.md), [F6.2](../phases/phase-06-sales/F6.2.md), [F6.3](../phases/phase-06-sales/F6.3.md), [F7.2](../phases/phase-07-commerce/F7.2.md), [F7.1](../phases/phase-07-commerce/F7.1.md), [F8.3](../phases/phase-08-sites/F8.3.md) |
 | `flexcrm/frontend/package.json` | [F1.7](../phases/phase-01-foundation/F1.7.md), [F4.1](../phases/phase-04-calendar/F4.1.md), [F5.1](../phases/phase-05-views/F5.1.md), [F5.3](../phases/phase-05-views/F5.3.md), [F5.5](../phases/phase-05-views/F5.5.md), [F5.4](../phases/phase-05-views/F5.4.md) |
 | `flexcrm/frontend/pnpm-lock.yaml` | [F1.7](../phases/phase-01-foundation/F1.7.md), [F4.1](../phases/phase-04-calendar/F4.1.md), [F5.1](../phases/phase-05-views/F5.1.md), [F5.3](../phases/phase-05-views/F5.3.md), [F5.5](../phases/phase-05-views/F5.5.md), [F5.4](../phases/phase-05-views/F5.4.md) |
@@ -121,7 +125,10 @@
 | `flexcrm/modules/crm/Projects/src/Infrastructure/Wire/ProjectsWireAdmission.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
 | `flexcrm/modules/crm/Projects/src/Presentation/Wire/ReadProjectWriteScopeHandler.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
 | `flexcrm/modules/crm/Sales/src/Presentation/Manifest/SalesModuleManifest.php` | [F6.1](../phases/phase-06-sales/F6.1.md), [F6.4](../phases/phase-06-sales/F6.4.md), [F6.2](../phases/phase-06-sales/F6.2.md), [F6.3](../phases/phase-06-sales/F6.3.md), [F7.4](../phases/phase-07-commerce/F7.4.md), [F7.5](../phases/phase-07-commerce/F7.5.md), [F7.7](../phases/phase-07-commerce/F7.7.md), [F8.2](../phases/phase-08-sites/F8.2.md) |
+| `flexcrm/modules/crm/Tasks/src/Application/Actions/RecordTaskResultAction.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
+| `flexcrm/modules/crm/Tasks/src/Application/Dtos/RecordTaskResultInput.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/modules/crm/Tasks/src/Infrastructure/Providers/TasksEndpointCatalog.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.4](../phases/phase-05-views/F5.4.md), [F5.6](../phases/phase-05-views/F5.6.md) |
+| `flexcrm/modules/crm/Tasks/src/Infrastructure/Repositories/RecordTaskResultRepository.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/modules/crm/Tasks/src/Infrastructure/TasksModuleManifest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md), [F4.1](../phases/phase-04-calendar/F4.1.md), [F5.4](../phases/phase-05-views/F5.4.md), [F5.6](../phases/phase-05-views/F5.6.md) |
 | `flexcrm/modules/crm/Workflows/src/Infrastructure/Providers/WorkflowEndpointCatalog.php` | [F9.1](../phases/phase-09-signing/F9.1.md), [F9.3](../phases/phase-09-signing/F9.3.md), [F9.2](../phases/phase-09-signing/F9.2.md), [F9.4](../phases/phase-09-signing/F9.4.md), [F9.6](../phases/phase-09-signing/F9.6.md) |
 | `flexcrm/modules/crm/Workflows/src/Infrastructure/Providers/WorkflowsServiceProvider.php` | [F9.1](../phases/phase-09-signing/F9.1.md), [F9.3](../phases/phase-09-signing/F9.3.md), [F9.5](../phases/phase-09-signing/F9.5.md), [F9.2](../phases/phase-09-signing/F9.2.md), [F9.4](../phases/phase-09-signing/F9.4.md) |
