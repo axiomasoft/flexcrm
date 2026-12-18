@@ -66,3 +66,11 @@ F2.2 открывается после F5.8, слияние после F2.1. С�
 ### §6. Адресные проверки
 
 На точном исправленном SHA по S06 запустить в CRM весь `OrganizationSystemGrantUpgradeTest`. Добавить проверку перехода с прежней завершённой стадии без выдачи прав, повтор без смены эпохи и отказ для неизвестного хеша. В `CrmCoreOpenApiContractTest` проверить `testOpenApiDocumentsConformToTheRestContractProfile` и `testWireInventoryAndEventFamiliesAreNonemptyAndCanonical`. В `OfficeFilesOpenApiContractTest` проверить `testEveryFilesEventHasItsOwnVersionedMessageAndOrderingKey` и `testWireCatalogPreservesAdmissionAndBatchCeilings`. Сохранить discovery, JUnit, команду, SHA, результаты и подтверждение удаления стенда. Адресная квитанция не меняет статус полного прогона и допуска выпуска.
+
+### Результат адресных исправлений
+
+На `c82552479c5ff656a818bafd799b7e2ff2faef3e` прошли все адресные проверки §6. `OrganizationSystemGrantUpgradeTest` на PG19 выполнил 21 тест и 2163 утверждения, включая прежние 20 случаев отказа и проверку исторического перехода. Четыре метода контрактных тестов охватили восемь случаев и 8608 утверждений под PHP 8.6. Discovery совпал с JUnit, пропусков и отказов нет. Суммарно 29 тестов и 10771 утверждение. Каталог 159 разрешений/14 пресетов совпал с принятым SHA, повтор 120 миграций не изменил журнал, сравнение N−1 прошло без несовместимости.
+
+Квитанции в общем каталоге `~/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/`: `phase02-repair/department-final-c8255247/summary.json` и `checksums.sha256` (114 артефактов, SHA-256 `1ecbd9fa804e863ee5f1ba090ccb7992bd1d4d3575296d51d91497f3ff65ed63`); `phase-acceptance/phase02-repair-c8255247/contract-summary.json` и `contract-checksums.sha256` (SHA-256 `828e01c925b162cd214a33f121da40829be41884c9c1621a5bbea67e95da5d17`). Временные ресурсы обеих проверок удалены.
+
+Все 24 новых отказа полного прогона подтверждённо устранены адресными проверками. Исторический полный прогон `9f90ef0d` остаётся с кодом 1 и 141 отказом; 113 прежних совпадений и четыре изменившихся прежних отказа остаются зафиксированными. Повтор полного набора после адресных исправлений не выполнялся по регламенту фазы. Релизная квалификация требует перечисленных ранее внешних входов supervisor, attestations и подписей.
