@@ -155,7 +155,7 @@
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmVaulterTenantResolver.php` | [F1.12](../phases/phase-01-foundation/F1.12.md), [F1.7](../phases/phase-01-foundation/F1.7.md), [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterDownloadRepository.php` | [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterTusPartRepository.php` | [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
-| `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterTusUploadRepository.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md) |
+| `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterTusUploadRepository.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Vaulter/ScopeVaulterDeletion.php` | [F3.2](../phases/phase-03-office/F3.2.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/modules/files/DocumentVault/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md) |
 | `flexcrm/modules/messenger/Messenger/src/Application/Ports/ChatGateway.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |

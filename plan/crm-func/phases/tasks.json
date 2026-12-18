@@ -5697,6 +5697,10 @@
       {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Repositories/ReadDrivePageRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterTusUploadRepository.php"
       }
     ],
     "repo": "flexcrm",
