@@ -447,5 +447,17 @@
     "base": "c93f9896f175ceb3cca1244012aac881073254d2",
     "branch": "crm-func/F2.5",
     "note": "Независимый development candidate d90d818c479a04533c85708924ced56da75c97de: 42 пути в утверждённом §2, добавлены UI создания/открытия канала и браузерные шаги. 36 адресных проверок и pnpm generate прошли. Live acceptance ждёт F2.2 и решения по дополнительным owner paths. Свидетельства: phase01-next.QdZDULzB/F2.5/integration-dev/resume-checks.json, resume-generate.log, remaining.md."
+  },
+  "F2.3": {
+    "state": "active",
+    "base": "d504b162e3780d161e8c5f48d0ddedf9aa038a14",
+    "branch": "crm-func/F2.3",
+    "note": "Изолированная разработка на замороженном F2.2 24dea67a, f23-exec. Согласованный независимый участок §2; интеграция после F2.2/F2.5. Артефакты phase01-next.QdZDULzB/F2.3/."
+  },
+  "F3.2": {
+    "state": "active",
+    "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
+    "branch": "crm-func/F3.2",
+    "note": "Изолированная разработка на замороженном F3.1 bdc484f6, f32-early. Согласованы 10 CREATE путей до интеграции F3.1/F3.6."
   }
 }
