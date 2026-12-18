@@ -5137,6 +5137,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Presentation/Streaming/HandleTusUploadController.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterTusUploadRepository.php"
       },
       {
