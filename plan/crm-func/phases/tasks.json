@@ -5644,6 +5644,18 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Http/DetachedVaultDownload.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterDownloadRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Feature/DocumentVault/CompanyDriveVisibilityTest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php"
       }
     ],
