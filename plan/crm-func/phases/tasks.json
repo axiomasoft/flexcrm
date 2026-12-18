@@ -4818,6 +4818,10 @@
       {
         "mode": "EDIT",
         "path": "architecture/manifests/private-packages.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/projects/ProjectPanel.vue"
       }
     ],
     "repo": "flexcrm",
