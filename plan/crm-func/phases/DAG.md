@@ -43,7 +43,7 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 120 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 122 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
@@ -58,6 +58,7 @@
 | `flexcrm/apps/crm/bootstrap/providers.php` | [F7.5](../phases/phase-07-commerce/F7.5.md), [F8.1](../phases/phase-08-sites/F8.1.md) |
 | `flexcrm/apps/crm/composer.lock` | [F7.9](../phases/phase-07-commerce/F7.9.md), [F8.1](../phases/phase-08-sites/F8.1.md) |
 | `flexcrm/apps/crm/service.json` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.3](../phases/phase-02-collaboration/F2.3.md), [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md), [F5.1](../phases/phase-05-views/F5.1.md), [F5.6](../phases/phase-05-views/F5.6.md), [F8.1](../phases/phase-08-sites/F8.1.md), [F8.5](../phases/phase-08-sites/F8.5.md), [F9.1](../phases/phase-09-signing/F9.1.md), [F9.5](../phases/phase-09-signing/F9.5.md), [F9.4](../phases/phase-09-signing/F9.4.md) |
+| `flexcrm/apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php` | [F1.23](../phases/phase-01-foundation/F1.23.md), [F1.4](../phases/phase-01-foundation/F1.4.md), [F1.10](../phases/phase-01-foundation/F1.10.md), [F3.1](../phases/phase-03-office/F3.1.md) |
 | `flexcrm/apps/crm/tests/Feature/Tasks/ProjectWriteAccessTest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
 | `flexcrm/apps/crm/tests/Feature/Tasks/RecordTaskResultTest.php` | [F2.4](../phases/phase-02-collaboration/F2.4.md), [F3.4](../phases/phase-03-office/F3.4.md) |
 | `flexcrm/apps/crm/tests/Feature/Tenancy/FilesDriveAdmissionTest.php` | [F1.26](../phases/phase-01-foundation/F1.26.md), [F3.1](../phases/phase-03-office/F3.1.md), [F3.2](../phases/phase-03-office/F3.2.md), [F3.3](../phases/phase-03-office/F3.3.md), [F3.4](../phases/phase-03-office/F3.4.md) |
@@ -117,6 +118,7 @@
 | `flexcrm/frontend/pnpm-lock.yaml` | [F1.7](../phases/phase-01-foundation/F1.7.md), [F4.1](../phases/phase-04-calendar/F4.1.md), [F5.1](../phases/phase-05-views/F5.1.md), [F5.3](../phases/phase-05-views/F5.3.md), [F5.5](../phases/phase-05-views/F5.5.md), [F5.4](../phases/phase-05-views/F5.4.md) |
 | `flexcrm/modules/central/Entitlements/src/Infrastructure/Wire/QuotasWireEndpoint.php` | [F1.14](../phases/phase-01-foundation/F1.14.md), [F1.10](../phases/phase-01-foundation/F1.10.md) |
 | `flexcrm/modules/central/Provisioning/src/Infrastructure/TenantAccessInitialSeeder.php` | [F1.23](../phases/phase-01-foundation/F1.23.md), [F1.10](../phases/phase-01-foundation/F1.10.md), [F2.2](../phases/phase-02-collaboration/F2.2.md) |
+| `flexcrm/modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php` | [F1.23](../phases/phase-01-foundation/F1.23.md), [F1.4](../phases/phase-01-foundation/F1.4.md), [F1.10](../phases/phase-01-foundation/F1.10.md), [F3.1](../phases/phase-03-office/F3.1.md) |
 | `flexcrm/modules/crm/Commerce/src/Presentation/Http/Controllers/CommerceController.php` | [F7.2](../phases/phase-07-commerce/F7.2.md), [F7.1](../phases/phase-07-commerce/F7.1.md) |
 | `flexcrm/modules/crm/Commerce/src/Presentation/Http/Requests/CommerceRequest.php` | [F7.2](../phases/phase-07-commerce/F7.2.md), [F7.6](../phases/phase-07-commerce/F7.6.md), [F7.1](../phases/phase-07-commerce/F7.1.md), [F7.3](../phases/phase-07-commerce/F7.3.md) |
 | `flexcrm/modules/crm/Commerce/src/Presentation/Http/Resources/CommerceResource.php` | [F7.2](../phases/phase-07-commerce/F7.2.md), [F7.1](../phases/phase-07-commerce/F7.1.md) |

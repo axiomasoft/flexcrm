@@ -4989,6 +4989,14 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "architecture/manifests/tenant-migrations.json"
       },
       {
