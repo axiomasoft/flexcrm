@@ -5656,6 +5656,18 @@
       },
       {
         "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php"
       }
     ],
