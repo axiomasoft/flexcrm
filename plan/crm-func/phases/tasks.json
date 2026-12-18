@@ -5788,8 +5788,8 @@
       "collab.pins.store",
       "exportDocx",
       "importDocx",
-      "vaulter.sheets.v1.commit",
-      "vaulter.sheets.v1.ranges",
+      "files.sheets.commands",
+      "files.sheets.projection",
       "vaulter.v1.documents.store",
       "vaulter.v1.documents.revisions.index",
       "showDocxJob",
@@ -5939,6 +5939,38 @@
       {
         "mode": "EDIT",
         "path": "architecture/manifests/data-ownership.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/DocumentVaultModuleManifest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/bootstrap/FilesDrivePrincipal.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FilesAclBindings.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Collab/src/Application/Token/Actions/IssueCollaborationTokenAction.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "plan/crm-func/specs/packages/AUDIT.md"
       }
     ],
     "repo": "flexcrm",
@@ -5956,8 +5988,8 @@
         "collab.comments.index",
         "collab.comments.store",
         "collab.comments.resolve",
-        "vaulter.sheets.v1.commit",
-        "vaulter.sheets.v1.ranges"
+        "files.sheets.commands",
+        "files.sheets.projection"
       ],
       [
         "files.docs.revision_state",
