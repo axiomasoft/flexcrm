@@ -465,5 +465,11 @@
     "base": "d504b162e3780d161e8c5f48d0ddedf9aa038a14",
     "branch": "crm-func/F2.4",
     "note": "Ранняя реализация восьми CREATE на 04eab440, отдельный f24-early. Остальные пути после F2.3."
+  },
+  "F3.3": {
+    "state": "active",
+    "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
+    "branch": "crm-func/F3.3",
+    "note": "Ранняя реализация восьми CREATE на df462895, f33-early; интеграция после F3.1/F3.2."
   }
 }
