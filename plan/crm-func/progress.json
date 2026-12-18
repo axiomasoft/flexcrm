@@ -446,6 +446,6 @@
     "state": "active",
     "base": "c93f9896f175ceb3cca1244012aac881073254d2",
     "branch": "crm-func/F2.5",
-    "note": "Ранний патч 919fdcc0, 17 путей. Astra согласовал полный объём на замороженном F2.2 Messenger и точный проектный вход; provisional ff6b401f. Отдельные project action grants, RLS receipt, history floor, forward DDL 001025. Слияние после F2.2. /home/vostrikov/.local/state/flexcrm/crm-func/phase01-next.QdZDULzB/F2.5/."
+    "note": "Независимый development candidate d90d818c479a04533c85708924ced56da75c97de: 42 пути в утверждённом §2, добавлены UI создания/открытия канала и браузерные шаги. 36 адресных проверок и pnpm generate прошли. Live acceptance ждёт F2.2 и решения по дополнительным owner paths. Свидетельства: phase01-next.QdZDULzB/F2.5/integration-dev/resume-checks.json, resume-generate.log, remaining.md."
   }
 }
