@@ -25,7 +25,9 @@ final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
         $scope = $this->actorScope->scope($actor);
 
         return $actor instanceof FilesDrivePrincipal
-            && in_array($actor->capability, [FilesDrivePrincipal::READ, FilesDrivePrincipal::PERSONAL, FilesDrivePrincipal::WRITE], true)
+            && in_array($actor->capability, [
+                FilesDrivePrincipal::READ, FilesDrivePrincipal::PERSONAL, FilesDrivePrincipal::WRITE, FilesDrivePrincipal::PUBLISH,
+            ], true)
             && $actor->can($actor->capability)
             && $scope !== null && $scope->scopeId === $access->tenantId
             && $directory->departments($scope->scopeId, $scope->actorId, $scope->activeRoleId) !== null
@@ -41,7 +43,7 @@ final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
     {
         $scope = $this->actorScope->scope($actor);
 
-        if ($scope !== null && $actor instanceof FilesDrivePrincipal && ($actor->can(FilesDrivePrincipal::WRITE) || $actor->mayAdvertiseCreate())
+        if ($scope !== null && $actor instanceof FilesDrivePrincipal && $actor->mayProjectCreate()
             && $permission === 'documents.create') {
             // The profile/owner veto and the parent's Vaulter Create grant are
             // independently enforced before the operation can create anything.

@@ -57,6 +57,17 @@ final readonly class VaulterDownloadRepository implements DownloadRepository
         return $this->authorizeWithinFrame($actor->scope, $actor, $nodeId, null);
     }
 
+    /** A pinned URL must authorize the requested revision of this file, never the head. */
+    public function authorizeRevision(FilesDrivePrincipal $actor, string $nodeId, string $revisionId): array
+    {
+        if (!$actor->mayDownloadRevision($nodeId, $revisionId)) {
+            throw new NotFoundHttpException();
+        }
+        $actor->assertCurrent($this->database->connection('pgsql'));
+
+        return $this->authorizeWithinFrame($actor->scope, $actor, $nodeId, $revisionId);
+    }
+
     private function authorizeWithinFrame(ScopeContext $scopeContext, Authorizable $actor, string $nodeId, ?string $revisionId): array
     {
         $actor = Actor::user($actor);
@@ -77,6 +88,10 @@ final readonly class VaulterDownloadRepository implements DownloadRepository
         }
         $this->guards->check($context, $node, $revision);
         [, $selected, , $blob] = $this->availability->selection($node, $revision);
+        if (!$selected instanceof FileRevision || (string) $selected->id !== (string) $revision->id
+            || ($revisionId !== null && (string) $selected->id !== $revisionId)) {
+            throw new NotFoundHttpException();
+        }
 
         return ['revision' => (string) $selected->id, 'blob' => VaulterBlob::describe($blob)];
     }

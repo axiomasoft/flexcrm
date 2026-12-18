@@ -5,6 +5,25 @@ info:
 security:
 - bearerAuth: []
 paths:
+  /api/vaulter/v1/drives/{drive}/trash:
+    get:
+      operationId: vaulter.v1.trash.index
+      summary: List visible trash roots in the selected drive
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      parameters:
+      - {name: drive, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,2048}$'}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: List visible trash roots in the selected drive
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultNodePage'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '422': {description: Invalid request}
   /api/v1/files/drive-page:
     get:
       operationId: files.drive.read_page
@@ -276,6 +295,100 @@ components:
       type: http
       scheme: bearer
   schemas:
+    VaultNodePage:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/VaultNode'}}
+        meta: {$ref: '#/components/schemas/VaultPageMeta'}
+    VaultNode:
+      type: object
+      required: [id, drive_id, parent_id, kind, name, mime, extension, size_bytes, sequence, etag, inherits_access, properties, created_at, created_by, updated_at, updated_by, content_modified_at, content_modified_by, trashed_at, trashed_by, trash_root, presentation, abilities, viewer, scan_status, file, document, sync_key]
+      properties:
+        id: {type: string}
+        drive_id: {type: string}
+        parent_id: {type: [string, 'null']}
+        kind: {$ref: '#/components/schemas/VaultNodeKind'}
+        name: {type: string}
+        mime: {type: [string, 'null']}
+        extension: {type: [string, 'null']}
+        size_bytes: {type: integer}
+        sequence: {type: integer}
+        etag: {type: string}
+        inherits_access: {type: boolean}
+        properties: {type: object, additionalProperties: {type: object}}
+        created_at: {type: string, format: date-time, pattern: Z$}
+        created_by: {type: [string, 'null']}
+        updated_at: {type: string, format: date-time, pattern: Z$}
+        updated_by: {type: [string, 'null']}
+        content_modified_at: {type: [string, 'null'], format: date-time, pattern: Z$}
+        content_modified_by: {type: [string, 'null']}
+        trashed_at: {type: [string, 'null'], format: date-time, pattern: Z$}
+        trashed_by: {type: [string, 'null']}
+        sync_key: {type: [string, 'null']}
+        trash_root: {type: boolean}
+        presentation: {oneOf: [{$ref: '#/components/schemas/VaultNodePresentation'}, {type: 'null'}]}
+        abilities: {$ref: '#/components/schemas/VaultAbilities'}
+        viewer: {type: object, required: [starred], properties: {starred: {type: boolean}}}
+        scan_status: {$ref: '#/components/schemas/VaultScanStatus'}
+        file: {oneOf: [{$ref: '#/components/schemas/VaultNodeFile'}, {type: 'null'}]}
+        document: {oneOf: [{$ref: '#/components/schemas/VaultNodeDocument'}, {type: 'null'}]}
+    VaultPageMeta:
+      type: object
+      required: [next_cursor, per_page]
+      properties:
+        next_cursor: {type: [string, 'null']}
+        per_page: {type: integer, minimum: 1}
+    VaultAbilities:
+      type: object
+      required: [view, download, comment, edit, create, move, copy, trash, restore, share, manage, delete]
+      properties:
+        view: {type: boolean}
+        download: {type: boolean}
+        comment: {type: boolean}
+        edit: {type: boolean}
+        create: {type: boolean}
+        move: {type: boolean}
+        copy: {type: boolean}
+        trash: {type: boolean}
+        restore: {type: boolean}
+        share: {type: boolean}
+        manage: {type: boolean}
+        delete: {type: boolean}
+    VaultNodeDocument:
+      type: object
+      required: [type, schema_version, state_version, collab_epoch, revision_id]
+      properties:
+        type: {type: string}
+        schema_version: {type: integer}
+        state_version: {type: integer}
+        collab_epoch: {type: integer}
+        revision_id: {type: [string, 'null']}
+    VaultNodeFile:
+      type: object
+      required: [revision_id, revision_number, size_bytes, sha256, mime, scan_status]
+      properties:
+        revision_id: {type: string}
+        revision_number: {type: integer}
+        size_bytes: {type: integer}
+        sha256: {type: string}
+        mime: {type: [string, 'null']}
+        scan_status: {$ref: '#/components/schemas/VaultScanStatus'}
+    VaultNodeKind:
+      type: string
+      enum: [folder, file, document]
+    VaultNodePresentation:
+      type: object
+      required: [handler, document_type, type_available, viewer, capabilities]
+      properties:
+        handler: {type: [string, 'null']}
+        document_type: {type: [string, 'null']}
+        type_available: {type: boolean}
+        viewer: {type: object, required: [key, props], properties: {key: {type: [string, 'null']}, props: {type: object}}}
+        capabilities: {type: object, required: [editable, previewable, downloadable, thumbnailable, collaborative], properties: {editable: {type: boolean}, previewable: {type: boolean}, downloadable: {type: boolean}, thumbnailable: {type: boolean}, collaborative: {type: boolean}}}
+    VaultScanStatus:
+      type: string
+      enum: [not_required, pending, clean, infected, failed]
     ProblemDetails:
       title: FlexCrmProblemDetails
       description: 'RFC 9457 Problem Details (Content-Type: application/problem+json) canonical error payload returned by

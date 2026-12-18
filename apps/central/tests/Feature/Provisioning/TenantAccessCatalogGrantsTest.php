@@ -187,7 +187,18 @@ final class TenantAccessCatalogGrantsTest extends TestCase
             self::assertSame($row->field_policy_json, $row->fls_overrides);
             self::assertEqualsCanonicalizing($catalog['permissions'][$key]['fls_fields'], array_keys($policy['fields']));
             $writable = array_keys(array_filter($policy['fields'], static fn (array $rule): bool => $rule['mode'] === 'read_write'));
-            self::assertEqualsCanonicalizing($key === 'files.objects.write' ? ['name', 'parent_id'] : [], $writable);
+            self::assertEqualsCanonicalizing($key === 'files.objects.write' ? [
+                'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id',
+                'grants.subject.type', 'grants.subject.id', 'grants.role', 'grants.scope', 'grants.expires_at',
+                'grants.id', 'shares.role', 'shares.audience', 'shares.scope', 'shares.expires_at', 'shares.id',
+            ] : [], $writable);
+            foreach (['sections.access.role', 'sections.activity.items.verb', 'revisions.scan_status',
+                'move.confirmation', 'grants.created_by', 'shares.token_generation'] as $field) {
+                self::assertSame('read_only', $policy['fields'][$field]['mode']);
+            }
+            foreach (['shares.token', 'shares.url', 'shares.password'] as $secret) {
+                self::assertArrayNotHasKey($secret, $policy['fields']);
+            }
             self::assertEqualsCanonicalizing(['read_only'], array_values(array_unique(array_column($policy['patterns'], 'mode'))));
             self::assertEqualsCanonicalizing(['properties.*', 'presentation.viewer.props.*', 'presentation.capabilities.*', 'abilities.*'], array_column($policy['patterns'], 'glob'));
             foreach (['id', 'profile', 'status', 'file.sha256', 'document.revision_id', 'properties', 'abilities'] as $field) {

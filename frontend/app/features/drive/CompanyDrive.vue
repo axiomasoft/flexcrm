@@ -18,6 +18,7 @@ import DriveAddMenu from './DriveAddMenu.vue'
 import DriveSelection from './DriveSelection.vue'
 import { createDriveAdapter, isDriveDenied, type DrivePage, type RecentPage } from './driveAdapter'
 
+const DriveInspector = defineAsyncComponent(() => import('./DriveInspector.vue'))
 const DocumentWorkspace = defineAsyncComponent(() => import('./DocumentWorkspace.vue'))
 const message = useMessage()
 const session = useSessionStore()
@@ -107,6 +108,18 @@ const busy = ref(false)
 const documentEnabled = computed(() => !!getApiClient().workspace && !!state.value?.disk_write)
 const viewKey = computed(() => JSON.stringify([...scope.value, selectedDrive.value, folder.value,
   collection.value, q.value, sort.value, documentId.value]))
+const driveIdentifier = v.pipe(v.string(), v.uuid())
+const inspectorEpoch = ref(0)
+const inspector = computed(() => {
+  const { node, revision, trash } = route.query
+  const drive = directDrive.value
+  if (!v.is(driveIdentifier, drive)) return null
+  if (trash === '1' && node === undefined && revision === undefined)
+    return { drive, node: null, revision: null }
+  if (!v.is(driveIdentifier, node)) return null
+  if (revision !== undefined && !v.is(driveIdentifier, revision)) return null
+  return { drive, node, revision }
+})
 let generation = 0
 
 function closeRename() {
@@ -128,7 +141,11 @@ watch(viewKey, clearView, { flush: 'sync' })
 watch(denied, (value) => { if (value) clearView() }, { flush: 'sync' })
 onScopeDispose(() => { generation++ })
 
-watch(visible, (nodes) => {
+watch(visible, (nodes, before) => {
+  // A direct link need not belong to this page. Revalidate only a previously listed node that disappeared.
+  const id = inspector.value?.node
+  if (id && before.has(id) && !nodes.has(id) && !hidden.value.has(id) && (!listing.isError.value || denied.value))
+    inspectorEpoch.value++
   if (renaming.value && !nodes.get(renaming.value.id)?.abilities.edit) closeRename()
   if (!listing.isError.value || denied.value) {
     selected.value = selected.value.filter((id) => nodes.has(id))
@@ -168,6 +185,18 @@ function navigate(drive: string | null, node: string | null, nextCollection = 'f
     company: session.activeCompanyId || undefined, drive: drive ?? undefined, folder: node ?? undefined,
     collection: nextCollection === 'folder' ? undefined : nextCollection,
     document, mode: mode.value === 'grid' ? undefined : mode.value, sort: sort.value === 'name' ? undefined : sort.value } })
+}
+function inspect(id: string | null) {
+  if (!selectedDrive.value || (id && !visible.value.get(id)?.abilities.view)) return
+  void router.push({ query: { ...route.query, drive: selectedDrive.value, node: id ?? undefined,
+    revision: undefined, trash: id ? undefined : '1' } })
+}
+function closeInspector() {
+  void router.replace({ query: { ...route.query, node: undefined, revision: undefined, trash: undefined } })
+}
+function inspectorDenied() {
+  if (inspector.value?.node) hideNode(inspector.value.node)
+  void refresh()
 }
 function changeSelection(change: VaulterSelectionChange) {
   selectVisible([...change.ids])
@@ -268,6 +297,7 @@ async function copyLink() {
         @folder="creating = true" @document="createDocument" @uploaded="refresh"
         @error="actionError = $event instanceof Error ? $event.message : 'Загрузка недоступна'" />
       <FxButton v-if="selectedDrive" quaternary @click="copyLink">Копировать ссылку</FxButton>
+      <FxButton v-if="selectedDrive" quaternary @click="inspect(null)">Корзина</FxButton>
       <FxSearchInput v-if="collection !== 'recent'" v-model="search" placeholder="Поиск на диске" />
     </header>
     <div class="row drive-root-options">
@@ -298,12 +328,24 @@ async function copyLink() {
     </FxAlert>
     <DriveSelection :key="viewKey" :nodes="items" :selected="selected" :change-star="star"
       :authoritative="!listing.isError.value || denied" @update="selectVisible" @denied="hideNode" @changed="refresh" />
+    <FxButton v-if="selected.length === 1 && visible.get(selected[0]!)?.abilities.view"
+      size="small" @click="inspect(selected[0]!)">Свойства</FxButton>
     <FxSpin v-if="drives.isPending.value || listing.isFetching.value && !firstPage" />
     <FxEmpty v-else-if="!items.length && !listing.isError.value" class="surface empty"
       :description="search ? 'Ничего не найдено' : 'Нет объектов'" />
     <VaulterNodeList v-else :nodes="items" :view-mode="mode === 'grid' ? 'grid' : 'list'" selection-mode="multiple"
       :selected-ids="selected" :actions="['rename']" label="Файлы диска"
-      @selection-change="changeSelection" @action="nodeAction" @open="open" />
+      @selection-change="changeSelection" @action="nodeAction" @open="open">
+      <template #actions="{ node, actions, run: invoke }">
+        <FxButton v-if="node.abilities.view" size="small" quaternary :aria-label="'Свойства ' + node.name"
+          @click.stop="inspect(node.id)">Свойства</FxButton>
+        <FxButton v-if="actions.includes('rename')" size="small" quaternary :aria-label="'rename ' + node.name"
+          @click.stop="invoke('rename')">Переименовать</FxButton>
+      </template>
+    </VaulterNodeList>
+    <DriveInspector v-if="inspector" :key="[viewKey, inspector.node, inspector.revision, inspectorEpoch].join('/')"
+      :drive-id="inspector.drive" :node-id="inspector.node" :revision-id="inspector.revision" :allow-restore="documentEnabled"
+      @close="closeInspector" @changed="refresh" @denied="inspectorDenied" />
     <FxButton v-if="firstPage && listing.hasNextPage.value" :loading="listing.isFetchingNextPage.value" @click="listing.fetchNextPage()">Ещё</FxButton>
     <FxNameModal :show="creating" title="Новая папка" label="Название папки" placeholder="Например, договоры"
       :limit="180" :error="actionError" :busy="busy" @close="creating = false" @submit="createFolder" />

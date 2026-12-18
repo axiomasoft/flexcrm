@@ -203,9 +203,12 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         $read->update(['field_policy_json' => $encode($readPolicy), 'fls_overrides' => $encode($readPolicy)]);
         $this->refreshFixtureRole();
         $node = UuidV7::generate();
-        $challenge = function (string $path, string $method = 'GET'): string {
+        $challenge = function (string $path, string $method = 'GET', ?array $sections = null): string {
             $query = hash('sha256', '');
             $fields = ['method' => $method, 'path' => $path, 'query_sha256' => $query];
+            if ($sections !== null) {
+                $fields['inspector_sections'] = $sections;
+            }
             if ($method !== 'GET') {
                 $fields += ['content_sha256' => hash('sha256', '{}'), 'headers_sha256' => hash('sha256', 'headers')];
             }
@@ -225,6 +228,7 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         };
         $path = '/api/vaulter/v1/nodes/'.$node;
         self::assertFalse($proof($path)['can_create']);
+        self::assertFalse($proof('/api/v1/files/recent')['create_projection']);
         $this->admin->table('access.role_permissions')->insert([
             'account_id' => self::ACCOUNT, 'role_id' => self::ROLE, 'module_key' => 'files', 'entity_key' => 'objects',
             'action' => 'write', 'permission_key' => 'files.objects.write', 'data_scope' => 'company', 'effect' => 'allow',
@@ -235,17 +239,35 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         $current = $proof($path);
         self::assertSame('office_files.company_drive.read', $current['capability']);
         self::assertTrue($current['can_create']);
-        foreach (['/api/v1/drives', '/api/v1/files/recent', '/api/vaulter/v1/files/'.$node.'/download'] as $other) {
-            self::assertArrayNotHasKey('can_create', $proof($other));
+        self::assertArrayNotHasKey('create_projection', $current);
+        foreach (['/api/v1/drives', '/api/vaulter/v1/files/'.$node.'/download'] as $other) {
+            $otherProof = $proof($other);
+            self::assertArrayNotHasKey('can_create', $otherProof);
+            self::assertArrayNotHasKey('create_projection', $otherProof);
+        }
+        foreach (['/api/v1/files/drive-page', '/api/v1/files/recent', $path.'/abilities',
+            '/api/vaulter/v1/drives/'.$node.'/nodes', '/api/vaulter/v1/drives/'.$node.'/search',
+            '/api/vaulter/v1/drives/'.$node.'/starred', '/api/vaulter/v1/drives/'.$node.'/trash'] as $projection) {
+            $projectionProof = $proof($projection);
+            self::assertTrue($projectionProof['create_projection']);
+            self::assertArrayNotHasKey('can_create', $projectionProof);
         }
         $mutation = $this->sendChallenge($challenge($path, 'PATCH'));
         self::assertSame(200, $mutation->getStatusCode());
         $mutationProof = json_decode($mutation->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('office_files.company_drive.write', $mutationProof['capability']);
         self::assertArrayNotHasKey('can_create', $mutationProof);
+        self::assertTrue($mutationProof['create_projection']);
+        $inspector = $this->sendChallenge($challenge('/api/v1/files/nodes/'.$node.'/inspector', sections: ['properties']));
+        self::assertSame(200, $inspector->getStatusCode());
+        self::assertTrue(json_decode($inspector->getContent(), true, flags: JSON_THROW_ON_ERROR)['create_projection']);
+        // Write grants alone cannot yield write hints without verified custody of an active seat.
+        self::assertSame(['properties', 'access', 'activity', 'preview', 'grants', 'shares', 'revisions'],
+            json_decode($inspector->getContent(), true, flags: JSON_THROW_ON_ERROR)['inspector_hints']);
         $write->update(['fls_overrides' => $encode($readPolicy)]);
         $this->refreshFixtureRole();
         self::assertFalse($proof($path)['can_create']);
+        self::assertFalse($proof('/api/v1/files/recent')['create_projection']);
         self::assertSame(403, $this->sendChallenge($challenge($path, 'PATCH'))->getStatusCode());
         $partial = $readPolicy;
         array_pop($partial['patterns']);
@@ -259,6 +281,73 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         $read->update(['field_policy_json' => '{}', 'fls_overrides' => '{}']);
         $this->refreshFixtureRole();
         self::assertSame(403, $this->sendChallenge($challenge('/api/v1/drives'))->getStatusCode());
+    }
+
+    public function testExtendedReadsRequireExplicitFieldsAndExactSignedProjection(): void
+    {
+        $catalog = json_decode(file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+        $policy = $catalog['presets']['system.account_owner']['grants']['files.objects.read']['field_policy'];
+        $read = $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)->where('permission_key', 'files.objects.read');
+        $read->update(['field_policy_json' => json_encode($policy, JSON_THROW_ON_ERROR)]);
+        $this->refreshFixtureRole();
+        $node = UuidV7::generate();
+        $revision = UuidV7::generate();
+        $inspector = '/api/v1/files/nodes/'.$node.'/inspector';
+        $historical = '/api/vaulter/v1/files/'.$node.'/revisions/'.$revision.'/download';
+        $abilities = '/api/vaulter/v1/nodes/'.$node.'/abilities';
+        $challenge = function (string $path, ?array $sections = null, string $rawQuery = ''): string {
+            $query = hash('sha256', $rawQuery);
+            $fields = ['method' => 'GET', 'path' => $path, 'query_sha256' => $query,
+                'request_sha256' => hash('sha256', "GET\n".$path."\n".$query)];
+            if ($sections !== null) {
+                $fields['inspector_sections'] = $sections;
+            }
+
+            return $this->challenge($fields);
+        };
+        foreach ([[$historical, null], [$abilities, null], [$inspector, ['properties', 'access']]] as [$path, $sections]) {
+            $response = $this->sendChallenge($challenge($path, $sections));
+            self::assertSame(200, $response->getStatusCode());
+            $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('office_files.company_drive.read', $proof['capability']);
+            self::assertArrayNotHasKey('can_create', $proof);
+            if ($path === $historical) {
+                self::assertArrayNotHasKey('create_projection', $proof);
+            } else {
+                self::assertFalse($proof['create_projection']);
+            }
+            if ($sections !== null) {
+                self::assertSame(['properties', 'access', 'activity', 'preview', 'grants', 'shares', 'revisions'], $proof['inspector_hints']);
+            } else {
+                self::assertArrayNotHasKey('inspector_hints', $proof);
+            }
+        }
+        foreach ([[$inspector, null], [$inspector, ['unknown']], [$inspector, ['activity', 'activity']],
+            [$historical, ['properties']], [$historical.'/extra', null], [$abilities.'/extra', null], [$abilities, ['properties']]] as [$path, $sections]) {
+            self::assertSame(403, $this->sendChallenge($challenge($path, $sections))->getStatusCode());
+        }
+        foreach (['explain=view', 'other=1'] as $query) {
+            self::assertSame(403, $this->sendChallenge($challenge($abilities, rawQuery: $query))->getStatusCode());
+        }
+        $hidden = $policy;
+        $hidden['explicit_deny'] = ['abilities.edit'];
+        $read->update(['field_policy_json' => json_encode($hidden, JSON_THROW_ON_ERROR)]);
+        $this->refreshFixtureRole();
+        self::assertSame(403, $this->sendChallenge($challenge($abilities))->getStatusCode());
+        $read->update(['field_policy_json' => json_encode(['default_mode' => 'read_only'], JSON_THROW_ON_ERROR)]);
+        $this->refreshFixtureRole();
+        self::assertSame(403, $this->sendChallenge($challenge($historical))->getStatusCode());
+        self::assertSame(403, $this->sendChallenge($challenge($inspector, ['properties']))->getStatusCode());
+        self::assertSame(200, $this->sendChallenge($challenge('/api/vaulter/v1/files/'.$node.'/download'))->getStatusCode());
+        self::assertSame(200, $this->sendChallenge($challenge($abilities))->getStatusCode());
+        unset($policy['fields']['sections.activity.items.verb']);
+        $read->update(['field_policy_json' => json_encode($policy, JSON_THROW_ON_ERROR)]);
+        $this->refreshFixtureRole();
+        $response = $this->sendChallenge($challenge($inspector, ['properties']));
+        self::assertSame(200, $response->getStatusCode());
+        $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['properties', 'access', 'preview', 'grants', 'shares', 'revisions'], $proof['inspector_hints']);
+        self::assertSame(403, $this->sendChallenge($challenge($inspector, ['activity']))->getStatusCode());
     }
 
     public function testOwnerRequiresFreshSignedChallengeAndLiveCompanyGrant(): void
@@ -435,6 +524,21 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
 
     private function serveRequests(): void
     {
+        if (getenv('FLEXCRM_TEST_FILES_EXTENDED_READ') === '1') {
+            $catalog = json_decode(file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+            $policy = $catalog['presets']['system.account_owner']['grants']['files.objects.read']['field_policy'];
+            $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)->where('permission_key', 'files.objects.read')
+                ->update(['field_policy_json' => json_encode($policy, JSON_THROW_ON_ERROR)]);
+            if (getenv('FLEXCRM_TEST_FILES_EXTENDED_WRITE') === '1') {
+                $write = $catalog['presets']['system.account_owner']['grants']['files.objects.write']['field_policy'];
+                $this->admin->table('access.role_permissions')->insert([
+                    'account_id' => self::ACCOUNT, 'role_id' => self::ROLE, 'module_key' => 'files', 'entity_key' => 'objects',
+                    'action' => 'write', 'permission_key' => 'files.objects.write', 'data_scope' => 'company', 'effect' => 'allow',
+                    'field_policy_json' => json_encode($write, JSON_THROW_ON_ERROR),
+                ]);
+            }
+            $this->refreshFixtureRole();
+        }
         $publicRing = getenv('FLEXCRM_TEST_FILES_TARIFF_KEY_DIR');
         if (getenv('FLEXCRM_TEST_FILES_UPLOAD_AUTHORITIES') === '1') {
             self::assertIsString($publicRing);
@@ -460,6 +564,7 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         ], JSON_THROW_ON_ERROR)."\n");
         $original = null;
         $restorePolicy = false;
+        $restoreWritePolicy = null;
         while (($mode = fgets(STDIN)) !== false) {
             if ($this->admin->transactionLevel() > 0) {
                 $this->admin->rollBack();
@@ -467,6 +572,24 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
             if ($restorePolicy) {
                 $this->admin->table('org.entitlement_cache')->where('id', 1)->update(['policy_epoch' => 1]);
                 $restorePolicy = false;
+            }
+            $mode = trim($mode);
+            if ($restoreWritePolicy !== null || $mode === 'revision-only') {
+                $grant = $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)->where('permission_key', 'files.objects.write');
+                if ($restoreWritePolicy !== null) {
+                    self::assertSame(1, $grant->update(['field_policy_json' => $restoreWritePolicy]));
+                    $restoreWritePolicy = null;
+                }
+                if ($mode === 'revision-only') {
+                    $restoreWritePolicy = $grant->value('field_policy_json');
+                    self::assertIsString($restoreWritePolicy);
+                    $policy = ['default_mode' => 'hidden', 'fields' => [
+                        'revisions' => ['mode' => 'read_only'],
+                        'revisions.file' => ['mode' => 'read_write'],
+                    ]];
+                    self::assertSame(1, $grant->update(['field_policy_json' => json_encode($policy, JSON_THROW_ON_ERROR)]));
+                }
+                $this->refreshFixtureRole();
             }
             $socket = stream_socket_accept($server, 5);
             try {
@@ -489,6 +612,35 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
                 } elseif ($mode === 'preview-wrong-route' || $mode === 'preview-invalid-type') {
                     $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
                     $proof['can_create'] = $mode === 'preview-wrong-route' ? true : 'true';
+                    $payload = (new JcsCanonicalizer())->canonicalizeValue($proof);
+                    $response->setContent($payload);
+                    $response->headers->set('FlexCrm-Admission-Sig', (new WireSigner(new MountedWireKeys(new FileSecrets($this->keys))))
+                        ->sign('crm', "flexcrm:files-drive:proof:v1\n".$payload));
+                } elseif (str_starts_with($mode, 'create-projection-')) {
+                    $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+                    if ($mode === 'create-projection-absent') {
+                        unset($proof['create_projection']);
+                    } else {
+                        $proof['create_projection'] = $mode === 'create-projection-type' ? 'true' : true;
+                    }
+                    $payload = (new JcsCanonicalizer())->canonicalizeValue($proof);
+                    $response->setContent($payload);
+                    $response->headers->set('FlexCrm-Admission-Sig', (new WireSigner(new MountedWireKeys(new FileSecrets($this->keys))))
+                        ->sign('crm', "flexcrm:files-drive:proof:v1\n".$payload));
+                } elseif (str_starts_with($mode, 'inspector-hints-')) {
+                    $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+                    if ($mode === 'inspector-hints-absent') {
+                        unset($proof['inspector_hints']);
+                    } else {
+                        $proof['inspector_hints'] = match ($mode) {
+                            'inspector-hints-other-route' => [],
+                            'inspector-hints-unknown' => ['unknown'],
+                            'inspector-hints-duplicate' => ['properties', 'properties'],
+                            'inspector-hints-out-of-order' => ['move', 'properties'],
+                            'inspector-hints-object' => ['hint' => 'properties'],
+                            'inspector-hints-empty-object' => (object) [],
+                        };
+                    }
                     $payload = (new JcsCanonicalizer())->canonicalizeValue($proof);
                     $response->setContent($payload);
                     $response->headers->set('FlexCrm-Admission-Sig', (new WireSigner(new MountedWireKeys(new FileSecrets($this->keys))))

@@ -28,6 +28,90 @@ use Tenant\Enums\ContextKind;
 
 final class FilesDriveAdmissionTest extends TestCase
 {
+    public function testExtendedRouteMapAndSignedQueryRejectAdjacentClaims(): void
+    {
+        $node = UuidV7::generate();
+        $revision = UuidV7::generate();
+        $file = '/api/vaulter/v1/files/'.$node;
+        $path = '/api/vaulter/v1/nodes/'.$node;
+        $inspector = '/api/v1/files/nodes/'.$node.'/inspector';
+        foreach ([
+            ['GET', $inspector, FilesDrivePrincipal::READ],
+            ['GET', $path.'/abilities', FilesDrivePrincipal::READ],
+            ['POST', $path.'/abilities', null],
+            ['HEAD', $path.'/abilities', null],
+            ['GET', $path.'/abilities/extra', null],
+            ['GET', $file.'/revisions/'.$revision.'/download', FilesDrivePrincipal::READ],
+            ['POST', $file.'/revisions', FilesDrivePrincipal::WRITE],
+            ['POST', $path.'/grants', FilesDrivePrincipal::WRITE],
+            ['DELETE', $path.'/grants/'.$revision, FilesDrivePrincipal::WRITE],
+            ['POST', $path.'/shares', FilesDrivePrincipal::PUBLISH],
+            ['DELETE', $path.'/shares/'.$revision, FilesDrivePrincipal::PUBLISH],
+            ['POST', '/api/v1/files/nodes/'.$node.'/move-preview', FilesDrivePrincipal::WRITE],
+            ['POST', '/api/v1/files/nodes/'.$node.'/move-confirmed', FilesDrivePrincipal::WRITE],
+            ['POST', $path.'/move', null],
+            ['GET', $file.'/revisions/bad/download', null],
+            ['HEAD', $file.'/revisions/'.$revision.'/download', null],
+            ['PATCH', $path.'/shares/'.$revision, null],
+            ['PUT', $path.'/grants/'.$revision, null],
+        ] as [$method, $route, $capability]) {
+            self::assertSame($capability, FilesDriveAdmission::capability($method, $route));
+        }
+        foreach ([
+            ['GET', $inspector, true],
+            ['GET', $path.'/abilities', true],
+            ['GET', '/api/v1/files/recent', true],
+            ['GET', '/api/v1/files/drive-page', true],
+            ['GET', '/api/vaulter/v1/drives/'.$node.'/trash', true],
+            ['GET', $path, false],
+            ['GET', $file.'/download', false],
+            ['GET', $file.'/revisions/'.$revision.'/download', false],
+            ['POST', $file.'/revisions', true],
+            ['POST', $file.'/revisions/'.$revision.'/restore', true],
+            ['PATCH', $path, true],
+            ['PUT', $path.'/star', true],
+            ['DELETE', $path.'/star', true],
+            ['POST', $path.'/move', false],
+            ['POST', $path.'/grants', false],
+            ['POST', $path.'/shares', false],
+            ['POST', '/api/v1/files/uploads/tus', false],
+        ] as [$method, $route, $projection]) {
+            self::assertSame($projection, FilesDriveAdmission::isCreateProjection($method, $route));
+        }
+        $request = Request::create($inspector.'?sections[]=properties&sections[]=access');
+        self::assertSame(['properties', 'access'], FilesDriveAdmission::validateNewQuery($request, 'GET', $inspector));
+        foreach ([$inspector.'?sections[]=unknown', $inspector.'?sections[]=properties&cursor=other',
+            $file.'/revisions/'.$revision.'/download?other=1', $path.'/abilities?explain=view', $path.'/abilities?other=1'] as $uri) {
+            $request = Request::create($uri);
+            try {
+                FilesDriveAdmission::validateNewQuery($request, 'GET', $request->getPathInfo());
+                self::fail('Accepted an unrelated projection');
+            } catch (\Tenant\Exceptions\Context\ContextDenied) {
+                self::assertTrue(true);
+            }
+        }
+        $abilities = $path.'/abilities';
+        $request = Request::create($abilities);
+        self::assertNull(FilesDriveAdmission::validateNewQuery($request, 'GET', $abilities));
+        foreach ([
+            Request::create($abilities, 'GET', content: '{"explain":"view"}'),
+            Request::create($abilities, 'GET', files: ['unexpected' => new \Illuminate\Http\UploadedFile(__FILE__, 'unexpected.txt', 'text/plain', null, true)]),
+        ] as $invalid) {
+            try {
+                FilesDriveAdmission::validateNewQuery($invalid, 'GET', $abilities);
+                self::fail('Accepted body or file on ability read');
+            } catch (\Tenant\Exceptions\Context\ContextDenied) {
+                self::assertTrue(true);
+            }
+        }
+        $tus = '/api/v1/files/uploads/tus';
+        $request = Request::create($tus, 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['driveId' => $revision], JSON_THROW_ON_ERROR));
+        FilesDriveAdmission::validateNewBody($request, 'POST', $tus);
+        $request = Request::create($tus, 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['driveId' => $revision, 'nodeId' => $node], JSON_THROW_ON_ERROR));
+        $this->expectException(\Tenant\Exceptions\Context\ContextDenied::class);
+        FilesDriveAdmission::validateNewBody($request, 'POST', $tus);
+    }
+
     public function testTwoKernelsAndLocalFenceBeforeCollectionRead(): void
     {
         $previous = Container::getInstance();
@@ -43,6 +127,9 @@ final class FilesDriveAdmissionTest extends TestCase
             array_replace(getenv(), [
                 'DB_USERNAME' => 'crm_core_runtime', 'DB_PASSWORD' => getenv('FLEXCRM_DB_PASSWORD_CRM_CORE_RUNTIME'),
                 'TEST_SERVICE_PATH' => dirname(__DIR__, 5).'/apps/crm',
+                'FLEXCRM_TEST_FILES_EXTENDED_READ' => '1',
+                'FLEXCRM_TEST_FILES_EXTENDED_WRITE' => '1',
+                'FLEXCRM_TEST_FILES_UPLOAD_AUTHORITIES' => '1',
                 'TEST_FRAMEWORK_AUTOLOAD' => dirname(__DIR__, 5).'/apps/crm/vendor/autoload.php',
                 'APP_PACKAGES_CACHE' => getenv('APP_PACKAGES_CACHE').'.crm',
                 'APP_SERVICES_CACHE' => getenv('APP_SERVICES_CACHE').'.crm',
@@ -148,6 +235,193 @@ final class FilesDriveAdmissionTest extends TestCase
                 self::assertSame(403, $kernel->handle($request)->getStatusCode(), $mode);
                 $clean($request);
                 self::assertCount(1, $observed);
+            }
+
+            // The same live owner signs the exact historical path without giving a mutation capability.
+            $node = UuidV7::generate();
+            $revision = UuidV7::generate();
+            $historical = '/api/vaulter/v1/files/'.$node.'/revisions/'.$revision.'/download';
+            $request = Request::create($historical, 'GET', server: [
+                'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$fixture['assertion'],
+                'HTTP_FLEXCRM_COMPANY_ID' => $fixture['company'], 'HTTP_FLEXCRM_ACTIVE_ROLE' => $fixture['role'],
+            ]);
+            fwrite($pipes[0], "admit\n");
+            $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (Request $request) use ($app, $node, $revision): \Symfony\Component\HttpFoundation\Response {
+                [$scope, $principal] = RequireFilesScope::resolve($request);
+                self::assertTrue($principal->mayDownloadRevision($node, $revision));
+                self::assertFalse($principal->mayDownloadCurrentNode($node));
+                self::assertFalse($principal->mayProjectCreate());
+                self::assertFalse($principal->mayDownloadRevision(UuidV7::generate(), $revision));
+                self::assertFalse($principal->mayDownloadRevision($node, UuidV7::generate()));
+                self::assertFalse($principal->can(FilesDrivePrincipal::WRITE));
+                self::assertFalse($principal->can(FilesDrivePrincipal::PUBLISH));
+                self::assertFalse($principal->mayAdvertiseCreate());
+                self::assertCount(10, $principal->versions);
+                $db = $app['db']->connection('pgsql');
+                $app->make(OfficeFilesTransactionContext::class)->run($db, $scope, static function (Connection $tx) use ($principal): void {
+                    $principal->assertCurrent($tx);
+                });
+                $request->setMethod('POST');
+                self::assertFalse($principal->mayDownloadRevision($node, $revision));
+                $request->setMethod('GET');
+                $request->headers->set('FlexCrm-Company-Id', UuidV7::generate());
+                self::assertFalse($principal->mayDownloadRevision($node, $revision));
+
+                return new \Symfony\Component\HttpFoundation\Response('', 204);
+            });
+            self::assertSame(204, $response->getStatusCode());
+            $clean($request);
+
+            $abilities = '/api/vaulter/v1/nodes/'.$node.'/abilities';
+            $request = Request::create($abilities, 'GET', server: [
+                'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$fixture['assertion'],
+                'HTTP_FLEXCRM_COMPANY_ID' => $fixture['company'], 'HTTP_FLEXCRM_ACTIVE_ROLE' => $fixture['role'],
+            ]);
+            fwrite($pipes[0], "admit\n");
+            $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (Request $request): \Symfony\Component\HttpFoundation\Response {
+                $principal = $request->user();
+                self::assertTrue($principal->can(FilesDrivePrincipal::READ));
+                self::assertFalse($principal->mayAdvertiseCreate());
+                self::assertTrue($principal->mayProjectCreate());
+                self::assertFalse($principal->can(FilesDrivePrincipal::WRITE));
+                $request->query->set('explain', 'view');
+                self::assertFalse($principal->mayProjectCreate());
+                self::assertFalse($principal->can(FilesDrivePrincipal::READ));
+                $request->query->remove('explain');
+
+                return new \Symfony\Component\HttpFoundation\Response('', 204);
+            });
+            self::assertSame(204, $response->getStatusCode());
+            $clean($request);
+
+            $inspectorPath = '/api/v1/files/nodes/'.$node.'/inspector?sections[]=properties';
+            $makeInspector = static fn (): Request => Request::create($inspectorPath, 'GET', server: [
+                'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$fixture['assertion'],
+                'HTTP_FLEXCRM_COMPANY_ID' => $fixture['company'], 'HTTP_FLEXCRM_ACTIVE_ROLE' => $fixture['role'],
+            ]);
+            $fullHints = ['properties', 'access', 'activity', 'preview', 'grants', 'shares', 'revisions', 'move', 'copy', 'trash',
+                'revision_add', 'revision_restore', 'grant_add', 'grant_revoke', 'share_add', 'share_revoke'];
+            foreach (['admit' => $fullHints, 'inspector-hints-absent' => ['properties'], 'create-projection-absent' => $fullHints] as $mode => $expected) {
+                $request = $makeInspector();
+                fwrite($pipes[0], $mode."\n");
+                $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (Request $request) use ($expected, $fullHints, $mode): \Symfony\Component\HttpFoundation\Response {
+                    $principal = $request->user();
+                    self::assertSame($expected, $principal->inspectorHints());
+                    self::assertSame($expected === $fullHints, $principal->hasInspectorWriteHints());
+                    self::assertFalse($principal->can(FilesDrivePrincipal::WRITE));
+                    self::assertFalse($principal->can(FilesDrivePrincipal::PUBLISH));
+                    self::assertFalse($principal->mayAdvertiseCreate());
+                    self::assertSame($mode !== 'create-projection-absent', $principal->mayProjectCreate());
+                    $request->query->set('sections', ['access']);
+                    self::assertFalse($principal->mayProjectCreate());
+                    self::assertSame([], $principal->inspectorHints());
+                    self::assertFalse($principal->hasInspectorWriteHints());
+
+                    return new \Symfony\Component\HttpFoundation\Response('', 204);
+                });
+                self::assertSame(204, $response->getStatusCode());
+                $clean($request);
+            }
+            foreach (['inspector-hints-unknown', 'inspector-hints-duplicate', 'inspector-hints-out-of-order',
+                'inspector-hints-object', 'inspector-hints-empty-object', 'inspector-hints-other-route'] as $mode) {
+                $request = $mode === 'inspector-hints-other-route' ? $make() : $makeInspector();
+                fwrite($pipes[0], $mode."\n");
+                $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (): never {
+                    self::fail('Accepted unrelated or malformed signed inspector hints');
+                });
+                self::assertSame(403, $response->getStatusCode());
+                $clean($request);
+            }
+
+            foreach (['create-projection-type', 'create-projection-other-route', 'create-projection-legacy'] as $mode) {
+                $request = match ($mode) {
+                    'create-projection-type' => $makeInspector(),
+                    'create-projection-other-route' => $make(),
+                    'create-projection-legacy' => Request::create('/api/vaulter/v1/nodes/'.$node, 'GET', server: [
+                        'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$fixture['assertion'],
+                        'HTTP_FLEXCRM_COMPANY_ID' => $fixture['company'], 'HTTP_FLEXCRM_ACTIVE_ROLE' => $fixture['role'],
+                    ]),
+                };
+                fwrite($pipes[0], $mode."\n");
+                $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (): never {
+                    self::fail('Accepted unrelated or malformed create projection');
+                });
+                self::assertSame(403, $response->getStatusCode());
+                $clean($request);
+            }
+
+            // The signed multipart proof commits the bytes and exact file object, not an empty raw body.
+            $temporary = tempnam(sys_get_temp_dir(), 'files-revision-');
+            self::assertIsString($temporary);
+            try {
+                file_put_contents($temporary, 'original');
+                $file = new \Illuminate\Http\UploadedFile($temporary, 'revision.txt', 'text/plain', null, true);
+                $request = Request::create('/api/vaulter/v1/files/'.$node.'/revisions', 'POST', files: ['file' => $file], server: [
+                    'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$fixture['assertion'],
+                    'HTTP_FLEXCRM_COMPANY_ID' => $fixture['company'], 'HTTP_FLEXCRM_ACTIVE_ROLE' => $fixture['role'],
+                    'CONTENT_TYPE' => 'multipart/form-data; boundary=fixture', 'HTTP_IF_MATCH' => '"node-sequence"',
+                ]);
+                fwrite($pipes[0], "admit\n");
+                $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (Request $request) use ($app, $node, $file, $temporary): \Symfony\Component\HttpFoundation\Response {
+                    [$scope, $principal] = RequireFilesScope::resolve($request);
+                    self::assertTrue($principal->mayUploadRevision($node));
+                    self::assertTrue($principal->mayProjectCreate());
+                    self::assertFalse($principal->mayUploadRevision(UuidV7::generate()));
+                    self::assertFalse($principal->can(FilesDrivePrincipal::READ));
+                    self::assertGreaterThan(0, $principal->seatPoolEpoch);
+                    $db = $app['db']->connection('pgsql');
+                    self::assertSame(0, $db->transactionLevel());
+                    $stream = $principal->revisionUploadStream($request);
+                    self::assertSame('original', stream_get_contents($stream));
+                    $app->make(OfficeFilesTransactionContext::class)->run($db, $scope, static function (Connection $tx) use ($principal): void {
+                        $principal->assertCurrent($tx);
+                    });
+                    $request->headers->set('If-Match', '"other-sequence"');
+                    self::assertFalse($principal->mayUploadRevision($node));
+                    $request->headers->set('If-Match', '"node-sequence"');
+                    $request->request->set('keep_forever', true);
+                    self::assertFalse($principal->mayUploadRevision($node));
+                    $request->request->remove('keep_forever');
+                    $request->files->set('file', new \Illuminate\Http\UploadedFile($temporary, 'revision.txt', 'text/plain', null, true));
+                    self::assertFalse($principal->mayUploadRevision($node));
+                    $request->files->set('file', $file);
+                    self::assertTrue($principal->mayUploadRevision($node));
+                    file_put_contents($temporary, 'modified');
+                    try {
+                        $principal->revisionUploadStream($request);
+                        self::fail('Accepted changed uploaded bytes');
+                    } catch (AccessDeniedHttpException) {
+                        self::assertSame(0, $db->transactionLevel());
+                    }
+                    rewind($stream);
+                    self::assertSame('original', stream_get_contents($stream));
+
+                    return new \Symfony\Component\HttpFoundation\Response('', 204);
+                });
+                self::assertSame(204, $response->getStatusCode());
+                $clean($request);
+
+                // An explicit grant to upload a revision does not imply creating a new node.
+                $file = new \Illuminate\Http\UploadedFile($temporary, 'revision.txt', 'text/plain', null, true);
+                $request = Request::create('/api/vaulter/v1/files/'.$node.'/revisions', 'POST', files: ['file' => $file], server: [
+                    'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$fixture['assertion'],
+                    'HTTP_FLEXCRM_COMPANY_ID' => $fixture['company'], 'HTTP_FLEXCRM_ACTIVE_ROLE' => $fixture['role'],
+                    'CONTENT_TYPE' => 'multipart/form-data; boundary=fixture', 'HTTP_IF_MATCH' => '"node-sequence"',
+                ]);
+                fwrite($pipes[0], "revision-only\n");
+                $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (Request $request) use ($node): \Symfony\Component\HttpFoundation\Response {
+                    $principal = $request->user();
+                    self::assertTrue($principal->mayUploadRevision($node));
+                    self::assertFalse($principal->mayProjectCreate());
+                    self::assertFalse($principal->mayAdvertiseCreate());
+                    self::assertSame('modified', stream_get_contents($principal->revisionUploadStream($request)));
+
+                    return new \Symfony\Component\HttpFoundation\Response('', 204);
+                });
+                self::assertSame(204, $response->getStatusCode());
+                $clean($request);
+            } finally {
+                unlink($temporary);
             }
 
             $request = $make();

@@ -6,6 +6,425 @@ info:
   x-header-prefix: "FlexCrm-"
   x-manifest-hash: "jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef"
 paths:
+  /api/v1/files/nodes/{node}/inspector:
+    get:
+      operationId: files.nodes.inspector
+      summary: Read selected node properties, access reasons and activity
+      description: Request activity in sections[] for the node journal. Access reasons describe the current reader only.
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - name: 'sections[]'
+        in: query
+        style: form
+        explode: true
+        schema: {type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: {$ref: '#/components/schemas/InspectorSection'}, default: [properties, access]}
+      - {name: cursor, in: query, description: Sealed continuation for the same activity selection, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,4096}$'}}
+      responses:
+        '200':
+          description: Read selected node properties, access reasons and activity
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/NodeInspector'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '422': {description: Invalid request}
+  /api/v1/files/nodes/{node}/move-preview:
+    post:
+      operationId: files.nodes.move_preview
+      summary: Preview an in-drive move and audience changes
+      description: Read-only preview under current write admission. A name conflict prevents confirmation.
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DriveMovePreviewInput'}}
+      responses:
+        '200':
+          description: Preview an in-drive move and audience changes
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/DriveMovePreview'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Changed access or destination. Request a new preview.}
+        '412': {description: Stale ETag for a new operation}
+        '422': {description: Invalid request}
+  /api/v1/files/nodes/{node}/move-confirmed:
+    post:
+      operationId: files.nodes.move_confirmed
+      summary: Confirm the reviewed move
+      description: Rechecks both ETags, the ancestor chains, epochs and effective ACL before moving. Replay returns the currently authorized projection.
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      x-idempotency-policy: required_jcs_24h
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[A-Za-z0-9._:-]{1,200}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DriveMoveConfirmInput'}}
+      responses:
+        '200':
+          description: Confirm the reviewed move
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultNodeEnvelope'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Changed access or destination. Request a new preview.}
+        '412': {description: Stale ETag for a new operation}
+        '422': {description: Invalid request}
+  /api/vaulter/v1/nodes/{node}/abilities:
+    get:
+      operationId: vaulter.v1.nodes.abilities
+      summary: Read the current node ability flags without access explanations
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The authorized node ability flags with a null explain field.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    required: [abilities, explain]
+                    additionalProperties: false
+                    properties:
+                      abilities: {$ref: '#/components/schemas/VaultAbilities'}
+                      explain: {type: 'null'}
+        '403': {description: Current role or field projection denied}
+        '404': {description: Node or requested surface unavailable}
+  /api/vaulter/v1/files/{node}/revisions:
+    get:
+      operationId: vaulter.v1.files.revisions.index
+      summary: List file revisions and read-only retention metadata
+      description: keep_forever describes retention. This surface does not change retention or delete revisions.
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,2048}$'}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: List file revisions and read-only retention metadata
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultFileRevisionPage'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '422': {description: Invalid request}
+    post:
+      operationId: vaulter.v1.files.revisions.store
+      summary: Add a file revision
+      description: The encrypted upload binds the node, original filename, MIME, length and SHA-256. A replay after commit with the same key, facts and original ETag returns the same revision even when the head has advanced. Do not retry automatically.
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[A-Za-z0-9._:-]{1,200}$'}}
+      - {name: If-Match, in: header, required: true, description: Original strong node ETag, schema: {$ref: '#/components/schemas/DriveStrongETag'}}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data: {schema: {$ref: '#/components/schemas/DriveRevisionInput'}}
+      responses:
+        '201':
+          description: Add a file revision
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultFileRevisionEnvelope'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Key reused for another target or file or completion in progress}
+        '412': {description: Stale ETag for a new operation}
+        '413': {description: File exceeds the configured limit}
+        '422': {description: Invalid request}
+        '428': {description: Strong If-Match required}
+        '503': {description: Upload service unavailable}
+  /api/vaulter/v1/files/{node}/revisions/{revision}/download:
+    get:
+      operationId: vaulter.v1.files.revisions.download
+      summary: Download one authorized revision
+      description: Requires Download and currently available clean bytes belonging to this file and revision. Never substitutes the current head.
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: revision, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Range, in: header, description: A single byte range, schema: {type: string}}
+      responses:
+        '200':
+          description: Authorized historical bytes
+          headers:
+            Accept-Ranges: {schema: {type: string, const: bytes}}
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        '206':
+          description: Requested byte range of this revision
+          headers:
+            Accept-Ranges: {schema: {type: string, const: bytes}}
+            Content-Range: {required: true, schema: {type: string}}
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        '416': {description: Invalid or unsatisfiable range, headers: {Content-Range: {schema: {type: string}}}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+  /api/vaulter/v1/files/{node}/revisions/{revision}/restore:
+    post:
+      operationId: vaulter.v1.files.revisions.restore
+      summary: Restore a revision as a new head
+      description: The original revision keeps its ID. Reuse the same key and ETag to replay the receipt.
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: revision, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      - {name: If-Match, in: header, required: true, description: Current strong node ETag, schema: {type: string}}
+      responses:
+        '200':
+          description: Restore a revision as a new head
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultFileRevisionEnvelope'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Concurrent change or conflicting request}
+        '410': {description: Receipt expired}
+        '412': {description: Stale ETag for a new operation}
+        '422': {description: Invalid request}
+        '428': {description: Strong If-Match required}
+  /api/vaulter/v1/nodes/{node}/copy:
+    post:
+      operationId: vaulter.v1.nodes.copy
+      summary: Copy to an authorized folder with a new node ID
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DriveCopyInput'}}
+      responses:
+        '201':
+          description: Copy to an authorized folder with a new node ID
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultNodeEnvelope'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Concurrent change or conflicting request}
+        '410': {description: Receipt expired}
+        '422': {description: Invalid request}
+  /api/vaulter/v1/nodes/{node}/trash:
+    post:
+      operationId: vaulter.v1.nodes.trash
+      summary: Move a node to trash
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      - {name: If-Match, in: header, required: true, description: Current strong node ETag, schema: {type: string}}
+      responses:
+        '200':
+          description: Move a node to trash
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultNodeEnvelope'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Concurrent change or conflicting request}
+        '410': {description: Receipt expired}
+        '412': {description: Stale ETag for a new operation}
+        '422': {description: Invalid request}
+        '423': {description: Operation restricted by a legal hold}
+        '428': {description: Strong If-Match required}
+  /api/vaulter/v1/nodes/{node}/restore:
+    post:
+      operationId: vaulter.v1.nodes.restore
+      summary: Restore a trash root without replacing a conflicting name
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      - {name: If-Match, in: header, required: true, description: Current strong node ETag, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DriveRestoreInput'}}
+      responses:
+        '200':
+          description: Restore a trash root without replacing a conflicting name
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultNodeEnvelope'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Concurrent change or conflicting request}
+        '410': {description: Receipt expired}
+        '412': {description: Stale ETag for a new operation}
+        '422': {description: Invalid request}
+        '428': {description: Strong If-Match required}
+  /api/vaulter/v1/nodes/{node}/grants:
+    get:
+      operationId: vaulter.v1.grants.index
+      summary: List authorized grants and the access ETag
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,2048}$'}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: List authorized grants and the access ETag
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultGrantList'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '422': {description: Invalid request}
+    post:
+      operationId: vaulter.v1.grants.store
+      summary: Grant access to an active company member
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DriveGrantInput'}}
+      responses:
+        '201':
+          description: Grant access to an active company member
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultGrantEnvelope'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Concurrent change or conflicting request}
+        '410': {description: Receipt expired}
+        '422': {description: Invalid request}
+  /api/vaulter/v1/nodes/{node}/grants/{grant}:
+    delete:
+      operationId: vaulter.v1.grants.destroy
+      summary: Revoke a node grant
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.write
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: grant, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      - {name: If-Match, in: header, required: true, description: Strong access ETag from the grant list, schema: {type: string}}
+      responses:
+        '204': {description: Grant revoked}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Concurrent change or conflicting request}
+        '410': {description: Receipt expired}
+        '412': {description: Stale ETag for a new operation}
+        '422': {description: Invalid request}
+        '428': {description: Strong If-Match required}
+  /api/vaulter/v1/nodes/{node}/shares:
+    get:
+      operationId: vaulter.v1.shares.index
+      summary: List link metadata when the drive profile permits sharing
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,2048}$'}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: List link metadata when the drive profile permits sharing
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultShareList'}}
+        '403': {description: Share links are disabled by the current drive profiles. No link is issued.}
+        '404': {description: Resource unavailable in the current scope}
+        '422': {description: Invalid request}
+    post:
+      operationId: vaulter.v1.shares.store
+      summary: Request an expiring authenticated link
+      description: Requires explicit user confirmation, a signed publish decision, a current seat and a profile permitting share links. Public audiences are refused.
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.publish
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DriveShareInput'}}
+      responses:
+        '403': {description: Share links are disabled by the current drive profiles. No link is issued.}
+        '404': {description: Resource unavailable in the current scope}
+        '422': {description: Invalid request}
+  /api/vaulter/v1/nodes/{node}/shares/{share}:
+    delete:
+      operationId: vaulter.v1.shares.destroy
+      summary: Revoke an authenticated link by ID
+      description: Requires a separate signed publish decision and a current seat.
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.publish
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: share, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, description: One Vaulter receipt key reused only for the same operation, schema: {type: string, minLength: 1, maxLength: 255}}
+      - {name: If-Match, in: header, required: true, description: Strong ETag of this share, schema: {type: string}}
+      responses:
+        '204': {description: Link revoked}
+        '403': {description: Share links are disabled by the current drive profiles. No link is issued.}
+        '404': {description: Resource unavailable in the current scope}
+        '409': {description: Concurrent change or conflicting request}
+        '410': {description: Receipt expired}
+        '412': {description: Stale ETag for a new operation}
+        '422': {description: Invalid request}
+        '428': {description: Strong If-Match required}
+  /api/vaulter/v1/drives/{drive}/trash:
+    get:
+      operationId: vaulter.v1.trash.index
+      summary: List visible trash roots in the selected drive
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      parameters:
+      - {name: drive, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,2048}$'}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: List visible trash roots in the selected drive
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/VaultNodePage'}}
+        '403': {description: Current company or project permission denied}
+        '404': {description: Resource unavailable in the current scope}
+        '422': {description: Invalid request}
   /api/v1/files/drive-page:
     get:
       operationId: files.drive.read_page
@@ -106,7 +525,7 @@ paths:
               properties:
                 revisionId: {type: string, format: uuid}
       responses:
-        '204': {description: View recorded, or the same operation already recorded}
+        '204': {description: "View recorded, or the same operation already recorded"}
         '403': {description: Current workspace or project admission denied}
         '404': {description: Node or revision unavailable}
         '409': {description: Conflicting idempotency key or concurrent personal record update}
@@ -2039,6 +2458,334 @@ paths:
                 type: "object"
 components:
   schemas:
+    InspectorSection:
+      type: string
+      enum: [properties, access, activity, grants, shares, preview]
+    InspectorCapability:
+      type: string
+      enum: [properties, access, activity, preview, grants, shares, revisions, move, copy, trash, revision_add, revision_restore, grant_add, grant_revoke, share_add, share_revoke]
+    InspectorAvailability:
+      type: object
+      required: [available]
+      additionalProperties: false
+      properties:
+        available: {type: boolean, const: true}
+    NodeInspector:
+      type: object
+      required: [node, capabilities, sections]
+      additionalProperties: false
+      properties:
+        node: {$ref: '#/components/schemas/VaultNode'}
+        capabilities: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/InspectorCapability'}}
+        sections:
+          type: object
+          description: Only requested sections are returned. Each permission is checked again for the actual operation.
+          additionalProperties: false
+          minProperties: 1
+          properties:
+            properties:
+              type: object
+              additionalProperties: false
+              required: [inherits, createdAt]
+              properties:
+                inherits: {type: boolean}
+                createdAt: {type: string, format: date-time}
+            access:
+              type: array
+              items:
+                type: object
+                required: [kind, role, expiresAt]
+                additionalProperties: false
+                properties:
+                  kind: {type: string, enum: [direct, inherited, policy]}
+                  role: {type: string}
+                  expiresAt: {type: [string, 'null'], format: date-time}
+            activity:
+              type: object
+              required: [items, nextCursor]
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  maxItems: 25
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, verb, createdAt]
+                    properties:
+                      id: {type: string}
+                      verb: {type: string}
+                      createdAt: {type: string, format: date-time}
+                nextCursor: {type: [string, 'null']}
+            grants: {$ref: '#/components/schemas/InspectorAvailability'}
+            shares: {$ref: '#/components/schemas/InspectorAvailability'}
+            preview: {$ref: '#/components/schemas/InspectorAvailability'}
+    DriveStrongETag:
+      type: string
+      description: Strong quoted ETag from the current node representation.
+      pattern: '^"[!#-~]{1,200}"$'
+    DriveMoveConfirmation:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,4096}$'
+      description: Sealed preview bound to actor and role, both parent chains, node and folder ETags, epochs and effective ACL.
+    DriveMovePreviewInput:
+      type: object
+      additionalProperties: false
+      required: [targetId, sourceEtag, targetEtag]
+      properties:
+        targetId: {type: string, format: uuid}
+        sourceEtag: {$ref: '#/components/schemas/DriveStrongETag'}
+        targetEtag: {$ref: '#/components/schemas/DriveStrongETag'}
+    DriveMoveConfirmInput:
+      type: object
+      additionalProperties: false
+      required: [targetId, sourceEtag, targetEtag, confirmation]
+      properties:
+        targetId: {type: string, format: uuid}
+        sourceEtag: {$ref: '#/components/schemas/DriveStrongETag'}
+        targetEtag: {$ref: '#/components/schemas/DriveStrongETag'}
+        confirmation: {$ref: '#/components/schemas/DriveMoveConfirmation'}
+    DriveMovePreview:
+      type: object
+      additionalProperties: false
+      required: [sourceEtag, targetEtag, conflicts, aclChanges, confirmation]
+      properties:
+        sourceEtag: {$ref: '#/components/schemas/DriveStrongETag'}
+        targetEtag: {$ref: '#/components/schemas/DriveStrongETag'}
+        conflicts: {type: array, maxItems: 1, items: {type: string, const: name}}
+        aclChanges:
+          type: object
+          required: [inherits, directRetained, inheritedLost, inheritedGained, expandedSubjects]
+          additionalProperties: false
+          properties:
+            inherits: {type: boolean}
+            directRetained: {type: integer, minimum: 0}
+            inheritedLost: {type: integer, minimum: 0}
+            inheritedGained: {type: integer, minimum: 0}
+            expandedSubjects: {type: integer, minimum: 0}
+        confirmation:
+          description: A name conflict prevents confirmation.
+          oneOf:
+          - {$ref: '#/components/schemas/DriveMoveConfirmation'}
+          - {type: 'null'}
+    DriveGrantInput:
+      type: object
+      additionalProperties: false
+      required: [subject, role]
+      properties:
+        subject:
+          type: object
+          required: [type, id]
+          description: Active member of the current company.
+          properties:
+            type: {type: string, const: org_user}
+            id: {type: string, format: uuid}
+        role: {type: string, enum: [reader, commenter, writer]}
+        scope: {type: string, enum: [item, subtree]}
+        expires_at: {type: string, format: date-time, pattern: 'Z$'}
+    DriveShareInput:
+      type: object
+      additionalProperties: false
+      required: [audience, expires_at]
+      properties:
+        audience: {type: string, const: authenticated}
+        role: {type: string, const: reader, default: reader}
+        scope: {type: string, const: item, default: item}
+        expires_at: {type: string, format: date-time, pattern: 'Z$', description: Future UTC expiry}
+    DriveCopyInput:
+      type: object
+      additionalProperties: false
+      required: [destination_id]
+      properties:
+        destination_id: {type: string, format: uuid}
+    DriveRestoreInput:
+      type: object
+      additionalProperties: false
+      required: [on_conflict]
+      properties:
+        destination_id: {type: [string, 'null'], format: uuid, description: Defaults to the former parent or root}
+        on_conflict: {type: string, const: fail}
+    DriveRevisionInput:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        file: {type: string, format: binary, description: One file of at most 5 GiB subject to the upload policy}
+    VaultFileRevisionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/VaultFileRevision'}
+    VaultFileRevisionPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/VaultFileRevision'}}
+        meta: {$ref: '#/components/schemas/VaultPageMeta'}
+    VaultGrantEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/VaultGrant'}
+    VaultGrantList:
+      type: object
+      required: [etag, data, meta]
+      properties:
+        etag: {type: string}
+        data: {type: array, items: {$ref: '#/components/schemas/VaultGrant'}}
+        meta: {$ref: '#/components/schemas/VaultPageMeta'}
+    VaultNode:
+      type: object
+      required: [id, drive_id, parent_id, kind, name, mime, extension, size_bytes, sequence, etag, inherits_access, properties, created_at, created_by, updated_at, updated_by, content_modified_at, content_modified_by, trashed_at, trashed_by, trash_root, presentation, abilities, viewer, scan_status, file, document, sync_key]
+      properties:
+        id: {type: string}
+        drive_id: {type: string}
+        parent_id: {type: [string, 'null']}
+        kind: {$ref: '#/components/schemas/VaultNodeKind'}
+        name: {type: string}
+        mime: {type: [string, 'null']}
+        extension: {type: [string, 'null']}
+        size_bytes: {type: integer}
+        sequence: {type: integer}
+        etag: {type: string}
+        inherits_access: {type: boolean}
+        properties: {type: object, additionalProperties: {type: object}}
+        created_at: {type: string, format: date-time, pattern: Z$}
+        created_by: {type: [string, 'null']}
+        updated_at: {type: string, format: date-time, pattern: Z$}
+        updated_by: {type: [string, 'null']}
+        content_modified_at: {type: [string, 'null'], format: date-time, pattern: Z$}
+        content_modified_by: {type: [string, 'null']}
+        trashed_at: {type: [string, 'null'], format: date-time, pattern: Z$}
+        trashed_by: {type: [string, 'null']}
+        sync_key: {type: [string, 'null']}
+        trash_root: {type: boolean}
+        presentation: {oneOf: [{$ref: '#/components/schemas/VaultNodePresentation'}, {type: 'null'}]}
+        abilities: {$ref: '#/components/schemas/VaultAbilities'}
+        viewer: {type: object, required: [starred], properties: {starred: {type: boolean}}}
+        scan_status: {$ref: '#/components/schemas/VaultScanStatus'}
+        file: {oneOf: [{$ref: '#/components/schemas/VaultNodeFile'}, {type: 'null'}]}
+        document: {oneOf: [{$ref: '#/components/schemas/VaultNodeDocument'}, {type: 'null'}]}
+    VaultNodeEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/VaultNode'}
+    VaultNodePage:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/VaultNode'}}
+        meta: {$ref: '#/components/schemas/VaultPageMeta'}
+    VaultShareList:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/VaultShare'}}
+        meta: {$ref: '#/components/schemas/VaultPageMeta'}
+    VaultAbilities:
+      type: object
+      required: [view, download, comment, edit, create, move, copy, trash, restore, share, manage, delete]
+      properties:
+        view: {type: boolean}
+        download: {type: boolean}
+        comment: {type: boolean}
+        edit: {type: boolean}
+        create: {type: boolean}
+        move: {type: boolean}
+        copy: {type: boolean}
+        trash: {type: boolean}
+        restore: {type: boolean}
+        share: {type: boolean}
+        manage: {type: boolean}
+        delete: {type: boolean}
+    VaultFileRevision:
+      type: object
+      required: [id, number, size_bytes, mime, declared_mime, sha256, scan_status, keep_forever, is_head, created_by, created_at]
+      properties:
+        id: {type: string}
+        number: {type: integer}
+        size_bytes: {type: integer}
+        mime: {type: [string, 'null']}
+        declared_mime: {type: [string, 'null']}
+        sha256: {type: string}
+        scan_status: {$ref: '#/components/schemas/VaultScanStatus'}
+        keep_forever: {type: boolean, readOnly: true}
+        is_head: {type: boolean}
+        created_by: {type: [string, 'null']}
+        created_at: {type: string, format: date-time, pattern: Z$}
+    VaultGrant:
+      type: object
+      required: [id, node_id, subject, role, role_version, scope, expires_at, created_by, created_at]
+      properties:
+        id: {type: string}
+        node_id: {type: string}
+        subject: {type: object, required: [type, id], properties: {type: {type: string}, id: {type: string}}}
+        role: {type: string}
+        role_version: {type: integer}
+        scope: {type: string, enum: [item, subtree]}
+        expires_at: {type: [string, 'null'], format: date-time, pattern: Z$}
+        created_by: {type: [string, 'null']}
+        created_at: {type: string, format: date-time, pattern: Z$}
+    VaultNodeDocument:
+      type: object
+      required: [type, schema_version, state_version, collab_epoch, revision_id]
+      properties:
+        type: {type: string}
+        schema_version: {type: integer}
+        state_version: {type: integer}
+        collab_epoch: {type: integer}
+        revision_id: {type: [string, 'null']}
+    VaultNodeFile:
+      type: object
+      required: [revision_id, revision_number, size_bytes, sha256, mime, scan_status]
+      properties:
+        revision_id: {type: string}
+        revision_number: {type: integer}
+        size_bytes: {type: integer}
+        sha256: {type: string}
+        mime: {type: [string, 'null']}
+        scan_status: {$ref: '#/components/schemas/VaultScanStatus'}
+    VaultNodeKind:
+      type: string
+      enum: [folder, file, document]
+    VaultNodePresentation:
+      type: object
+      required: [handler, document_type, type_available, viewer, capabilities]
+      properties:
+        handler: {type: [string, 'null']}
+        document_type: {type: [string, 'null']}
+        type_available: {type: boolean}
+        viewer: {type: object, required: [key, props], properties: {key: {type: [string, 'null']}, props: {type: object}}}
+        capabilities: {type: object, required: [editable, previewable, downloadable, thumbnailable, collaborative], properties: {editable: {type: boolean}, previewable: {type: boolean}, downloadable: {type: boolean}, thumbnailable: {type: boolean}, collaborative: {type: boolean}}}
+    VaultPageMeta:
+      type: object
+      required: [next_cursor, per_page]
+      properties:
+        next_cursor: {type: [string, 'null']}
+        per_page: {type: integer, minimum: 1}
+    VaultScanStatus:
+      type: string
+      enum: [not_required, pending, clean, infected, failed]
+    VaultShare:
+      type: object
+      required: [id, node_id, role, role_version, audience, scope, expires_at, max_uses, use_count, has_password, token_generation, version, etag, created_by, created_at]
+      properties:
+        id: {type: string}
+        node_id: {type: string}
+        role: {type: string, enum: [reader]}
+        role_version: {type: integer}
+        audience: {type: string, enum: [authenticated]}
+        scope: {type: string, enum: [item]}
+        expires_at: {type: string, format: date-time, pattern: Z$}
+        max_uses: {type: [integer, 'null']}
+        use_count: {type: integer}
+        has_password: {type: boolean}
+        token_generation: {type: integer}
+        version: {type: integer, minimum: 0}
+        etag: {type: string}
+        created_by: {type: [string, 'null']}
+        created_at: {type: string, format: date-time, pattern: Z$}
     FolderChildDto:
       additionalProperties: false
       properties:

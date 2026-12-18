@@ -17,12 +17,13 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Vaulter\Drive\Access\AccessResolver;
-use Vaulter\Drive\Access\ValueObjects\NodeAbilities;
+use Vaulter\Drive\Access\OperationGuard;
 use Vaulter\Drive\Data\Snapshots\Mapping\NodeSnapshotMapper;
-use Vaulter\Drive\Enums\Access\Ability;
 use Vaulter\Drive\Http\Resources\Drive\NodeResource;
+use Vaulter\Drive\Models\Drive;
 use Vaulter\Drive\Models\Node;
+use Vaulter\Drive\Operations\DriveContext;
+use Illuminate\Support\Str;
 use Vaulter\ValueObjects\Access\Actor;
 
 final readonly class ReadDrivePageRepository
@@ -31,7 +32,7 @@ final readonly class ReadDrivePageRepository
         private DatabaseManager $database,
         private OfficeFilesTransactionContext $transaction,
         private PgAccessibleNodeRepository $nodes,
-        private AccessResolver $access,
+        private OperationGuard $access,
         private NodeSnapshotMapper $mapper,
         private WorkspacePageCursor $cursors,
         private ReadProjectWriteScopeClient $projects,
@@ -135,7 +136,7 @@ final readonly class ReadDrivePageRepository
             $actor->assertCurrent($db);
 
             return $result;
-        }, previewCreate: $actor->mayAdvertiseCreate());
+        }, previewCreate: $actor->mayProjectCreate());
     }
 
     public function candidates(Connection $db, FilesDrivePrincipal $actor, string $drive): Builder
@@ -154,16 +155,27 @@ final readonly class ReadDrivePageRepository
     {
         $nodes = Node::on($db->getName())->useWritePdo()->where('tenant_id', $actor->scope->scopeId)
             ->whereNull('trashed_at')->whereIn('id', $ids)->get()->keyBy('id');
-        $decisions = $this->access->evaluateMany($actor, $nodes->values());
+        $groups = $nodes->groupBy('drive_id');
+        $drives = Drive::on($db->getName())->useWritePdo()->where('tenant_id', $actor->scope->scopeId)
+            ->where('status', 'active')->whereIn('id', $groups->keys()->all())->get()->keyBy('id');
+        $identity = Actor::user($actor);
+        $abilities = [];
+        foreach ($groups as $driveId => $group) {
+            if (($storage = $drives->get($driveId)) === null) {
+                continue;
+            }
+            $context = DriveContext::for($storage, $identity, (string) Str::uuid7());
+            $abilities += $this->access->abilitiesMany($context, $group->values());
+        }
         $visible = [];
         foreach ($ids as $id) {
-            if (($decisions[$id] ?? null)?->allows(Ability::View)) {
+            if (isset($abilities[$id], $nodes[$id])) {
                 $visible[] = $nodes[$id];
             }
         }
-        $mapped = $this->mapper->mapMany($visible, Actor::user($actor)->ref());
+        $mapped = $this->mapper->mapMany($visible, $identity->ref());
 
-        return array_map(static fn ($snapshot) => (new NodeResource($snapshot, NodeAbilities::fromGrantSet($decisions[$snapshot->id])))->toArray($request), $mapped);
+        return array_map(static fn ($snapshot) => (new NodeResource($snapshot, $abilities[$snapshot->id]))->toArray($request), $mapped);
     }
 
     private function breadcrumbs(Connection $db, FilesDrivePrincipal $actor, Builder $nodes, string $drive, string $root, string $parent): array

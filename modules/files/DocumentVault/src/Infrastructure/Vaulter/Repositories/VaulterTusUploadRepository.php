@@ -114,7 +114,16 @@ final readonly class VaulterTusUploadRepository implements TusUploadRepository
                     into: $parent, name: $session->target_name, targetNode: $target, expectedSequence: $expected,
                     prepared: $vaulterPrepared, declaredMimeType: $session->mime_type,
                 );
-                $result = $this->stateGuard->runGuarded('vaulter.scan.reuse', ['files.v_scan_obligations'],
+                $tables = ['files.v_scan_obligations'];
+                if ($target !== null) {
+                    if ($target->getConnection() !== $db || $context->drive->getConnection() !== $db
+                        || (string) $target->id !== (string) $session->target_node_id
+                        || (string) $target->drive_id !== (string) $context->driveId() || (string) $target->tenant_id !== $contextScope->scopeId) {
+                        throw new UploadRefusal('upload_receipt_conflict', 409);
+                    }
+                    $tables[] = 'files.v_file_revisions';
+                }
+                $result = $this->stateGuard->runGuarded('vaulter.scan.reuse', $tables,
                     fn () => $this->ingest->receipt($context, $input), $db);
                 $this->scans->record($result->revision, $facts->sha256, $facts->size);
                 $fingerprint = hash('sha256', json_encode([$upload, $facts->name, $facts->size, $facts->sha256], JSON_THROW_ON_ERROR));

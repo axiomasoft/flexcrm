@@ -34,6 +34,9 @@ use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\ReadNodeInspectorAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\PreviewDriveMoveAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\ConfirmDriveMoveAction;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ListRecentNodesQuery;
 
 /**
@@ -67,6 +70,9 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
             ReadDrivePageAction::class,
             ListRecentNodesQuery::class,
             RecordNodeViewAction::class,
+            ReadNodeInspectorAction::class,
+            PreviewDriveMoveAction::class,
+            ConfirmDriveMoveAction::class,
             SearchNodesQuery::class,
             ListFolderQuery::class,
             GetNodeMetaQuery::class,
@@ -120,7 +126,7 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
             ),
             new PermissionDefinition(
                 key: 'files.objects.write', domain: 'files', title: 'Modify visible drive objects',
-                description: 'Create or rename authorized drive objects with current node permissions.',
+                description: 'Modify drive objects, revisions and access within explicitly granted fields and current node permissions.',
                 supportedScopes: ['company'], sensitive: true,
             ),
         ];
@@ -142,14 +148,36 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
             'abilities', 'viewer', 'viewer.starred', 'openedAt', 'scan_status', 'file', 'file.revision_id', 'file.revision_number',
             'file.size_bytes', 'file.sha256', 'file.mime', 'file.scan_status', 'document', 'document.type',
             'document.schema_version', 'document.state_version', 'document.collab_epoch', 'document.revision_id', 'sync_key',
+            'capabilities', 'sections', 'sections.properties', 'sections.properties.inherits',
+            'sections.properties.createdAt', 'sections.access', 'sections.access.kind', 'sections.access.role',
+            'sections.access.expiresAt', 'sections.activity', 'sections.activity.items',
+            'sections.activity.items.id', 'sections.activity.items.verb', 'sections.activity.items.createdAt',
+            'sections.activity.nextCursor', 'sections.preview', 'sections.preview.available', 'sections.grants',
+            'sections.grants.available', 'sections.shares', 'sections.shares.available', 'move', 'move.conflicts',
+            'move.aclChanges', 'move.aclChanges.inherits', 'move.aclChanges.directRetained',
+            'move.aclChanges.inheritedLost', 'move.aclChanges.inheritedGained', 'move.aclChanges.expandedSubjects',
+            'move.sourceEtag', 'move.targetEtag', 'move.confirmation', 'revisions', 'revisions.id',
+            'revisions.number', 'revisions.size_bytes', 'revisions.mime', 'revisions.declared_mime',
+            'revisions.sha256', 'revisions.scan_status', 'revisions.keep_forever', 'revisions.is_head',
+            'revisions.created_by', 'revisions.created_at', 'grants', 'grants.id', 'grants.node_id',
+            'grants.subject', 'grants.subject.type', 'grants.subject.id', 'grants.role', 'grants.role_version',
+            'grants.scope', 'grants.expires_at', 'grants.created_by', 'grants.created_at', 'shares', 'shares.id',
+            'shares.node_id', 'shares.role', 'shares.role_version', 'shares.audience', 'shares.scope',
+            'shares.expires_at', 'shares.max_uses', 'shares.use_count', 'shares.has_password',
+            'shares.token_generation', 'shares.version', 'shares.etag', 'shares.created_by', 'shares.created_at',
         ];
+    }
+
+    private static function driveWriteFields(): array
+    {
+        return [...self::driveFields(), 'restore', 'restore.on_conflict', 'revisions.file'];
     }
 
     public function permissionMetadata(): array
     {
         return [
             'files.objects.read' => ['fls_fields' => self::driveFields()],
-            'files.objects.write' => ['fls_fields' => self::driveFields()],
+            'files.objects.write' => ['fls_fields' => self::driveWriteFields()],
         ];
     }
 
@@ -161,8 +189,14 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
         ]);
         $read = ['default_mode' => 'hidden', 'fields' => $fields, 'patterns' => $patterns];
         $write = $read;
-        $write['fields']['name'] = ['mode' => 'read_write'];
-        $write['fields']['parent_id'] = ['mode' => 'read_write'];
+        $write['fields'] = array_fill_keys(self::driveWriteFields(), ['mode' => 'read_only']);
+        foreach ([
+            'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id',
+            'grants.subject.type', 'grants.subject.id', 'grants.role', 'grants.scope', 'grants.expires_at',
+            'grants.id', 'shares.role', 'shares.audience', 'shares.scope', 'shares.expires_at', 'shares.id',
+        ] as $field) {
+            $write['fields'][$field] = ['mode' => 'read_write'];
+        }
 
         return ['system_account_owner' => ['grants' => [
             'files.objects.read' => ['data_scope' => 'company', 'field_policy' => $read],

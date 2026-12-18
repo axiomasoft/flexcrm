@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "c3920f41d42dc684f3a676943fe119574e340bb6ad030b0745476366a1d654af",
-    "epoch_tag": "c3920f41d42dc684",
+    "catalog_sha256": "ab098e0a575d2369aaddc07b566f664bc4352d09731347d7530f4ff7443287c3",
+    "epoch_tag": "ab098e0a575d2369",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1220,7 +1220,79 @@
                 "document.state_version",
                 "document.collab_epoch",
                 "document.revision_id",
-                "sync_key"
+                "sync_key",
+                "capabilities",
+                "sections",
+                "sections.properties",
+                "sections.properties.inherits",
+                "sections.properties.createdAt",
+                "sections.access",
+                "sections.access.kind",
+                "sections.access.role",
+                "sections.access.expiresAt",
+                "sections.activity",
+                "sections.activity.items",
+                "sections.activity.items.id",
+                "sections.activity.items.verb",
+                "sections.activity.items.createdAt",
+                "sections.activity.nextCursor",
+                "sections.preview",
+                "sections.preview.available",
+                "sections.grants",
+                "sections.grants.available",
+                "sections.shares",
+                "sections.shares.available",
+                "move",
+                "move.conflicts",
+                "move.aclChanges",
+                "move.aclChanges.inherits",
+                "move.aclChanges.directRetained",
+                "move.aclChanges.inheritedLost",
+                "move.aclChanges.inheritedGained",
+                "move.aclChanges.expandedSubjects",
+                "move.sourceEtag",
+                "move.targetEtag",
+                "move.confirmation",
+                "revisions",
+                "revisions.id",
+                "revisions.number",
+                "revisions.size_bytes",
+                "revisions.mime",
+                "revisions.declared_mime",
+                "revisions.sha256",
+                "revisions.scan_status",
+                "revisions.keep_forever",
+                "revisions.is_head",
+                "revisions.created_by",
+                "revisions.created_at",
+                "grants",
+                "grants.id",
+                "grants.node_id",
+                "grants.subject",
+                "grants.subject.type",
+                "grants.subject.id",
+                "grants.role",
+                "grants.role_version",
+                "grants.scope",
+                "grants.expires_at",
+                "grants.created_by",
+                "grants.created_at",
+                "shares",
+                "shares.id",
+                "shares.node_id",
+                "shares.role",
+                "shares.role_version",
+                "shares.audience",
+                "shares.scope",
+                "shares.expires_at",
+                "shares.max_uses",
+                "shares.use_count",
+                "shares.has_password",
+                "shares.token_generation",
+                "shares.version",
+                "shares.etag",
+                "shares.created_by",
+                "shares.created_at"
             ],
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
@@ -1237,7 +1309,7 @@
             "title": "Read visible drive objects"
         },
         "files.objects.write": {
-            "description": "Create or rename authorized drive objects with current node permissions.",
+            "description": "Modify drive objects, revisions and access within explicitly granted fields and current node permissions.",
             "domain": "files",
             "fls_fields": [
                 "id",
@@ -1289,7 +1361,82 @@
                 "document.state_version",
                 "document.collab_epoch",
                 "document.revision_id",
-                "sync_key"
+                "sync_key",
+                "capabilities",
+                "sections",
+                "sections.properties",
+                "sections.properties.inherits",
+                "sections.properties.createdAt",
+                "sections.access",
+                "sections.access.kind",
+                "sections.access.role",
+                "sections.access.expiresAt",
+                "sections.activity",
+                "sections.activity.items",
+                "sections.activity.items.id",
+                "sections.activity.items.verb",
+                "sections.activity.items.createdAt",
+                "sections.activity.nextCursor",
+                "sections.preview",
+                "sections.preview.available",
+                "sections.grants",
+                "sections.grants.available",
+                "sections.shares",
+                "sections.shares.available",
+                "move",
+                "move.conflicts",
+                "move.aclChanges",
+                "move.aclChanges.inherits",
+                "move.aclChanges.directRetained",
+                "move.aclChanges.inheritedLost",
+                "move.aclChanges.inheritedGained",
+                "move.aclChanges.expandedSubjects",
+                "move.sourceEtag",
+                "move.targetEtag",
+                "move.confirmation",
+                "revisions",
+                "revisions.id",
+                "revisions.number",
+                "revisions.size_bytes",
+                "revisions.mime",
+                "revisions.declared_mime",
+                "revisions.sha256",
+                "revisions.scan_status",
+                "revisions.keep_forever",
+                "revisions.is_head",
+                "revisions.created_by",
+                "revisions.created_at",
+                "grants",
+                "grants.id",
+                "grants.node_id",
+                "grants.subject",
+                "grants.subject.type",
+                "grants.subject.id",
+                "grants.role",
+                "grants.role_version",
+                "grants.scope",
+                "grants.expires_at",
+                "grants.created_by",
+                "grants.created_at",
+                "shares",
+                "shares.id",
+                "shares.node_id",
+                "shares.role",
+                "shares.role_version",
+                "shares.audience",
+                "shares.scope",
+                "shares.expires_at",
+                "shares.max_uses",
+                "shares.use_count",
+                "shares.has_password",
+                "shares.token_generation",
+                "shares.version",
+                "shares.etag",
+                "shares.created_by",
+                "shares.created_at",
+                "restore",
+                "restore.on_conflict",
+                "revisions.file"
             ],
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
@@ -4092,6 +4239,9 @@
                             "abilities": {
                                 "mode": "read_only"
                             },
+                            "capabilities": {
+                                "mode": "read_only"
+                            },
                             "content_modified_at": {
                                 "mode": "read_only"
                             },
@@ -4152,6 +4302,42 @@
                             "file.size_bytes": {
                                 "mode": "read_only"
                             },
+                            "grants": {
+                                "mode": "read_only"
+                            },
+                            "grants.created_at": {
+                                "mode": "read_only"
+                            },
+                            "grants.created_by": {
+                                "mode": "read_only"
+                            },
+                            "grants.expires_at": {
+                                "mode": "read_only"
+                            },
+                            "grants.id": {
+                                "mode": "read_only"
+                            },
+                            "grants.node_id": {
+                                "mode": "read_only"
+                            },
+                            "grants.role": {
+                                "mode": "read_only"
+                            },
+                            "grants.role_version": {
+                                "mode": "read_only"
+                            },
+                            "grants.scope": {
+                                "mode": "read_only"
+                            },
+                            "grants.subject": {
+                                "mode": "read_only"
+                            },
+                            "grants.subject.id": {
+                                "mode": "read_only"
+                            },
+                            "grants.subject.type": {
+                                "mode": "read_only"
+                            },
                             "id": {
                                 "mode": "read_only"
                             },
@@ -4162,6 +4348,39 @@
                                 "mode": "read_only"
                             },
                             "mime": {
+                                "mode": "read_only"
+                            },
+                            "move": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.directRetained": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.expandedSubjects": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.inheritedGained": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.inheritedLost": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.inherits": {
+                                "mode": "read_only"
+                            },
+                            "move.confirmation": {
+                                "mode": "read_only"
+                            },
+                            "move.conflicts": {
+                                "mode": "read_only"
+                            },
+                            "move.sourceEtag": {
+                                "mode": "read_only"
+                            },
+                            "move.targetEtag": {
                                 "mode": "read_only"
                             },
                             "name": {
@@ -4203,10 +4422,154 @@
                             "properties": {
                                 "mode": "read_only"
                             },
+                            "revisions": {
+                                "mode": "read_only"
+                            },
+                            "revisions.created_at": {
+                                "mode": "read_only"
+                            },
+                            "revisions.created_by": {
+                                "mode": "read_only"
+                            },
+                            "revisions.declared_mime": {
+                                "mode": "read_only"
+                            },
+                            "revisions.id": {
+                                "mode": "read_only"
+                            },
+                            "revisions.is_head": {
+                                "mode": "read_only"
+                            },
+                            "revisions.keep_forever": {
+                                "mode": "read_only"
+                            },
+                            "revisions.mime": {
+                                "mode": "read_only"
+                            },
+                            "revisions.number": {
+                                "mode": "read_only"
+                            },
+                            "revisions.scan_status": {
+                                "mode": "read_only"
+                            },
+                            "revisions.sha256": {
+                                "mode": "read_only"
+                            },
+                            "revisions.size_bytes": {
+                                "mode": "read_only"
+                            },
                             "scan_status": {
                                 "mode": "read_only"
                             },
+                            "sections": {
+                                "mode": "read_only"
+                            },
+                            "sections.access": {
+                                "mode": "read_only"
+                            },
+                            "sections.access.expiresAt": {
+                                "mode": "read_only"
+                            },
+                            "sections.access.kind": {
+                                "mode": "read_only"
+                            },
+                            "sections.access.role": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items.createdAt": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items.id": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items.verb": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.nextCursor": {
+                                "mode": "read_only"
+                            },
+                            "sections.grants": {
+                                "mode": "read_only"
+                            },
+                            "sections.grants.available": {
+                                "mode": "read_only"
+                            },
+                            "sections.preview": {
+                                "mode": "read_only"
+                            },
+                            "sections.preview.available": {
+                                "mode": "read_only"
+                            },
+                            "sections.properties": {
+                                "mode": "read_only"
+                            },
+                            "sections.properties.createdAt": {
+                                "mode": "read_only"
+                            },
+                            "sections.properties.inherits": {
+                                "mode": "read_only"
+                            },
+                            "sections.shares": {
+                                "mode": "read_only"
+                            },
+                            "sections.shares.available": {
+                                "mode": "read_only"
+                            },
                             "sequence": {
+                                "mode": "read_only"
+                            },
+                            "shares": {
+                                "mode": "read_only"
+                            },
+                            "shares.audience": {
+                                "mode": "read_only"
+                            },
+                            "shares.created_at": {
+                                "mode": "read_only"
+                            },
+                            "shares.created_by": {
+                                "mode": "read_only"
+                            },
+                            "shares.etag": {
+                                "mode": "read_only"
+                            },
+                            "shares.expires_at": {
+                                "mode": "read_only"
+                            },
+                            "shares.has_password": {
+                                "mode": "read_only"
+                            },
+                            "shares.id": {
+                                "mode": "read_only"
+                            },
+                            "shares.max_uses": {
+                                "mode": "read_only"
+                            },
+                            "shares.node_id": {
+                                "mode": "read_only"
+                            },
+                            "shares.role": {
+                                "mode": "read_only"
+                            },
+                            "shares.role_version": {
+                                "mode": "read_only"
+                            },
+                            "shares.scope": {
+                                "mode": "read_only"
+                            },
+                            "shares.token_generation": {
+                                "mode": "read_only"
+                            },
+                            "shares.use_count": {
+                                "mode": "read_only"
+                            },
+                            "shares.version": {
                                 "mode": "read_only"
                             },
                             "size_bytes": {
@@ -4268,6 +4631,9 @@
                             "abilities": {
                                 "mode": "read_only"
                             },
+                            "capabilities": {
+                                "mode": "read_only"
+                            },
                             "content_modified_at": {
                                 "mode": "read_only"
                             },
@@ -4314,7 +4680,7 @@
                                 "mode": "read_only"
                             },
                             "file.revision_id": {
-                                "mode": "read_only"
+                                "mode": "read_write"
                             },
                             "file.revision_number": {
                                 "mode": "read_only"
@@ -4328,6 +4694,42 @@
                             "file.size_bytes": {
                                 "mode": "read_only"
                             },
+                            "grants": {
+                                "mode": "read_only"
+                            },
+                            "grants.created_at": {
+                                "mode": "read_only"
+                            },
+                            "grants.created_by": {
+                                "mode": "read_only"
+                            },
+                            "grants.expires_at": {
+                                "mode": "read_write"
+                            },
+                            "grants.id": {
+                                "mode": "read_write"
+                            },
+                            "grants.node_id": {
+                                "mode": "read_only"
+                            },
+                            "grants.role": {
+                                "mode": "read_write"
+                            },
+                            "grants.role_version": {
+                                "mode": "read_only"
+                            },
+                            "grants.scope": {
+                                "mode": "read_write"
+                            },
+                            "grants.subject": {
+                                "mode": "read_only"
+                            },
+                            "grants.subject.id": {
+                                "mode": "read_write"
+                            },
+                            "grants.subject.type": {
+                                "mode": "read_write"
+                            },
                             "id": {
                                 "mode": "read_only"
                             },
@@ -4338,6 +4740,39 @@
                                 "mode": "read_only"
                             },
                             "mime": {
+                                "mode": "read_only"
+                            },
+                            "move": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.directRetained": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.expandedSubjects": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.inheritedGained": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.inheritedLost": {
+                                "mode": "read_only"
+                            },
+                            "move.aclChanges.inherits": {
+                                "mode": "read_only"
+                            },
+                            "move.confirmation": {
+                                "mode": "read_only"
+                            },
+                            "move.conflicts": {
+                                "mode": "read_only"
+                            },
+                            "move.sourceEtag": {
+                                "mode": "read_only"
+                            },
+                            "move.targetEtag": {
                                 "mode": "read_only"
                             },
                             "name": {
@@ -4379,10 +4814,163 @@
                             "properties": {
                                 "mode": "read_only"
                             },
+                            "restore": {
+                                "mode": "read_only"
+                            },
+                            "restore.on_conflict": {
+                                "mode": "read_write"
+                            },
+                            "revisions": {
+                                "mode": "read_only"
+                            },
+                            "revisions.created_at": {
+                                "mode": "read_only"
+                            },
+                            "revisions.created_by": {
+                                "mode": "read_only"
+                            },
+                            "revisions.declared_mime": {
+                                "mode": "read_only"
+                            },
+                            "revisions.file": {
+                                "mode": "read_write"
+                            },
+                            "revisions.id": {
+                                "mode": "read_only"
+                            },
+                            "revisions.is_head": {
+                                "mode": "read_only"
+                            },
+                            "revisions.keep_forever": {
+                                "mode": "read_only"
+                            },
+                            "revisions.mime": {
+                                "mode": "read_only"
+                            },
+                            "revisions.number": {
+                                "mode": "read_only"
+                            },
+                            "revisions.scan_status": {
+                                "mode": "read_only"
+                            },
+                            "revisions.sha256": {
+                                "mode": "read_only"
+                            },
+                            "revisions.size_bytes": {
+                                "mode": "read_only"
+                            },
                             "scan_status": {
                                 "mode": "read_only"
                             },
+                            "sections": {
+                                "mode": "read_only"
+                            },
+                            "sections.access": {
+                                "mode": "read_only"
+                            },
+                            "sections.access.expiresAt": {
+                                "mode": "read_only"
+                            },
+                            "sections.access.kind": {
+                                "mode": "read_only"
+                            },
+                            "sections.access.role": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items.createdAt": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items.id": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.items.verb": {
+                                "mode": "read_only"
+                            },
+                            "sections.activity.nextCursor": {
+                                "mode": "read_only"
+                            },
+                            "sections.grants": {
+                                "mode": "read_only"
+                            },
+                            "sections.grants.available": {
+                                "mode": "read_only"
+                            },
+                            "sections.preview": {
+                                "mode": "read_only"
+                            },
+                            "sections.preview.available": {
+                                "mode": "read_only"
+                            },
+                            "sections.properties": {
+                                "mode": "read_only"
+                            },
+                            "sections.properties.createdAt": {
+                                "mode": "read_only"
+                            },
+                            "sections.properties.inherits": {
+                                "mode": "read_only"
+                            },
+                            "sections.shares": {
+                                "mode": "read_only"
+                            },
+                            "sections.shares.available": {
+                                "mode": "read_only"
+                            },
                             "sequence": {
+                                "mode": "read_only"
+                            },
+                            "shares": {
+                                "mode": "read_only"
+                            },
+                            "shares.audience": {
+                                "mode": "read_write"
+                            },
+                            "shares.created_at": {
+                                "mode": "read_only"
+                            },
+                            "shares.created_by": {
+                                "mode": "read_only"
+                            },
+                            "shares.etag": {
+                                "mode": "read_only"
+                            },
+                            "shares.expires_at": {
+                                "mode": "read_write"
+                            },
+                            "shares.has_password": {
+                                "mode": "read_only"
+                            },
+                            "shares.id": {
+                                "mode": "read_write"
+                            },
+                            "shares.max_uses": {
+                                "mode": "read_only"
+                            },
+                            "shares.node_id": {
+                                "mode": "read_only"
+                            },
+                            "shares.role": {
+                                "mode": "read_write"
+                            },
+                            "shares.role_version": {
+                                "mode": "read_only"
+                            },
+                            "shares.scope": {
+                                "mode": "read_write"
+                            },
+                            "shares.token_generation": {
+                                "mode": "read_only"
+                            },
+                            "shares.use_count": {
+                                "mode": "read_only"
+                            },
+                            "shares.version": {
                                 "mode": "read_only"
                             },
                             "size_bytes": {
@@ -4398,7 +4986,7 @@
                                 "mode": "read_only"
                             },
                             "trashed_at": {
-                                "mode": "read_only"
+                                "mode": "read_write"
                             },
                             "trashed_by": {
                                 "mode": "read_only"
@@ -4969,7 +5557,7 @@
                 "tasks.project.manage",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "f64303410a659a41dbe1f4a888b83a774ec7d51811cb6becf22aac7b5a4c8590",
+            "preset_hash": "4190eb2dacbc12966aba83ac604c1fe4f1c4f943b9c8564307f58e15a170a9ad",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,

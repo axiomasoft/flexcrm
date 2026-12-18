@@ -11,10 +11,15 @@ use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\ReadNodeInspectorAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\PreviewDriveMoveAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\ConfirmDriveMoveAction;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ListRecentNodesQuery;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\RecentNodesInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\RecordNodeViewInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\ReadDrivePageInput;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\ReadNodeInspectorInput;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\ConfirmDriveMoveInput;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CompleteVaultUploadInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CreateTusUploadInput;
@@ -49,6 +54,9 @@ final class DocumentVaultEndpointCatalog
 
         $specs = [
             ['method' => 'GET', 'path' => '/drive-page', 'handler' => ReadDrivePageAction::class, 'input' => ReadDrivePageInput::class, 'operation_id' => 'files.drive.read_page'],
+            ['method' => 'GET', 'path' => '/nodes/{node}/inspector', 'handler' => ReadNodeInspectorAction::class, 'input' => ReadNodeInspectorInput::class, 'operation_id' => 'files.nodes.inspector', 'where_uuid' => ['node']],
+            ['method' => 'POST', 'path' => '/nodes/{node}/move-preview', 'handler' => PreviewDriveMoveAction::class, 'input' => ConfirmDriveMoveInput::class, 'operation_id' => 'files.nodes.move_preview', 'where_uuid' => ['node']],
+            ['method' => 'POST', 'path' => '/nodes/{node}/move-confirmed', 'handler' => ConfirmDriveMoveAction::class, 'input' => ConfirmDriveMoveInput::class, 'operation_id' => 'files.nodes.move_confirmed', 'where_uuid' => ['node']],
             ['method' => 'GET', 'path' => '/recent', 'handler' => ListRecentNodesQuery::class, 'input' => RecentNodesInput::class, 'operation_id' => 'files.nodes.recent'],
             ['method' => 'POST', 'path' => '/nodes/{node}/record-view', 'handler' => RecordNodeViewAction::class, 'input' => RecordNodeViewInput::class, 'operation_id' => 'files.nodes.record_view', 'where_uuid' => ['node'], 'success_status' => 204],
             ['method' => 'GET', 'path' => '/{node}/stream', 'handler' => IssueDownloadGrantAction::class, 'input' => IssueDownloadGrantInput::class, 'operation_id' => 'files.download.issue_grant', 'where_uuid' => ['node']],
@@ -94,19 +102,22 @@ final class DocumentVaultEndpointCatalog
     {
         return static function (Request $request, array $spec) use ($app): OperationContext {
             [$scope, $actor] = RequireFilesScope::resolve($request);
-            $driveOperation = in_array($spec['operation_id'], ['files.drive.read_page', 'files.nodes.recent', 'files.nodes.record_view'], true);
-            if ($driveOperation) {
-                $capability = $spec['operation_id'] === 'files.nodes.record_view' ? FilesDrivePrincipal::PERSONAL : FilesDrivePrincipal::READ;
-                if (!$actor instanceof FilesDrivePrincipal || !$actor->can($capability)) {
-                    throw new AccessDeniedHttpException();
-                }
+            $capability = match ($spec['operation_id']) {
+                'files.drive.read_page', 'files.nodes.recent', 'files.nodes.inspector' => FilesDrivePrincipal::READ,
+                'files.nodes.record_view' => FilesDrivePrincipal::PERSONAL,
+                'files.nodes.move_preview', 'files.nodes.move_confirmed' => FilesDrivePrincipal::WRITE,
+                default => null,
+            };
+            $driveOperation = $capability !== null;
+            if ($driveOperation && (!$actor instanceof FilesDrivePrincipal || !$actor->can($capability))) {
+                throw new AccessDeniedHttpException();
             }
             $epoch = $driveOperation ? $actor->versions['policy_epoch'] : $request->attributes->get('flexcrm.policy_epoch');
             if (!is_int($epoch) || $epoch < 1 || !$scope->verifyBinding || $scope->binding === null
                 || $scope->scopeId === null || $scope->visibleScopeIds !== [$scope->scopeId]) {
                 throw new AccessDeniedHttpException();
             }
-            if (!$driveOperation) {
+            if (!$driveOperation || $capability === FilesDrivePrincipal::WRITE) {
                 EnforceAppSeat::assertAuthorized($request);
             }
             $uploadLength = null;
@@ -142,7 +153,8 @@ final class DocumentVaultEndpointCatalog
                 actorUserId: UuidV7::fromString($scope->actorId),
                 activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
                 orgScopeLtree: null,
-                licensedAppSlots: $driveOperation ? ['plan:base'] : $request->attributes->get(EnforceAppSeat::ATTR_LICENSED_SLOTS),
+                licensedAppSlots: $driveOperation && $capability !== FilesDrivePrincipal::WRITE
+                    ? ['plan:base'] : $request->attributes->get(EnforceAppSeat::ATTR_LICENSED_SLOTS),
                 policyEpoch: $epoch,
                 operationId: UuidV7::fromString(OperationId::generate()),
                 idempotencyKey: is_string($key) && $key !== '' ? $key : null,

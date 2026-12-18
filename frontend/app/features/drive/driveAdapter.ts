@@ -46,11 +46,11 @@ function waitForDrivePage(signal: AbortSignal) {
   })
 }
 
-export function createDriveAdapter() {
+export function createDriveAdapter(options?: { signal: AbortSignal; onDenied: () => void }) {
   const session = useSessionStore()
   const owner = session.contextEpoch
   const scope = session.contextHeaders
-  const retired = contextSignal()
+  const retired = options ? AbortSignal.any([contextSignal(), options.signal]) : contextSignal()
   const base = getRuntimeConfigSnapshot().apiBaseUrl.replace(/\/+$/, '')
   const origin = new URL(base || window.location.origin, window.location.origin).origin
   const apiUrl = (path: string) => `${base}${path}`
@@ -74,13 +74,16 @@ export function createDriveAdapter() {
       const assertion = await session.ensureAssertion(refresh)
       assertCurrent()
       signal.throwIfAborted()
-      if (!assertion) throw Object.assign(new Error('Сессия истекла'), { status: 401 })
+      if (!assertion) {
+        options?.onDenied()
+        throw Object.assign(new Error('Сессия истекла'), { status: 401 })
+      }
       headers.set('Authorization', `Bearer ${assertion}`)
       return fetch(input, { ...init, headers, signal, cache: 'no-store', credentials: 'include', redirect: 'error' })
     }
-    let response = await send()
-    if (response.status === 401) response = await send(true)
     const method = init.method ?? (input instanceof Request ? input.method : 'GET')
+    let response = await send()
+    if (response.status === 401 && (method === 'GET' || method === 'HEAD')) response = await send(true)
     if (method === 'GET' && target.pathname === '/api/v1/files/drive-page' &&
       response.status === 503 && response.headers.get('Retry-After') === '1') {
       await response.body?.cancel()
@@ -91,9 +94,20 @@ export function createDriveAdapter() {
     }
     assertCurrent()
     signal.throwIfAborted()
+    // The host projects error_code, while the Vaulter client reads code.
+    if (response.status === 409 && method === 'POST' && /^\/api\/vaulter\/v1\/files\/[^/]+\/revisions$/.test(target.pathname)) {
+      const problem = await response.clone().json().catch(() => null)
+      assertCurrent()
+      if (problem?.error_code === 'files.upload_completion_in_progress') {
+        throw Object.assign(new Error('Загрузка ещё завершается'), { status: 409, code: 'upload_completion_in_progress' })
+      }
+    }
+    // Child panels handle their own errors. Retire the entire inspector on lost access.
+    if (isDriveDenied(response)) options?.onDenied()
     return response
   }
-  const client = createVaulterClient({ baseUrl: apiUrl('/api/vaulter/v1'), fetch: authenticatedFetch })
+  const vaulter = { baseUrl: apiUrl('/api/vaulter/v1'), fetch: authenticatedFetch }
+  const client = createVaulterClient(vaulter)
 
   async function request(path: string, init?: RequestInit) {
     const response = await authenticatedFetch(apiUrl(path), init)
@@ -176,7 +190,10 @@ export function createDriveAdapter() {
 
   return {
     client,
+    signal: retired,
     assertCurrent,
+    json,
+    forMutation: (key: string) => createVaulterClient({ ...vaulter, headers: { 'Idempotency-Key': key } }),
     async drives(signal?: AbortSignal): Promise<DriveSummary[]> {
       const results: DriveSummary[] = []
       let cursor: string | null = null

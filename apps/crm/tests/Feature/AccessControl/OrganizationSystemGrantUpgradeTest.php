@@ -131,7 +131,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
     public function test_already_upgraded_release_catalogs_advance_only_the_policy_epoch(): void
     {
         $this->seedAccount();
-        self::assertSame('c3920f41d42dc684f3a676943fe119574e340bb6ad030b0745476366a1d654af', $this->catalog->catalogSha256);
+        self::assertSame('ab098e0a575d2369aaddc07b566f664bc4352d09731347d7530f4ff7443287c3', $this->catalog->catalogSha256);
         $owner = $this->roleId('company_owner');
         $admin = $this->roleId('company_admin');
         // Construct a historical fixture through the existing guarded seed context.
@@ -141,6 +141,11 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
                 ->where('permission_key', 'org.member.invite')->delete());
             self::assertSame(1, (clone $grants)->where('role_id', $admin)
                 ->where('permission_key', 'org.department.view')->update(['effect' => 'deny']));
+            // The new inspector preset must not expand an existing, narrower Files policy.
+            $custom = '{"default_mode":"hidden","fields":{"name":{"mode":"read_write"}}}';
+            self::assertSame(1, (clone $grants)->where('role_id', $owner)
+                ->where('permission_key', 'files.objects.write')
+                ->update(['field_policy_json' => $custom, 'fls_overrides' => $custom]));
         });
         $epoch = $this->admin->table('access.acc_account_epochs')->where('account_id', self::ACCOUNT);
         $policy = 1;
@@ -150,6 +155,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             '951a824c56000a02', // F2.5.
             'c883641fd155ead7', // F2.3.
             '4fc403b0d53c9811', // F2.4.
+            'c3920f41d42dc684', // F3.1.
         ] as $source) {
             $epoch->update(['catalog_hash' => $source]);
             $before = $this->snapshot();
@@ -166,6 +172,15 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         $epoch->update(['catalog_hash' => 'c883641fd155ead8']);
         $this->rejectUpgrade('Unapproved Department upgrade source catalog');
         $this->assertEpoch($policy, 'c883641fd155ead8');
+    }
+
+    public function test_inspector_catalog_cannot_roll_back_to_the_drive_release(): void
+    {
+        $seeder = $this->app->make(OrganizationSystemGrantUpgradeSeeder::class);
+        $select = new \ReflectionMethod($seeder, 'upgradeKeys');
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Unapproved Department upgrade source catalog.');
+        $select->invoke($seeder, $this->catalog->epochTag, 'c3920f41d42dc684f3a676943fe119574e340bb6ad030b0745476366a1d654af');
     }
 
     /** @param array<string, int> $increments */

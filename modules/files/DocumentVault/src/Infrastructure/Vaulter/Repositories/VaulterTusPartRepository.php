@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
+use Closure;
+
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Files\FilesDrivePrincipal;
@@ -46,6 +48,25 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
 
     public function start(VaultScope $scope, object $actor, string $drive, TusUploadOptions $input): string
     {
+        if ($actor instanceof FilesDrivePrincipal && $input->node !== null && !$actor->mayUploadRevision($input->node)) {
+            throw new AccessDeniedHttpException();
+        }
+
+        return $this->startSession($scope, $actor, $drive, $input)['upload'];
+    }
+
+    /** @param Closure(Connection): int $sequence */
+    public function startRevision(VaultScope $scope, FilesDrivePrincipal $actor, string $drive, TusUploadOptions $input, string $key, string $etag, Closure $sequence): array
+    {
+        if ($input->node === null || !$actor->mayUploadRevision($input->node) || $input->sha256 === null) {
+            throw new AccessDeniedHttpException();
+        }
+
+        return $this->startSession($scope, $actor, $drive, $input, $key, $etag, $sequence);
+    }
+
+    private function startSession(VaultScope $scope, object $actor, string $drive, TusUploadOptions $input, ?string $key = null, ?string $etag = null, ?Closure $sequence = null): array
+    {
         if ($input->length > 5_368_709_120) {
             throw new UploadRefusal('upload_too_large', 413);
         }
@@ -54,32 +75,71 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
         }
         $contextScope = FilesScope::context($scope);
         $limit = $this->storageLimit->execute($contextScope->accountId, $actor instanceof FilesDrivePrincipal ? $actor->versions['policy_epoch'] : 1);
-        $initiateInput = new InitiateUploadInput(
-            protocol: UploadProtocol::Tus,
-            targetParent: $input->parent,
-            targetName: $input->name,
-            targetNode: $input->node,
-            expectedSha256: $input->sha256,
-            totalSizeBytes: $input->length,
-            mimeType: $input->mime,
-            metadata: ['files_tus_parts' => true],
-        );
 
-        return $this->projects->startUpload($contextScope, $drive, $input->node ?? $input->parent, function (Connection $db) use ($contextScope, $actor, $drive, $initiateInput, $input, $limit): string {
+        return $this->projects->startUpload($contextScope, $drive, $input->node ?? $input->parent, function (Connection $db) use ($contextScope, $actor, $drive, $input, $limit, $key, $etag, $sequence): array {
             $this->assertCurrent($db, $actor);
             $identity = VaulterTusSessionReader::actor($contextScope, $actor);
             $row = Drive::query()->whereKey($drive)->where('tenant_id', $contextScope->scopeId)->where('disk', 'vaulter_s3')->first();
             if ($row === null) {
                 throw new NotFoundHttpException();
             }
+            $metadata = ['files_tus_parts' => true];
+            $expected = $input->expectedSequence;
+            if ($key !== null) {
+                $keyHash = hash('sha256', json_encode(['files.revision.upload', $contextScope->accountId, $contextScope->scopeId,
+                    $contextScope->actorId, $contextScope->activeRoleId, $key], JSON_THROW_ON_ERROR));
+                if (!$db->scalar('SELECT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))', [$keyHash], false)) {
+                    throw new UploadRefusal('upload_completion_in_progress', 409, retryable: true);
+                }
+                $matches = UploadSession::query()->where('tenant_id', $contextScope->scopeId)
+                    ->whereRaw("metadata->>'f32_revision_key_hash' = ?", [$keyHash])->lock('for update nowait')->limit(2)->get();
+                if ($matches->count() > 1) {
+                    throw new UploadRefusal('idempotency_key_conflict', 409);
+                }
+                if (($existing = $matches->first()) !== null) {
+                    $expected = $existing->metadata['expected_sequence'] ?? null;
+                    if (!is_int($expected) || $existing->drive_id !== $drive || $existing->target_node_id !== $input->node
+                        || !hash_equals((string) ($existing->metadata['f32_revision_fingerprint'] ?? ''), self::revisionFingerprint($input, $etag, $expected))) {
+                        throw new UploadRefusal('idempotency_key_conflict', 409);
+                    }
+                    [$session] = $this->sessions->authorize($contextScope, $actor, $existing->upload_id, lock: true);
+                    if ($session->status !== UploadStatus::Committed) {
+                        $this->requireHostSession($session);
+                        if (!$session->status->isOpen() && $session->status !== UploadStatus::Assembled) {
+                            throw new UploadRefusal('upload_session_incomplete', 422);
+                        }
+                    }
+                    $this->assertCurrent($db, $actor);
+
+                    return ['upload' => $session->upload_id, 'offset' => $session->received_bytes, 'committed' => $session->status === UploadStatus::Committed];
+                }
+                $expected = $sequence($db);
+                $metadata['f32_revision_key_hash'] = $keyHash;
+                $metadata['f32_revision_fingerprint'] = self::revisionFingerprint($input, $etag, $expected);
+            }
             $this->storageGauge->assertUploadFits($db, $contextScope->scopeId, $input->length, $limit);
             $context = DriveContext::for($row, $identity, (string) Str::uuid7());
-
+            $initiateInput = new InitiateUploadInput(
+                protocol: UploadProtocol::Tus,
+                targetParent: $input->parent,
+                targetName: $input->name,
+                targetNode: $input->node,
+                expectedSha256: $input->sha256,
+                totalSizeBytes: $input->length,
+                mimeType: $input->mime,
+                metadata: $metadata,
+                expectedSequence: $expected,
+            );
             $upload = $this->initiate->execute($context, $initiateInput)->upload_id;
             $this->assertCurrent($db, $actor);
 
-            return $upload;
+            return ['upload' => $upload, 'offset' => 0, 'committed' => false];
         });
+    }
+
+    private static function revisionFingerprint(TusUploadOptions $input, string $etag, int $sequence): string
+    {
+        return hash('sha256', json_encode([$input->node, $etag, $sequence, $input->length, $input->sha256, $input->name, $input->mime], JSON_THROW_ON_ERROR));
     }
 
     public function status(VaultScope $scope, object $actor, string $upload): array

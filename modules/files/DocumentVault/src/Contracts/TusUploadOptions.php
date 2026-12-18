@@ -13,5 +13,6 @@ final readonly class TusUploadOptions
         public ?string $name,
         public ?string $mime,
         public ?string $sha256,
+        public ?int $expectedSequence = null,
     ) {}
 }

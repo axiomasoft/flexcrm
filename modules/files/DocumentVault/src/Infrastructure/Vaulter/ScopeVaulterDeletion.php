@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use Closure;
+use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use Illuminate\Contracts\Auth\Access\Authorizable;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Vaulter\Drive\Access\AccessResolver;
 use Vaulter\Drive\Enums\Access\Ability;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\NodeDeletionBlockedException;
@@ -37,6 +39,25 @@ final readonly class ScopeVaulterDeletion
         }
         [$scope, $actor] = RequireFilesScope::resolve($request);
         $company = $scope->scopeId ?? throw new LogicException('Vault deletion requires an active company.');
+
+        // Signed trash already runs under FilesAclBindings' verified project write frame.
+        // Re-entering the tenant runtime while it holds the drive lock is forbidden.
+        if ($actor instanceof FilesDrivePrincipal && $request->routeIs('vaulter.v1.nodes.trash')) {
+            if ($scope !== $actor->scope || !$request->isMethod('POST') || !$actor->can(FilesDrivePrincipal::WRITE)
+                || $request->getPathInfo() !== '/api/vaulter/v1/nodes/'.$request->route('node').'/trash') {
+                throw new AccessDeniedHttpException();
+            }
+            $db = $this->database->connection('pgsql');
+            $actor->assertCurrent($db);
+            $pdo = $db->getRawPdo();
+            $response = $next($request);
+            if ($pdo !== $db->getRawPdo()) {
+                throw new AccessDeniedHttpException();
+            }
+            $actor->assertCurrent($db);
+
+            return $response;
+        }
 
         return $this->transaction->run($this->database->connection('pgsql'), $scope, function () use ($request, $company, $actor, $next): Response {
             if ($request->routeIs(self::MOVE)) {

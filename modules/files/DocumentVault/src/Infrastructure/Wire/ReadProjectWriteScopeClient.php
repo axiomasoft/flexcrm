@@ -78,7 +78,13 @@ final class ReadProjectWriteScopeClient
     public function admitsCreatePreview(Authorizable $actor, AccessScope $access): bool
     {
         return $this->activeCreatePreview && $actor instanceof FilesDrivePrincipal
-            && $actor->mayAdvertiseCreate() && $this->admits($actor, $access);
+            && $actor->mayProjectCreate() && $this->admits($actor, $access);
+    }
+
+    public function admitsInspectorPreview(Authorizable $actor, AccessScope $access): bool
+    {
+        return $this->activeCreatePreview && $actor instanceof FilesDrivePrincipal
+            && $actor->hasInspectorWriteHints() && $this->admits($actor, $access);
     }
 
     public function admits(Authorizable $actor, AccessScope $access): bool

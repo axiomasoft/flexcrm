@@ -30,6 +30,10 @@ final readonly class VaulterTusSessionReader
             || $session->storage === null || $session->storage->disk !== 'vaulter_s3') {
             throw new NotFoundHttpException();
         }
+        if ($session->target_node_id !== null && $actor instanceof \FlexCrm\Files\FilesDrivePrincipal
+            && !$actor->mayUploadRevision((string) $session->target_node_id)) {
+            throw new NotFoundHttpException();
+        }
         $context = DriveContext::for($session->storage, $identity, (string) Str::uuid7());
         $this->authorization->authorizeSession($context, $session);
 

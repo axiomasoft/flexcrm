@@ -7,6 +7,7 @@ namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentVault;
 use FlexChassis\Kernel\Database\DirectStateMutationException;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCrm\Files\FilesDriveAdmission;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
 use FlexCrm\Modules\DocumentVault\Contracts\ContentAddressStore;
@@ -16,12 +17,14 @@ use FlexCrm\Modules\DocumentVault\Contracts\VaultBlob;
 use FlexCrm\Modules\DocumentVault\Domain\Crypto\BlobDataKey;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\VaulterTusSessionReader;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\ScopeVaulterDeletion;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Wire\ReadProjectWriteScopeClient;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\DatabaseManager;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Enums\ContextKind;
 use Vaulter\Database\VaulterDatabase;
@@ -131,26 +134,33 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
     public function testSignedDownloadStreamsCurrentCleanBlobAfterScopeCleanup(): void
     {
         $this->withWorkspace(function (): void {
+            $this->inspectorPermissions();
             [$drive, $root] = $this->drive('Shared download', 'company', 'org_company', $this->company);
             [$foreignDrive, $foreignRoot] = $this->drive('Foreign download', 'company', 'org_company', $this->parent, $this->parent);
             $bytes = 'signed-drive-download';
-            [$node, $blob, $revision] = $this->seedCleanDownload($this->company, $drive, $root, $bytes);
-            [$foreignNode] = $this->seedCleanDownload($this->parent, $foreignDrive, $foreignRoot, 'foreign-download');
+            $oldBytes = 'previous-version';
+            [$node, $oldBlob, $oldRevision] = $this->seedCleanDownload($this->company, $drive, $root, $oldBytes);
+            [, $blob, $revision] = $this->seedCleanDownload($this->company, $drive, $root, $bytes, $node);
+            [$sibling, , $siblingRevision] = $this->seedCleanDownload($this->company, $drive, $root, 'sibling');
+            [$foreignNode, , $foreignRevision] = $this->seedCleanDownload($this->parent, $foreignDrive, $foreignRoot, 'foreign-download');
             // Only the final byte reader is local to the test. The complete owner
-            // admission, current-file selection, scan evidence and ACL are real.
-            $reader = new class($this->app['db'], $this->app->make(TenantRuntime::class), $blob, $bytes) implements BlobReader {
+            // admission, revision selection, scan evidence and ACL are real.
+            $reader = new class($this->app['db'], $this->app->make(TenantRuntime::class), [
+                $blob->id => [$blob, $bytes], $oldBlob->id => [$oldBlob, $oldBytes],
+            ]) implements BlobReader {
                 public int $opens = 0;
 
                 public function __construct(
                     private readonly DatabaseManager $database,
                     private readonly TenantRuntime $runtime,
-                    private readonly VaultBlob $expected,
-                    private readonly string $bytes,
+                    private readonly array $expected,
                 ) {}
 
                 public function open(VaultBlob $blob): mixed
                 {
-                    \PHPUnit\Framework\Assert::assertEquals($this->expected, $blob);
+                    \PHPUnit\Framework\Assert::assertArrayHasKey($blob->id, $this->expected);
+                    [$expected, $bytes] = $this->expected[$blob->id];
+                    \PHPUnit\Framework\Assert::assertEquals($expected, $blob);
                     \PHPUnit\Framework\Assert::assertSame(ContextKind::Missing, $this->runtime->current()->kind);
                     foreach ($this->database->getConnections() as $connection) {
                         \PHPUnit\Framework\Assert::assertSame(0, $connection->transactionLevel());
@@ -161,7 +171,7 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
                     }
                     $this->opens++;
                     $stream = fopen('php://temp', 'w+b');
-                    fwrite($stream, $this->bytes);
+                    fwrite($stream, $bytes);
                     rewind($stream);
 
                     return $stream;
@@ -178,61 +188,98 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
                     ob_end_clean();
                 }
             };
-            $path = '/api/vaulter/v1/files/'.$node.'/download';
-            $full = $this->surface($path);
-            self::assertSame(200, $full->getStatusCode(), $full->getContent() ?: '');
-            self::assertInstanceOf(StreamedResponse::class, $full);
-            self::assertSame(0, $reader->opens);
-            self::assertSame((string) strlen($bytes), $full->headers->get('Content-Length'));
-            self::assertTrue($full->headers->hasCacheControlDirective('private'));
-            self::assertTrue($full->headers->hasCacheControlDirective('no-store'));
-            self::assertNull($full->headers->get('Location'));
-            self::assertSame('attachment', $full->headers->get('Content-Disposition'));
-            self::assertSame($bytes, $send($full));
-            self::assertSame(1, $reader->opens);
-            $range = $this->surface($path, extraHeaders: ['HTTP_RANGE' => 'bytes=2-6']);
-            self::assertSame(206, $range->getStatusCode());
-            self::assertSame('bytes 2-6/'.strlen($bytes), $range->headers->get('Content-Range'));
-            self::assertSame('5', $range->headers->get('Content-Length'));
-            self::assertSame(1, $reader->opens);
-            self::assertSame(substr($bytes, 2, 5), $send($range));
-            self::assertSame(2, $reader->opens);
-            $invalid = $this->surface($path, extraHeaders: ['HTTP_RANGE' => 'bytes=100-200']);
-            self::assertSame(416, $invalid->getStatusCode());
-            self::assertSame('bytes */'.strlen($bytes), $invalid->headers->get('Content-Range'));
-            self::assertSame('', $send($invalid));
-            self::assertSame(2, $reader->opens);
-            $foreign = $this->surface('/api/vaulter/v1/files/'.$foreignNode.'/download');
-            self::assertContains($foreign->getStatusCode(), [403, 404]);
-            self::assertNotInstanceOf(StreamedResponse::class, $foreign);
-            self::assertSame(2, $reader->opens);
-            // A current revision may still become unavailable if its clean evidence is revoked.
-            $this->admin->table('files.v_scan_evidence')->where('revision_id', $revision)->update(['revoked_at' => now(), 'revocation_reason' => 'fixture revocation']);
-            $unclean = $this->surface($path);
-            self::assertSame(423, $unclean->getStatusCode());
-            self::assertSame('files.content_unavailable', json_decode($unclean->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
-            self::assertNotInstanceOf(StreamedResponse::class, $unclean);
-            self::assertSame(2, $reader->opens);
-            $this->admin->table('files.v_scan_evidence')->where('revision_id', $revision)->update(['revoked_at' => null, 'revocation_reason' => null]);
+            $url = static fn (string $file, string $version) => '/api/vaulter/v1/files/'.$file.'/revisions/'.$version.'/download';
+            $head = '/api/vaulter/v1/files/'.$node.'/download';
+            $pinned = $url($node, $oldRevision);
+            $responses = [];
+            foreach ([$head => $bytes, $pinned => $oldBytes] as $path => $expectedBytes) {
+                $opened = $reader->opens;
+                $full = $this->surface($path);
+                self::assertSame(200, $full->getStatusCode(), $full->getContent() ?: '');
+                self::assertInstanceOf(StreamedResponse::class, $full);
+                self::assertSame($opened, $reader->opens);
+                self::assertSame((string) strlen($expectedBytes), $full->headers->get('Content-Length'));
+                self::assertTrue($full->headers->hasCacheControlDirective('private'));
+                self::assertTrue($full->headers->hasCacheControlDirective('no-store'));
+                self::assertNull($full->headers->get('Location'));
+                self::assertSame('attachment', $full->headers->get('Content-Disposition'));
+                self::assertSame($expectedBytes, $send($full));
+                self::assertSame($opened + 1, $reader->opens);
+                $range = $this->surface($path, extraHeaders: ['HTTP_RANGE' => 'bytes=2-6']);
+                self::assertSame(206, $range->getStatusCode());
+                self::assertSame('bytes 2-6/'.strlen($expectedBytes), $range->headers->get('Content-Range'));
+                self::assertSame('5', $range->headers->get('Content-Length'));
+                self::assertSame($opened + 1, $reader->opens);
+                self::assertSame(substr($expectedBytes, 2, 5), $send($range));
+                self::assertSame($opened + 2, $reader->opens);
+                $invalid = $this->surface($path, extraHeaders: ['HTTP_RANGE' => 'bytes=100-200']);
+                self::assertSame(416, $invalid->getStatusCode());
+                self::assertSame('bytes */'.strlen($expectedBytes), $invalid->headers->get('Content-Range'));
+                self::assertSame('', $send($invalid));
+                self::assertSame($opened + 2, $reader->opens);
+                array_push($responses, $full, $range, $invalid);
+            }
+            foreach ([
+                $url($node, $siblingRevision), $url($sibling, $oldRevision), $url($node, UuidV7::generate()),
+                $url($node, $foreignRevision), $url($foreignNode, $foreignRevision), '/api/vaulter/v1/files/'.$foreignNode.'/download',
+            ] as $invalidPath) {
+                $foreign = $this->surface($invalidPath);
+                self::assertContains($foreign->getStatusCode(), [403, 404]);
+                $responses[] = $foreign;
+            }
+            // Revoking evidence for one revision never redirects a pinned link to the clean head.
+            foreach ([$pinned => $oldRevision, $head => $revision] as $path => $id) {
+                $evidence = $this->admin->table('files.v_scan_evidence')->where('revision_id', $id);
+                $evidence->update(['revoked_at' => now(), 'revocation_reason' => 'fixture revocation']);
+                $unclean = $this->surface($path);
+                self::assertSame(423, $unclean->getStatusCode());
+                self::assertSame('files.content_unavailable', json_decode($unclean->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
+                $responses[] = $unclean;
+                $evidence->update(['revoked_at' => null, 'revocation_reason' => null]);
+            }
             $this->admin->table('files.v_node_grants')->where('node_id', $root)->delete();
-            $denied = $this->surface($path);
-            self::assertContains($denied->getStatusCode(), [403, 404]);
-            self::assertNotInstanceOf(StreamedResponse::class, $denied);
-            self::assertSame(2, $reader->opens);
-            foreach ([$full, $range, $invalid, $foreign, $unclean, $denied] as $response) {
+            foreach ([$head, $pinned] as $path) {
+                $denied = $this->surface($path);
+                self::assertContains($denied->getStatusCode(), [403, 404]);
+                $responses[] = $denied;
+            }
+            self::assertSame(4, $reader->opens);
+            foreach ($responses as $response) {
+                if ($response->getStatusCode() >= 400) {
+                    self::assertNotInstanceOf(StreamedResponse::class, $response);
+                }
+                self::assertNull($response->headers->get('Location'));
                 $public = json_encode($response->headers->all(), JSON_THROW_ON_ERROR).($response->getContent() ?: '');
-                self::assertStringNotContainsString($blob->storageKey, $public);
-                self::assertStringNotContainsString($blob->wrappedKey, $public);
-                self::assertStringNotContainsString($blob->keyId, $public);
+                foreach ([$blob, $oldBlob] as $secret) {
+                    self::assertStringNotContainsString($secret->storageKey, $public);
+                    self::assertStringNotContainsString($secret->wrappedKey, $public);
+                    self::assertStringNotContainsString($secret->keyId, $public);
+                }
             }
         });
     }
 
-    /** @return array{string,VaultBlob,string} */
-    private function seedCleanDownload(string $company, string $drive, string $root, string $bytes): array
+    private function inspectorPermissions(bool $write = false): void
     {
-        $node = UuidV7::generate();
-        $file = UuidV7::generate();
+        $catalog = json_decode(file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+        $grants = $catalog['presets']['system.account_owner']['grants'];
+        foreach ($write ? ['files.objects.read', 'files.objects.write'] : ['files.objects.read'] as $permission) {
+            $policy = json_encode($grants[$permission]['field_policy'], JSON_THROW_ON_ERROR);
+            self::assertSame(1, $this->admin->table('access.role_permissions')->where('role_id', $this->role)
+                ->where('permission_key', $permission)->update(['field_policy_json' => $policy, 'fls_overrides' => $policy]));
+        }
+    }
+
+    /** @return array{string,VaultBlob,string} */
+    private function seedCleanDownload(string $company, string $drive, string $root, string $bytes, ?string $existing = null): array
+    {
+        $node = $existing ?? UuidV7::generate();
+        $previous = $this->admin->table('files.v_files')->where('tenant_id', $company)->where('node_id', $node)->first();
+        self::assertSame($existing !== null, $previous !== null);
+        $file = $previous?->id ?? UuidV7::generate();
+        $number = ($previous?->revision_count ?? 0) + 1;
+        $sequence = (int) $this->admin->table('files.v_drives')->where('id', $drive)->value('scan_admission_sequence') + 1;
+        $name = $node.'.txt';
         $revision = UuidV7::generate();
         $id = UuidV7::generate();
         $digest = hash('sha256', $bytes);
@@ -241,28 +288,34 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
         $key = $this->app->make(ContentAddressStore::class)->keyFor($company, $digest);
         $blob = new VaultBlob($id, $company, 'tenant:'.$company, $key, $digest, $size, 'vaulter_s3',
             'fixture-object-version', hash('md5', $bytes), UuidV7::generate(), BlobDataKey::encode('fixture-wrapped-dek'));
-        $this->admin->table('files.v_drives')->where('id', $drive)->update(['disk' => 'vaulter_s3', 'scan_admission_sequence' => 1]);
-        $this->admin->table('files.v_nodes')->insert($tenant + [
-            'id' => $node, 'drive_id' => $drive, 'parent_id' => $root, 'kind' => 'file', 'profile' => 'company',
-            'name' => 'download.txt', 'name_key' => 'download.txt',
-        ]);
+        $this->admin->table('files.v_drives')->where('id', $drive)->update(['disk' => 'vaulter_s3', 'scan_admission_sequence' => $sequence]);
+        if ($previous === null) {
+            $this->admin->table('files.v_nodes')->insert($tenant + [
+                'id' => $node, 'drive_id' => $drive, 'parent_id' => $root, 'kind' => 'file', 'profile' => 'company',
+                'name' => $name, 'name_key' => $name,
+            ]);
+        }
         $this->admin->table('files.v_blobs')->insert($tenant + [
             'id' => $id, 'scope_key' => $blob->scopeKey, 'storage_key' => $blob->storageKey, 'sha256' => $digest,
             'size_bytes' => $size, 'disk' => $blob->disk, 'storage_version' => $blob->version, 'etag' => $blob->etag,
             'encryption_key_id' => $blob->keyId, 'wrapped_dek' => $blob->wrappedKey, 'status' => 'committed', 'committed_at' => now(),
         ]);
-        $this->admin->table('files.v_files')->insert($tenant + [
-            'id' => $file, 'node_id' => $node, 'mime_type' => 'text/plain', 'size_bytes' => $size, 'revision_count' => 1,
-        ]);
+        if ($previous === null) {
+            $this->admin->table('files.v_files')->insert($tenant + [
+                'id' => $file, 'node_id' => $node, 'mime_type' => 'text/plain', 'size_bytes' => $size, 'revision_count' => 1,
+            ]);
+        }
         $this->admin->table('files.v_file_revisions')->insert($tenant + [
-            'id' => $revision, 'file_id' => $file, 'number' => 1, 'blob_id' => $id, 'sha256' => $digest,
-            'size_bytes' => $size, 'mime_type' => 'text/plain', 'original_name' => 'download.txt', 'status' => 'committed',
-            'scan_status' => 'clean', 'scan_admission_sequence' => 1, 'committed_at' => now(),
+            'id' => $revision, 'file_id' => $file, 'number' => $number, 'blob_id' => $id, 'sha256' => $digest,
+            'size_bytes' => $size, 'mime_type' => 'text/plain', 'original_name' => $name, 'status' => 'committed',
+            'scan_status' => 'clean', 'scan_admission_sequence' => $sequence, 'committed_at' => now(),
         ]);
         $this->admin->table('files.v_file_revision_blobs')->insert($tenant + [
             'file_revision_id' => $revision, 'blob_id' => $id, 'role' => 'data', 'ordinal' => 0,
         ]);
-        $this->admin->table('files.v_files')->where('id', $file)->update(['current_revision_id' => $revision]);
+        $this->admin->table('files.v_files')->where('id', $file)->update([
+            'current_revision_id' => $revision, 'size_bytes' => $size, 'revision_count' => $number,
+        ]);
         // Pre-existing clean scan fixture matches the actual configured policy and
         // immutable content identity. No scanner or download guard is substituted.
         $identity = new ImmutableContentIdentity($id, $blob->scopeKey, $blob->disk, $blob->storageKey, $blob->version, $digest, $size);
@@ -274,12 +327,14 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
             }
             $policy = $tenant + ['drive_id' => $drive, 'spec_key' => $spec->specKey(), 'scanner_key' => $spec->scannerKey,
                 'scanner_version' => $spec->scannerVersion, 'policy_version' => $spec->policyVersion];
-            $this->admin->table('files.v_scan_policy_states')->insert($policy + [
-                'id' => UuidV7::generate(), 'predicate_key' => $spec->predicateKey, 'mode' => $spec->mode->value,
-                'config_fingerprint' => $spec->configFingerprint(), 'rollout_key' => $spec->rolloutKey,
-                'boundary_sequence' => $spec->mode === ScanMode::NewContentOnly ? 0 : null, 'activated_at' => now(), 'updated_at' => now(),
-            ]);
-            if (!$spec->requiresScan(1, $spec->mode === ScanMode::NewContentOnly ? 0 : null) || isset($evidence[$spec->specKey()])) {
+            if ($sequence === 1) {
+                $this->admin->table('files.v_scan_policy_states')->insert($policy + [
+                    'id' => UuidV7::generate(), 'predicate_key' => $spec->predicateKey, 'mode' => $spec->mode->value,
+                    'config_fingerprint' => $spec->configFingerprint(), 'rollout_key' => $spec->rolloutKey,
+                    'boundary_sequence' => $spec->mode === ScanMode::NewContentOnly ? 0 : null, 'activated_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+            if (!$spec->requiresScan($sequence, $spec->mode === ScanMode::NewContentOnly ? 0 : null) || isset($evidence[$spec->specKey()])) {
                 continue;
             }
             $obligation = UuidV7::generate();
@@ -495,6 +550,92 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
         self::assertSame(0, $this->admin->table('files.v_nodes')->where('drive_id', $drive)->where('name', 'two-parts.txt')->count());
     }
 
+    private function assertSignedTrashAndRestore(string $drive, string $root): void
+    {
+        $this->admin->table('files.v_node_grants')->where('node_id', $root)->update(['role_key' => 'owner']);
+        [$file, $blob, $revision] = $this->seedCleanDownload($this->company, $drive, $root, 'retained bytes');
+        $this->admin->table('files.doc_legal_holds')->insert([
+            'company_id' => $this->company, 'drive_id' => $drive, 'target_type' => 'file_revision', 'target_id' => $revision,
+            'basis_code' => 'audit', 'placed_by_user_id' => $this->actor,
+        ]);
+        $path = '/api/vaulter/v1/nodes/'.$file;
+        $key = static fn () => '"'.UuidV7::generate().'"';
+        $node = $this->surface($path);
+        self::assertSame(200, $node->getStatusCode(), $node->getContent());
+        $item = json_decode($node->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        self::assertTrue($item['abilities']['manage']);
+        $denied = $this->surface($path.'/shares', 'POST', [
+            'role' => 'reader', 'scope' => 'item', 'audience' => 'authenticated', 'expires_at' => now()->addHour()->toISOString(),
+        ], $key(), inspect: static function (FilesDrivePrincipal $actor): void {
+            self::assertTrue($actor->can(FilesDrivePrincipal::PUBLISH));
+            self::assertFalse($actor->can(FilesDrivePrincipal::WRITE));
+        });
+        self::assertSame(403, $denied->getStatusCode(), $denied->getContent());
+        self::assertSame(0, $this->admin->table('files.v_node_shares')->where('node_id', $file)->count());
+
+        $trash = $this->surface($path.'/trash', 'POST', key: $key(), inspect: function (FilesDrivePrincipal $actor): void {
+            self::assertTrue($actor->can(FilesDrivePrincipal::WRITE));
+            $request = $this->app->make('request');
+            $resolver = $request->getRouteResolver();
+            $route = $this->app['router']->getRoutes()->match($request);
+            self::assertSame('vaulter.v1.nodes.trash', $route->getName());
+            $request->setRouteResolver(static fn () => $route);
+            $other = \clone($actor->scope, ['activeRoleId' => $this->secondRole, 'activeRoleSlug' => 'employee']);
+            try {
+                $this->app->make(OfficeFilesTransactionContext::class)->run($this->app['db']->connection('pgsql'), $other, function () use ($request): void {
+                    $this->app->make(ScopeVaulterDeletion::class)->handle($request, static fn () => self::fail('Mismatched role reached trash.'));
+                });
+                self::fail('Mismatched owner frame accepted.');
+            } catch (AccessDeniedHttpException) {
+                self::assertTrue($actor->can(FilesDrivePrincipal::WRITE));
+            } finally {
+                $request->setRouteResolver($resolver);
+            }
+        }, etag: $item['etag']);
+        self::assertSame(200, $trash->getStatusCode(), $trash->getContent());
+        $listed = $this->page($this->surface('/api/vaulter/v1/drives/'.$drive.'/trash'));
+        self::assertSame([$file], array_column($listed['data'], 'id'));
+        $blocking = UuidV7::generate();
+        $nameKey = $this->admin->table('files.v_nodes')->where('id', $file)->value('name_key');
+        $this->admin->table('files.v_nodes')->insert([
+            'id' => $blocking, 'tenant_id' => $this->company, 'drive_id' => $drive, 'parent_id' => $root,
+            'kind' => 'folder', 'profile' => 'company', 'name' => $item['name'], 'name_key' => $nameKey,
+        ]);
+        $conflictKey = $key();
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $conflict = $this->surface($path.'/restore', 'POST', ['on_conflict' => 'fail'], $conflictKey, etag: $listed['data'][0]['etag']);
+            self::assertSame(409, $conflict->getStatusCode(), $conflict->getContent());
+            self::assertSame('files.node_name_conflict', json_decode($conflict->getContent(), true, flags: JSON_THROW_ON_ERROR)['error_code']);
+            self::assertStringNotContainsString($item['name'], $conflict->getContent());
+            self::assertStringNotContainsString($root, $conflict->getContent());
+            self::assertNotNull($this->admin->table('files.v_nodes')->where('id', $file)->value('trashed_at'));
+        }
+        $this->admin->table('files.v_nodes')->where('id', $blocking)->update(['name' => 'kept-conflict-folder', 'name_key' => 'kept-conflict-folder']);
+        $versionPath = '/api/vaulter/v1/files/'.$file.'/revisions/'.$revision;
+        // Unsupported operations never contact the signed-admission server.
+        foreach ([['DELETE', $path], ['DELETE', $versionPath], ['PATCH', $versionPath]] as [$method, $url]) {
+            self::assertNull(FilesDriveAdmission::capability($method, $url));
+            $request = \Illuminate\Http\Request::create($url, $method, server: [
+                'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->fixture['assertion'],
+                'HTTP_FLEXCRM_COMPANY_ID' => $this->company, 'HTTP_FLEXCRM_ACTIVE_ROLE' => $this->role,
+                'HTTP_IDEMPOTENCY_KEY' => $key(), 'HTTP_IF_MATCH' => $listed['data'][0]['etag'],
+            ]);
+            $rejected = $this->app->make(\Illuminate\Contracts\Http\Kernel::class)->handle($request);
+            self::assertContains($rejected->getStatusCode(), [401, 403, 404], $rejected->getContent());
+        }
+        $restoreKey = $key();
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $restored = $this->surface($path.'/restore', 'POST', ['on_conflict' => 'fail'], $restoreKey, etag: $listed['data'][0]['etag']);
+            self::assertSame(200, $restored->getStatusCode(), $restored->getContent());
+            self::assertSame($file, json_decode($restored->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['id']);
+        }
+        self::assertSame([], $this->page($this->surface('/api/vaulter/v1/drives/'.$drive.'/trash'))['data']);
+        self::assertSame(2, $this->admin->table('files.v_nodes')->where('drive_id', $drive)->where('parent_id', $root)->count());
+        self::assertSame($revision, $this->admin->table('files.v_files')->where('node_id', $file)->value('current_revision_id'));
+        self::assertSame($blob->id, $this->admin->table('files.v_file_revisions')->where('id', $revision)->value('blob_id'));
+        self::assertTrue($this->admin->table('files.doc_legal_holds')->where('target_id', $revision)->whereNull('released_at')->exists());
+    }
+
     public function testRealSignedSeatAndQuotaPermitStagingWithoutPublishingAbortedUpload(): void
     {
         $this->withWorkspace(function (): void {
@@ -521,6 +662,9 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
             self::assertSame(200, $reloaded->getStatusCode(), $reloaded->getContent());
             self::assertSame([], json_decode($reloaded->getContent(), true, flags: JSON_THROW_ON_ERROR)['items']);
             $this->assertTusPartAcknowledgementsAreGuardedAndCannotReopenClosedSession($drive, $root);
+            $this->inspectorPermissions(write: true);
+            $this->switchRole($this->role);
+            $this->assertSignedTrashAndRestore($drive, $root);
         }, uploadAuthorities: true);
     }
 

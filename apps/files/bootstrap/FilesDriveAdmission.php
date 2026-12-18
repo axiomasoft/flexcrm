@@ -121,6 +121,7 @@ final readonly class FilesDriveAdmission
         $path = $request->getPathInfo();
         $capability = self::capability($method, $path);
         $upload = self::isUpload($method, $path);
+        $needsSeat = self::requiresSeat($method, $path);
         if ($tenant === null || $tenant->resourceRef !== 'account:'.$tenant->accountId
             || $capability === null || $request->getRealMethod() !== $method
             || ($method === 'GET' && $request->getContent() !== '')
@@ -137,8 +138,11 @@ final readonly class FilesDriveAdmission
         $keys = new MountedWireKeys(new FileSecrets(FilesWireReceiver::keyDirectory($this->app)));
         $issued = (int) (microtime(true) * 1000);
         $nonce = bin2hex(random_bytes(32));
+        $sections = self::validateNewQuery($request, $method, $path);
+        self::validateNewBody($request, $method, $path);
+        $revision = self::isRevisionUpload($method, $path) ? self::stageRevision($request) : null;
         $queryHash = hash('sha256', (string) $request->server->get('QUERY_STRING'));
-        $contentHash = $upload && $method === 'PATCH' ? self::binaryHash($request) : hash('sha256', $request->getContent());
+        $contentHash = $revision['digest'] ?? ($upload && $method === 'PATCH' ? self::binaryHash($request) : hash('sha256', $request->getContent()));
         $mutationHeaderHash = $method !== 'GET' ? self::mutationHeaderHash($request) : null;
         if ($method !== 'GET' && $mutationHeaderHash === null) {
             throw new ContextDenied();
@@ -159,6 +163,9 @@ final readonly class FilesDriveAdmission
         if ($method !== 'GET') {
             $challenge['headers_sha256'] = $mutationHeaderHash;
         }
+        if ($sections !== null) {
+            $challenge['inspector_sections'] = $sections;
+        }
         $body = $this->jcs->canonicalizeValue($challenge, zeroFloat: true);
         $response = $this->transport()->send(new WireRequest('POST', self::ENDPOINT, [
             'Authorization' => $auth[0], 'Accept' => 'application/json', 'Content-Type' => 'application/json',
@@ -172,9 +179,15 @@ final readonly class FilesDriveAdmission
         }
         (new WireSignatureVerifier($keys))->verify('crm', $signatures[0], "flexcrm:files-drive:proof:v1\n".$response->body);
         $proof = json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
+        $wireObject = json_decode($response->body, false, flags: JSON_THROW_ON_ERROR);
         $hasCreatePreview = is_array($proof) && array_key_exists('can_create', $proof);
-        if (!is_array($proof) || count($proof) !== ($upload ? 9 : 8) + ($hasCreatePreview ? 1 : 0)
+        $hasCreateProjection = is_array($proof) && array_key_exists('create_projection', $proof);
+        $hasInspectorHints = is_array($proof) && array_key_exists('inspector_hints', $proof);
+        if (!is_array($proof) || count($proof) !== ($needsSeat ? 9 : 8) + ($hasCreatePreview ? 1 : 0) + ($hasInspectorHints ? 1 : 0) + ($hasCreateProjection ? 1 : 0)
+            || ($hasInspectorHints && (!self::isInspector($method, $path) || !is_array($wireObject->inspector_hints ?? null)
+                || !FilesDrivePrincipal::validInspectorHints($proof['inspector_hints'])))
             || ($hasCreatePreview && (!self::isCreatePreview($method, $path) || !is_bool($proof['can_create'])))
+            || ($hasCreateProjection && ($hasCreatePreview || !self::isCreateProjection($method, $path) || !is_bool($proof['create_projection'])))
             || ($proof['issuer'] ?? null) !== 'crm'
             || ($proof['audience'] ?? null) !== 'files' || ($proof['capability'] ?? null) !== $capability
             || ($proof['nonce'] ?? null) !== $nonce || ($proof['challenge_sha256'] ?? null) !== hash('sha256', $body)
@@ -196,7 +209,7 @@ final readonly class FilesDriveAdmission
             $epochs['flexcrm.'.$name] = (string) $versions[$name];
         }
         $pool = null;
-        if ($upload) {
+        if ($needsSeat) {
             $seat = $proof['seat'] ?? null;
             if (!is_array($seat) || count($seat) !== 4 || ($seat['slot'] ?? null) !== 'plan:base'
                 || ($seat['active'] ?? null) !== true || ($seat['policy_epoch'] ?? null) !== $versions['policy_epoch']
@@ -214,13 +227,26 @@ final readonly class FilesDriveAdmission
             binding: new TenantBindingExpectation($tenant->resourceRef, $tenant->incarnation, $tenant->recoveryGeneration),
         );
 
+        $hints = $hasInspectorHints ? $proof['inspector_hints']
+            : array_values(array_intersect(FilesDrivePrincipal::INSPECTOR_READ_HINTS, $sections ?? []));
+
         return new FilesDrivePrincipal($scope, $versions, $this->app->make(TenantSqlGuard::class),
-            WeakReference::create($request), $queryHash, $proof['expires_ms'], $budget, $capability, $method, $path, $contentHash, $mutationHeaderHash, $pool, $proof['can_create'] ?? false);
+            WeakReference::create($request), $queryHash, $proof['expires_ms'], $budget, $capability, $method, $path, $contentHash, $mutationHeaderHash, $pool, $proof['can_create'] ?? false, $revision, $hints, $proof['create_projection'] ?? false);
     }
 
     public static function capability(string $method, string $path): ?string
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+        if ($method === 'GET' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/inspector|api/vaulter/v1/(?:drives/$uuid/trash|nodes/$uuid/(?:grants|shares|abilities)|files/$uuid/revisions(?:/$uuid/download)?))\\z#D", $path)) {
+            return FilesDrivePrincipal::READ;
+        }
+        if (($method === 'POST' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/shares\\z#D", $path))
+            || ($method === 'DELETE' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/shares/$uuid\\z#D", $path))) {
+            return FilesDrivePrincipal::PUBLISH;
+        }
+        if (self::newWrite($method, $path)) {
+            return FilesDrivePrincipal::WRITE;
+        }
         if ($method === 'GET' && (in_array($path, ['/api/v1/drives', '/api/v1/files/drive-page', '/api/v1/files/recent'], true)
             || preg_match("#\\A/api/vaulter/v1/(?:drives/$uuid/(?:nodes|search|starred)|nodes/$uuid|files/$uuid/download)\\z#D", $path))) {
             return FilesDrivePrincipal::READ;
@@ -237,6 +263,43 @@ final readonly class FilesDriveAdmission
         return null;
     }
 
+    public static function isInspector(string $method, string $path): bool
+    {
+        return $method === 'GET' && preg_match('#\A/api/v1/files/nodes/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/inspector\z#D', $path) === 1;
+    }
+
+    private static function isAbilities(string $method, string $path): bool
+    {
+        return $method === 'GET' && preg_match('#\A/api/vaulter/v1/nodes/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/abilities\z#D', $path) === 1;
+    }
+
+    private static function newWrite(string $method, string $path): bool
+    {
+        $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+
+        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/(?:move-preview|move-confirmed)|api/vaulter/v1/(?:nodes/$uuid/(?:copy|trash|restore|grants)|files/$uuid/revisions(?:/$uuid/restore)?))\\z#D", $path) === 1)
+            || ($method === 'DELETE' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/grants/$uuid\\z#D", $path) === 1);
+    }
+
+    private static function requiresSeat(string $method, string $path): bool
+    {
+        return self::isUpload($method, $path) || self::newWrite($method, $path)
+            || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
+    }
+
+    public static function isCreateProjection(string $method, string $path): bool
+    {
+        $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+        if ($method === 'GET') {
+            return in_array($path, ['/api/v1/files/drive-page', '/api/v1/files/recent'], true)
+                || preg_match("#\\A/(?:api/v1/files/nodes/$uuid/inspector|api/vaulter/v1/(?:drives/$uuid/(?:nodes|search|starred|trash)|nodes/$uuid/abilities))\\z#D", $path) === 1;
+        }
+
+        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/(?:move-preview|move-confirmed)|api/vaulter/v1/(?:drives/$uuid/folders|nodes/$uuid/(?:copy|trash|restore)|files/$uuid/revisions(?:/$uuid/restore)?))\\z#D", $path) === 1)
+            || ($method === 'PATCH' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid\\z#D", $path) === 1)
+            || (in_array($method, ['PUT', 'DELETE'], true) && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/star\\z#D", $path) === 1);
+    }
+
     public static function isCreatePreview(string $method, string $path): bool
     {
         return $method === 'GET' && preg_match('#\A/api/vaulter/v1/nodes/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z#D', $path) === 1;
@@ -246,6 +309,158 @@ final readonly class FilesDriveAdmission
     {
         return ($method === 'POST' && in_array($path, ['/api/v1/files/uploads/tus', '/api/v1/files/uploads/complete'], true))
             || (in_array($method, ['HEAD', 'PATCH'], true) && preg_match('#\A/api/v1/files/uploads/tus/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z#D', $path) === 1);
+    }
+
+    public static function isRevisionUpload(string $method, string $path): bool
+    {
+        return $method === 'POST' && preg_match('#\A/api/vaulter/v1/files/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/revisions\z#D', $path) === 1;
+    }
+
+    /** @return ?list<string> Signed inspector projection, when applicable. */
+    public static function validateNewQuery(Request $request, string $method, string $path): ?array
+    {
+        if (self::isAbilities($method, $path)) {
+            if ($request->query() !== [] || (string) $request->server->get('QUERY_STRING') !== ''
+                || $request->request->all() !== [] || $request->files->all() !== [] || $request->getContent() !== '') {
+                throw new ContextDenied();
+            }
+
+            return null;
+        }
+        $inspector = self::isInspector($method, $path);
+        $list = $method === 'GET' && preg_match('#/(?:trash|revisions|grants|shares)\z#D', $path);
+        $historical = $method === 'GET' && str_contains($path, '/revisions/') && str_ends_with($path, '/download');
+        $mutation = self::newWrite($method, $path) || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
+        if (!$inspector && !$list && !$historical && !$mutation) {
+            return null;
+        }
+        $query = $request->query();
+        $rawQuery = (string) $request->server->get('QUERY_STRING');
+        parse_str($rawQuery, $signedQuery);
+        $seen = [];
+        foreach ($rawQuery === '' ? [] : explode('&', $rawQuery) as $parameter) {
+            $name = urldecode(explode('=', $parameter, 2)[0]);
+            if ($inspector && $name === 'sections[]') {
+                continue;
+            }
+            if (isset($seen[$name]) || !preg_match('/\A(?:cursor|per_page|sections\[[0-5]\])\z/', $name)) {
+                throw new ContextDenied();
+            }
+            $seen[$name] = true;
+        }
+        if ($query !== $signedQuery) {
+            throw new ContextDenied();
+        }
+        $cursor = $query['cursor'] ?? null;
+        if ($cursor !== null) {
+            if (!is_string($cursor)) {
+                throw new ContextDenied();
+            }
+            $urlSafe = $inspector || str_ends_with($path, '/revisions');
+            if ($urlSafe) {
+                if (!preg_match($inspector ? '/\A[A-Za-z0-9_-]{1,4096}\z/' : '/\A[A-Za-z0-9_-]{1,2048}\z/', $cursor)) {
+                    throw new ContextDenied();
+                }
+            } elseif (strlen($cursor) > 2048 || $cursor === '' || ($decoded = base64_decode($cursor, true)) === false
+                || base64_encode($decoded) !== $cursor) {
+                throw new ContextDenied();
+            }
+        }
+        if ($inspector) {
+            $sections = $query['sections'] ?? ['properties', 'access'];
+            if (array_diff(array_keys($query), ['sections', 'cursor']) || !is_array($sections)
+                || !array_is_list($sections) || !$sections
+                || !array_all($sections, static fn ($section) => in_array($section, ['properties', 'access', 'activity', 'grants', 'shares', 'preview'], true))
+                || count(array_unique($sections)) !== count($sections)
+                || ($cursor !== null && !in_array('activity', $sections, true))) {
+                throw new ContextDenied();
+            }
+
+            return $sections;
+        }
+        if ($list) {
+            $perPage = $query['per_page'] ?? '50';
+            if (array_diff(array_keys($query), ['cursor', 'per_page']) || !is_string($perPage)
+                || !preg_match('/\A[1-9][0-9]{0,2}\z/', $perPage) || (int) $perPage > 200) {
+                throw new ContextDenied();
+            }
+        } elseif ($query !== []) {
+            throw new ContextDenied();
+        }
+
+        return null;
+    }
+
+    public static function validateNewBody(Request $request, string $method, string $path): void
+    {
+        $tusCreate = $method === 'POST' && $path === '/api/v1/files/uploads/tus';
+        $mutation = self::newWrite($method, $path) || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
+        if (!$tusCreate && (!$mutation || self::isRevisionUpload($method, $path))) {
+            return;
+        }
+        if ($tusCreate && $request->query() !== []) {
+            throw new ContextDenied();
+        }
+        $raw = $request->getContent();
+        if ($raw === '') {
+            if ($request->request->all() !== [] || $request->files->all() !== [] || $tusCreate) {
+                throw new ContextDenied();
+            }
+
+            return;
+        }
+        if (!$request->isJson() || $request->files->all() !== []
+            || !str_starts_with(ltrim($raw), '{')) {
+            throw new ContextDenied();
+        }
+        // Reject duplicate members before relying on decoded fields.
+        (new JcsCanonicalizer())->canonicalize($raw, zeroFloat: true);
+        $body = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
+        if ($body !== $request->json()->all() || ($tusCreate && ($body['nodeId'] ?? null) !== null)) {
+            throw new ContextDenied();
+        }
+    }
+
+    /** Prepare a private, unlinked read-only snapshot before an owner transaction exists. */
+    private static function stageRevision(Request $request): array
+    {
+        $file = $request->file('file');
+        $rawFile = $request->files->get('file');
+        if (!$file instanceof \Illuminate\Http\UploadedFile || !$file->isValid()
+            || $request->allFiles() !== ['file' => $file] || $request->files->all() !== ['file' => $rawFile] || $request->request->all() !== []
+            || $request->query() !== [] || !str_starts_with((string) $request->header('Content-Type'), 'multipart/form-data;')) {
+            throw new ContextDenied();
+        }
+        $source = fopen($file->getPathname(), 'rb');
+        $temporary = tmpfile();
+        if (!is_resource($source) || !is_resource($temporary)) {
+            throw new ContextDenied();
+        }
+        try {
+            $before = fstat($source);
+            if ($before === false || $before['size'] < 0 || $before['size'] > 5_368_709_120
+                || stream_copy_to_stream($source, $temporary) !== $before['size'] || !fflush($temporary)) {
+                throw new ContextDenied();
+            }
+            $snapshot = fopen(stream_get_meta_data($temporary)['uri'], 'rb');
+            if (!is_resource($snapshot)) {
+                throw new ContextDenied();
+            }
+            $hash = hash_init('sha256');
+            if (hash_update_stream($hash, $snapshot) !== $before['size'] || !rewind($snapshot) || !rewind($source)) {
+                throw new ContextDenied();
+            }
+            $descriptor = [
+                'sha256' => hash_final($hash), 'size' => $before['size'],
+                'original_name' => $file->getClientOriginalName(), 'client_mime' => $file->getClientMimeType(),
+            ];
+            $digest = hash('sha256', (new JcsCanonicalizer())->canonicalizeValue($descriptor, zeroFloat: true));
+
+            return ['file' => $file, 'raw_file' => $rawFile, 'source' => $source, 'snapshot' => $snapshot, 'stat' => $before,
+                'descriptor' => $descriptor, 'digest' => $digest];
+        } finally {
+            fclose($temporary);
+        }
     }
 
     public static function mutationHeaderHash(Request $request): ?string
