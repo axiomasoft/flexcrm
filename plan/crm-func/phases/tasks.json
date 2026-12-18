@@ -4789,6 +4789,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/crm/Tasks/tests/Integration/CanonicalTaskTransitionTest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/crm/Tasks/src/Application/Task/Actions/TransitionTaskAction.php"
       },
       {
