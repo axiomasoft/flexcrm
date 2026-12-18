@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Кандидат 3a73d953 завершил браузерный пользовательский сценарий с явно синтетической проекцией через штатный Files repository: одинаковые create attempts, реальный outage/retry, missed directory, chat open/reconnect, отзыв peer 403; проверка DB ready, один drive/chat/feed, fencing=2. Артефакты F2.2/browser/3a73d953-candidate/{browser/f2-2.json,db-failed.json,directory-projection.jsonl,facts-failed.log}. Run завершился ошибкой Messenger Notifications/PgChannelVersions::current SQLSTATE 42501. Initial projection нового аккаунта всё ещё не подключена в продукте. ec44f943 исправляет только выбранную fixture role CRM. Приёмка не завершена.",
+    "note": "Кандидат ec44f943966b8798f87c8468d3b48e32a2f6fbea, дерево чистое. Exact Central 1/236 pass, CRM 2/171 с одним отказом nested field (authorization_denied до field enforcer), employee denial pass. Rollback создал и сохранил degraded uncertain wire_unavailable, после отключения расширения list GET 403 до replay/refusal/retry. Браузер 3a73d953 fixture-backed полностью прошёл, DB ready и повтор совпали, но Messenger relay SQLSTATE 42501. Продуктовый initial Files directory bootstrap отсутствует. Все стенды закрыты, evidence F2.2/browser/{recipe,ec44f943-rollback,3a73d953-candidate}. Архитектор определяет минимальный scope исправлений.",
     "review_group": [
       "F2.2"
     ]
