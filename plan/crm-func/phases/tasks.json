@@ -4457,6 +4457,34 @@
       {
         "mode": "EDIT",
         "path": "apps/crm/service.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/core/api/cellTransport.spec.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "frontend/app/features/messenger/Conversation.vue"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/app/Tenancy/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/bootstrap/MessengerAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/Tenancy/MessengerAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/messenger/tests/Feature/Tenancy/MessengerAdmissionTest.php"
       }
     ],
     "repo": "flexcrm",
