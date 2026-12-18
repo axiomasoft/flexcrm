@@ -464,7 +464,7 @@
     "state": "active",
     "base": "d504b162e3780d161e8c5f48d0ddedf9aa038a14",
     "branch": "crm-func/F2.4",
-    "note": "Ранняя реализация восьми CREATE на 04eab440, отдельный f24-early. Остальные пути после F2.3."
+    "note": "Ранняя реализация восьми CREATE на 04eab440, f24-early. Выявлены интеграционные входы TransitionTaskStatusAction, WorkList, cellTransport и TasksEndpointCatalog, требуют архитектурной сверки для атомарного завершения попыток и проверенной идентичности. Остальные пути после F2.3."
   },
   "F3.3": {
     "state": "active",
@@ -476,6 +476,6 @@
     "state": "active",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
     "branch": "crm-func/F3.4",
-    "note": "Ранняя реализация девяти CREATE Files на df462895, f34-early; общие регистрации и lifecycle regression после интеграционных предшественников."
+    "note": "Ранняя реализация девяти CREATE Files на df462895, f34-early. Интеграционные вопросы: REST/signed Wire используют существующий доверенный FilesDrivePrincipal и FilesAclBindings. Нужна архитектурная сверка admission matrix с F3.2; сохранение fail-closed ACL. Общие регистрации и lifecycle regression после предшественников."
   }
 }
