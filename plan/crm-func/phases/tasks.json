@@ -3987,6 +3987,22 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/Provisioning/GrantsApplier.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/db-verify/src/GrantsApplier.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "tools/db-verify/src/CatalogVerifier.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/central/tests/Feature/Provisioning/FleetMigrationCanaryTest.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "architecture/manifests/crm.json"
       },
       {
