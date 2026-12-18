@@ -6,6 +6,7 @@ import { workspaceExtensions, type PanelAccess } from '~/core/contracts/extensio
 import { WorkspaceSchema } from '~/core/contracts/workspace'
 
 const drive = () => import('~/features/drive')
+const messenger = () => import('~/features/messenger')
 const documentPanels = import.meta.env.VITE_FLEXCRM_DOCUMENT_PANELS !== 'off'
 const DocumentLocation = v.object({ id: v.string(), parent: v.string() })
 
@@ -69,11 +70,12 @@ export default defineNuxtPlugin({
           },
         } : {}),
       },
+      discussions: { messageActions: [] },
       EmbeddedRail: defineAsyncComponent(() =>
-        import('~/features/messenger').then((m) => m.MessengerScreen),
+        messenger().then((m) => m.MessengerScreen),
       ),
       Conversation: defineAsyncComponent(() =>
-        import('~/features/messenger').then((m) => m.loadConversation()),
+        messenger().then((m) => m.loadConversation()),
       ),
     })
   },

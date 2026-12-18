@@ -23,7 +23,7 @@ use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexChassis\Wire\Client\CurlWireTransport;
 use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Signing\WireContext;
+use FlexChassis\Wire\Signing\{NonceReplayStoreInterface, RedisNonceReplayStore, WireContext};
 use FlexChassis\Wire\Signing\WireHeaderConfig;
 use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\Organization\Application\CompanyTreeService;
@@ -91,6 +91,7 @@ use FlexCrm\Modules\Organization\Presentation\Http\Support\OpaqueCursorCodec;
 use FlexCrm\Modules\Organization\Presentation\Wire\OrgInternalWireController;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
@@ -185,6 +186,19 @@ final class OrgStructureBindings
                 signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
             ),
             new MountedProfileWireKeys(new FileSecrets($c['config']->string('org_structure.wire_key_directory', '/run/secrets/crm/wire'))),
+            nonceStore: new readonly class($c->make(RedisFactory::class)) implements NonceReplayStoreInterface {
+                public function __construct(private RedisFactory $redis) {}
+
+                public function claimOnce(string $namespace, string $nonce, int $ttlMs): bool
+                {
+                    $client = $this->redis->connection('central')->client();
+                    if (!$client instanceof \Redis) {
+                        throw new \RuntimeException('The CRM Wire nonce store requires phpredis.');
+                    }
+
+                    return (new RedisNonceReplayStore($client))->claimOnce($namespace, $nonce, $ttlMs);
+                }
+            },
         ));
         $app->singleton(WireClient::class, static function (Application $c): WireClient {
             $transport = new CurlWireTransport([

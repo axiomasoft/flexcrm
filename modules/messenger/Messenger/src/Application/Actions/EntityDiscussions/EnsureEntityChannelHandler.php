@@ -13,7 +13,7 @@ use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntitySubscrip
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions\CrmEntityChannelPolicy;
-use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
+use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\{EntityAccessDecision, EntityChannel};
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 
@@ -30,11 +30,11 @@ final readonly class EnsureEntityChannelHandler
         private EntityAclCache $cache,
     ) {}
 
-    public function handle(MessengerAccess $access, EntityReference $entity, ?string $cap = null): EntityChannel
+    public function handle(MessengerAccess $access, EntityReference $entity, ?string $cap = null, bool $workspaceCompany = false): EntityChannel
     {
         $this->hygiene->assertIdle();
         $channel = $this->transactions->run($access->scope, fn () => $this->channels->find($access->companyId, $entity));
-        $decision = $this->policy->authorize($access, $entity, $channel, $cap);
+        $decision = $this->authorizeSubject($access, $entity, $channel, $cap, $workspaceCompany);
 
         if ($channel !== null) {
             $channel->requireActive();
@@ -51,7 +51,7 @@ final readonly class EnsureEntityChannelHandler
                 return $this->authorizedChannel($access, $entity, 1);
             }
 
-            $created = $this->channels->create($access->companyId, $entity, $this->chat->createEntityChannel($access->actorId));
+            $created = $this->channels->create($access->companyId, $entity, $this->chat->createEntityChannel($access->actorId, $access->companyId, $entity));
             $this->subscriptions->seed($access->companyId, $created, $decision->subscribers);
             $this->events->enqueue($access, 'comms.entity_discussion.created', 'entity:'.$created->channelId, 1, [
                 'entity_type' => $entity->type, 'entity_id' => $entity->id,
@@ -63,6 +63,21 @@ final readonly class EnsureEntityChannelHandler
         $this->cache->rotate($access, $entity, $channel->aclVersion);
 
         return $channel;
+    }
+
+    public function authorizeSubject(MessengerAccess $access, EntityReference $entity, ?EntityChannel $channel, ?string $cap, bool $workspaceCompany): EntityAccessDecision
+    {
+        $isTenantCompany = $entity->type === 'company' && $entity->id === $access->companyId;
+        if ($workspaceCompany) {
+            $access->require('messenger.channel.read');
+            if ($isTenantCompany) {
+                return new EntityAccessDecision(true, false, [$access->actorId => 'participant']);
+            }
+        } elseif (!$isTenantCompany) {
+            return $this->policy->authorize($access, $entity, $channel, $cap);
+        }
+
+        throw new DomainProblem(ProblemCategory::Authorization, 'messenger.entity_access_denied', 'Entity discussion access denied.');
     }
 
     /** Must be called under the tenant transaction after Tx0 authorization. */

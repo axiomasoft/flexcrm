@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Messenger\MessengerAdmissionProof;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\EnsureEntityChannelHandler;
+use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Application\Services\ChannelPolicy;
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions\CrmEntityChannelPolicy;
@@ -22,7 +24,9 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 
 return static function (Application $app, Router $router): void {
-    $app->bindIf(RealtimePrincipalResolver::class, static fn () => new class implements RealtimePrincipalResolver {
+    $app->bindIf(RealtimePrincipalResolver::class, static fn (Application $app) => new class($app) implements RealtimePrincipalResolver {
+        public function __construct(private readonly Application $app) {}
+
         public function resolve(Request $request): ?RealtimePrincipal
         {
             $access = $request->attributes->get(MessengerAccess::class);
@@ -31,6 +35,13 @@ return static function (Application $app, Router $router): void {
             }
             $admission = $request->attributes->get(RealtimePrincipal::class);
             if ($admission instanceof RealtimePrincipal && $admission->scope === $access->scope) {
+                if ($this->app->bound(MessengerAdmissionProof::class)) {
+                    $this->app->make(ValidateTariffEntitlementStage::class)
+                        ->requireFeature($access->scope->accountId, ValidateTariffEntitlementStage::MESSENGER);
+
+                    return $this->app->make(MessengerTransaction::class)->run($access->scope, static fn (): RealtimePrincipal => $admission);
+                }
+
                 return $admission;
             }
 
@@ -76,8 +87,9 @@ return static function (Application $app, Router $router): void {
                     return false;
                 }
                 $entity = new EntityReference($coordinates['entity_type'], $coordinates['entity_id']);
-                $this->app->make(CrmEntityChannelPolicy::class)->authorize($access, $entity,
-                    new EntityChannel($channel['id'], $channel['version'], 'active'), null);
+                $this->app->make(EnsureEntityChannelHandler::class)->authorizeSubject($access, $entity,
+                    new EntityChannel($channel['id'], $channel['version'], 'active'), null,
+                    workspaceCompany: $entity->type === 'company' && $entity->id === $access->companyId);
 
                 return $tx->run($access->scope, fn () => $this->app->make(EnsureEntityChannelHandler::class)
                     ->authorizedChannel($access, $entity, $channel['version'])->channelId) === $channel['id'];

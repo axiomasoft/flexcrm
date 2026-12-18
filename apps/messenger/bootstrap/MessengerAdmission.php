@@ -24,6 +24,7 @@ use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Signing\WireSigner;
 use FlexChassis\Wire\WireRequest;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Notifications\Domain\{RealtimePrincipal, RealtimeUserKey};
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,21 +35,26 @@ use WeakReference;
 final readonly class MessengerAdmission
 {
     private const string ENDPOINT = '/internal/v1/access/messenger-admission';
+    private const string READ = 'messenger.channel.read';
+    private const string SEND = 'messenger.message.post_internal';
+    private const string REACT = 'messenger.message.react';
 
     public function __construct(private Application $app, private JcsCanonicalizer $jcs) {}
 
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->getPathInfo() !== '/api/v1/comms/channels' || $request->method() !== 'GET'
-            || !$request->headers->has('Authorization')) {
+        $path = $request->getPathInfo();
+        $permission = self::permission($request->getRealMethod(), $path);
+        if ($permission === null || !$request->headers->has('Authorization')) {
             return $next($request);
         }
 
         try {
-            if ($this->app->bound(MessengerAdmissionProof::class) || $request->attributes->has(MessengerAccess::class)) {
+            if ($this->app->bound(MessengerAdmissionProof::class) || $request->attributes->has(MessengerAccess::class)
+                || $request->attributes->has(RealtimePrincipal::class)) {
                 throw new ContextDenied();
             }
-            $proof = $this->admit($request);
+            [$proof, $realtime] = $this->admit($request, $permission);
         } catch (Throwable) {
             return ContextRequestBoundaryMiddleware::renderTenancyFailure(new ContextDenied(), $request, 'urn:flexcrm:error:');
         }
@@ -56,15 +62,20 @@ final readonly class MessengerAdmission
         try {
             $this->app->instance(MessengerAdmissionProof::class, $proof);
             $request->attributes->set(MessengerAccess::class, $proof->access);
+            if ($realtime !== null) {
+                $request->attributes->set(RealtimePrincipal::class, $realtime);
+            }
 
             return $next($request);
         } finally {
             $request->attributes->remove(MessengerAccess::class);
+            $request->attributes->remove(RealtimePrincipal::class);
             $this->app->forgetInstance(MessengerAdmissionProof::class);
         }
     }
 
-    private function admit(Request $request): MessengerAdmissionProof
+    /** @return array{MessengerAdmissionProof, ?RealtimePrincipal} */
+    private function admit(Request $request, string $permission): array
     {
         $budget = WireDeadlineBudget::start(3000);
         foreach ($this->app->make('db')->getConnections() as $connection) {
@@ -75,8 +86,14 @@ final readonly class MessengerAdmission
         $tenant = MessengerHttpTenantResolver::deployedBinding($this->app);
         $company = $request->header('FlexCrm-Company-Id');
         $role = $request->header('FlexCrm-Active-Role');
+        $path = $request->getPathInfo();
+        $method = $request->getRealMethod();
+        $body = $request->getContent();
+        $reverb = str_starts_with($path, '/broadcasting/');
         if ($tenant === null || $tenant->resourceRef !== 'account:'.$tenant->accountId
-            || $request->getRealMethod() !== 'GET' || $request->getContent() !== ''
+            || $request->method() !== $method || $request->headers->has('X-HTTP-Method-Override')
+            || ($method === 'GET' && $body !== '') || strlen($body) > 24_000
+            || ($method !== 'GET' && ($request->headers->all('Content-Type') !== ['application/json'] || !$request->isJson()))
             || explode('?', $request->getRequestUri(), 2)[0] !== $request->getPathInfo()
             || count($request->headers->all('If-Match')) > 1 || count($request->headers->all('Idempotency-Key')) > 1
             || count($request->headers->all('Authorization')) !== 1
@@ -85,6 +102,10 @@ final readonly class MessengerAdmission
             || !UuidV7::isValid($company) || !UuidV7::isValid($role)
             || preg_match('/\ABearer ([a-zA-Z0-9._-]{1,16384})\z/', (string) $request->header('Authorization'), $auth) !== 1) {
             throw new ContextDenied();
+        }
+
+        if ($reverb) {
+            $this->assertRealtimeCommand($request, $tenant->accountId);
         }
 
         $dir = $this->app['config']->get('messenger.wire_key_directory');
@@ -114,12 +135,19 @@ final readonly class MessengerAdmission
         }
         (new WireSignatureVerifier($keys))->verify('crm', $signatures[0], "flexcrm:messenger:proof:v1\n".$response->body);
         $proof = json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
-        if (!is_array($proof) || count($proof) !== 9 || ($proof['issuer'] ?? null) !== 'crm'
-            || ($proof['audience'] ?? null) !== 'messenger' || ($proof['permission'] ?? null) !== 'messenger.channel.read'
+        $resolve = self::isResolve($path);
+        if (!is_array($proof) || count($proof) !== ($resolve ? 10 : 9) || ($proof['issuer'] ?? null) !== 'crm'
+            || ($proof['audience'] ?? null) !== 'messenger' || ($proof['permission'] ?? null) !== $permission
             || !preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $proof['active_role_slug'] ?? '')
             || ($proof['nonce'] ?? null) !== $nonce || ($proof['challenge_sha256'] ?? null) !== hash('sha256', $body)
             || !is_int($proof['expires_ms'] ?? null) || $proof['expires_ms'] > $issued + 3000
             || $proof['expires_ms'] <= microtime(true) * 1000 || !UuidV7::isValid($proof['actor_id'] ?? '')) {
+            throw new ContextDenied();
+        }
+        $additional = $resolve ? ($proof['additional_permissions'] ?? null) : [];
+        if (!is_array($additional) || !array_is_list($additional) || count($additional) > 2
+            || array_filter($additional, static fn ($value): bool => in_array($value, [self::SEND, self::REACT], true)) !== $additional
+            || !is_array($proof['versions'] ?? null)) {
             throw new ContextDenied();
         }
         $scope = new ScopeContext(
@@ -135,10 +163,91 @@ final readonly class MessengerAdmission
             binding: new TenantBindingExpectation($tenant->resourceRef, $tenant->incarnation, $tenant->recoveryGeneration),
         );
 
-        $access = new MessengerAccess($scope, false, ['comms.messenger.enabled', $proof['permission']]);
-
-        return new MessengerAdmissionProof($access, $proof['permission'], $proof['versions'], $this->app->make(TenantSqlGuard::class),
+        $versions = $proof['versions'];
+        $wireClaims = $path === '/api/v1/comms/channels' ? null : [
+            'account_id' => $scope->accountId, 'incarnation' => $scope->incarnation, 'company_id' => $scope->scopeId,
+            'company_mode' => $scope->scopeMode->value, 'actor_id' => $scope->actorId,
+            'active_role_id' => $scope->activeRoleId, 'active_role_slug' => $scope->activeRoleSlug,
+            'role_revision' => $versions['role_revision'] ?? null, 'policy_epoch' => $versions['policy_epoch'] ?? null,
+            'access_epoch' => $versions['access_epoch'] ?? null, 'org_epoch' => max($versions['org_scope_epoch'] ?? 0, $versions['hierarchy_epoch'] ?? 0),
+            'issuer_cell' => 'messenger', 'audience_cell' => 'crm', 'issued_at_unix_ms' => (int) (microtime(true) * 1000),
+            'nonce' => bin2hex(random_bytes(16)), 'hop_count' => 0,
+        ];
+        $capabilities = array_values(array_unique(['comms.messenger.enabled', self::READ, $permission, ...$additional]));
+        $access = new MessengerAccess($scope, false, $capabilities, $wireClaims);
+        $admitted = new MessengerAdmissionProof($access, $permission, $versions, $this->app->make(TenantSqlGuard::class),
             WeakReference::create($request), $fingerprint, hash('sha256', $auth[0]), $proof['expires_ms'], $budget);
+        $realtime = null;
+        if ($reverb) {
+            $session = hash('sha256', implode(':', [
+                $scope->accountId, $scope->scopeId, $scope->actorId, $scope->activeRoleId, $versions['session_id'],
+                $versions['assignment_id'], $versions['session_epoch'], $versions['role_revision'], $versions['access_epoch'],
+            ]));
+            $realtime = new RealtimePrincipal($scope, $session);
+        }
+
+        return [$admitted, $realtime];
+    }
+
+    private function assertRealtimeCommand(Request $request, string $account): void
+    {
+        if (str_contains($request->getRequestUri(), '?') || $request->query->count() !== 0 || strlen($request->getContent()) > 1024) {
+            throw new ContextDenied();
+        }
+        $canonical = $this->jcs->canonicalize($request->getContent(), zeroFloat: true);
+        $data = json_decode($canonical, true, flags: JSON_THROW_ON_ERROR);
+        $expected = $request->getPathInfo() === '/broadcasting/user-auth' ? ['socket_id'] : ['channel_name', 'socket_id'];
+        $parsed = $request->input();
+        ksort($parsed, SORT_STRING);
+        if (!is_array($data) || array_keys($data) !== $expected || !RealtimeUserKey::validSocket($data['socket_id'] ?? null)
+            || $data !== $parsed) {
+            throw new ContextDenied();
+        }
+        if (count($expected) === 2) {
+            $name = $data['channel_name'] ?? null;
+            $prefix = preg_quote('private-chatom.tenant.'.str_replace('-', '', $account).'.', '#');
+            if (!is_string($name) || !preg_match('#\A'.$prefix.'(?:msg|ent)\.[0-9a-f-]{36}\.v[1-9][0-9]{0,18}\z#D', $name)) {
+                throw new ContextDenied();
+            }
+        }
+    }
+
+
+    /** Returns the sole permission required by this exact browser operation. */
+    private static function permission(string $method, string $path): ?string
+    {
+        $uuid = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+        $comms = '/api/v1/comms';
+        $discussion = '/api/v1/(?:comms/)?discussions';
+        $subject = $discussion.'/(?:task|deal|tenant_company)/'.$uuid;
+        $channel = $comms.'/channels/'.$uuid;
+
+        if ($method === 'POST' && in_array($path, [
+            '/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve', '/broadcasting/user-auth', '/broadcasting/auth',
+        ], true)) {
+            return self::READ;
+        }
+        if ($method === 'GET' && ($path === $comms.'/channels'
+            || preg_match('#\A(?:'.$channel.'|'.$subject.')/messages(?:/by-client-id)?\z#D', $path)
+            || preg_match('#\A(?:'.$discussion.'/resolve-status/'.$uuid.'|'.$comms.'/attachments/'.$uuid.')\z#D', $path))) {
+            return self::READ;
+        }
+        if ($method === 'PUT' && preg_match('#\A(?:'.$channel.'|'.$subject.')/watermark\z#D', $path)) {
+            return self::READ;
+        }
+        if ($method === 'POST' && preg_match('#\A(?:'.$channel.'|'.$subject.')/(?:messages|typing/(?:start|stop))\z#D', $path)) {
+            return self::SEND;
+        }
+        if ($method === 'POST' && preg_match('#\A'.$comms.'/messages/'.$uuid.'/reactions\z#D', $path)) {
+            return self::REACT;
+        }
+
+        return null;
+    }
+
+    private static function isResolve(string $path): bool
+    {
+        return in_array($path, ['/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve'], true);
     }
 
     private function transport(): CurlWireTransport

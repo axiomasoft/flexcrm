@@ -11,7 +11,7 @@ use Chatom\Channels\Data\CreateChannel;
 use Chatom\Channels\Data\OpenDirectChannel;
 use Chatom\Documents\Data\MessageDocument;
 use Chatom\Messages\Contracts\Messages;
-use Chatom\Messages\Data\MessageHistory;
+use Chatom\Messages\Data\{FindMessage, MessageHistory};
 use Chatom\Messages\Data\MessageId;
 use Chatom\Messages\Data\MessageView;
 use Chatom\Messages\Data\SendMessage;
@@ -19,6 +19,7 @@ use Chatom\Reactions\Contracts\Reactions;
 use Chatom\Reactions\Data\AddReaction;
 use Closure;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use Illuminate\Database\DatabaseManager;
 
@@ -53,9 +54,18 @@ final readonly class ChatomGateway implements ChatGateway
         return ['items' => array_map($this->project(...), $page->items), 'next_cursor' => $page->nextCursor];
     }
 
-    public function send(string $actorId, string $channelId, string $body, string $clientMessageId): array
+    public function send(string $actorId, string $channelId, string $body, string $clientMessageId, ?string $replyTo = null): array
     {
-        return $this->sendDocument($actorId, $channelId, MessageDocument::fromPlainText($body), $clientMessageId);
+        if ($replyTo !== null) {
+            $target = $this->database?->connection('pgsql')->table('messenger.chatom_msg_messages')
+                ->where('id', $replyTo)->where('channel_id', $channelId)->whereNull('deleted_at')
+                ->whereIn('status', ['sent', 'delivered', 'read'])->lock('FOR SHARE')->first(['id']);
+            if ($target === null || $this->messagesApi->find(new FindMessage(MessageId::from($replyTo), includeContributions: false))->channel->value !== $channelId) {
+                throw new DomainProblem(ProblemCategory::NotFound, 'messenger.message_not_found', 'Message not found.');
+            }
+        }
+
+        return $this->sendDocument($actorId, $channelId, MessageDocument::fromPlainText($body), $clientMessageId, $replyTo);
     }
 
     public function react(string $actorId, string $messageId, string $emoji): void
@@ -109,10 +119,11 @@ final readonly class ChatomGateway implements ChatGateway
         return $this->project($sent->message) + ['blocks' => $blocks];
     }
 
-    private function sendDocument(string $actorId, string $channelId, MessageDocument $document, string $clientMessageId): array
+    private function sendDocument(string $actorId, string $channelId, MessageDocument $document, string $clientMessageId, ?string $replyTo = null): array
     {
         $sent = $this->vendorMutation(fn () => $this->messagesApi->send(new SendMessage(
             ChannelId::from($channelId), $this->actor($actorId), $document, clientMessageId: $clientMessageId,
+            replyTo: $replyTo === null ? null : MessageId::from($replyTo),
         )), message: true);
 
         return $this->project($sent->message);
@@ -160,6 +171,10 @@ final readonly class ChatomGateway implements ChatGateway
             'id' => $message->id->value,
             'channel_id' => $message->channel->value,
             'sender_id' => $message->sender->id,
+            'sender_type' => $message->sender->type,
+            'reply_to_id' => $message->replyTo?->value,
+            'client_message_id' => $message->clientMessageId,
+            'reaction_summary' => $message->reactionSummary,
             'body' => $message->body,
             'position' => $message->position,
             'poll' => $poll,

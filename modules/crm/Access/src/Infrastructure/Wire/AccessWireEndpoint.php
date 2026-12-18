@@ -146,7 +146,11 @@ final readonly class AccessWireEndpoint
 
     private function assertIssuer(WireCall $call): void
     {
-        $issuers = $call->operation->name === 'crm.access.fetch_entity_snapshot' ? ['files'] : ['files', 'comms', 'ai'];
+        $issuers = match ($call->operation->name) {
+            'crm.access.evaluate', 'crm.access.check_batch' => ['files', 'comms', 'ai', 'messenger'],
+            'crm.access.fetch_entity_snapshot' => ['files'],
+            default => [],
+        };
         if (!in_array($call->context->issuerCell, $issuers, true)) {
             throw new WireError('issuer_forbidden', 403, 'The authenticated issuer cannot call this access operation.');
         }

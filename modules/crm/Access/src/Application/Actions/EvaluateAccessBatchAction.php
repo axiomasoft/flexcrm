@@ -70,9 +70,16 @@ final readonly class EvaluateAccessBatchAction
         $results = [];
         $allowedPermissions = $permissions === null ? null : array_fill_keys($permissions, true);
         foreach ($checks as $ref => $check) {
-            $grant = $allowedPermissions === null || isset($allowedPermissions[$check['capability']])
-                ? ($matrix[$check['capability']] ?? null)
-                : null;
+            if ($session === null && $allowedPermissions === null
+                && $check['resource_type'] === 'tsk_task' && !array_key_exists('field', $check)
+                && in_array($check['capability'], ['tsk.task.view', 'tasks.task.view'], true)) {
+                $grant = self::wireTaskViewGrant($matrix);
+                $check['capability'] = 'tsk.task.view';
+            } else {
+                $grant = $allowedPermissions === null || isset($allowedPermissions[$check['capability']])
+                    ? ($matrix[$check['capability']] ?? null)
+                    : null;
+            }
             $reason = ResourceGrantMatcher::denyReason($features, $state !== null, $check, $grant);
             if ($reason === null && $state->seat_state === 'frozen_over_quota' && !ResourceGrantMatcher::isReadAction($grant['action'])) {
                 $reason = 'rbac_denied';
@@ -97,6 +104,37 @@ final readonly class EvaluateAccessBatchAction
             'role_revision' => $context->roleRevision, 'policy_epoch' => $context->policyEpoch,
             'evaluated_at' => gmdate('Y-m-d\TH:i:s\Z'),
         ];
+    }
+
+    private static function wireTaskViewGrant(array $matrix): ?array
+    {
+        $selected = null;
+        foreach (['tsk.task.view', 'tasks.task.view'] as $permission) {
+            if (!array_key_exists($permission, $matrix)) {
+                continue;
+            }
+
+            $grant = $matrix[$permission];
+            if (!is_array($grant) || ($grant['permission_key'] ?? null) !== $permission
+                || ($grant['effect'] ?? null) !== 'allow'
+                || !in_array($grant['module_key'] ?? null, ['tsk', 'tasks'], true)
+                || ($grant['entity_key'] ?? null) !== 'task' || ($grant['action'] ?? null) !== 'view'
+                || !is_string($grant['data_scope'] ?? null)
+                || !is_array($grant['stage_scope'] ?? null) || !is_array($grant['condition'] ?? null)
+                || !is_array($grant['field_policy'] ?? null)) {
+                return null;
+            }
+
+            // The resource matcher uses the tsk namespace for task-specific constraints.
+            $grant['permission_key'] = 'tsk.task.view';
+            $grant['module_key'] = 'tsk';
+            if ($selected !== null && $selected !== $grant) {
+                return null;
+            }
+            $selected = $grant;
+        }
+
+        return $selected;
     }
 
     private function resolveResources(object $db, AccessEvaluationContext $context, ?string $pin, string $type, array $items, array &$results): void

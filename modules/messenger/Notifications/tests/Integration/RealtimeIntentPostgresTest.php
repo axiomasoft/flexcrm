@@ -82,7 +82,7 @@ final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
             TenantSqlTransaction::run($rotator, $scope, static function () use ($rotator, $channel): void {
                 $rotator->statement("SET LOCAL lock_timeout = '100ms'");
                 $channelRow = $rotator->table('messenger.msg_entity_channels')->where('chatom_channel_id', $channel);
-                self::assertNotNull($channelRow->lockForNoKeyUpdate()->first());
+                self::assertNotNull((clone $channelRow)->lockForNoKeyUpdate()->first());
                 self::assertSame(1, $channelRow->update(['acl_version' => 2]));
             });
         };
@@ -114,7 +114,9 @@ final class RealtimeIntentPostgresTest extends NotificationDatabaseTestCase
         self::assertSame('{}', $rotation->payload);
 
         TenantSqlTransaction::run($db, $scope, function () use ($db, $channel, $scope, $actor, $pending): void {
-            $db->table('messenger.msg_entity_subscriptions')->where('chatom_channel_id', $channel)->update(['is_revoked' => true]);
+            $db->table('messenger.msg_entity_subscriptions')->where('chatom_channel_id', $channel)->update([
+                'binding_state' => 'revoked', 'is_following' => false, 'last_acl_version' => 2,
+            ]);
             $db->table('messenger.msg_realtime_publish_intents')->insert([
                 'account_id' => $scope->accountId, 'company_id' => $scope->scopeId, 'source_event_id' => $pending,
                 'recipient_id' => $actor, 'disposition' => 'clear', 'event_name' => 'comms.session.revoked',

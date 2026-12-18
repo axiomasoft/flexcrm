@@ -1,237 +1,184 @@
 <script setup lang="ts">
-import { FxTextField, FxForm } from '~/components/ui/controls'
+import type { ActorRef, Attachment, SendMessageInput, StoredMessage } from '@axiomasoft/chatom'
+import { computed, inject, ref, shallowRef, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
-import { computed, ref, watch, nextTick } from 'vue'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
-import * as v from 'valibot'
-import type { ConversationProps } from '~/core/contracts/extensions'
-import { useDraft } from '~/composables/useDraft'
-import { MessagesSchema } from '~/core/contracts/workspace'
-import { localDate, useWorkspace } from '~/composables/useWorkspace'
+import FxChatomChannel from '~/components/ui/FxChatomChannel.vue'
+import { workspaceExtensions, type ConversationProps, type DiscussionSubject } from '~/core/contracts/extensions'
+import { useWorkspace } from '~/composables/useWorkspace'
+import { useSessionStore } from '~/stores/session.store'
+import { connectDiscussion, DiscussionResolutionUnavailable } from './chatomClient'
 
-const props = defineProps<ConversationProps>()
-const { state, scope, api, notify, error, busy, run, name } = useWorkspace({ view: 'people' })
-const client = useQueryClient()
-const scroll = ref<HTMLElement>()
-const {
-  value: message,
-  shared,
-  conflict,
-  failed,
-  toggle,
-  reconcile,
-  clear,
-} = useDraft(
-  ['conversation', props.kind, props.id],
-  v.object({
-    text: v.pipe(v.string(), v.maxLength(5000)),
-    client_id: v.nullable(v.pipe(v.string(), v.uuid())),
-  }),
-  () => ({ text: '', client_id: null as string | null }),
-  (item) => !item.text,
-)
-const draft = computed({
-  get: () => message.value.text,
-  set(text: string) {
-    if (text !== message.value.text) message.value = { text, client_id: null }
-  },
-})
-const key = computed(() => [...scope.value, 'thread', props.kind, props.id])
-const query = useInfiniteQuery({
-  queryKey: key,
-  initialPageParam: null as number | null,
-  queryFn: async ({ pageParam, signal }) =>
-    v.parse(
-      MessagesSchema,
-      await api('thread', { kind: props.kind, id: props.id, before: pageParam }, signal),
-    ),
-  getNextPageParam: (last) => last.before,
-  refetchInterval: (q) => ((q.state.data?.pages.length ?? 0) > 1 ? 30000 : 12000),
-  refetchOnWindowFocus: true,
-  retry: false,
-})
-const messages = computed(() =>
-  query.isError.value
-    ? []
-    : (query.data.value?.pages
-        .slice()
-        .reverse()
-        .flatMap((page) => page.messages) ?? []),
-)
-async function older() {
-  const view = scroll.value
-  if (!view || query.isFetching.value) return
-  const height = view.scrollHeight
-  await query.fetchNextPage()
-  await nextTick()
-  view.scrollTop += view.scrollHeight - height
-}
-watch(
-  () => messages.value.at(-1)?.id,
-  async (_, previous) => {
-    const view = scroll.value
-    if (previous && view && view.scrollHeight - view.scrollTop - view.clientHeight > 70) return
-    await nextTick()
-    if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight
-  },
-)
-function send() {
-  const text = draft.value.trim()
-  if (!text) return
-  void run(async () => {
-    // Keep the operation ID with the unsent text if the response is lost, even across reload.
-    const client_id = (message.value.client_id ??= crypto.randomUUID())
-    const current = key.value
-    const result = v.parse(
-      MessagesSchema,
-      await api('send', { kind: props.kind, id: props.id, text, client_id }),
-    )
-    if (current !== key.value) return
-    notify('message')
-    if (message.value.client_id === client_id) clear()
-    if ((query.data.value?.pages.length ?? 0) <= 1) {
-      client.setQueryData(current, { pages: [result], pageParams: [null] })
-    } else {
-      await query.refetch()
-    }
-    await nextTick()
-    if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight
-    await client.invalidateQueries({ queryKey: [...scope.value, 'threads'] })
+const props = withDefaults(defineProps<ConversationProps>(), { embedded: true })
+const enabled = import.meta.env.VITE_FLEXCRM_DISCUSSIONS !== 'off'
+const extensions = inject(workspaceExtensions)
+const session = useSessionStore()
+const { name, state } = useWorkspace({ view: 'people' })
+const subject = computed<DiscussionSubject>(() => ({
+  type: props.kind === 'company' ? 'tenant_company' : props.kind,
+  id: props.id,
+}))
+const discussion = shallowRef<Awaited<ReturnType<typeof connectDiscussion>>>()
+const pending = ref(true)
+const error = ref('')
+const retryable = ref(false)
+const resolutionAttempt = ref(0)
+const unconfirmed = shallowRef<SendMessageInput[]>([])
+const lastRead = ref<string | null>(null)
+let watermarkTask = 0
+
+watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cleanup) => {
+  const controller = new AbortController()
+  cleanup(() => {
+    window.clearTimeout(watermarkTask)
+    controller.abort()
   })
+  discussion.value = undefined
+  pending.value = true
+  error.value = ''
+  retryable.value = false
+  unconfirmed.value = []
+  lastRead.value = null
+  if (!enabled) {
+    pending.value = false
+    error.value = 'Обсуждение недоступно'
+    return
+  }
+
+  void connectDiscussion(selected, props.title, controller, () => {
+    pending.value = false
+    discussion.value = undefined
+    unconfirmed.value = []
+    retryable.value = false
+    error.value = 'Доступ к обсуждению отозван'
+  }).then(async (value) => {
+    if (controller.signal.aborted) return
+    lastRead.value = value.access.lastReadMessageId ?? null
+    try {
+      const pendingSends = await value.reconcile()
+      if (!controller.signal.aborted) unconfirmed.value = pendingSends
+    } catch {
+      if (!controller.signal.aborted) error.value = 'Не удалось сверить отправленные сообщения'
+    }
+    if (controller.signal.aborted) return
+    discussion.value = value
+    value.chat.connect()
+    pending.value = false
+  }).catch((cause: unknown) => {
+    if (controller.signal.aborted) return
+    pending.value = false
+    retryable.value = cause instanceof DiscussionResolutionUnavailable
+    error.value = retryable.value
+      ? 'Обсуждение временно недоступно'
+      : discussion.value ? 'Не удалось сверить отправленные сообщения' : 'Обсуждение недоступно'
+  })
+}, { immediate: true, flush: 'sync' })
+
+function retryResolution() {
+  if (retryable.value && !pending.value) resolutionAttempt.value += 1
+}
+
+function author(id: string, actor: ActorRef) {
+  return actor.type === 'system' ? 'FlexCRM' : name(id)
+}
+
+const people = computed(() => new Map(state.value?.users.map((user) => [user.id, user.name])))
+const mentions = {
+  actorFor: (handle: string) => people.value.has(handle) ? { type: 'user', id: handle } : undefined,
+  nameFor: (handle: string) => people.value.get(handle),
+}
+
+async function recover(index: number) {
+  const value = discussion.value
+  const input = unconfirmed.value[index]
+  if (!value || !input || value.access.mode !== 'write') return
+  unconfirmed.value = unconfirmed.value.filter((_, position) => position !== index)
+  try {
+    await value.chat.channel(value.channelId).send(input).result
+  } catch {
+    if (discussion.value === value) error.value = 'Не удалось подтвердить отправку'
+  }
+}
+
+function markRead(message: StoredMessage) {
+  const value = discussion.value
+  if (!value || message._local || message.id === lastRead.value || document.visibilityState !== 'visible') return
+  window.clearTimeout(watermarkTask)
+  watermarkTask = window.setTimeout(() => {
+    const handle = value.chat.channel(value.channelId)
+    const newest = handle.messages.get().find((row) => !row._local)
+    if (discussion.value !== value || !newest || newest.id === lastRead.value) return
+    void handle.markRead(newest.id).then(() => {
+      if (discussion.value === value) lastRead.value = newest.id
+    }).catch(() => undefined)
+  }, 50)
+}
+
+function actions(message: StoredMessage) {
+  const value = discussion.value
+  if (!value || message._local || value.access.mode !== 'write') return []
+  const source = { subject: subject.value, space: value.access.space, channelId: value.channelId, messageId: message.id }
+  const actionList = extensions?.discussions.messageActions
+    .filter((action) => action.allows(source))
+    .map((action) => ({
+      id: action.id, label: action.label,
+      run: () => {
+        if (discussion.value === value) {
+          void action.run(source).catch(() => { error.value = 'Не удалось выполнить действие' })
+        }
+      },
+    })) ?? []
+  if (value.access.capabilities.includes('react')) {
+    actionList.unshift({ id: 'react', label: '👍', run: () => {
+      if (discussion.value !== value) return
+      void value.chat.channel(value.channelId).react(message.id, '👍')
+        .catch(() => { error.value = 'Не удалось добавить реакцию' })
+    } })
+  }
+  return actionList
+}
+
+async function readAttachment(file: Attachment) {
+  const value = discussion.value
+  if (!value) return
+  try {
+    await value.download(file.url)
+  } catch {
+    if (discussion.value === value) error.value = 'Вложение недоступно'
+  }
 }
 </script>
 
 <template>
-  <div class="conversation">
-    <div ref="scroll" class="history" role="log" aria-label="Сообщения">
-      <p v-if="query.isPending.value" class="empty">Загрузка…</p>
-      <FxButton
-        text
-        type="primary"
-        v-else-if="query.hasNextPage.value && !query.isError.value"
-        :disabled="query.isFetching.value"
-        @click="older"
-      >
-        Ранние сообщения
+  <FxAlert v-if="error" type="error" role="alert">{{ error }}</FxAlert>
+  <FxButton v-if="retryable" @click="retryResolution">Повторить загрузку</FxButton>
+  <p v-if="pending" class="muted pad" role="status">Загрузка обсуждения…</p>
+  <template v-else-if="discussion">
+    <component
+      :is="extensions?.discussions.passport"
+      v-if="extensions?.discussions.passport"
+      :subject="subject"
+      :channel-id="discussion.channelId"
+    />
+    <FxChatomChannel
+      :key="discussion.channelId"
+      :chat="discussion.chat"
+      :channel-id="discussion.channelId"
+      :writable="discussion.access.mode === 'write'"
+      :embedded="embedded"
+      :before-send="discussion.beforeSend"
+      :draft-adapter="discussion.draftAdapter"
+      :actions="actions"
+      :mark-read="markRead"
+      :name-for="author"
+      :resolve-mention="mentions"
+      :read-attachment="readAttachment"
+    />
+    <div v-if="lastRead" class="sr-only" :data-last-read-message-id="lastRead">Прочитано</div>
+    <template v-if="discussion.access.mode === 'write'">
+      <FxButton v-for="(attempt, index) in unconfirmed" :key="attempt.client_message_id ?? index" @click="recover(index)">
+        Повторить отправку: {{ attempt.body }}
       </FxButton>
-      <div v-else-if="!messages.length && !query.isError.value" class="empty">
-        <FxIcon name="messages" :size="36" />
-        <h3>Здесь пока нет сообщений</h3>
-      </div>
-      <div
-        v-for="m in messages"
-        :key="m.id"
-        class="bubble"
-        :class="{ mine: m.sender_id === state?.actor }"
-      >
-        <div class="row">
-          <strong>{{ m.sender_type === 'system' ? 'FlexCRM' : name(m.sender_id) }}</strong>
-          <small>{{ localDate(m.created_at, true) }}</small>
-        </div>
-        <p>{{ m.body }}</p>
-      </div>
-    </div>
-    <FxAlert v-if="error || query.error.value" type="error" role="alert">
-      {{ error || query.error.value?.message }}
-    </FxAlert>
-    <template v-if="state?.chat_write && !query.isError.value">
-      <FxDraftOptions
-        v-if="draft || conflict || failed"
-        :shared="shared"
-        :conflict="conflict"
-        :failed="failed"
-        @toggle="toggle"
-        @reconcile="reconcile"
-      />
-      <FxForm class="compose" @submit.prevent="send">
-        <FxTextField
-          type="textarea"
-          v-model:value="draft"
-          :input-props="{ 'aria-label': 'Сообщение' }"
-          :autosize="{ minRows: 2, maxRows: 6 }"
-          :bordered="false"
-          placeholder="Написать сообщение"
-          :maxlength="5000"
-          :disabled="busy"
-          @keydown.enter.exact.prevent="send"
-        />
-        <FxButton
-          type="primary"
-          attr-type="submit"
-          circle
-          aria-label="Отправить"
-          :disabled="!draft.trim()"
-          :loading="busy"
-          ><FxIcon name="send" :size="16"
-        /></FxButton>
-      </FxForm>
     </template>
-    <p v-else class="muted pad">Только чтение</p>
-  </div>
+  </template>
 </template>
-
-<style scoped lang="scss">
-.conversation {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  background: linear-gradient(145deg, var(--color-bg-page), var(--color-shell-sidebar-hover));
-}
-.history {
-  overflow-anchor: none;
-  overflow: auto;
-  flex: 1;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  @include fx-scrollbar;
-}
-.bubble {
-  align-self: flex-start;
-  border-radius: 16px 16px 16px 4px;
-  box-shadow: var(--shadow-sm);
-  background: var(--color-bg-elevated);
-  padding: 12px 16px;
-  max-width: min(86%, 550px);
-  overflow-wrap: anywhere;
-}
-.bubble.mine {
-  align-self: flex-end;
-  border-radius: 16px 16px 4px 16px;
-  background: color-mix(in srgb, var(--color-action-primary) 13%, var(--color-bg-elevated));
-}
-.bubble strong {
-  font-size: 13px;
-  color: var(--color-link);
-}
-.bubble p {
-  line-height: 1.55;
-  white-space: pre-wrap;
-  margin: 4px 0 0;
-}
-.compose {
-  margin: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px 8px 4px;
-  border-radius: 14px;
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border);
-}
-.compose .n-input {
-  flex: 1;
-  background: transparent;
-}
-@media (max-width: 767px) {
-  .history {
-    padding: 10px;
-  }
-  .compose {
-    margin: 5px;
-  }
-}
-</style>
