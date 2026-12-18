@@ -4316,6 +4316,22 @@
       {
         "mode": "EDIT",
         "path": "modules/messenger/Notifications/src/Infrastructure/Repositories/PgRealtimeChannelResources.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Infrastructure/OrgStructureBindings.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Organization/src/Presentation/Wire/OrgInternalWireController.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/OrgStructure/RecipientWireAdmissionTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/messenger/Messenger/config/chatom.php"
       }
     ],
     "repo": "flexcrm",

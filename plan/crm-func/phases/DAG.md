@@ -43,7 +43,7 @@
 
 ## Общие файлы без полного порядка в графе
 
-Для 118 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
+Для 119 путей могут встретиться ветви без прямой или транзитивной зависимости. Для каждого общего файла сначала учитывается самая ранняя фаза карточки или её транзитивного потребителя, затем волна и порядок в tasks.json. Номера волн и зависимости карточек сохраняются. Перед слиянием второй ветви пересобрать изменения поверх первой, сохранить обе регистрации, проверить уникальность путей, operationId и кодов разрешений. Для миграций пересчитать seq, depends_on и SHA в реестре без перезаписи уже применённых записей. Lock-файлы пересобрать штатным менеджером после объединения manifest. Повторить §6 обеих карточек и все затронутые тесты N−1.
 
 | Репозиторий и путь | Последовательность слияния |
 |---|---|
@@ -122,7 +122,8 @@
 | `flexcrm/modules/crm/Commerce/src/Presentation/Http/Resources/CommerceResource.php` | [F7.2](../phases/phase-07-commerce/F7.2.md), [F7.1](../phases/phase-07-commerce/F7.1.md) |
 | `flexcrm/modules/crm/Commerce/src/Presentation/Manifest/CommerceModuleManifest.php` | [F7.2](../phases/phase-07-commerce/F7.2.md), [F7.6](../phases/phase-07-commerce/F7.6.md), [F7.1](../phases/phase-07-commerce/F7.1.md), [F7.3](../phases/phase-07-commerce/F7.3.md), [F8.3](../phases/phase-08-sites/F8.3.md), [F8.4](../phases/phase-08-sites/F8.4.md) |
 | `flexcrm/modules/crm/Commerce/src/Presentation/Routes/api.php` | [F7.2](../phases/phase-07-commerce/F7.2.md), [F7.6](../phases/phase-07-commerce/F7.6.md), [F7.1](../phases/phase-07-commerce/F7.1.md), [F7.3](../phases/phase-07-commerce/F7.3.md), [F8.3](../phases/phase-08-sites/F8.3.md), [F8.4](../phases/phase-08-sites/F8.4.md) |
-| `flexcrm/modules/crm/Organization/src/Infrastructure/OrgStructureBindings.php` | [F1.25](../phases/phase-01-foundation/F1.25.md), [F2.1](../phases/phase-02-collaboration/F2.1.md) |
+| `flexcrm/modules/crm/Organization/src/Infrastructure/OrgStructureBindings.php` | [F1.25](../phases/phase-01-foundation/F1.25.md), [F2.1](../phases/phase-02-collaboration/F2.1.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
+| `flexcrm/modules/crm/Organization/src/Presentation/Wire/OrgInternalWireController.php` | [F1.25](../phases/phase-01-foundation/F1.25.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
 | `flexcrm/modules/crm/Projects/src/Infrastructure/ProjectsModuleManifest.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F4.1](../phases/phase-04-calendar/F4.1.md) |
 | `flexcrm/modules/crm/Projects/src/Infrastructure/Wire/ProjectsWireAdmission.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
 | `flexcrm/modules/crm/Projects/src/Presentation/Wire/ReadProjectWriteScopeHandler.php` | [F2.2](../phases/phase-02-collaboration/F2.2.md), [F2.5](../phases/phase-02-collaboration/F2.5.md) |
