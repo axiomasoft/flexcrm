@@ -5684,6 +5684,10 @@
       },
       {
         "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/Repositories/VaulterTusSessionReader.php"
+      },
+      {
+        "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Vaulter/FlexCrmDrivePermissionGuard.php"
       }
     ],
