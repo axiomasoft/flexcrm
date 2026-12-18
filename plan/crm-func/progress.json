@@ -425,7 +425,7 @@
     "state": "active",
     "base": "7979f4fc8383394d113a151005402880de13fb04",
     "branch": "crm-func/F2.2",
-    "note": "Кандидат 62b7034d: адресный PG19 suite.exit=0, discovery/suite четырёх ячеек прошли (exact-pg-62b7034d/suite/status.json). Браузер выявил доступное имя поля Цель и Files Redis prefix. Исправления зафиксированы в 2eadfada; статические проверки и card check прошли. Исполнитель запустил адресную браузерную проверку нового кандидата. Артефакты: phase01-next.QdZDULzB/F2.2/.",
+    "note": "Кандидат 7d2918b5: UI и Redis исправления прошли браузерные шаги, frontend architecture/typecheck/generation/build зелёные. Реальный POST проекта отклонён field_write_forbidden. Причина отсутствия явной полевой политики в штатной роли подтверждена; архитектору передан вопрос о корректной настройке минимальных прав без ослабления default deny. Evidence F2.2/browser/7d2918b5-candidate/browser/f2-2-create-failed.json. Стенд закрыт.",
     "review_group": [
       "F2.2"
     ]
@@ -446,7 +446,7 @@
     "state": "active",
     "base": "c93f9896f175ceb3cca1244012aac881073254d2",
     "branch": "crm-func/F2.5",
-    "note": "Независимый development candidate d90d818c479a04533c85708924ced56da75c97de: 42 пути в утверждённом §2, добавлены UI создания/открытия канала и браузерные шаги. 36 адресных проверок и pnpm generate прошли. Live acceptance ждёт F2.2 и решения по дополнительным owner paths. Свидетельства: phase01-next.QdZDULzB/F2.5/integration-dev/resume-checks.json, resume-generate.log, remaining.md."
+    "note": "Кандидат f7d37431, PG19 developer v1/v3 115 миграций READY. ChannelActions 1/111, CRM MessengerAdmission 4/474, MessengerAdmission 2/406, ProjectSpaceScope 5/905, MessengerEntityBinding 2/41 прошли. ProjectWriteAccessTest на provisional F2.2 не дошёл до проверок F2.5 (POST projects 500), отдельный исходный сбой lifecycle вложения сохранён. Итоговый прогон после F2.2. Артефакты F2.5/targeted-pg.8seAnJ0R."
   },
   "F2.3": {
     "state": "active",
