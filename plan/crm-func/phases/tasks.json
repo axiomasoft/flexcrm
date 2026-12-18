@@ -3916,6 +3916,10 @@
       {
         "mode": "EDIT",
         "path": "frontend/app/features/messenger/chatomClient.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Tasks/src/Infrastructure/Persistence/TaskTable.php"
       }
     ],
     "repo": "flexcrm",
