@@ -580,7 +580,25 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
             $route = $this->app['router']->getRoutes()->match($request);
             self::assertSame('vaulter.v1.nodes.trash', $route->getName());
             $request->setRouteResolver(static fn () => $route);
-            $other = \clone($actor->scope, ['activeRoleId' => $this->secondRole, 'activeRoleSlug' => 'employee']);
+            $scope = $actor->scope;
+            $other = new \FlexChassis\Kernel\Scope\ScopeContext(
+                gucPrefix: $scope->gucPrefix,
+                accountId: $scope->accountId,
+                incarnation: $scope->incarnation,
+                scopeId: $scope->scopeId,
+                scopeMode: $scope->scopeMode,
+                visibleScopeIds: $scope->visibleScopeIds,
+                actorId: $scope->actorId,
+                activeRoleId: $this->secondRole,
+                searchPath: $scope->searchPath,
+                extensionGucs: $scope->extensionGucs,
+                activeRoleSlug: 'employee',
+                scopeGucNoun: $scope->scopeGucNoun,
+                scopeDescriptor: $scope->scopeDescriptor,
+                binding: $scope->binding,
+                verifyBinding: $scope->verifyBinding,
+                statementTimeoutMs: $scope->statementTimeoutMs,
+            );
             try {
                 $this->app->make(OfficeFilesTransactionContext::class)->run($this->app['db']->connection('pgsql'), $other, function () use ($request): void {
                     $this->app->make(ScopeVaulterDeletion::class)->handle($request, static fn () => self::fail('Mismatched role reached trash.'));
