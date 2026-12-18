@@ -422,7 +422,7 @@ final readonly class FlexCrmDrivePermissionGuard
     private function isProject(array $record): bool
     {
         foreach (['drive_profile', 'profile', 'owner_type', 'entity_type'] as $key) {
-            if (in_array(strtolower(trim((string) ($record[$key] ?? ''))), ['project', self::PROFILE_PROJECT], true)) {
+            if (in_array(strtolower(trim((string) ($record[$key] ?? ''))), ['project', self::PROFILE_PROJECT, 'projects.project'], true)) {
                 return true;
             }
         }

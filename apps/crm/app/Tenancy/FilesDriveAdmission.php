@@ -10,6 +10,7 @@ use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Signing\WireSigner;
+use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Workspace\WorkspaceAccess;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
@@ -30,6 +31,16 @@ final readonly class FilesDriveAdmission
     public const string PATH = '/internal/v1/access/files-drive-admission';
     private const string PERMISSION = 'files.objects.read';
     private const array FIELDS = ['id', 'name', 'profile', 'status'];
+    private const array NODE_FIELDS = [
+        'id', 'drive_id', 'parent_id', 'kind', 'name', 'mime', 'extension', 'size_bytes', 'sequence', 'etag',
+        'inherits_access', 'properties', 'created_at', 'created_by', 'updated_at', 'updated_by',
+        'content_modified_at', 'content_modified_by', 'trashed_at', 'trashed_by', 'trash_root',
+        'presentation', 'presentation.handler', 'presentation.document_type', 'presentation.type_available',
+        'presentation.viewer', 'presentation.viewer.key', 'presentation.viewer.props', 'presentation.capabilities',
+        'abilities', 'viewer', 'viewer.starred', 'openedAt', 'scan_status', 'file', 'file.revision_id', 'file.revision_number',
+        'file.size_bytes', 'file.sha256', 'file.mime', 'file.scan_status', 'document', 'document.type',
+        'document.schema_version', 'document.state_version', 'document.collab_epoch', 'document.revision_id', 'sync_key',
+    ];
 
     private MountedProfileWireKeys $keys;
 
@@ -57,9 +68,11 @@ final readonly class FilesDriveAdmission
                 "flexcrm:files-drive:challenge:v1\n".$body);
             $challenge = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
             $now = (int) (microtime(true) * 1000);
-            if (!is_array($challenge) || count($challenge) !== 16
+            $method = $challenge['method'] ?? null;
+            $path = $challenge['path'] ?? null;
+            $capability = is_string($method) && is_string($path) ? self::capability($method, $path) : null;
+            if (!is_array($challenge) || $capability === null || count($challenge) !== ($method === 'GET' ? 16 : 18)
                 || ($challenge['issuer'] ?? null) !== 'files' || ($challenge['audience'] ?? null) !== 'crm'
-                || ($challenge['method'] ?? null) !== 'GET' || ($challenge['path'] ?? null) !== '/api/v1/drives'
                 || !is_int($challenge['issued_ms'] ?? null) || $challenge['issued_ms'] > $now
                 || ($challenge['expires_ms'] ?? null) !== $challenge['issued_ms'] + 3000
                 || !hash_equals(hash('sha256', $auth[1]), $challenge['credential_sha256'] ?? '')
@@ -69,7 +82,11 @@ final readonly class FilesDriveAdmission
                 || !is_string($challenge['incarnation'] ?? null) || !is_string($challenge['recovery_generation'] ?? null)
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['nonce'] ?? '')
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['query_sha256'] ?? '')
-                || ($challenge['request_sha256'] ?? null) !== hash('sha256', "GET\n/api/v1/drives\n".$challenge['query_sha256'])) {
+                || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['content_sha256'] ?? ''))
+                || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['headers_sha256'] ?? ''))
+                || ($challenge['request_sha256'] ?? null) !== hash('sha256', $method."\n".$path."\n".$challenge['query_sha256']
+                    .($method === 'GET' ? '' : "\n".$challenge['content_sha256'])
+                    .($method !== 'GET' ? "\n".$challenge['headers_sha256'] : ''))) {
                 throw new ContextDenied();
             }
             $remaining = $challenge['expires_ms'] - $now;
@@ -122,7 +139,7 @@ final readonly class FilesDriveAdmission
                 throw new ContextDenied();
             }
             // Read only from this frame. Mounted verification and signing keys are used after commit.
-            [$versions, $snapshot] = $transaction->run(fn (Connection $db) => $this->readAuthority($db, $actor, $budget));
+            [$versions, $snapshot, $canCreate] = $transaction->run(fn (Connection $db) => $this->readAuthority($db, $actor, $budget, self::capability($challenge['method'], $challenge['path']), $challenge['method'], $challenge['path']));
             $policy = $verifier->verify($actor->accountId(), $snapshot->payload_jcs, $snapshot->ed25519_sig, $snapshot->key_id);
             $slot = $policy->slots->{'base:plan'};
             $now = time();
@@ -140,11 +157,31 @@ final readonly class FilesDriveAdmission
                 throw new ContextDenied();
             }
 
-            $body = $this->jcs->canonicalizeValue([
-                'issuer' => 'crm', 'audience' => 'files', 'capability' => 'office_files.company_drive.read',
+            $proof = [
+                'issuer' => 'crm', 'audience' => 'files', 'capability' => self::capability($challenge['method'], $challenge['path']),
                 'nonce' => $challenge['nonce'], 'challenge_sha256' => $digest, 'expires_ms' => $expires,
                 'actor_id' => $actor->actorId(), 'versions' => $versions,
-            ], zeroFloat: true);
+            ];
+            if (self::isCreatePreview($challenge['method'], $challenge['path'])) {
+                $proof['can_create'] = $canCreate;
+            }
+            if (self::isUpload($challenge['method'], $challenge['path'])) {
+                // SignedTariffGate performs cache I/O and checks the signed custody and pool epoch.
+                // The authority transaction above has finished before this call.
+                $seat = $this->app->make(SignedTariffGate::class)->requireAppSeat(
+                    $actor->accountId(), $actor->actorId(), 'plan:base', SignedTariffGate::INTENT_MUTATE,
+                );
+                if (($seat['allowed'] ?? null) !== true || ($seat['is_read_only_degraded'] ?? null) !== false
+                    || ($seat['seat_status'] ?? null) !== 'active' || ($seat['slot_key'] ?? null) !== 'plan:base'
+                    || !is_int($seat['pool_epoch'] ?? null) || $seat['pool_epoch'] < 1
+                    || ($seat['policy_epoch'] ?? null) !== $actor->policyEpoch() || !$budget->remainingMs()
+                    || $expires <= microtime(true) * 1000) {
+                    throw new ContextDenied();
+                }
+                $proof['seat'] = ['slot' => 'plan:base', 'active' => true, 'pool_epoch' => $seat['pool_epoch'],
+                    'policy_epoch' => $seat['policy_epoch']];
+            }
+            $body = $this->jcs->canonicalizeValue($proof, zeroFloat: true);
 
             return new Response($body, 200, [
                 'Content-Type' => 'application/json', 'Cache-Control' => 'no-store',
@@ -157,14 +194,50 @@ final readonly class FilesDriveAdmission
         }
     }
 
-    private function readAuthority(Connection $db, AccessProof $actor, WireDeadlineBudget $budget): array
+    private static function capability(string $method, string $path): ?string
+    {
+        $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+        if ($method === 'GET' && (in_array($path, ['/api/v1/drives', '/api/v1/files/drive-page', '/api/v1/files/recent'], true)
+            || preg_match("#\\A/api/vaulter/v1/(?:drives/$uuid/(?:nodes|search|starred)|nodes/$uuid|files/$uuid/download)\\z#D", $path))) {
+            return 'office_files.company_drive.read';
+        }
+        if (($method === 'POST' && preg_match("#\\A/api/v1/files/nodes/$uuid/record-view\\z#D", $path))
+            || (in_array($method, ['PUT', 'DELETE'], true) && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/star\\z#D", $path))) {
+            return 'office_files.company_drive.personal_state';
+        }
+        if (self::isUpload($method, $path) || ($method === 'POST' && preg_match("#\\A/api/vaulter/v1/drives/$uuid/folders\\z#D", $path))
+            || ($method === 'PATCH' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid\\z#D", $path))) {
+            return 'office_files.company_drive.write';
+        }
+
+        return null;
+    }
+
+    private static function isCreatePreview(string $method, string $path): bool
+    {
+        return $method === 'GET' && preg_match('#\A/api/vaulter/v1/nodes/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z#D', $path) === 1;
+    }
+
+    private static function isUpload(string $method, string $path): bool
+    {
+        return ($method === 'POST' && in_array($path, ['/api/v1/files/uploads/tus', '/api/v1/files/uploads/complete'], true))
+            || (in_array($method, ['HEAD', 'PATCH'], true) && preg_match('#\A/api/v1/files/uploads/tus/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z#D', $path) === 1);
+    }
+
+    private function readAuthority(Connection $db, AccessProof $actor, WireDeadlineBudget $budget, string $capability, string $method, string $path): array
     {
         $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) $budget->statementTimeoutMs()], false);
         if (!(new WorkspaceAccess($db, $actor))->companyScope(self::PERMISSION)) {
             throw new ContextDenied();
         }
+        if ($capability === 'office_files.company_drive.write') {
+            $fields = $method === 'PATCH' && !self::isUpload($method, $path) ? ['name'] : ['name', 'parent_id'];
+            if (!$this->canWriteFields($db, $actor, $fields)) {
+                throw new ContextDenied();
+            }
+        }
         $row = $db->selectOne(<<<'SQL'
-            SELECT s.id AS session_id, a.id AS assignment_id, f.org_scope_epoch, h.hierarchy_epoch,
+            SELECT s.id AS session_id, a.id AS assignment_id, f.org_scope_epoch, h.hierarchy_epoch, r.code AS role_slug,
                    g.field_policy_json, g.fls_overrides, e.payload_jcs, e.ed25519_sig, e.key_id
               FROM access.active_role_sessions s
               JOIN access.user_role_assignments a ON a.id = s.assignment_id
@@ -201,20 +274,99 @@ final readonly class FilesDriveAdmission
         if ($row->fls_overrides !== '{}') {
             $policies[] = json_decode($row->fls_overrides, true, flags: JSON_THROW_ON_ERROR);
         }
+        $nodeProjection = $path !== '/api/v1/drives' && !str_ends_with($path, '/record-view') && !self::isUpload($method, $path);
+        $projection = $nodeProjection ? self::NODE_FIELDS : self::FIELDS;
         foreach ($policies as $definition) {
-            $fields = ResolvedFieldPolicy::resolve(self::FIELDS, $definition);
-            foreach (self::FIELDS as $field) {
+            $fields = ResolvedFieldPolicy::resolve($projection, $definition);
+            foreach ($projection as $field) {
                 if (!$fields->mode($field)->covers(FieldPolicyMode::ReadOnly)) {
+                    throw new ContextDenied();
+                }
+            }
+            if ($nodeProjection) {
+                // NodeResource includes open objects. A finite list of allowed
+                // fields cannot authorize their arbitrary descendants.
+                if (!in_array($definition['default_mode'] ?? null, ['read_only', 'read_write'], true)) {
+                    $covered = [];
+                    foreach ($definition['patterns'] ?? [] as $pattern) {
+                        if (in_array($pattern['mode'] ?? null, ['read_only', 'read_write'], true)) {
+                            $covered[] = $pattern['glob'] ?? null;
+                        }
+                    }
+                    if (array_diff(['properties.*', 'presentation.viewer.props.*', 'presentation.capabilities.*', 'abilities.*'], $covered)) {
+                        throw new ContextDenied();
+                    }
+                }
+                foreach ($definition['fields'] ?? [] as $field => $rule) {
+                    if (self::nodeNestedField($field) && !in_array($rule['mode'] ?? null, ['read_only', 'read_write'], true)) {
+                        throw new ContextDenied();
+                    }
+                }
+                foreach ($definition['patterns'] ?? [] as $pattern) {
+                    if (!in_array($pattern['mode'] ?? null, ['read_only', 'read_write'], true)) {
+                        throw new ContextDenied();
+                    }
+                }
+                if (array_any($definition['explicit_deny'] ?? [], self::nodeNestedField(...))) {
                     throw new ContextDenied();
                 }
             }
         }
 
-        return [[
+        $versions = [
             'session_id' => $row->session_id, 'assignment_id' => $row->assignment_id,
             'role_revision' => $actor->roleRevision(), 'session_epoch' => $actor->sessionEpoch(),
             'access_epoch' => $actor->accessEpoch(), 'org_scope_epoch' => (int) $row->org_scope_epoch,
             'hierarchy_epoch' => (int) $row->hierarchy_epoch, 'policy_epoch' => $actor->policyEpoch(),
-        ], $row];
+        ];
+        if ($method !== 'GET' || $path !== '/api/v1/drives') {
+            $versions += ['org_epoch' => $actor->orgEpoch(), 'role_slug' => $row->role_slug];
+        }
+
+        $canCreate = self::isCreatePreview($method, $path) && $this->canWriteFields($db, $actor, ['name', 'parent_id']);
+
+        return [$versions, $row, $canCreate];
     }
+
+    /** @param list<string> $fields */
+    private function canWriteFields(Connection $db, AccessProof $actor, array $fields): bool
+    {
+        if (!(new WorkspaceAccess($db, $actor))->companyScope('files.objects.write')) {
+            return false;
+        }
+        $grants = $db->table('access.role_permissions')->where('account_id', $actor->accountId())
+            ->where('role_id', $actor->roleId())->where('permission_key', 'files.objects.write')
+            ->where('effect', 'allow')->where('data_scope', 'company')
+            ->where(static fn ($grant) => $grant->whereNull('company_id')->orWhere('company_id', $actor->companyId()))
+            ->whereNull('abac_caveat')->whereNull('allowed_stage_ids')->get(['field_policy_json', 'fls_overrides']);
+        if ($grants->count() !== 1) {
+            return false;
+        }
+        $grant = $grants->first();
+        $policies = [$grant->field_policy_json];
+        if ($grant->fls_overrides !== '{}') {
+            $policies[] = $grant->fls_overrides;
+        }
+        try {
+            foreach ($policies as $definition) {
+                $resolved = ResolvedFieldPolicy::resolve($fields, json_decode($definition, true, flags: JSON_THROW_ON_ERROR));
+                foreach ($fields as $field) {
+                    if (!$resolved->mode($field)->covers(FieldPolicyMode::ReadWrite)) {
+                        return false;
+                    }
+                }
+            }
+        } catch (\InvalidArgumentException|\JsonException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static function nodeNestedField(string $field): bool
+    {
+        return array_any(['properties.', 'presentation.viewer.props.', 'presentation.capabilities.', 'abilities.'],
+            static fn (string $prefix): bool => str_starts_with($field, $prefix));
+    }
+
 }

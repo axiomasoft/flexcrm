@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 
 use FlexChassis\Runtime\TenantSqlGuard;
+use FlexChassis\Runtime\ConnectionHygiene;
+use FlexChassis\Runtime\Entitlements\RedisSignedEntitlementGate;
+use FlexCrm\Modules\DocumentVault\Application\StorageGauge\Actions\ResolveStorageLimitAction;
+use Illuminate\Contracts\Foundation\Application;
 use FlexCrm\Modules\DocumentVault\Domain\Custody\BlobRetention;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultEndpointCatalog;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
@@ -12,6 +16,7 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesVaultBindings;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterCoreTables;
 use FlexCrm\Modules\DocumentVault\Presentation\Console\S3ConditionalPutSelfTestCommand;
 use FlexCrm\Modules\DocumentVault\Presentation\Console\VerifyRecoveryCommand;
+use FlexCrm\Modules\DocumentVault\Presentation\Console\PruneRecentNodesCommand;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
@@ -28,6 +33,14 @@ final class DocumentVaultServiceProvider extends ServiceProvider
         $this->app->booting($disableVendorMigrations);
         $this->mergeConfigFrom(__DIR__.'/../Vaulter/files-vaulter.php', 'files-vaulter');
         FilesVaultBindings::register($this->app);
+        $this->app->bind(ResolveStorageLimitAction::class, static fn (Application $app) => new ResolveStorageLimitAction(
+            new RedisSignedEntitlementGate(
+                redis: $app->make('redis'), hygiene: $app->make(ConnectionHygiene::class),
+                secretDir: '/run/secrets/files/tariffler-ed25519', allowedKeyIds: null, redisConnection: 'central',
+                signaturePrefix: 'flexcrm:entitlement_snapshot:v1:', allowedFeatures: ['storage.gb.max'],
+                uncachedFeatures: ['storage.gb.max'], keyringFile: 'keys.json',
+            ),
+        ));
         $this->app->singleton(BlobRetention::class, static fn () => new BlobRetention(
             config('vaulter-media.gc.grace_hours'), config('vaulter-media.gc.orphan_grace_hours'),
         ));
@@ -41,7 +54,7 @@ final class DocumentVaultServiceProvider extends ServiceProvider
             DocumentVaultEndpointCatalog::register($this->app->make(Router::class), $this->app);
         }
 
-        $this->commands([S3ConditionalPutSelfTestCommand::class, VerifyRecoveryCommand::class]);
+        $this->commands([S3ConditionalPutSelfTestCommand::class, VerifyRecoveryCommand::class, PruneRecentNodesCommand::class]);
         $this->app->make('events')->listen(CommandStarting::class, $this->onCommandStarting(...));
     }
 

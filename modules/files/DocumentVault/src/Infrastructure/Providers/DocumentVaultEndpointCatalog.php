@@ -9,6 +9,13 @@ use FlexChassis\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
+use FlexCrm\Modules\DocumentVault\Application\Queries\ListRecentNodesQuery;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\RecentNodesInput;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\RecordNodeViewInput;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\ReadDrivePageInput;
+use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CompleteVaultUploadInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CreateTusUploadInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\DocumentVaultPayloadOutput;
@@ -41,13 +48,16 @@ final class DocumentVaultEndpointCatalog
             ->middleware([FilesHttpBoundary::class, RequireFilesScope::class]);
 
         $specs = [
+            ['method' => 'GET', 'path' => '/drive-page', 'handler' => ReadDrivePageAction::class, 'input' => ReadDrivePageInput::class, 'operation_id' => 'files.drive.read_page'],
+            ['method' => 'GET', 'path' => '/recent', 'handler' => ListRecentNodesQuery::class, 'input' => RecentNodesInput::class, 'operation_id' => 'files.nodes.recent'],
+            ['method' => 'POST', 'path' => '/nodes/{node}/record-view', 'handler' => RecordNodeViewAction::class, 'input' => RecordNodeViewInput::class, 'operation_id' => 'files.nodes.record_view', 'where_uuid' => ['node'], 'success_status' => 204],
             ['method' => 'GET', 'path' => '/{node}/stream', 'handler' => IssueDownloadGrantAction::class, 'input' => IssueDownloadGrantInput::class, 'operation_id' => 'files.download.issue_grant', 'where_uuid' => ['node']],
             ['method' => 'POST', 'path' => '/uploads/complete', 'handler' => CompleteVaultUploadAction::class, 'input' => CompleteVaultUploadInput::class, 'operation_id' => 'files.uploads.complete'],
             ['method' => 'POST', 'path' => '/uploads/tus', 'handler' => CreateTusUploadAction::class, 'input' => CreateTusUploadInput::class, 'operation_id' => 'files.uploads.tus.create', 'success_status' => 201],
         ];
 
         $router->prefix('api/v1/files')
-            ->middleware([RequireFilesScope::class, FilesHttpBoundary::class])
+            ->middleware([FilesHttpBoundary::class, RequireFilesScope::class])
             ->group(static function (Router $group) use ($app, $specs): void {
                 OperationRouteRegistrar::registerRoutes(
                     $group,
@@ -84,12 +94,21 @@ final class DocumentVaultEndpointCatalog
     {
         return static function (Request $request, array $spec) use ($app): OperationContext {
             [$scope, $actor] = RequireFilesScope::resolve($request);
-            $epoch = $request->attributes->get('flexcrm.policy_epoch');
+            $driveOperation = in_array($spec['operation_id'], ['files.drive.read_page', 'files.nodes.recent', 'files.nodes.record_view'], true);
+            if ($driveOperation) {
+                $capability = $spec['operation_id'] === 'files.nodes.record_view' ? FilesDrivePrincipal::PERSONAL : FilesDrivePrincipal::READ;
+                if (!$actor instanceof FilesDrivePrincipal || !$actor->can($capability)) {
+                    throw new AccessDeniedHttpException();
+                }
+            }
+            $epoch = $driveOperation ? $actor->versions['policy_epoch'] : $request->attributes->get('flexcrm.policy_epoch');
             if (!is_int($epoch) || $epoch < 1 || !$scope->verifyBinding || $scope->binding === null
                 || $scope->scopeId === null || $scope->visibleScopeIds !== [$scope->scopeId]) {
                 throw new AccessDeniedHttpException();
             }
-            EnforceAppSeat::assertAuthorized($request);
+            if (!$driveOperation) {
+                EnforceAppSeat::assertAuthorized($request);
+            }
             $uploadLength = null;
             if ($spec['operation_id'] === 'files.uploads.tus.create') {
                 $rawLength = $request->headers->get('Upload-Length');
@@ -100,14 +119,20 @@ final class DocumentVaultEndpointCatalog
                     $uploadLength = (int) $rawLength;
                 }
             }
-            $app->instance(FilesExecutionScope::class, new FilesExecutionScope(
-                $scope,
-                $actor,
-                $uploadLength,
-                new FilesScope($scope),
-            ));
+            if (!$driveOperation) {
+                $app->instance(FilesExecutionScope::class, new FilesExecutionScope(
+                    $scope,
+                    $actor,
+                    $uploadLength,
+                    new FilesScope($scope),
+                ));
+            }
 
             $key = $request->header('Idempotency-Key');
+            if ($driveOperation && $spec['operation_id'] === 'files.nodes.record_view'
+                && (!is_string($key) || !preg_match('/\A[A-Za-z0-9._:\-]{1,200}\z/D', $key))) {
+                throw new \Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException();
+            }
 
             return new OperationContext(
                 accountId: UuidV7::fromString($scope->accountId),
@@ -117,7 +142,7 @@ final class DocumentVaultEndpointCatalog
                 actorUserId: UuidV7::fromString($scope->actorId),
                 activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
                 orgScopeLtree: null,
-                licensedAppSlots: $request->attributes->get(EnforceAppSeat::ATTR_LICENSED_SLOTS),
+                licensedAppSlots: $driveOperation ? ['plan:base'] : $request->attributes->get(EnforceAppSeat::ATTR_LICENSED_SLOTS),
                 policyEpoch: $epoch,
                 operationId: UuidV7::fromString(OperationId::generate()),
                 idempotencyKey: is_string($key) && $key !== '' ? $key : null,
@@ -142,6 +167,10 @@ final class DocumentVaultEndpointCatalog
                     'Location' => (string) ($payload['location'] ?? ''),
                     'Upload-Offset' => (string) ($payload['upload_offset'] ?? '0'),
                 ]);
+            }
+
+            if (($spec['success_status'] ?? null) === 204) {
+                return new Response('', 204, ['Cache-Control' => 'private, no-store']);
             }
 
             return new JsonResponse($payload, (int) ($spec['success_status'] ?? 200), ['Cache-Control' => 'private, no-store']);

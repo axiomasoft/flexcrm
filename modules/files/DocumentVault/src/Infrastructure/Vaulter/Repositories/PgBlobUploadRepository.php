@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultBlob;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
@@ -20,7 +21,11 @@ use Vaulter\Media\Models\Cas\Blob;
 
 final readonly class PgBlobUploadRepository implements BlobUploadRepository
 {
-    public function __construct(private DatabaseManager $database, private OfficeFilesTransactionContext $transaction) {}
+    public function __construct(
+        private DatabaseManager $database,
+        private OfficeFilesTransactionContext $transaction,
+        private StateMachineSqlGuard $stateGuard,
+    ) {}
 
     public function reserve(VaultScope $scope, string $address, string $digest, int $size, array $key): VaultBlob
     {
@@ -53,7 +58,7 @@ final readonly class PgBlobUploadRepository implements BlobUploadRepository
     public function commit(VaultScope $scope, VaultBlob $intent, array $identity): void
     {
         $context = FilesScope::context($scope);
-        $this->transaction->run($this->database->connection('pgsql'), $context, static function (Connection $db) use ($context, $intent, $identity): void {
+        $this->transaction->run($this->database->connection('pgsql'), $context, function (Connection $db) use ($context, $intent, $identity): void {
             $query = $db->table('files.v_blobs')->where('tenant_id', $context->scopeId)->where('id', $intent->id)
                 ->where('storage_key', $intent->storageKey);
             $current = (clone $query)->lockForUpdate()->first();
@@ -62,14 +67,21 @@ final readonly class PgBlobUploadRepository implements BlobUploadRepository
                 || ($current->storage_version !== null && ($current->storage_version !== $identity['version'] || $current->etag !== $identity['etag']))) {
                 throw new RuntimeException('Vault CAS intent changed during storage promotion.');
             }
-            if ($current->status !== 'committed') {
-                $query->update([
-                    'status' => 'committed',
-                    'storage_version' => $identity['version'],
-                    'etag' => $identity['etag'],
-                    'committed_at' => $current->committed_at ?? now(),
-                    'delete_after_at' => null,
-                ]);
+            if ($current->status !== BlobStatus::Committed->value) {
+                if (!BlobStatus::from($current->status)->canTransitionTo(BlobStatus::Committed)) {
+                    throw new RuntimeException('Vault CAS intent changed during storage promotion.');
+                }
+                $affected = $this->stateGuard->runGuarded('vaulter.blob.commit', ['files.v_blobs'],
+                    fn () => $query->where('status', $current->status)->update([
+                        'status' => BlobStatus::Committed->value,
+                        'storage_version' => $identity['version'],
+                        'etag' => $identity['etag'],
+                        'committed_at' => $current->committed_at ?? now(),
+                        'delete_after_at' => null,
+                    ]), $db);
+                if ($affected !== 1) {
+                    throw new RuntimeException('Vault CAS intent changed during storage promotion.');
+                }
             }
         });
     }

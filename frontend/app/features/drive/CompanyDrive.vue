@@ -1,320 +1,323 @@
 <script setup lang="ts">
+import { VaulterBreadcrumb, VaulterNodeList, type Node, type NodeAction, type VaulterSelectionChange } from '@vaulter/vue'
+import '@vaulter/vue/theme.css'
 import FxButton from '~/components/ui/FxButton.vue'
-import {
-  FxBreadcrumb,
-  FxBreadcrumbItem,
-  FxButtonGroup,
-  FxEmpty,
-  FxIconBox,
-  useMessage,
-  FxSpin,
-} from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
-import { NuxtLink } from '#components'
-import { FileText, Link2 } from 'lucide-vue-next'
-import { useListRoute } from '~/composables/useListRoute'
-import { useDriveLink } from '~/composables/useDriveLink'
-import { computed, defineAsyncComponent, ref } from 'vue'
+import FxViewBar from '~/components/ui/FxViewBar.vue'
+import { FxEmpty, FxSpin, useMessage } from '~/components/ui/controls'
+import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
+import { useListRoute } from '~/composables/useListRoute'
+import { useWorkspace } from '~/composables/useWorkspace'
+import { getApiClient } from '~/core/api/clientSingleton'
+import { useSessionStore } from '~/stores/session.store'
+import { CreatedSchema } from '~/core/contracts/workspace'
 import * as v from 'valibot'
-import { CreatedSchema, DriveSchema, FileSchema } from '~/core/contracts/workspace'
-import { localDate, useWorkspace } from '~/composables/useWorkspace'
 import DriveAddMenu from './DriveAddMenu.vue'
+import DriveSelection from './DriveSelection.vue'
+import { createDriveAdapter, isDriveDenied, type DrivePage, type RecentPage } from './driveAdapter'
 
 const DocumentWorkspace = defineAsyncComponent(() => import('./DocumentWorkspace.vue'))
-const driveLink = useDriveLink()
 const message = useMessage()
-const route = useRoute(),
-  router = useRouter()
-const { api, scope, notify, busy, error, run, state, project } = useWorkspace({ view: 'drive' })
-const parent = computed(() => String(route.query.folder ?? '') || null)
-const canWrite = computed(() => state.value?.disk_write)
-const documentId = computed(() => String(route.query.document ?? ''))
-const query = useQuery({
-  enabled: computed(() => !documentId.value),
-  queryKey: computed(() => [...scope.value, 'drive', parent.value]),
-  queryFn: async ({ signal }) =>
-    v.parse(DriveSchema, await api('drive', { parent: parent.value }, signal)),
-  retry: false,
-  staleTime: 0,
+const session = useSessionStore()
+const route = useRoute()
+const router = useRouter()
+const { api, scope, state, notify } = useWorkspace({ view: 'drive' })
+const { search, q, field } = useListRoute()
+const collection = field('collection', 'folder', ['folder', 'starred', 'recent'])
+const mode = field('mode', 'grid', ['grid', 'list'])
+const sort = field('sort', 'name', ['name', 'modified'])
+const parent = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
+const directDrive = computed(() => typeof route.query.drive === 'string' ? route.query.drive : null)
+const documentId = computed(() => typeof route.query.document === 'string' ? route.query.document : '')
+const adapter = computed(() => createDriveAdapter())
+const drives = useQuery({
+  queryKey: computed(() => [...scope.value, 'drive-roots']),
+  enabled: computed(() => !!session.activeCompanyId && !!session.activeRoleId && !documentId.value),
+  queryFn: ({ signal }) => adapter.value.drives(signal), retry: false, staleTime: 0,
   refetchOnWindowFocus: true,
-  refetchInterval: 30000,
 })
-const drive = computed(() => (query.isError.value ? undefined : query.data.value))
-async function copyLink() {
-  try {
-    await navigator.clipboard.writeText(window.location.href)
-    message.success('Ссылка скопирована')
-  } catch {
-    message.info('Скопируйте ссылку из адресной строки.')
+const projects = useQuery({
+  queryKey: computed(() => [...scope.value, 'project-drive-roots']),
+  enabled: computed(() => !!session.activeCompanyId && !!session.activeRoleId && !documentId.value && !!getApiClient().call),
+  queryFn: ({ signal }) => adapter.value.projects(signal), retry: false, staleTime: 0,
+  refetchOnWindowFocus: true,
+})
+const choices = computed(() => {
+  const roots = drives.isError.value ? [] : drives.data.value ?? []
+  const options = [...roots].sort((a, b) => Number(b.profile === 'company') - Number(a.profile === 'company') || a.name.localeCompare(b.name)).map((drive) => ({ id: drive.id, name: drive.profile === 'personal' ? 'Мой диск' : drive.name }))
+  const availableProjects = projects.isSuccess.value ? projects.data.value : []
+  for (const project of availableProjects ?? []) {
+    if (!options.some((drive) => drive.id === project.id)) options.push(project)
   }
-}
-const creating = ref(false)
-const { search, field } = useListRoute()
-const displayMode = field('mode', 'grid', ['grid', 'list'])
-const grid = computed({
-  get: () => displayMode.value === 'grid',
-  set: (enabled: boolean) => {
-    displayMode.value = enabled ? 'grid' : 'list'
-  },
+  if (!getApiClient().call) {
+    for (const project of state.value?.projects ?? []) {
+      if (!options.some((drive) => drive.id === project.drive_id)) options.push({ id: project.drive_id, name: project.title })
+    }
+  }
+  return options
 })
-
-const title = (i: { name: string; project: string | null; id: string }) => {
-  const p = project(i.project)
-  return p?.drive_id === i.id ? p.title : i.name
+const legacyParent = useQuery({
+  queryKey: computed(() => [...scope.value, 'drive-of-folder', parent.value]),
+  enabled: computed(() => !!parent.value && !directDrive.value && !choices.value.some((drive) => drive.id === parent.value) && !documentId.value),
+  queryFn: () => adapter.value.client.nodes.get(parent.value!), retry: false, staleTime: 0,
+})
+const selectedDrive = computed(() => directDrive.value ?? (choices.value.some((drive) => drive.id === parent.value)
+  ? parent.value : parent.value ? legacyParent.data.value?.drive_id : choices.value[0]?.id) ?? null)
+const folder = computed(() => parent.value === selectedDrive.value ? null : parent.value)
+const label = computed(() => choices.value.find((drive) => drive.id === selectedDrive.value)?.name ?? 'Диск')
+const listing = useInfiniteQuery({
+  queryKey: computed(() => [...scope.value, 'drive-page', selectedDrive.value, folder.value, collection.value, q.value, sort.value]),
+  enabled: computed(() => !documentId.value && !!selectedDrive.value),
+  initialPageParam: null as string | null,
+  queryFn: async ({ signal, pageParam }): Promise<DrivePage | RecentPage> => {
+    const client = adapter.value
+    if (collection.value === 'recent') return client.recent(selectedDrive.value, pageParam, signal)
+    return client.page({ driveId: selectedDrive.value!, parentId: collection.value === 'starred' ? null : folder.value,
+      q: q.value, sort: sort.value as 'name' | 'modified', starred: collection.value === 'starred', cursor: pageParam }, signal)
+  },
+  getNextPageParam: (last) => last.nextCursor ?? undefined,
+  retry: false, staleTime: 0, refetchOnWindowFocus: true,
+})
+const denied = computed(() => isDriveDenied(listing.error.value) || isDriveDenied(drives.error.value))
+const hidden = ref(new Set<string>())
+const firstPage = computed(() => denied.value || listing.isError.value ? undefined : listing.data.value?.pages[0])
+function isDrivePage(page: DrivePage | RecentPage | undefined): page is DrivePage {
+  return !!page && 'breadcrumbs' in page
 }
-const items = computed(
-  () =>
-    drive.value?.items.filter((i) =>
-      title(i).toLowerCase().includes(search.value.trim().toLowerCase()),
-    ) ?? [],
-)
+const breadcrumbs = computed(() => isDrivePage(firstPage.value) ? firstPage.value.breadcrumbs : [])
+const items = computed(() => !firstPage.value ? [] :
+  listing.data.value?.pages.flatMap((page) => page.items.filter((node) => !hidden.value.has(node.id))) ?? [])
+const visible = computed(() => new Map(items.value.map((node) => [node.id, node])))
+const total = computed(() => isDrivePage(firstPage.value) ? firstPage.value.total : items.value.length)
+const parentResource = useQuery({
+  queryKey: computed(() => [...scope.value, 'drive-parent', breadcrumbs.value.at(-1)?.id]),
+  enabled: computed(() => !!breadcrumbs.value.length && collection.value === 'folder' && !documentId.value),
+  queryFn: () => adapter.value.client.nodes.get(breadcrumbs.value.at(-1)!.id), retry: false, staleTime: 0,
+})
+const canWrite = computed(() => !!firstPage.value && !parentResource.isError.value &&
+  collection.value === 'folder' && !!parentResource.data.value?.abilities.create)
+const selected = ref<string[]>([])
+const creating = ref(false)
+const renaming = ref<Node | null>(null)
+const renameValue = ref('')
+const actionError = ref('')
+const busy = ref(false)
+const documentEnabled = computed(() => !!getApiClient().workspace && !!state.value?.disk_write)
+const viewKey = computed(() => JSON.stringify([...scope.value, selectedDrive.value, folder.value,
+  collection.value, q.value, sort.value, documentId.value]))
+let generation = 0
+
+function closeRename() {
+  renaming.value = null
+  renameValue.value = ''
+}
+
+function clearView() {
+  generation++
+  selected.value = []
+  hidden.value.clear()
+  creating.value = false
+  closeRename()
+  actionError.value = ''
+  busy.value = false
+}
+
+watch(viewKey, clearView, { flush: 'sync' })
+watch(denied, (value) => { if (value) clearView() }, { flush: 'sync' })
+onScopeDispose(() => { generation++ })
+
+watch(visible, (nodes) => {
+  if (renaming.value && !nodes.get(renaming.value.id)?.abilities.edit) closeRename()
+  if (!listing.isError.value || denied.value) {
+    selected.value = selected.value.filter((id) => nodes.has(id))
+    actionError.value = ''
+  }
+}, { flush: 'sync' })
+
+function hideNode(id: string) {
+  hidden.value.add(id)
+  if (renaming.value?.id === id) closeRename()
+}
+
+async function run(work: (current: () => boolean) => Promise<void>, id?: string) {
+  if (busy.value || denied.value) return
+  const started = generation
+  const client = adapter.value
+  const current = () => {
+    if (started !== generation || (id && !visible.value.has(id))) return false
+    client.assertCurrent()
+    return true
+  }
+  busy.value = true
+  actionError.value = ''
+  try { await work(current) }
+  catch (error) {
+    if (started !== generation || (id && !visible.value.has(id))) return
+    if (id && isDriveDenied(error)) {
+      hideNode(id)
+      await refresh()
+    }
+    if (started === generation)
+      actionError.value = id || isDriveDenied(error) || !(error instanceof Error) ? 'Действие недоступно' : error.message
+  } finally { if (started === generation) busy.value = false }
+}
+function navigate(drive: string | null, node: string | null, nextCollection = 'folder', document?: string) {
+  void router.push({ path: '/drive/files', query: { workspace: session.activeAccountId || undefined,
+    company: session.activeCompanyId || undefined, drive: drive ?? undefined, folder: node ?? undefined,
+    collection: nextCollection === 'folder' ? undefined : nextCollection,
+    document, mode: mode.value === 'grid' ? undefined : mode.value, sort: sort.value === 'name' ? undefined : sort.value } })
+}
+function changeSelection(change: VaulterSelectionChange) {
+  selectVisible([...change.ids])
+}
+function selectVisible(ids: string[]) {
+  selected.value = ids.filter((id) => visible.value.has(id))
+}
+async function refresh() {
+  const started = generation
+  notify('drive')
+  const fresh = await listing.refetch()
+  if (started === generation && fresh.isSuccess) hidden.value.clear()
+}
 function createFolder(name: string) {
-  void run(async () => {
-    await api('folder', { name, parent: parent.value })
+  const client = adapter.value.client
+  const drive = selectedDrive.value
+  const location = folder.value
+  if (!drive || !canWrite.value) return
+  void run(async (current) => {
+    await client.folders.create(drive, { name, parentId: location })
+    if (!current()) return
     creating.value = false
-    notify('drive')
-    await query.refetch()
+    await refresh()
   })
 }
 function createDocument() {
-  void run(async () => {
-    const folder = parent.value
-    const location = route.fullPath
-    const created = v.parse(CreatedSchema, await api('document', { parent: folder }))
-    notify('drive')
-    await query.refetch()
-    if (route.fullPath === location) await router.push(driveLink(folder, created.id))
+  const drive = selectedDrive.value
+  const location = folder.value ?? breadcrumbs.value.at(-1)?.id
+  const url = route.fullPath
+  if (!drive || !location || !canWrite.value || !documentEnabled.value) return
+  void run(async (current) => {
+    const created = v.parse(CreatedSchema, await api('document', { parent: location }))
+    if (!current()) return
+    await refresh()
+    if (current() && route.fullPath === url) navigate(drive, location, 'folder', created.id)
   })
 }
-function upload(file: File) {
-  const dir = drive.value?.id
-  if (!dir || !canWrite.value) return
-  void run(async () => {
-    if (file.size > 5 * 1024 * 1024 || !file.size)
-      throw new Error('Выберите непустой файл размером до 5 МБ.')
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result).split(',')[1]!)
-      reader.onerror = () => reject(new Error('Не удалось прочитать файл'))
-      reader.readAsDataURL(file)
-    })
-    await api('upload', { parent: dir, name: file.name, data, operation: crypto.randomUUID() })
-    notify('drive')
-    await query.refetch()
-  })
+function nodeAction(action: NodeAction, node: Node) {
+  if (action !== 'rename' || !visible.value.get(node.id)?.abilities.edit) return
+  renaming.value = node
+  renameValue.value = node.name
 }
-function download(id: string) {
-  void run(async () => {
-    const file = v.parse(FileSchema, await api('download', { id }))
-    const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = file.name
-    a.click()
+async function rename() {
+  const node = renaming.value
+  const name = renameValue.value.trim()
+  const client = adapter.value.client
+  if (!node || !name || !visible.value.get(node.id)?.abilities.edit) return
+  void run(async (current) => {
+    await client.nodes.update(node.id, { name }, { etag: node.etag })
+    if (!current()) return
+    closeRename()
+    await refresh()
+  }, node.id)
+}
+const star = computed(() => {
+  const client = adapter.value
+  return (node: Node, starred: boolean, key: string) => client.changeStar(node, starred, key)
+})
+function open(node: Node) {
+  const client = adapter.value
+  if (!visible.value.has(node.id)) return
+  void run(async (current) => {
+    const target = await client.client.nodes.get(node.id)
+    if (!current() || target.id !== node.id || target.drive_id !== selectedDrive.value) return
+    if (target.kind === 'folder' || target.kind === 'document') {
+      await client.recordView(target)
+      if (!current()) return
+      if (target.kind === 'folder') navigate(target.drive_id, target.id)
+      else navigate(target.drive_id, target.parent_id, 'folder', target.id)
+      return
+    }
+    if (!target.abilities.download) return
+    const blob = await client.client.files.download(target.id)
+    if (!current() || !visible.value.get(node.id)?.abilities.download) return
+    await client.recordView(target)
+    if (!current() || !visible.value.get(node.id)?.abilities.download) return
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = target.name
+    link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-  })
+  }, node.id)
 }
-function size(n: number) {
-  return n < 1024
-    ? n + ' Б'
-    : n < 1048576
-      ? Math.ceil(n / 1024) + ' КБ'
-      : (n / 1048576).toFixed(1) + ' МБ'
+async function copyLink() {
+  try { await navigator.clipboard.writeText(window.location.href); message.success('Ссылка скопирована') }
+  catch { message.info('Скопируйте ссылку из адресной строки.') }
 }
 </script>
+
 <template>
   <DocumentWorkspace v-if="documentId" :key="[...scope, documentId].join('/')" :id="documentId" />
-  <section v-else class="fx-work">
+  <section v-else class="fx-work fx-office" data-vaulter-theme>
     <header class="bar">
-      <h1 class="clip">Диск компании</h1>
-      <DriveAddMenu
-        v-if="canWrite && drive"
-        :busy="busy"
-        @folder="creating = true"
-        @document="createDocument"
-        @upload="upload"
-      />
-      <FxButton
-        v-if="drive"
-        quaternary
-        aria-label="Копировать ссылку"
-        title="Копировать ссылку"
-        @click="copyLink"
-      >
-        <template #icon><FxIconBox :component="Link2" /></template>
-      </FxButton>
-      <FxSearchInput v-model="search" placeholder="Поиск в папке" />
+      <h1 class="clip">Диск</h1>
+      <DriveAddMenu v-if="canWrite && selectedDrive" :key="[...scope, selectedDrive, folder].join('/')"
+        :busy="busy" :drive-id="selectedDrive" :parent-id="folder" :client="adapter.client" :document-enabled="documentEnabled"
+        @folder="creating = true" @document="createDocument" @uploaded="refresh"
+        @error="actionError = $event instanceof Error ? $event.message : 'Загрузка недоступна'" />
+      <FxButton v-if="selectedDrive" quaternary @click="copyLink">Копировать ссылку</FxButton>
+      <FxSearchInput v-if="collection !== 'recent'" v-model="search" placeholder="Поиск на диске" />
     </header>
+    <div class="row drive-root-options">
+      <label for="drive-root">Рабочая область</label>
+      <select id="drive-root" :value="selectedDrive ?? ''" @change="navigate(($event.target as HTMLSelectElement).value, null)">
+        <option v-if="!selectedDrive" value="">Выберите диск</option>
+        <option v-for="drive in choices" :key="drive.id" :value="drive.id">{{ drive.name }}</option>
+      </select>
+      <FxViewBar v-model="collection" label="Быстрый доступ" :options="[
+        { id: 'folder', label: 'Файлы' }, { id: 'recent', label: 'Недавние' }, { id: 'starred', label: 'Избранное' },
+      ]" />
+    </div>
     <div class="tools">
-      <FxBreadcrumb class="path" aria-label="Путь на диске">
-        <FxBreadcrumbItem><NuxtLink :to="driveLink()">Общий диск</NuxtLink></FxBreadcrumbItem>
-        <FxBreadcrumbItem v-for="part in drive?.path" :key="part.id"
-          ><NuxtLink :to="driveLink(part.id)">{{
-            state?.projects.find((p) => p.drive_id === part.id)?.title ?? part.name
-          }}</NuxtLink></FxBreadcrumbItem
-        >
-      </FxBreadcrumb>
+      <VaulterBreadcrumb v-if="collection === 'folder'" :root-label="label" :path="breadcrumbs.slice(1)"
+        @navigate="navigate(selectedDrive, $event)" />
       <div class="row push">
-        <small v-if="drive">Объектов · {{ items.length }}</small>
-        <FxButtonGroup size="small">
-          <FxButton
-            v-for="mode in [true, false]"
-            size="small"
-            :key="String(mode)"
-            :type="grid === mode ? 'primary' : 'default'"
-            :aria-label="mode ? 'Плитка' : 'Список'"
-            :aria-pressed="grid === mode"
-            @click="grid = mode"
-          >
-            <template #icon><FxIcon :name="mode ? 'grid' : 'list'" /></template>
-          </FxButton>
-        </FxButtonGroup>
+        <small v-if="firstPage">Объектов · {{ total }}</small>
+        <FxViewBar v-if="collection !== 'recent'" v-model="sort" label="Сортировка" :options="[
+          { id: 'name', label: 'Имя' }, { id: 'modified', label: 'Изменено' },
+        ]" />
+        <FxViewBar v-model="mode" label="Представление" :options="[
+          { id: 'grid', label: 'Плитка', icon: 'grid' }, { id: 'list', label: 'Список', icon: 'list' },
+        ]" />
       </div>
     </div>
-    <FxAlert type="error" v-if="!creating && (error || query.error.value)" role="alert">{{
-      error || query.error.value?.message
-    }}</FxAlert>
-    <FxSpin v-if="!drive && !query.isError.value" />
-    <FxEmpty
-      v-else-if="!items.length && !query.isError.value"
-      class="surface empty"
-      :description="search ? 'Ничего не найдено' : 'В папке пока пусто'"
-    >
-      <template v-if="canWrite && !search" #extra
-        >Создайте документ, папку или загрузите файл до 5 МБ.</template
-      >
-    </FxEmpty>
-    <div v-else :class="grid ? 'tiles' : 'surface'">
-      <component
-        v-for="item in items"
-        :is="item.kind === 'file' ? FxButton : NuxtLink"
-        :key="item.id"
-        class="node"
-        :class="{ surface: grid }"
-        :title="title(item)"
-        v-bind="
-          item.kind === 'file'
-            ? { text: true, disabled: busy, onClick: () => download(item.id) }
-            : { to: item.kind === 'folder' ? driveLink(item.id) : driveLink(parent, item.id) }
-        "
-      >
-        <FxIconBox
-          v-if="item.kind === 'document'"
-          :component="FileText"
-          :size="grid ? 66 : 23"
-          color="var(--color-link)"
-        />
-        <FxIcon
-          v-else
-          :class="item.kind"
-          :name="item.kind === 'folder' ? 'folder' : 'file'"
-          :size="grid ? 66 : 23"
-          :stroke-width="1.25"
-        />
-        <strong class="clip">{{ title(item) }}</strong>
-        <small>{{
-          item.kind === 'folder'
-            ? project(item.project)?.drive_id === item.id
-              ? 'Проект'
-              : 'Папка'
-            : item.kind === 'document'
-              ? 'Документ'
-              : size(item.size)
-        }}</small>
-        <small>{{ localDate(item.at) }}</small>
-        <FxIcon
-          v-if="!grid"
-          :name="item.kind === 'file' ? 'download' : 'chevron-right'"
-          :size="16"
-        />
-      </component>
-    </div>
-    <FxNameModal
-      :show="creating"
-      title="Новая папка"
-      label="Название папки"
-      placeholder="Например, договоры"
-      :limit="180"
-      :error="error"
-      :busy="busy"
-      @close="creating = false"
-      @submit="createFolder"
-    />
+    <FxAlert v-if="actionError || listing.isError.value || drives.isError.value || legacyParent.isError.value" type="error" role="alert">
+      {{ denied ? 'Диск недоступен' : actionError || listing.error.value?.message || drives.error.value?.message || legacyParent.error.value?.message }}
+    </FxAlert>
+    <DriveSelection :key="viewKey" :nodes="items" :selected="selected" :change-star="star"
+      :authoritative="!listing.isError.value || denied" @update="selectVisible" @denied="hideNode" @changed="refresh" />
+    <FxSpin v-if="drives.isPending.value || listing.isFetching.value && !firstPage" />
+    <FxEmpty v-else-if="!items.length && !listing.isError.value" class="surface empty"
+      :description="search ? 'Ничего не найдено' : 'Нет объектов'" />
+    <VaulterNodeList v-else :nodes="items" :view-mode="mode === 'grid' ? 'grid' : 'list'" selection-mode="multiple"
+      :selected-ids="selected" :actions="['rename']" label="Файлы диска"
+      @selection-change="changeSelection" @action="nodeAction" @open="open" />
+    <FxButton v-if="firstPage && listing.hasNextPage.value" :loading="listing.isFetchingNextPage.value" @click="listing.fetchNextPage()">Ещё</FxButton>
+    <FxNameModal :show="creating" title="Новая папка" label="Название папки" placeholder="Например, договоры"
+      :limit="180" :error="actionError" :busy="busy" @close="creating = false" @submit="createFolder" />
+    <FxSheet :show="renaming !== null" title="Переименовать" :busy="busy" @close="closeRename">
+      <form class="stack" @submit.prevent="rename">
+        <label for="rename-node">Название</label>
+        <input id="rename-node" v-model="renameValue" maxlength="180" autofocus />
+        <FxButton type="primary" :disabled="!renameValue.trim()" :loading="busy" attr-type="submit">Сохранить</FxButton>
+      </form>
+    </FxSheet>
   </section>
 </template>
-<style scoped lang="scss">
-.path {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.path :deep(.n-breadcrumb-item__link) {
-  max-width: min(65vw, 36ch);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(185px, 100%), 1fr));
-  gap: 14px;
-}
-.fx-work .node {
-  display: flex;
-  align-items: center;
-  text-align: left;
-  width: 100%;
-  gap: 16px;
-  padding: 14px 18px;
-  font: inherit;
-  color: inherit;
-  border: 0;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-elevated);
-  cursor: pointer;
-  min-width: 0;
-}
-.fx-work .node:hover {
-  text-decoration: none;
-  color: var(--color-link);
-  background: var(--color-bg-subtle);
-}
-.node strong {
-  flex: 1;
-  font-weight: 550;
-  max-width: 100%;
-}
-.fx-work .tiles .node {
-  padding: 24px 12px 16px;
-  flex-direction: column;
-  gap: 6px;
-  border: 1px solid var(--color-border);
-}
-.fx-work .tiles .node:hover {
-  border-color: var(--color-action-primary);
-}
-.folder {
-  color: var(--color-action-primary);
-  fill: color-mix(in srgb, currentColor 16%, transparent);
-}
-.file {
-  color: var(--color-text-muted);
-}
-.tiles .node :deep(.fx-icon) {
-  margin-bottom: 10px;
-}
-@media (max-width: 767px) {
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .fx-work .node {
-    gap: 6px;
-    padding: 10px;
-  }
-  .node small:last-of-type {
-    display: none;
-  }
-}
+<style scoped>
+.drive-root-options { flex-wrap: wrap; gap: 12px; }
+.drive-root-options select, #rename-node { min-width: 180px; padding: 8px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg-elevated); color: var(--color-text); }
+.tools { flex-wrap: wrap; }
 </style>

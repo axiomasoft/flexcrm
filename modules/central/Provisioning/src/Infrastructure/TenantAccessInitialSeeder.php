@@ -26,7 +26,10 @@ final class TenantAccessInitialSeeder
         'org.member.invite', 'org.member.edit',
     ];
 
-    private const array PROJECT_KEYS = ['tasks.project.manage' => 'Tasks', 'projects.member.manage' => 'Projects'];
+    private const array OWNER_POLICY_KEYS = [
+        'tasks.project.manage' => 'Tasks', 'projects.member.manage' => 'Projects',
+        'files.objects.read' => 'DocumentVault', 'files.objects.write' => 'DocumentVault',
+    ];
 
     private const array SCOPE_RANKS = [
         'none' => 0,
@@ -151,8 +154,8 @@ final class TenantAccessInitialSeeder
             $roleIds[$code] = $roleId;
             $grants = $this->resolveGrantsForRole($code, $spec['scope_ceiling'], $catalog);
             if ($code === 'company_owner') {
-                $grants = array_diff_key($grants, $catalog['projects']);
-                $this->insertPolicyGrants($db, $accountId, $roleId, $catalog['projects']);
+                $grants = array_diff_key($grants, $catalog['owner_policies']);
+                $this->insertPolicyGrants($db, $accountId, $roleId, $catalog['owner_policies']);
             }
             $this->insertRolePermissions($db, $accountId, $roleId, $grants, $permColumns);
             if (isset($catalog['departments'][$code])) {
@@ -179,7 +182,7 @@ final class TenantAccessInitialSeeder
         $this->seedEpochMetadata($db, $accountId, $ownerId, $catalog['epoch_tag']);
     }
 
-    /** @return array{epoch_tag: string, keys: array<string, string>, departments: array<string, array>, projects: array<string, array>} */
+    /** @return array{epoch_tag: string, keys: array<string, string>, departments: array<string, array>, owner_policies: array<string, array>} */
     private function loadCatalogPermissions(): array
     {
         $path = dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json';
@@ -209,26 +212,26 @@ final class TenantAccessInitialSeeder
             }
         }
 
-        return ['epoch_tag' => $decoded['epoch_tag'], 'keys' => $keys, 'departments' => $this->departmentGrants($decoded), 'projects' => $this->projectGrants($decoded)];
+        return ['epoch_tag' => $decoded['epoch_tag'], 'keys' => $keys, 'departments' => $this->departmentGrants($decoded), 'owner_policies' => $this->ownerPolicyGrants($decoded)];
     }
 
     /** @return array<string, array{data_scope: string, field_policy: array}> */
-    private function projectGrants(array $catalog): array
+    private function ownerPolicyGrants(array $catalog): array
     {
         $preset = $catalog['presets']['system.account_owner'] ?? null;
         if (($preset['role_code'] ?? null) !== 'system_account_owner' || ($preset['target_archetype'] ?? null) !== 'system.account_owner'
             || !array_key_exists('required_app_slot', $preset) || $preset['required_app_slot'] !== null || ($preset['requires_app_seat'] ?? null) !== false) {
-            throw new RuntimeException('Invalid Project owner preset.');
+            throw new RuntimeException('Invalid owner policy preset.');
         }
         $grants = [];
-        foreach (self::PROJECT_KEYS as $permission => $owner) {
+        foreach (self::OWNER_POLICY_KEYS as $permission => $owner) {
             $grant = $preset['grants'][$permission] ?? null;
             if (($catalog['permissions'][$permission]['owner_module'] ?? null) !== $owner
                 || !in_array($permission, $preset['permission_keys'], true)
                 || ($grant['data_scope'] ?? null) !== 'company'
                 || ($grant['field_policy']['default_mode'] ?? null) !== 'hidden'
                 || empty($grant['field_policy']['fields'])) {
-                throw new RuntimeException('Invalid Project owner preset grant.');
+                throw new RuntimeException('Invalid owner policy preset grant.');
             }
             $grants[$permission] = $grant;
         }

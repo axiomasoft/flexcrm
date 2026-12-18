@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
+use Closure;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Contracts\StagedUpload;
 use FlexCrm\Modules\DocumentVault\Contracts\TusSession;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
+use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterStagedUpload;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterTusSession;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Wire\ReadProjectWriteScopeClient;
 use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use LogicException;
 use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Access\OperationGuard;
@@ -38,13 +43,14 @@ final readonly class VaulterTusUploadRepository implements TusUploadRepository
         private NodeLocator $nodes,
         private OperationGuard $access,
         private VaulterUploadScanRepository $scans,
+        private StateMachineSqlGuard $stateGuard,
     ) {}
 
     public function prepare(VaultScope $scope, object $actor, string $upload, string $key): TusSession|array
     {
         $contextScope = FilesScope::context($scope);
 
-        return $this->projects->upload($contextScope, $upload, function (Connection $db) use ($contextScope, $actor, $upload, $key): TusSession|array {
+        return $this->withUpload($contextScope, $upload, function (Connection $db) use ($contextScope, $actor, $upload, $key): TusSession|array {
             $receipt = $this->idempotencyRegistry->find($db, $contextScope, $upload, $key);
             [$session, $context] = $this->sessionReader->authorize($contextScope, $actor, $upload, false);
             if ($receipt !== null) {
@@ -70,7 +76,7 @@ final readonly class VaulterTusUploadRepository implements TusUploadRepository
         $contextScope = FilesScope::context($scope);
         $vaulterPrepared = $prepared->prepared;
 
-        return $this->projects->upload($contextScope, $upload, function (Connection $db) use ($contextScope, $actor, $upload, $key, $vaulterPrepared): array {
+        return $this->withUpload($contextScope, $upload, function (Connection $db) use ($contextScope, $actor, $upload, $key, $vaulterPrepared): array {
             $this->idempotencyRegistry->lock($db, $contextScope, $key);
             [$session, $context] = $this->sessionReader->authorize($contextScope, $actor, $upload, true);
             $receipt = $this->idempotencyRegistry->find($db, $contextScope, $upload, $key);
@@ -93,24 +99,55 @@ final readonly class VaulterTusUploadRepository implements TusUploadRepository
             }
 
             return $this->vaulter->write(function () use ($db, $contextScope, $upload, $key, $session, $context, $vaulterPrepared, $facts, $target, $parent, $expected): array {
+                if ($session->getTable() !== 'v_upload_sessions' || $session->getConnection() !== $db) {
+                    throw new LogicException('Vault upload session connection or table differs from the Files transaction.');
+                }
                 if ($session->status !== UploadStatus::Assembled) {
-                    $session->forceFill(['status' => UploadStatus::Assembled])->save();
+                    if (!$session->status->canTransitionTo(UploadStatus::Assembled)) {
+                        throw new UploadRefusal('upload_session_incomplete', 422);
+                    }
+                    $this->stateGuard->runGuarded('vaulter.upload.assemble', ['files.v_upload_sessions'],
+                        fn () => $this->sessions->transition($session, UploadStatus::Assembled), $db);
                 }
                 $input = new IngestFileInput(
                     storage: $context->drive, stream: null, originalName: $facts->name, mimeType: $session->mime_type,
                     into: $parent, name: $session->target_name, targetNode: $target, expectedSequence: $expected,
                     prepared: $vaulterPrepared, declaredMimeType: $session->mime_type,
                 );
-                $result = $this->ingest->receipt($context, $input);
+                $result = $this->stateGuard->runGuarded('vaulter.scan.reuse', ['files.v_scan_obligations'],
+                    fn () => $this->ingest->receipt($context, $input), $db);
                 $this->scans->record($result->revision, $facts->sha256, $facts->size);
                 $fingerprint = hash('sha256', json_encode([$upload, $facts->name, $facts->size, $facts->sha256], JSON_THROW_ON_ERROR));
-                $this->sessions->markCommitted($session, $result->revision->blob_id, $result->node->id, $result->revision->id, $fingerprint);
+                if (!$session->status->canTransitionTo(UploadStatus::Committed)) {
+                    throw new UploadRefusal('upload_receipt_conflict', 409);
+                }
+                $this->stateGuard->runGuarded('vaulter.upload.commit', ['files.v_upload_sessions'],
+                    fn () => $this->sessions->markCommitted($session, $result->revision->blob_id, $result->node->id, $result->revision->id, $fingerprint), $db);
                 $receipt = ['node_id' => (string) $result->node->id, 'revision_id' => (string) $result->revision->id];
                 $this->idempotencyRegistry->store($db, $contextScope, $upload, $key, $receipt);
 
                 return $receipt;
             });
         });
+    }
+
+    private function withUpload(ScopeContext $scope, string $upload, Closure $work): mixed
+    {
+        $entered = false;
+        try {
+            return $this->projects->upload($scope, $upload, static function (Connection $db) use ($work, &$entered) {
+                $entered = true;
+
+                return $work($db);
+            });
+        } catch (QueryException $failure) {
+            if ($entered || ($failure->errorInfo[0] ?? null) !== '55P03') {
+                throw $failure;
+            }
+            throw DocumentVaultProblems::fromCode('upload_completion_in_progress', 409, retryable: true);
+        } catch (UploadRefusal $failure) {
+            throw DocumentVaultProblems::fromUploadRefusal($failure);
+        }
     }
 
     /** @param array{node_id:string, revision_id:string} $receipt */

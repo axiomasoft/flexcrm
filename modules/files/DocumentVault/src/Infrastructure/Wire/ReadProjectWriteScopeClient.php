@@ -17,7 +17,9 @@ use FlexChassis\Wire\Client\WireTransportInterface;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
+use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgSubjectDirectory;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\ProjectDriveProfile;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaultTransaction;
@@ -36,6 +38,8 @@ final class ReadProjectWriteScopeClient
     private const string PATH = '/internal/v1/projects/read-write-scope';
     private const string ACTION = 'project.drive.write';
     private ?Closure $activeGrant = null;
+    private bool $activeWrite = false;
+    private bool $activeCreatePreview = false;
 
     public function __construct(
         private readonly Application $app,
@@ -51,30 +55,63 @@ final class ReadProjectWriteScopeClient
         return $this->publish($scope, null, $upload, null, $publish);
     }
 
+    public function startUpload(ScopeContext $scope, string $drive, ?string $node, Closure $publish): mixed
+    {
+        return $this->publish($scope, $drive, null, $node, $publish);
+    }
+
     public function room(ScopeContext $scope, string $drive, string $node, Closure $publish): mixed
     {
         return $this->publish($scope, $drive, null, $node, $publish);
     }
 
+    public function read(ScopeContext $scope, string $drive, Closure $read, bool $previewCreate = false): mixed
+    {
+        return $this->publish($scope, $drive, null, null, $read, write: false, previewCreate: $previewCreate);
+    }
+
+    public function admitsWrite(Authorizable $actor, AccessScope $access): bool
+    {
+        return $this->activeWrite && $this->admits($actor, $access);
+    }
+
+    public function admitsCreatePreview(Authorizable $actor, AccessScope $access): bool
+    {
+        return $this->activeCreatePreview && $actor instanceof FilesDrivePrincipal
+            && $actor->mayAdvertiseCreate() && $this->admits($actor, $access);
+    }
+
     public function admits(Authorizable $actor, AccessScope $access): bool
     {
-        return $this->activeGrant !== null && ($this->activeGrant)($actor, $access);
+        return $this->currentActor($actor, $access);
     }
 
     public function admittedActor(Authorizable $actor): ?string
     {
-        if ($this->activeGrant === null || !($this->activeGrant)($actor, null)) {
+        if (!$this->currentActor($actor, null)) {
             return null;
         }
 
         return (string) $actor->getAuthIdentifier();
     }
 
-    private function publish(ScopeContext $scope, ?string $drive, ?string $upload, ?string $node, Closure $publish): mixed
+    private function currentActor(Authorizable $actor, ?AccessScope $access): bool
+    {
+        if ($this->activeGrant === null || !($this->activeGrant)($actor, $access)) {
+            return false;
+        }
+        if ($actor instanceof FilesDrivePrincipal) {
+            $actor->assertCurrent($this->database->connection('pgsql'));
+        }
+
+        return true;
+    }
+
+    private function publish(ScopeContext $scope, ?string $drive, ?string $upload, ?string $node, Closure $publish, bool $write = true, bool $previewCreate = false): mixed
     {
         $db = $this->database->connection('pgsql');
         $budget = WireDeadlineBudget::start(min(3000, $scope->statementTimeoutMs ?? 3000));
-        $read = static function (Connection $db, bool $lock) use ($scope, $drive, $upload): object {
+        $read = static function (Connection $db, bool $lock) use ($scope, $drive, $upload, $write): object {
             $id = $drive;
             if ($upload !== null) {
                 $uploads = $db->table('files.v_upload_sessions')->where('tenant_id', $scope->scopeId)->where('upload_id', $upload);
@@ -82,22 +119,32 @@ final class ReadProjectWriteScopeClient
             }
             $drives = $db->table('files.v_drives')->where('tenant_id', $scope->scopeId)->where('id', $id);
 
-            return ($lock ? $drives->lock('for update nowait') : $drives)
+            return ($lock ? $drives->lock($write ? 'for update nowait' : 'for share nowait') : $drives)
                 ->first(['id', 'owner_id', 'owner_type', 'profile', 'status', 'acl_sync_epoch', 'version', 'root_node_id'])
                 ?? throw new AccessDeniedHttpException();
         };
         $before = $this->transaction->run($db, $scope, static fn (Connection $db) => $read($db, false));
         $project = $before->owner_type === ProjectDriveProfile::OWNER;
+        $canCreatePreview = false;
         if ($project) {
             if ($before->profile !== ProjectDriveProfile::PROFILE || $before->status !== 'active' || !$before->root_node_id
                 || $scope->scopeMode !== ScopeMode::Scoped || $scope->visibleScopeIds !== [$scope->scopeId]
                 || !$scope->verifyBinding || $scope->binding === null || $scope->activeRoleSlug === null) {
                 throw new AccessDeniedHttpException();
             }
-            $this->requireDecision($scope, $before, $budget);
+            $decision = $this->requireDecision($scope, $before, $budget, $write);
+            if (!$write && $previewCreate) {
+                try {
+                    $writeDecision = $this->requireDecision($scope, $before, $budget, true);
+                    $canCreatePreview = $writeDecision->aclEpoch === $decision->aclEpoch
+                        && $writeDecision->projectVersion === $decision->projectVersion;
+                } catch (AccessDeniedHttpException) {
+                    // A read decision is not a write decision.
+                }
+            }
         }
 
-        return $this->transaction->run($db, $scope, function (Connection $db) use ($read, $before, $project, $scope, $budget, $publish, $node): mixed {
+        return $this->transaction->run($db, $scope, function (Connection $db) use ($read, $before, $project, $scope, $budget, $publish, $node, $write, $canCreatePreview): mixed {
             $current = $read($db, true);
             if ($before != $current) {
                 throw new AccessDeniedHttpException();
@@ -115,13 +162,18 @@ final class ReadProjectWriteScopeClient
                 ->where('a.tenant_id', $scope->scopeId)->where('a.drive_id', $current->id)
                 ->where('a.descendant_id', $node ?? $current->root_node_id)->where('a.crosses_boundary', false)
                 ->where('g.subject_type', 'org_user')->where('g.subject_id', $scope->actorId)->where('g.scope', 'subtree')
-                ->whereIn('g.role_key', ['writer', 'organizer', 'owner'])->lock('for share of g, n nowait')->first();
+                ->whereIn('g.role_key', $write ? ['writer', 'organizer', 'owner'] : ['reader', 'writer', 'organizer', 'owner'])->lock('for share of g, n nowait')->first();
             if (!$grant || $budget->remainingMs() < 1 || $this->activeGrant !== null) {
                 throw new AccessDeniedHttpException();
             }
+            $this->activeWrite = $write;
+            $this->activeCreatePreview = $canCreatePreview;
             $this->activeGrant = fn (Authorizable $actor, ?AccessScope $access): bool =>
                 $actor instanceof Authenticatable && $actor->getAuthIdentifier() === $scope->actorId
-                && $this->guard->activeContextOrNull($db)?->scopeId === $scope->scopeId && $budget->remainingMs() > 0
+                && $this->guard->activeContextOrNull($db)?->matchesTransactionIdentity(OfficeFilesTransactionContext::forCompany($scope))
+                && $budget->remainingMs() > 0
+                && (!$actor instanceof FilesDrivePrincipal || $actor->can($actor->capability)
+                    && ($write ? $actor->capability === FilesDrivePrincipal::WRITE : $actor->capability !== FilesDrivePrincipal::WRITE))
                 && ($access === null || ($access->tenantId === $scope->scopeId && $access->driveId === $current->id
                     && $access->profile === $current->profile && $access->driveOwner->type === $current->owner_type
                     && $access->driveOwner->id === $current->owner_id));
@@ -134,17 +186,19 @@ final class ReadProjectWriteScopeClient
                 return $result;
             } finally {
                 $this->activeGrant = null;
+                $this->activeWrite = false;
+                $this->activeCreatePreview = false;
             }
         });
     }
 
-    private function requireDecision(ScopeContext $scope, object $drive, WireDeadlineBudget $budget): void
+    private function requireDecision(ScopeContext $scope, object $drive, WireDeadlineBudget $budget, bool $write): object
     {
         try {
             $protocol = FilesWireReceiver::protocol($this->app);
             $client = new WireClient($protocol, $this->transport ?? $this->transport(), fn () => $this->database->getConnections());
             $body = [
-                'projectId' => $drive->owner_id, 'resourceId' => $drive->id, 'action' => self::ACTION,
+                'projectId' => $drive->owner_id, 'resourceId' => $drive->id, 'action' => $write ? self::ACTION : 'project.drive.read',
             ];
             // acl_sync_epoch is a lower bound. Before the first fence it is zero, never a Projects epoch.
             $receipt = $client->call(
@@ -153,11 +207,13 @@ final class ReadProjectWriteScopeClient
             );
             $decision = $receipt->result->data;
             if ($receipt->result->outcome !== WireOutcome::Applied || $receipt->result->status !== 200 || $receipt->replayed
-                || $decision === null || count((array) $decision) !== 3 || ($decision->writable ?? null) !== true
+                || $decision === null || count((array) $decision) !== 3 || ($write ? ($decision->writable ?? null) : ($decision->readable ?? null)) !== true
                 || !is_int($decision->aclEpoch ?? null) || $decision->aclEpoch < max(1, $drive->acl_sync_epoch)
                 || !is_int($decision->projectVersion ?? null) || $decision->projectVersion < 1 || !$budget->remainingMs()) {
                 throw new AccessDeniedHttpException();
             }
+
+            return $decision;
         } catch (Throwable) {
             throw new AccessDeniedHttpException();
         }

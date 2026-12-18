@@ -13,6 +13,9 @@ use FlexChassis\Runtime\Wire\MountedWireKeys;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Signing\WireSigner;
+use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
+use FlexCrm\Modules\Access\Infrastructure\Cache\RedisEntitlementSeatCache;
+use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner as SeatSigner;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
@@ -29,6 +32,9 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
 {
     private string $keys;
     private string $token;
+    private bool $uploadAuthoritiesPublished = false;
+    private mixed $quotaProcess = null;
+    private array $quotaPipes = [];
 
     protected function setUp(): void
     {
@@ -147,6 +153,114 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         self::assertSame(200, $this->sendChallenge($this->challenge())->getStatusCode());
     }
 
+    private function refreshFixtureRole(): void
+    {
+        $revision = $this->admin->table('access.roles')->where('id', self::ROLE)->value('role_revision');
+        $this->admin->table('access.active_role_sessions')->where('active_role_id', self::ROLE)
+            ->where('principal_id', $this->member)->where('company_id', self::COMPANY)->whereNull('invalidated_at')
+            ->update(['bound_role_revision' => $revision, 'session_epoch' => $this->admin->raw('session_epoch + 1')]);
+    }
+
+    public function testNewSurfaceRequiresExactProofAndCompleteFieldAuthority(): void
+    {
+        $path = '/api/v1/files/drive-page';
+        $query = hash('sha256', 'driveId='.UuidV7::generate());
+        $fields = ['path' => $path, 'query_sha256' => $query,
+            'request_sha256' => hash('sha256', "GET\n".$path."\n".$query)];
+        self::assertSame(403, $this->sendChallenge($this->challenge($fields))->getStatusCode());
+        $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)
+            ->where('permission_key', 'files.objects.read')->update([
+                'field_policy_json' => json_encode(['default_mode' => 'read_only'], JSON_THROW_ON_ERROR),
+            ]);
+        // Refresh only the synthetic role after directly changing its fixture grant.
+        $this->refreshFixtureRole();
+        $response = $this->sendChallenge($this->challenge($fields));
+        self::assertSame(200, $response->getStatusCode());
+        $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('office_files.company_drive.read', $proof['capability']);
+        self::assertSame(max($proof['versions']['org_scope_epoch'], $proof['versions']['hierarchy_epoch']), $proof['versions']['org_epoch']);
+        self::assertIsString($proof['versions']['role_slug']);
+        self::assertSame(403, $this->sendChallenge($this->challenge(['path' => '/api/vaulter/v1/nodes/'.UuidV7::generate()] + $fields))->getStatusCode());
+        $path = '/api/v1/files/uploads/tus';
+        $query = hash('sha256', '');
+        $content = hash('sha256', '{}');
+        $headers = hash('sha256', 'test-headers');
+        self::assertSame(403, $this->sendChallenge($this->challenge([
+            'method' => 'POST', 'path' => $path, 'query_sha256' => $query, 'content_sha256' => $content,
+            'headers_sha256' => $headers,
+            'request_sha256' => hash('sha256', "POST\n".$path."\n".$query."\n".$content."\n".$headers),
+        ]))->getStatusCode());
+    }
+
+    public function testOwnerPresetFieldsAndCreatePreviewStayBoundToExactRead(): void
+    {
+        $catalog = json_decode(file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+        $owner = $catalog['presets']['system.account_owner']['grants'];
+        $readPolicy = $owner['files.objects.read']['field_policy'];
+        $writePolicy = $owner['files.objects.write']['field_policy'];
+        $read = $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)->where('permission_key', 'files.objects.read');
+        $encode = static fn (array $policy): string => json_encode($policy, JSON_THROW_ON_ERROR);
+        $read->update(['field_policy_json' => $encode($readPolicy), 'fls_overrides' => $encode($readPolicy)]);
+        $this->refreshFixtureRole();
+        $node = UuidV7::generate();
+        $challenge = function (string $path, string $method = 'GET'): string {
+            $query = hash('sha256', '');
+            $fields = ['method' => $method, 'path' => $path, 'query_sha256' => $query];
+            if ($method !== 'GET') {
+                $fields += ['content_sha256' => hash('sha256', '{}'), 'headers_sha256' => hash('sha256', 'headers')];
+            }
+            $fields['request_sha256'] = hash('sha256', $method."\n".$path."\n".$query
+                .($method === 'GET' ? '' : "\n".$fields['content_sha256']."\n".$fields['headers_sha256']));
+
+            return $this->challenge($fields);
+        };
+        $proof = function (string $path) use ($challenge): array {
+            $response = $this->sendChallenge($challenge($path));
+            self::assertSame(200, $response->getStatusCode());
+            (new WireSignatureVerifier(new MountedWireKeys(new FileSecrets($this->keys))))->verify(
+                'crm', $response->headers->get('FlexCrm-Admission-Sig'), "flexcrm:files-drive:proof:v1\n".$response->getContent(),
+            );
+
+            return json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        };
+        $path = '/api/vaulter/v1/nodes/'.$node;
+        self::assertFalse($proof($path)['can_create']);
+        $this->admin->table('access.role_permissions')->insert([
+            'account_id' => self::ACCOUNT, 'role_id' => self::ROLE, 'module_key' => 'files', 'entity_key' => 'objects',
+            'action' => 'write', 'permission_key' => 'files.objects.write', 'data_scope' => 'company', 'effect' => 'allow',
+            'field_policy_json' => $encode($writePolicy), 'fls_overrides' => $encode($writePolicy),
+        ]);
+        $write = $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)->where('permission_key', 'files.objects.write');
+        $this->refreshFixtureRole();
+        $current = $proof($path);
+        self::assertSame('office_files.company_drive.read', $current['capability']);
+        self::assertTrue($current['can_create']);
+        foreach (['/api/v1/drives', '/api/v1/files/recent', '/api/vaulter/v1/files/'.$node.'/download'] as $other) {
+            self::assertArrayNotHasKey('can_create', $proof($other));
+        }
+        $mutation = $this->sendChallenge($challenge($path, 'PATCH'));
+        self::assertSame(200, $mutation->getStatusCode());
+        $mutationProof = json_decode($mutation->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('office_files.company_drive.write', $mutationProof['capability']);
+        self::assertArrayNotHasKey('can_create', $mutationProof);
+        $write->update(['fls_overrides' => $encode($readPolicy)]);
+        $this->refreshFixtureRole();
+        self::assertFalse($proof($path)['can_create']);
+        self::assertSame(403, $this->sendChallenge($challenge($path, 'PATCH'))->getStatusCode());
+        $partial = $readPolicy;
+        array_pop($partial['patterns']);
+        $read->update(['fls_overrides' => $encode($partial)]);
+        $this->refreshFixtureRole();
+        self::assertSame(403, $this->sendChallenge($challenge($path))->getStatusCode());
+        self::assertArrayNotHasKey('can_create', $proof('/api/v1/drives'));
+        $read->update(['fls_overrides' => $encode($readPolicy + ['explicit_deny' => ['properties.private']])]);
+        $this->refreshFixtureRole();
+        self::assertSame(403, $this->sendChallenge($challenge($path))->getStatusCode());
+        $read->update(['field_policy_json' => '{}', 'fls_overrides' => '{}']);
+        $this->refreshFixtureRole();
+        self::assertSame(403, $this->sendChallenge($challenge('/api/v1/drives'))->getStatusCode());
+    }
+
     public function testOwnerRequiresFreshSignedChallengeAndLiveCompanyGrant(): void
     {
         self::assertTrue($this->app->make(Kernel::class)->hasMiddleware(ContextRequestBoundaryMiddleware::class));
@@ -160,6 +274,7 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         self::assertSame(hash('sha256', $challenge), $proof['challenge_sha256']);
         self::assertSame($this->member, $proof['actor_id']);
         self::assertSame('office_files.company_drive.read', $proof['capability']);
+        self::assertCount(8, $proof['versions']);
         self::assertFalse(str_contains($body, $this->token));
         $session = $this->admin->table('access.active_role_sessions')->where('id', $proof['versions']['session_id'])->first();
         self::assertNotNull($session);
@@ -203,12 +318,129 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         try {
             $owner->serveRequests();
         } finally {
+            if ($owner->uploadAuthoritiesPublished) {
+                $tenant = $owner->app['redis']->connection($owner->app['config']->get('cache.stores.tenant.connection'));
+                $tenant->del(RedisEntitlementSeatCache::snapshotKey(self::ACCOUNT), RedisEntitlementSeatCache::seatsHashKey(self::ACCOUNT, 1));
+                $owner->stopQuotaOwner();
+            }
             $owner->tearDown();
+        }
+    }
+
+    /** Publish only fixture-scoped signed authorities using the real signers and cache. */
+    private function publishUploadAuthorities(string $publicRing): void
+    {
+        require_once dirname(__DIR__, 5).'/modules/central/Entitlements/src/Application/Services/Ed25519SnapshotSigner.php';
+        $pair = sodium_crypto_sign_keypair();
+        $secret = sodium_crypto_sign_secretkey($pair);
+        $public = sodium_crypto_sign_publickey($pair);
+        $kid = 'files-upload-fixture';
+        self::assertFileDoesNotExist($publicRing.'/keys.json');
+        $this->uploadAuthoritiesPublished = true;
+        $now = new DateTimeImmutable();
+        try {
+            $this->app['config']->set('entitlements.ed25519_public_keys', [$kid => $public]);
+            $this->app->forgetInstance(SignedTariffGate::class);
+            $signer = new SeatSigner();
+            $snapshot = $signer->signSnapshot(
+                accountId: self::ACCOUNT, incarnation: 1, snapshotRevision: 1, policyEpoch: 1,
+                billingState: 'active', basePlan: ['slot_key' => 'plan:base', 'plan_code' => 'business',
+                    'purchased_seats' => 1, 'grace_excess_seats' => 0, 'pool_epoch' => 1, 'grace_ends_at' => null],
+                slots: [], features: [], limits: [], keyId: $kid, secretKey: $secret, issuedAt: $now,
+            );
+            $assignment = UuidV7::generate();
+            $cache = $this->app->make(RedisEntitlementSeatCache::class);
+            $cache->putSignedSnapshot(self::ACCOUNT, $snapshot['jcs_json']);
+            $cache->warmSeatEpoch(self::ACCOUNT, 1, [[
+                'id' => UuidV7::generate(), 'account_id' => self::ACCOUNT, 'cp_allocation_id' => $assignment,
+                'slot_key' => 'plan:base', 'user_id' => $this->member, 'seat_ordinal' => 1, 'status' => 'active',
+                'is_pinned' => false, 'custody_proof' => $signer->signCustodyProof(self::ACCOUNT, 'plan:base',
+                    $this->member, $assignment, 1, $secret), 'signing_kid' => $kid, 'pool_epoch' => 1,
+                'assigned_by' => null, 'assigned_at' => $now->format(DATE_ATOM), 'revoked_at' => null,
+                'updated_at' => $now->format(DATE_ATOM),
+            ]]);
+        } finally {
+            sodium_memzero($secret);
+            sodium_memzero($pair);
+        }
+        $this->startQuotaOwner();
+    }
+
+    /** Central publishes through its own real Redis connection and never shares signing keys. */
+    private function startQuotaOwner(): void
+    {
+        $root = dirname(__DIR__, 5);
+        $this->quotaProcess = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-r', <<<'PHP'
+            require 'apps/central/vendor/autoload.php';
+            $app = require 'apps/central/bootstrap/app.php';
+            $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();
+            $account = $argv[1];
+            $ring = getenv('FLEXCRM_TEST_FILES_TARIFF_KEY_DIR').'/keys.json';
+            if (is_file($ring)) {
+                throw new \RuntimeException('Fixture tariff ring must be fresh.');
+            }
+            $pair = sodium_crypto_sign_keypair();
+            $secret = sodium_crypto_sign_secretkey($pair);
+            $kid = 'files-quota-fixture';
+            $jcs = new \FlexChassis\Wire\Jcs\JcsCanonicalizer();
+            $redis = $app['redis']->connection('central');
+            try {
+                $quota = (new \FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner($jcs))->sign(
+                    $account, 1, new \DateTimeImmutable(),
+                    new \FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy('active', 'none', 'holding', null,
+                        ['base:plan' => ['state' => 'active', 'plan_version' => 'enterprise@1']],
+                        ['files.vault.enabled' => true], ['storage.gb.max' => '1']), $kid, $secret,
+                );
+                file_put_contents($ring, json_encode(['keys' => [$kid => ['status' => 'active',
+                    'public_key' => base64_encode(sodium_crypto_sign_publickey($pair))]]], JSON_THROW_ON_ERROR));
+                $redis->setex('ent:snap:v1:'.$account, 300, $quota->envelope($jcs));
+                $redis->setex('ent:epoch:v1:'.$account, 300, '1');
+                sodium_memzero($secret);
+                sodium_memzero($pair);
+                fwrite(STDOUT, "ready\n");
+                fgets(STDIN);
+            } finally {
+                if (is_string($secret)) {
+                    sodium_memzero($secret);
+                }
+                if (is_string($pair)) {
+                    sodium_memzero($pair);
+                }
+                $redis->del('ent:snap:v1:'.$account, 'ent:epoch:v1:'.$account);
+                if (is_file($ring)) {
+                    unlink($ring);
+                }
+            }
+            PHP, self::ACCOUNT], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $pipes, $root, array_replace(getenv(), [
+                'DB_USERNAME' => 'cp_runtime', 'DB_PASSWORD' => getenv('FLEXCRM_DB_PASSWORD_CP_RUNTIME'),
+                'DB_HOST' => getenv('FLEXCRM_DB_CONTROL_HOST'), 'DB_PORT' => getenv('FLEXCRM_DB_CONTROL_PORT'),
+                'DB_DATABASE' => getenv('FLEXCRM_DB_CONTROL_DATABASE'), 'TEST_SERVICE_PATH' => $root.'/apps/central',
+                'TEST_FRAMEWORK_AUTOLOAD' => $root.'/apps/central/vendor/autoload.php',
+                'APP_PACKAGES_CACHE' => getenv('APP_PACKAGES_CACHE').'.quota',
+                'APP_SERVICES_CACHE' => getenv('APP_SERVICES_CACHE').'.quota',
+            ]));
+        $this->quotaPipes = $pipes;
+        self::assertIsResource($this->quotaProcess);
+        self::assertSame("ready\n", fgets($pipes[1]));
+    }
+
+    private function stopQuotaOwner(): void
+    {
+        if (is_resource($this->quotaProcess)) {
+            fclose($this->quotaPipes[0]);
+            fclose($this->quotaPipes[1]);
+            self::assertSame(0, proc_close($this->quotaProcess));
         }
     }
 
     private function serveRequests(): void
     {
+        $publicRing = getenv('FLEXCRM_TEST_FILES_TARIFF_KEY_DIR');
+        if (getenv('FLEXCRM_TEST_FILES_UPLOAD_AUTHORITIES') === '1') {
+            self::assertIsString($publicRing);
+            self::assertTrue(is_dir($publicRing) && is_writable($publicRing));
+            $this->publishUploadAuthorities($publicRing);
+        }
         $private = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         $csr = openssl_csr_new(['commonName' => 'localhost'], $private);
         $certificate = openssl_csr_sign($csr, null, $private, 1, ['digest_alg' => 'sha256']);
@@ -254,6 +486,13 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
                     $response = $original;
                 } elseif ($mode === 'tamper') {
                     $response->setContent(str_replace('company_drive.read', 'company_drive.write', $response->getContent()));
+                } elseif ($mode === 'preview-wrong-route' || $mode === 'preview-invalid-type') {
+                    $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+                    $proof['can_create'] = $mode === 'preview-wrong-route' ? true : 'true';
+                    $payload = (new JcsCanonicalizer())->canonicalizeValue($proof);
+                    $response->setContent($payload);
+                    $response->headers->set('FlexCrm-Admission-Sig', (new WireSigner(new MountedWireKeys(new FileSecrets($this->keys))))
+                        ->sign('crm', "flexcrm:files-drive:proof:v1\n".$payload));
                 } elseif ($mode === 'lock') {
                     $this->admin->beginTransaction();
                     self::assertNotNull($this->admin->table('access.user_role_assignments')

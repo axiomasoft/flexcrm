@@ -98,6 +98,7 @@ final readonly class NodeBatchWireController
         $scope = $request->attributes->get(ScopeContext::class);
         $signed = $call->context;
         if (!$scope instanceof ScopeContext || $scope->scopeMode->isSystem()
+            || $scope->scopeId === null || $scope->visibleScopeIds !== [$scope->scopeId]
             || $scope->accountId !== $signed->accountId || $scope->incarnation !== $signed->incarnation
             || $scope->scopeId !== $signed->scopeId || $scope->scopeMode !== $signed->scopeMode
             || $scope->activeRoleId !== $signed->activeRoleId || $scope->actorId !== $signed->actorId) {

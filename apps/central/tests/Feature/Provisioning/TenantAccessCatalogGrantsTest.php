@@ -164,6 +164,38 @@ final class TenantAccessCatalogGrantsTest extends TestCase
             }
         }
         self::assertEqualsCanonicalizing(array_keys($expectedOwners), $found);
+
+        $found = [];
+        foreach ($db->query(<<<'SQL'
+            SELECT r.code, p.permission_key, p.data_scope, p.field_policy_json, p.fls_overrides, p.effect
+              FROM access.acc_roles r JOIN access.acc_role_permissions p ON p.role_id=r.id
+             WHERE p.permission_key IN ('files.objects.read','files.objects.write')
+            SQL)->fetchAll(PDO::FETCH_OBJ) as $row) {
+            if ($row->code !== 'company_owner') {
+                self::assertSame('{}', $row->field_policy_json);
+                self::assertSame('{}', $row->fls_overrides);
+                continue;
+            }
+            $key = $row->permission_key;
+            $found[] = $key;
+            $policy = $catalog['presets']['system.account_owner']['grants'][$key]['field_policy'];
+            self::assertSame('DocumentVault', $catalog['permissions'][$key]['owner_module']);
+            self::assertSame('company', $row->data_scope);
+            self::assertSame('allow', $row->effect);
+            self::assertSame('hidden', $policy['default_mode']);
+            self::assertEquals($policy, json_decode($row->field_policy_json, true, flags: JSON_THROW_ON_ERROR));
+            self::assertSame($row->field_policy_json, $row->fls_overrides);
+            self::assertEqualsCanonicalizing($catalog['permissions'][$key]['fls_fields'], array_keys($policy['fields']));
+            $writable = array_keys(array_filter($policy['fields'], static fn (array $rule): bool => $rule['mode'] === 'read_write'));
+            self::assertEqualsCanonicalizing($key === 'files.objects.write' ? ['name', 'parent_id'] : [], $writable);
+            self::assertEqualsCanonicalizing(['read_only'], array_values(array_unique(array_column($policy['patterns'], 'mode'))));
+            self::assertEqualsCanonicalizing(['properties.*', 'presentation.viewer.props.*', 'presentation.capabilities.*', 'abilities.*'], array_column($policy['patterns'], 'glob'));
+            foreach (['id', 'profile', 'status', 'file.sha256', 'document.revision_id', 'properties', 'abilities'] as $field) {
+                self::assertSame('read_only', $policy['fields'][$field]['mode']);
+            }
+            self::assertArrayNotHasKey('content', $policy['fields']);
+        }
+        self::assertEqualsCanonicalizing(['files.objects.read', 'files.objects.write'], $found);
     }
 
     private static function env(string $name): string

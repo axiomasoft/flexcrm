@@ -59,7 +59,7 @@ final readonly class RedisSignedEntitlementGate implements TariffGatePort
 
     public function hasFeature(string $accountId, string $featureKey, bool $write = false, int $minimumEpoch = 1): bool
     {
-        $snapshot = $this->load($accountId, $featureKey);
+        $snapshot = $this->load($accountId, $featureKey, $minimumEpoch);
 
         return !isset($this->state->disabled[$featureKey]) && ($snapshot->features->{$featureKey} ?? null) === true;
     }
@@ -70,7 +70,7 @@ final readonly class RedisSignedEntitlementGate implements TariffGatePort
         bool $write = false,
         int $minimumEpoch = 1,
     ): EntitlementDecision {
-        $snapshot = $this->load($accountId, $featureKey);
+        $snapshot = $this->load($accountId, $featureKey, $minimumEpoch);
         if (isset($this->state->disabled[$featureKey]) || ($snapshot->features->{$featureKey} ?? null) !== true) {
             throw new RuntimeException('Tariff feature is disabled.');
         }
@@ -85,7 +85,7 @@ final readonly class RedisSignedEntitlementGate implements TariffGatePort
         int $minimumEpoch = 1,
         bool $localEntityCap = false,
     ): ?string {
-        $snapshot = $this->load($accountId, $quotaKey);
+        $snapshot = $this->load($accountId, $quotaKey, $minimumEpoch);
         if (isset($this->state->disabled[$quotaKey])) {
             return '0';
         }
@@ -100,7 +100,7 @@ final readonly class RedisSignedEntitlementGate implements TariffGatePort
         return $value;
     }
 
-    private function load(string $account, string $key): stdClass
+    private function load(string $account, string $key, int $minimumEpoch): stdClass
     {
         if (!self::isUuid($account) || !$this->isAllowedKey($key)) {
             throw new RuntimeException('Invalid entitlement lookup.');
@@ -111,6 +111,7 @@ final readonly class RedisSignedEntitlementGate implements TariffGatePort
             !$uncached
             && $this->state->snapshot instanceof stdClass
             && ($this->state->snapshot->account_id ?? null) === $account
+            && $this->state->snapshot->policy_epoch >= $minimumEpoch
             && $this->state->expires > time()
             && ($this->allowedFeatures !== [] || isset($this->state->fetchedKeys[$key]))
         ) {
@@ -152,6 +153,9 @@ final readonly class RedisSignedEntitlementGate implements TariffGatePort
 
         $this->verify($snapshot);
         $expires = $this->expiresAt($snapshot);
+        if ($snapshot->policy_epoch < $minimumEpoch) {
+            throw new RuntimeException('Entitlement snapshot is below the required policy epoch.');
+        }
         $disabled = [];
         $fetchedKeys = [];
         foreach (array_slice($values, 2) as $index => $kill) {

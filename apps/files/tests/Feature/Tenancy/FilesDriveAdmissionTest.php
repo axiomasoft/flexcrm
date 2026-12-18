@@ -99,6 +99,11 @@ final class FilesDriveAdmissionTest extends TestCase
                 } catch (AccessDeniedHttpException) {
                     self::assertSame(0, $db->transactionLevel());
                 }
+                self::assertFalse($principal->mayAdvertiseCreate());
+                self::assertFalse($principal->can(FilesDrivePrincipal::WRITE));
+                self::assertFalse($principal->can(FilesDrivePrincipal::PERSONAL));
+                self::assertCount(8, $principal->versions);
+                self::assertNull($scope->activeRoleSlug);
                 $observed[] = $principal;
                 $app->make(OfficeFilesTransactionContext::class)->run($db, $scope, static function (Connection $tx) use ($principal, $db): void {
                     self::assertSame($db->getRawPdo(), $tx->getRawPdo());
@@ -132,7 +137,7 @@ final class FilesDriveAdmissionTest extends TestCase
             self::assertCount(1, $observed);
             self::assertFalse($observed[0]->can(FilesDrivePrincipal::READ));
 
-            foreach (['replay', 'tamper', 'wrong-company', 'wrong-role'] as $mode) {
+            foreach (['replay', 'tamper', 'wrong-company', 'wrong-role', 'preview-wrong-route'] as $mode) {
                 $request = $make();
                 if ($mode === 'wrong-company') {
                     $request->headers->set('FlexCrm-Company-Id', UuidV7::generate());

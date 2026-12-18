@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "4fc403b0d53c981127a6b42dde09b6dd94ed09a489aa0cdd154771b4247114a5",
-    "epoch_tag": "4fc403b0d53c9811",
+    "catalog_sha256": "c3920f41d42dc684f3a676943fe119574e340bb6ad030b0745476366a1d654af",
+    "epoch_tag": "c3920f41d42dc684",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1166,6 +1166,144 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Vote in feed polls"
+        },
+        "files.objects.read": {
+            "description": "Read authorized drives and nodes, and maintain personal recent and starred records.",
+            "domain": "files",
+            "fls_fields": [
+                "id",
+                "name",
+                "profile",
+                "status",
+                "drive_id",
+                "parent_id",
+                "kind",
+                "mime",
+                "extension",
+                "size_bytes",
+                "sequence",
+                "etag",
+                "inherits_access",
+                "properties",
+                "created_at",
+                "created_by",
+                "updated_at",
+                "updated_by",
+                "content_modified_at",
+                "content_modified_by",
+                "trashed_at",
+                "trashed_by",
+                "trash_root",
+                "presentation",
+                "presentation.handler",
+                "presentation.document_type",
+                "presentation.type_available",
+                "presentation.viewer",
+                "presentation.viewer.key",
+                "presentation.viewer.props",
+                "presentation.capabilities",
+                "abilities",
+                "viewer",
+                "viewer.starred",
+                "openedAt",
+                "scan_status",
+                "file",
+                "file.revision_id",
+                "file.revision_number",
+                "file.size_bytes",
+                "file.sha256",
+                "file.mime",
+                "file.scan_status",
+                "document",
+                "document.type",
+                "document.schema_version",
+                "document.state_version",
+                "document.collab_epoch",
+                "document.revision_id",
+                "sync_key"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "files.objects.read",
+            "legacy_aliases": [],
+            "owner_module": "DocumentVault",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Read visible drive objects"
+        },
+        "files.objects.write": {
+            "description": "Create or rename authorized drive objects with current node permissions.",
+            "domain": "files",
+            "fls_fields": [
+                "id",
+                "name",
+                "profile",
+                "status",
+                "drive_id",
+                "parent_id",
+                "kind",
+                "mime",
+                "extension",
+                "size_bytes",
+                "sequence",
+                "etag",
+                "inherits_access",
+                "properties",
+                "created_at",
+                "created_by",
+                "updated_at",
+                "updated_by",
+                "content_modified_at",
+                "content_modified_by",
+                "trashed_at",
+                "trashed_by",
+                "trash_root",
+                "presentation",
+                "presentation.handler",
+                "presentation.document_type",
+                "presentation.type_available",
+                "presentation.viewer",
+                "presentation.viewer.key",
+                "presentation.viewer.props",
+                "presentation.capabilities",
+                "abilities",
+                "viewer",
+                "viewer.starred",
+                "openedAt",
+                "scan_status",
+                "file",
+                "file.revision_id",
+                "file.revision_number",
+                "file.size_bytes",
+                "file.sha256",
+                "file.mime",
+                "file.scan_status",
+                "document",
+                "document.type",
+                "document.schema_version",
+                "document.state_version",
+                "document.collab_epoch",
+                "document.revision_id",
+                "sync_key"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "files.objects.write",
+            "legacy_aliases": [],
+            "owner_module": "DocumentVault",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Modify visible drive objects"
         },
         "hospitality.availability.read": {
             "description": "Allows checking room availability and viewing the PMS chessboard.",
@@ -3946,6 +4084,358 @@
                     "data_scope": "holding_all",
                     "field_policy": []
                 },
+                "files.objects.read": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "abilities": {
+                                "mode": "read_only"
+                            },
+                            "content_modified_at": {
+                                "mode": "read_only"
+                            },
+                            "content_modified_by": {
+                                "mode": "read_only"
+                            },
+                            "created_at": {
+                                "mode": "read_only"
+                            },
+                            "created_by": {
+                                "mode": "read_only"
+                            },
+                            "document": {
+                                "mode": "read_only"
+                            },
+                            "document.collab_epoch": {
+                                "mode": "read_only"
+                            },
+                            "document.revision_id": {
+                                "mode": "read_only"
+                            },
+                            "document.schema_version": {
+                                "mode": "read_only"
+                            },
+                            "document.state_version": {
+                                "mode": "read_only"
+                            },
+                            "document.type": {
+                                "mode": "read_only"
+                            },
+                            "drive_id": {
+                                "mode": "read_only"
+                            },
+                            "etag": {
+                                "mode": "read_only"
+                            },
+                            "extension": {
+                                "mode": "read_only"
+                            },
+                            "file": {
+                                "mode": "read_only"
+                            },
+                            "file.mime": {
+                                "mode": "read_only"
+                            },
+                            "file.revision_id": {
+                                "mode": "read_only"
+                            },
+                            "file.revision_number": {
+                                "mode": "read_only"
+                            },
+                            "file.scan_status": {
+                                "mode": "read_only"
+                            },
+                            "file.sha256": {
+                                "mode": "read_only"
+                            },
+                            "file.size_bytes": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "inherits_access": {
+                                "mode": "read_only"
+                            },
+                            "kind": {
+                                "mode": "read_only"
+                            },
+                            "mime": {
+                                "mode": "read_only"
+                            },
+                            "name": {
+                                "mode": "read_only"
+                            },
+                            "openedAt": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_only"
+                            },
+                            "presentation": {
+                                "mode": "read_only"
+                            },
+                            "presentation.capabilities": {
+                                "mode": "read_only"
+                            },
+                            "presentation.document_type": {
+                                "mode": "read_only"
+                            },
+                            "presentation.handler": {
+                                "mode": "read_only"
+                            },
+                            "presentation.type_available": {
+                                "mode": "read_only"
+                            },
+                            "presentation.viewer": {
+                                "mode": "read_only"
+                            },
+                            "presentation.viewer.key": {
+                                "mode": "read_only"
+                            },
+                            "presentation.viewer.props": {
+                                "mode": "read_only"
+                            },
+                            "profile": {
+                                "mode": "read_only"
+                            },
+                            "properties": {
+                                "mode": "read_only"
+                            },
+                            "scan_status": {
+                                "mode": "read_only"
+                            },
+                            "sequence": {
+                                "mode": "read_only"
+                            },
+                            "size_bytes": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            },
+                            "sync_key": {
+                                "mode": "read_only"
+                            },
+                            "trash_root": {
+                                "mode": "read_only"
+                            },
+                            "trashed_at": {
+                                "mode": "read_only"
+                            },
+                            "trashed_by": {
+                                "mode": "read_only"
+                            },
+                            "updated_at": {
+                                "mode": "read_only"
+                            },
+                            "updated_by": {
+                                "mode": "read_only"
+                            },
+                            "viewer": {
+                                "mode": "read_only"
+                            },
+                            "viewer.starred": {
+                                "mode": "read_only"
+                            }
+                        },
+                        "patterns": [
+                            {
+                                "glob": "properties.*",
+                                "mode": "read_only"
+                            },
+                            {
+                                "glob": "presentation.viewer.props.*",
+                                "mode": "read_only"
+                            },
+                            {
+                                "glob": "presentation.capabilities.*",
+                                "mode": "read_only"
+                            },
+                            {
+                                "glob": "abilities.*",
+                                "mode": "read_only"
+                            }
+                        ]
+                    }
+                },
+                "files.objects.write": {
+                    "data_scope": "company",
+                    "field_policy": {
+                        "default_mode": "hidden",
+                        "fields": {
+                            "abilities": {
+                                "mode": "read_only"
+                            },
+                            "content_modified_at": {
+                                "mode": "read_only"
+                            },
+                            "content_modified_by": {
+                                "mode": "read_only"
+                            },
+                            "created_at": {
+                                "mode": "read_only"
+                            },
+                            "created_by": {
+                                "mode": "read_only"
+                            },
+                            "document": {
+                                "mode": "read_only"
+                            },
+                            "document.collab_epoch": {
+                                "mode": "read_only"
+                            },
+                            "document.revision_id": {
+                                "mode": "read_only"
+                            },
+                            "document.schema_version": {
+                                "mode": "read_only"
+                            },
+                            "document.state_version": {
+                                "mode": "read_only"
+                            },
+                            "document.type": {
+                                "mode": "read_only"
+                            },
+                            "drive_id": {
+                                "mode": "read_only"
+                            },
+                            "etag": {
+                                "mode": "read_only"
+                            },
+                            "extension": {
+                                "mode": "read_only"
+                            },
+                            "file": {
+                                "mode": "read_only"
+                            },
+                            "file.mime": {
+                                "mode": "read_only"
+                            },
+                            "file.revision_id": {
+                                "mode": "read_only"
+                            },
+                            "file.revision_number": {
+                                "mode": "read_only"
+                            },
+                            "file.scan_status": {
+                                "mode": "read_only"
+                            },
+                            "file.sha256": {
+                                "mode": "read_only"
+                            },
+                            "file.size_bytes": {
+                                "mode": "read_only"
+                            },
+                            "id": {
+                                "mode": "read_only"
+                            },
+                            "inherits_access": {
+                                "mode": "read_only"
+                            },
+                            "kind": {
+                                "mode": "read_only"
+                            },
+                            "mime": {
+                                "mode": "read_only"
+                            },
+                            "name": {
+                                "mode": "read_write"
+                            },
+                            "openedAt": {
+                                "mode": "read_only"
+                            },
+                            "parent_id": {
+                                "mode": "read_write"
+                            },
+                            "presentation": {
+                                "mode": "read_only"
+                            },
+                            "presentation.capabilities": {
+                                "mode": "read_only"
+                            },
+                            "presentation.document_type": {
+                                "mode": "read_only"
+                            },
+                            "presentation.handler": {
+                                "mode": "read_only"
+                            },
+                            "presentation.type_available": {
+                                "mode": "read_only"
+                            },
+                            "presentation.viewer": {
+                                "mode": "read_only"
+                            },
+                            "presentation.viewer.key": {
+                                "mode": "read_only"
+                            },
+                            "presentation.viewer.props": {
+                                "mode": "read_only"
+                            },
+                            "profile": {
+                                "mode": "read_only"
+                            },
+                            "properties": {
+                                "mode": "read_only"
+                            },
+                            "scan_status": {
+                                "mode": "read_only"
+                            },
+                            "sequence": {
+                                "mode": "read_only"
+                            },
+                            "size_bytes": {
+                                "mode": "read_only"
+                            },
+                            "status": {
+                                "mode": "read_only"
+                            },
+                            "sync_key": {
+                                "mode": "read_only"
+                            },
+                            "trash_root": {
+                                "mode": "read_only"
+                            },
+                            "trashed_at": {
+                                "mode": "read_only"
+                            },
+                            "trashed_by": {
+                                "mode": "read_only"
+                            },
+                            "updated_at": {
+                                "mode": "read_only"
+                            },
+                            "updated_by": {
+                                "mode": "read_only"
+                            },
+                            "viewer": {
+                                "mode": "read_only"
+                            },
+                            "viewer.starred": {
+                                "mode": "read_only"
+                            }
+                        },
+                        "patterns": [
+                            {
+                                "glob": "properties.*",
+                                "mode": "read_only"
+                            },
+                            {
+                                "glob": "presentation.viewer.props.*",
+                                "mode": "read_only"
+                            },
+                            {
+                                "glob": "presentation.capabilities.*",
+                                "mode": "read_only"
+                            },
+                            {
+                                "glob": "abilities.*",
+                                "mode": "read_only"
+                            }
+                        ]
+                    }
+                },
                 "identity.profile.view": {
                     "data_scope": "own",
                     "field_policy": []
@@ -4461,6 +4951,8 @@
                 "entitlements.catalog.view",
                 "entitlements.snapshot.sync",
                 "entitlements.subscription.read",
+                "files.objects.read",
+                "files.objects.write",
                 "identity.profile.view",
                 "identity.token.view",
                 "org.account.manage_ownership",
@@ -4477,7 +4969,7 @@
                 "tasks.project.manage",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "f74422316177be4df5e6eec2754ed69e24b54dce748ec4e19d2118394b572633",
+            "preset_hash": "f64303410a659a41dbe1f4a888b83a774ec7d51811cb6becf22aac7b5a4c8590",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,

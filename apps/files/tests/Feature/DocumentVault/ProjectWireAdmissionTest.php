@@ -13,6 +13,7 @@ use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireContext;
 use FlexChassis\Wire\Signing\NonceReplayStoreInterface;
 use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireOutcome;
 use FlexChassis\Wire\WireProtocol;
@@ -23,6 +24,9 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Events\Routing;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Enums\ContextKind;
+use Vaulter\Drive\Models\Content\ScanPolicyState;
+use Vaulter\Drive\Profiles\ProfilePolicy;
+use Vaulter\Drive\Profiles\ProfileRegistry;
 
 require_once __DIR__.'/WorkspaceDriveIsolationTest.php';
 
@@ -136,8 +140,9 @@ abstract class ProjectFilesCase extends WorkspaceDriveCase
         return [$sender, $wire, $request];
     }
 
-    protected function ensure(array $data = [], int $status = 200, ?bool $replayed = null): ?object
-    {
+    protected function ensure(
+        array $data = [], int $status = 200, ?bool $replayed = null, ?string $errorCode = null,
+    ): ?object {
         [$sender, $wire, $request] = $this->signed($data);
         $response = $this->app->make(Kernel::class)->handle($request);
         self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
@@ -149,6 +154,9 @@ abstract class ProjectFilesCase extends WorkspaceDriveCase
         if ($replayed !== null) {
             self::assertSame($replayed, $receipt->replayed);
         }
+        if ($errorCode !== null) {
+            self::assertSame($errorCode, $receipt->result->problem?->error_code);
+        }
         self::assertSame(ContextKind::Missing, $this->app->make(TenantRuntime::class)->current()->kind);
         self::assertFalse($request->attributes->has(CellHttpTenantAdmission::SELECTION_ATTRIBUTE));
         self::assertSame(0, $this->app['db']->connection('pgsql')->transactionLevel());
@@ -159,6 +167,69 @@ abstract class ProjectFilesCase extends WorkspaceDriveCase
 
 final class ProjectWireAdmissionTest extends ProjectFilesCase
 {
+    public function testSignedEnsureActivatesScanPoliciesOnlyForNewCompanyAndProjectDrives(): void
+    {
+        $this->withWorkspace(function (): void {
+            $this->seedProject();
+            $profiles = $this->app->make(ProfileRegistry::class);
+            $policy = $this->app->make(ProfilePolicy::class);
+            foreach ([
+                'company' => ['profile' => 'company_drive', 'entity_type' => 'org.company', 'entity_id' => $this->company],
+                'crm-entity' => ['profile' => 'crm_entity', 'entity_type' => 'projects.project', 'entity_id' => $this->project],
+            ] as $profile => $input) {
+                $this->key = UuidV7::generate();
+                $this->operation = UuidV7::generate();
+                $result = $this->ensure($input, replayed: false);
+                $snapshot = function () use ($result): array {
+                    $rows = fn (string $table): array => $this->admin->table('files.'.$table)
+                        ->where('tenant_id', $this->company)->where('drive_id', $result->drive_id)
+                        ->selectRaw('*, xmin::text AS write_version')->orderBy('id')->get()->all();
+
+                    return [$rows('v_scan_policy_states'), $rows('v_scan_backfill_runs')];
+                };
+                [$states, $runs] = $snapshot();
+                self::assertCount(2, $states);
+                $indexed = array_column($states, null, 'predicate_key');
+                self::assertEqualsCanonicalizing(['global', 'profile:'.$profile], array_keys($indexed));
+                $specKeys = [];
+                foreach ($policy->scanSpecs($profiles->get($profile)) as $spec) {
+                    $state = $indexed[$spec->predicateKey];
+                    self::assertSame($spec->configFingerprint(), $state->config_fingerprint);
+                    self::assertSame($spec->mode->value, $state->mode);
+                    self::assertSame($spec->specKey(), $state->spec_key);
+                    $specKeys[] = $spec->specKey();
+                }
+                self::assertEqualsCanonicalizing(array_values(array_unique($specKeys)), array_column($runs, 'spec_key'));
+                self::assertEquals($result, $this->ensure($input, replayed: true));
+                self::assertEquals([$states, $runs], $snapshot());
+                $this->key = UuidV7::generate();
+                $this->operation = UuidV7::generate();
+                self::assertEquals($result, $this->ensure($input, replayed: false));
+                self::assertEquals([$states, $runs], $snapshot());
+            }
+        });
+    }
+
+    public function testFailedProfileActivationRollsBackTheDriveAndGlobalPolicy(): void
+    {
+        $this->withWorkspace(function (): void {
+            $this->seedProject();
+            $counts = fn (): array => array_map(fn (string $table): int => $this->admin->table('files.'.$table)->count(),
+                ['v_drives', 'v_nodes', 'v_node_grants', 'v_scan_policy_states', 'v_scan_backfill_runs', 'files_wire_commands']);
+            $before = $counts();
+            $rejected = false;
+            $this->app['events']->listen('eloquent.created: '.ScanPolicyState::class, static function (ScanPolicyState $state) use (&$rejected): void {
+                if ($state->predicate_key === 'profile:crm-entity') {
+                    $rejected = true;
+                    throw new WireError('test_scan_activation_failed', 503, 'Profile scan activation failed.');
+                }
+            });
+            self::assertNull($this->ensure(status: 503, replayed: false));
+            self::assertTrue($rejected);
+            self::assertSame($before, $counts());
+        });
+    }
+
     public function testCurrentSignedFilesTariffGatesBothFirstWriteAndReplay(): void
     {
         $this->withWorkspace(function (): void {
@@ -185,9 +256,14 @@ final class ProjectWireAdmissionTest extends ProjectFilesCase
             $redis->setex($kill, 300, '1');
             self::assertNull($this->ensure(status: 503, replayed: false));
             $redis->del($kill);
-            ++$this->versions['policy_epoch'];
-            self::assertNull($this->ensure(status: 403, replayed: false));
-            --$this->versions['policy_epoch'];
+            $epoch = $this->versions['policy_epoch'];
+            $this->publishTariff(true, $epoch + 1);
+            self::assertNull($this->ensure(status: 403, replayed: false, errorCode: 'files_entitlement_denied'));
+            self::assertSame($applied, $counts());
+            $this->versions['policy_epoch'] = $epoch + 2;
+            self::assertNull($this->ensure(status: 503, replayed: false, errorCode: 'files_entitlement_unavailable'));
+            self::assertSame($applied, $counts());
+            $this->versions['policy_epoch'] = $epoch;
             $this->publishTariff(false, $this->versions['policy_epoch'] + 1);
             self::assertNull($this->ensure(status: 503, replayed: false));
             ++$this->versions['policy_epoch'];

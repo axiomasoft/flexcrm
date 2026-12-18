@@ -16,7 +16,11 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\ProjectDriveProfile;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Vaulter\Contracts\Tenancy\ResolvesOwnerTenant;
+use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Access\Roles\RoleRegistry;
+use Vaulter\Drive\Content\ScanPolicyResolver;
+use Vaulter\Drive\Models\Drive;
+use Vaulter\Drive\Operations\DriveContext;
 
 final readonly class PgDriveRepository implements DriveRepository
 {
@@ -25,6 +29,8 @@ final readonly class PgDriveRepository implements DriveRepository
         private TenantSqlGuard $guard,
         private ResolvesOwnerTenant $tenants,
         private RoleRegistry $roles,
+        private VaulterDatabase $vaulter,
+        private ScanPolicyResolver $scanPolicies,
     ) {}
 
     private function connection(string $accountId, string $companyId): Connection
@@ -151,6 +157,16 @@ final readonly class PgDriveRepository implements DriveRepository
             if (!$project || $this->tenants->tenantOf($project) !== $companyId) {
                 throw self::denied();
             }
+        }
+
+        if ($rows->isEmpty()) {
+            if ($this->vaulter->connection() !== $db || $db->transactionLevel() < 1) {
+                throw self::denied();
+            }
+            $storage = Drive::on('pgsql')->useWritePdo()->where('tenant_id', $companyId)->findOrFail($drive->id);
+            $this->vaulter->write(function () use ($storage): void {
+                $this->scanPolicies->initialize($storage, DriveContext::system($storage, 'drive provisioning'));
+            });
         }
 
         return ['drive_id' => $drive->id, 'root_node_id' => $drive->root_node_id];

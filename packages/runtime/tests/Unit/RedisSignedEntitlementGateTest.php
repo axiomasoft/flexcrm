@@ -109,6 +109,80 @@ final class RedisSignedEntitlementGateTest extends TestCase
         }
     }
 
+    public function testAllLookupsRequireTheMinimumPolicyEpochIncludingWarmCache(): void
+    {
+        $secretDir = $this->tempDir();
+        $pair = sodium_crypto_sign_keypair();
+        $secretKey = sodium_crypto_sign_secretkey($pair);
+        $jcs = new JcsCanonicalizer();
+        try {
+            file_put_contents($secretDir.'/keys.json', json_encode([
+                'keys' => [self::KEY_ID => ['status' => 'active', 'public_key' => base64_encode(sodium_crypto_sign_publickey($pair))]],
+            ], JSON_THROW_ON_ERROR));
+            $snapshot = static function (int $epoch) use ($secretKey, $jcs): array {
+                $issued = time() - 10;
+                $claims = [
+                    'schema_version' => 1, 'signing_alg' => 'Ed25519', 'key_id' => self::KEY_ID,
+                    'account_id' => self::ACCOUNT_ID, 'policy_epoch' => $epoch,
+                    'issued_at' => gmdate(DATE_ATOM, $issued), 'expires_at' => gmdate(DATE_ATOM, $issued + 300),
+                    'features' => ['alpha.enabled' => true], 'limits' => ['alpha.quota' => (string) $epoch],
+                ];
+                $canonical = $jcs->canonicalize(json_encode($claims, JSON_THROW_ON_ERROR), zeroFloat: true);
+                $claims['signature_ed25519'] = base64_encode(sodium_crypto_sign_detached('entitlement_snapshot:v1:'.$canonical, $secretKey));
+
+                return [$jcs->canonicalize(json_encode($claims, JSON_THROW_ON_ERROR), zeroFloat: true), (string) $epoch, null, null];
+            };
+            $conn = $this->redisConnectionDouble($snapshot(7));
+            $redis = $this->createStub(RedisFactory::class);
+            $redis->method('connection')->willReturn($conn);
+            $gate = new RedisSignedEntitlementGate(
+                redis: $redis, hygiene: new ConnectionHygiene($this->dbStub()), secretDir: $secretDir,
+                allowedKeyIds: [self::KEY_ID], jcs: $jcs, allowedFeatures: ['alpha.enabled', 'alpha.quota'],
+            );
+            self::assertTrue($gate->hasFeature(self::ACCOUNT_ID, 'alpha.enabled', minimumEpoch: 7));
+            self::assertSame(7, $gate->requireFeature(self::ACCOUNT_ID, 'alpha.enabled', minimumEpoch: 7)->policyEpoch);
+            self::assertSame('7', $gate->limitFor(self::ACCOUNT_ID, 'alpha.quota', minimumEpoch: 7));
+            self::assertSame(1, $conn->mgetCalls);
+            $conn->values = $snapshot(8);
+            self::assertSame(8, $gate->requireFeature(self::ACCOUNT_ID, 'alpha.enabled', minimumEpoch: 8)->policyEpoch);
+            self::assertSame(2, $conn->mgetCalls);
+            $conn->values = $snapshot(9);
+            self::assertSame('9', $gate->limitFor(self::ACCOUNT_ID, 'alpha.quota', minimumEpoch: 9));
+            self::assertSame(3, $conn->mgetCalls);
+            $conn->values = $snapshot(10);
+            self::assertTrue($gate->hasFeature(self::ACCOUNT_ID, 'alpha.enabled', minimumEpoch: 10));
+            self::assertSame(4, $conn->mgetCalls);
+
+            foreach ([
+                static fn ($gate) => $gate->hasFeature(self::ACCOUNT_ID, 'alpha.enabled', minimumEpoch: 11),
+                static fn ($gate) => $gate->requireFeature(self::ACCOUNT_ID, 'alpha.enabled', minimumEpoch: 11),
+                static fn ($gate) => $gate->limitFor(self::ACCOUNT_ID, 'alpha.quota', minimumEpoch: 11),
+            ] as $lookup) {
+                $fresh = new RedisSignedEntitlementGate(
+                    redis: $redis, hygiene: new ConnectionHygiene($this->dbStub()), secretDir: $secretDir,
+                    allowedKeyIds: [self::KEY_ID], jcs: $jcs, allowedFeatures: ['alpha.enabled', 'alpha.quota'],
+                );
+                $before = $conn->mgetCalls;
+                foreach ([$gate, $fresh] as $current) {
+                    try {
+                        $lookup($current);
+                        self::fail('A snapshot below the policy floor was admitted.');
+                    } catch (RuntimeException $error) {
+                        self::assertSame('Entitlement snapshot is below the required policy epoch.', $error->getMessage());
+                    }
+                }
+                self::assertSame($before + 2, $conn->mgetCalls);
+                self::assertTrue($fresh->hasFeature(self::ACCOUNT_ID, 'alpha.enabled', minimumEpoch: 10));
+                // A failed fresh lookup must not have populated a reusable snapshot.
+                self::assertSame($before + 3, $conn->mgetCalls);
+            }
+        } finally {
+            sodium_memzero($secretKey);
+            sodium_memzero($pair);
+            $this->removeDir($secretDir);
+        }
+    }
+
     public function testFailsClosedWhenKeysFileIsMissing(): void
     {
         $missingDir = $this->tempDir().'/missing';
@@ -265,7 +339,7 @@ final class RedisSignedEntitlementGateTest extends TestCase
             public int $mgetCalls = 0;
 
             /** @param list<?string> $values */
-            public function __construct(private readonly array $values) {}
+            public function __construct(public array $values) {}
 
             /**
              * @param list<string> $keys

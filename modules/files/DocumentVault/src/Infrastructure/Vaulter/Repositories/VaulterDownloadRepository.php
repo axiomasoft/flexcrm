@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
+use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
@@ -40,27 +42,42 @@ final readonly class VaulterDownloadRepository implements DownloadRepository
         }
         $scopeContext = FilesScope::context($scope);
 
-        return $this->transaction->run($this->database->connection('pgsql'), $scopeContext, function () use ($scopeContext, $actor, $nodeId, $revisionId): array {
-            $actor = Actor::user($actor);
-            if ($scopeContext->activeRoleId === null || $scopeContext->actorId === null || (string) $actor->ref()->id !== $scopeContext->actorId) {
-                throw new NotFoundHttpException();
-            }
-            $node = Node::query()->whereKey($nodeId)->where('tenant_id', $scopeContext->scopeId)->whereNull('trashed_at')->first();
-            $drive = $node?->storage()->first();
-            $file = $node?->file()->first();
-            if ($node === null || $drive === null || $file === null) {
-                throw new NotFoundHttpException();
-            }
-            $context = DriveContext::for($drive, $actor, (string) Str::uuid7());
-            $this->access->authorize($context, Ability::Download, $node, OperationKind::ContentEgress);
-            $revision = $revisionId === null ? $file->currentRevision()->first() : $file->versions()->whereKey($revisionId)->first();
-            if (!$revision instanceof FileRevision || $revision->scan_status !== 'clean') {
-                throw new NotFoundHttpException();
-            }
-            $this->guards->check($context, $node, $revision);
-            [, $selected, , $blob] = $this->availability->selection($node, $revision);
+        return $this->transaction->run($this->database->connection('pgsql'), $scopeContext,
+            fn (): array => $this->authorizeWithinFrame($scopeContext, $actor, $nodeId, $revisionId));
+    }
 
-            return ['revision' => (string) $selected->id, 'blob' => VaulterBlob::describe($blob)];
-        });
+    /** The signed owner route already holds the tenant and project read frame. */
+    public function authorizeCurrent(FilesDrivePrincipal $actor, string $nodeId): array
+    {
+        if (!$actor->mayDownloadCurrentNode($nodeId)) {
+            throw new NotFoundHttpException();
+        }
+        $actor->assertCurrent($this->database->connection('pgsql'));
+
+        return $this->authorizeWithinFrame($actor->scope, $actor, $nodeId, null);
+    }
+
+    private function authorizeWithinFrame(ScopeContext $scopeContext, Authorizable $actor, string $nodeId, ?string $revisionId): array
+    {
+        $actor = Actor::user($actor);
+        if ($scopeContext->activeRoleId === null || $scopeContext->actorId === null || (string) $actor->ref()->id !== $scopeContext->actorId) {
+            throw new NotFoundHttpException();
+        }
+        $node = Node::query()->whereKey($nodeId)->where('tenant_id', $scopeContext->scopeId)->whereNull('trashed_at')->first();
+        $drive = $node?->storage()->first();
+        $file = $node?->file()->first();
+        if ($node === null || $drive === null || $file === null) {
+            throw new NotFoundHttpException();
+        }
+        $context = DriveContext::for($drive, $actor, (string) Str::uuid7());
+        $this->access->authorize($context, Ability::Download, $node, OperationKind::ContentEgress);
+        $revision = $revisionId === null ? $file->currentRevision()->first() : $file->versions()->whereKey($revisionId)->first();
+        if (!$revision instanceof FileRevision || $revision->scan_status !== 'clean') {
+            throw new NotFoundHttpException();
+        }
+        $this->guards->check($context, $node, $revision);
+        [, $selected, , $blob] = $this->availability->selection($node, $revision);
+
+        return ['revision' => (string) $selected->id, 'blob' => VaulterBlob::describe($blob)];
     }
 }

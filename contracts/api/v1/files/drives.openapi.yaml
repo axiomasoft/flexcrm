@@ -5,6 +5,53 @@ info:
 security:
 - bearerAuth: []
 paths:
+  /api/v1/files/drive-page:
+    get:
+      operationId: files.drive.read_page
+      summary: Read an authorized drive page
+      x-acl:
+        permissions: [files.objects.read]
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots: [plan:base]
+        exempts_super_admin: false
+      parameters:
+      - {name: driveId, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: parentId, in: query, schema: {type: string, format: uuid}}
+      - {name: q, in: query, schema: {type: string, maxLength: 180}}
+      - {name: kind, in: query, schema: {type: string, enum: [folder, file, document]}}
+      - {name: cursor, in: query, schema: {type: string, maxLength: 4096}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      - {name: sort, in: query, schema: {type: string, enum: [name, modified], default: name}}
+      - {name: starred, in: query, schema: {type: boolean, default: false}}
+      responses:
+        '200':
+          description: Authorized results after applying the complete selection and stable cursor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [breadcrumbs, items, nextCursor, total]
+                additionalProperties: false
+                properties:
+                  breadcrumbs:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                  items:
+                    type: array
+                    items: {type: object, additionalProperties: true, required: [id, drive_id, kind, name]}
+                  nextCursor: {type: [string, 'null']}
+                  total: {type: integer, minimum: 0}
+        '403': {description: Current workspace or project admission denied}
+        '404': {description: Drive or folder unavailable}
+        '422': {description: Invalid selection or retired cursor}
   /api/v1/drives:
     get:
       operationId: listDrives

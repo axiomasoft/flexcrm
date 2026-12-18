@@ -5,6 +5,64 @@ info:
 security:
 - bearerAuth: []
 paths:
+  /api/v1/files/recent:
+    get:
+      operationId: files.nodes.recent
+      summary: List visible recent nodes from the last 90 days
+      x-acl:
+        permissions: [files.objects.read]
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      parameters:
+      - {name: driveId, in: query, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, maxLength: 4096}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Current visible recent nodes ordered by descending open time and ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {type: object, additionalProperties: true, required: [id, drive_id, kind, name, openedAt]}
+                  nextCursor: {type: [string, 'null']}
+        '403': {description: Current workspace admission denied}
+        '422': {description: Invalid or retired cursor}
+  /api/v1/files/nodes/{node}/record-view:
+    post:
+      operationId: files.nodes.record_view
+      summary: Record a personal view of a currently readable node
+      x-acl:
+        permissions: [files.objects.read]
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 200}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                revisionId: {type: string, format: uuid}
+      responses:
+        '204': {description: View recorded, or the same operation already recorded}
+        '403': {description: Current workspace or project admission denied}
+        '404': {description: Node or revision unavailable}
+        '409': {description: Conflicting idempotency key or concurrent personal record update}
+        '422': {description: Invalid or expired operation key}
   /api/v1/files/nodes/folders:
     get:
       operationId: listFolderNodes

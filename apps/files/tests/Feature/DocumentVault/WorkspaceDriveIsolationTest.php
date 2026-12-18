@@ -51,7 +51,7 @@ abstract class WorkspaceDriveCase extends TestCase
     private ?Closure $inspect = null;
     private ?Throwable $inspectionFailure = null;
 
-    protected function withWorkspace(Closure $test): void
+    protected function withWorkspace(Closure $test, bool $uploadAuthorities = false): void
     {
         $previous = Container::getInstance();
         $origin = getenv('FLEXCRM_CRM_WIRE_ORIGIN');
@@ -68,6 +68,7 @@ abstract class WorkspaceDriveCase extends TestCase
                 'TEST_SERVICE_PATH' => $root.'/apps/crm', 'TEST_FRAMEWORK_AUTOLOAD' => $root.'/apps/crm/vendor/autoload.php',
                 'APP_PACKAGES_CACHE' => getenv('APP_PACKAGES_CACHE').'.crm',
                 'APP_SERVICES_CACHE' => getenv('APP_SERVICES_CACHE').'.crm',
+                'FLEXCRM_TEST_FILES_UPLOAD_AUTHORITIES' => $uploadAuthorities ? '1' : '0',
             ]));
         $this->pipes = $pipes;
         try {
@@ -158,9 +159,7 @@ abstract class WorkspaceDriveCase extends TestCase
             $this->admin->table('access.role_permissions')->insert([
                 'account_id' => $account, 'role_id' => $role, 'module_key' => 'files', 'entity_key' => 'objects',
                 'action' => 'read', 'permission_key' => 'files.objects.read', 'data_scope' => 'company', 'effect' => 'allow',
-                'field_policy_json' => json_encode(['default_mode' => 'hidden', 'fields' => array_fill_keys(
-                    ['id', 'name', 'profile', 'status'], ['mode' => 'read_only'],
-                )], JSON_THROW_ON_ERROR),
+                'field_policy_json' => json_encode(['default_mode' => 'read_only', 'fields' => []], JSON_THROW_ON_ERROR),
             ]);
             $this->admin->table('access.user_role_assignments')->insert([
                 'company_id' => $this->company, 'principal_id' => $this->actor, 'principal_type' => 'user',
@@ -221,10 +220,27 @@ abstract class WorkspaceDriveCase extends TestCase
     protected function getPage(string $query = 'per_page=1', ?string $role = null, ?string $company = null,
         ?Closure $inspect = null, ?string $assertion = null, string $mode = 'admit'): Response
     {
-        $request = Request::create('/api/v1/drives?'.$query, 'GET', server: [
+        return $this->surface('/api/v1/drives?'.$query, 'GET', role: $role, company: $company,
+            inspect: $inspect, assertion: $assertion, mode: $mode);
+    }
+
+    protected function surface(string $path, string $method = 'GET', ?array $payload = null, ?string $key = null,
+        ?string $role = null, ?string $company = null, ?Closure $inspect = null, ?string $assertion = null,
+        string $mode = 'admit', ?string $etag = null, array $extraHeaders = []): Response
+    {
+        $headers = [
             'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.($assertion ?? $this->fixture['assertion']),
             'HTTP_FLEXCRM_COMPANY_ID' => $company ?? $this->company, 'HTTP_FLEXCRM_ACTIVE_ROLE' => $role ?? $this->role,
-        ]);
+            'CONTENT_TYPE' => 'application/json',
+        ] + $extraHeaders;
+        if ($key !== null) {
+            $headers['HTTP_IDEMPOTENCY_KEY'] = $key;
+        }
+        if ($etag !== null) {
+            $headers['HTTP_IF_MATCH'] = $etag;
+        }
+        $request = Request::create($path, $method, server: $headers,
+            content: $payload === null ? '' : json_encode((object) $payload, JSON_THROW_ON_ERROR));
         $this->inspect = $inspect;
         fwrite($this->pipes[0], $mode."\n");
         $response = $this->app->make(Kernel::class)->handle($request);

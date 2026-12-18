@@ -945,7 +945,8 @@
                         "doc_render_jobs",
                         "doc_legal_holds",
                         "doc_legal_holds_events",
-                        "files_wire_commands"
+                        "files_wire_commands",
+                        "recent_nodes"
                     ]
                 },
                 {

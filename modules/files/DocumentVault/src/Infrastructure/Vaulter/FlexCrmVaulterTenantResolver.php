@@ -24,7 +24,7 @@ final readonly class FlexCrmVaulterTenantResolver implements HostTenantResolver,
         $scope = $this->guard->activeContextOrNull(AclReadConnection::active($this->database));
         if ($scope === null || !$scope->verifyBinding || $scope->binding === null || $scope->scopeMode->isSystem()
             || $scope->gucPrefix !== 'flexcrm' || $scope->scopeGucNoun !== 'company' || !is_string($scope->scopeId) || ($scope->extensionGucs['vaulter.tenant_id'] ?? null) !== $scope->scopeId
-            || !in_array($scope->scopeId, $scope->visibleScopeIds, true)) {
+            || $scope->visibleScopeIds !== [$scope->scopeId]) {
             throw new ScopeUnavailableException('Vaulter requires a binding-verified Files company frame.');
         }
 

@@ -189,6 +189,7 @@ services:
             location ^~ /api/v1/ui/workspace { return 404; }
             location ~ ^/api/v1/(store|billing)(/|$$) { proxy_pass http://central-http:8080; }
             location ~ ^/api/v1/(files|drives)(/|$$) { proxy_pass http://files-http:8080; }
+            location ~ ^/api/vaulter/v1(/|$$) { proxy_pass http://files-http:8080; }
             location ~ ^/api/v1/(comms|notifications)(/|$$) { proxy_pass http://messenger-http:8080; }
             location /broadcasting/ { proxy_pass http://messenger-http:8080; }
             location ~ ^/api/v1/(feed|audit)(/|$$) { proxy_pass http://feed-http:8080; }

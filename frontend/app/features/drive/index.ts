@@ -11,6 +11,7 @@ import { DriveSchema, type Task } from '~/core/contracts/workspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 
 export { default as CompanyDrive } from './CompanyDrive.vue'
+export { default as DriveSelection } from './DriveSelection.vue'
 export { default as StandaloneDocument } from './StandaloneDocument.vue'
 
 const named = { id: v.string(), name: v.string() }

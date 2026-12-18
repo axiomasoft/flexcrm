@@ -85,6 +85,90 @@ abstract class ProjectWriteCase extends ProjectFilesCase
 
 final class ProjectDriveScopeTest extends ProjectWriteCase
 {
+    public function testReadUsesSeparateOwnerDecisionAndCannotActivateWrite(): void
+    {
+        $this->withWorkspace(function (): void {
+            $this->seedProject();
+            $receipt = $this->ensure();
+            $scope = $this->scope();
+            $readable = false;
+            $client = $this->projects(function (WireCall $call) use (&$readable, $receipt): array {
+                self::assertSame('project.drive.read', $call->payload()->action);
+                self::assertSame($receipt->drive_id, $call->payload()->resourceId);
+
+                return [$readable ? 'readable' : 'writable' => true, 'aclEpoch' => 7, 'projectVersion' => 3];
+            });
+            $this->denied(fn () => $client->read($scope, $receipt->drive_id, static fn () => self::fail('Write receipt authorized read.')));
+            $readable = true;
+            $actor = (new \Illuminate\Foundation\Auth\User())->setKeyType('string')->setIncrementing(false)
+                ->forceFill(['id' => $this->actor]);
+            self::assertSame($this->actor, $actor->getAuthIdentifier());
+            $client->read($scope, $receipt->drive_id, static function (Connection $db) use ($receipt, $actor, $client): void {
+                $drive = \Vaulter\Drive\Models\Drive::on($db->getName())->whereKey($receipt->drive_id)->firstOrFail();
+                $access = \Vaulter\Drive\Access\ValueObjects\AccessScope::forDrive($drive);
+                self::assertTrue($client->admits($actor, $access));
+                self::assertFalse($client->admitsWrite($actor, $access));
+            });
+            self::assertNull($client->admittedActor($actor));
+        });
+    }
+
+    public function testCreatePreviewNeedsMatchingFreshProjectWriteDecisionAndNodeGrant(): void
+    {
+        $this->withWorkspace(function (): void {
+            $this->admin->table('access.role_permissions')->insert([
+                'account_id' => $this->fixture['binding']['account_id'], 'role_id' => $this->role,
+                'company_id' => $this->company, 'module_key' => 'files', 'entity_key' => 'objects', 'action' => 'write',
+                'permission_key' => 'files.objects.write', 'effect' => 'allow', 'data_scope' => 'company',
+                'field_policy_json' => json_encode(['default_mode' => 'hidden', 'fields' => [
+                    'name' => ['mode' => 'read_write'], 'parent_id' => ['mode' => 'read_write'],
+                ]], JSON_THROW_ON_ERROR),
+            ]);
+            $this->seedProject();
+            $receipt = $this->ensure();
+            $root = $receipt->root_node_id;
+            $this->admin->table('files.v_node_grants')->where('node_id', $root)->update(['role_key' => 'writer']);
+            $writeAllowed = false;
+            $writeVersion = 3;
+            $writeEpoch = 7;
+            $calls = [];
+            $this->projects(function (WireCall $call) use (&$calls, &$writeAllowed, &$writeVersion, &$writeEpoch, $receipt): array {
+                self::assertSame($receipt->drive_id, $call->payload()->resourceId);
+                $action = $call->payload()->action;
+                $calls[] = $action;
+                if ($action === 'project.drive.read') {
+                    return ['readable' => true, 'aclEpoch' => 7, 'projectVersion' => 3];
+                }
+                self::assertSame('project.drive.write', $action);
+
+                return ['writable' => $writeAllowed, 'aclEpoch' => $writeEpoch, 'projectVersion' => $writeVersion];
+            });
+            $show = '/api/vaulter/v1/nodes/'.$root;
+            $preview = function (bool $expected) use ($show, &$calls): void {
+                $calls = [];
+                $response = $this->surface($show, inspect: static function (\FlexCrm\Files\FilesDrivePrincipal $principal): void {
+                    self::assertTrue($principal->mayAdvertiseCreate());
+                    self::assertFalse($principal->can(\FlexCrm\Files\FilesDrivePrincipal::WRITE));
+                });
+                self::assertSame(200, $response->getStatusCode(), $response->getContent());
+                self::assertSame($expected, json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['abilities']['create']);
+                self::assertSame(['project.drive.read', 'project.drive.write'], $calls);
+            };
+            $preview(false);
+            $writeAllowed = true;
+            $writeVersion = 4;
+            $preview(false);
+            $writeVersion = 3;
+            $writeEpoch = 8;
+            $preview(false);
+            $writeEpoch = 7;
+            $preview(true);
+            $this->admin->table('files.v_node_grants')->where('node_id', $root)->update(['role_key' => 'reader']);
+            $preview(false);
+            self::assertSame(0, $this->app['db']->connection('pgsql')->transactionLevel());
+        });
+    }
+
     public function testBothCommitOrdersAndLocalNodeGrant(): void
     {
         $this->withWorkspace(function (): void {

@@ -29,11 +29,17 @@ use FlexCrm\Modules\DocumentVault\Application\Queries\ResolveFilesAccessBatchQue
 use FlexCrm\Modules\DocumentVault\Application\Queries\SearchNodesQuery;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultServiceProvider;
 use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\Access\PermissionCatalogContributor;
+use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\Access\RolePresetGrant;
+use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
+use FlexCrm\Modules\DocumentVault\Application\Queries\ListRecentNodesQuery;
 
 /**
  * Declarative `DocumentVault` module manifest for the `files` cell (10 MCP tools + Wire/REST operations).
  */
-final readonly class DocumentVaultModuleManifest implements ModuleManifest
+final readonly class DocumentVaultModuleManifest implements ModuleManifest, PermissionCatalogContributor
 {
     public function moduleSlug(): string
     {
@@ -58,6 +64,9 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest
     public function operationClasses(): array
     {
         return [
+            ReadDrivePageAction::class,
+            ListRecentNodesQuery::class,
+            RecordNodeViewAction::class,
             SearchNodesQuery::class,
             ListFolderQuery::class,
             GetNodeMetaQuery::class,
@@ -98,7 +107,67 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest
 
     public function permissionCatalogContributors(): array
     {
-        return [];
+        return [self::class];
+    }
+
+    public function permissions(): array
+    {
+        return [
+            new PermissionDefinition(
+                key: 'files.objects.read', domain: 'files', title: 'Read visible drive objects',
+                description: 'Read authorized drives and nodes, and maintain personal recent and starred records.',
+                supportedScopes: ['company'],
+            ),
+            new PermissionDefinition(
+                key: 'files.objects.write', domain: 'files', title: 'Modify visible drive objects',
+                description: 'Create or rename authorized drive objects with current node permissions.',
+                supportedScopes: ['company'], sensitive: true,
+            ),
+        ];
+    }
+
+    public function rolePresetGrants(): array
+    {
+        return [new RolePresetGrant('system_account_owner', ['files.objects.read', 'files.objects.write'])];
+    }
+
+    private static function driveFields(): array
+    {
+        return [
+            'id', 'name', 'profile', 'status', 'drive_id', 'parent_id', 'kind', 'mime', 'extension', 'size_bytes', 'sequence', 'etag',
+            'inherits_access', 'properties', 'created_at', 'created_by', 'updated_at', 'updated_by',
+            'content_modified_at', 'content_modified_by', 'trashed_at', 'trashed_by', 'trash_root',
+            'presentation', 'presentation.handler', 'presentation.document_type', 'presentation.type_available',
+            'presentation.viewer', 'presentation.viewer.key', 'presentation.viewer.props', 'presentation.capabilities',
+            'abilities', 'viewer', 'viewer.starred', 'openedAt', 'scan_status', 'file', 'file.revision_id', 'file.revision_number',
+            'file.size_bytes', 'file.sha256', 'file.mime', 'file.scan_status', 'document', 'document.type',
+            'document.schema_version', 'document.state_version', 'document.collab_epoch', 'document.revision_id', 'sync_key',
+        ];
+    }
+
+    public function permissionMetadata(): array
+    {
+        return [
+            'files.objects.read' => ['fls_fields' => self::driveFields()],
+            'files.objects.write' => ['fls_fields' => self::driveFields()],
+        ];
+    }
+
+    public function presetMetadata(): array
+    {
+        $fields = array_fill_keys(self::driveFields(), ['mode' => 'read_only']);
+        $patterns = array_map(static fn (string $glob): array => ['glob' => $glob, 'mode' => 'read_only'], [
+            'properties.*', 'presentation.viewer.props.*', 'presentation.capabilities.*', 'abilities.*',
+        ]);
+        $read = ['default_mode' => 'hidden', 'fields' => $fields, 'patterns' => $patterns];
+        $write = $read;
+        $write['fields']['name'] = ['mode' => 'read_write'];
+        $write['fields']['parent_id'] = ['mode' => 'read_write'];
+
+        return ['system_account_owner' => ['grants' => [
+            'files.objects.read' => ['data_scope' => 'company', 'field_policy' => $read],
+            'files.objects.write' => ['data_scope' => 'company', 'field_policy' => $write],
+        ]]];
     }
 
     public function settingsContributors(): array

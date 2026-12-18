@@ -24,7 +24,9 @@ final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
     {
         $scope = $this->actorScope->scope($actor);
 
-        return $actor instanceof FilesDrivePrincipal && $actor->can(FilesDrivePrincipal::READ)
+        return $actor instanceof FilesDrivePrincipal
+            && in_array($actor->capability, [FilesDrivePrincipal::READ, FilesDrivePrincipal::PERSONAL, FilesDrivePrincipal::WRITE], true)
+            && $actor->can($actor->capability)
             && $scope !== null && $scope->scopeId === $access->tenantId
             && $directory->departments($scope->scopeId, $scope->actorId, $scope->activeRoleId) !== null
             && $tenants->admitsDrive($access->profile, $access->driveOwner->type, (string) $access->driveOwner->id, $scope->actorId);
@@ -38,6 +40,18 @@ final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
     public function hasPermissionIn(Authorizable $actor, string $contextType, int|string $contextId, string $permission): bool
     {
         $scope = $this->actorScope->scope($actor);
+
+        if ($scope !== null && $actor instanceof FilesDrivePrincipal && ($actor->can(FilesDrivePrincipal::WRITE) || $actor->mayAdvertiseCreate())
+            && $permission === 'documents.create') {
+            // The profile/owner veto and the parent's Vaulter Create grant are
+            // independently enforced before the operation can create anything.
+            return match ($contextType) {
+                'org_company' => (string) $contextId === $scope->scopeId,
+                'org_user' => (string) $contextId === $scope->actorId,
+                'org_department' => true,
+                default => false,
+            };
+        }
 
         // Creating a personal document never conveys drive-wide read access.
         return $scope !== null && $contextType === 'org_user' && (string) $contextId === $scope->actorId

@@ -43,6 +43,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
     private const string CHANNEL_ACTIONS = '951a824c56000a0236324a486af1217c3dfab445d7d060c2bc0e7a9ab0491461';
     private const string TASK_ORIGINS = 'c883641fd155ead7a233e85c0cfce4a9c845801e3071dc76ad41e8156452f095';
     private const string TASK_RESULTS = '4fc403b0d53c981127a6b42dde09b6dd94ed09a489aa0cdd154771b4247114a5';
+    private const string DRIVE_CATALOG = 'c3920f41d42dc684f3a676943fe119574e340bb6ad030b0745476366a1d654af';
 
     private const array ROLES = [
         'system.account_owner' => 'company_owner',
@@ -136,15 +137,23 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
             [substr(self::SOURCE, 0, 16), self::ROLE_VIEW] => self::DEPARTMENT_KEYS,
             [substr(self::DEPARTMENT, 0, 16), self::ROLE_VIEW] => [], // Alias only.
             [substr(self::SOURCE, 0, 16), self::TARGET],
-            [substr(self::SOURCE, 0, 16), self::TASK_RESULTS] => [...self::DEPARTMENT_KEYS, ...self::MEMBER_KEYS],
+            [substr(self::SOURCE, 0, 16), self::TASK_RESULTS],
+            [substr(self::SOURCE, 0, 16), self::DRIVE_CATALOG] => [...self::DEPARTMENT_KEYS, ...self::MEMBER_KEYS],
             [substr(self::DEPARTMENT, 0, 16), self::TARGET],
             [substr(self::ROLE_VIEW, 0, 16), self::TARGET],
             [substr(self::DEPARTMENT, 0, 16), self::TASK_RESULTS],
-            [substr(self::ROLE_VIEW, 0, 16), self::TASK_RESULTS] => self::MEMBER_KEYS,
+            [substr(self::ROLE_VIEW, 0, 16), self::TASK_RESULTS],
+            [substr(self::DEPARTMENT, 0, 16), self::DRIVE_CATALOG],
+            [substr(self::ROLE_VIEW, 0, 16), self::DRIVE_CATALOG] => self::MEMBER_KEYS,
             [substr(self::TARGET, 0, 16), self::TASK_RESULTS],
             [substr(self::PROJECT_WORKSPACE, 0, 16), self::TASK_RESULTS],
             [substr(self::CHANNEL_ACTIONS, 0, 16), self::TASK_RESULTS],
-            [substr(self::TASK_ORIGINS, 0, 16), self::TASK_RESULTS] => [],
+            [substr(self::TASK_ORIGINS, 0, 16), self::TASK_RESULTS],
+            [substr(self::TARGET, 0, 16), self::DRIVE_CATALOG],
+            [substr(self::PROJECT_WORKSPACE, 0, 16), self::DRIVE_CATALOG],
+            [substr(self::CHANNEL_ACTIONS, 0, 16), self::DRIVE_CATALOG],
+            [substr(self::TASK_ORIGINS, 0, 16), self::DRIVE_CATALOG],
+            [substr(self::TASK_RESULTS, 0, 16), self::DRIVE_CATALOG] => [],
             default => throw new RuntimeException('Unapproved Department upgrade source catalog.'),
         };
     }
@@ -183,7 +192,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         $payload = json_decode($jcs->canonicalize((string) $raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
         $catalog = CompiledPermissionCatalog::fromArray($payload);
         unset($payload['$schema'], $payload['catalog_sha256'], $payload['epoch_tag']);
-        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS], true)
+        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS, self::DRIVE_CATALOG], true)
             || $catalog->epochTag !== substr($catalog->catalogSha256, 0, 16)
             || hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true)) !== $catalog->catalogSha256) {
             throw new RuntimeException('Unverified Department upgrade target catalog.');

@@ -573,7 +573,8 @@
                 "v_ai_",
                 "ref_org_",
                 "crm_entity_acl_",
-                "doc_legal_holds"
+                "doc_legal_holds",
+                "recent_nodes"
             ]
         },
         {

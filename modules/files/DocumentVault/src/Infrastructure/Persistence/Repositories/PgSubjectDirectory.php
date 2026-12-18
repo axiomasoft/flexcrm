@@ -45,7 +45,7 @@ final readonly class PgSubjectDirectory implements SubjectDirectory
             SELECT DISTINCT departments.id
             FROM files.ref_org_users u
             JOIN files.ref_org_companies c ON c.company_id = u.company_id
-            JOIN files.ref_acc_roles r ON r.company_id = u.company_id AND r.id = ?
+            JOIN files.ref_acc_roles r ON r.company_id = u.company_id AND r.id = ? AND (?::text IS NULL OR r.slug = ?)
             LEFT JOIN LATERAL (
                 SELECT ancestor.id
                 FROM files.ref_org_members m
@@ -56,7 +56,7 @@ final readonly class PgSubjectDirectory implements SubjectDirectory
             ) departments ON true
             WHERE u.company_id = ? AND u.id = ? AND u.is_active
             ORDER BY departments.id
-            SQL, [$activeRole, $company, $user], false);
+            SQL, [$activeRole, $principal->scope->activeRoleSlug, $principal->scope->activeRoleSlug, $company, $user], false);
 
         return $rows === [] ? null : array_values(array_filter(array_map(static fn (object $row): ?string => $row->id, $rows)));
     }

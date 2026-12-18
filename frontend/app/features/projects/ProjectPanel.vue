@@ -105,6 +105,8 @@ function member(userId: string, action: 'add' | 'join' | 'remove' | 'upsert', ro
         <FxButton text :loading="isFetching" @click="refetch()">Обновить</FxButton>
       </FxFlex>
       <nav class="tabs" aria-label="Разделы проекта">
+        <NuxtLink v-if="can('files') && project.status === 'active' && !project.fence_pending && project.provisioning_state === 'ready' && project.resources?.drive === 'ready' && project.drive_id"
+          :to="{ path: '/drive/files', query: { workspace: session.activeAccountId || undefined, company: session.activeCompanyId || undefined, drive: project.drive_id } }">Открыть папку</NuxtLink>
         <FxButton text @click="emit('close')">К списку</FxButton>
         <NuxtLink v-if="can('tasks')" :to="{ path: '/work/tasks', query: { project: project.id } }">Задачи</NuxtLink>
         <NuxtLink v-if="can('chat') && project.chat_space_id" :to="{ path: '/messenger/chats', query: { kind: 'channel', chat: project.chat_space_id } }">Чат проекта</NuxtLink>

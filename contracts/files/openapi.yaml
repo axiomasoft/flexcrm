@@ -6,6 +6,111 @@ info:
   x-header-prefix: "FlexCrm-"
   x-manifest-hash: "jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef"
 paths:
+  /api/v1/files/drive-page:
+    get:
+      operationId: files.drive.read_page
+      summary: Read an authorized drive page
+      x-acl:
+        permissions: [files.objects.read]
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots: [plan:base]
+        exempts_super_admin: false
+      parameters:
+      - {name: driveId, in: query, required: true, schema: {type: string, format: uuid}}
+      - {name: parentId, in: query, schema: {type: string, format: uuid}}
+      - {name: q, in: query, schema: {type: string, maxLength: 180}}
+      - {name: kind, in: query, schema: {type: string, enum: [folder, file, document]}}
+      - {name: cursor, in: query, schema: {type: string, maxLength: 4096}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      - {name: sort, in: query, schema: {type: string, enum: [name, modified], default: name}}
+      - {name: starred, in: query, schema: {type: string, enum: ['1']}}
+      responses:
+        '200':
+          description: Authorized results after applying the complete selection and stable cursor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [breadcrumbs, items, nextCursor, total]
+                additionalProperties: false
+                properties:
+                  breadcrumbs:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                  items:
+                    type: array
+                    items: {type: object, additionalProperties: true, required: [id, drive_id, kind, name]}
+                  nextCursor: {type: [string, 'null']}
+                  total: {type: integer, minimum: 0}
+        '403': {description: Current workspace or project admission denied}
+        '404': {description: Drive or folder unavailable}
+        '422': {description: Invalid selection or retired cursor}
+  /api/v1/files/recent:
+    get:
+      operationId: files.nodes.recent
+      summary: List visible recent nodes from the last 90 days
+      x-acl:
+        permissions: [files.objects.read]
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      parameters:
+      - {name: driveId, in: query, schema: {type: string, format: uuid}}
+      - {name: cursor, in: query, schema: {type: string, maxLength: 4096}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Current visible recent nodes ordered by descending open time and ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {type: object, additionalProperties: true, required: [id, drive_id, kind, name, openedAt]}
+                  nextCursor: {type: [string, 'null']}
+        '403': {description: Current workspace admission denied}
+        '422': {description: Invalid or retired cursor}
+  /api/v1/files/nodes/{node}/record-view:
+    post:
+      operationId: files.nodes.record_view
+      summary: Record a personal view of a currently readable node
+      x-acl:
+        permissions: [files.objects.read]
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      parameters:
+      - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 200}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                revisionId: {type: string, format: uuid}
+      responses:
+        '204': {description: View recorded, or the same operation already recorded}
+        '403': {description: Current workspace or project admission denied}
+        '404': {description: Node or revision unavailable}
+        '409': {description: Conflicting idempotency key or concurrent personal record update}
+        '422': {description: Invalid or expired operation key}
   "/api/v1/collab/documents":
     post:
       operationId: "files.nodes.create_collab_document"

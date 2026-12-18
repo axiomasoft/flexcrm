@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCrm\Files\FilesDrivePrincipal;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Wire\ReadProjectWriteScopeClient;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use FlexCrm\Modules\DocumentVault\Application\StorageGauge\Actions\ResolveStorageLimitAction;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPart;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPartRepository;
@@ -13,28 +17,31 @@ use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgStorageGaugeRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
-use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Database\Connection;
-use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Actions\Uploads\InitiateUploadAction;
 use Vaulter\Drive\Data\Uploads\InitiateUploadInput;
 use Vaulter\Drive\Enums\Uploads\UploadProtocol;
+use Vaulter\Drive\Enums\Uploads\UploadStatus;
 use Vaulter\Drive\Models\Drive;
 use Vaulter\Drive\Models\Uploads\UploadSession;
 use Vaulter\Drive\Operations\DriveContext;
+use Vaulter\Drive\Repositories\Uploads\UploadSessionStoreRepository;
 
 final readonly class VaulterTusPartRepository implements TusPartRepository
 {
     public function __construct(
-        private DatabaseManager $database,
-        private OfficeFilesTransactionContext $transaction,
         private InitiateUploadAction $initiate,
         private VaulterTusSessionReader $sessions,
         private ResolveStorageLimitAction $storageLimit,
         private PgStorageGaugeRepository $storageGauge,
+        private ReadProjectWriteScopeClient $projects,
+        private UploadSessionStoreRepository $sessionStore,
+        private StateMachineSqlGuard $stateGuard,
+        private VaulterDatabase $vaulter,
     ) {}
 
     public function start(VaultScope $scope, object $actor, string $drive, TusUploadOptions $input): string
@@ -46,7 +53,7 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
             throw new UploadRefusal('invalid_upload_session', 422);
         }
         $contextScope = FilesScope::context($scope);
-        $limit = $this->storageLimit->execute($contextScope->accountId);
+        $limit = $this->storageLimit->execute($contextScope->accountId, $actor instanceof FilesDrivePrincipal ? $actor->versions['policy_epoch'] : 1);
         $initiateInput = new InitiateUploadInput(
             protocol: UploadProtocol::Tus,
             targetParent: $input->parent,
@@ -58,7 +65,8 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
             metadata: ['files_tus_parts' => true],
         );
 
-        return $this->run($contextScope, function (Connection $db) use ($contextScope, $actor, $drive, $initiateInput, $input, $limit): string {
+        return $this->projects->startUpload($contextScope, $drive, $input->node ?? $input->parent, function (Connection $db) use ($contextScope, $actor, $drive, $initiateInput, $input, $limit): string {
+            $this->assertCurrent($db, $actor);
             $identity = VaulterTusSessionReader::actor($contextScope, $actor);
             $row = Drive::query()->whereKey($drive)->where('tenant_id', $contextScope->scopeId)->where('disk', 'vaulter_s3')->first();
             if ($row === null) {
@@ -67,7 +75,10 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
             $this->storageGauge->assertUploadFits($db, $contextScope->scopeId, $input->length, $limit);
             $context = DriveContext::for($row, $identity, (string) Str::uuid7());
 
-            return $this->initiate->execute($context, $initiateInput)->upload_id;
+            $upload = $this->initiate->execute($context, $initiateInput)->upload_id;
+            $this->assertCurrent($db, $actor);
+
+            return $upload;
         });
     }
 
@@ -75,7 +86,7 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
     {
         $contextScope = FilesScope::context($scope);
 
-        return $this->run($contextScope, function () use ($contextScope, $actor, $upload): array {
+        return $this->forSession($contextScope, $actor, $upload, function (Connection $db) use ($contextScope, $actor, $upload): array {
             [$session] = $this->sessions->authorize($contextScope, $actor, $upload);
             $this->requireHostSession($session);
 
@@ -87,7 +98,7 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
     {
         $contextScope = FilesScope::context($scope);
 
-        return $this->run($contextScope, function (Connection $db) use ($contextScope, $actor, $upload, $offset, $size, $sha256): TusPart {
+        return $this->forSession($contextScope, $actor, $upload, function (Connection $db) use ($contextScope, $actor, $upload, $offset, $size, $sha256): TusPart {
             [$session] = $this->sessions->authorize($contextScope, $actor, $upload, lock: true);
             $this->requireHostSession($session);
             if (!$session->status->isOpen() || $size < 1 || $size > TusPart::MAX_BYTES
@@ -128,7 +139,7 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
     {
         $contextScope = FilesScope::context($scope);
 
-        return $this->run($contextScope, function (Connection $db) use ($contextScope, $actor, $part): int {
+        return $this->forSession($contextScope, $actor, $part->upload, function (Connection $db) use ($contextScope, $actor, $part): int {
             [$session] = $this->sessions->authorize($contextScope, $actor, $part->upload, lock: true);
             $this->requireHostSession($session);
             $query = self::parts($db, $session)->where('part_no', $part->number);
@@ -142,9 +153,13 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
             if (!$session->status->isOpen() || $session->received_bytes !== $part->offset) {
                 throw new UploadRefusal('upload_offset_conflict', 409);
             }
+            if ($session->getTable() !== 'v_upload_sessions' || $session->getConnection() !== $db || $this->vaulter->connection() !== $db
+                || ($session->status !== UploadStatus::Uploading && !$session->status->canTransitionTo(UploadStatus::Uploading))) {
+                throw new UploadRefusal('upload_part_fence_lost', 409);
+            }
             $query->update(['received_at' => now()]);
-            $db->table('files.v_upload_sessions')->where('id', $session->id)->where('tenant_id', $session->tenant_id)
-                ->update(['status' => 'uploading', 'received_bytes' => $part->endOffset(), 'updated_at' => now()]);
+            $this->stateGuard->runGuarded('vaulter.upload.receive', ['files.v_upload_sessions'],
+                fn () => $this->vaulter->write(fn () => $this->sessionStore->advanceReceived($session, $part->endOffset())), $db);
 
             return $part->endOffset();
         });
@@ -168,8 +183,24 @@ final readonly class VaulterTusPartRepository implements TusPartRepository
         }
     }
 
-    private function run(ScopeContext $scope, callable $work): mixed
+    private function forSession(ScopeContext $scope, object $actor, string $upload, callable $work): mixed
     {
-        return $this->transaction->run($this->database->connection('pgsql'), $scope, $work);
+        return $this->projects->upload($scope, $upload, function (Connection $db) use ($actor, $work) {
+            $this->assertCurrent($db, $actor);
+            $result = $work($db);
+            $this->assertCurrent($db, $actor);
+
+            return $result;
+        });
+    }
+
+    private function assertCurrent(Connection $db, object $actor): void
+    {
+        if ($actor instanceof FilesDrivePrincipal) {
+            if (!$actor->can(FilesDrivePrincipal::WRITE) || $actor->seatPoolEpoch === null) {
+                throw new AccessDeniedHttpException();
+            }
+            $actor->assertCurrent($db);
+        }
     }
 }

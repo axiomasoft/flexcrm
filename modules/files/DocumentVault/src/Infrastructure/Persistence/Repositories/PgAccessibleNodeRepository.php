@@ -13,6 +13,10 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Query\Builder;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Vaulter\Drive\Access\AccessResolver;
+use Vaulter\Drive\Models\Node;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Vaulter\Drive\Enums\Access\Effect;
 use Vaulter\Drive\Access\PermissionDriverManager;
@@ -27,7 +31,44 @@ final readonly class PgAccessibleNodeRepository implements AccessibleNodeReposit
         private OfficeFilesTransactionContext $transaction,
         private PermissionDriverManager $drivers,
         private AccessibleNodes $nodes,
+        private AccessResolver $access,
     ) {}
+
+    /** The caller already holds a verified Files transaction. Root access gates the whole drive. */
+    public function candidates(Connection $db, FilesDrivePrincipal $actor, string $drive): Builder
+    {
+        $actor->assertCurrent($db);
+        $scope = $actor->scope;
+        $storage = Drive::on($db->getName())->useWritePdo()->where('tenant_id', $scope->scopeId)
+            ->where('status', 'active')->whereKey($drive)->first();
+        if ($storage === null || (!in_array($storage->profile, ['company', 'department', 'personal'], true)
+                && !($storage->profile === 'crm-entity' && $storage->owner_type === 'projects.project'))
+            || $storage->root_node_id === null) {
+            throw new NotFoundHttpException();
+        }
+        $access = AccessScope::forDrive($storage);
+        $driver = $this->drivers->forProfile($storage->profile);
+        if ($driver->override($actor, $access) === Effect::Deny) {
+            throw new NotFoundHttpException();
+        }
+        $root = Node::on($db->getName())->useWritePdo()->where('tenant_id', $scope->scopeId)
+            ->where('drive_id', $drive)->whereNull('parent_id')->whereNull('trashed_at')
+            ->where('kind', 'folder')->whereKey($storage->root_node_id)->first();
+        if ($root === null || !$this->access->can($actor, Ability::View, $root)) {
+            throw new NotFoundHttpException();
+        }
+        $subjects = $this->drivers->subjectsFor($driver, $actor, $access);
+        $driveWide = false;
+        foreach ($subjects as $subject) {
+            $decision = $driver->resolve($subject, $actor, $access);
+            if ($decision !== null && !$decision->isExpired() && Ability::View->satisfiedBy($decision->effectiveBits())) {
+                $driveWide = true;
+                break;
+            }
+        }
+
+        return $this->nodes->candidates($db, $scope->scopeId, $drive, $subjects, $driveWide);
+    }
 
     public function listIds(ScopeContext $scope, Authorizable $actor, string $drive, ?string $after, int $limit): array
     {
@@ -36,33 +77,16 @@ final readonly class PgAccessibleNodeRepository implements AccessibleNodeReposit
         }
         try {
             return $this->transaction->run($this->database->connection('pgsql'), $scope, function (Connection $db) use ($scope, $actor, $drive, $after, $limit): array {
-                $actor->assertCurrent($db);
-                $storage = Drive::on($db->getName())->useWritePdo()->where('tenant_id', $scope->scopeId)->whereKey($drive)->first();
-                if ($storage === null || !in_array($storage->profile, ['company', 'department', 'personal'], true)) {
-                    return [];
+                $nodes = $this->candidates($db, $actor, $drive);
+                if ($after !== null) {
+                    $nodes->where('n.id', '>', $after);
                 }
-                $access = AccessScope::forDrive($storage);
-                $driver = $this->drivers->forProfile($storage->profile);
-                if ($driver->override($actor, $access) === Effect::Deny) {
-                    return [];
-                }
-                $subjects = $this->drivers->subjectsFor($driver, $actor, $access);
-                $driveWide = false;
-                foreach ($subjects as $subject) {
-                    $decision = $driver->resolve($subject, $actor, $access);
-                    if ($decision !== null && !$decision->isExpired() && Ability::View->satisfiedBy($decision->effectiveBits())) {
-                        $driveWide = true;
-                        break;
-                    }
-                }
-
-                $actor->assertCurrent($db);
-                $ids = $this->nodes->listIds($db, $scope->scopeId, $drive, $subjects, $driveWide, $after, $limit);
+                $ids = $nodes->orderBy('n.id')->limit($limit)->pluck('n.id')->all();
                 $actor->assertCurrent($db);
 
                 return $ids;
             });
-        } catch (AuthorizationException|AccessDeniedHttpException) {
+        } catch (AuthorizationException|AccessDeniedHttpException|NotFoundHttpException) {
             return [];
         }
     }
