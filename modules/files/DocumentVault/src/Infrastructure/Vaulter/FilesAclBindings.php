@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 use Closure;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Files\FilesDriveAdmission;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\ReadDrivePageInput;
@@ -137,6 +138,41 @@ final readonly class FilesAclBindings implements PermissionDriver
             'vaulter.v1.shares.index', 'vaulter.v1.shares.store', 'vaulter.v1.shares.destroy',
         )) {
             return $this->inspector($request, $actor, $pages, $next);
+        }
+        if ($request->routeIs('vaulter.v1.documents.store', 'vaulter.v1.documents.revisions.index')) {
+            $write = $request->routeIs('vaulter.v1.documents.store');
+            if ($write && (!$actor->can(FilesDrivePrincipal::WRITE) || $actor->seatPoolEpoch === null)) {
+                throw new AccessDeniedHttpException();
+            }
+            $node = $write ? $request->input('parent_id') : $request->route('node');
+            $drive = $write ? $request->route('drive') : $pages->driveOf($actor, $node);
+            if (!is_string($drive) || !ReadDrivePageInput::uuid($drive)) {
+                throw new NotFoundHttpException();
+            }
+            if ($write && $node === null) {
+                $node = $pages->run($actor, static fn (Connection $db) => $db->table('files.v_drives')
+                    ->where('tenant_id', $actor->scope->scopeId)->where('id', $drive)->value('root_node_id'));
+            }
+            if (!is_string($node) || !ReadDrivePageInput::uuid($node)) {
+                throw new NotFoundHttpException();
+            }
+            $work = function (Connection $db) use ($actor, $pages, $drive, $node, $write, $request, $next): Response {
+                $actor->assertCurrent($db);
+                if (!$pages->candidates($db, $actor, $drive)->where('n.id', $node)->exists()
+                    || $pages->resources($db, $actor, [$node], $request) === []) {
+                    throw new NotFoundHttpException();
+                }
+                $response = $write ? $this->app->make(StateMachineSqlGuard::class)->runGuarded(
+                    'vaulter.node.idempotency', ['files.v_idempotency_keys'], fn (): Response => $next($request), $db,
+                ) : $next($request);
+                $actor->assertCurrent($db);
+                $response->headers->set('Cache-Control', 'private, no-store');
+
+                return $response;
+            };
+
+            return $write ? $this->app->make(ReadProjectWriteScopeClient::class)->room($actor->scope, $drive, $node, $work)
+                : $pages->runForDrive($actor, $drive, $work);
         }
         if (!$request->routeIs('vaulter.v1.nodes.show', 'vaulter.v1.nodes.star', 'vaulter.v1.nodes.unstar',
             'vaulter.v1.nodes.update', 'vaulter.v1.folders.store')) {
@@ -425,6 +461,21 @@ final readonly class FilesAclBindings implements PermissionDriver
             $configureHandler($app->make(ExceptionHandler::class));
         }
         $config = $app->make('config');
+        $defaultGuard = (string) $config->get('auth.defaults.guard', 'web');
+        $config->set("auth.guards.{$defaultGuard}.driver", 'files_drive');
+        $registerGuard = static function (object $auth): void {
+            $auth->viaRequest('files_drive', static function (Request $request): ?FilesDrivePrincipal {
+                $principal = $request->attributes->get(FilesDrivePrincipal::class);
+                $scope = $request->attributes->get(ScopeContext::class);
+
+                return $principal instanceof FilesDrivePrincipal && $scope instanceof ScopeContext
+                    && $scope === $principal->scope && $principal->can($principal->capability) ? $principal : null;
+            });
+        };
+        $app->afterResolving('auth', $registerGuard);
+        if ($app->resolved('auth')) {
+            $registerGuard($app->make('auth'));
+        }
         $config->set('vaulter-drive.access.permission_driver', 'azguard_enumerating');
         $config->set('vaulter-drive.access.permission_drivers.azguard_enumerating', EnumeratingAzGuardPermissionDriver::class);
         $config->set('vaulter-drive.access.permission_drivers.crm_bound', self::class);

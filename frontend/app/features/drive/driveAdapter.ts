@@ -63,7 +63,7 @@ export function createDriveAdapter(options?: { signal: AbortSignal; onDenied: ()
   const authenticatedFetch: typeof fetch = async (input, init = {}) => {
     assertCurrent()
     const target = new URL(input instanceof Request ? input.url : String(input), window.location.origin)
-    if (target.origin !== origin || !/^\/api\/(?:v1\/(?:files(?:\/|$)|drives$)|vaulter\/v1\/)/.test(target.pathname))
+    if (target.origin !== origin || !/^\/api\/(?:v1\/(?:files(?:\/|$)|drives$|(?:docs|sheets)\/[0-9a-f-]{36}\/)|vaulter\/v1\/)/.test(target.pathname))
       throw new Error('Некорректный адрес диска')
     const headers = new Headers(input instanceof Request ? input.headers : undefined)
     new Headers(init.headers).forEach((value, key) => headers.set(key, value))
@@ -191,6 +191,12 @@ export function createDriveAdapter(options?: { signal: AbortSignal; onDenied: ()
   return {
     client,
     signal: retired,
+    async artifact(nodeId: string, jobId: string) {
+      const file = await request('/api/v1/docs/' + encodeURIComponent(nodeId) + '/docx/jobs/' + encodeURIComponent(jobId) + '/artifact')
+      const data = await file.blob()
+      assertCurrent()
+      return data
+    },
     assertCurrent,
     json,
     forMutation: (key: string) => createVaulterClient({ ...vaulter, headers: { 'Idempotency-Key': key } }),

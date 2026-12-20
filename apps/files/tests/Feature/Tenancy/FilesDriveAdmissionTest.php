@@ -112,6 +112,54 @@ final class FilesDriveAdmissionTest extends TestCase
         FilesDriveAdmission::validateNewBody($request, 'POST', $tus);
     }
 
+    public function testEditorRoutesAndQueriesAreClosed(): void
+    {
+        $node = UuidV7::generate();
+        $pin = UuidV7::generate();
+        $docs = '/api/v1/docs/'.$node;
+        $sheets = '/api/v1/sheets/'.$node;
+        foreach ([
+            ['GET', $docs.'/revision-state', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/collab-token', FilesDrivePrincipal::READ],
+            ['GET', $docs.'/comments', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/comments', FilesDrivePrincipal::WRITE],
+            ['PUT', $docs.'/comments/'.$pin.'/resolution', FilesDrivePrincipal::WRITE],
+            ['PUT', $docs.'/revision-pins/'.$pin, FilesDrivePrincipal::WRITE],
+            ['POST', $docs.'/docx/export', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/docx/import', FilesDrivePrincipal::WRITE],
+            ['GET', $docs.'/docx/jobs/'.$pin.'/artifact', FilesDrivePrincipal::READ],
+            ['GET', $sheets.'/projection', FilesDrivePrincipal::READ],
+            ['POST', $sheets.'/commands', FilesDrivePrincipal::WRITE],
+            ['POST', $sheets.'/collab-token', FilesDrivePrincipal::WRITE],
+            ['POST', '/api/vaulter/v1/drives/'.$node.'/documents', FilesDrivePrincipal::WRITE],
+            ['GET', '/api/vaulter/v1/documents/'.$node.'/revisions', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/revision-state', null],
+            ['DELETE', $docs.'/revision-pins/'.$pin, null],
+            ['GET', $docs.'/other', null],
+            ['POST', '/api/v1/sheets/workbooks/'.$node.'/commands', null],
+        ] as [$method, $path, $capability]) {
+            self::assertSame($capability, FilesDriveAdmission::capability($method, $path));
+            self::assertFalse(FilesDriveAdmission::isCreateProjection($method, $path));
+        }
+        foreach ([$docs.'/revision-state?revisionId='.$pin, $sheets.'/projection?sheet_id=main&range=A1%3AB2&limit=2'] as $uri) {
+            $request = Request::create($uri);
+            self::assertNull(FilesDriveAdmission::validateNewQuery($request, 'GET', $request->getPathInfo()));
+        }
+        foreach ([$docs.'/revision-state?revisionId=bad', $docs.'/revision-state?revisionId='.$pin.'&revisionId='.$node,
+            $docs.'/revision-state?pin='.$pin, $sheets.'/projection?sheet_id=main&range=A1&other=1'] as $uri) {
+            $request = Request::create($uri);
+            try {
+                FilesDriveAdmission::validateNewQuery($request, 'GET', $request->getPathInfo());
+                self::fail('Accepted unrelated editor query');
+            } catch (\Tenant\Exceptions\Context\ContextDenied) {
+                self::assertTrue(true);
+            }
+        }
+        $request = Request::create($docs.'/collab-token', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"mode":"write"}');
+        $this->expectException(\Tenant\Exceptions\Context\ContextDenied::class);
+        FilesDriveAdmission::validateNewBody($request, 'POST', $request->getPathInfo());
+    }
+
     public function testTwoKernelsAndLocalFenceBeforeCollectionRead(): void
     {
         $previous = Container::getInstance();
@@ -347,6 +395,28 @@ final class FilesDriveAdmissionTest extends TestCase
                     self::fail('Accepted unrelated or malformed create projection');
                 });
                 self::assertSame(403, $response->getStatusCode());
+                $clean($request);
+            }
+
+            $docs = '/api/v1/docs/'.$node.'/collab-token';
+            foreach (['admit' => FilesDrivePrincipal::WRITE, 'revision-only' => FilesDrivePrincipal::READ] as $mode => $capability) {
+                $request = Request::create($docs, 'POST', server: [
+                    'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$fixture['assertion'],
+                    'HTTP_FLEXCRM_COMPANY_ID' => $fixture['company'], 'HTTP_FLEXCRM_ACTIVE_ROLE' => $fixture['role'],
+                    'CONTENT_TYPE' => 'application/json',
+                ], content: '{}');
+                fwrite($pipes[0], $mode."\n");
+                $response = $app->make(FilesDriveAdmission::class)->handle($request, static function (Request $request) use ($capability): \Symfony\Component\HttpFoundation\Response {
+                    $principal = $request->user();
+                    self::assertTrue($principal->can($capability));
+                    self::assertSame($capability === FilesDrivePrincipal::WRITE, $principal->seatPoolEpoch !== null);
+                    self::assertFalse($principal->mayProjectCreate());
+                    self::assertSame([], $principal->inspectorHints());
+                    self::assertFalse($principal->can(FilesDrivePrincipal::PUBLISH));
+
+                    return new \Symfony\Component\HttpFoundation\Response('', 204);
+                });
+                self::assertSame(204, $response->getStatusCode());
                 $clean($request);
             }
 

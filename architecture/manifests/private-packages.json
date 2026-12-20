@@ -706,7 +706,7 @@
       "local_path": "~/projects/packages/vaulter-sheets",
       "url": "https://github.com/axiomasoft/vaulter-sheets.git",
       "base_sha": "f343cc168548bfe28ddc023dc7e32ab71b6dda91",
-      "commit": "d0497e703f92e9e645cacd8ac7b75741db8b3313",
+      "commit": "2b840a3aff0cf947f492edb22a69717a910d3464",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -728,7 +728,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "96909fd6034e1dbbf14c96faacb6e49079cd1c00",
+      "tree_sha256": "84c19db2d1379c7b21b0ad26607161563493fcc8",
       "branch": "main",
       "worktree_clean": true
     },

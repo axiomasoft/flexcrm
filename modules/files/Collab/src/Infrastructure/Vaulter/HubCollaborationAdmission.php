@@ -25,6 +25,8 @@ use Vaulter\Collaboration\Http\Support\HubProtocol;
 /** Resolve the signed hub request before opening a tenant SQL transaction. */
 final readonly class HubCollaborationAdmission
 {
+    public const string PREVERIFIED_HMAC_ATTR = self::class.'.preverified_hmac';
+
     public function __construct(
         private CollaborationCallResolver $signatures,
         private LimitHubAppend $limits,
@@ -49,18 +51,21 @@ final readonly class HubCollaborationAdmission
 
         return $this->throttle->handle($request,
             fn () => $this->limits->handle($request, fn () => $this->admit($request, $operation), $limit),
-            'vaulter-public',
+            'vaulter-collab-hub',
         );
     }
 
     private function admit(Request $request, string $operation): Response
     {
         HubProtocol::require($request);
-        if (!$this->signatures->verifyHub(
-            $request->header(CollaborationCallResolver::TIMESTAMP_HEADER),
-            $request->header(CollaborationCallResolver::SIGNATURE_HEADER),
-            $request->getContent(),
-        )) {
+        $ts = $request->header(CollaborationCallResolver::TIMESTAMP_HEADER);
+        $sig = $request->header(CollaborationCallResolver::SIGNATURE_HEADER);
+        $rawBody = $request->getContent();
+        $preverified = $request->attributes->get(self::PREVERIFIED_HMAC_ATTR);
+        $request->attributes->remove(self::PREVERIFIED_HMAC_ATTR);
+        $expected = hash('sha256', ($ts ?? '')."\n".($sig ?? '')."\n".$rawBody);
+        if ((!is_string($preverified) || !hash_equals($preverified, $expected))
+            && !$this->signatures->verifyHub($ts, $sig, $rawBody)) {
             throw new AuthenticationException('Invalid collaboration hub request signature.');
         }
         try {

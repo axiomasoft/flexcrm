@@ -131,7 +131,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
     public function test_already_upgraded_release_catalogs_advance_only_the_policy_epoch(): void
     {
         $this->seedAccount();
-        self::assertSame('ab098e0a575d2369aaddc07b566f664bc4352d09731347d7530f4ff7443287c3', $this->catalog->catalogSha256);
+        self::assertSame('faf96ebf2e733aad72f34a3004e38cbcbead9afe21459bcfa8086773a0520d85', $this->catalog->catalogSha256);
         $owner = $this->roleId('company_owner');
         $admin = $this->roleId('company_admin');
         // Construct a historical fixture through the existing guarded seed context.
@@ -156,6 +156,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             'c883641fd155ead7', // F2.3.
             '4fc403b0d53c9811', // F2.4.
             'c3920f41d42dc684', // F3.1.
+            'ab098e0a575d2369', // F3.2.
         ] as $source) {
             $epoch->update(['catalog_hash' => $source]);
             $before = $this->snapshot();
@@ -174,13 +175,13 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         $this->assertEpoch($policy, 'c883641fd155ead8');
     }
 
-    public function test_inspector_catalog_cannot_roll_back_to_the_drive_release(): void
+    public function test_document_catalog_cannot_roll_back_to_the_inspector_release(): void
     {
         $seeder = $this->app->make(OrganizationSystemGrantUpgradeSeeder::class);
         $select = new \ReflectionMethod($seeder, 'upgradeKeys');
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unapproved Department upgrade source catalog.');
-        $select->invoke($seeder, $this->catalog->epochTag, 'c3920f41d42dc684f3a676943fe119574e340bb6ad030b0745476366a1d654af');
+        $select->invoke($seeder, $this->catalog->epochTag, 'ab098e0a575d2369aaddc07b566f664bc4352d09731347d7530f4ff7443287c3');
     }
 
     /** @param array<string, int> $increments */

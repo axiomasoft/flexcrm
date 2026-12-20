@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
+use FlexCrm\Files\FilesDrivePrincipal;
 use LogicException;
 use Vaulter\Drive\Operations\DriveContext;
 
@@ -38,7 +39,14 @@ final readonly class FilesSheetTarget implements SheetTarget
 
     public function actorType(): string
     {
-        return $this->driveContext->actor->ref()->type;
+        $actor = $this->driveContext->actor;
+        $principal = $actor->authorizable();
+        if ($principal instanceof FilesDrivePrincipal && $actor->ref()->type === FilesDrivePrincipal::class
+            && $actor->ref()->id === $principal->getAuthIdentifier()) {
+            return 'org_user';
+        }
+
+        return $actor->ref()->type;
     }
 
     public function nodeId(): string

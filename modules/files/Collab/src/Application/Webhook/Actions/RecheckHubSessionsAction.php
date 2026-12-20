@@ -11,6 +11,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\ValidationException;
 use Vaulter\Collaboration\CollaborationHub;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Vaulter\Collaboration\Exceptions\CollaborationEpochMismatchException;
 use Vaulter\Documents\Exceptions\CollaborationUnavailableException;
 use Vaulter\Documents\Exceptions\NotADocumentException;
@@ -57,7 +58,7 @@ final readonly class RecheckHubSessionsAction
                 return ['id' => $id, 'access' => $opened->writable ? 'write' : 'read', 'reason' => null, 'jti' => $jti];
             }
             $reason = 'revoked';
-        } catch (StalePermissionVersion|HttpResponseException|PermissionDeniedException|TenantBindingMismatchException) {
+        } catch (StalePermissionVersion|HttpResponseException|PermissionDeniedException|TenantBindingMismatchException|AccessDeniedHttpException) {
             $reason = 'revoked';
         } catch (AuthenticationException) {
             $reason = 'token';

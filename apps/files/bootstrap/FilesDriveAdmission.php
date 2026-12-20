@@ -125,7 +125,7 @@ final readonly class FilesDriveAdmission
         if ($tenant === null || $tenant->resourceRef !== 'account:'.$tenant->accountId
             || $capability === null || $request->getRealMethod() !== $method
             || ($method === 'GET' && $request->getContent() !== '')
-            || ((!$upload || $method !== 'PATCH') && strlen($request->getContent()) > 8192)
+            || ((!$upload || $method !== 'PATCH') && strlen($request->getContent()) > (self::editorRead($method, $path) || self::editorWrite($method, $path) ? 1_048_576 : 8192))
             || explode('?', $request->getRequestUri(), 2)[0] !== $path
             || count($request->headers->all('Authorization')) !== 1
             || count($request->headers->all('FlexCrm-Company-Id')) !== 1
@@ -140,7 +140,7 @@ final readonly class FilesDriveAdmission
         $nonce = bin2hex(random_bytes(32));
         $sections = self::validateNewQuery($request, $method, $path);
         self::validateNewBody($request, $method, $path);
-        $revision = self::isRevisionUpload($method, $path) ? self::stageRevision($request) : null;
+        $revision = self::isRevisionUpload($method, $path) || self::isDocxImport($method, $path) ? self::stageRevision($request, self::isDocxImport($method, $path)) : null;
         $queryHash = hash('sha256', (string) $request->server->get('QUERY_STRING'));
         $contentHash = $revision['digest'] ?? ($upload && $method === 'PATCH' ? self::binaryHash($request) : hash('sha256', $request->getContent()));
         $mutationHeaderHash = $method !== 'GET' ? self::mutationHeaderHash($request) : null;
@@ -180,6 +180,12 @@ final readonly class FilesDriveAdmission
         (new WireSignatureVerifier($keys))->verify('crm', $signatures[0], "flexcrm:files-drive:proof:v1\n".$response->body);
         $proof = json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
         $wireObject = json_decode($response->body, false, flags: JSON_THROW_ON_ERROR);
+        $documentWrite = self::isDocumentToken($method, $path)
+            && ($proof['capability'] ?? null) === FilesDrivePrincipal::WRITE;
+        if ($documentWrite) {
+            $capability = FilesDrivePrincipal::WRITE;
+            $needsSeat = true;
+        }
         $hasCreatePreview = is_array($proof) && array_key_exists('can_create', $proof);
         $hasCreateProjection = is_array($proof) && array_key_exists('create_projection', $proof);
         $hasInspectorHints = is_array($proof) && array_key_exists('inspector_hints', $proof);
@@ -237,6 +243,12 @@ final readonly class FilesDriveAdmission
     public static function capability(string $method, string $path): ?string
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+        if (self::editorRead($method, $path)) {
+            return FilesDrivePrincipal::READ;
+        }
+        if (self::editorWrite($method, $path)) {
+            return FilesDrivePrincipal::WRITE;
+        }
         if ($method === 'GET' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/inspector|api/vaulter/v1/(?:drives/$uuid/trash|nodes/$uuid/(?:grants|shares|abilities)|files/$uuid/revisions(?:/$uuid/download)?))\\z#D", $path)) {
             return FilesDrivePrincipal::READ;
         }
@@ -273,6 +285,28 @@ final readonly class FilesDriveAdmission
         return $method === 'GET' && preg_match('#\A/api/vaulter/v1/nodes/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/abilities\z#D', $path) === 1;
     }
 
+    public static function isDocumentToken(string $method, string $path): bool
+    {
+        return $method === 'POST' && preg_match('#\A/api/v1/docs/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/collab-token\z#D', $path) === 1;
+    }
+
+    private static function editorRead(string $method, string $path): bool
+    {
+        $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions)\\z#D", $path) === 1)
+            || self::isDocumentToken($method, $path)
+            || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
+    }
+
+    private static function editorWrite(string $method, string $path): bool
+    {
+        $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+
+        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:comments|docx/import)|api/v1/sheets/$uuid/(?:commands|collab-token)|api/vaulter/v1/drives/$uuid/documents)\\z#D", $path) === 1)
+            || ($method === 'PUT' && preg_match("#\\A/api/v1/docs/$uuid/(?:comments/$uuid/resolution|revision-pins/$uuid)\\z#D", $path) === 1);
+    }
+
     private static function newWrite(string $method, string $path): bool
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
@@ -283,7 +317,7 @@ final readonly class FilesDriveAdmission
 
     private static function requiresSeat(string $method, string $path): bool
     {
-        return self::isUpload($method, $path) || self::newWrite($method, $path)
+        return self::isUpload($method, $path) || self::newWrite($method, $path) || self::editorWrite($method, $path)
             || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
     }
 
@@ -311,6 +345,16 @@ final readonly class FilesDriveAdmission
             || (in_array($method, ['HEAD', 'PATCH'], true) && preg_match('#\A/api/v1/files/uploads/tus/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z#D', $path) === 1);
     }
 
+    public static function isDocxImport(string $method, string $path): bool
+    {
+        return $method === 'POST' && preg_match('#\A/api/v1/docs/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/docx/import\z#D', $path) === 1;
+    }
+
+    public static function isDocumentCreate(string $method, string $path): bool
+    {
+        return $method === 'POST' && preg_match('#\A/api/vaulter/v1/drives/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/documents\z#D', $path) === 1;
+    }
+
     public static function isRevisionUpload(string $method, string $path): bool
     {
         return $method === 'POST' && preg_match('#\A/api/vaulter/v1/files/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/revisions\z#D', $path) === 1;
@@ -319,6 +363,11 @@ final readonly class FilesDriveAdmission
     /** @return ?list<string> Signed inspector projection, when applicable. */
     public static function validateNewQuery(Request $request, string $method, string $path): ?array
     {
+        if (self::editorRead($method, $path) || self::editorWrite($method, $path)) {
+            self::validateEditorQuery($request, $method, $path);
+
+            return null;
+        }
         if (self::isAbilities($method, $path)) {
             if ($request->query() !== [] || (string) $request->server->get('QUERY_STRING') !== ''
                 || $request->request->all() !== [] || $request->files->all() !== [] || $request->getContent() !== '') {
@@ -391,8 +440,105 @@ final readonly class FilesDriveAdmission
         return null;
     }
 
+    private static function validateEditorQuery(Request $request, string $method, string $path): void
+    {
+        $raw = (string) $request->server->get('QUERY_STRING');
+        parse_str($raw, $decoded);
+        $query = $request->query();
+        if ($query !== $decoded || ($method === 'GET' && ($request->getContent() !== '' || $request->request->all() !== [] || $request->files->all() !== []))) {
+            throw new ContextDenied();
+        }
+        $keys = match (true) {
+            $method !== 'GET' => [],
+            str_ends_with($path, '/revision-state') => ['revisionId'],
+            str_ends_with($path, '/comments') => ['limit', 'cursor'],
+            str_ends_with($path, '/revisions') => ['per_page', 'cursor'],
+            str_ends_with($path, '/projection') => ['sheet_id', 'range', 'limit'],
+            default => [],
+        };
+        $seen = [];
+        foreach ($raw === '' ? [] : explode('&', $raw) as $parameter) {
+            $key = urldecode(explode('=', $parameter, 2)[0]);
+            if (isset($seen[$key]) || !in_array($key, $keys, true)) {
+                throw new ContextDenied();
+            }
+            $seen[$key] = true;
+        }
+        if (array_diff(array_keys($query), $keys) || !array_all($query, static fn ($value) => is_string($value))) {
+            throw new ContextDenied();
+        }
+        if (isset($query['revisionId']) && !UuidV7::isValid($query['revisionId'])) {
+            throw new ContextDenied();
+        }
+        if (isset($query['cursor']) && !preg_match('/\A[A-Za-z0-9_+\/=-]{1,2048}\z/', $query['cursor'])) {
+            throw new ContextDenied();
+        }
+        foreach (['limit', 'per_page'] as $name) {
+            if (isset($query[$name]) && (!preg_match('/\A[1-9][0-9]{0,4}\z/', $query[$name])
+                || (int) $query[$name] > (str_ends_with($path, '/projection') ? 10000 : 200))) {
+                throw new ContextDenied();
+            }
+        }
+        if (str_ends_with($path, '/projection')
+            && (!isset($query['sheet_id'], $query['range']) || strlen($query['sheet_id']) > 255 || $query['sheet_id'] === ''
+                || !preg_match('/\A[A-Z]{1,5}[1-9][0-9]{0,8}(?::[A-Z]{1,5}[1-9][0-9]{0,8})?\z/', $query['range']))) {
+            throw new ContextDenied();
+        }
+    }
+
+    private static function validateEditorBody(Request $request, string $method, string $path): void
+    {
+        if ($method === 'GET' || self::isDocxImport($method, $path)) {
+            return;
+        }
+        $raw = $request->getContent();
+        if ($request->files->all() !== []) {
+            throw new ContextDenied();
+        }
+        $body = [];
+        if ($raw !== '') {
+            if (!$request->isJson() || !str_starts_with(ltrim($raw), '{')) {
+                throw new ContextDenied();
+            }
+            (new JcsCanonicalizer())->canonicalize($raw, zeroFloat: false);
+            $body = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
+            if ($body !== $request->json()->all()) {
+                throw new ContextDenied();
+            }
+        } elseif ($request->request->all() !== []) {
+            throw new ContextDenied();
+        }
+        $allowed = match (true) {
+            str_ends_with($path, '/documents') => ['name', 'parent_id', 'type', 'content'],
+            str_ends_with($path, '/commands') => ['command_id', 'policy', 'expected_generation', 'commands', 'pv'],
+            str_ends_with($path, '/comments') => ['body', 'anchor', 'idempotencyKey'],
+            str_ends_with($path, '/resolution') => ['version', 'value'],
+            str_ends_with($path, '/docx/export') => ['idempotencyKey'],
+            default => [],
+        };
+        if (array_diff(array_keys($body), $allowed)) {
+            throw new ContextDenied();
+        }
+        if (str_ends_with($path, '/commands')) {
+            $pv = $body['pv'] ?? null;
+            if (!is_array($pv) || count($pv) !== 4 || array_diff(array_keys($pv), ['global', 'drive', 'node', 'subject'])
+                || !array_all($pv, static fn ($value) => is_int($value) && $value >= 0 && $value <= 9_007_199_254_740_991)
+                || !is_string($body['command_id'] ?? null) || $body['command_id'] === ''
+                || !is_array($body['commands'] ?? null) || !array_is_list($body['commands']) || $body['commands'] === []
+                || (!isset($body['expected_generation']) && !$request->headers->has('If-Match'))
+                || !preg_match('/\A[A-Za-z0-9._:-]{1,200}\z/', (string) $request->header('Idempotency-Key'))) {
+                throw new ContextDenied();
+            }
+        }
+    }
+
     public static function validateNewBody(Request $request, string $method, string $path): void
     {
+        if (self::editorRead($method, $path) || self::editorWrite($method, $path)) {
+            self::validateEditorBody($request, $method, $path);
+
+            return;
+        }
         $tusCreate = $method === 'POST' && $path === '/api/v1/files/uploads/tus';
         $mutation = self::newWrite($method, $path) || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
         if (!$tusCreate && (!$mutation || self::isRevisionUpload($method, $path))) {
@@ -422,13 +568,18 @@ final readonly class FilesDriveAdmission
     }
 
     /** Prepare a private, unlinked read-only snapshot before an owner transaction exists. */
-    private static function stageRevision(Request $request): array
+    private static function stageRevision(Request $request, bool $docx = false): array
     {
         $file = $request->file('file');
         $rawFile = $request->files->get('file');
         if (!$file instanceof \Illuminate\Http\UploadedFile || !$file->isValid()
             || $request->allFiles() !== ['file' => $file] || $request->files->all() !== ['file' => $rawFile] || $request->request->all() !== []
             || $request->query() !== [] || !str_starts_with((string) $request->header('Content-Type'), 'multipart/form-data;')) {
+            throw new ContextDenied();
+        }
+        if ($docx && (!preg_match('/\A[A-Za-z0-9._:-]{1,128}\z/', (string) $request->header('Idempotency-Key'))
+            || strlen($file->getClientOriginalName()) > 255 || !str_ends_with(strtolower($file->getClientOriginalName()), '.docx')
+            || !in_array($file->getClientMimeType(), ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream'], true))) {
             throw new ContextDenied();
         }
         $source = fopen($file->getPathname(), 'rb');
@@ -438,7 +589,7 @@ final readonly class FilesDriveAdmission
         }
         try {
             $before = fstat($source);
-            if ($before === false || $before['size'] < 0 || $before['size'] > 5_368_709_120
+            if ($before === false || $before['size'] < 0 || $before['size'] > ($docx ? 52_428_800 : 5_368_709_120)
                 || stream_copy_to_stream($source, $temporary) !== $before['size'] || !fflush($temporary)) {
                 throw new ContextDenied();
             }

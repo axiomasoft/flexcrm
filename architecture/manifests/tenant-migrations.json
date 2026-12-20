@@ -2498,6 +2498,25 @@
       "depends_on": [
         "crm:2026_12_18_001063_expand_messenger_preferences_admission"
       ]
+    },
+    {
+      "seq": 125,
+      "wave": 6,
+      "migration_id": "files:2026_12_18_001101_expand_sheets_recovery",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_18_001101_expand_sheets_recovery.php",
+      "checksum_sha256": "ca06155833084acd9fcca3a6720303abd9639ae379d6141c427bb64b5d9b5194",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "messenger:2026_12_18_001036_expand_notification_channels"
+      ]
     }
   ]
 }

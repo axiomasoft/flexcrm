@@ -9,6 +9,7 @@ use FlexCrm\Modules\Collab\Application\Actions\ApplyDocumentProposalAction;
 use FlexCrm\Modules\Collab\Application\Actions\CommitDocumentProposalAction;
 use FlexCrm\Modules\Collab\Application\Actions\CreateCollabDocumentAction;
 use FlexCrm\Modules\Collab\Application\Actions\ProposeDocumentEditAction;
+use FlexCrm\Modules\Collab\Application\Actions\ReadRevisionStateAction;
 use FlexCrm\Modules\Collab\Application\Queries\DescribeDocumentQuery;
 use FlexCrm\Modules\Collab\Application\Queries\GetDocumentReadSnapshotQuery;
 use FlexCrm\Modules\Collab\Application\Queries\GetProposalStatusQuery;
@@ -46,6 +47,7 @@ final readonly class CollabModuleManifest implements ModuleManifest
     public function operationClasses(): array
     {
         return [
+            ReadRevisionStateAction::class,
             SearchDocumentContentQuery::class,
             DescribeDocumentQuery::class,
             ReadDocumentExcerptQuery::class,

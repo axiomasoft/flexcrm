@@ -6,6 +6,53 @@ info:
   x-header-prefix: "FlexCrm-"
   x-manifest-hash: "jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef"
 paths:
+  /api/v1/docs/{id}/revision-state:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readDocRevisionState
+      summary: Read the current document head or a specific pinned revision
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], feature_key: files.collab.enabled, exempts_super_admin: false}
+      parameters:
+      - {name: revisionId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The authorized document state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [kind, nodeId, type, mode, version, head, pin, capabilities]
+                properties:
+                  kind: {const: document}
+                  nodeId: {type: string, format: uuid}
+                  type: {type: string}
+                  mode: {enum: [head, pin]}
+                  version: {type: integer, minimum: 0}
+                  head:
+                    type: object
+                    additionalProperties: false
+                    required: [revisionId, version, checkpointVersion]
+                    properties:
+                      revisionId: {type: [string, 'null'], format: uuid}
+                      version: {type: integer, minimum: 0}
+                      checkpointVersion: {type: integer, minimum: 0}
+                  pin:
+                    oneOf:
+                    - {type: 'null'}
+                    - type: object
+                      additionalProperties: false
+                      required: [revisionId, version]
+                      properties:
+                        revisionId: {type: string, format: uuid}
+                        version: {type: integer, minimum: 0}
+                  capabilities: {type: array, uniqueItems: true, items: {enum: [read, redact, export, review]}}
+        '401': {description: Authentication required}
+        '403': {description: Permission denied}
+        '404': {description: Document or pin unavailable}
+        '422': {description: Invalid request}
   /api/v1/files/nodes/{node}/inspector:
     get:
       operationId: files.nodes.inspector

@@ -20,7 +20,8 @@ return [
         'owner_token_file' => env('SHEETS_REALTIME_OWNER_TOKEN_FILE', '/run/secrets/files/sheets_realtime_owner.token'),
     ],
     'exchange' => [
-        'formats' => ['csv', 'xlsx'],
+        // No exchange worker is authorized to reconstruct host intents.
+        'formats' => [],
         'max_import_bytes' => 33_554_432,
         'max_export_bytes' => 33_554_432,
         'max_active_per_actor' => 8,

@@ -1,74 +1,263 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, provide, ref, shallowRef, watch } from 'vue'
 import { useHead } from '#imports'
 import { NuxtLink } from '#components'
 import { ArrowLeft, ChevronRight, FileText, Maximize2, Minimize2, Share2 } from 'lucide-vue-next'
-import { useRouter } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useRoute, useRouter } from 'vue-router'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import * as v from 'valibot'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import { FxIconBox, FxSpin, useMessage } from '~/components/ui/controls'
 import { useDriveLink } from '~/composables/useDriveLink'
 import { useWorkspace } from '~/composables/useWorkspace'
-import { ApiError } from '~/core/contracts/problem.contracts'
 import DriveDocument from './DriveDocument.vue'
 import DriveDocumentTitle from './DriveDocumentTitle.vue'
+import { createDriveAdapter } from './driveAdapter'
+import { documentContext, type RevisionState } from './useDocumentSession'
 
 const props = defineProps<{ id: string; standalone?: boolean }>()
-const { api, scope, state, notify } = useWorkspace({ view: 'drive' })
+const { scope, state, notify } = useWorkspace({ view: 'drive' })
 const router = useRouter()
+const route = useRoute()
 const driveLink = useDriveLink()
+const cache = useQueryClient()
 const message = useMessage()
 const title = ref<InstanceType<typeof DriveDocumentTitle>>()
 const manualLink = ref('')
-const named = { id: v.string(), name: v.string() }
-const schema = v.object({
-  ...named,
-  sequence: v.number(),
-  parent: v.string(),
-  path: v.array(v.object(named)),
+const revoked = ref(false)
+const task = ref('')
+const job = shallowRef<{ id: string; state: string; kind: string }>()
+const stop = new AbortController()
+const adapter = createDriveAdapter({ signal: stop.signal, onDenied: deny })
+const uuid = v.pipe(v.string(), v.uuid())
+const pin = computed(() => route.query.revisionId)
+const valid = computed(() => v.is(uuid, props.id) && route.query.revision === undefined &&
+  (pin.value === undefined || v.is(uuid, pin.value)))
+const docs = '/api/v1/docs/' + encodeURIComponent(props.id)
+const sheets = '/api/v1/sheets/' + encodeURIComponent(props.id)
+const queryKey = computed(() => [...scope.value, 'drive', 'revision-state', props.id, pin.value])
+const revisionSchema = v.object({
+  kind: v.literal('document'), nodeId: uuid, type: v.string(), version: v.number(),
+  mode: v.picklist(['head', 'pin']),
+  head: v.object({ revisionId: v.nullable(uuid), version: v.number(), checkpointVersion: v.number() }),
+  pin: v.nullable(v.object({ revisionId: uuid, version: v.number() })),
+  capabilities: v.array(v.string()),
 })
+async function readRevision(revisionId?: string, signal?: AbortSignal): Promise<RevisionState> {
+  const path = docs + '/revision-state' + (revisionId ? '?revisionId=' + encodeURIComponent(revisionId) : '')
+  const data = v.parse(revisionSchema, await adapter.json(path, { signal }))
+  if (data.nodeId !== props.id || !data.capabilities.includes('read') ||
+    (revisionId ? data.mode !== 'pin' || data.pin?.revisionId !== revisionId || data.version !== data.pin.version
+      : data.mode !== 'head' || data.pin !== null || data.version !== data.head.version)) {
+    deny()
+    throw new Error('Редакция недоступна')
+  }
+  return data
+}
 const query = useQuery({
-  queryKey: computed(() => [...scope.value, 'drive', 'document', props.id]),
-  queryFn: async ({ signal }) =>
-    v.parse(schema, await api('document-info', { id: props.id }, signal)),
-  retry: false,
-  gcTime: 0,
-  refetchOnWindowFocus: true,
-  refetchInterval: 30000,
+  queryKey,
+  enabled: computed(() => valid.value && !revoked.value),
+  queryFn: async ({ signal }) => {
+    const revision = await readRevision(typeof pin.value === 'string' ? pin.value : undefined, signal)
+    const node = await adapter.client.nodes.get(props.id)
+    adapter.assertCurrent()
+    signal.throwIfAborted()
+    if (node.id !== revision.nodeId || !node.document || node.kind !== 'document' || !node.abilities.view) {
+      deny()
+      throw new Error('Документ недоступен')
+    }
+    return { node, revision }
+  },
+  retry: false, gcTime: 0, staleTime: 0,
+  refetchOnWindowFocus: true, refetchOnReconnect: true, refetchInterval: 15000,
 })
-// A transient metadata failure must not tear down the open Yjs session.
-const info = computed<v.InferOutput<typeof schema> | undefined>((previous) => {
-  const error = query.error.value
-  if (!error) return query.data.value
-  if (error instanceof ApiError && error.status < 500 && ![408, 429].includes(error.status))
-    return undefined
-  return previous
-})
-useHead(() => ({ title: info.value?.name ?? 'Документ' }))
-const folder = computed(() => info.value?.path.at(-1)?.id)
-const direct = computed(() => ({
-  path: '/doc/' + encodeURIComponent(props.id),
-  query: driveLink().query,
+const current = computed(() => !revoked.value && valid.value ? query.data.value : undefined)
+const info = computed(() => current.value?.node)
+const revision = computed(() => current.value?.revision)
+const can = (capability: string) => revision.value?.mode === 'head' && revision.value.capabilities.includes(capability)
+const spreadsheet = computed(() => revision.value?.type === 'vaulter/spreadsheet')
+const text = computed(() => revision.value?.type === 'vaulter/rich-text')
+const folder = computed(() => info.value?.parent_id)
+const fromRecent = computed(() => route.path === '/drive/documents' || route.query.from === 'recent')
+const back = computed(() => fromRecent.value ? { path: '/drive/documents', query: driveLink().query } : driveLink(folder.value))
+const contextQuery = computed(() => ({
+  ...driveLink().query,
+  from: fromRecent.value ? 'recent' : undefined,
+  revisionId: typeof pin.value === 'string' ? pin.value : undefined,
+  sheet: typeof route.query.sheet === 'string' ? route.query.sheet : undefined,
 }))
+const direct = computed(() => ({ path: '/doc/' + encodeURIComponent(props.id), query: contextQuery.value }))
+const embedded = computed(() => ({
+  path: fromRecent.value ? '/drive/documents' : '/drive/files',
+  query: { ...contextQuery.value, folder: folder.value, document: props.id },
+}))
+useHead(() => ({ title: info.value?.name ?? 'Документ' }))
+function clear() {
+  manualLink.value = ''
+  job.value = undefined
+  projection.value = undefined
+  pending.value = undefined
+  cell.value = ''
+  task.value = ''
+}
+function deny() {
+  if (stop.signal.aborted) return
+  revoked.value = true
+  stop.abort()
+  clear()
+  cache.removeQueries({ queryKey: queryKey.value, exact: true })
+  cache.removeQueries({ queryKey: [...scope.value, 'drive', 'comments', props.id], exact: true })
+}
+onScopeDispose(() => stop.abort())
+async function refresh() {
+  if (!adapter.signal.aborted) await query.refetch()
+}
+provide(documentContext, { adapter, current: () => current.value, refresh, denied: deny })
 async function share() {
   const url = new URL(router.resolve(direct.value).href, window.location.origin).href
   try {
     await navigator.clipboard.writeText(url)
+    adapter.assertCurrent()
     message.success('Ссылка скопирована. Открыть документ смогут сотрудники с доступом.')
   } catch {
-    manualLink.value = url
+    if (!adapter.signal.aborted) manualLink.value = url
   }
 }
 async function rename(name: string, sequence: number) {
+  const node = info.value
+  if (!node || !can('redact') || node.sequence !== sequence) return
   try {
-    await api('document-rename', { id: props.id, name, sequence })
-  } finally {
+    await adapter.forMutation(crypto.randomUUID()).nodes.update(node.id, { name }, { etag: node.etag })
+    adapter.assertCurrent()
     notify('drive')
-    await query.refetch()
+  } finally { await refresh() }
+}
+async function perform(label: string, action: () => Promise<void>) {
+  if (task.value || adapter.signal.aborted) return
+  task.value = label
+  try { await action() }
+  catch {
+    if (!adapter.signal.aborted) message.error('Не удалось выполнить действие. Проверьте доступ и версию документа.')
+  } finally { task.value = '' }
+}
+async function review() {
+  const head = revision.value?.head
+  if (!can('review') || !head?.revisionId || head.version !== head.checkpointVersion) return
+  await adapter.json(docs + '/revision-pins/' + head.revisionId, {
+    method: 'PUT', headers: { 'Idempotency-Key': crypto.randomUUID() },
+  })
+  const saved = await readRevision(head.revisionId)
+  if (saved.version !== head.version) throw new Error()
+  await router.push({ query: { ...route.query, revisionId: head.revisionId } })
+}
+async function exchange(file?: File) {
+  if (!text.value || !can(file ? 'redact' : 'export')) return
+  const body = new FormData()
+  if (file) body.set('file', file)
+  const result = await adapter.json<{ data: NonNullable<typeof job.value> }>(docs + '/docx/' + (file ? 'import' : 'export'), {
+    method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: file ? body : undefined,
+  })
+  if (!v.is(uuid, result.data.id)) throw new Error()
+  job.value = result.data
+}
+function importDocx(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file && window.confirm('Импортировать DOCX? Оформление и часть элементов могут измениться.'))
+    void perform('Импорт', () => exchange(file))
+}
+async function checkJob() {
+  const id = job.value?.id
+  if (!id) return
+  const result = await adapter.json<{ data: NonNullable<typeof job.value> }>(docs + '/docx/jobs/' + id)
+  if (result.data.id !== id) throw new Error()
+  job.value = result.data
+  if (job.value.state === 'completed') await refresh()
+}
+async function download() {
+  if (!job.value || !can('export')) return
+  const blob = await adapter.artifact(props.id, job.value.id)
+  adapter.assertCurrent()
+  const anchor = document.createElement('a')
+  anchor.href = URL.createObjectURL(blob)
+  anchor.download = info.value!.name + '.docx'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000)
+}
+type Projection = {
+  marker: { generation: number; position: number }
+  pv: { global: number; drive: number; node: number; subject: number }
+  ranges: { sheet_id: string; cells: { a1: string; literal?: string | number | boolean; display_text?: string }[] }[]
+}
+type Receipt = { command_id: string; state: 'committed' | 'running'; receipt_id?: string; marker?: Projection['marker'] }
+const sheet = ref(typeof route.query.sheet === 'string' ? route.query.sheet : '')
+const address = ref('A1')
+const projection = shallowRef<Projection>()
+const cell = ref('')
+const receipt = ref('')
+const pending = shallowRef<{ id: string; etag: string; body: string }>()
+const point = computed(() => /^([A-Z]{1,3})([1-9][0-9]{0,6})$/.exec(address.value))
+const activeCell = computed(() => projection.value?.ranges[0]?.cells.find(item => item.a1 === address.value))
+const editableCell = computed(() => can('redact') && !!projection.value && !!point.value &&
+  (activeCell.value === undefined || typeof activeCell.value.literal === 'number'))
+watch([sheet, address], () => { projection.value = undefined; cell.value = ''; receipt.value = '' })
+watch(pin, clear)
+async function readCell() {
+  const name = sheet.value.trim()
+  const range = address.value
+  if (!name || !point.value || !spreadsheet.value || !can('read')) return
+  const params = new URLSearchParams({ sheet_id: name, range, limit: '1' })
+  const { data } = await adapter.json<{ data: Projection }>(sheets + '/projection?' + params)
+  if (name !== sheet.value.trim() || range !== address.value || !can('read')) return
+  if (!data.marker || !data.pv || data.ranges.some(row => row.sheet_id !== name)) throw new Error()
+  projection.value = data
+  cell.value = String(activeCell.value?.literal ?? '')
+}
+async function commitCell() {
+  if (!can('redact') || !spreadsheet.value) return
+  if (!pending.value) {
+    const base = projection.value
+    const match = point.value
+    const value = Number(cell.value)
+    if (!editableCell.value || !base || !match || !cell.value.trim() || !Number.isFinite(value)) return
+    const column = Array.from(match[1]!).reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0)
+    const id = crypto.randomUUID()
+    const { generation, position } = base.marker
+    pending.value = {
+      id, etag: '"' + props.id + '.' + generation + '.' + position + '"',
+      body: JSON.stringify({
+        command_id: id, policy: 'exact_base', expected_generation: generation, pv: base.pv,
+        commands: [{ kind: 'set_number', sheet_id: sheet.value.trim(), row: Number(match[2]), column,
+          expected: activeCell.value?.literal ?? null, value }],
+      }),
+    }
+  }
+  const command = pending.value
+  try {
+    const { data } = await adapter.json<{ data: Receipt }>(sheets + '/commands', {
+      method: 'POST', body: command.body, headers: {
+        'Content-Type': 'application/json', 'If-Match': command.etag, 'Idempotency-Key': command.id,
+      },
+    })
+    if (data.command_id !== command.id || data.state !== 'committed' || !data.receipt_id) return
+    pending.value = undefined
+    receipt.value = data.receipt_id
+    await readCell()
+    await refresh()
+  } catch (failure) {
+    const status = (failure as { status?: number })?.status
+    if (status && status >= 400 && status < 500 && ![408, 429].includes(status)) {
+      pending.value = undefined
+      projection.value = undefined
+    }
+    throw failure
   }
 }
+watch(spreadsheet, ready => {
+  if (ready && sheet.value && can('read')) void perform('Загрузка ячейки', readCell)
+})
 </script>
 
 <template>
@@ -78,24 +267,22 @@ async function rename(name: string, sequence: number) {
         quaternary
         circle
         aria-label="Вернуться в папку"
-        @click="router.push(driveLink(folder))"
+        @click="router.push(back)"
       >
         <template #icon><FxIconBox :component="ArrowLeft" /></template>
       </FxButton>
       <nav aria-label="Путь на диске">
         <div class="folders">
           <NuxtLink :to="driveLink()">Общий диск</NuxtLink>
-          <template v-for="part in info?.path" :key="part.id">
+          <template v-if="folder">
             <ChevronRight :size="14" />
-            <NuxtLink :to="driveLink(part.id)">{{
-              state?.projects.find((p) => p.drive_id === part.id)?.title ?? part.name
-            }}</NuxtLink>
+            <NuxtLink :to="driveLink(folder)">{{ state?.projects.find(p => p.drive_id === folder)?.title ?? 'Папка документа' }}</NuxtLink>
           </template>
         </div>
         <ChevronRight class="separator" :size="14" />
         <FileText class="doc-icon" :size="20" />
         <DriveDocumentTitle
-          v-if="info && state?.disk_write"
+          v-if="info && info.abilities.edit && can('redact')"
           ref="title"
           :name="info.name"
           :sequence="info.sequence"
@@ -108,7 +295,7 @@ async function rename(name: string, sequence: number) {
           quaternary
           :aria-label="standalone ? 'Открыть на диске' : 'На весь экран'"
           :title="standalone ? 'Открыть на диске' : 'На весь экран'"
-          @click="router.push(standalone ? driveLink(folder, id) : direct)"
+          @click="router.push(standalone ? embedded : direct)"
         >
           <template #icon><FxIconBox :component="standalone ? Minimize2 : Maximize2" /></template>
         </FxButton>
@@ -127,22 +314,74 @@ async function rename(name: string, sequence: number) {
       />
       <FxButton size="small" @click="manualLink = ''">Закрыть</FxButton>
     </div>
-    <FxAlert v-if="query.error.value" type="error" role="alert">
-      {{ info ? 'Не удалось обновить сведения о документе.' : query.error.value.message }}
-      <FxButton size="small" @click="query.refetch()">Повторить</FxButton>
+    <FxAlert v-if="revoked || !valid" type="error" role="alert">Документ или редакция недоступны.</FxAlert>
+    <FxAlert v-else-if="query.error.value" type="error" role="alert">
+      Не удалось обновить сведения о документе.
+      <FxButton size="small" @click="refresh">Повторить</FxButton>
     </FxAlert>
+    <div v-if="revision" class="revision-bar">
+      <span>Текущая версия {{ revision.head.version }}</span>
+      <span v-if="revision.mode === 'head'">Контрольная точка {{ revision.head.checkpointVersion }}</span>
+      <FxButton v-if="can('review')" size="small" :disabled="!!task" @click="perform('Закрепление', review)">На проверку</FxButton>
+      <details v-if="text && (can('redact') || can('export'))">
+        <summary>Обмен DOCX</summary>
+        <p>Оформление и часть элементов могут измениться.</p>
+        <label v-if="can('redact')">Импорт DOCX
+          <input type="file" accept=".docx" :disabled="!!task" @change="importDocx">
+        </label>
+        <FxButton v-if="can('export')" size="small" :disabled="!!task" @click="perform('Экспорт', () => exchange())">Подготовить DOCX</FxButton>
+        <template v-if="job">
+          <span role="status">{{ job.state }}</span>
+          <FxButton size="small" :disabled="!!task" @click="perform('Проверка', checkJob)">Проверить состояние</FxButton>
+          <FxButton v-if="job.state === 'completed' && job.kind === 'export' && can('export')" size="small" :disabled="!!task" @click="perform('Скачивание', download)">Скачать DOCX</FxButton>
+        </template>
+      </details>
+      <span v-if="task" role="status">{{ task }}…</span>
+    </div>
+    <article v-if="revision?.pin" class="pinned">
+      <h2>Закреплённая редакция {{ revision.pin.version }}</h2>
+      <p>На проверку передана редакция {{ revision.pin.revisionId }}. Изменения текущей версии её не меняют.</p>
+      <FxButton @click="router.push({ query: { ...route.query, revisionId: undefined } })">Перейти к текущей версии</FxButton>
+    </article>
+    <article v-else-if="info && spreadsheet" class="workbook">
+      <h2>Таблица</h2>
+      <p>Доступны просмотр ячейки и ввод чисел. Импорт и экспорт книг пока недоступны.</p>
+      <form class="sheet-row" @submit.prevent="perform('Чтение', readCell)">
+        <label>Лист <input v-model.trim="sheet" required maxlength="255" :disabled="!!task || !!pending"></label>
+        <label>Ячейка <input v-model="address" required maxlength="10" :disabled="!!task || !!pending"></label>
+        <FxButton attr-type="submit" :disabled="!!task || !!pending || !point || !sheet">Открыть ячейку</FxButton>
+      </form>
+      <section v-if="projection" class="sheet-row">
+        <strong>{{ address }}</strong>
+        <span>{{ activeCell?.display_text ?? activeCell?.literal ?? 'Пусто' }}</span>
+        <label v-if="editableCell">Новое число <input v-model="cell" inputmode="decimal" :disabled="!!task || !!pending"></label>
+        <span v-else>Только просмотр</span>
+        <FxButton v-if="editableCell || (pending && can('redact'))" :disabled="!!task || !cell.trim() || !Number.isFinite(Number(cell))"
+          @click="perform('Сохранение', commitCell)">{{ pending ? 'Проверить команду' : 'Записать число' }}</FxButton>
+      </section>
+      <p v-if="pending" role="status">Ожидается подтверждение. Повторная проверка использует ту же команду.</p>
+      <p v-else-if="receipt" role="status">Изменение принято. Квитанция {{ receipt }}</p>
+    </article>
     <DriveDocument
-      v-if="info"
+      v-else-if="info && text && revision?.mode === 'head'"
+      :key="id"
       :id="id"
       :name="info.name"
-      :parent="info.parent"
+      :parent="info.parent_id ?? info.drive_id"
       @share="share"
       @rename="title?.focus()"
     />
-    <FxSpin v-else-if="!query.error.value" />
+    <p v-else-if="info" class="pinned">Для этого формата редактор недоступен. Шаблон можно открыть после подключения поддерживаемого редактора.</p>
+    <FxSpin v-else-if="!query.error.value && !revoked && valid" />
   </section>
 </template>
 <style scoped lang="scss">
+.revision-bar, .sheet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 14px; }
+.revision-bar { border-bottom: 1px solid var(--color-border); }
+.revision-bar details { max-width: 100%; }
+.revision-bar summary { cursor: pointer; }
+.workbook, .pinned { padding: 16px; overflow: auto; overflow-wrap: anywhere; }
+.sheet-row input { max-width: 100%; border: 1px solid var(--color-border); border-radius: 6px; padding: 6px; }
 .office {
   height: 100%;
   display: flex;

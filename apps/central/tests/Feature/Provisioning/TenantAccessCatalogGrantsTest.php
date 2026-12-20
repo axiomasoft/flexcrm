@@ -191,9 +191,13 @@ final class TenantAccessCatalogGrantsTest extends TestCase
                 'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id',
                 'grants.subject.type', 'grants.subject.id', 'grants.role', 'grants.scope', 'grants.expires_at',
                 'grants.id', 'shares.role', 'shares.audience', 'shares.scope', 'shares.expires_at', 'shares.id',
+                'document.type', 'document.content', 'document.pin.revision_id', 'document.comment.body',
+                'document.comment.anchor', 'document.comment.resolved', 'document.docx.file', 'sheet.commands',
             ] : [], $writable);
             foreach (['sections.access.role', 'sections.activity.items.verb', 'revisions.scan_status',
-                'move.confirmation', 'grants.created_by', 'shares.token_generation'] as $field) {
+                'move.confirmation', 'grants.created_by', 'shares.token_generation', 'head.revisionId', 'head.checkpointVersion',
+                'pin.revisionId', 'document.revisions.content_hash', 'document.comment.anchor.state',
+                'sheet.marker.sha256', 'sheet.pv.subject', 'sheet.ranges'] as $field) {
                 self::assertSame('read_only', $policy['fields'][$field]['mode']);
             }
             foreach (['shares.token', 'shares.url', 'shares.password'] as $secret) {

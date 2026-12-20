@@ -117,7 +117,7 @@ final class ReadProjectWriteScopeClient
     {
         $db = $this->database->connection('pgsql');
         $budget = WireDeadlineBudget::start(min(3000, $scope->statementTimeoutMs ?? 3000));
-        $read = static function (Connection $db, bool $lock) use ($scope, $drive, $upload, $write): object {
+        $read = static function (Connection $db, bool $lock, bool $exclusive = false) use ($scope, $drive, $upload): object {
             $id = $drive;
             if ($upload !== null) {
                 $uploads = $db->table('files.v_upload_sessions')->where('tenant_id', $scope->scopeId)->where('upload_id', $upload);
@@ -125,7 +125,7 @@ final class ReadProjectWriteScopeClient
             }
             $drives = $db->table('files.v_drives')->where('tenant_id', $scope->scopeId)->where('id', $id);
 
-            return ($lock ? $drives->lock($write ? 'for update nowait' : 'for share nowait') : $drives)
+            return ($lock ? $drives->lock($exclusive ? 'for update nowait' : 'for share nowait') : $drives)
                 ->first(['id', 'owner_id', 'owner_type', 'profile', 'status', 'acl_sync_epoch', 'version', 'root_node_id'])
                 ?? throw new AccessDeniedHttpException();
         };
@@ -151,7 +151,7 @@ final class ReadProjectWriteScopeClient
         }
 
         return $this->transaction->run($db, $scope, function (Connection $db) use ($read, $before, $project, $scope, $budget, $publish, $node, $write, $canCreatePreview): mixed {
-            $current = $read($db, true);
+            $current = $read($db, true, $write && $project);
             if ($before != $current) {
                 throw new AccessDeniedHttpException();
             }

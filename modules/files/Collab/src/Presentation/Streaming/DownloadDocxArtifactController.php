@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Presentation\Streaming;
 
+use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\Collab\Application\Dtos\CollabResourceFormatter;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\QueueDocxExchangeAction;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
@@ -35,7 +36,8 @@ final readonly class DownloadDocxArtifactController
         $this->assertIdleTransaction();
         [$scope, $actor] = RequireFilesScope::resolve($request);
         try {
-            $job = $this->queue->execute($scope, $actor, $id, $request->validated('idempotency_key'), $request->docx());
+            $job = $this->queue->execute($scope, $actor, $id, $request->validated('idempotency_key'),
+                $actor instanceof FilesDrivePrincipal ? $actor->docxImportBytes() : $request->docx());
         } catch (UnsafeDocx $failure) {
             throw new UnprocessableEntityHttpException($failure->getMessage());
         } catch (UploadRefusal $failure) {

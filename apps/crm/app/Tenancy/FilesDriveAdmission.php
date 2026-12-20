@@ -56,6 +56,45 @@ final readonly class FilesDriveAdmission
         'shares' => ['shares', 'shares.id', 'shares.node_id', 'shares.role', 'shares.role_version', 'shares.audience', 'shares.scope', 'shares.expires_at', 'shares.max_uses', 'shares.use_count', 'shares.has_password', 'shares.token_generation', 'shares.version', 'shares.etag', 'shares.created_by', 'shares.created_at'],
     ];
 
+    private const array EDITOR_FIELDS = [
+        'state' => [
+            'kind', 'nodeId', 'type', 'mode',
+            'version', 'head', 'head.revisionId', 'head.version',
+            'head.checkpointVersion', 'pin', 'pin.revisionId', 'pin.version',
+            'capabilities',
+        ],
+        'content' => [
+            'document', 'document.content',
+        ],
+        'revisions' => [
+            'document', 'document.revisions', 'document.revisions.id', 'document.revisions.number',
+            'document.revisions.schema_version', 'document.revisions.collab_protocol', 'document.revisions.collab_state_format', 'document.revisions.type',
+            'document.revisions.collab_epoch', 'document.revisions.label', 'document.revisions.is_autosave', 'document.revisions.keep_forever',
+            'document.revisions.content_hash', 'document.revisions.is_head', 'document.revisions.created_by', 'document.revisions.created_at',
+        ],
+        'comments' => [
+            'document', 'document.comment', 'document.comment.id', 'document.comment.node_id',
+            'document.comment.parent_id', 'document.comment.actor_id', 'document.comment.body', 'document.comment.version',
+            'document.comment.created_at', 'document.comment.edited_at', 'document.comment.resolved_at', 'document.comment.archived_at',
+            'document.comment.anchor', 'document.comment.anchor.id', 'document.comment.anchor.generation', 'document.comment.anchor.source_position',
+            'document.comment.anchor.schema_version', 'document.comment.anchor.block_id', 'document.comment.anchor.selector_kind', 'document.comment.anchor.selector_payload',
+            'document.comment.anchor.quote_text', 'document.comment.anchor.state', 'document.comment.anchor.version',
+        ],
+        'pin' => [
+            'document', 'document.pin', 'document.pin.revision_id', 'document.pin.reason',
+            'document.pin.source_generation', 'document.pin.source_position', 'document.pin.pinned_at', 'document.pin.expires_at',
+        ],
+        'docx' => [
+            'document', 'document.docx', 'document.docx.id', 'document.docx.kind',
+            'document.docx.state', 'document.docx.source_generation', 'document.docx.source_position', 'document.docx.error_code',
+        ],
+        'sheets' => [
+            'sheet', 'sheet.marker', 'sheet.marker.generation', 'sheet.marker.position',
+            'sheet.marker.sha256', 'sheet.ranges', 'sheet.pv', 'sheet.pv.global',
+            'sheet.pv.drive', 'sheet.pv.node', 'sheet.pv.subject',
+        ],
+    ];
+
     private const array INSPECTOR_READ_HINTS = ['properties', 'access', 'activity', 'preview', 'grants', 'shares', 'revisions'];
     private const array INSPECTOR_WRITE_FIELDS = [
         'move' => ['parent_id', 'name'],
@@ -113,6 +152,9 @@ final readonly class FilesDriveAdmission
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['nonce'] ?? '')
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['query_sha256'] ?? '')
                 || (self::isAbilities($method, $path) && $challenge['query_sha256'] !== hash('sha256', ''))
+                || ((self::editorRead($method, $path) || self::editorWrite($method, $path))
+                    && !($method === 'GET' && preg_match('#/(?:revision-state|comments|revisions|projection)\z#D', $path))
+                    && $challenge['query_sha256'] !== hash('sha256', ''))
                 || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['content_sha256'] ?? ''))
                 || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['headers_sha256'] ?? ''))
                 || ($challenge['request_sha256'] ?? null) !== hash('sha256', $method."\n".$path."\n".$challenge['query_sha256']
@@ -170,7 +212,7 @@ final readonly class FilesDriveAdmission
                 throw new ContextDenied();
             }
             // Read only from this frame. Mounted verification and signing keys are used after commit.
-            [$versions, $snapshot, $canCreate, $inspectorHints] = $transaction->run(fn (Connection $db) => $this->readAuthority($db, $actor, $budget, self::capability($challenge['method'], $challenge['path']), $challenge['method'], $challenge['path'], $challenge['inspector_sections'] ?? []));
+            [$versions, $snapshot, $canCreate, $inspectorHints, $canEditDocument] = $transaction->run(fn (Connection $db) => $this->readAuthority($db, $actor, $budget, self::capability($challenge['method'], $challenge['path']), $challenge['method'], $challenge['path'], $challenge['inspector_sections'] ?? []));
             $policy = $verifier->verify($actor->accountId(), $snapshot->payload_jcs, $snapshot->ed25519_sig, $snapshot->key_id);
             $slot = $policy->slots->{'base:plan'};
             $now = time();
@@ -204,6 +246,17 @@ final readonly class FilesDriveAdmission
                     throw new ContextDenied();
                 }
                 $proof['seat'] = $seat;
+            }
+            if ($canEditDocument) {
+                try {
+                    $seat = $this->activeSeat($actor);
+                } catch (Throwable) {
+                    $seat = null;
+                }
+                if ($seat !== null) {
+                    $proof['capability'] = 'office_files.company_drive.write';
+                    $proof['seat'] = $seat;
+                }
             }
             if (self::isInspector($challenge['method'], $challenge['path'])) {
                 if (array_diff($inspectorHints, self::INSPECTOR_READ_HINTS)) {
@@ -254,6 +307,12 @@ final readonly class FilesDriveAdmission
     private static function capability(string $method, string $path): ?string
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+        if (self::editorRead($method, $path)) {
+            return 'office_files.company_drive.read';
+        }
+        if (self::editorWrite($method, $path)) {
+            return 'office_files.company_drive.write';
+        }
         if ($method === 'GET' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/inspector|api/vaulter/v1/(?:drives/$uuid/trash|nodes/$uuid/(?:grants|shares|abilities)|files/$uuid/revisions(?:/$uuid/download)?))\\z#D", $path)) {
             return 'office_files.company_drive.read';
         }
@@ -285,6 +344,28 @@ final readonly class FilesDriveAdmission
         return $method === 'GET' && preg_match('#\A/api/vaulter/v1/nodes/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/abilities\z#D', $path) === 1;
     }
 
+    private static function isDocumentToken(string $method, string $path): bool
+    {
+        return $method === 'POST' && preg_match('#\A/api/v1/docs/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/collab-token\z#D', $path) === 1;
+    }
+
+    private static function editorRead(string $method, string $path): bool
+    {
+        $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions)\\z#D", $path) === 1)
+            || self::isDocumentToken($method, $path)
+            || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
+    }
+
+    private static function editorWrite(string $method, string $path): bool
+    {
+        $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+
+        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:comments|docx/import)|api/v1/sheets/$uuid/(?:commands|collab-token)|api/vaulter/v1/drives/$uuid/documents)\\z#D", $path) === 1)
+            || ($method === 'PUT' && preg_match("#\\A/api/v1/docs/$uuid/(?:comments/$uuid/resolution|revision-pins/$uuid)\\z#D", $path) === 1);
+    }
+
     private static function newWrite(string $method, string $path): bool
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
@@ -295,7 +376,7 @@ final readonly class FilesDriveAdmission
 
     private static function requiresSeat(string $method, string $path): bool
     {
-        return self::isUpload($method, $path) || self::newWrite($method, $path)
+        return self::isUpload($method, $path) || self::newWrite($method, $path) || self::editorWrite($method, $path)
             || self::capability($method, $path) === 'office_files.company_drive.publish';
     }
 
@@ -331,7 +412,7 @@ final readonly class FilesDriveAdmission
         }
         if (in_array($capability, ['office_files.company_drive.write', 'office_files.company_drive.publish'], true)) {
             $fields = self::writeFields($method, $path);
-            if (!$this->canWriteFields($db, $actor, $fields, self::newWrite($method, $path) || $capability === 'office_files.company_drive.publish')) {
+            if (!$this->canWriteFields($db, $actor, $fields, self::newWrite($method, $path) || self::editorWrite($method, $path) || $capability === 'office_files.company_drive.publish')) {
                 throw new ContextDenied();
             }
         }
@@ -373,13 +454,18 @@ final readonly class FilesDriveAdmission
         if ($row->fls_overrides !== '{}') {
             $policies[] = json_decode($row->fls_overrides, true, flags: JSON_THROW_ON_ERROR);
         }
-        $nodeProjection = $path !== '/api/v1/drives' && !str_ends_with($path, '/record-view') && !self::isUpload($method, $path);
+        $editorRoute = self::editorRead($method, $path) || self::editorWrite($method, $path);
+        $nodeProjection = $editorRoute ? str_ends_with($path, '/documents')
+            : ($path !== '/api/v1/drives' && !str_ends_with($path, '/record-view') && !self::isUpload($method, $path));
         $extensions = self::readExtensions($method, $path, $sections);
-        $projection = array_merge($nodeProjection ? self::NODE_FIELDS : self::FIELDS, $extensions);
+        $projection = $editorRoute && !$nodeProjection ? $extensions : array_merge($nodeProjection ? self::NODE_FIELDS : self::FIELDS, $extensions);
         if (!self::explicitFields($policies[0], $extensions, FieldPolicyMode::ReadOnly)) {
             throw new ContextDenied();
         }
         foreach ($policies as $definition) {
+            if ($editorRoute && !self::opaqueFieldsAllowed($definition, $extensions)) {
+                throw new ContextDenied();
+            }
             $fields = ResolvedFieldPolicy::resolve($projection, $definition);
             foreach ($projection as $field) {
                 if (!$fields->mode($field)->covers(FieldPolicyMode::ReadOnly)) {
@@ -431,7 +517,10 @@ final readonly class FilesDriveAdmission
 
         $inspectorHints = self::isInspector($method, $path) ? $this->inspectorHints($db, $actor, $policies) : [];
 
-        return [$versions, $row, $canCreate, $inspectorHints];
+        $canEditDocument = self::isDocumentToken($method, $path)
+            && $this->canWriteFields($db, $actor, ['document.content'], true);
+
+        return [$versions, $row, $canCreate, $inspectorHints, $canEditDocument];
     }
 
     /** @param list<string> $fields */
@@ -485,6 +574,9 @@ final readonly class FilesDriveAdmission
         }
         try {
             foreach ($policies as $definition) {
+                if (!self::opaqueFieldsAllowed($definition, $fields)) {
+                    return false;
+                }
                 $resolved = ResolvedFieldPolicy::resolve(array_unique($schema), $definition);
                 foreach ($fields as $field) {
                     if (!$resolved->mode($field)->covers($mode)) {
@@ -557,6 +649,17 @@ final readonly class FilesDriveAdmission
 
     private static function readExtensions(string $method, string $path, array $sections): array
     {
+        if (self::editorRead($method, $path) || self::editorWrite($method, $path)) {
+            return match (true) {
+                str_contains($path, '/api/v1/sheets/') => self::EDITOR_FIELDS['sheets'],
+                str_ends_with($path, '/revision-state') => self::EDITOR_FIELDS['state'],
+                str_contains($path, '/comments') => self::EDITOR_FIELDS['comments'],
+                str_contains($path, '/revision-pins/') => self::EDITOR_FIELDS['pin'],
+                str_contains($path, '/docx/') => array_merge(self::EDITOR_FIELDS['docx'], self::EDITOR_FIELDS['content']),
+                str_ends_with($path, '/revisions') => self::EDITOR_FIELDS['revisions'],
+                default => self::EDITOR_FIELDS['content'],
+            };
+        }
         if (self::isInspector($method, $path)) {
             $fields = self::EXTENSIONS['inspector'];
             foreach ($sections as $section) {
@@ -585,6 +688,12 @@ final readonly class FilesDriveAdmission
     private static function writeFields(string $method, string $path): array
     {
         return match (true) {
+            str_contains($path, '/api/v1/sheets/') => ['sheet.commands'],
+            str_ends_with($path, '/documents') => ['name', 'parent_id', 'document.type', 'document.content'],
+            str_ends_with($path, '/comments') => ['document.comment.body', 'document.comment.anchor'],
+            str_ends_with($path, '/resolution') => ['document.comment.resolved'],
+            str_contains($path, '/revision-pins/') => ['document.pin.revision_id'],
+            str_ends_with($path, '/docx/import') => ['document.docx.file'],
             str_ends_with($path, '/move-preview'), str_ends_with($path, '/move-confirmed') => self::INSPECTOR_WRITE_FIELDS['move'],
             str_ends_with($path, '/copy') => self::INSPECTOR_WRITE_FIELDS['copy'],
             str_ends_with($path, '/trash') => self::INSPECTOR_WRITE_FIELDS['trash'],
@@ -598,6 +707,30 @@ final readonly class FilesDriveAdmission
             $method === 'PATCH' && !self::isUpload($method, $path) => ['name'],
             default => ['name', 'parent_id'],
         };
+    }
+
+    /** An opaque, owner-validated DTO cannot be safely projected when descendants are denied. */
+    private static function opaqueFieldsAllowed(array $definition, array $fields): bool
+    {
+        $opaque = array_intersect($fields, ['document.content', 'document.comment.anchor.selector_payload', 'document.comment.anchor', 'sheet.ranges', 'sheet.commands']);
+        foreach ($opaque as $root) {
+            $nested = static fn (string $field): bool => str_starts_with($field, $root.'.');
+            if (array_any($definition['explicit_deny'] ?? [], $nested)) {
+                return false;
+            }
+            foreach ($definition['fields'] ?? [] as $field => $rule) {
+                if ($nested($field) && !in_array($rule['mode'] ?? null, ['read_only', 'read_write'], true)) {
+                    return false;
+                }
+            }
+            foreach ($definition['patterns'] ?? [] as $pattern) {
+                if (!in_array($pattern['mode'] ?? null, ['read_only', 'read_write'], true)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private static function nodeNestedField(string $field): bool

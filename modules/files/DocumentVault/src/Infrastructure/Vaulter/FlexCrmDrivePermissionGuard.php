@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use FlexCrm\Files\FilesDrivePrincipal;
+use FlexCrm\Modules\Collab\Infrastructure\Vaulter\CollaborationUser;
+use FlexCrm\Modules\Collab\Infrastructure\Vaulter\FilesRoomCredential;
+use Illuminate\Http\Request;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Vaulter\Drive\Access\ValueObjects\AccessScope;
@@ -12,7 +15,7 @@ use Vaulter\AzGuard\Contracts\AzGuardGuard;
 
 final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
 {
-    public function __construct(private FilesAclActor $actorScope) {}
+    public function __construct(private FilesAclActor $actorScope, private ?Request $request = null) {}
 
     /** Veto before Vaulter unions grants, including for single and batch node reads. */
     public function admits(
@@ -24,11 +27,18 @@ final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
     {
         $scope = $this->actorScope->scope($actor);
 
-        return $actor instanceof FilesDrivePrincipal
+        $room = $this->request?->attributes->get(FilesRoomCredential::class);
+        $admittedRoom = $actor instanceof CollaborationUser && $room instanceof FilesRoomCredential
+            && $scope !== null && $scope->matchesTransactionIdentity(OfficeFilesTransactionContext::forCompany($room->scope))
+            && $room->call->ref->driveId === $access->driveId
+            && $room->call->principal->id === (string) $actor->getAuthIdentifier();
+        $admittedRequest = $actor instanceof FilesDrivePrincipal
             && in_array($actor->capability, [
                 FilesDrivePrincipal::READ, FilesDrivePrincipal::PERSONAL, FilesDrivePrincipal::WRITE, FilesDrivePrincipal::PUBLISH,
             ], true)
-            && $actor->can($actor->capability)
+            && $actor->can($actor->capability);
+
+        return ($admittedRequest || $admittedRoom)
             && $scope !== null && $scope->scopeId === $access->tenantId
             && $directory->departments($scope->scopeId, $scope->actorId, $scope->activeRoleId) !== null
             && $tenants->admitsDrive($access->profile, $access->driveOwner->type, (string) $access->driveOwner->id, $scope->actorId);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Infrastructure\Providers;
 
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
+use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\Collab\Application\Actions\AddDocumentCommentAction;
 use FlexCrm\Modules\Collab\Application\Actions\ArchiveDocumentCommentAction;
 use FlexCrm\Modules\Collab\Application\Actions\DecideDocumentSuggestionAction;
@@ -13,6 +14,8 @@ use FlexCrm\Modules\Collab\Application\Actions\PinDocumentRevisionAction;
 use FlexCrm\Modules\Collab\Application\Actions\ProposeDocumentEditAction;
 use FlexCrm\Modules\Collab\Application\Actions\QueueDocxExchangeAction;
 use FlexCrm\Modules\Collab\Application\Actions\ResolveDocumentCommentAction;
+use FlexCrm\Modules\Collab\Application\Actions\ReadRevisionStateAction;
+use FlexCrm\Modules\Collab\Application\Dtos\ReadRevisionStateInput;
 use FlexCrm\Modules\Collab\Application\Actions\UnpinDocumentRevisionAction;
 use FlexCrm\Modules\Collab\Application\Dtos\AddDocumentCommentInput;
 use FlexCrm\Modules\Collab\Application\Dtos\ArchiveDocumentCommentInput;
@@ -50,6 +53,7 @@ final class EditorProEndpointCatalog
         DocxStreamingRoutes::register($router);
 
         $specs = [
+            ['method' => 'GET', 'path' => 'revision-state', 'handler' => ReadRevisionStateAction::class, 'input' => ReadRevisionStateInput::class, 'operation_id' => 'files.docs.revision_state', 'route_name' => 'revision-state'],
             ['method' => 'POST', 'path' => 'docx/export', 'handler' => QueueDocxExchangeAction::class, 'input' => QueueDocxExchangeInput::class, 'operation_id' => 'collab.docx.export', 'success_status' => 202, 'route_name' => 'docx.export'],
             ['method' => 'GET', 'path' => 'docx/jobs/{job}', 'handler' => GetDocxJobQuery::class, 'input' => GetDocxJobInput::class, 'operation_id' => 'collab.docx.status', 'where_uuid' => ['job'], 'route_name' => 'docx.status'],
             ['method' => 'GET', 'path' => 'comments', 'handler' => ListDocumentCommentsQuery::class, 'input' => ListDocumentCommentsInput::class, 'operation_id' => 'collab.comments.index', 'route_name' => 'comments.index'],
@@ -106,12 +110,12 @@ final class EditorProEndpointCatalog
                 accountId: UuidV7::fromString($scope->accountId),
                 activeCompanyId: UuidV7::fromString($scope->scopeId ?? (string) $zero),
                 companyMode: 'company',
-                visibleCompanyIds: [],
+                visibleCompanyIds: $scope->visibleScopeIds !== [] ? $scope->visibleScopeIds : [$scope->scopeId ?? (string) $zero],
                 actorUserId: UuidV7::fromString($scope->actorId ?? (string) $zero),
                 activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
                 orgScopeLtree: null,
-                licensedAppSlots: [],
-                policyEpoch: 1,
+                licensedAppSlots: $actor instanceof FilesDrivePrincipal && $actor->seatPoolEpoch !== null ? ['plan:base'] : [],
+                policyEpoch: $actor instanceof FilesDrivePrincipal ? $actor->versions['policy_epoch'] : (int) ($scope->extensionGucs['flexcrm.policy_epoch'] ?? 1),
                 operationId: $zero,
                 idempotencyKey: is_string($key) && $key !== '' ? $key : null,
                 traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),

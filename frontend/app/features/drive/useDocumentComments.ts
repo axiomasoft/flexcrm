@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, inject, onScopeDispose, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import type { Editor } from '@tiptap/vue-3'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
@@ -10,6 +10,7 @@ import {
 } from '@vaulter/editor-pro-vue'
 import * as v from 'valibot'
 import { useWorkspace } from '~/composables/useWorkspace'
+import { documentContext } from './useDocumentSession'
 import { useMessage } from '~/components/ui/controls'
 
 const nullable = v.nullable(v.string())
@@ -26,6 +27,7 @@ const Comments = v.object({
       end: nullable,
       resolved: v.boolean(),
       version: v.number(),
+      source: v.nullable(v.number()),
     })
   ),
 })
@@ -45,17 +47,51 @@ export function useDocumentComments(
   editor: Ref<Editor | undefined>,
   writable: Ref<boolean>
 ) {
-  const { api, scope, notify, name } = useWorkspace({ view: 'drive' })
+  const { scope, notify, name } = useWorkspace({ view: 'drive' })
+  const context = inject(documentContext)
+  if (!context) throw new Error('Нет контекста документа')
+  const { adapter, current } = context
+  const path = '/api/v1/docs/' + id + '/comments'
+  const permitted = computed(() => writable.value && current()?.node.abilities.comment === true)
   const message = useMessage()
   const active = ref('')
   const draft = ref('')
-  const anchor = shallowRef<{ payload: YjsRelativePayload; quote: string }>()
+  type Anchor = { payload: YjsRelativePayload; quote: string; version: number; generation: number; schema: number }
+  const anchor = shallowRef<Anchor>()
+  type Row = {
+    id: string; node_id: string; parent_id: string | null; actor_id: string; body: string
+    version: number; created_at: string; resolved_at: string | null; archived_at: string | null
+    anchor: { generation: number; source_position: number; schema_version: number; selector_kind: string
+      selector_payload: YjsRelativePayload; quote_text: string | null } | null
+  }
   const pending = ref(false)
   const ranges = shallowRef<ActiveRangeDecoration[]>([])
   const query = useQuery({
     queryKey: computed(() => [...scope.value, 'drive', 'comments', id]),
-    queryFn: async ({ signal }) =>
-      v.parse(Comments, await api('document-comments', { id }, signal)),
+    enabled: computed(() => current()?.revision.mode === 'head'),
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const items = []
+      const seen = new Set<string>()
+      let cursor = ''
+      do {
+        if (seen.has(cursor)) throw new Error('Повтор страницы замечаний')
+        seen.add(cursor)
+        const page = await adapter.json<{ data: Row[]; next_cursor: string | null }>(
+          path + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), { signal })
+        for (const row of page.data) {
+          if (row.node_id !== id || row.archived_at) continue
+          const a = row.anchor
+          const selection = a?.selector_kind === 'yjs_relative' && a.generation === current()?.node.document?.collab_epoch
+            ? a.selector_payload : null
+          items.push({ id: row.id, parent: row.parent_id, author: row.actor_id, body: row.body, at: row.created_at,
+            quote: a?.quote_text ?? null, start: selection?.start.rel ?? null, end: selection?.end.rel ?? null,
+            resolved: row.resolved_at !== null, version: row.version, source: a?.source_position ?? null })
+        }
+        cursor = page.next_cursor ?? ''
+      } while (cursor)
+      return v.parse(Comments, { items })
+    },
     refetchInterval: 10000,
     refetchOnWindowFocus: true,
     retry: false,
@@ -114,7 +150,8 @@ export function useDocumentComments(
   }
   function begin(range?: Range) {
     const e = editor.value
-    if (!e || !writable.value || !canSwitch()) return false
+    const state = current()
+    if (!e || !permitted.value || !state?.node.document || !canSwitch()) return false
     const selection = range ?? e.state.selection
     // Select-all and cross-block selections can start outside a text node.
     let from = selection.to
@@ -135,7 +172,8 @@ export function useDocumentComments(
       return false
     }
     cancel()
-    anchor.value = { payload, quote: quote.slice(0, 512) }
+    anchor.value = { payload, quote: quote.slice(0, 512), version: state.revision.head.version,
+      generation: state.node.document.collab_epoch, schema: state.node.document.schema_version }
     e.commands.setTextSelection({ from, to })
     return true
   }
@@ -151,51 +189,55 @@ export function useDocumentComments(
       document.getElementById('thread-' + thread)?.scrollIntoView({ block: 'nearest' })
     )
   }
-  async function mutate(action: string, data: object) {
-    if (!writable.value || pending.value) return
+  let attempt: { body: string; key: string } | undefined
+  async function mutate(input: object, thread?: string) {
+    if (!permitted.value || pending.value) return
     pending.value = true
     try {
-      const result = v.parse(v.object({ id: v.string() }), await api(action, { id, ...data }))
-      if (action !== 'document-resolve') {
+      const body = JSON.stringify(input)
+      if (!attempt || attempt.body !== body) attempt = { body, key: crypto.randomUUID() }
+      const result = await adapter.json<{ data: Row }>(thread ? path + '/' + encodeURIComponent(thread) + '/resolution' : path, {
+        method: thread ? 'PUT' : 'POST', body,
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+      })
+      if (result.data.node_id !== id || !result.data.id) throw new Error()
+      attempt = undefined
+      if (!thread) {
         draft.value = ''
         anchor.value = undefined
-        if (action === 'document-comment') active.value = result.id
+        active.value = result.data.id
       }
       notify('drive')
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : 'Не удалось сохранить комментарий.')
+    } catch {
+      if (!adapter.signal.aborted) message.error('Не удалось сохранить замечание. Сверьте его состояние перед повтором.')
     } finally {
-      await query.refetch()
+      if (!adapter.signal.aborted) await query.refetch()
       pending.value = false
     }
   }
   function send() {
     const body = draft.value.trim()
-    if (!body) return
-    if (anchor.value) {
-      const { payload, quote } = anchor.value
-      if (!editor.value || !resolve(editor.value, payload)) {
-        message.warning('Фрагмент удалён. Выберите текст заново.')
-        return
-      }
-      return mutate('document-comment', {
-        body,
-        quote,
-        start: payload.start.rel,
-        end: payload.end.rel,
-      })
+    const saved = anchor.value
+    if (!body || !saved) return
+    const { payload, quote, version, generation, schema } = saved
+    if (!editor.value || !resolve(editor.value, payload) || generation !== current()?.node.document?.collab_epoch) {
+      message.warning('Фрагмент недоступен. Выберите текст заново.')
+      return
     }
-    if (active.value) return mutate('document-reply', { body, thread: active.value })
+    return mutate({ body, anchor: { generation, source_position: version, schema_version: schema,
+      block_id: payload.block_id, selector_kind: 'yjs_relative', selector_payload: payload, quote_text: quote } })
   }
   function toggle(thread: Comment) {
-    return mutate('document-resolve', {
-      thread: thread.id,
-      version: thread.version,
-      resolved: !thread.resolved,
-    })
+    return mutate({ version: thread.version, value: !thread.resolved }, thread.id)
   }
+  onScopeDispose(() => {
+    cancel()
+    attempt = undefined
+    ranges.value = []
+  })
   return {
     active,
+    permitted,
     anchor,
     draft,
     pending,

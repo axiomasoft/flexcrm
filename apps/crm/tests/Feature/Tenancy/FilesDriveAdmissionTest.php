@@ -350,6 +350,55 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         self::assertSame(403, $this->sendChallenge($challenge($inspector, ['activity']))->getStatusCode());
     }
 
+    public function testDocumentAndSheetAdmissionUsesExactEditorFields(): void
+    {
+        $catalog = json_decode(file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+        $policy = $catalog['presets']['system.account_owner']['grants']['files.objects.read']['field_policy'];
+        $read = $this->admin->table('access.role_permissions')->where('role_id', self::ROLE)->where('permission_key', 'files.objects.read');
+        $read->update(['field_policy_json' => json_encode($policy, JSON_THROW_ON_ERROR)]);
+        $this->refreshFixtureRole();
+        $node = UuidV7::generate();
+        $pin = UuidV7::generate();
+        $state = '/api/v1/docs/'.$node.'/revision-state';
+        $token = '/api/v1/docs/'.$node.'/collab-token';
+        $sheet = '/api/v1/sheets/'.$node.'/projection';
+        $challenge = function (string $path, string $method = 'GET', string $rawQuery = ''): string {
+            $query = hash('sha256', $rawQuery);
+            $fields = ['method' => $method, 'path' => $path, 'query_sha256' => $query];
+            if ($method !== 'GET') {
+                $fields += ['content_sha256' => hash('sha256', '{}'), 'headers_sha256' => hash('sha256', 'headers')];
+            }
+            $fields['request_sha256'] = hash('sha256', $method."\n".$path."\n".$query
+                .($method === 'GET' ? '' : "\n".$fields['content_sha256']."\n".$fields['headers_sha256']));
+
+            return $this->challenge($fields);
+        };
+        foreach ([[$state, 'GET', 'revisionId='.$pin], [$token, 'POST', ''], [$sheet, 'GET', 'sheet_id=main&range=A1']] as [$path, $method, $query]) {
+            $response = $this->sendChallenge($challenge($path, $method, $query));
+            self::assertSame(200, $response->getStatusCode());
+            $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('office_files.company_drive.read', $proof['capability']);
+            self::assertArrayNotHasKey('seat', $proof);
+            foreach (['can_create', 'create_projection', 'inspector_hints'] as $hint) {
+                self::assertArrayNotHasKey($hint, $proof);
+            }
+        }
+        foreach ([[$state, 'POST', ''], [$state.'/other', 'GET', ''], [$token, 'GET', ''], [$token, 'POST', 'mode=write'],
+            ['/api/v1/sheets/workbooks/'.$node.'/commands', 'POST', '']] as [$path, $method, $query]) {
+            self::assertSame(403, $this->sendChallenge($challenge($path, $method, $query))->getStatusCode());
+        }
+        $sheetOnly = ['default_mode' => 'hidden', 'fields' => array_filter($policy['fields'],
+            static fn (string $field): bool => $field === 'sheet' || str_starts_with($field, 'sheet.'), ARRAY_FILTER_USE_KEY)];
+        $read->update(['field_policy_json' => json_encode($sheetOnly, JSON_THROW_ON_ERROR)]);
+        $this->refreshFixtureRole();
+        self::assertSame(200, $this->sendChallenge($challenge($sheet, rawQuery: 'sheet_id=main&range=A1'))->getStatusCode());
+        self::assertSame(403, $this->sendChallenge($challenge($state))->getStatusCode());
+        $sheetOnly['explicit_deny'] = ['sheet.ranges.cells'];
+        $read->update(['field_policy_json' => json_encode($sheetOnly, JSON_THROW_ON_ERROR)]);
+        $this->refreshFixtureRole();
+        self::assertSame(403, $this->sendChallenge($challenge($sheet, rawQuery: 'sheet_id=main&range=A1'))->getStatusCode());
+    }
+
     public function testOwnerRequiresFreshSignedChallengeAndLiveCompanyGrant(): void
     {
         self::assertTrue($this->app->make(Kernel::class)->hasMiddleware(ContextRequestBoundaryMiddleware::class));

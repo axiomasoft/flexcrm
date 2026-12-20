@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 
 use Closure;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use Generator;
 use Illuminate\Database\Connection;
@@ -21,6 +22,7 @@ final class SheetProjectionBuildConnection extends PostgresConnection
         private readonly ScopeContext $scope,
         private readonly SheetTenantTransactions $tenant,
         private readonly ?Closure $onEnter = null,
+        private readonly ?StateMachineSqlGuard $publication = null,
     ) {
         // This connection compiles SQL. The verified Files connection executes it.
         parent::__construct(null, '', '', ['driver' => 'pgsql', 'name' => 'pgsql']);
@@ -88,6 +90,16 @@ final class SheetProjectionBuildConnection extends PostgresConnection
 
     public function affectingStatement($query, $bindings = []): int
     {
+        // Only PublishCellProjection's fenced building → ready statement, on this exact primary.
+        if ($this->publication !== null && $this->primary !== null && $this->primary->transactionLevel() > 0
+            && $query === 'update "v_sheets_projection_builds" set "state" = ?, "completed_at" = clock_timestamp(), "calculated_position" = ? where "id" = ? and "state" = ?'
+            && count($bindings) === 4 && $bindings[0] === 'ready' && $bindings[3] === 'building') {
+            $primary = $this->primary;
+
+            return $this->publication->runGuarded('files.sheet_projection.ready', ['files.v_sheets_projection_builds'],
+                static fn (): int => $primary->affectingStatement($query, $bindings), $primary, gucName: 'flexcrm.fsm_guard_token');
+        }
+
         return $this->tenant->run($this->scope,
             static fn (Connection $primary): int => $primary->affectingStatement($query, $bindings));
     }

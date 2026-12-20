@@ -21,11 +21,11 @@ defineProps<{
       <p v-if="!comments.anchor && !comments.threads.length" class="hint">
         {{
           writable
-            ? 'Выделите текст или наведите на абзац и нажмите на значок комментария справа.'
+            && comments.permitted ? 'Выделите текст или наведите на абзац и нажмите на значок комментария справа.'
             : 'Обсуждений пока нет.'
         }}
       </p>
-      <FxButton v-if="writable && !comments.anchor" secondary block @click="comments.begin()"
+      <FxButton v-if="writable && comments.permitted && !comments.anchor" secondary block @click="comments.begin()"
         >Добавить комментарий</FxButton
       >
       <article
@@ -35,6 +35,7 @@ defineProps<{
         :class="{ active: comments.active === t.id }"
       >
         <button class="quote" @click="comments.select(t.id)">
+          <small v-if="t.source !== null">Версия {{ t.source }}</small>
           <small v-if="t.resolved">Обсуждение завершено</small>
           <small v-if="!t.attached">Фрагмент удалён или недоступен</small>
           {{ t.quote || 'К документу' }}
@@ -44,10 +45,7 @@ defineProps<{
           <small>{{ localDate(c.at, true) }}</small>
           <p>{{ c.body }}</p>
         </div>
-        <div v-if="writable" class="actions">
-          <FxButton v-if="!t.resolved" size="small" quaternary @click="comments.select(t.id)"
-            >Ответить</FxButton
-          >
+        <div v-if="writable && comments.permitted" class="actions">
           <FxButton
             size="small"
             quaternary
@@ -63,8 +61,7 @@ defineProps<{
   </div>
   <form
     v-if="
-      writable &&
-      (comments.anchor || comments.threads.some((t) => t.id === comments.active && !t.resolved))
+      writable && comments.permitted && comments.anchor
     "
     @submit.prevent="comments.send"
   >
@@ -77,7 +74,7 @@ defineProps<{
       :input-props="{ 'aria-label': 'Комментарий' }"
       :autosize="{ minRows: 2, maxRows: 5 }"
       :maxlength="4000"
-      :placeholder="comments.anchor ? 'Ваш комментарий' : 'Ваш ответ'"
+      placeholder="Ваш комментарий"
       @keydown.ctrl.enter.prevent="comments.send"
     />
     <div class="actions">

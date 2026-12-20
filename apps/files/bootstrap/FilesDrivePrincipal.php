@@ -49,10 +49,12 @@ final readonly class FilesDrivePrincipal implements Authenticatable, Authorizabl
         $legacy = $method === 'GET' && $path === '/api/v1/drives' && $capability === self::READ;
         if (($canCreatePreview && !FilesDriveAdmission::isCreatePreview($method, $path))
             || ($canCreateProjection && ($canCreatePreview || !FilesDriveAdmission::isCreateProjection($method, $path)))
-            || (($revisionUpload !== null) !== FilesDriveAdmission::isRevisionUpload($method, $path))
+            || (($revisionUpload !== null) !== (FilesDriveAdmission::isRevisionUpload($method, $path) || FilesDriveAdmission::isDocxImport($method, $path)))
             || ($inspectorHintList !== [] && !FilesDriveAdmission::isInspector($method, $path))
             || !self::validInspectorHints($inspectorHintList)
-            || FilesDriveAdmission::capability($method, $path) !== $capability || count($versions) !== ($legacy ? 8 : 10) || !UuidV7::isValid($versions['session_id'] ?? '')
+            || (FilesDriveAdmission::capability($method, $path) !== $capability
+                && !(FilesDriveAdmission::isDocumentToken($method, $path) && $capability === self::WRITE && $seatPoolEpoch !== null))
+            || count($versions) !== ($legacy ? 8 : 10) || !UuidV7::isValid($versions['session_id'] ?? '')
             || !UuidV7::isValid($versions['assignment_id'] ?? '')) {
             throw new AccessDeniedHttpException();
         }
@@ -114,6 +116,7 @@ final readonly class FilesDrivePrincipal implements Authenticatable, Authorizabl
     {
         return $this->mayAdvertiseCreate()
             || (FilesDriveAdmission::isUpload($this->method, $this->path) && $this->can(self::WRITE))
+            || (FilesDriveAdmission::isDocumentCreate($this->method, $this->path) && $this->can(self::WRITE))
             || ($this->canCreateProjection && FilesDriveAdmission::isCreateProjection($this->method, $this->path)
                 && $this->can($this->capability));
     }
@@ -213,6 +216,22 @@ final readonly class FilesDrivePrincipal implements Authenticatable, Authorizabl
         }
 
         return $this->revisionUpload['descriptor'];
+    }
+
+    /** Verified immutable upload bytes for the streaming DOCX owner before any transaction. */
+    public function docxImportBytes(): string
+    {
+        $request = $this->request->get();
+        if (!$request instanceof Request || !FilesDriveAdmission::isDocxImport($this->method, $this->path)) {
+            throw new AccessDeniedHttpException();
+        }
+        $stream = $this->revisionUploadStream($request);
+        $bytes = stream_get_contents($stream);
+        if (!is_string($bytes) || strlen($bytes) !== $this->revisionUpload['descriptor']['size']) {
+            throw new AccessDeniedHttpException();
+        }
+
+        return $bytes;
     }
 
     /** Must be called in OfficeFilesTransactionContext immediately before the protected read. */

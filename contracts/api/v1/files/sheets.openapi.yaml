@@ -13,9 +13,10 @@ paths:
       schema: {type: string, format: uuid}
     post:
       operationId: issueSheetCollabToken
+      x-drive-ability: edit
       x-acl:
         permissions:
-        - node.view_or_edit
+        - files.objects.write
         active_role_required: true
         scope: company
         schema: files
@@ -50,9 +51,10 @@ paths:
       schema: {type: string, format: uuid}
     post:
       operationId: commitSheetCommand
+      x-drive-ability: edit
       x-acl:
         permissions:
-        - node.edit
+        - files.objects.write
         active_role_required: true
         scope: company
         schema: files
@@ -63,6 +65,11 @@ paths:
         feature_key: files.sheets.enabled
       description: Custom-formula conditional formatting conflicts return 409 cf_shift_gate_custom_formula.
       parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: Same stable identifier as command_id. Preserve it and the exact payload on retries.
+        schema: {type: string, minLength: 1}
       - name: If-Match
         in: header
         required: false
@@ -137,6 +144,7 @@ paths:
       schema: {type: string, format: uuid}
     post:
       operationId: importWorkbook
+      x-enabled: false
       x-acl:
         permissions:
         - node.edit
@@ -195,6 +203,7 @@ paths:
       schema: {type: string, format: uuid}
     post:
       operationId: exportWorkbook
+      x-enabled: false
       x-acl:
         permissions:
         - node.view
@@ -253,9 +262,10 @@ paths:
       schema: {type: string, format: uuid}
     get:
       operationId: readSheetProjection
+      x-drive-ability: view
       x-acl:
         permissions:
-        - node.view
+        - files.objects.read
         active_role_required: true
         scope: company
         schema: files
@@ -282,7 +292,31 @@ paths:
           description: Success
           content:
             application/json:
-              schema: {type: object}
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [marker, ranges, pv]
+                    properties:
+                      marker:
+                        type: object
+                        required: [generation, position, sha256]
+                        properties:
+                          generation: {type: integer, minimum: 0}
+                          position: {type: integer, minimum: 0}
+                          sha256: {type: string}
+                      ranges: {type: array, items: {}}
+                      pv:
+                        type: object
+                        required: [global, drive, node, subject]
+                        additionalProperties: false
+                        properties:
+                          global: {type: integer, minimum: 0}
+                          drive: {type: integer, minimum: 0}
+                          node: {type: integer, minimum: 0}
+                          subject: {type: integer, minimum: 0}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}

@@ -165,12 +165,31 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
             'shares.node_id', 'shares.role', 'shares.role_version', 'shares.audience', 'shares.scope',
             'shares.expires_at', 'shares.max_uses', 'shares.use_count', 'shares.has_password',
             'shares.token_generation', 'shares.version', 'shares.etag', 'shares.created_by', 'shares.created_at',
+            'nodeId', 'type', 'mode', 'version',
+            'head', 'head.revisionId', 'head.version', 'head.checkpointVersion',
+            'pin', 'pin.revisionId', 'pin.version', 'document.content',
+            'document.revisions', 'document.revisions.id', 'document.revisions.number', 'document.revisions.schema_version',
+            'document.revisions.collab_protocol', 'document.revisions.collab_state_format', 'document.revisions.type', 'document.revisions.collab_epoch',
+            'document.revisions.label', 'document.revisions.is_autosave', 'document.revisions.keep_forever', 'document.revisions.content_hash',
+            'document.revisions.is_head', 'document.revisions.created_by', 'document.revisions.created_at', 'document.comment',
+            'document.comment.id', 'document.comment.node_id', 'document.comment.parent_id', 'document.comment.actor_id',
+            'document.comment.body', 'document.comment.version', 'document.comment.created_at', 'document.comment.edited_at',
+            'document.comment.resolved_at', 'document.comment.archived_at', 'document.comment.anchor', 'document.comment.anchor.id',
+            'document.comment.anchor.generation', 'document.comment.anchor.source_position', 'document.comment.anchor.schema_version', 'document.comment.anchor.block_id',
+            'document.comment.anchor.selector_kind', 'document.comment.anchor.selector_payload', 'document.comment.anchor.quote_text', 'document.comment.anchor.state',
+            'document.comment.anchor.version', 'document.pin', 'document.pin.revision_id', 'document.pin.reason',
+            'document.pin.source_generation', 'document.pin.source_position', 'document.pin.pinned_at', 'document.pin.expires_at',
+            'document.docx', 'document.docx.id', 'document.docx.kind', 'document.docx.state',
+            'document.docx.source_generation', 'document.docx.source_position', 'document.docx.error_code', 'sheet',
+            'sheet.marker', 'sheet.marker.generation', 'sheet.marker.position', 'sheet.marker.sha256',
+            'sheet.ranges', 'sheet.pv', 'sheet.pv.global', 'sheet.pv.drive',
+            'sheet.pv.node', 'sheet.pv.subject',
         ];
     }
 
     private static function driveWriteFields(): array
     {
-        return [...self::driveFields(), 'restore', 'restore.on_conflict', 'revisions.file'];
+        return [...self::driveFields(), 'restore', 'restore.on_conflict', 'revisions.file', 'document.comment.resolved', 'document.docx.file', 'sheet.commands'];
     }
 
     public function permissionMetadata(): array
@@ -194,6 +213,8 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
             'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id',
             'grants.subject.type', 'grants.subject.id', 'grants.role', 'grants.scope', 'grants.expires_at',
             'grants.id', 'shares.role', 'shares.audience', 'shares.scope', 'shares.expires_at', 'shares.id',
+            'document.type', 'document.content', 'document.pin.revision_id', 'document.comment.body',
+            'document.comment.anchor', 'document.comment.resolved', 'document.docx.file', 'sheet.commands',
         ] as $field) {
             $write['fields'][$field] = ['mode' => 'read_write'];
         }

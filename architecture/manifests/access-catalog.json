@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "ab098e0a575d2369aaddc07b566f664bc4352d09731347d7530f4ff7443287c3",
-    "epoch_tag": "ab098e0a575d2369",
+    "catalog_sha256": "faf96ebf2e733aad72f34a3004e38cbcbead9afe21459bcfa8086773a0520d85",
+    "epoch_tag": "faf96ebf2e733aad",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1292,7 +1292,81 @@
                 "shares.version",
                 "shares.etag",
                 "shares.created_by",
-                "shares.created_at"
+                "shares.created_at",
+                "nodeId",
+                "type",
+                "mode",
+                "version",
+                "head",
+                "head.revisionId",
+                "head.version",
+                "head.checkpointVersion",
+                "pin",
+                "pin.revisionId",
+                "pin.version",
+                "document.content",
+                "document.revisions",
+                "document.revisions.id",
+                "document.revisions.number",
+                "document.revisions.schema_version",
+                "document.revisions.collab_protocol",
+                "document.revisions.collab_state_format",
+                "document.revisions.type",
+                "document.revisions.collab_epoch",
+                "document.revisions.label",
+                "document.revisions.is_autosave",
+                "document.revisions.keep_forever",
+                "document.revisions.content_hash",
+                "document.revisions.is_head",
+                "document.revisions.created_by",
+                "document.revisions.created_at",
+                "document.comment",
+                "document.comment.id",
+                "document.comment.node_id",
+                "document.comment.parent_id",
+                "document.comment.actor_id",
+                "document.comment.body",
+                "document.comment.version",
+                "document.comment.created_at",
+                "document.comment.edited_at",
+                "document.comment.resolved_at",
+                "document.comment.archived_at",
+                "document.comment.anchor",
+                "document.comment.anchor.id",
+                "document.comment.anchor.generation",
+                "document.comment.anchor.source_position",
+                "document.comment.anchor.schema_version",
+                "document.comment.anchor.block_id",
+                "document.comment.anchor.selector_kind",
+                "document.comment.anchor.selector_payload",
+                "document.comment.anchor.quote_text",
+                "document.comment.anchor.state",
+                "document.comment.anchor.version",
+                "document.pin",
+                "document.pin.revision_id",
+                "document.pin.reason",
+                "document.pin.source_generation",
+                "document.pin.source_position",
+                "document.pin.pinned_at",
+                "document.pin.expires_at",
+                "document.docx",
+                "document.docx.id",
+                "document.docx.kind",
+                "document.docx.state",
+                "document.docx.source_generation",
+                "document.docx.source_position",
+                "document.docx.error_code",
+                "sheet",
+                "sheet.marker",
+                "sheet.marker.generation",
+                "sheet.marker.position",
+                "sheet.marker.sha256",
+                "sheet.ranges",
+                "sheet.pv",
+                "sheet.pv.global",
+                "sheet.pv.drive",
+                "sheet.pv.node",
+                "sheet.pv.subject"
             ],
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
@@ -1434,9 +1508,86 @@
                 "shares.etag",
                 "shares.created_by",
                 "shares.created_at",
+                "nodeId",
+                "type",
+                "mode",
+                "version",
+                "head",
+                "head.revisionId",
+                "head.version",
+                "head.checkpointVersion",
+                "pin",
+                "pin.revisionId",
+                "pin.version",
+                "document.content",
+                "document.revisions",
+                "document.revisions.id",
+                "document.revisions.number",
+                "document.revisions.schema_version",
+                "document.revisions.collab_protocol",
+                "document.revisions.collab_state_format",
+                "document.revisions.type",
+                "document.revisions.collab_epoch",
+                "document.revisions.label",
+                "document.revisions.is_autosave",
+                "document.revisions.keep_forever",
+                "document.revisions.content_hash",
+                "document.revisions.is_head",
+                "document.revisions.created_by",
+                "document.revisions.created_at",
+                "document.comment",
+                "document.comment.id",
+                "document.comment.node_id",
+                "document.comment.parent_id",
+                "document.comment.actor_id",
+                "document.comment.body",
+                "document.comment.version",
+                "document.comment.created_at",
+                "document.comment.edited_at",
+                "document.comment.resolved_at",
+                "document.comment.archived_at",
+                "document.comment.anchor",
+                "document.comment.anchor.id",
+                "document.comment.anchor.generation",
+                "document.comment.anchor.source_position",
+                "document.comment.anchor.schema_version",
+                "document.comment.anchor.block_id",
+                "document.comment.anchor.selector_kind",
+                "document.comment.anchor.selector_payload",
+                "document.comment.anchor.quote_text",
+                "document.comment.anchor.state",
+                "document.comment.anchor.version",
+                "document.pin",
+                "document.pin.revision_id",
+                "document.pin.reason",
+                "document.pin.source_generation",
+                "document.pin.source_position",
+                "document.pin.pinned_at",
+                "document.pin.expires_at",
+                "document.docx",
+                "document.docx.id",
+                "document.docx.kind",
+                "document.docx.state",
+                "document.docx.source_generation",
+                "document.docx.source_position",
+                "document.docx.error_code",
+                "sheet",
+                "sheet.marker",
+                "sheet.marker.generation",
+                "sheet.marker.position",
+                "sheet.marker.sha256",
+                "sheet.ranges",
+                "sheet.pv",
+                "sheet.pv.global",
+                "sheet.pv.drive",
+                "sheet.pv.node",
+                "sheet.pv.subject",
                 "restore",
                 "restore.on_conflict",
-                "revisions.file"
+                "revisions.file",
+                "document.comment.resolved",
+                "document.docx.file",
+                "sheet.commands"
             ],
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
@@ -4260,7 +4411,163 @@
                             "document.collab_epoch": {
                                 "mode": "read_only"
                             },
+                            "document.comment": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.actor_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.block_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.generation": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.quote_text": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.schema_version": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.selector_kind": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.selector_payload": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.source_position": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.state": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.version": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.archived_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.body": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.created_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.edited_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.node_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.parent_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.resolved_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.version": {
+                                "mode": "read_only"
+                            },
+                            "document.content": {
+                                "mode": "read_only"
+                            },
+                            "document.docx": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.error_code": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.id": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.kind": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.source_generation": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.source_position": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.state": {
+                                "mode": "read_only"
+                            },
+                            "document.pin": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.expires_at": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.pinned_at": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.reason": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.revision_id": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.source_generation": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.source_position": {
+                                "mode": "read_only"
+                            },
                             "document.revision_id": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.collab_epoch": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.collab_protocol": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.collab_state_format": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.content_hash": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.created_at": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.created_by": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.id": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.is_autosave": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.is_head": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.keep_forever": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.label": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.number": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.schema_version": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.type": {
                                 "mode": "read_only"
                             },
                             "document.schema_version": {
@@ -4338,6 +4645,18 @@
                             "grants.subject.type": {
                                 "mode": "read_only"
                             },
+                            "head": {
+                                "mode": "read_only"
+                            },
+                            "head.checkpointVersion": {
+                                "mode": "read_only"
+                            },
+                            "head.revisionId": {
+                                "mode": "read_only"
+                            },
+                            "head.version": {
+                                "mode": "read_only"
+                            },
                             "id": {
                                 "mode": "read_only"
                             },
@@ -4348,6 +4667,9 @@
                                 "mode": "read_only"
                             },
                             "mime": {
+                                "mode": "read_only"
+                            },
+                            "mode": {
                                 "mode": "read_only"
                             },
                             "move": {
@@ -4386,10 +4708,22 @@
                             "name": {
                                 "mode": "read_only"
                             },
+                            "nodeId": {
+                                "mode": "read_only"
+                            },
                             "openedAt": {
                                 "mode": "read_only"
                             },
                             "parent_id": {
+                                "mode": "read_only"
+                            },
+                            "pin": {
+                                "mode": "read_only"
+                            },
+                            "pin.revisionId": {
+                                "mode": "read_only"
+                            },
+                            "pin.version": {
                                 "mode": "read_only"
                             },
                             "presentation": {
@@ -4572,6 +4906,39 @@
                             "shares.version": {
                                 "mode": "read_only"
                             },
+                            "sheet": {
+                                "mode": "read_only"
+                            },
+                            "sheet.marker": {
+                                "mode": "read_only"
+                            },
+                            "sheet.marker.generation": {
+                                "mode": "read_only"
+                            },
+                            "sheet.marker.position": {
+                                "mode": "read_only"
+                            },
+                            "sheet.marker.sha256": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.drive": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.global": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.node": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.subject": {
+                                "mode": "read_only"
+                            },
+                            "sheet.ranges": {
+                                "mode": "read_only"
+                            },
                             "size_bytes": {
                                 "mode": "read_only"
                             },
@@ -4590,10 +4957,16 @@
                             "trashed_by": {
                                 "mode": "read_only"
                             },
+                            "type": {
+                                "mode": "read_only"
+                            },
                             "updated_at": {
                                 "mode": "read_only"
                             },
                             "updated_by": {
+                                "mode": "read_only"
+                            },
+                            "version": {
                                 "mode": "read_only"
                             },
                             "viewer": {
@@ -4652,7 +5025,169 @@
                             "document.collab_epoch": {
                                 "mode": "read_only"
                             },
+                            "document.comment": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.actor_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor": {
+                                "mode": "read_write"
+                            },
+                            "document.comment.anchor.block_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.generation": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.quote_text": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.schema_version": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.selector_kind": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.selector_payload": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.source_position": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.state": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.anchor.version": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.archived_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.body": {
+                                "mode": "read_write"
+                            },
+                            "document.comment.created_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.edited_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.node_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.parent_id": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.resolved": {
+                                "mode": "read_write"
+                            },
+                            "document.comment.resolved_at": {
+                                "mode": "read_only"
+                            },
+                            "document.comment.version": {
+                                "mode": "read_only"
+                            },
+                            "document.content": {
+                                "mode": "read_write"
+                            },
+                            "document.docx": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.error_code": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.file": {
+                                "mode": "read_write"
+                            },
+                            "document.docx.id": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.kind": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.source_generation": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.source_position": {
+                                "mode": "read_only"
+                            },
+                            "document.docx.state": {
+                                "mode": "read_only"
+                            },
+                            "document.pin": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.expires_at": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.pinned_at": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.reason": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.revision_id": {
+                                "mode": "read_write"
+                            },
+                            "document.pin.source_generation": {
+                                "mode": "read_only"
+                            },
+                            "document.pin.source_position": {
+                                "mode": "read_only"
+                            },
                             "document.revision_id": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.collab_epoch": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.collab_protocol": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.collab_state_format": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.content_hash": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.created_at": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.created_by": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.id": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.is_autosave": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.is_head": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.keep_forever": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.label": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.number": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.schema_version": {
+                                "mode": "read_only"
+                            },
+                            "document.revisions.type": {
                                 "mode": "read_only"
                             },
                             "document.schema_version": {
@@ -4662,7 +5197,7 @@
                                 "mode": "read_only"
                             },
                             "document.type": {
-                                "mode": "read_only"
+                                "mode": "read_write"
                             },
                             "drive_id": {
                                 "mode": "read_only"
@@ -4730,6 +5265,18 @@
                             "grants.subject.type": {
                                 "mode": "read_write"
                             },
+                            "head": {
+                                "mode": "read_only"
+                            },
+                            "head.checkpointVersion": {
+                                "mode": "read_only"
+                            },
+                            "head.revisionId": {
+                                "mode": "read_only"
+                            },
+                            "head.version": {
+                                "mode": "read_only"
+                            },
                             "id": {
                                 "mode": "read_only"
                             },
@@ -4740,6 +5287,9 @@
                                 "mode": "read_only"
                             },
                             "mime": {
+                                "mode": "read_only"
+                            },
+                            "mode": {
                                 "mode": "read_only"
                             },
                             "move": {
@@ -4778,11 +5328,23 @@
                             "name": {
                                 "mode": "read_write"
                             },
+                            "nodeId": {
+                                "mode": "read_only"
+                            },
                             "openedAt": {
                                 "mode": "read_only"
                             },
                             "parent_id": {
                                 "mode": "read_write"
+                            },
+                            "pin": {
+                                "mode": "read_only"
+                            },
+                            "pin.revisionId": {
+                                "mode": "read_only"
+                            },
+                            "pin.version": {
+                                "mode": "read_only"
                             },
                             "presentation": {
                                 "mode": "read_only"
@@ -4973,6 +5535,42 @@
                             "shares.version": {
                                 "mode": "read_only"
                             },
+                            "sheet": {
+                                "mode": "read_only"
+                            },
+                            "sheet.commands": {
+                                "mode": "read_write"
+                            },
+                            "sheet.marker": {
+                                "mode": "read_only"
+                            },
+                            "sheet.marker.generation": {
+                                "mode": "read_only"
+                            },
+                            "sheet.marker.position": {
+                                "mode": "read_only"
+                            },
+                            "sheet.marker.sha256": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.drive": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.global": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.node": {
+                                "mode": "read_only"
+                            },
+                            "sheet.pv.subject": {
+                                "mode": "read_only"
+                            },
+                            "sheet.ranges": {
+                                "mode": "read_only"
+                            },
                             "size_bytes": {
                                 "mode": "read_only"
                             },
@@ -4991,10 +5589,16 @@
                             "trashed_by": {
                                 "mode": "read_only"
                             },
+                            "type": {
+                                "mode": "read_only"
+                            },
                             "updated_at": {
                                 "mode": "read_only"
                             },
                             "updated_by": {
+                                "mode": "read_only"
+                            },
+                            "version": {
                                 "mode": "read_only"
                             },
                             "viewer": {
@@ -5557,7 +6161,7 @@
                 "tasks.project.manage",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "4190eb2dacbc12966aba83ac604c1fe4f1c4f943b9c8564307f58e15a170a9ad",
+            "preset_hash": "7e25be227a00188e71c1fca306763e5ddcde0ae99c9319ba893e838e8c1353ee",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,

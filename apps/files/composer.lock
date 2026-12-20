@@ -2085,22 +2085,22 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-sheets/packages/sheets",
-                "reference": "948c18708f8a35bda35033ec7e4ec427651c3631"
+                "reference": "2a5b53e9f0098e0fe54fe5ff1cf51d2ee3b19acc"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1",
-                "axiomasoft/vaulter-core": "self.version",
-                "axiomasoft/vaulter-documents": "self.version",
-                "axiomasoft/vaulter-drive": "self.version",
-                "axiomasoft/vaulter-media": "self.version",
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
+                "axiomasoft/vaulter-media": "^1.0",
                 "ext-libxml": "*",
                 "ext-mbstring": "*",
                 "ext-xmlreader": "*",
                 "ext-zip": "*",
                 "ext-zlib": "*",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "symfony/process": "^7.0 || ^8.0"
             },
             "require-dev": {

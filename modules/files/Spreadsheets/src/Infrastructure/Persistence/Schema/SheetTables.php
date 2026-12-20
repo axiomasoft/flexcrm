@@ -10,6 +10,9 @@ use Vaulter\Sheets\Schema\SheetsSchema;
 
 final class SheetTables
 {
+    // Registered at runtime, created separately by the additive 001101 migration.
+    public const string PROVISIONS = 'v_sheets_workbook_provisions';
+
     public const array TABLES = [
         'v_sheets_commands',
         'v_sheets_exchange_jobs',
@@ -57,18 +60,15 @@ final class SheetTables
             self::protect($db, $table);
         }
 
-        // Host equivalents of upstream projection metadata migrations.
+        // The pinned package creates the columns. Keep the host constraints on fresh databases.
         $db->unprepared(<<<'SQL'
-            ALTER TABLE files.v_sheets_projection_builds ADD COLUMN snapshot text;
             ALTER TABLE files.v_sheets_projection_sheets
-                ADD COLUMN row_count integer CHECK (row_count > 0),
-                ADD COLUMN column_count integer CHECK (column_count > 0),
-                ADD COLUMN empty_formats text;
-            ALTER TABLE files.v_sheets_projection_tables ADD COLUMN header_row integer CHECK (header_row > 0);
-            ALTER TABLE files.v_sheets_projection_columns ADD COLUMN ordinal integer CHECK (ordinal > 0);
-            ALTER TABLE files.v_sheets_projection_rows ADD COLUMN ordinal integer CHECK (ordinal > 0);
+                ADD CHECK (row_count > 0),
+                ADD CHECK (column_count > 0);
+            ALTER TABLE files.v_sheets_projection_tables ADD CHECK (header_row > 0);
+            ALTER TABLE files.v_sheets_projection_columns ADD CHECK (ordinal > 0);
+            ALTER TABLE files.v_sheets_projection_rows ADD CHECK (ordinal > 0);
             ALTER TABLE files.v_sheets_projection_cells
-                ADD COLUMN spill_value jsonb,
                 ADD CHECK (row_no <= 1000000 AND column_no <= 16384),
                 ADD CHECK (char_length(formula) <= 32768 AND char_length(display_text) <= 32768),
                 ADD CHECK (jsonb_typeof(literal) <> 'string' OR char_length(literal #>> '{}') <= 32768),

@@ -45,6 +45,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
     private const string TASK_RESULTS = '4fc403b0d53c981127a6b42dde09b6dd94ed09a489aa0cdd154771b4247114a5';
     private const string DRIVE_CATALOG = 'c3920f41d42dc684f3a676943fe119574e340bb6ad030b0745476366a1d654af';
     private const string DRIVE_INSPECTOR = 'ab098e0a575d2369aaddc07b566f664bc4352d09731347d7530f4ff7443287c3';
+    private const string DOCUMENT_WORKSPACE = 'faf96ebf2e733aad72f34a3004e38cbcbead9afe21459bcfa8086773a0520d85';
 
     private const array ROLES = [
         'system.account_owner' => 'company_owner',
@@ -140,7 +141,8 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
             [substr(self::SOURCE, 0, 16), self::TARGET],
             [substr(self::SOURCE, 0, 16), self::TASK_RESULTS],
             [substr(self::SOURCE, 0, 16), self::DRIVE_CATALOG],
-            [substr(self::SOURCE, 0, 16), self::DRIVE_INSPECTOR] => [...self::DEPARTMENT_KEYS, ...self::MEMBER_KEYS],
+            [substr(self::SOURCE, 0, 16), self::DRIVE_INSPECTOR],
+            [substr(self::SOURCE, 0, 16), self::DOCUMENT_WORKSPACE] => [...self::DEPARTMENT_KEYS, ...self::MEMBER_KEYS],
             [substr(self::DEPARTMENT, 0, 16), self::TARGET],
             [substr(self::ROLE_VIEW, 0, 16), self::TARGET],
             [substr(self::DEPARTMENT, 0, 16), self::TASK_RESULTS],
@@ -148,7 +150,9 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
             [substr(self::DEPARTMENT, 0, 16), self::DRIVE_CATALOG],
             [substr(self::ROLE_VIEW, 0, 16), self::DRIVE_CATALOG],
             [substr(self::DEPARTMENT, 0, 16), self::DRIVE_INSPECTOR],
-            [substr(self::ROLE_VIEW, 0, 16), self::DRIVE_INSPECTOR] => self::MEMBER_KEYS,
+            [substr(self::ROLE_VIEW, 0, 16), self::DRIVE_INSPECTOR],
+            [substr(self::DEPARTMENT, 0, 16), self::DOCUMENT_WORKSPACE],
+            [substr(self::ROLE_VIEW, 0, 16), self::DOCUMENT_WORKSPACE] => self::MEMBER_KEYS,
             [substr(self::TARGET, 0, 16), self::TASK_RESULTS],
             [substr(self::PROJECT_WORKSPACE, 0, 16), self::TASK_RESULTS],
             [substr(self::CHANNEL_ACTIONS, 0, 16), self::TASK_RESULTS],
@@ -163,7 +167,14 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
             [substr(self::CHANNEL_ACTIONS, 0, 16), self::DRIVE_INSPECTOR],
             [substr(self::TASK_ORIGINS, 0, 16), self::DRIVE_INSPECTOR],
             [substr(self::TASK_RESULTS, 0, 16), self::DRIVE_INSPECTOR],
-            [substr(self::DRIVE_CATALOG, 0, 16), self::DRIVE_INSPECTOR] => [],
+            [substr(self::DRIVE_CATALOG, 0, 16), self::DRIVE_INSPECTOR],
+            [substr(self::TARGET, 0, 16), self::DOCUMENT_WORKSPACE],
+            [substr(self::PROJECT_WORKSPACE, 0, 16), self::DOCUMENT_WORKSPACE],
+            [substr(self::CHANNEL_ACTIONS, 0, 16), self::DOCUMENT_WORKSPACE],
+            [substr(self::TASK_ORIGINS, 0, 16), self::DOCUMENT_WORKSPACE],
+            [substr(self::TASK_RESULTS, 0, 16), self::DOCUMENT_WORKSPACE],
+            [substr(self::DRIVE_CATALOG, 0, 16), self::DOCUMENT_WORKSPACE],
+            [substr(self::DRIVE_INSPECTOR, 0, 16), self::DOCUMENT_WORKSPACE] => [],
             default => throw new RuntimeException('Unapproved Department upgrade source catalog.'),
         };
     }
@@ -202,7 +213,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         $payload = json_decode($jcs->canonicalize((string) $raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
         $catalog = CompiledPermissionCatalog::fromArray($payload);
         unset($payload['$schema'], $payload['catalog_sha256'], $payload['epoch_tag']);
-        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS, self::DRIVE_CATALOG, self::DRIVE_INSPECTOR], true)
+        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS, self::DRIVE_CATALOG, self::DRIVE_INSPECTOR, self::DOCUMENT_WORKSPACE], true)
             || $catalog->epochTag !== substr($catalog->catalogSha256, 0, 16)
             || hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true)) !== $catalog->catalogSha256) {
             throw new RuntimeException('Unverified Department upgrade target catalog.');

@@ -931,11 +931,12 @@
                         "vaulter.tenant_id"
                     ],
                     "package_table_counts": {
-                        "vaulter_v": 74
+                        "vaulter_v": 75
                     },
                     "key_tables": [
-                        "v_* (74 Vaulter tables: 31 core + 6 collab + 11 sheets + 6 editor-pro + 20 v_ai_*)",
+                        "v_* (75 Vaulter tables: 31 core + 6 collab + 12 sheets + 6 editor-pro + 20 v_ai_*)",
                         "v_node_ancestors",
+                        "v_sheets_workbook_provisions",
                         "v_ai_owner_routes",
                         "v_ai_run_delegations",
                         "ref_org_members",

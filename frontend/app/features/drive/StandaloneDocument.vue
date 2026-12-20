@@ -13,7 +13,7 @@ const route = useRoute('doc-id')
 <template>
   <main class="standalone">
     <DocumentWorkspace
-      :key="JSON.stringify([session.queryScope, route.params.id])"
+      :key="JSON.stringify([session.queryScope, route.params.id, route.query.revisionId, route.query.revision])"
       :id="String(route.params.id)"
       standalone
     />

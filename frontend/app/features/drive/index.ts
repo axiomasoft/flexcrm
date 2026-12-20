@@ -10,6 +10,7 @@ import { documentCloseGuard, panelKey } from '~/core/contracts/panel'
 import { DriveSchema, type Task } from '~/core/contracts/workspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 
+export { default as RecentDocuments } from './RecentDocuments.vue'
 export { default as CompanyDrive } from './CompanyDrive.vue'
 export { default as DriveSelection } from './DriveSelection.vue'
 export { default as StandaloneDocument } from './StandaloneDocument.vue'

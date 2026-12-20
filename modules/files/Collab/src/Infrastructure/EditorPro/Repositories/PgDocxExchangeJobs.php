@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxClaim;
@@ -44,6 +45,7 @@ final readonly class PgDocxExchangeJobs implements DocxExchangeJobs
         private DocxQueue $queue,
         private OperationGuard $access,
         private ?ContentProtectionPolicy $protection = null,
+        private ?StateMachineSqlGuard $sqlGuard = null,
     ) {}
 
     public function source(ScopeContext $scope, Authorizable $actor, string $node, string $kind): DocxSource
@@ -132,7 +134,7 @@ final readonly class PgDocxExchangeJobs implements DocxExchangeJobs
 
         return $this->transaction->run($db, $scope, function (Connection $db) use ($scope, $job): ?DocxClaim {
             $token = (string) Str::uuid7();
-            $claim = $db->selectOne(<<<'SQL'
+            $update = static fn () => $db->selectOne(<<<'SQL'
                 WITH candidate AS (
                     SELECT id FROM files.v_document_exchange_jobs
                     WHERE id = ? AND tenant_id = ?
@@ -147,6 +149,9 @@ final readonly class PgDocxExchangeJobs implements DocxExchangeJobs
                     AND n.trashed_at IS NULL
                 RETURNING j.source_blob_id, j.kind, n.drive_id
                 SQL, [$job, $scope->scopeId, $token, DocxQueue::LEASE], false);
+            $claim = $this->sqlGuard !== null
+                ? $this->sqlGuard->runGuarded('vaulter.document.docx_exchange', ['files.v_document_exchange_jobs'], $update, $db)
+                : $update();
 
             return $claim === null ? null : new DocxClaim($job, $token, $claim->source_blob_id, $claim->drive_id, $claim->kind);
         });
@@ -168,7 +173,7 @@ final readonly class PgDocxExchangeJobs implements DocxExchangeJobs
                 $claim->kind === 'import' => 'preview_ready',
                 default => 'completed',
             };
-            $updated = $query->update([
+            $write = static fn (): int => $query->update([
                 'state' => $state,
                 'output_blob_id' => $output,
                 'error_code' => $error,
@@ -177,6 +182,9 @@ final readonly class PgDocxExchangeJobs implements DocxExchangeJobs
                 'finished_at' => $db->raw('clock_timestamp()'),
                 'updated_at' => $db->raw('clock_timestamp()'),
             ]);
+            $updated = $this->sqlGuard !== null
+                ? $this->sqlGuard->runGuarded('vaulter.document.docx_exchange', ['files.v_document_exchange_jobs'], $write, $db)
+                : $write();
             if ($updated !== 1) {
                 throw new ConflictHttpException('The DOCX worker lease expired.');
             }

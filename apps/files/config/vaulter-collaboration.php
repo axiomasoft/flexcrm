@@ -21,5 +21,11 @@ return [
         'transport' => 'redis',
         'redis' => ['connection' => 'collab_control'],
     ],
+    'compaction' => [
+        'trigger_updates' => (int) env('VAULTER_COLLAB_COMPACTION_TRIGGER_UPDATES', 500),
+        'trigger_bytes' => (int) env('VAULTER_COLLAB_COMPACTION_TRIGGER_BYTES', 1048576),
+        'trigger_age' => (int) env('VAULTER_COLLAB_COMPACTION_TRIGGER_AGE', 600),
+        'lease_ttl' => (int) env('VAULTER_COLLAB_COMPACTION_LEASE_TTL', 60),
+    ],
     'drain' => ['cache_store' => 'redis', 'max_append_tx' => 5],
 ];
