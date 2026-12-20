@@ -536,5 +536,24 @@
     "revision": "8660d1ee8c116987b80cedbac051be700628f952",
     "receipt": "phase03-finish.070621/F3.4.json",
     "sha256": "27f75b7876fab4971e1738bf6e30244a437ec83cff29ad141f6165edb87971a2"
+  },
+  "F4.1": {
+    "state": "active",
+    "base": "583a010490de74bfc3b8498b096e94b38e8a4bfa",
+    "review_group": [
+      "F4.1"
+    ]
+  },
+  "F7.9": {
+    "state": "accepted",
+    "base": "3735717274a6683906871ca5133895b2790df1c6",
+    "commit": "acfe1c1388a23c55d840526fc9e107e1735dcb9c",
+    "review_group": [
+      "F7.9"
+    ],
+    "review": "PASS (Central 3/3 272 assertions + CRM 3/3 378 assertions on PG 19.0; Wave Group Reviewer PASS)",
+    "revision": "acfe1c1388a23c55d840526fc9e107e1735dcb9c",
+    "receipt": "wave-153159/F7.9.json",
+    "sha256": "0e8f468e272135b02ea7c590148437e16b773eb494d31d414bc8e722afdb2b21"
   }
 }
