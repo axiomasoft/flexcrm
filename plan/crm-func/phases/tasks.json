@@ -6023,6 +6023,10 @@
       {
         "mode": "EDIT",
         "path": "apps/files/config/vaulter-collaboration.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/DocumentVault/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php"
       }
     ],
     "repo": "flexcrm",
