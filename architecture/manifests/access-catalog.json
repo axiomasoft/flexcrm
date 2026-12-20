@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "0092628bcb15cad5d56d5752083a58660f4895909801a7df264337a2d6544559",
-    "epoch_tag": "0092628bcb15cad5",
+    "catalog_sha256": "cdfc119450df25146311d4d1bb7ee91b86c2295932a2692012663f6ed48c4cdb",
+    "epoch_tag": "cdfc119450df2514",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -1959,6 +1959,91 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Modify visible drive objects"
+        },
+        "files.signing.safe.download": {
+            "description": "Issue a short-lived stream grant to download an authorized exact sealed signing revision.",
+            "domain": "files",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "files.signing.safe.download",
+            "legacy_aliases": [],
+            "owner_module": "DocumentTemplates",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Download signing safe artifact"
+        },
+        "files.signing.safe.verify": {
+            "description": "Verify SHA-256 integrity digest of authorized sealed signing artifacts without downloading bytes.",
+            "domain": "files",
+            "fls_fields": [
+                "digest",
+                "artifactDigest",
+                "sourceDigest",
+                "verdict"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "files.signing.safe.verify",
+            "legacy_aliases": [],
+            "owner_module": "DocumentTemplates",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Verify signing artifact digest"
+        },
+        "files.signing.safe.view": {
+            "description": "List and inspect authorized sealed signing artifacts in the company or personal safe.",
+            "domain": "files",
+            "fls_fields": [
+                "artifactId",
+                "nodeId",
+                "revisionKind",
+                "revisionRef",
+                "state",
+                "hold",
+                "capabilities"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "files.signing.safe.view",
+            "legacy_aliases": [],
+            "owner_module": "DocumentTemplates",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View signing safe metadata"
+        },
+        "files.template.seal": {
+            "description": "Seal a completed rendered document revision with verified SHA-256 digest for signing.",
+            "domain": "files",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "files.template.seal",
+            "legacy_aliases": [],
+            "owner_module": "DocumentTemplates",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Seal rendered revision"
         },
         "hospitality.availability.read": {
             "description": "Allows checking room availability and viewing the PMS chessboard.",
@@ -4173,6 +4258,67 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Schedule task wakeups via Wire"
+        },
+        "workflows.signing.envelope.create": {
+            "description": "Create an immutable signing envelope bound to a verified Files sealed revision and legal entity.",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.envelope.create",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create signing envelope"
+        },
+        "workflows.signing.profile.manage": {
+            "description": "Create immutable versioned signing provider profiles in simulator mode.",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.profile.manage",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "critical",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage signing profiles"
+        },
+        "workflows.signing.profile.view": {
+            "description": "List signing provider profiles without exposing secret config references.",
+            "domain": "workflows",
+            "fls_fields": [
+                "profileRef",
+                "legalEntityRef",
+                "provider",
+                "profileVersion",
+                "validFrom",
+                "retiredAt"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.profile.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View signing profiles"
         }
     },
     "presets": {

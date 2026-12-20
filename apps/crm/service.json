@@ -216,7 +216,8 @@
             "crm.tasks.trigger_approval_chain",
             "crm.processes.signal_instance",
             "crm.entities.exists_batch",
-            "tasks.messages.task_links"
+            "tasks.messages.task_links",
+            "workflows.signing.safe_access.check_batch"
         ],
         "events": [
             "projects.workspace.changed.v1",
@@ -392,6 +393,7 @@
             "feed.projects.fence",
             "files.acl.bump_permission_version",
             "files.templates.render_from_snapshot",
+            "files.signing.sealed_revision.read",
             "files.legal_hold.place",
             "files.legal_hold.evaluate_batch",
             "files.entities.exists_batch",

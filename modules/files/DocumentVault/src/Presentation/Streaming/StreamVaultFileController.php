@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Presentation\Streaming;
 
+use Closure;
 use FlexCrm\Modules\DocumentVault\Application\Stream\Services\StreamGrant;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
 use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
@@ -19,11 +20,15 @@ use Throwable;
 
 final readonly class StreamVaultFileController
 {
+    /**
+     * @param (Closure(\FlexChassis\Kernel\Scope\ScopeContext, array{purpose: 'signing', node: string, revision: string, revisionKind?: 'file'|'document', sourceDigest?: string, envelopeRef?: ?string}): bool)|null $signingAccessVerifier
+     */
     public function __construct(
         private StreamGrant $grants,
         private DownloadRepository $downloads,
         private BlobReader $blobs,
         private ?DatabaseManager $database = null,
+        private ?Closure $signingAccessVerifier = null,
     ) {}
 
     public function read(Request $request, string $grant): Response
@@ -35,11 +40,19 @@ final readonly class StreamVaultFileController
         [$scope, $actor] = RequireFilesScope::resolve($request);
         $vaultScope = new FilesScope($scope);
         try {
-            [$node, $revision] = $this->grants->verify($vaultScope, $grant, time());
+            $inspected = $this->grants->inspect($vaultScope, $grant, time());
         } catch (Throwable) {
             throw new NotFoundHttpException();
         }
-        $blob = $this->downloads->authorize($vaultScope, $actor, $node, $revision)['blob'];
+        if ($inspected['purpose'] === 'signing') {
+            if ($this->signingAccessVerifier === null) {
+                throw new ServiceUnavailableHttpException(null, 'Signing safe access verifier unavailable.');
+            }
+            if (($this->signingAccessVerifier)($scope, $inspected) !== true) {
+                throw new NotFoundHttpException();
+            }
+        }
+        $blob = $this->downloads->authorize($vaultScope, $actor, $inspected['node'], $inspected['revision'])['blob'];
         if ($blob->wrappedKey === null || $blob->keyId === null) {
             throw new NotFoundHttpException();
         }

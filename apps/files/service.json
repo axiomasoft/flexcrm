@@ -284,6 +284,7 @@
             "files.acl.bump_permission_version",
             "files.acl.evaluate_batch",
             "files.templates.render_from_snapshot",
+            "files.signing.sealed_revision.read",
             "files.legal_hold.place",
             "files.legal_hold.evaluate_batch",
             "files.documents.get_read_snapshot",
@@ -296,6 +297,7 @@
             "files.revisions.retain": "POST /internal/v1/files/revisions/retain",
             "files.nodes.resolve_pointer_wire": "POST /internal/v1/files/nodes/resolve-pointer",
             "files.drives.ensure_entity_drive": "POST /internal/v1/files/drives/ensure-entity-drive",
+            "files.signing.sealed_revision.read": "POST /internal/v1/files/signing/sealed-revisions/read",
             "files.projects.fence": "POST /internal/v1/files/projects/fence",
             "files.nodes.request_erasure": "POST /internal/v1/files/nodes/request-erasure",
             "files.nodes.get_erasure_status": "GET /internal/v1/files/nodes/erasure/{erasure_id}"
@@ -329,6 +331,7 @@
             "crm.access.check_batch",
             "crm.access.fetch_entity_snapshot",
             "crm.entities.exists_batch",
+            "workflows.signing.safe_access.check_batch",
             "comms.comms.ensure_entity_channel",
             "comms.comms.revoke_entity_channel_access",
             "comms.comms.append_audit_record",

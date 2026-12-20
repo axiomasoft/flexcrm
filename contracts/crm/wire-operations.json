@@ -1498,6 +1498,20 @@
           "next_cursor"
         ]
       }
+    },
+    "workflows.signing.safe_access.check_batch": {
+      "method": "POST",
+      "path": "/internal/v1/processes/signing/safe-access/check-batch",
+      "callers": [
+        "files"
+      ],
+      "mutation": false,
+      "request": {
+        "$ref": "wire-schemas/signing-safe-access.json"
+      },
+      "response": {
+        "$ref": "wire-schemas/signing-safe-access.json#/$defs/response"
+      }
     }
   }
 }

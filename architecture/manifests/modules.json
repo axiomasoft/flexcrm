@@ -416,7 +416,10 @@
                 "steps",
                 "approval_steps",
                 "approval_assignments",
-                "incidents"
+                "incidents",
+                "signing_profiles",
+                "signing_envelopes",
+                "signing_parties"
             ]
         },
         {

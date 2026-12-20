@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates;
 
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\CommitRenderedRevisionAction;
+use FlexCrm\Modules\DocumentTemplates\Application\Actions\GrantSigningArtifactDownloadAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\RenderTemplateFromEntityAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\RenderTemplateToFolderAction;
+use FlexCrm\Modules\DocumentTemplates\Application\Actions\SealRenderedRevisionAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\DescribeTemplateVariablesQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListSigningSafeQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactQuery;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesServiceProvider;
 use FlexCrm\Sdk\ModuleManifest;
 
@@ -45,6 +49,10 @@ final readonly class DocumentTemplatesModuleManifest implements ModuleManifest
             RenderTemplateFromEntityAction::class,
             CommitRenderedRevisionAction::class,
             RenderTemplateToFolderAction::class,
+            SealRenderedRevisionAction::class,
+            ListSigningSafeQuery::class,
+            ReadSigningArtifactQuery::class,
+            GrantSigningArtifactDownloadAction::class,
         ];
     }
 

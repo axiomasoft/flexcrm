@@ -11,7 +11,10 @@ use FlexChassis\Runtime\Http\ProblemProjector;
 use FlexChassis\Runtime\Http\ProblemProjectorConfig;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\CreateDocumentTemplateAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\DeleteDocumentTemplateAction;
+use FlexCrm\Modules\DocumentTemplates\Application\Actions\DownloadSigningArtifactInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Actions\GrantSigningArtifactDownloadAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\RenderDocumentTemplateAction;
+use FlexCrm\Modules\DocumentTemplates\Application\Actions\SealRenderedRevisionAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\UpdateDocumentTemplateAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\CreateDocumentTemplateInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DeleteDocumentTemplateInput;
@@ -19,12 +22,18 @@ use FlexCrm\Modules\DocumentTemplates\Application\Dtos\GetDocumentTemplateInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\GetRenderJobStatusInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\ListDocumentTemplatesInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\RenderDocumentTemplateInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Dtos\SealRenderedRevisionInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\UpdateDocumentTemplateInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\GetDocumentTemplateQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\GetRenderJobStatusQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListDocumentTemplatesQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListSigningSafeQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\SigningSafeInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
+use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\ReadSealedSigningRevisionWireHandler;
 use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\RenderSnapshotWireHandler;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -49,6 +58,18 @@ final class DocumentTemplatesEndpointCatalog
             ['method' => 'DELETE', 'path' => '/{id}', 'handler' => DeleteDocumentTemplateAction::class, 'input' => DeleteDocumentTemplateInput::class, 'operation_id' => 'files.templates.delete', 'success_status' => 204, 'where_uuid' => ['id'], 'route_name' => 'files.templates.delete'],
             ['method' => 'POST', 'path' => '/{id}/render', 'handler' => RenderDocumentTemplateAction::class, 'input' => RenderDocumentTemplateInput::class, 'operation_id' => 'files.templates.render', 'success_status' => 202, 'where_uuid' => ['id'], 'route_name' => 'files.templates.render'],
             ['method' => 'GET', 'path' => '/jobs/{job}', 'handler' => GetRenderJobStatusQuery::class, 'input' => GetRenderJobStatusInput::class, 'operation_id' => 'files.templates.status', 'where_uuid' => ['job'], 'route_name' => 'files.templates.status'],
+            ['method' => 'POST', 'path' => '/jobs/{job}/seal', 'handler' => SealRenderedRevisionAction::class, 'input' => SealRenderedRevisionInput::class, 'operation_id' => 'files.templates.seal_rendered_revision', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'where_uuid' => ['job'], 'route_name' => 'files.templates.seal_rendered_revision'],
+        ];
+
+        // Ensure co-located input DTO classes are autoloadable before route registration reflects them.
+        class_exists(ListSigningSafeQuery::class);
+        class_exists(ReadSigningArtifactQuery::class);
+        class_exists(GrantSigningArtifactDownloadAction::class);
+
+        $safeSpecs = [
+            ['method' => 'GET', 'path' => '/', 'handler' => ListSigningSafeQuery::class, 'input' => SigningSafeInput::class, 'operation_id' => 'files.signing.safe.list', 'route_name' => 'files.signing.safe.list'],
+            ['method' => 'GET', 'path' => '/{artifact}', 'handler' => ReadSigningArtifactQuery::class, 'input' => ReadSigningArtifactInput::class, 'operation_id' => 'files.signing.safe.read', 'where_uuid' => ['artifact'], 'route_name' => 'files.signing.safe.read'],
+            ['method' => 'POST', 'path' => '/{artifact}/download-grant', 'handler' => GrantSigningArtifactDownloadAction::class, 'input' => DownloadSigningArtifactInput::class, 'operation_id' => 'files.signing.safe.download', 'where_uuid' => ['artifact'], 'route_name' => 'files.signing.safe.download'],
         ];
 
         $contextFactory = static function (Request $request) use ($app): OperationContext {
@@ -100,9 +121,30 @@ final class DocumentTemplatesEndpointCatalog
                 OperationRouteRegistrar::registerRoutes($group, $app, $specs, $contextFactory, $errorMapper);
             });
 
+        $noStoreResponder = static function (mixed $output, Request $request, array $spec): Response {
+            $payload = is_object($output) && method_exists($output, 'toArray')
+                ? $output->toArray()
+                : (is_object($output) && property_exists($output, 'payload') ? $output->payload : $output);
+            $status = is_object($output) && property_exists($output, 'statusCode')
+                ? (int) $output->statusCode
+                : (int) ($spec['success_status'] ?? 200);
+
+            return new \Illuminate\Http\JsonResponse($payload, $status, ['Cache-Control' => 'no-store']);
+        };
+
+        $router->prefix('api/v1/files/signing/safe')
+            ->middleware(['api', 'auth', RequireFilesScope::class])
+            ->group(static function (Router $group) use ($app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
+                OperationRouteRegistrar::registerRoutes($group, $app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder);
+            });
+
         $router->post(RenderSnapshotWireHandler::PATH, RenderSnapshotWireHandler::class)
             ->middleware('api')
             ->name(RenderSnapshotWireHandler::OPERATION);
+
+        $router->post(ReadSealedSigningRevisionWireHandler::PATH, ReadSealedSigningRevisionWireHandler::class)
+            ->middleware('api')
+            ->name(ReadSealedSigningRevisionWireHandler::OPERATION);
     }
 
     public static function scopeFromOperation(OperationContext $ctx): ScopeContext

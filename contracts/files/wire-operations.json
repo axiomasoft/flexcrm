@@ -2619,6 +2619,81 @@
           "$ref": "wire-schemas/retain-revision.json#/$defs/receipt"
         }
       }
+    },
+    "files.signing.sealed_revision.read": {
+      "method": "POST",
+      "path": "/internal/v1/files/signing/sealed-revisions/read",
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "nodeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionKind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "document"
+            ]
+          },
+          "revisionRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "nodeId",
+          "revisionKind",
+          "revisionRef",
+          "digest"
+        ]
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "nodeId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "revisionKind": {
+              "type": "string",
+              "enum": [
+                "file",
+                "document"
+              ]
+            },
+            "revisionRef": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "holdState": {
+              "const": "held"
+            }
+          },
+          "required": [
+            "nodeId",
+            "revisionKind",
+            "revisionRef",
+            "digest",
+            "holdState"
+          ]
+        }
+      }
     }
   }
 }

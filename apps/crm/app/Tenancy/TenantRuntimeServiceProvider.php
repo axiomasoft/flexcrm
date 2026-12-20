@@ -10,6 +10,7 @@ use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
 use FlexChassis\Runtime\Tenancy\TenantSelectionMode;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\ProjectsWireAdmission;
+use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
 use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeAdmission;
 use Illuminate\Console\Command;
@@ -65,6 +66,10 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
     {
         if ($request->getPathInfo() === ProjectsWireAdmission::PATH) {
             return $app->make(ProjectsWireAdmission::class)->admit($request);
+        }
+
+        if ($request->getPathInfo() === SigningWireAdmission::PATH) {
+            return $app->make(SigningWireAdmission::class)->admit($request);
         }
 
         if ($request->getPathInfo() === MessengerAdmission::PATH) {
