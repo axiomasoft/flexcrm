@@ -111,6 +111,7 @@
                     "flexcrm/mod-sales": "0.1.0",
                     "flexcrm/mod-saved-views": "0.1.0",
                     "flexcrm/mod-settings": "0.1.0",
+                    "flexcrm/mod-sites": "0.1.0",
                     "flexcrm/mod-smart-processes": "0.1.0",
                     "flexcrm/mod-tasks": "0.1.0",
                     "flexcrm/mod-vertical-host": "0.1.0",

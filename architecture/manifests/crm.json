@@ -88,14 +88,7 @@
         "Attendance",
         "Commerce",
         "VerticalHost",
-        {
-            "id": "Sites",
-            "package": "flexcrm/mod-sites",
-            "namespace": "FlexCrm\\Modules\\Sites",
-            "manifest": "FlexCrm\\Modules\\Sites\\Presentation\\Manifest\\SitesModuleManifest",
-            "service_provider": "FlexCrm\\Modules\\Sites\\Infrastructure\\SitesServiceProvider",
-            "schema": "sites"
-        }
+        "Sites"
     ],
     "vertical_modules": [
         "Construction"
