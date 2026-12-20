@@ -22,6 +22,7 @@ final readonly class RecordTaskResultAction
         private TransitionTaskAction $transitions,
         private RecordTaskResultRepository $results,
         private ChecklistRepository $checklists,
+        private AttachResultRevisionAction $attachments,
     ) {}
 
     #[\NoDiscard]
@@ -31,16 +32,32 @@ final readonly class RecordTaskResultAction
         $snapshot = $this->tasks->snapshot(strtolower($input->id));
         $grant = $this->transitions->authorize($snapshot, $this->tasks->actor(), $action, $input->rejectReason);
         if ($input->result !== null) {
-            $grant = $this->tasks->authorize($snapshot, $grant->permission, input: ['result' => $input->result],
-                fields: ['result', 'result.'.array_key_first($input->result)]);
+            $fields = isset($input->result['files']) ? ['result', 'result.files', 'result.files.nodeId', 'result.files.revisionId']
+                : ['result', 'result.'.array_key_first($input->result)];
+            $grant = $this->tasks->authorize($snapshot, $grant->permission, input: ['result' => $input->result], fields: $fields);
         }
 
-        $body = $this->access->execute($grant, function () use ($snapshot, $grant, $input, $action, $ctx, $checkLocked): array {
+        $verified = null;
+        if (isset($input->result['files'])) {
+            $prepared = $this->attachments->prepare($snapshot, $grant, $input, $ctx, $checkLocked);
+            if (isset($prepared['replay'])) {
+                return new TasksPayloadOutput($prepared['replay']);
+            }
+            $verified = $prepared['verified'];
+        }
+
+        $body = $this->access->execute($grant, function () use ($snapshot, $grant, $input, $action, $ctx, $checkLocked, $verified): array {
             $task = $this->tasks->lockSnapshot($snapshot, requireSameVersion: false);
             $checkLocked?->__invoke($task);
 
             return $this->results->once($grant, $ctx, $input, $action,
-                fn (): array => $this->transitions->applyWithResultLocked($task, $grant, $input, $action, $ctx, $this->results, $this->checklists));
+                function () use ($task, $grant, $input, $action, $ctx, $verified): array {
+                    if ($verified !== null) {
+                        $this->attachments->confirmLocked($grant, $ctx, $input, $verified);
+                    }
+
+                    return $this->transitions->applyWithResultLocked($task, $grant, $input, $action, $ctx, $this->results, $this->checklists);
+                });
         });
 
         return new TasksPayloadOutput($body);

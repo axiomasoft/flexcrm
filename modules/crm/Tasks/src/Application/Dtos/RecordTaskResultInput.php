@@ -10,7 +10,7 @@ use Ramsey\Uuid\Uuid;
 
 final readonly class RecordTaskResultInput
 {
-    /** @param array{text?:string,url?:string}|null $result */
+    /** @param array{text?:string,url?:string,files?:list<array{nodeId:string,revisionId:string}>}|null $result */
     public function __construct(
         public string $id,
         public ?int $version = null,
@@ -64,6 +64,9 @@ final readonly class RecordTaskResultInput
     {
         if (count($result) !== 1) {
             return false;
+        }
+        if (array_key_exists('files', $result)) {
+            return AttachResultRevisionInput::valid($result['files']);
         }
         if (isset($result['text'])) {
             return self::nonBlank($result['text'], 16384);

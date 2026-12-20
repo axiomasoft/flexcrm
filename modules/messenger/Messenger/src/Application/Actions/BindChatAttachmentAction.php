@@ -38,7 +38,7 @@ final readonly class BindChatAttachmentAction
         }
 
         $clean = $this->attachments->cleanAttachment($input->uploadId);
-        if ($clean === null || ($clean['pointer'] ?? '') !== $input->pointer) {
+        if ($clean === null || ($clean['message_id'] ?? null) !== $input->messageId || ($clean['pointer'] ?? '') !== $input->pointer) {
             throw new DomainProblem(ProblemCategory::Validation, 'messenger.attachment_not_clean', 'Attachment must be scanned clean and match the Vaulter pointer.');
         }
 

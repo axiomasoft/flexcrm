@@ -468,10 +468,83 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/discussions/{entityType}/{entityId}/messages/{message}/attachments:
+    parameters:
+    - {name: entityType, in: path, required: true, schema: {enum: [task, deal, tenant_company]}}
+    - {name: entityId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: message, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: comms.entity_discussions.attachments.bind
+      parameters:
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId, nodeId, mode]
+              properties:
+                operationId: {type: string, format: uuid, description: UUIDv7 identical to Idempotency-Key}
+                nodeId: {type: string, format: uuid}
+                mode: {enum: [live, pin]}
+                revisionId: {type: string, format: uuid}
+              if: {properties: {mode: {const: pin}}}
+              then: {required: [revisionId]}
+              else: {not: {required: [revisionId]}}
+      responses:
+        '201': {description: Durable attachment, content: {application/json: {schema: {$ref: '#/components/schemas/AttachmentReceipt'}}}}
+        '403': {description: Access denied}
+        '409': {description: Operation conflict}
+        '422': {description: Invalid reference}
+        '503': {description: Files unavailable}
+  /api/v1/discussions/{entityType}/{entityId}/messages/{message}/attachments/{attachment}:
+    parameters:
+    - {name: entityType, in: path, required: true, schema: {enum: [task, deal, tenant_company]}}
+    - {name: entityId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: message, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: attachment, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: comms.entity_discussions.attachments.read
+      responses:
+        '200': {description: Reauthorized reference, content: {application/json: {schema: {$ref: '#/components/schemas/AttachmentView'}}}}
+        '403': {description: Access denied}
+        '404': {description: Attachment unavailable}
+        '503': {description: Files unavailable}
   /api/v1/comms/channels/{channel}/attachments:
     post:
       operationId: attachChannelFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [operation_id, message_id, file]
+              properties:
+                operation_id: {type: string, format: uuid}
+                message_id: {type: string, format: uuid}
+                file: {type: string, format: binary}
+                voice: {type: boolean}
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operation_id, message_id, node_id, mode]
+              properties:
+                operation_id: {type: string, format: uuid, description: UUIDv7 identical to Idempotency-Key}
+                message_id: {type: string, format: uuid}
+                node_id: {type: string, format: uuid}
+                mode: {enum: [live, pin]}
+                revision_id: {type: string, format: uuid}
+              if: {properties: {mode: {const: pin}}}
+              then: {required: [revision_id]}
+              else: {not: {required: [revision_id]}}
       responses:
+        '201': {description: Durable attachment, content: {application/json: {schema: {$ref: '#/components/schemas/AttachmentReceipt'}}}}
+        '202': {description: Voice pending processing}
+        '409': {description: Operation conflict}
         '200':
           description: OK
         '403':
@@ -499,6 +572,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
       parameters:
+      - {name: Idempotency-Key, in: header, description: Required for JSON, schema: {type: string, format: uuid}}
       - name: channel
         in: path
         required: true
@@ -510,7 +584,10 @@ paths:
       operationId: getChatAttachment
       responses:
         '200':
-          description: OK
+          description: Reauthorized reference or legacy upload
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/AttachmentView'}}
+            application/octet-stream: {schema: {type: string, format: binary}}
         '403':
           description: Denied
           content:
@@ -1989,6 +2066,20 @@ components:
       type: http
       scheme: bearer
   schemas:
+    AttachmentReceipt:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+    AttachmentView:
+      type: object
+      required: [id, nodeId, revisionId, revisionKind, mode]
+      properties:
+        id: {type: string, format: uuid}
+        nodeId: {type: string, format: uuid}
+        revisionId: {type: string, format: uuid}
+        revisionKind: {enum: [file, document]}
+        mode: {enum: [live, pin]}
     MessageRevisionInput:
       type: object
       required: [revision]

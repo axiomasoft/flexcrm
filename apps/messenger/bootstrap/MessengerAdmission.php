@@ -23,7 +23,10 @@ use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Signing\WireSigner;
 use FlexChassis\Wire\WireRequest;
+use FlexCrm\Modules\Messenger\Application\Ports\{AttachmentRepository, ChatGateway, ContentAddressedStorage, MalwareScanner, MessengerTransaction, UploadSessions, VaulterMediaAuthority, VoiceWaveforms};
+use FlexCrm\Modules\Messenger\Application\Services\{ChannelPolicy, MessengerAttachments};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
+use FlexCrm\Modules\Messenger\Infrastructure\Wire\{ResolveFilesPointerClient, RetainRevisionClient};
 use FlexCrm\Modules\Notifications\Domain\{RealtimePrincipal, RealtimeUserKey};
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -35,6 +38,7 @@ use WeakReference;
 final readonly class MessengerAdmission
 {
     private const string ENDPOINT = '/internal/v1/access/messenger-admission';
+    private const string ATTACH = 'messenger.message.attach';
     private const string READ = 'messenger.channel.read';
     private const string SEND = 'messenger.message.post_internal';
     private const string REACT = 'messenger.message.react';
@@ -69,6 +73,19 @@ final readonly class MessengerAdmission
         }
 
         try {
+            $this->app->bind(MessengerAttachments::class, static fn (Application $app): MessengerAttachments => new MessengerAttachments(
+                $app->make(MessengerTransaction::class),
+                $app->make(ChannelPolicy::class),
+                $app->make(AttachmentRepository::class),
+                $app->make(UploadSessions::class),
+                $app->make(ContentAddressedStorage::class),
+                $app->make(MalwareScanner::class),
+                $app->make(VaulterMediaAuthority::class),
+                $app->make(VoiceWaveforms::class),
+                $app->make(ResolveFilesPointerClient::class),
+                $app->make(RetainRevisionClient::class),
+                $app->make(ChatGateway::class),
+            ));
             $this->app->instance(MessengerAdmissionProof::class, $proof);
             $request->attributes->set(MessengerAccess::class, $proof->access);
             if ($realtime !== null) {
@@ -148,7 +165,8 @@ final readonly class MessengerAdmission
         (new WireSignatureVerifier($keys))->verify('crm', $signatures[0], "flexcrm:messenger:proof:v1\n".$response->body);
         $proof = json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
         $resolve = self::isResolve($path);
-        if (!is_array($proof) || count($proof) !== ($resolve ? 10 : 9) || ($proof['issuer'] ?? null) !== 'crm'
+        $attach = $permission === self::SEND && str_ends_with($path, '/attachments');
+        if (!is_array($proof) || count($proof) !== (($resolve || $attach) ? 10 : 9) || ($proof['issuer'] ?? null) !== 'crm'
             || ($proof['audience'] ?? null) !== 'messenger' || ($proof['permission'] ?? null) !== $permission
             || !preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $proof['active_role_slug'] ?? '')
             || ($proof['nonce'] ?? null) !== $nonce || ($proof['challenge_sha256'] ?? null) !== hash('sha256', $body)
@@ -156,8 +174,8 @@ final readonly class MessengerAdmission
             || $proof['expires_ms'] <= microtime(true) * 1000 || !UuidV7::isValid($proof['actor_id'] ?? '')) {
             throw new ContextDenied();
         }
-        $additional = $resolve ? ($proof['additional_permissions'] ?? null) : [];
-        if (!self::validAdditionalPermissions($additional)
+        $additional = ($resolve || $attach) ? ($proof['additional_permissions'] ?? null) : [];
+        if (($attach ? $additional !== [self::ATTACH] : !self::validAdditionalPermissions($additional))
             || !is_array($proof['versions'] ?? null)) {
             throw new ContextDenied();
         }
@@ -237,6 +255,14 @@ final readonly class MessengerAdmission
         $discussion = '/api/v1/(?:comms/)?discussions';
         $subject = $discussion.'/(?:task|deal|tenant_company)/'.$uuid;
         $channel = $comms.'/channels/'.$uuid;
+
+        $attachment = '/api/v1/discussions/(?:task|deal|tenant_company)/'.$uuid.'/messages/'.$uuid.'/attachments';
+        if ($method === 'POST' && preg_match('#\A(?:'.$channel.'/attachments|'.$attachment.')\z#D', $path)) {
+            return self::SEND;
+        }
+        if ($method === 'GET' && preg_match('#\A'.$attachment.'/'.$uuid.'\z#D', $path)) {
+            return self::READ;
+        }
 
         $inbox = '/api/v1/notifications';
         if ($method === 'GET' && ($path === $inbox || preg_match('#\A'.$inbox.'/'.$uuid.'/open\z#D', $path))) {

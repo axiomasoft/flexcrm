@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "faf96ebf2e733aad72f34a3004e38cbcbead9afe21459bcfa8086773a0520d85",
-    "epoch_tag": "faf96ebf2e733aad",
+    "catalog_sha256": "c91884292802faa536b4563428b34f841bd343b12e278d81d5b1cd504c5311bc",
+    "epoch_tag": "c91884292802faa5",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -3038,7 +3038,10 @@
             "fls_fields": [
                 "result",
                 "result.text",
-                "result.url"
+                "result.url",
+                "result.files",
+                "result.files.nodeId",
+                "result.files.revisionId"
             ],
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
@@ -3122,6 +3125,10 @@
                 "result",
                 "result.text",
                 "result.url",
+                "result.files",
+                "result.files.nodeId",
+                "result.files.revisionId",
+                "result.files.revisionKind",
                 "reason"
             ],
             "grantable_to_custom_roles": true,
@@ -5404,7 +5411,7 @@
                                 "mode": "read_only"
                             },
                             "revisions.keep_forever": {
-                                "mode": "read_only"
+                                "mode": "read_write"
                             },
                             "revisions.mime": {
                                 "mode": "read_only"
@@ -6161,7 +6168,7 @@
                 "tasks.project.manage",
                 "vertical_host.placement.read"
             ],
-            "preset_hash": "7e25be227a00188e71c1fca306763e5ddcde0ae99c9319ba893e838e8c1353ee",
+            "preset_hash": "f4b7f7f99cb34c605d8aafb62c2a022fb1192aec5ef7d365f711c5f304908317",
             "preset_key": "system.account_owner",
             "required_app_slot": null,
             "requires_app_seat": false,

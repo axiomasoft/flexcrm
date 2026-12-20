@@ -10,6 +10,9 @@ use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\ResolvePointerWireHandler;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\RetainRevisionWireHandler;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadNodeInspectorAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PreviewDriveMoveAction;
@@ -52,7 +55,12 @@ final class DocumentVaultEndpointCatalog
         $router->get('api/v1/drives', FilesDriveIndexController::class)
             ->middleware([FilesHttpBoundary::class, RequireFilesScope::class]);
 
+        foreach ([ResolvePointerWireHandler::class, RetainRevisionWireHandler::class] as $handler) {
+            $router->post($handler::PATH, [$handler, 'execute']);
+        }
+
         $specs = [
+            ['method' => 'POST', 'path' => '/nodes/{node}/resolve-pointer', 'handler' => SelectRevisionAction::class, 'input' => SelectRevisionAction::INPUT, 'operation_id' => 'files.nodes.resolve_pointer', 'where_uuid' => ['node']],
             ['method' => 'GET', 'path' => '/drive-page', 'handler' => ReadDrivePageAction::class, 'input' => ReadDrivePageInput::class, 'operation_id' => 'files.drive.read_page'],
             ['method' => 'GET', 'path' => '/nodes/{node}/inspector', 'handler' => ReadNodeInspectorAction::class, 'input' => ReadNodeInspectorInput::class, 'operation_id' => 'files.nodes.inspector', 'where_uuid' => ['node']],
             ['method' => 'POST', 'path' => '/nodes/{node}/move-preview', 'handler' => PreviewDriveMoveAction::class, 'input' => ConfirmDriveMoveInput::class, 'operation_id' => 'files.nodes.move_preview', 'where_uuid' => ['node']],
@@ -103,7 +111,7 @@ final class DocumentVaultEndpointCatalog
         return static function (Request $request, array $spec) use ($app): OperationContext {
             [$scope, $actor] = RequireFilesScope::resolve($request);
             $capability = match ($spec['operation_id']) {
-                'files.drive.read_page', 'files.nodes.recent', 'files.nodes.inspector' => FilesDrivePrincipal::READ,
+                'files.drive.read_page', 'files.nodes.recent', 'files.nodes.inspector', 'files.nodes.resolve_pointer' => FilesDrivePrincipal::READ,
                 'files.nodes.record_view' => FilesDrivePrincipal::PERSONAL,
                 'files.nodes.move_preview', 'files.nodes.move_confirmed' => FilesDrivePrincipal::WRITE,
                 default => null,

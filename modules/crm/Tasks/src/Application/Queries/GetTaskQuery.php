@@ -89,7 +89,7 @@ final readonly class GetTaskQuery
                         if (!$grant->fields->mode('resultFormats')->covers(FieldPolicyMode::ReadOnly)) {
                             continue;
                         }
-                        $mutation = $this->tasks->authorize($snapshot, $mutation->permission, fields: ['result', 'result.text', 'result.url']);
+                        $mutation = $this->tasks->authorize($snapshot, $mutation->permission, fields: ['result', 'result.text', 'result.url', 'result.files', 'result.files.nodeId', 'result.files.revisionId']);
                         if (!$mutation->fields->mode('result')->covers(FieldPolicyMode::ReadWrite)) {
                             continue;
                         }
@@ -97,6 +97,11 @@ final readonly class GetTaskQuery
                             if ($mutation->fields->mode('result.'.$format)->covers(FieldPolicyMode::ReadWrite)) {
                                 $formats[] = $format;
                             }
+                        }
+                        if ($mutation->fields->mode('result.files')->covers(FieldPolicyMode::ReadWrite)
+                            && $mutation->fields->mode('result.files.nodeId')->covers(FieldPolicyMode::ReadWrite)
+                            && $mutation->fields->mode('result.files.revisionId')->covers(FieldPolicyMode::ReadWrite)) {
+                            $formats[] = 'files';
                         }
                         if ($formats === []) {
                             continue;

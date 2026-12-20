@@ -33,7 +33,7 @@ final readonly class PgLegalHoldRepository implements LegalHoldRepository
         private DatabaseOptions $tables = new DatabaseOptions(),
     ) {}
 
-    public function blocksDeletion(string $company, string $drive, array $nodes): bool
+    public function blocksDeletion(string $company, string $drive, array $nodes, bool $includePins = true, bool $reversibleTrash = false): bool
     {
         if ($this->vaulter === null) {
             throw new LogicException('VaulterDatabase is required for blocksDeletion().');
@@ -53,7 +53,10 @@ final readonly class PgLegalHoldRepository implements LegalHoldRepository
             throw new LogicException('Deletion requires matching transaction-local company and tenant.');
         }
 
-        return (new DeletionHolds($db, $this->tables))->blocks($company, $drive, $nodes);
+        $holds = new DeletionHolds($db, $this->tables);
+
+        return (!$reversibleTrash && $holds->blocks($company, $drive, $nodes))
+            || ($includePins && $holds->protectedRevision($company, $drive, $nodes));
     }
 
     public function place(ScopeContext $scope, LegalHoldPlacement $hold): string

@@ -5,6 +5,53 @@ info:
 security:
 - bearerAuth: []
 paths:
+  /api/v1/files/nodes/{node}/resolve-pointer:
+    parameters:
+    - {name: node, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: resolveFilePointer
+      summary: Resolve a visible clean version without retaining it
+      description: A pointer is a short-lived selection receipt. Opening the attachment requires a new access decision.
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], exempts_super_admin: false}
+      x-drive-capability: office_files.company_drive.read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode, purpose]
+              properties:
+                mode: {type: string, enum: [live, pin]}
+                purpose: {type: string, enum: [message_attachment, task_result]}
+                revisionId: {type: string, format: uuid, description: Exact pin or expected live head}
+              if: {properties: {mode: {const: pin}}}
+              then: {required: [revisionId]}
+              else: {properties: {purpose: {const: message_attachment}}}
+      responses:
+        '200':
+          description: The selection is available to this reader
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [mode, pointerRef, scan, revisionKind, revisionId, expiresAt]
+                properties:
+                  mode: {type: string, enum: [live, pin]}
+                  pointerRef: {type: string, format: uuid}
+                  scan: {type: string, const: clean}
+                  revisionKind: {type: string, enum: [file, document]}
+                  revisionId: {type: string, format: uuid}
+                  expiresAt: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '423': {$ref: '#/components/responses/Problem'}
   /api/v1/files/nodes/{node}/inspector:
     get:
       operationId: files.nodes.inspector

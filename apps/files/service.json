@@ -277,6 +277,8 @@
         "http": [
             "files.drives.ensure_entity_drive",
             "files.projects.fence",
+            "files.revisions.retain",
+            "files.nodes.resolve_pointer_wire",
             "files.uploads.create_session",
             "files.blobs.bind_pointer",
             "files.acl.bump_permission_version",
@@ -291,6 +293,8 @@
             "files.entities.exists_batch"
         ],
         "http_routes": {
+            "files.revisions.retain": "POST /internal/v1/files/revisions/retain",
+            "files.nodes.resolve_pointer_wire": "POST /internal/v1/files/nodes/resolve-pointer",
             "files.drives.ensure_entity_drive": "POST /internal/v1/files/drives/ensure-entity-drive",
             "files.projects.fence": "POST /internal/v1/files/projects/fence",
             "files.nodes.request_erasure": "POST /internal/v1/files/nodes/request-erasure",

@@ -2470,7 +2470,7 @@ components:
         resultFormats:
           description: The formats permitted by the current submit field policy when submit is available.
           type: array
-          items: {enum: [text, url]}
+          items: {enum: [text, url, files]}
         attemptsSummary:
           type: object
           properties:
@@ -2491,10 +2491,24 @@ components:
       oneOf:
       - required: [text]
       - required: [url]
+      - required: [files]
       additionalProperties: false
       properties:
         text: {type: string, minLength: 1, maxLength: 16384}
         url: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+        files:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: object
+            required: [nodeId, revisionId]
+            additionalProperties: false
+            properties:
+              nodeId: {type: string, format: uuid}
+              revisionId: {type: string, format: uuid}
+              revisionKind: {type: string, enum: [file, document], readOnly: true}
     TaskResultAttempt:
       type: object
       required: [attemptNo, reviewState, version]

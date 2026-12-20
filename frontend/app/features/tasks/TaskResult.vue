@@ -4,12 +4,39 @@ import { FxTag, FxTextField } from '~/components/ui/controls'
 import { type CellResult, isTaskResultUrl } from '~/core/api/cellTransport'
 import type { Task } from '~/core/contracts/workspace'
 
+import { useWorkspaceExtensions } from '~/composables/useWorkspaceExtensions'
+import type { DriveChoice } from '~/core/contracts/extensions'
+
+import { useRouter } from 'vue-router'
+const router = useRouter()
+const { DrivePicker, locateDrive } = useWorkspaceExtensions()
+async function openResult(file: Pin & { revisionKind?: string }) {
+  const current = generation
+  try {
+    const drive = await locateDrive(file.nodeId)
+    if (current !== generation) return
+    await router.push(file.revisionKind === 'document'
+      ? { path: '/doc/' + file.nodeId, query: { revisionId: file.revisionId } }
+      : { path: '/drive/files', query: { drive, node: file.nodeId, revision: file.revisionId } })
+  } catch {
+    if (current === generation) message.value = 'Редакция недоступна.'
+  }
+}
+type Pin = Pick<DriveChoice, 'nodeId' | 'revisionId'>
+const files = ref<Pin[]>([])
+const picking = ref(false)
+function selectFile(choice: DriveChoice) {
+  picking.value = false
+  if (choice.mode !== 'pin' || locked.value || kind.value !== 'files' || files.value.length >= 10) return
+  if (!files.value.some(f => f.nodeId === choice.nodeId && f.revisionId === choice.revisionId))
+    files.value.push({ nodeId: choice.nodeId, revisionId: choice.revisionId })
+}
 type Action = 'submit' | 'reject' | 'accept' | 'cancel' | 'complete'
 type Attempt = {
   attemptNo: number
   reviewState: 'pending' | 'accepted' | 'returned' | 'cancelled'
   version: number
-  result?: { text?: string; url?: string }
+  result?: { text?: string; url?: string; files?: (Pin & { revisionKind?: string })[] }
   reason?: string | null
 }
 type Command = {
@@ -18,7 +45,7 @@ type Command = {
   key: string
   body: {
     version: number
-    result?: { text: string } | { url: string }
+    result?: { text: string } | { url: string } | { files: Pin[] }
     attemptNo?: number
     confirmCancelPending?: true
     rejectReason?: string
@@ -38,9 +65,9 @@ const labels = { pending: 'На проверке', accepted: 'Принято', r
 const attempts = ref<Attempt[]>([])
 const next = ref<string | null>(null)
 const formats = computed(() => props.actions.includes('submit')
-  ? (['text', 'url'] as const).filter((option) => props.resultFormats?.includes(option))
+  ? (['text', 'url', 'files'] as const).filter((option) => props.resultFormats?.includes(option))
   : [])
-const kind = ref<'text' | 'url'>()
+const kind = ref<'text' | 'url' | 'files'>()
 const result = ref('')
 const reason = ref('')
 const loading = ref(false)
@@ -52,7 +79,7 @@ const retry = shallowRef<Command | null>(null)
 const pending = computed(() => attempts.value.find((row) => row.reviewState === 'pending'))
 const locked = computed(() => props.disabled || sending.value || loading.value || !!retry.value || stale.value || failed.value)
 const size = (value: string) => new TextEncoder().encode(value).length
-const canSubmit = computed(() => kind.value && formats.value.includes(kind.value) && (kind.value === 'text'
+const canSubmit = computed(() => kind.value && formats.value.includes(kind.value) && (kind.value === 'files' ? files.value.length > 0 : kind.value === 'text'
   ? !!result.value.trim() && !result.value.includes('\0') && size(result.value) <= 16384
   : isTaskResultUrl(result.value)))
 const canReject = computed(() => !!reason.value.trim() && !reason.value.includes('\0') &&
@@ -86,7 +113,7 @@ function start(action: Action) {
   const body: Command['body'] = { version: props.task.version }
   if (action === 'submit') {
     if (!canSubmit.value) return
-    body.result = kind.value === 'text' ? { text: result.value } : { url: result.value }
+    body.result = kind.value === 'files' ? { files: [...files.value] } : kind.value === 'text' ? { text: result.value } : { url: result.value }
   } else if (action === 'reject') {
     if (!canReject.value) return
     body.rejectReason = reason.value.trim()
@@ -105,7 +132,7 @@ async function send(command: Command) {
   if (props.disabled || sending.value || !props.accessScope || !props.actions.includes(command.action)) return
   if (command.action === 'submit') {
     const submitted = command.body.result
-    if (!submitted || !formats.value.includes('text' in submitted ? 'text' : 'url')) return
+    if (!submitted || !formats.value.includes('files' in submitted ? 'files' : 'text' in submitted ? 'text' : 'url')) return
   }
   const current = generation
   sending.value = true
@@ -150,11 +177,13 @@ watch([() => props.accessScope, () => props.task.id, () => props.task.version, (
   attempts.value = []
   next.value = retry.value = null
   result.value = reason.value = message.value = ''
+  files.value = []
+  picking.value = false
   kind.value = formats.value[0]
   emit('busy', false)
   void load()
 }, { immediate: true })
-watch(() => !!(result.value || reason.value || retry.value), (value) => emit('dirty', value))
+watch(() => !!(files.value.length || result.value || reason.value || retry.value), (value) => emit('dirty', value))
 onScopeDispose(() => { generation++ })
 </script>
 
@@ -175,6 +204,7 @@ onScopeDispose(() => { generation++ })
       <a v-else-if="row.result?.url && isTaskResultUrl(row.result.url)" :href="row.result.url" target="_blank" rel="noopener noreferrer">
         {{ row.result?.url }}
       </a>
+      <FxButton v-for="(file, index) in row.result?.files" :key="file.revisionId" @click="openResult(file)">Редакция {{ index + 1 }}</FxButton>
       <p v-if="row.reason">Причина возврата — {{ row.reason }}</p>
     </article>
     <FxButton v-if="next" :disabled="locked" @click="load(next)">Предыдущие попытки</FxButton>
@@ -182,10 +212,15 @@ onScopeDispose(() => { generation++ })
       <div class="row">
         <FxButton v-for="option in formats" :key="option" :disabled="locked"
           :aria-pressed="kind === option" @click="kind = option">
-          {{ option === 'text' ? 'Текст' : 'Ссылка' }}
+          {{ option === 'files' ? 'Файлы' : option === 'text' ? 'Текст' : 'Ссылка' }}
         </FxButton>
       </div>
-      <FxTextField v-model:value="result" :disabled="locked" :type="kind === 'text' ? 'textarea' : 'text'"
+      <template v-if="kind === 'files'">
+        <FxButton :disabled="locked || files.length >= 10" @click="picking = true">Выбрать редакцию</FxButton>
+        <FxButton v-for="(file, index) in files" :key="file.revisionId" :disabled="locked" @click="files.splice(index, 1)">Убрать редакцию {{ file.revisionId }}</FxButton>
+        <DrivePicker v-if="picking" purpose="task_result" @close="picking = false" @select="selectFile" />
+      </template>
+      <FxTextField v-else v-model:value="result" :disabled="locked" :type="kind === 'text' ? 'textarea' : 'text'"
         :placeholder="kind === 'text' ? 'Что выполнено?' : 'https://'" :maxlength="kind === 'text' ? 16384 : 2048" />
       <FxButton type="primary" :disabled="locked || !canSubmit" @click="start('submit')">Сдать результат</FxButton>
     </template>

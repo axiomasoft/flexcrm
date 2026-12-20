@@ -224,6 +224,12 @@ abstract class WorkspaceDriveCase extends TestCase
             inspect: $inspect, assertion: $assertion, mode: $mode);
     }
 
+    /** Permit one real owner admission request on the isolated CRM TLS socket. */
+    protected function expectAdmission(string $mode = 'admit'): void
+    {
+        self::assertNotFalse(fwrite($this->pipes[0], $mode."\n"));
+    }
+
     protected function surface(string $path, string $method = 'GET', ?array $payload = null, ?string $key = null,
         ?string $role = null, ?string $company = null, ?Closure $inspect = null, ?string $assertion = null,
         string $mode = 'admit', ?string $etag = null, array $extraHeaders = []): Response
@@ -242,7 +248,7 @@ abstract class WorkspaceDriveCase extends TestCase
         $request = Request::create($path, $method, server: $headers,
             content: $payload === null ? '' : json_encode((object) $payload, JSON_THROW_ON_ERROR));
         $this->inspect = $inspect;
-        fwrite($this->pipes[0], $mode."\n");
+        $this->expectAdmission($mode);
         $response = $this->app->make(Kernel::class)->handle($request);
         if ($this->inspectionFailure !== null) {
             throw $this->inspectionFailure;

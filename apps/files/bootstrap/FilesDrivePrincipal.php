@@ -45,9 +45,11 @@ final readonly class FilesDrivePrincipal implements Authenticatable, Authorizabl
         private ?array $revisionUpload = null,
         private array $inspectorHintList = [],
         private bool $canCreateProjection = false,
+        private ?string $pointerHeaders = null,
     ) {
         $legacy = $method === 'GET' && $path === '/api/v1/drives' && $capability === self::READ;
-        if (($canCreatePreview && !FilesDriveAdmission::isCreatePreview($method, $path))
+        if ((($pointerHeaders !== null) !== str_starts_with($path, '/internal/'))
+            || ($canCreatePreview && !FilesDriveAdmission::isCreatePreview($method, $path))
             || ($canCreateProjection && ($canCreatePreview || !FilesDriveAdmission::isCreateProjection($method, $path)))
             || (($revisionUpload !== null) !== (FilesDriveAdmission::isRevisionUpload($method, $path) || FilesDriveAdmission::isDocxImport($method, $path)))
             || ($inspectorHintList !== [] && !FilesDriveAdmission::isInspector($method, $path))
@@ -100,8 +102,10 @@ final readonly class FilesDrivePrincipal implements Authenticatable, Authorizabl
             && (FilesDriveAdmission::isUpload($this->method, $this->path) && $this->method === 'PATCH'
                 || ($this->revisionUpload !== null ? $this->matchesRevision($request) : hash('sha256', $request->getContent()) === $this->contentHash))
             && ($this->mutationHeaderHash === null || FilesDriveAdmission::mutationHeaderHash($request) === $this->mutationHeaderHash)
-            && $request->header('FlexCrm-Company-Id') === $this->scope->scopeId
-            && $request->header('FlexCrm-Active-Role') === $this->scope->activeRoleId
+            && ($this->pointerHeaders !== null
+                ? FilesDriveAdmission::pointerHeaders($request) === $this->pointerHeaders
+                : $request->header('FlexCrm-Company-Id') === $this->scope->scopeId
+                    && $request->header('FlexCrm-Active-Role') === $this->scope->activeRoleId)
             && hash('sha256', (string) $request->server->get('QUERY_STRING')) === $this->queryHash;
     }
 

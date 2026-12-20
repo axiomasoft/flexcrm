@@ -37,6 +37,13 @@ final class FilesDriveAdmissionTest extends TestCase
         $inspector = '/api/v1/files/nodes/'.$node.'/inspector';
         foreach ([
             ['GET', $inspector, FilesDrivePrincipal::READ],
+            ['POST', '/api/v1/files/nodes/'.$node.'/resolve-pointer', FilesDrivePrincipal::READ],
+            ['GET', '/api/v1/files/nodes/'.$node.'/resolve-pointer', null],
+            ['PATCH', $file.'/revisions/'.$revision, FilesDrivePrincipal::WRITE],
+            ['PATCH', '/api/vaulter/v1/documents/'.$node.'/revisions/'.$revision, FilesDrivePrincipal::WRITE],
+            ['DELETE', $file.'/revisions/'.$revision, null],
+            ['POST', '/internal/v1/files/nodes/resolve-pointer', FilesDrivePrincipal::READ],
+            ['POST', '/internal/v1/files/revisions/retain', FilesDrivePrincipal::WRITE],
             ['GET', $path.'/abilities', FilesDrivePrincipal::READ],
             ['POST', $path.'/abilities', null],
             ['HEAD', $path.'/abilities', null],

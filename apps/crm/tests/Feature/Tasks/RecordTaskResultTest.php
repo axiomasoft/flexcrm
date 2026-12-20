@@ -139,7 +139,8 @@ final class RecordTaskResultTest extends CanonicalTaskHttpTestCase
         foreach ([
             null, [], ['text' => '   '], ['text' => str_repeat('я', 8193)], ['url' => 'http://example.test/'],
             ['url' => 'https://user:pass@example.test/'], ['text' => 'Draft', 'url' => 'https://example.test/'],
-            ['refs' => []], ['text' => 'Draft', 'actorId' => self::ACTOR],
+            ['refs' => []], ['files' => []], ['files' => [['nodeId' => UuidV7::generate()]]],
+            ['text' => 'Draft', 'actorId' => self::ACTOR],
         ] as $result) {
             self::json($this->accessRequest('POST', $path.'/submit', ['version' => 2, 'result' => $result]), 422);
         }

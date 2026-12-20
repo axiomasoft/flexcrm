@@ -201,7 +201,12 @@ const resultUrl = v.pipe(nonBlank(2048), v.url(), v.check((value) => {
 export function isTaskResultUrl(value: string) {
   return v.is(resultUrl, value)
 }
+const pin = { nodeId: messageId, revisionId: messageId }
+const fileSet = <S extends v.GenericSchema<{ nodeId: string; revisionId: string }>>(schema: S) =>
+  v.pipe(v.array(schema), v.minLength(1), v.maxLength(10), v.check(items =>
+    new Set(items.map(item => item.nodeId + '/' + item.revisionId)).size === items.length))
 const submittedResult = v.union([
+  v.strictObject({ files: fileSet(v.strictObject(pin)) }),
   v.strictObject({ text: nonBlank(16384) }),
   v.strictObject({ url: resultUrl }),
 ])
@@ -210,7 +215,9 @@ const historyPage = v.strictObject({
   items: v.array(v.strictObject({
     attemptNo, reviewState, version: epoch, submittedAt: v.optional(v.string()),
     decidedAt: v.optional(v.nullable(v.string())), reason: v.optional(v.nullable(v.string())),
-    result: v.optional(v.union([submittedResult, v.strictObject({})])),
+    result: v.optional(v.union([submittedResult, v.strictObject({
+      files: fileSet(v.strictObject({ ...pin, revisionKind: v.picklist(['file', 'document']) })),
+    }), v.strictObject({})])),
   })),
   nextCursor: v.nullable(resultCursor),
 })
@@ -218,7 +225,7 @@ const historyPage = v.strictObject({
 const taskDetail = v.object({
   ...taskVersion,
   actions: v.optional(v.array(v.union([taskAction, v.picklist(['timer_start', 'timer_stop'])])), []),
-  resultFormats: v.optional(v.array(v.picklist(['text', 'url']))),
+  resultFormats: v.optional(v.array(v.picklist(['text', 'url', 'files']))),
   attemptsSummary: v.optional(v.strictObject({ count: v.optional(natural) })),
   checklistCount: v.optional(natural), coassigneeCount: v.optional(natural),
   watcherCount: v.optional(natural), dependencyCount: v.optional(natural),

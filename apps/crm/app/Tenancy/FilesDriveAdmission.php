@@ -10,6 +10,9 @@ use FlexChassis\Wire\Client\WireDeadlineBudget;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Signing\WireSigner;
+use FlexChassis\Wire\Signing\WireContextHeader;
+use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Workspace\WorkspaceAccess;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
@@ -29,6 +32,8 @@ use Throwable;
 final readonly class FilesDriveAdmission
 {
     public const string PATH = '/internal/v1/access/files-drive-admission';
+    private const string RESOLVE = '/internal/v1/files/nodes/resolve-pointer';
+    private const string RETAIN = '/internal/v1/files/revisions/retain';
     private const string PERMISSION = 'files.objects.read';
     private const array FIELDS = ['id', 'name', 'profile', 'status'];
     private const array NODE_FIELDS = [
@@ -130,6 +135,10 @@ final readonly class FilesDriveAdmission
                 || preg_match('/\ABearer ([a-zA-Z0-9._-]{1,16384})\z/', (string) $request->header('Authorization'), $auth) !== 1) {
                 throw new ContextDenied();
             }
+            $candidate = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+            if (in_array($candidate['path'] ?? null, [self::RESOLVE, self::RETAIN], true)) {
+                return $this->admitPointer($request, $candidate, $body, $auth[1]);
+            }
             (new WireSignatureVerifier($this->keys))->verify('files', $request->header('FlexCrm-Admission-Sig'),
                 "flexcrm:files-drive:challenge:v1\n".$body);
             $challenge = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
@@ -202,13 +211,70 @@ final readonly class FilesDriveAdmission
         }
     }
 
+    /** Verify a caller's signed preflight here. The SPA credential never travels with the Files request. */
+    private function admitPointer(Request $request, array $input, string $body, string $credential): Selection
+    {
+        $issuer = $input['issuer'] ?? null;
+        if (count($input) !== 7 || !in_array($issuer, ['crm', 'messenger'], true)
+            || ($input['audience'] ?? null) !== 'crm' || !UuidV7::isValid($input['operation_id'] ?? '')
+            || !WireSignatureVerifier::hasValidSyntax($input['signature'] ?? '')
+            || !hash_equals(hash('sha256', $credential), $input['credential_sha256'] ?? '')) {
+            throw new ContextDenied();
+        }
+        (new WireSignatureVerifier($this->keys))->verify($issuer, $request->header('FlexCrm-Admission-Sig'),
+            "flexcrm:files-drive:wire:v1\n".$body);
+        $config = new WireHeaderConfig('FlexCrm', 'crm', ['central', 'crm', 'files', 'messenger'], 'central',
+            signatureSuffix: 'Context-Sig', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode');
+        $context = (new WireContextHeader($config, $this->jcs))->decode($input['context'], false);
+        $now = (int) (microtime(true) * 1000);
+        $expires = $context->issuedAtUnixMs + 3000;
+        WireDeadlineBudget::admitInbound($expires - $now);
+        $budget = WireDeadlineBudget::start($expires - $now);
+        if ($context->issuerCell !== $issuer || $context->audienceCell !== 'files'
+            || $context->scopeMode !== ScopeMode::Scoped || $context->issuedAtUnixMs > $now
+            || !$this->app->make(CacheManager::class)->store('central')->add(
+                'files-drive:wire:v1:'.$issuer.':'.$context->nonce, true, 65)) {
+            throw new ContextDenied();
+        }
+        $claims = json_decode(sodium_base642bin(explode('.', $credential)[1] ?? '', SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING),
+            true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($claims) || array_diff(array_keys($claims), [
+            'iss', 'sub', 'aud', 'jti', 'iat', 'exp', 'rev_epoch', 'acc_rev_epoch', 'pol_epoch',
+        ]) || ($claims['aud'] ?? null) !== $context->accountId || ($claims['sub'] ?? null) !== $context->actorId
+            || ($claims['pol_epoch'] ?? null) !== $context->policyEpoch) {
+            throw new ContextDenied();
+        }
+        $request->headers->set('FlexCrm-Company-Id', $context->scopeId);
+        $request->headers->set('FlexCrm-Active-Role', $context->activeRoleId);
+        $selection = $this->app->make(SpaAssertionHttpAdmission::class)->admit($request, $credential);
+        $actor = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
+        if (!$actor instanceof AccessProof || $actor->principalType() !== 'spa' || $actor->sessionKey() === null
+            || $selection->expectedBinding?->resourceRef !== 'account:'.$context->accountId
+            || $selection->expectedBinding->incarnation !== $context->incarnation
+            || $actor->accountId() !== $context->accountId || $actor->companyId() !== $context->scopeId
+            || $actor->actorId() !== $context->actorId || $actor->roleId() !== $context->activeRoleId
+            || $actor->accessEpoch() !== $context->accessEpoch || $actor->orgEpoch() !== $context->orgEpoch
+            || $actor->roleRevision() !== $context->roleRevision || $actor->policyEpoch() !== $context->policyEpoch) {
+            throw new ContextDenied();
+        }
+        $digest = hash('sha256', implode("\n", [$input['path'], $input['context'], $input['signature'], $input['operation_id']]));
+        $request->attributes->set(self::class, [[
+            'method' => 'POST', 'path' => $input['path'], 'nonce' => $context->nonce,
+            'role_slug' => $context->activeRoleSlug,
+        ], $digest, min($expires, $claims['exp'] * 1000), $budget]);
+
+        return $selection;
+    }
+
     public function __invoke(Request $request, FlexCrmTenantSqlTransaction $transaction, SignedSnapshotVerifier $verifier): Response
     {
         try {
             [$challenge, $digest, $expires, $budget] = $request->attributes->get(self::class);
             $actor = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
             $frame = $this->app->make(OrgScopeFacility::ACTIVE);
-            if ($frame->recoveryGeneration !== $challenge['recovery_generation'] || !$budget->remainingMs()) {
+            if ((!in_array($challenge['path'], [self::RESOLVE, self::RETAIN], true)
+                    && $frame->recoveryGeneration !== $challenge['recovery_generation'])
+                || !$frame->recoveryGeneration || !$budget->remainingMs()) {
                 throw new ContextDenied();
             }
             // Read only from this frame. Mounted verification and signing keys are used after commit.
@@ -274,11 +340,21 @@ final readonly class FilesDriveAdmission
             if (!$budget->remainingMs() || $expires <= microtime(true) * 1000) {
                 throw new ContextDenied();
             }
+            $domain = "flexcrm:files-drive:proof:v1\n";
+            if (in_array($challenge['path'], [self::RESOLVE, self::RETAIN], true)) {
+                if ($challenge['role_slug'] !== $versions['role_slug']) {
+                    throw new ContextDenied();
+                }
+                unset($proof['nonce'], $proof['challenge_sha256']);
+                $proof['wire_sha256'] = $digest;
+                $proof['recovery_generation'] = $frame->recoveryGeneration;
+                $domain = "flexcrm:files-drive:wire-proof:v1\n";
+            }
             $body = $this->jcs->canonicalizeValue($proof, zeroFloat: true);
 
             return new Response($body, 200, [
                 'Content-Type' => 'application/json', 'Cache-Control' => 'no-store',
-                'FlexCrm-Admission-Sig' => (new WireSigner($this->keys))->sign('crm', "flexcrm:files-drive:proof:v1\n".$body),
+                'FlexCrm-Admission-Sig' => (new WireSigner($this->keys))->sign('crm', $domain.$body),
             ]);
         } catch (Throwable) {
             return new Response('', 403, ['Cache-Control' => 'no-store']);
@@ -312,6 +388,10 @@ final readonly class FilesDriveAdmission
         }
         if (self::editorWrite($method, $path)) {
             return 'office_files.company_drive.write';
+        }
+        if ($method === 'POST' && ($path === self::RESOLVE
+            || preg_match("#\\A/api/v1/files/nodes/$uuid/resolve-pointer\\z#D", $path))) {
+            return 'office_files.company_drive.read';
         }
         if ($method === 'GET' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/inspector|api/vaulter/v1/(?:drives/$uuid/trash|nodes/$uuid/(?:grants|shares|abilities)|files/$uuid/revisions(?:/$uuid/download)?))\\z#D", $path)) {
             return 'office_files.company_drive.read';
@@ -370,7 +450,9 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/(?:move-preview|move-confirmed)|api/vaulter/v1/(?:nodes/$uuid/(?:copy|trash|restore|grants)|files/$uuid/revisions(?:/$uuid/restore)?))\\z#D", $path) === 1)
+        return ($method === 'POST' && $path === self::RETAIN)
+            || ($method === 'PATCH' && preg_match("#\\A/api/vaulter/v1/(?:files|documents)/$uuid/revisions/$uuid\\z#D", $path) === 1)
+            || ($method === 'POST' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/(?:move-preview|move-confirmed)|api/vaulter/v1/(?:nodes/$uuid/(?:copy|trash|restore|grants)|files/$uuid/revisions(?:/$uuid/restore)?))\\z#D", $path) === 1)
             || ($method === 'DELETE' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/grants/$uuid\\z#D", $path) === 1);
     }
 
@@ -672,7 +754,7 @@ final readonly class FilesDriveAdmission
         if (str_ends_with($path, '/move-preview')) {
             return self::EXTENSIONS['move_preview'];
         }
-        if (str_contains($path, '/revisions')) {
+        if (str_contains($path, '/revisions') || str_ends_with($path, '/resolve-pointer')) {
             return self::EXTENSIONS['revisions'];
         }
         if (str_contains($path, '/grants')) {
@@ -694,6 +776,7 @@ final readonly class FilesDriveAdmission
             str_ends_with($path, '/resolution') => ['document.comment.resolved'],
             str_contains($path, '/revision-pins/') => ['document.pin.revision_id'],
             str_ends_with($path, '/docx/import') => ['document.docx.file'],
+            $path === self::RETAIN, $method === 'PATCH' && str_contains($path, '/revisions/') => ['revisions.keep_forever'],
             str_ends_with($path, '/move-preview'), str_ends_with($path, '/move-confirmed') => self::INSPECTOR_WRITE_FIELDS['move'],
             str_ends_with($path, '/copy') => self::INSPECTOR_WRITE_FIELDS['copy'],
             str_ends_with($path, '/trash') => self::INSPECTOR_WRITE_FIELDS['trash'],

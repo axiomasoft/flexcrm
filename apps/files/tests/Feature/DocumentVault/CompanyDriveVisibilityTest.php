@@ -631,7 +631,9 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
         $this->admin->table('files.v_nodes')->where('id', $blocking)->update(['name' => 'kept-conflict-folder', 'name_key' => 'kept-conflict-folder']);
         $versionPath = '/api/vaulter/v1/files/'.$file.'/revisions/'.$revision;
         // Unsupported operations never contact the signed-admission server.
-        foreach ([['DELETE', $path], ['DELETE', $versionPath], ['PATCH', $versionPath]] as [$method, $url]) {
+        $release = $this->surface($versionPath, 'PATCH', ['keep_forever' => false]);
+        self::assertContains($release->getStatusCode(), [403, 404]);
+        foreach ([['DELETE', $path], ['DELETE', $versionPath]] as [$method, $url]) {
             self::assertNull(FilesDriveAdmission::capability($method, $url));
             $request = \Illuminate\Http\Request::create($url, $method, server: [
                 'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$this->fixture['assertion'],

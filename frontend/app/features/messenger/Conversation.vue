@@ -8,7 +8,7 @@ import ChannelDetails from './ChannelDetails.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import FxChatomChannel from '~/components/ui/FxChatomChannel.vue'
-import { workspaceExtensions, type ConversationProps, type DiscussionSubject } from '~/core/contracts/extensions'
+import { workspaceExtensions, type DriveChoice, type ConversationProps, type DiscussionSubject } from '~/core/contracts/extensions'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { useSessionStore } from '~/stores/session.store'
 import * as v from 'valibot'
@@ -375,6 +375,8 @@ function actions(message: StoredMessage) {
   })
   if (capabilities.value.has('send')) actionList.unshift({ id: 'reply', label: 'Ответить', run: () => openEditor('reply', message) })
   const own = message.sender.type === 'user' && message.sender.id === value.actorId
+  if (own && value.access.mode === 'write' && capabilities.value.has('send') && extensions?.DrivePicker)
+    actionList.push({ id: 'drive', label: 'Прикрепить', run: () => { if (!attachment.value) picking.value = message.id } })
   if (capabilities.value.has('edit') && own) actionList.push({ id: 'edit', label: 'Редактировать', run: () => openEditor('edit', message) })
   if (capabilities.value.has('delete') && (own || capabilities.value.has('moderate'))) actionList.push({ id: 'delete', label: 'Удалить', run: () => openEditor('delete', message) })
   if (capabilities.value.has('reaction_state')) {
@@ -390,11 +392,61 @@ function actions(message: StoredMessage) {
   return actionList
 }
 
+const picking = ref('')
+const attachment = shallowRef<Parameters<NonNullable<typeof discussion.value>['attach']>[0]>()
+const caption = ref('')
+const prepared = shallowRef<{ client_message_id: string; body: string }>()
+function resetAttachment() {
+  caption.value = ''
+  prepared.value = undefined
+  attachment.value = undefined
+}
+const attaching = ref(false)
+watch(discussion, () => { picking.value = ''; resetAttachment(); attaching.value = false })
+function selectDrive(choice: DriveChoice) {
+  if (!picking.value || attachment.value) return
+  const random = crypto.randomUUID()
+  const time = Date.now().toString(16).padStart(12, '0')
+  const key = time.slice(0, 8) + '-' + time.slice(8) + '-7' + random.slice(15)
+  attachment.value = { message: picking.value, key, nodeId: choice.nodeId, mode: choice.mode,
+    revisionId: choice.mode === 'pin' ? choice.revisionId : undefined }
+  picking.value = ''
+  if (attachment.value.message !== 'new') void bind()
+}
+async function bind() {
+  const value = discussion.value
+  if (!value || !attachment.value || attaching.value) return
+  attaching.value = true
+  error.value = ''
+  try {
+    if (attachment.value.message === 'new') {
+      if (!caption.value.trim()) return
+      prepared.value ??= { client_message_id: crypto.randomUUID(), body: caption.value.trim() }
+      const message = await value.attachmentMessage(prepared.value)
+      if (discussion.value !== value) return
+      attachment.value = { ...attachment.value, message }
+    }
+    await value.attach(attachment.value)
+    if (discussion.value === value) resetAttachment()
+  } catch {
+    if (discussion.value === value) error.value = 'Не удалось подтвердить вложение.'
+  } finally { if (discussion.value === value) attaching.value = false }
+}
+
 async function readAttachment(file: Attachment) {
   const value = discussion.value
   if (!value) return
   try {
-    await value.download(file.url)
+    if (file.type === 'drive') {
+      const row = await value.openDrive(file.url)
+      const drive = await extensions?.locateDrive(row.nodeId)
+      if (!drive) throw new Error()
+      if (discussion.value !== value) return
+      const version = row.mode === 'pin' ? row.revisionId : undefined
+      await router.push(row.revisionKind === 'document'
+        ? { path: '/doc/' + row.nodeId, query: { revisionId: version } }
+        : { path: '/drive/files', query: { drive, node: row.nodeId, revision: version } })
+    } else await value.download(file.url)
   } catch {
     if (discussion.value === value) error.value = 'Вложение недоступно'
   }
@@ -455,6 +507,18 @@ async function readAttachment(file: Attachment) {
         <FxButton attr-type="submit" type="primary" :loading="busyEditor" :disabled="editor.kind !== 'delete' && !draft.trim()">Подтвердить</FxButton>
       </form>
     </FxSheet>
+    <component v-if="picking && extensions" :is="extensions.DrivePicker" purpose="message_attachment"
+      @close="picking = ''" @select="selectDrive" />
+    <FxButton v-if="!attachment && extensions && discussion.access.mode === 'write' && capabilities.has('send')"
+      @click="picking = 'new'">Прикрепить</FxButton>
+    <div v-if="attachment" class="row">
+      <input v-if="attachment.message === 'new'" v-model="caption" aria-label="Текст сообщения с вложением"
+        placeholder="Текст сообщения" maxlength="4000" :disabled="!!prepared || attaching">
+      <FxButton :disabled="attaching || (attachment.message === 'new' && !caption.trim())" @click="bind">
+        {{ attachment.message === 'new' ? 'Отправить с вложением' : 'Повторить прикрепление' }}
+      </FxButton>
+      <FxButton :disabled="attaching" @click="resetAttachment">Отменить</FxButton>
+    </div>
     <FxChatomChannel
       :key="discussion.channelId"
       :chat="discussion.chat"

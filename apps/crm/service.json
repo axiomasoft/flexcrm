@@ -383,6 +383,8 @@
             "cp.identity.revoke_membership",
             "cp.identity.issue_invitation",
             "files.drives.ensure_entity_drive",
+            "files.nodes.resolve_pointer_wire",
+            "files.revisions.retain",
             "files.projects.fence",
             "messenger.spaces.ensure_project_space",
             "messenger.projects.fence",

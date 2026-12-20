@@ -41,7 +41,11 @@ export interface PanelAccess {
   allows: (id: string, data: unknown, parent?: { panel: PanelDescriptor; data: unknown }) => boolean
 }
 
+export type DriveChoice = { nodeId: string; revisionId: string; revisionKind: 'file' | 'document'; mode: 'live' | 'pin' }
+
 export interface WorkspaceExtensions {
+  locateDrive: (node: string) => Promise<string>
+  DrivePicker: Component<{ purpose: 'message_attachment' | 'task_result'; onSelect?: (choice: DriveChoice) => void; onClose?: () => void }>
   taskExtensions: TaskExtension[]
   EmbeddedRail: Component
   Conversation: Component<ConversationProps>

@@ -14,16 +14,24 @@ interface AttachmentRepository
 
     public function finish(string $id, string $lease, VaulterPointer $pointer, string $definitions, bool $clean): void;
 
-    public function markUncertain(string $id, string $lease): void;
+    public function markUncertain(string $id, string $lease, ?string $entityChannel = null): void;
 
-    /** @return array{channel_id: string, pointer: string}|null */
+    /** @return array{channel_id: string, message_id: string, pointer: string}|null */
     public function cleanAttachment(string $id): ?array;
 
     /**
      * @param list<string> $messageIds
-     * @return array<string, list<array{id: string, type: string, size_bytes: int, waveform: ?list<int>}>>
+     * @return array<string, list<array{id: string, type: string, size_bytes: ?int, waveform: ?list<int>}>>
      */
     public function forMessages(string $channelId, array $messageIds): array;
+
+    public function claimReference(string $operation, array $binding): ?string;
+
+    public function finishReference(string $operation, array $binding, string $lease, array $receipt): void;
+
+    public function reference(string $id, ?string $entityChannel = null, ?string $message = null): ?array;
+
+    public function entityReferences(string $channel, array $messages): array;
 
     public function rejectVoice(string $id): void;
 

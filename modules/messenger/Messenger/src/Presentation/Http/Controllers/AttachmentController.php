@@ -18,6 +18,12 @@ final readonly class AttachmentController
 
     public function store(MessengerRequest $request, string $channel): JsonResponse
     {
+        if ($request->isJson()) {
+            $id = $this->attachments->bindChannel($request->access(), strtolower($channel),
+                strtolower($request->validated('message_id')), MessengerRequest::reference($request, false));
+
+            return new JsonResponse(['id' => $id], 201, ['Cache-Control' => 'private, no-store']);
+        }
         $file = $request->file('file');
         $path = $file instanceof \Illuminate\Http\UploadedFile ? $file->getRealPath() : false;
         if ($path === false) {
@@ -33,9 +39,13 @@ final readonly class AttachmentController
         return (new AttachmentResource($id))->response()->setStatusCode($voice ? 202 : 201);
     }
 
-    public function show(MessengerRequest $request, string $attachment): Response
+    public function show(MessengerRequest $request, string $attachment): Response|JsonResponse
     {
         $access = $request->access();
+        $reference = $this->attachments->channelReference($access, strtolower($attachment));
+        if ($reference !== null) {
+            return new JsonResponse($reference, headers: ['Cache-Control' => 'private, no-store']);
+        }
         $pointer = $this->attachments->authorizeDownload($access, strtolower($attachment));
 
         // Nginx serves the bytes and determines whether the client range produces a 206 or 416.

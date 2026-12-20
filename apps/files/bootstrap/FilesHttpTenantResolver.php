@@ -13,6 +13,8 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\ResolvePointerWireHandler;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\RetainRevisionWireHandler;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Tenant\Contracts\Runtime\TenantRuntime;
@@ -90,6 +92,9 @@ final class FilesHttpTenantResolver
         require_once dirname(__DIR__).'/app/Operations/FilesOwnerCommandRegistry.php';
         require_once dirname(__DIR__).'/app/Operations/FilesOwnerAdmission.php';
         FilesAclBindings::registerProjectAdmission($app);
+        // FilesDriveAdmission consumes the signed nonce once for both operations.
+        $app->when([ResolvePointerWireHandler::class, RetainRevisionWireHandler::class])
+            ->needs(WireProtocol::class)->give(static fn () => FilesWireReceiver::protocol($app, requireReadReplayProtection: false));
         if ($app->runningInConsole()) {
             // The Files PSR-4 root lives under bootstrap/. Cache that namespace before
             // Laravel discovers app/Console/Commands, then restore the application path.
@@ -168,6 +173,13 @@ final class FilesHttpTenantResolver
     {
         $path = $request->getPathInfo();
         $method = $request->method();
+        if ($method === 'POST' && in_array($path, [ResolvePointerWireHandler::PATH, RetainRevisionWireHandler::PATH], true)) {
+            return [
+                'protocol' => FilesWireReceiver::protocol($app, requireReadReplayProtection: false),
+                'operation' => $path === ResolvePointerWireHandler::PATH
+                    ? ResolvePointerWireHandler::operation() : RetainRevisionWireHandler::operation(),
+            ];
+        }
         if ($method === 'POST' && isset(FilesOwnerCommandRegistry::ROUTES[$path])) {
             return [
                 'protocol' => FilesWireReceiver::protocol($app, requireReadReplayProtection: false),

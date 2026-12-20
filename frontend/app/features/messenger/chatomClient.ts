@@ -48,7 +48,7 @@ const rowSchema = v.object({
     v.number(), v.object({ count: v.optional(v.number()), me: v.optional(v.boolean()) }),
   ])))),
   attachments: v.optional(v.array(v.object({
-    id: uuid, type: v.string(), size_bytes: v.pipe(v.number(), v.minValue(0)),
+    id: uuid, type: v.string(), size_bytes: v.optional(v.nullable(v.pipe(v.number(), v.minValue(0))), null),
   })), []),
 })
 const directory = v.object({
@@ -180,7 +180,7 @@ export function discussionOwner(signal: AbortSignal, session = useSessionStore()
     }
   }
 
-  async function request(path: string, method = 'GET', body?: string, channelId?: string, requestSignal?: AbortSignal) {
+  async function request(path: string, method = 'GET', body?: string, channelId?: string, requestSignal?: AbortSignal, operation?: string) {
     assertCurrent()
     const activeSignal = requestSignal ? AbortSignal.any([signal, requestSignal]) : signal
     const assertion = await session.ensureAssertion()
@@ -195,6 +195,7 @@ export function discussionOwner(signal: AbortSignal, session = useSessionStore()
       'FlexCrm-UI-Version': config.uiVersion,
     })
     if (body !== undefined) headers.set('Content-Type', 'application/json')
+    if (operation) headers.set('Idempotency-Key', operation)
     if (channelId !== undefined) headers.set('X-Discussion-Channel', channelId)
     const response = await fetch(base.href.replace(/\/+$/, '') + path, {
       method, body, headers, signal: activeSignal, credentials: 'same-origin', redirect: 'error', cache: 'no-store',
@@ -319,8 +320,9 @@ export async function connectDiscussion(
       created_at: created, updated_at: row.edited_at ? timestamp(row.edited_at) : created,
       edited_at: row.edited_at ? timestamp(row.edited_at) : null, silent: false, status: 'sent',
       type: row.deleted ? 'deleted' : row.sender_type === 'system' ? 'system' : 'regular',
-      attachments: space === 'messenger' && !row.deleted ? row.attachments.map(({ id, type, size_bytes }) => ({
-        url: new URL('/api/v1/comms/attachments/' + id, location.origin).href, meta: null, name: null, type, size_bytes,
+      attachments: !row.deleted ? row.attachments.filter(file => space === 'messenger' || file.type === 'drive').map(({ id, type, size_bytes }) => ({
+        url: new URL((space === 'messenger' ? '/api/v1/comms/attachments' : attachmentPath(row.id)) + '/' + id, location.origin).href,
+        meta: null, name: type === 'drive' ? 'Открыть на диске' : null, type, size_bytes: size_bytes ?? 0,
       })) : [],
     }
   }
@@ -450,6 +452,23 @@ export async function connectDiscussion(
     }
     await chat.channel(channelId).send(input).result
     preparedReplies.delete(input.client_message_id)
+  }
+
+  async function attachmentMessage(input: { client_message_id: string; body: string }) {
+    if (!preparedReplies.has(input.client_message_id)) {
+      await beforeSend({ channelId, input, snapshot: null, signal })
+      preparedReplies.add(input.client_message_id)
+    } else {
+      const found = await outcome(input.client_message_id)
+      if (found) {
+        chat.store.upsertMessage(found)
+        preparedReplies.delete(input.client_message_id)
+        return (await settle(found)).id
+      }
+    }
+    const message = await chat.channel(channelId).send(input).result
+    preparedReplies.delete(input.client_message_id)
+    return message.id
   }
 
   async function send(input: SendMessageInput): Promise<Response> {
@@ -599,6 +618,40 @@ export async function connectDiscussion(
     return missing
   }
 
+  function attachmentPath(message: string) {
+    return space === 'messenger' ? path + '/attachments'
+      : '/api/v1/discussions/' + subject.type + '/' + subject.id + '/messages/' + message + '/attachments'
+  }
+
+  async function attach(command: { message: string; key: string; nodeId: string; mode: 'live' | 'pin'; revisionId?: string }) {
+    await currentAccess(true)
+    const { message, key, nodeId, mode, revisionId } = command
+    const body = space === 'messenger'
+      ? { operation_id: key, message_id: message, node_id: nodeId, mode, revision_id: revisionId }
+      : { operationId: key, nodeId, mode, revisionId }
+    const response = await owner.request(attachmentPath(v.parse(uuid, message)), 'POST', JSON.stringify(body), channelId, signal, key)
+    if (response.status !== 201) throw new DiscussionHttpError(response.status)
+    v.parse(v.object({ id: uuid }), await response.json())
+    owner.assertCurrent()
+    check()
+  }
+
+  async function openDrive(locator: string) {
+    await currentAccess()
+    const url = new URL(locator)
+    const row = chat.channel(channelId).messages.get().find(m => m.type !== 'deleted'
+      && m.attachments?.some(f => f.type === 'drive' && f.url === locator))
+    if (!row) throw new Error('Вложение недоступно')
+    const id = v.parse(uuid, url.pathname.split('/').at(-1))
+    const base = space === 'messenger' ? '/api/v1/comms/attachments' : attachmentPath(row.id)
+    const response = await owner.request(base + '/' + id, 'GET', undefined, channelId)
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    const result = v.parse(v.object({ id: v.literal(id), nodeId: uuid, revisionId: uuid,
+      revisionKind: v.picklist(['file', 'document']), mode: v.picklist(['live', 'pin']) }), await response.json())
+    owner.assertCurrent()
+    return result
+  }
+
   async function download(locator: string) {
     await currentAccess()
     const url = new URL(locator, location.origin)
@@ -628,7 +681,7 @@ export async function connectDiscussion(
     window.clearInterval(timer)
     window.removeEventListener('focus', check)
   }, { once: true })
-  return { chat, channelId, access, actorId: owner.active, draftAdapter: journal.drafts, beforeSend, reconcile, download, search, edit, remove, setReaction, members, changeMember, sendReply }
+  return { chat, channelId, access, actorId: owner.active, draftAdapter: journal.drafts, beforeSend, reconcile, download, search, edit, remove, setReaction, members, changeMember, sendReply, attach, openDrive, attachmentMessage }
 }
 
 function versionedTransport(

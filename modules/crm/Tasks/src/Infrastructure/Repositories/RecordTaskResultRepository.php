@@ -8,6 +8,7 @@ use App\Operations\OperationReceiptStore;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Json\{JcsCanonicalizer, JcsDigest};
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Runtime\Operations\OperationResultEnvelope;
@@ -54,15 +55,36 @@ final readonly class RecordTaskResultRepository
             return $fresh();
         }
 
-        $db = $this->db->connection();
-        $operation = 'tasks.task.'.$action->value;
+        $receipt = $this->replay($grant, $ctx, $input, $action);
+        if ($receipt !== null) {
+            return $receipt;
+        }
+        if ($action === TaskTransition::Submit) {
+            $this->fence(AttachResultRevisionRepository::PREPARE, $grant, $ctx,
+                JcsDigest::ofCanonical($this->jcs->canonicalizeValue((array) $input))->value,
+                AttachResultRevisionRepository::stepKey(AttachResultRevisionRepository::PREPARE, $ctx->idempotencyKey));
+        }
+        $body = $fresh();
+        $this->receipts->store($this->db->connection(), 'tasks.task.'.$action->value, $ctx->idempotencyKey,
+            $this->digest($input), $grant->principalId, new OperationResultEnvelope(200, $body));
+
+        return $body;
+    }
+
+    private function digest(RecordTaskResultInput $input): string
+    {
         $payload = (array) $input;
         if ($input->legacyReason === null) {
             unset($payload['legacyReason']);
         }
-        $digest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue($payload))->value;
+
+        return JcsDigest::ofCanonical($this->jcs->canonicalizeValue($payload))->value;
+    }
+
+    private function fence(string $operation, PreparedAuthorization $grant, OperationContext $ctx, string $digest, ?string $stepKey = null): ?array
+    {
         try {
-            $receipt = $this->receipts->fence($db, $operation, $ctx->idempotencyKey, $digest, $grant->principalId);
+            return $this->receipts->fence($this->db->connection(), $operation, $stepKey ?? $ctx->idempotencyKey, $digest, $grant->principalId)?->payload;
         } catch (DomainProblem $error) {
             throw match ($error->errorCode) {
                 'protocol.idempotency_payload_mismatch' => TaskRuleViolation::conflict('idempotency_conflict', 'This key belongs to a different request.'),
@@ -70,14 +92,33 @@ final readonly class RecordTaskResultRepository
                 default => $error,
             };
         }
-        if ($receipt !== null) {
-            return $receipt->payload;
+    }
+
+    public function replay(PreparedAuthorization $grant, OperationContext $ctx, RecordTaskResultInput $input, TaskTransition $action): ?array
+    {
+        $this->assertScope($grant, $ctx);
+
+        return $ctx->idempotencyKey === null ? null : $this->fence('tasks.task.'.$action->value, $grant, $ctx, $this->digest($input));
+    }
+
+    private function confirmedFiles(PreparedAuthorization $grant, OperationContext $ctx, RecordTaskResultInput $input): array
+    {
+        $receipt = $this->fence(AttachResultRevisionRepository::CONFIRM, $grant, $ctx,
+            JcsDigest::ofCanonical($this->jcs->canonicalizeValue((array) $input))->value,
+            AttachResultRevisionRepository::stepKey(AttachResultRevisionRepository::CONFIRM, $ctx->idempotencyKey));
+        if (!is_array($receipt) || !UuidV7::isValid($receipt['operationId'] ?? null)
+            || !is_array($receipt['files'] ?? null) || count($receipt['files']) !== count($input->result['files'])) {
+            throw TaskRuleViolation::conflict('file_unavailable', 'The retained revision set is unavailable.');
+        }
+        foreach ($receipt['files'] as $i => $ref) {
+            if (($ref['nodeId'] ?? null) !== $input->result['files'][$i]['nodeId']
+                || ($ref['revisionId'] ?? null) !== $input->result['files'][$i]['revisionId']
+                || !in_array($ref['revisionKind'] ?? null, ['file', 'document'], true)) {
+                throw TaskRuleViolation::conflict('file_unavailable', 'The retained revision set is unavailable.');
+            }
         }
 
-        $body = $fresh();
-        $this->receipts->store($db, $operation, $ctx->idempotencyKey, $digest, $grant->principalId, new OperationResultEnvelope(200, $body));
-
-        return $body;
+        return $receipt;
     }
 
     /** Call under the same task row lock and transaction as the status transition.
@@ -102,11 +143,19 @@ final readonly class RecordTaskResultRepository
                 return [];
             }
             $number = (int) $this->attempts($task)->max('attempt_no') + 1;
+            $files = isset($input->result['files']) ? $this->confirmedFiles($grant, $ctx, $input) : null;
+            $attemptId = UuidV7::generate();
             $this->attempts($task)->insert([
-                'company_id' => $task->companyId, 'task_id' => $task->id, 'attempt_no' => $number,
-                'submitted_by' => $grant->actorId, 'operation_id' => $ctx->operationId->value,
+                'id' => $attemptId, 'company_id' => $task->companyId, 'task_id' => $task->id, 'attempt_no' => $number,
+                'submitted_by' => $grant->actorId, 'operation_id' => $files['operationId'] ?? $ctx->operationId->value,
                 'result_text' => $input->result['text'] ?? null, 'result_url' => $input->result['url'] ?? null,
             ]);
+            foreach ($files['files'] ?? [] as $i => $reference) {
+                $this->db->connection()->table('tasks.result_files')->insert([
+                    'company_id' => $task->companyId, 'attempt_id' => $attemptId, 'ordinal' => $i + 1,
+                    'node_id' => $reference['nodeId'], 'revision_kind' => $reference['revisionKind'], 'revision_id' => $reference['revisionId'],
+                ]);
+            }
 
             return ['attemptNo' => $number, 'reviewState' => 'pending'];
         }
@@ -152,8 +201,21 @@ final readonly class RecordTaskResultRepository
             $query->where('attempt_no', '<', $before);
         }
 
-        return $query->orderByDesc('attempt_no')->orderByDesc('id')->limit($limit + 1)
-            ->get(['attempt_no', 'decision', 'version', 'result_text', 'result_url', 'reason', 'submitted_at', 'decided_at'])->all();
+        $rows = $query->orderByDesc('attempt_no')->orderByDesc('id')->limit($limit + 1)
+            ->get(['id', 'attempt_no', 'decision', 'version', 'result_text', 'result_url', 'reason', 'submitted_at', 'decided_at'])->all();
+        foreach ($rows as $row) {
+            $row->files = [];
+            if ($row->result_text === null && $row->result_url === null) {
+                $references = $this->db->connection()->table('tasks.result_files')
+                    ->where(['company_id' => $task->companyId, 'attempt_id' => $row->id])->orderBy('ordinal')
+                    ->get(['node_id', 'revision_kind', 'revision_id']);
+                foreach ($references as $reference) {
+                    $row->files[] = ['nodeId' => $reference->node_id, 'revisionKind' => $reference->revision_kind, 'revisionId' => $reference->revision_id];
+                }
+            }
+        }
+
+        return $rows;
     }
 
     private function attempts(TaskSnapshot $task): Builder

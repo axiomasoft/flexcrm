@@ -329,6 +329,24 @@
       ]
     },
     {
+      "name": "files.nodes.resolve_pointer_wire",
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/resolve-pointer",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
+      "name": "files.revisions.retain",
+      "method": "POST",
+      "path": "/internal/v1/files/revisions/retain",
+      "direction": "outbound",
+      "consumer_cells": [
+        "messenger"
+      ]
+    },
+    {
       "name": "files.blobs.bind_pointer",
       "method": "POST",
       "path": "/internal/v1/files/blobs/bind-pointer",

@@ -102,3 +102,13 @@ export const TaskProjectDocuments = defineComponent({
     }
   },
 })
+
+export { default as DrivePicker } from './DrivePicker.vue'
+import { createDriveAdapter } from './driveAdapter'
+export async function locateDrive(nodeId: string) {
+  const adapter = createDriveAdapter()
+  const node = await adapter.client.nodes.get(nodeId)
+  adapter.assertCurrent()
+  if (node.id !== nodeId || !node.abilities.view) throw new Error('Вложение недоступно')
+  return node.drive_id
+}

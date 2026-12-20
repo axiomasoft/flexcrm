@@ -2587,6 +2587,38 @@
         "templates.template.render",
         "hitl_at1"
       ]
+    },
+    "files.nodes.resolve_pointer_wire": {
+      "method": "POST",
+      "path": "/internal/v1/files/nodes/resolve-pointer",
+      "callers": [
+        "crm",
+        "messenger"
+      ],
+      "request": {
+        "$ref": "wire-schemas/resolve-pointer.json"
+      },
+      "responses": {
+        "200": {
+          "$ref": "wire-schemas/resolve-pointer.json#/$defs/receipt"
+        }
+      }
+    },
+    "files.revisions.retain": {
+      "method": "POST",
+      "path": "/internal/v1/files/revisions/retain",
+      "callers": [
+        "crm",
+        "messenger"
+      ],
+      "request": {
+        "$ref": "wire-schemas/retain-revision.json"
+      },
+      "responses": {
+        "200": {
+          "$ref": "wire-schemas/retain-revision.json#/$defs/receipt"
+        }
+      }
     }
   }
 }

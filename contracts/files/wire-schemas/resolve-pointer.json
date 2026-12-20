@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "nodeId": { "$ref": "#/$defs/id" },
+    "purpose": { "enum": ["message_attachment", "task_result"] },
+    "mode": { "enum": ["live", "pin"] },
+    "revisionId": { "$ref": "#/$defs/id" }
+  },
+  "required": ["nodeId", "purpose", "mode"],
+  "if": { "properties": { "mode": { "const": "pin" } } },
+  "then": { "required": ["revisionId"] },
+  "else": { "properties": { "purpose": { "const": "message_attachment" } } },
+  "$defs": {
+    "id": { "type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pointerRef": { "$ref": "#/$defs/id" },
+        "scan": { "const": "clean" },
+        "revisionKind": { "enum": ["file", "document"] },
+        "revisionId": { "$ref": "#/$defs/id" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pointerRef", "scan", "revisionId", "expiresAt"]
+    },
+    "pinReceipt": {
+      "description": "Pin consumers must verify the owner-provided kind before retaining or binding a revision.",
+      "$ref": "#/$defs/receipt",
+      "required": ["revisionKind"]
+    }
+  }
+}

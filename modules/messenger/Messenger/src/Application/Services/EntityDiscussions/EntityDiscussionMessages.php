@@ -16,6 +16,7 @@ use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Application\Ports\MessageIndex;
+use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\ResolveDiscussionRepository;
 
 final readonly class EntityDiscussionMessages
@@ -30,6 +31,7 @@ final readonly class EntityDiscussionMessages
         private EntityDiscussionSyncService $sync,
         private ResolveDiscussionRepository $discussions,
         private ?MessageIndex $index = null,
+        private ?AttachmentRepository $attachments = null,
     ) {}
 
     public function list(MessengerAccess $access, EntityReference $entity, ?string $cursor, ?string $cap, ?string $expectedChannel = null, bool $workspaceCompany = false): array
@@ -46,7 +48,13 @@ final readonly class EntityDiscussionMessages
             $current = $this->ensure->authorizedChannel($access, $entity, $channel->aclVersion);
             $this->assertChannel($current, $expectedChannel);
 
-            return $this->chat->history('entity_discussions', $channel->channelId, $cursor, $access->actorId);
+            $page = $this->chat->history('entity_discussions', $channel->channelId, $cursor, $access->actorId);
+            $refs = $this->attachments?->entityReferences($current->channelId, array_column($page['items'], 'id')) ?? [];
+            foreach ($page['items'] as &$item) {
+                $item['attachments'] = $refs[$item['id']] ?? [];
+            }
+
+            return $page;
         });
     }
 
@@ -272,5 +280,33 @@ final readonly class EntityDiscussionMessages
         }
 
         return $current;
+    }
+
+    public function attachmentGate(MessengerAccess $access, EntityReference $entity, ?string $cap, ?string $expectedChannel,
+        bool $workspaceCompany, bool $write, \Closure $work): mixed
+    {
+        $access->require('comms.messenger.enabled');
+        $access->require('messenger.channel.read');
+        if ($write) {
+            if ($workspaceCompany) {
+                $access->require('messenger.message.post_internal');
+            }
+
+            return $this->mutateMessage($access, $entity, $cap, $expectedChannel, $workspaceCompany,
+                static fn (EntityChannel $binding) => $work($binding->channelId, $binding->aclVersion));
+        }
+        $binding = $this->binding($access, $entity) ?? throw $this->denied();
+        $decision = $this->ensure->authorizeSubject($access, $entity, $binding, $cap, $workspaceCompany);
+        if (!$decision->allowed || $decision->archived === true) {
+            throw $this->denied();
+        }
+
+        return $this->transactions->run($access->scope, function () use ($access, $entity, $binding, $expectedChannel, $work) {
+            $current = $this->ensure->authorizedChannel($access, $entity, $binding->aclVersion);
+            $current->requireActive();
+            $this->assertChannel($current, $expectedChannel ?? $binding->channelId);
+
+            return $work($current->channelId, $current->aclVersion);
+        });
     }
 }

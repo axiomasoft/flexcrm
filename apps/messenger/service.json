@@ -209,6 +209,8 @@
       "crm.crm.resolve_inbound_conversation",
       "files.uploads.create_session",
       "files.blobs.bind_pointer",
+      "files.nodes.resolve_pointer_wire",
+      "files.revisions.retain",
       "files.acl.evaluate_batch",
       "projects.workspace.read_write_scope",
       "tasks.messages.task_links"

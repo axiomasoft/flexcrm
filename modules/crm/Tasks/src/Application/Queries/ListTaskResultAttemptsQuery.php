@@ -22,7 +22,7 @@ use Ramsey\Uuid\Uuid;
 final readonly class ListTaskResultAttemptsQuery
 {
     private const array FIELDS = [
-        'attemptNo', 'reviewState', 'version', 'submittedAt', 'decidedAt', 'result', 'result.text', 'result.url', 'reason',
+        'attemptNo', 'reviewState', 'version', 'submittedAt', 'decidedAt', 'result', 'result.text', 'result.url', 'result.files', 'result.files.nodeId', 'result.files.revisionId', 'result.files.revisionKind', 'reason',
     ];
 
     public function __construct(
@@ -87,7 +87,8 @@ final readonly class ListTaskResultAttemptsQuery
             $items[] = $this->projection->projectRead($grant->fields, [
                 'attemptNo' => (int) $row->attempt_no, 'reviewState' => $row->decision, 'version' => (int) $row->version,
                 'submittedAt' => $row->submitted_at, 'decidedAt' => $row->decided_at, 'reason' => $row->reason,
-                'result' => $row->result_text === null ? ['url' => $row->result_url] : ['text' => $row->result_text],
+                'result' => $row->result_text !== null ? ['text' => $row->result_text]
+                    : ($row->result_url !== null ? ['url' => $row->result_url] : ['files' => $row->files]),
             ]);
         }
         $next = count($rows) > $limit ? $this->cursors->encrypt($scope.$rows[$limit - 1]->attempt_no, false) : null;

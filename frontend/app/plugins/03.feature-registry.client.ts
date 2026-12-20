@@ -121,6 +121,8 @@ export default defineNuxtPlugin({
       import('~/features/notifications').then((module) => module.loadNotificationCenter()),
     ))
     vueApp.provide(workspaceExtensions, {
+      locateDrive: async node => (await drive()).locateDrive(node),
+      DrivePicker: defineAsyncComponent(() => drive().then(m => m.DrivePicker)),
       taskExtensions: documentPanels ? [{
         id: 'project-documents',
         slot: 'section',

@@ -23,6 +23,11 @@ use FlexChassis\Wire\Jcs\JcsCanonicalizer;
 use FlexChassis\Wire\Signing\WireSignatureVerifier;
 use FlexChassis\Wire\Signing\WireSigner;
 use FlexChassis\Wire\WireRequest;
+use FlexChassis\Wire\WireError;
+use FlexChassis\Wire\Server\WireCall;
+use FlexChassis\Wire\Signing\RedisNonceReplayStore;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\ResolvePointerWireHandler;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\RetainRevisionWireHandler;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\DetachedVaultDownload;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
@@ -49,7 +54,27 @@ final readonly class FilesDriveAdmission
         }
 
         try {
-            $principal = $this->admit($request);
+            $path = $request->getPathInfo();
+            if (in_array($path, [ResolvePointerWireHandler::PATH, RetainRevisionWireHandler::PATH], true)) {
+                $protocol = FilesWireReceiver::protocol($this->app, requireReadReplayProtection: false);
+                $wire = new WireRequest($request->getRealMethod(), $path, $request->headers->all(), $request->getContent());
+                try {
+                    $operation = $path === ResolvePointerWireHandler::PATH
+                        ? ResolvePointerWireHandler::operation() : RetainRevisionWireHandler::operation();
+                    $call = $protocol->verifyRequest($wire, $operation);
+                    ResolvePointerWireHandler::validate($call);
+                    $principal = $this->admitPointer($request, $wire, $call);
+                } catch (Throwable $failure) {
+                    $error = $failure instanceof WireError ? $failure
+                        : new WireError('invalid_pointer_proof', 403, 'A verified Files admission is required.');
+                    $reply = isset($call) ? $protocol->response($call, $protocol->failure($error, $call->traceparent))
+                        : $protocol->rejectRequest($wire, $error);
+
+                    return new Response($reply->body, $reply->status, $reply->headers);
+                }
+            } else {
+                $principal = $this->admit($request);
+            }
         } catch (Throwable) {
             return ContextRequestBoundaryMiddleware::renderTenancyFailure(new ContextDenied(), $request, 'urn:flexcrm:error:');
         }
@@ -104,6 +129,91 @@ final readonly class FilesDriveAdmission
                 }
             }
         }
+    }
+
+    /** Check the independent CRM proof against this exact Wire call before entering the tenant. */
+    private function admitPointer(Request $request, WireRequest $wire, WireCall $call): FilesDrivePrincipal
+    {
+        $tenant = FilesHttpTenantResolver::deployedBinding($this->app);
+        $context = $call->context;
+        $retain = $call->operation->mutation;
+        $capability = $retain ? FilesDrivePrincipal::WRITE : FilesDrivePrincipal::READ;
+        $encoded = $wire->header('FlexCrm-Admission');
+        if (!$request->isSecure() || $request->method() !== 'POST' || $request->getRequestUri() !== $wire->path
+            || $request->headers->has('Authorization') || $request->headers->has('FlexCrm-Company-Id')
+            || $request->headers->has('FlexCrm-Active-Role') || $request->query() !== []
+            || $tenant === null || $tenant->accountId !== $context->accountId || $tenant->incarnation !== $context->incarnation
+            || $tenant->resourceRef !== 'account:'.$context->accountId || !is_string($encoded) || strlen($encoded) > 5500) {
+            throw new ContextDenied();
+        }
+        foreach ($this->app->make('db')->getConnections() as $connection) {
+            if (TransactionState::isOpen($connection)) {
+                throw new ContextDenied();
+            }
+        }
+        $body = sodium_base642bin($encoded, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        if (strlen($body) > 4096 || $this->jcs->canonicalize($body, zeroFloat: true) !== $body) {
+            throw new ContextDenied();
+        }
+        $keys = new MountedWireKeys(new FileSecrets(FilesWireReceiver::keyDirectory($this->app)));
+        (new WireSignatureVerifier($keys))->verify('crm', $wire->header('FlexCrm-Admission-Sig') ?? '',
+            "flexcrm:files-drive:wire-proof:v1\n".$body);
+        $proof = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+        $hash = hash('sha256', implode("\n", [$wire->path, $wire->header('FlexCrm-Context'),
+            $wire->header('FlexCrm-Context-Sig'), $call->operationId]));
+        $versions = $proof['versions'] ?? null;
+        if (!is_array($proof) || count($proof) !== ($retain ? 9 : 8) || ($proof['issuer'] ?? null) !== 'crm'
+            || ($proof['audience'] ?? null) !== 'files' || ($proof['capability'] ?? null) !== $capability
+            || ($proof['wire_sha256'] ?? null) !== $hash || ($proof['actor_id'] ?? null) !== $context->actorId
+            || ($proof['recovery_generation'] ?? null) !== $tenant->recoveryGeneration
+            || !is_int($proof['expires_ms'] ?? null) || $proof['expires_ms'] > $context->issuedAtUnixMs + 3000
+            || !is_array($versions) || ($versions['role_slug'] ?? null) !== $context->activeRoleSlug
+            || ($versions['role_revision'] ?? null) !== $context->roleRevision || ($versions['policy_epoch'] ?? null) !== $context->policyEpoch
+            || ($versions['access_epoch'] ?? null) !== $context->accessEpoch || ($versions['org_epoch'] ?? null) !== $context->orgEpoch) {
+            throw new ContextDenied();
+        }
+        $seat = $proof['seat'] ?? null;
+        if ($retain && (!is_array($seat) || count($seat) !== 4 || ($seat['slot'] ?? null) !== 'plan:base'
+            || ($seat['active'] ?? null) !== true || ($seat['policy_epoch'] ?? null) !== $context->policyEpoch
+            || !is_int($seat['pool_epoch'] ?? null) || $seat['pool_epoch'] < 1)) {
+            throw new ContextDenied();
+        }
+        $expires = min($proof['expires_ms'], $context->issuedAtUnixMs + $call->admittedBudgetMs);
+        $remaining = min($call->deadline->remainingMs(), $expires - (int) (microtime(true) * 1000));
+        WireDeadlineBudget::admitInbound($remaining);
+        $budget = WireDeadlineBudget::start($remaining);
+        $redis = $this->app->make('redis')->connection('central')->client();
+        if (!(new RedisNonceReplayStore($redis))->claimOnce('files:'.$context->issuerCell, $context->nonce, WireSignatureVerifier::NONCE_TTL_MS)) {
+            throw new WireError('replay_detected', 409, 'Wire nonce has already been consumed.');
+        }
+        $epochs = [];
+        foreach (['role_revision', 'policy_epoch', 'access_epoch', 'org_epoch'] as $name) {
+            $epochs['flexcrm.'.$name] = (string) $versions[$name];
+        }
+        $scope = new ScopeContext(
+            gucPrefix: 'flexcrm', accountId: $tenant->accountId, incarnation: $tenant->incarnation,
+            scopeId: $context->scopeId, scopeMode: ScopeMode::Scoped, visibleScopeIds: [$context->scopeId],
+            actorId: $context->actorId, activeRoleId: $context->activeRoleId, searchPath: SchemaSearchPath::from(['files', 'ext']),
+            extensionGucs: $epochs, activeRoleSlug: $context->activeRoleSlug,
+            scopeGucNoun: 'company', statementTimeoutMs: $budget->statementTimeoutMs(),
+            binding: new TenantBindingExpectation($tenant->resourceRef, $tenant->incarnation, $tenant->recoveryGeneration),
+        );
+
+        return new FilesDrivePrincipal($scope, $versions, $this->app->make(TenantSqlGuard::class), WeakReference::create($request),
+            hash('sha256', ''), $expires, $budget, $capability, 'POST', $wire->path, hash('sha256', $wire->body),
+            self::mutationHeaderHash($request) ?? throw new ContextDenied(), $seat['pool_epoch'] ?? null,
+            pointerHeaders: self::pointerHeaders($request));
+    }
+
+    public static function pointerHeaders(Request $request): string
+    {
+        $headers = [];
+        foreach (['FlexCrm-Admission', 'FlexCrm-Admission-Sig', 'FlexCrm-Context', 'FlexCrm-Context-Sig',
+            'FlexCrm-Operation-Id', 'FlexCrm-Company-Id', 'FlexCrm-Active-Role', 'Authorization'] as $name) {
+            $headers[$name] = $request->headers->all($name);
+        }
+
+        return hash('sha256', json_encode($headers, JSON_THROW_ON_ERROR));
     }
 
     private function admit(Request $request): FilesDrivePrincipal
@@ -249,6 +359,10 @@ final readonly class FilesDriveAdmission
         if (self::editorWrite($method, $path)) {
             return FilesDrivePrincipal::WRITE;
         }
+        if ($method === 'POST' && ($path === ResolvePointerWireHandler::PATH
+            || preg_match("#\\A/api/v1/files/nodes/$uuid/resolve-pointer\\z#D", $path))) {
+            return FilesDrivePrincipal::READ;
+        }
         if ($method === 'GET' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/inspector|api/vaulter/v1/(?:drives/$uuid/trash|nodes/$uuid/(?:grants|shares|abilities)|files/$uuid/revisions(?:/$uuid/download)?))\\z#D", $path)) {
             return FilesDrivePrincipal::READ;
         }
@@ -311,7 +425,9 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/(?:move-preview|move-confirmed)|api/vaulter/v1/(?:nodes/$uuid/(?:copy|trash|restore|grants)|files/$uuid/revisions(?:/$uuid/restore)?))\\z#D", $path) === 1)
+        return ($method === 'POST' && $path === RetainRevisionWireHandler::PATH)
+            || ($method === 'PATCH' && preg_match("#\\A/api/vaulter/v1/(?:files|documents)/$uuid/revisions/$uuid\\z#D", $path) === 1)
+            || ($method === 'POST' && preg_match("#\\A/(?:api/v1/files/nodes/$uuid/(?:move-preview|move-confirmed)|api/vaulter/v1/(?:nodes/$uuid/(?:copy|trash|restore|grants)|files/$uuid/revisions(?:/$uuid/restore)?))\\z#D", $path) === 1)
             || ($method === 'DELETE' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/grants/$uuid\\z#D", $path) === 1);
     }
 
@@ -367,6 +483,9 @@ final readonly class FilesDriveAdmission
             self::validateEditorQuery($request, $method, $path);
 
             return null;
+        }
+        if (str_ends_with($path, '/resolve-pointer') && ($request->query() !== [] || (string) $request->server->get('QUERY_STRING') !== '')) {
+            throw new ContextDenied();
         }
         if (self::isAbilities($method, $path)) {
             if ($request->query() !== [] || (string) $request->server->get('QUERY_STRING') !== ''
@@ -541,7 +660,11 @@ final readonly class FilesDriveAdmission
         }
         $tusCreate = $method === 'POST' && $path === '/api/v1/files/uploads/tus';
         $mutation = self::newWrite($method, $path) || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
-        if (!$tusCreate && (!$mutation || self::isRevisionUpload($method, $path))) {
+        if (in_array($path, [ResolvePointerWireHandler::PATH, RetainRevisionWireHandler::PATH], true)) {
+            // WireProtocol verifies the JCS body against its signed digest.
+            return;
+        }
+        if (!str_ends_with($path, '/resolve-pointer') && !$tusCreate && (!$mutation || self::isRevisionUpload($method, $path))) {
             return;
         }
         if ($tusCreate && $request->query() !== []) {

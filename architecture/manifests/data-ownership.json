@@ -798,7 +798,8 @@
                         "sys_wakeups",
                         "tasks_wire_commands",
                         "task_origins",
-                        "result_attempts"
+                        "result_attempts",
+                        "result_files"
                     ]
                 },
                 {
@@ -996,7 +997,8 @@
                         "msg_retention_policies",
                         "msg_wire_commands",
                         "msg_channel_reaction_operations",
-                        "msg_channel_history_floors"
+                        "msg_channel_history_floors",
+                        "attachment_intents"
                     ]
                 },
                 {

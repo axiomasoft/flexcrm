@@ -77,7 +77,7 @@ describe('registered cell transport', () => {
     ])
   })
 
-  it.each([['text'], ['url'], ['text', 'url'], [], undefined].map((formats) => ({ formats })))(
+  it.each([['files'], ['text'], ['url'], ['text', 'url'], [], undefined].map((formats) => ({ formats })))(
     'preserves the submit format projection %j without defaults', async ({ formats }) => {
       const { api } = client()
       const data = { id: taskId, version: 2, actions: ['submit'], resultFormats: formats }
@@ -150,7 +150,7 @@ describe('registered cell transport', () => {
   it('rejects invalid results, unconfirmed cancellation and blank review reasons before transport', async () => {
     const { api } = client()
     const task = { id: taskId, version: 2 }
-    for (const result of [{ text: '  ' }, { text: 'я'.repeat(8193) }, { url: 'http://example.test' },
+    for (const result of [{ files: [] }, { files: [{ nodeId: taskId, revisionId: 'bad' }] }, { text: '  ' }, { text: 'я'.repeat(8193) }, { url: 'http://example.test' },
       { url: 'https://user@example.test' }, { url: 'https://example.test', text: 'two' }]) {
       await expect(api.call('tasks.task.submit', { ...task, result }, sourceScope)).rejects.toThrow()
     }

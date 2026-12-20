@@ -27,6 +27,13 @@ final class EntityDiscussionRoutes
                         $resolve->name(MessengerModuleManifest::DISCUSSION_RESOLVE_OPERATION);
                         $status->name(MessengerModuleManifest::DISCUSSION_STATUS_OPERATION);
                         $lookup->name(MessengerModuleManifest::DISCUSSION_SEND_OUTCOME_OPERATION);
+                        $attachments = '{entityType}/{entityId}/messages/{message}/attachments';
+                        $router->post($attachments, [EntityDiscussionController::class, 'bindAttachment'])
+                            ->whereUuid(['entityId', 'message'])->whereIn('entityType', ['task', 'deal', 'tenant_company'])
+                            ->name(MessengerModuleManifest::ENTITY_ATTACHMENT_BIND);
+                        $router->get($attachments.'/{attachment}', [EntityDiscussionController::class, 'readAttachment'])
+                            ->whereUuid(['entityId', 'message', 'attachment'])->whereIn('entityType', ['task', 'deal', 'tenant_company'])
+                            ->name(MessengerModuleManifest::ENTITY_ATTACHMENT_READ);
                         $router->get('search', [EntityDiscussionController::class, 'search']);
                         $router->get('badges', [EntityDiscussionController::class, 'badges']);
                         $router->post('{entityType}/{entityId}/subscribe', [EntityDiscussionController::class, 'subscribe']);

@@ -43,6 +43,34 @@ final readonly class DeletionHolds
         )->exists();
     }
 
+    /**
+     * Vaulter holds the tree lock and the exact affected nodes. Closure includes each
+     * node itself at depth zero. A drive purge must also see pins already in trash.
+     *
+     * @param list<string> $nodes
+     */
+    public function protectedRevision(string $company, string $drive, array $nodes): bool
+    {
+        foreach (['file', 'document'] as $kind) {
+            $pins = $this->db->table('files.v_nodes as n')->useWritePdo()
+                ->where('n.tenant_id', $company)->where('n.drive_id', $drive)
+                ->join('files.v_'.$kind.'s as o', 'o.node_id', '=', 'n.id')
+                ->whereColumn('o.tenant_id', 'n.tenant_id')
+                ->join('files.v_'.$kind.'_revisions as r', 'r.'.$kind.'_id', '=', 'o.id')
+                ->whereColumn('r.tenant_id', 'n.tenant_id')->where('r.keep_forever', true);
+            if ($nodes !== []) {
+                $pins->whereExists($this->db->table('files.v_node_ancestors as a')->selectRaw('1')
+                    ->whereColumn('a.tenant_id', 'n.tenant_id')->whereColumn('a.drive_id', 'n.drive_id')
+                    ->whereColumn('a.descendant_id', 'n.id')->whereIn('a.ancestor_id', $nodes));
+            }
+            if ($pins->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Called under the same per-target transaction lock used by key erasure. */
     public function alreadyErased(string $account, string $target): bool
     {

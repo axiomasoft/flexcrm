@@ -26,6 +26,7 @@ use Throwable;
 final readonly class MessengerAdmission
 {
     public const string PATH = '/internal/v1/access/messenger-admission';
+    private const string ATTACH = 'messenger.message.attach';
     private const string READ = 'messenger.channel.read';
     private const string SEND = 'messenger.message.post_internal';
     private const string REACT = 'messenger.message.react';
@@ -144,8 +145,9 @@ final readonly class MessengerAdmission
             }
             // Read only from this frame. Mounted verification and signing keys are used after commit.
             $resolve = self::isResolve($challenge['path']);
+            $attach = $permission === self::SEND && str_ends_with($challenge['path'], '/attachments');
             [$versions, $snapshot, $additional] = $transaction->run(
-                fn (Connection $db) => $this->readAuthority($db, $actor, $budget, $permission, $resolve),
+                fn (Connection $db) => $this->readAuthority($db, $actor, $budget, $permission, $resolve, $attach),
             );
             $policy = $verifier->verify($actor->accountId(), $snapshot->payload_jcs, $snapshot->ed25519_sig, $snapshot->key_id);
             $slot = $policy->slots->{'base:plan'};
@@ -170,7 +172,7 @@ final readonly class MessengerAdmission
                 'active_role_slug' => $snapshot->active_role_slug,
                 'nonce' => $challenge['nonce'], 'challenge_sha256' => $digest, 'expires_ms' => $expires,
                 'actor_id' => $actor->actorId(), 'versions' => $versions,
-                ...($resolve ? ['additional_permissions' => $additional] : []),
+                ...(($resolve || $attach) ? ['additional_permissions' => $additional] : []),
             ], zeroFloat: true);
 
             return new Response($body, 200, [
@@ -184,11 +186,15 @@ final readonly class MessengerAdmission
         }
     }
 
-    private function readAuthority(Connection $db, AccessProof $actor, WireDeadlineBudget $budget, string $permission, bool $resolve): array
+    private function readAuthority(Connection $db, AccessProof $actor, WireDeadlineBudget $budget, string $permission, bool $resolve, bool $attach): array
     {
         $db->scalar("SELECT pg_catalog.set_config('statement_timeout', ?, true)", [(string) $budget->statementTimeoutMs()], false);
         $access = new WorkspaceAccess($db, $actor);
         $inbox = self::isInbox($permission);
+        if ($attach && (!$access->companyScope(self::ATTACH)
+            || !$this->hasUnrestrictedGrant($db, $actor, self::SEND) || !$this->hasUnrestrictedGrant($db, $actor, self::ATTACH))) {
+            throw new ContextDenied();
+        }
         if (!$inbox && (!$access->companyScope(self::READ) || !$this->hasUnrestrictedGrant($db, $actor, self::READ)
             || ($permission !== self::READ && !$access->companyScope($permission)))) {
             throw new ContextDenied();
@@ -235,7 +241,7 @@ final readonly class MessengerAdmission
             throw new ContextDenied();
         }
 
-        $additional = [];
+        $additional = $attach ? [self::ATTACH] : [];
         if ($resolve) {
             foreach (self::RESOLVE_GRANTS as $grant) {
                 if ($access->companyScope($grant) && $this->hasUnrestrictedGrant($db, $actor, $grant)) {
@@ -275,6 +281,14 @@ final readonly class MessengerAdmission
         $discussion = '/api/v1/(?:comms/)?discussions';
         $subject = $discussion.'/(?:task|deal|tenant_company)/'.$uuid;
         $channel = $comms.'/channels/'.$uuid;
+
+        $attachment = '/api/v1/discussions/(?:task|deal|tenant_company)/'.$uuid.'/messages/'.$uuid.'/attachments';
+        if ($method === 'POST' && preg_match('#\A(?:'.$channel.'/attachments|'.$attachment.')\z#D', $path)) {
+            return self::SEND;
+        }
+        if ($method === 'GET' && preg_match('#\A'.$attachment.'/'.$uuid.'\z#D', $path)) {
+            return self::READ;
+        }
 
         $inbox = '/api/v1/notifications';
         if ($method === 'GET' && ($path === $inbox || preg_match('#\A'.$inbox.'/'.$uuid.'/open\z#D', $path))) {

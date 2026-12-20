@@ -35,6 +35,8 @@ use FlexCrm\Sdk\ModuleManifest;
 final readonly class MessengerModuleManifest implements ModuleManifest
 {
     // These REST operations run through the MessengerAccess admission and owner transactions.
+    public const string ENTITY_ATTACHMENT_BIND = 'comms.entity_discussions.attachments.bind';
+    public const string ENTITY_ATTACHMENT_READ = 'comms.entity_discussions.attachments.read';
     public const string READ_MESSAGE_REFERENCE_PATH = '/internal/v1/messenger/read-message-reference';
     public const string READ_MESSAGE_REFERENCE_OPERATION = 'messenger.channels.read_message_reference';
     public const string DISCUSSION_RESOLVE_OPERATION = 'messenger.discussions.resolve';

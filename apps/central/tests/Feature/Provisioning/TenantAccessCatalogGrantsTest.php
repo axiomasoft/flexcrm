@@ -188,7 +188,7 @@ final class TenantAccessCatalogGrantsTest extends TestCase
             self::assertEqualsCanonicalizing($catalog['permissions'][$key]['fls_fields'], array_keys($policy['fields']));
             $writable = array_keys(array_filter($policy['fields'], static fn (array $rule): bool => $rule['mode'] === 'read_write'));
             self::assertEqualsCanonicalizing($key === 'files.objects.write' ? [
-                'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id',
+                'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id', 'revisions.keep_forever',
                 'grants.subject.type', 'grants.subject.id', 'grants.role', 'grants.scope', 'grants.expires_at',
                 'grants.id', 'shares.role', 'shares.audience', 'shares.scope', 'shares.expires_at', 'shares.id',
                 'document.type', 'document.content', 'document.pin.revision_id', 'document.comment.body',

@@ -65,7 +65,14 @@ final class MessengerRequest extends FormRequest
                 'options.*' => ['required', 'string', 'max:255', 'distinct'],
                 'client_message_id' => ['required', 'string', 'max:128'],
             ],
-            'comms.attachments.store' => [
+            'comms.attachments.store' => $this->isJson() ? [
+                'operation_id' => ['required', 'uuid:7'],
+                'message_id' => ['required', 'uuid'],
+                'node_id' => ['required', 'uuid'],
+                'mode' => ['required', 'in:live,pin'],
+                'revision_id' => ['required_if:mode,pin', 'prohibited_unless:mode,pin', 'uuid'],
+            ] : [
+                'node_id' => ['missing'], 'mode' => ['missing'], 'revision_id' => ['missing'],
                 'file' => ['required', 'file', 'max:102400'],
                 'voice' => ['sometimes', 'boolean'],
                 'operation_id' => ['required', 'uuid:7'],
@@ -84,5 +91,35 @@ final class MessengerRequest extends FormRequest
             'code' => 'validation_failed',
             'errors' => $validator->errors(),
         ], 422, ['Content-Type' => 'application/problem+json']));
+    }
+
+    public static function reference(\Illuminate\Http\Request $request, bool $entity): array
+    {
+        $invalid = new DomainProblem(ProblemCategory::Validation, 'messenger.invalid_attachment_payload', 'Invalid attachment.');
+        if (!$request->isJson() || $request->query->count() || $request->allFiles() !== []) {
+            throw $invalid;
+        }
+        try {
+            (new \FlexChassis\Kernel\Json\JcsCanonicalizer())->canonicalize($request->getContent());
+        } catch (\Throwable) {
+            throw $invalid;
+        }
+        $body = $request->json()->all();
+        $fields = $entity ? ['operationId', 'nodeId', 'mode', 'revisionId'] : ['operation_id', 'node_id', 'mode', 'revision_id', 'message_id'];
+        if (array_diff(array_keys($body), $fields) || !in_array($body['mode'] ?? null, ['pin', 'live'], true)
+            || array_key_exists($fields[3], $body) !== ($body['mode'] === 'pin')) {
+            throw $invalid;
+        }
+        $id = $body[$fields[0]] ?? '';
+        $node = $body[$fields[1]] ?? '';
+        $revision = $body[$fields[3]] ?? null;
+        if (!\Illuminate\Support\Str::isUuid($id, 7) || !\Illuminate\Support\Str::isUuid($node)
+            || ($body['mode'] === 'pin' && !\Illuminate\Support\Str::isUuid($revision))
+            || $request->headers->all('Idempotency-Key') !== [$id]) {
+            throw $invalid;
+        }
+
+        return ['operationId' => strtolower($id), 'nodeId' => strtolower($node), 'mode' => $body['mode'],
+            'revisionId' => $revision === null ? null : strtolower($revision)];
     }
 }

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use Closure;
+use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgLegalHoldRepository;
+use Vaulter\Drive\Contracts\Deletion\NodeDeletionGuard as VaultDeletionGuard;
 use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
 use FlexChassis\Kernel\Scope\ScopeContext;
@@ -120,6 +123,10 @@ final readonly class FilesAclBindings implements PermissionDriver
         }
         if ($request->routeIs('vaulter.v1.files.download', 'vaulter.v1.files.revisions.download')) {
             return $this->download($request, $actor, $pages);
+        }
+        if ($request->routeIs('vaulter.v1.files.revisions.update', 'vaulter.v1.documents.revisions.update')) {
+            // Pass only the signed release check to the custody middleware. No package write is exposed.
+            return $this->app->make(ScopeVaulterDeletion::class)->handle($request, $next);
         }
         if ($request->routeIs('vaulter.v1.files.revisions.store')) {
             $node = $request->route('node');
@@ -504,7 +511,13 @@ final readonly class FilesAclBindings implements PermissionDriver
             $app->make(FlexCrmVaulterTenantResolver::class),
         ));
         $app->bind(PermissionDriver::class, EnumeratingAzGuardPermissionDriver::class);
+        $app->bind(FlexCrmNodeDeletionGuard::class, static fn (Application $app): FlexCrmNodeDeletionGuard => new FlexCrmNodeDeletionGuard(
+            $app->make(PgLegalHoldRepository::class),
+            $app->make(DrivePurgeUploadGuard::class),
+        ));
         $app->bind(NodeDeletionGuard::class, FlexCrmNodeDeletionGuard::class);
+        $app->bind(VaultDeletionGuard::class, FlexCrmNodeDeletionGuard::class);
+        $app->when(SelectRevisionAction::class)->needs('$protectedProfiles')->give(ScopeVaulterDeletion::PROFILES);
     }
 
     public static function morphs(): void

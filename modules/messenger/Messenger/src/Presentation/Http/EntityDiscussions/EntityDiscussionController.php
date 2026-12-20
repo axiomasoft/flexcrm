@@ -19,6 +19,9 @@ use FlexCrm\Modules\Messenger\Presentation\Http\Resources\MessageResource;
 use FlexCrm\Modules\Notifications\Contracts\{RealtimeBroker, RealtimeChannelNames};
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use FlexCrm\Modules\Messenger\Application\Actions\BindEntityAttachmentAction;
+use FlexCrm\Modules\Messenger\Application\Queries\ReadEntityAttachmentQuery;
+use FlexCrm\Modules\Messenger\Presentation\Http\Requests\MessengerRequest;
 use Symfony\Component\HttpFoundation\Response;
 
 final readonly class EntityDiscussionController
@@ -186,5 +189,23 @@ final readonly class EntityDiscussionController
     private function access(Request $request): MessengerAccess
     {
         return $request->attributes->get(MessengerAccess::class);
+    }
+
+    public function bindAttachment(Request $request, string $entityType, string $entityId, string $message, BindEntityAttachmentAction $action): JsonResponse
+    {
+        $id = $action->execute($this->access($request), $this->entity($entityType, $entityId), strtolower($message),
+            MessengerRequest::reference($request, true), $request->header('X-Entity-Cap'), $request->header('X-Discussion-Channel'),
+            $entityType === 'tenant_company');
+
+        return new JsonResponse(['id' => $id], 201, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function readAttachment(Request $request, string $entityType, string $entityId, string $message, string $attachment, ReadEntityAttachmentQuery $query): JsonResponse
+    {
+        $view = $query->execute($this->access($request), $this->entity($entityType, $entityId), strtolower($message),
+            strtolower($attachment), $request->header('X-Entity-Cap'), $request->header('X-Discussion-Channel'),
+            $entityType === 'tenant_company');
+
+        return new JsonResponse($view, headers: ['Cache-Control' => 'private, no-store']);
     }
 }

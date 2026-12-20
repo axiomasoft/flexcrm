@@ -33,6 +33,7 @@ use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Access\RolePresetGrant;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadNodeInspectorAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PreviewDriveMoveAction;
@@ -68,6 +69,7 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
     {
         return [
             ReadDrivePageAction::class,
+            SelectRevisionAction::class,
             ListRecentNodesQuery::class,
             RecordNodeViewAction::class,
             ReadNodeInspectorAction::class,
@@ -210,7 +212,7 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
         $write = $read;
         $write['fields'] = array_fill_keys(self::driveWriteFields(), ['mode' => 'read_only']);
         foreach ([
-            'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id',
+            'name', 'parent_id', 'trashed_at', 'restore.on_conflict', 'revisions.file', 'file.revision_id', 'revisions.keep_forever',
             'grants.subject.type', 'grants.subject.id', 'grants.role', 'grants.scope', 'grants.expires_at',
             'grants.id', 'shares.role', 'shares.audience', 'shares.scope', 'shares.expires_at', 'shares.id',
             'document.type', 'document.content', 'document.pin.revision_id', 'document.comment.body',

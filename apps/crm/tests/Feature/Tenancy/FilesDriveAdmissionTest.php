@@ -42,7 +42,7 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         $this->app->instance(VerticalRegistry::class, new CompiledVerticalRegistry());
         $this->keys = sys_get_temp_dir().'/drive-admission-'.bin2hex(random_bytes(8));
         mkdir($this->keys, 0700);
-        foreach (['crm', 'files'] as $cell) {
+        foreach (['crm', 'files', 'messenger'] as $cell) {
             file_put_contents($this->keys.'/'.$cell.'.json', json_encode([
                 'active' => 'v1', 'keys' => ['v1' => base64_encode(random_bytes(32))],
             ], JSON_THROW_ON_ERROR));
@@ -226,6 +226,13 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
 
             return json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
         };
+        $resolve = '/api/v1/files/nodes/'.$node.'/resolve-pointer';
+        $selection = $challenge($resolve, 'POST');
+        $admitted = $this->sendChallenge($selection);
+        self::assertSame(200, $admitted->getStatusCode());
+        self::assertSame('office_files.company_drive.read', json_decode($admitted->getContent(), true, flags: JSON_THROW_ON_ERROR)['capability']);
+        self::assertSame(403, $this->sendChallenge($challenge($resolve, 'GET'))->getStatusCode());
+        self::assertSame(403, $this->sendChallenge($challenge($resolve, 'POST'), $selection)->getStatusCode());
         $path = '/api/vaulter/v1/nodes/'.$node;
         self::assertFalse($proof($path)['can_create']);
         self::assertFalse($proof('/api/v1/files/recent')['create_projection']);

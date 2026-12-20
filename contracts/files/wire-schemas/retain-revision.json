@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "nodeId": { "$ref": "#/$defs/id" },
+    "revisionId": { "$ref": "#/$defs/id" },
+    "purpose": { "enum": ["message_attachment", "task_result"] },
+    "operationId": { "$ref": "#/$defs/operation" }
+  },
+  "required": ["nodeId", "revisionId", "purpose", "operationId"],
+  "$defs": {
+    "id": { "type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
+    "operation": { "type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nodeId": { "$ref": "#/$defs/id" },
+        "revisionId": { "$ref": "#/$defs/id" },
+        "operationId": { "$ref": "#/$defs/operation" },
+        "retention": { "const": "keep_forever" },
+        "receiptRef": { "$ref": "#/$defs/operation" }
+      },
+      "required": ["nodeId", "revisionId", "operationId", "retention", "receiptRef"]
+    }
+  }
+}
